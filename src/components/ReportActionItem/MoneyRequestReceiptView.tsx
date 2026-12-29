@@ -45,6 +45,7 @@ import {hasHoverSupport} from '@libs/DeviceCapabilities';
 import {getMicroSecondOnyxErrorObject, getMicroSecondOnyxErrorWithTranslationKey, isReceiptError} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
+import {isTransactionShowingScanErrorOnly} from '@libs/MoneyRequestReportUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isGroupPolicyByType} from '@libs/PolicyUtils';
@@ -397,6 +398,7 @@ function MoneyRequestReceiptView({
     const customRulesViolation = transactionViolations?.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_RULES);
 
     const errorsWithoutReportCreation = {
+        ...transaction?.errorFields?.scan,
         ...(transaction?.errorFields?.route ?? transaction?.errorFields?.waypoints ?? transaction?.errors),
         ...parentReportAction?.errors,
     };
@@ -435,6 +437,10 @@ function MoneyRequestReceiptView({
     }
     const hasErrors = !isEmptyObject(errors);
     const showReceiptErrorWithEmptyState = shouldShowReceiptEmptyState && !hasReceipt && hasErrors;
+
+    // The moved expense's receipt scan message is informational: the expense moved fine, only its scan did not start.
+    // Dismissing it clears the scan field like a plain error, so it must not report a creation-failure telemetry event.
+    const isShowingScanErrorOnly = isTransactionShowingScanErrorOnly(transaction) && isEmptyObject(parentReportAction?.errors) && isEmptyObject(reportCreationError);
 
     const retryableReceiptError = Object.values(errors ?? {}).find((error): error is ReceiptError => isReceiptError(error));
     const receiptRetryContext: ReceiptRetryContext | undefined = retryableReceiptError
@@ -491,6 +497,14 @@ function MoneyRequestReceiptView({
 
     const dismissReceiptError = () => {
         if (!report?.reportID) {
+            return;
+        }
+
+        // A skipped scan is not a creation failure, so clear it directly and skip the creation-error tracking below.
+        if (isShowingScanErrorOnly) {
+            if (transaction?.transactionID) {
+                clearError(transaction.transactionID);
+            }
             return;
         }
 
@@ -670,14 +684,15 @@ function MoneyRequestReceiptView({
 
         const file = files.at(0);
 
-        if (!file || !linkedTransactionID) {
+        // The wide RHP picker only runs on web, where picked files are always Files.
+        if (!(file instanceof File) || !linkedTransactionID) {
             return;
         }
-        const source = URL.createObjectURL(file as Blob);
+        const source = URL.createObjectURL(file);
         replaceReceipt({
             isVendorMatchingBetaEnabled,
             transaction,
-            file: file as File,
+            file,
             source,
             transactionPolicy: policy,
             transactionPolicyCategories: policyCategories,
@@ -834,6 +849,7 @@ function MoneyRequestReceiptView({
                                     pageCount={receiptPageCount}
                                     isLoading={isReceiptPDFLoading}
                                     onChangePage={(page) => setReceiptPDFPagesState({source: displayedReceiptSource, page, status: 'loaded'})}
+                                    getLabel={(page) => translate('receipt.pageCount', {page, pageCount: receiptPageCount})}
                                 />
                             )}
                             {shouldShowReceiptPageCount && !shouldShowReceiptPageNavigator && (

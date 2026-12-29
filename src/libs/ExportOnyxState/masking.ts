@@ -28,6 +28,7 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.RAM_ONLY_PLAID_LINK_TOKEN,
     ONYXKEYS.RAM_ONLY_MERGE_HR_LINK_TOKEN,
     ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK,
+    ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK,
     ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
     ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS,
     // Holds SSNs and bank account numbers
@@ -41,17 +42,40 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.AVATAR_CROP_DRAFT,
     ONYXKEYS.AVATAR_CROP_RESULT,
     ONYXKEYS.AGENT_NEW_AVATAR_DRAFT,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- a copy of every transaction that the migration deletes, dropped like the derived values it was one of
+    ONYXKEYS.LEGACY_REPORT_TRANSACTIONS_AND_VIOLATIONS,
     ...Object.values(ONYXKEYS.DERIVED),
+    // Report attributes and the merged card list the app no longer stores, kept only until the migrations delete them
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_REPORT_ATTRIBUTES,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_VISIBLE_REPORT_ACTIONS,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- every key must sit in an export bucket, including this leftover
+    ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- same leftover as above, for the old spend data signature
+    ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE,
 ]);
 
-// Collection keys (matched by prefix) whose every entry is removed from the export. Used for RAM-only
-// collections that hold sensitive or transient search values such as card numbers or login emails.
-const collectionKeysToRemove = new Set<string>([ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH, ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE]);
+// Insights explanations cached by older app versions can contain private spending details.
+const LEGACY_INSIGHTS_EXPLANATION_KEY_PREFIX = 'insightsExplanation_';
+
+const collectionKeysToRemove = new Set<string>([
+    ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH,
+    ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE,
+    LEGACY_INSIGHTS_EXPLANATION_KEY_PREFIX,
+]);
 
 // ============================================================
 // 2. KEYS WITH EXPORT RULES - keep some fields, mask the rest
 // ============================================================
 const ONYX_KEY_EXPORT_RULES: Record<string, ExportRule> = {
+    // Software names are free text and can contain private information.
+    [ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {
+        allowList: ['integration'],
+        maskList: ['name'],
+    },
     [ONYXKEYS.SESSION]: {
         allowList: ['email', 'accountID', 'loading', 'creationDate', 'errors'],
         maskList: [],
@@ -166,11 +190,6 @@ const ONYX_KEY_EXPORT_RULES: Record<string, ExportRule> = {
         allowList: [],
         maskList: ['bankName', 'bankAccountLastFour'],
     },
-    // Cached prompts and answers can contain private spending details.
-    [ONYXKEYS.COLLECTION.INSIGHTS_EXPLANATION]: {
-        allowList: ['createdAt'],
-        maskList: ['jsonQuery', 'response'],
-    },
     [ONYXKEYS.USER_WALLET]: {
         allowList: ['currentBalance', 'availableBalance', 'tierName'],
         maskList: [],
@@ -226,6 +245,7 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.COLLECTION.LAST_SELECTED_FEED,
     ONYXKEYS.COLLECTION.NVP_EXPENSIFY_REPORT_PDF_FILENAME,
     ONYXKEYS.COLLECTION.NVP_PREFERRED_REPORT_SUBMISSION_METHOD,
+    ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT,
     ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED,
     ONYXKEYS.COLLECTION.POLICY_MERGE_ATS_INITIAL_SYNC_MODAL_SHOWN,
     ONYXKEYS.COLLECTION.POLICY_MERGE_HR_INITIAL_SYNC_MODAL_SHOWN,
@@ -241,6 +261,7 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.COLLECTION.RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE,
+    ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE,
     ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE,
@@ -309,7 +330,6 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.IS_SENTRY_DEBUG_ENABLED,
     ONYXKEYS.IS_SENTRY_SEND_ENABLED,
     ONYXKEYS.IS_SWITCHING_TO_DELEGATOR,
-    ONYXKEYS.IS_TEST_TOOLS_MODAL_OPEN,
     ONYXKEYS.IS_USING_IMPORTED_STATE,
     ONYXKEYS.LAST_ACCESSED_WORKSPACE_POLICY_ID,
     ONYXKEYS.LAST_EXPORT_METHOD,
@@ -321,7 +341,6 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.MAX_CANVAS_AREA,
     ONYXKEYS.MAX_CANVAS_HEIGHT,
     ONYXKEYS.MAX_CANVAS_WIDTH,
-    ONYXKEYS.MODAL,
     ONYXKEYS.NETWORK,
     ONYXKEYS.NEW_AGENT_TEMPLATE,
     ONYXKEYS.NVP_ACCOUNTING_INTEGRATION_WAITLIST,
@@ -342,11 +361,10 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.NVP_GREENHOUSE_WAITLIST,
     ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH,
     ONYXKEYS.NVP_HAS_SEEN_FOR_YOU_TODO,
-    ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH,
-    ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH,
     ONYXKEYS.NVP_HAS_SEEN_TRACK_TRAINING,
     ONYXKEYS.NVP_HOME_SELECTED_INSIGHT,
     ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY,
+    ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY,
     ONYXKEYS.NVP_LAST_ANDROID_LOGIN,
     ONYXKEYS.NVP_LAST_DISMISSED_MARKETING_WINDOW,
     ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE,
@@ -401,12 +419,14 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM,
     ONYXKEYS.RAM_ONLY_IS_LOADING_DEPOSIT_ACCOUNT_SETUP,
     ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CARD_DATA,
+    ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED,
     ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_REPORTS,
     ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS,
     ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
     ONYXKEYS.RAM_ONLY_MEMBERS_NEED_CATEGORY_MODAL,
     ONYXKEYS.RAM_ONLY_MERCHANT_RULE_SUGGESTION,
     ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE,
+    ONYXKEYS.RAM_ONLY_MODAL,
     ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS,
     ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES,
     ONYXKEYS.RAM_ONLY_UPDATE_REQUIRED,
@@ -528,6 +548,8 @@ const onyxKeysToMaskFragileData = new Set<string>([
     ONYXKEYS.DEFAULT_P2P_MILEAGE_RATE,
     ONYXKEYS.DEVICE_ID,
     ONYXKEYS.DUPLICATE_WORKSPACE,
+    // Holds the merchants and descriptions the user typed
+    ONYXKEYS.EXPENSE_TABLE_EDIT,
     ONYXKEYS.FREQUENTLY_USED_EMOJIS,
     ONYXKEYS.FUND_LIST,
     ONYXKEYS.GENERATED_RULE,
@@ -617,6 +639,7 @@ const onyxKeysToMaskFragileData = new Set<string>([
     ONYXKEYS.SAVED_SEARCHES,
     ONYXKEYS.SCHEDULE_CALL_DRAFT,
     ONYXKEYS.SCREEN_SHARE_REQUEST,
+    ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED,
     ONYXKEYS.SEARCH_FILTERS,
     ONYXKEYS.SEARCH_FOOTER_CONVERSION,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key is still on device until the migration drains it
@@ -640,6 +663,7 @@ const onyxKeysToMaskFragileData = new Set<string>([
     ONYXKEYS.WALLET_STATEMENT,
     ONYXKEYS.WALLET_TERMS,
     ONYXKEYS.WALLET_TRANSFER,
+    ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
 ]);
 
 // ============================================================

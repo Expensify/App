@@ -31,6 +31,9 @@ type PolicyTag = OnyxCommon.OnyxValueWithOfflineFeedback<{
      * its parentTagsFilter will be ^California$
      */
     parentTagsFilter?: string;
+
+    /** The members who can use this tag, keyed by accountID. Null or missing means every member can use it */
+    visibleTo?: Record<string, boolean> | null;
 }>;
 
 /** Record of policy tags, indexed by their name */

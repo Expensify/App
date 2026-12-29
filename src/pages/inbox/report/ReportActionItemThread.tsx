@@ -99,7 +99,7 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
                             participantsPersonalDetails,
                             guidedSetupAndTourStatus?.isSelfTourViewed,
                             conciergeChat,
-                            // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+                            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
                             guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
                             undefined,
                             isInSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,

@@ -3,7 +3,7 @@
  * to display, based on the user's free-trial dates, payment-card status, and prior dismissals.
  * It stays hidden during a new user's first session.
  */
-import {getOwnedPaidPolicies, isPendingDeletePolicy} from '@libs/PolicyUtils';
+import {getOwnedPaidPolicies, isArchivedOrPendingDeletePolicy} from '@libs/PolicyUtils';
 import {calculateRemainingTrialSeconds, calculateTrialDayNumber, doesUserHavePaymentCardAdded, isUserOnFreeTrial} from '@libs/SubscriptionUtils';
 
 import {setNameValuePair} from '@userActions/User';
@@ -153,7 +153,7 @@ function useTrialPaymentReminder() {
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: (session) => session?.accountID});
     // This hook is always mounted, so it reads only whether the user owns a paid workspace instead of re-rendering on every workspace update.
     const [hasActiveOwnedPaidPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies) => getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isPendingDeletePolicy(policy)),
+        selector: (policies) => getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isArchivedOrPendingDeletePolicy(policy)),
     });
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
     const isFirstSession = useIsTrialReminderFirstSession(currentUserAccountID);

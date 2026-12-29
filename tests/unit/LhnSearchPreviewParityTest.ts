@@ -23,6 +23,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import getOnyxValue from '../utils/getOnyxValue';
+import readReportAttributes from '../utils/readReportAttributes';
 import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -324,7 +325,7 @@ async function computeBothSurfaces({
     }
 
     const sortedData = await getOnyxValue(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS);
-    const reportAttributesValue = await getOnyxValue(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES);
+    const reportAttributesValue = await readReportAttributes();
     const reportAttributesDerived = reportAttributesValue?.reports;
 
     const canWrite = canUserPerformWriteAction(report, isReportArchived);
@@ -571,6 +572,7 @@ const SIMPLE_CHAIN_ACTIONS: Array<ReportAction['actionName']> = [
     CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED,
     CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE,
     CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL,
+    CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL,
     CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT,
     CONST.REPORT.ACTIONS.TYPE.SELECTED_FOR_RANDOM_AUDIT,
 ];
@@ -1087,6 +1089,22 @@ describe('LHN vs Search preview parity', () => {
                     message: [{type: 'COMMENT', html: 'ping +15551234567@expensify.sms please', text: 'ping +15551234567@expensify.sms please', isDeletedParentAction: false, deleted: ''}],
                 }),
             });
+        });
+
+        it('should show an encoded fraud review merchant decoded, like the chat does', async () => {
+            // Given a fraud review message whose merchant arrives HTML encoded
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL, {
+                originalMessage: {amount: 1234, currency: CONST.CURRENCY.USD, merchant: 'H&amp;M'},
+            });
+
+            // When the LHN and search previews are built
+            const {lhnText, searchText, searchOptionFound} = await computeBothSurfaces({lastAction});
+
+            // Then both previews show the decoded merchant, because the chat row decodes it too
+            expect(searchOptionFound).toBe(true);
+            expect(lhnText).toContain('H&M');
+            expect(lhnText).not.toContain('&amp;');
+            expect(searchText).toBe(lhnText);
         });
     });
 

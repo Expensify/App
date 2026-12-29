@@ -8,9 +8,11 @@ on:
       - 'server/**'
       - 'src/**'
       - 'tests/tooling/**'
+      # tests/tooling covers the web build's route lists
+      - 'config/rsbuild/**'
       - '.claude/skills/**'
       - 'tests/utils/**'
-      - '.github/actions/javascript/**'
+      - '.github/actions/**'
       - '.github/libs/**'
       - '.github/scripts/**'
       - 'scripts/**'
@@ -20,10 +22,8 @@ on:
       - '.bun-version'
       - 'package.json'
       - 'package-lock.json'
-      - '.github/workflows/bunTests.yml'
-      # tests/tooling asserts the Jest transform cache key stays in sync across these two workflows.
-      - '.github/workflows/reassurePerformanceTests.yml'
-      - '.github/workflows/seedJestPerfCache.yml'
+      # tests/tooling checks the git fetches in every workflow, action and script.
+      - '.github/workflows/**'
 
 concurrency:
   group: ${{ github.ref == 'refs/heads/main' && format('{0}-{1}', github.ref, github.sha) || github.ref }}-bun-tests
@@ -36,10 +36,10 @@ jobs:
     runs-on: blacksmith-8vcpu-ubuntu-2404
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
         with:
           WORKSPACES: '["server/victory-chart-renderer", "web/cloudflare-worker"]'
 

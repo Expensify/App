@@ -80,6 +80,7 @@ type UseSortingProps<T, ColumnKey extends string = string> = {
  */
 type UseSortingResult<T, ColumnKey extends string = string> = MiddlewareHookResult<T, SortingMethods<ColumnKey>> & {
     activeSorting: ActiveSorting<ColumnKey>;
+    isSortingChanged: boolean;
 };
 
 /**
@@ -130,6 +131,7 @@ function useSorting<T, ColumnKey extends string = string>({
     });
 
     const activeSorting = resolveActiveSorting(userSorting, columnKeys, initialSortColumn, initialSortOrder);
+    const isSortingChanged = activeSorting.columnKey !== initialSortColumn || activeSorting.order !== initialSortOrder;
 
     const updateSorting: SortingMethods<ColumnKey>['updateSorting'] = (value) => {
         const newSorting = typeof value === 'function' ? value(userSorting) : value;
@@ -156,7 +158,7 @@ function useSorting<T, ColumnKey extends string = string>({
         getActiveSorting,
     };
 
-    return {middleware, activeSorting, methods};
+    return {middleware, activeSorting, isSortingChanged, methods};
 }
 
 /**

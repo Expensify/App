@@ -1,6 +1,7 @@
 import Button from '@components/Button';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import FormHelpMessage from '@components/FormHelpMessage';
+import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import OnboardingHeader from '@components/OnboardingHeader';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
@@ -15,6 +16,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -22,6 +24,7 @@ import scrollFocusedInputToTop from '@libs/scrollFocusedInputToTop';
 
 import variables from '@styles/variables';
 
+import {callIfAuthenticated} from '@userActions/Session';
 import {setOnboardingPersonalTrackGoal} from '@userActions/Welcome';
 
 import CONST from '@src/CONST';
@@ -34,6 +37,7 @@ import type {ValueOf} from 'type-fest';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {BaseOnboardingPersonalTrackGoalProps} from './types';
 
@@ -48,6 +52,7 @@ const personalTrackGoalSentryLabels: Record<ValueOf<typeof CONST.ONBOARDING_PERS
 
 function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnboardingPersonalTrackGoalProps) {
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {onboardingIsMediumOrLargerScreenWidth} = useResponsiveLayout();
     const shouldFooterBeInsideScrollView = useShouldFooterBeInsideList();
@@ -60,11 +65,8 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
     const inputRef = useRef<AnimatedTextInputRef>(null);
     const illustrations = useMemoizedLazyIllustrations(['RealEstate', 'HouseMoney', 'TargetWithArrow', 'Binoculars']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark']);
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [personalDetailsForm] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM);
     const [personalTrackGoal] = useOnyx(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL);
     const autoCreateTrackWorkspace = useAutoCreateTrackWorkspace();
-    const isPrivateDomainAndHasAccessiblePolicies = !account?.isFromPublicDomain && !!account?.hasAccessibleDomainPolicies;
 
     // Restore a previously made selection (e.g. after the user refreshes the next step and navigates back) from the persisted Onyx value.
     // Predefined goals are stored as their constant; "Something else" stores the free text the user typed.
@@ -76,8 +78,10 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
 
     // Private-domain users already entered their name before Purpose, so PERSONAL_DETAILS isn't part of their flow.
     // Mirror BaseOnboardingPurpose and complete the track workspace directly instead of sending them back to the name screen.
-    const completeTrackGoalSelection = (goal: string) => {
+    const completeTrackGoalSelection = async (goal: string) => {
         setOnboardingPersonalTrackGoal(goal);
+        const [account, personalDetailsForm] = await Onyx.multiGet([ONYXKEYS.ACCOUNT, ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM]);
+        const isPrivateDomainAndHasAccessiblePolicies = !account?.isFromPublicDomain && !!account?.hasAccessibleDomainPolicies;
         if (isPrivateDomainAndHasAccessiblePolicies && personalDetailsForm?.firstName) {
             autoCreateTrackWorkspace(personalDetailsForm.firstName, personalDetailsForm.lastName ?? '', CONST.ONBOARDING_CHOICES.TRACK_PERSONAL, goal);
             return;
@@ -110,6 +114,7 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
     };
 
     const paddingHorizontal = onboardingIsMediumOrLargerScreenWidth ? styles.ph8 : styles.ph5;
+    const illustrationWidthStyle = StyleUtils.getAvatarWidthStyle(CONST.AVATAR_SIZE.DEFAULT);
 
     const continueButton = (
         <View style={[styles.w100, styles.mb5, styles.mh0, !shouldFooterBeInsideScrollView ? paddingHorizontal : undefined]}>
@@ -161,30 +166,46 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
                         const translationKey = `onboarding.personalTrackGoal.${goal}` as const;
                         const isSelected = goal === selectedGoal;
                         return (
-                            <MenuItem
+                            <MenuItem.Root
                                 sentryLabel={personalTrackGoalSentryLabels[goal]}
                                 key={translationKey}
-                                title={translate(translationKey)}
-                                icon={menuIcons[goal]}
-                                displayInDefaultIconColor
-                                iconWidth={variables.menuIconSize}
-                                iconHeight={variables.menuIconSize}
-                                iconStyles={[styles.mh3]}
-                                wrapperStyle={[styles.purposeMenuItem, isSelected && styles.activeComponentBG]}
-                                numberOfLinesTitle={0}
-                                shouldShowRightIcon={isSelected}
-                                iconRight={expensifyIcons.Checkmark}
-                                success={isSelected}
-                                shouldRemoveHoverBackground={isSelected}
-                                onPress={() => {
-                                    setSelectedGoalOverride(goal);
-                                    setInputError('');
-                                    setShouldScrollToSomethingElseInput(goal === CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE);
-                                    if (goal !== CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE) {
-                                        completeTrackGoalSelection(goal);
-                                    }
+                                style={styles.purposeMenuItem}
+                                isFocused={isSelected}
+                                onPress={async () => {
+                                    const session = await Onyx.get(ONYXKEYS.SESSION);
+                                    callIfAuthenticated(() => {
+                                        setSelectedGoalOverride(goal);
+                                        setInputError('');
+                                        setShouldScrollToSomethingElseInput(goal === CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE);
+                                        if (goal !== CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE) {
+                                            completeTrackGoalSelection(goal);
+                                        }
+                                    }, session)();
                                 }}
-                            />
+                            >
+                                <MenuItem.Row>
+                                    <MenuItem.Leading>
+                                        <View style={[styles.popoverMenuIcon, styles.mh3, illustrationWidthStyle]}>
+                                            <Icon
+                                                src={menuIcons[goal]}
+                                                width={variables.menuIconSize}
+                                                height={variables.menuIconSize}
+                                            />
+                                        </View>
+                                    </MenuItem.Leading>
+                                    <MenuItem.Content>
+                                        <MenuItem.Title numberOfLines={0}>{translate(translationKey)}</MenuItem.Title>
+                                    </MenuItem.Content>
+                                    {isSelected && (
+                                        <MenuItem.Trailing>
+                                            <MenuItem.TrailingIcon
+                                                src={expensifyIcons.Checkmark}
+                                                isComplete={isSelected}
+                                            />
+                                        </MenuItem.Trailing>
+                                    )}
+                                </MenuItem.Row>
+                            </MenuItem.Root>
                         );
                     })}
                     {isSomethingElseSelected && (

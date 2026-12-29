@@ -121,6 +121,7 @@ function ShippingAddressStep({policyID, stepNames, startStepIndex}: ShippingAddr
             headerTitle={translate('workspace.card.issueCard')}
             handleBackButtonPress={handleBackButtonPress}
             startStepIndex={startStepIndex}
+            shouldRemountSubHeaderOnStepChange
             stepNames={shownStepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
         >

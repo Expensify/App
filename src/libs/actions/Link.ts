@@ -22,7 +22,7 @@ import {setPendingNativeShare, shouldParkNativeShare} from '@libs/Navigation/hel
 import shouldOpenOnAdminRoom from '@libs/Navigation/helpers/shouldOpenOnAdminRoom';
 import swapBackgroundTabForRHPTarget from '@libs/Navigation/helpers/swapBackgroundTabForRHPTarget';
 import willRouteNavigateToRHP from '@libs/Navigation/helpers/willRouteNavigateToRHP';
-import isNativeOAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeOAuthCallbackURL';
+import isNativeAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeAuthCallbackURL';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
@@ -498,6 +498,8 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
     const hasSameOrigin = Url.hasSameExpensifyOrigin(href, environmentURL) || isSharedProductHostAppLink(href);
     const hasExpensifyOrigin = Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.EXPENSIFY_URL) || Url.hasSameExpensifyOrigin(href, CONFIG.EXPENSIFY.STAGING_API_ROOT);
     const internalNewExpensifyPath = getInternalNewExpensifyPath(href);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the path comes from the link's URL, and nothing checks a string against Route at runtime
+    const internalNewExpensifyRoute = internalNewExpensifyPath as Route;
     const internalExpensifyPath = getInternalExpensifyPath(href);
 
     const isNarrowLayout = getIsNarrowLayout();
@@ -505,19 +507,19 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
     const reportLinkRouteParams = getReportLinkRouteParams(href, internalNewExpensifyPath, hasSameOrigin, hasExpensifyOrigin);
     const reportLinkRoute = getReportLinkRoute(reportLinkRouteParams, isNarrowLayout, currentState, isAnonymousUser(session));
     const focusedSearchReportActionRoute = getFocusedSearchReportActionRoute(reportLinkRouteParams, currentState);
-    const routeToNavigate = reportLinkRoute ?? internalNewExpensifyPath;
+    const routeToNavigate = reportLinkRoute ?? internalNewExpensifyRoute;
     const isRHPOpen = currentState?.routes?.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
     const isOnboardingTaskLink = !!routeToNavigate && hasJoinWorkspaceTaskParam(routeToNavigate);
     let shouldCloseRHP = false;
     if (!isNarrowLayout && isRHPOpen && !focusedSearchReportActionRoute) {
-        const targetWillNavigateToRHP = willRouteNavigateToRHP(routeToNavigate as Route);
+        const targetWillNavigateToRHP = willRouteNavigateToRHP(routeToNavigate);
         if (!targetWillNavigateToRHP && !isOnboardingTaskLink) {
             shouldCloseRHP = true;
         } else if (hasSameOrigin && !isOnboardingTaskLink) {
             // Cross-tab RHP→RHP: swap the background tab in place so the RHP stays mounted and the
             // user sees only the RHP content update + the underlying tab animate, no close+reopen
             // flicker (issue: https://github.com/Expensify/App/issues/89710).
-            swapBackgroundTabForRHPTarget(currentState, routeToNavigate as Route);
+            swapBackgroundTabForRHPTarget(currentState, routeToNavigate);
         }
     }
 
@@ -527,7 +529,12 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
             return;
         }
         if (focusedSearchReportActionRoute && reportLinkRouteParams?.reportActionID) {
-            Navigation.setParams({reportActionID: reportLinkRouteParams.reportActionID}, focusedSearchReportActionRoute.routeKey, focusedSearchReportActionRoute.navigatorKey);
+            // The link is to one of the report's own comments, so no expense thread holds it
+            Navigation.setParams(
+                {reportActionID: reportLinkRouteParams.reportActionID, transactionThreadReportID: undefined},
+                focusedSearchReportActionRoute.routeKey,
+                focusedSearchReportActionRoute.navigatorKey,
+            );
             return;
         }
         if (shouldCloseRHP) {
@@ -547,7 +554,7 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
         if (shouldCloseRHP) {
             Navigation.closeRHPFlow();
         }
-        Navigation.navigate(internalNewExpensifyPath as Route);
+        Navigation.navigate(internalNewExpensifyRoute);
         return;
     }
     // If we are handling an old dot Expensify link we need to open it with openOldDotLink() so we can navigate to it with the user already logged in.
@@ -635,9 +642,9 @@ function openReportFromDeepLink(
         return;
     }
 
-    // The native OAuth callback is consumed by the auth session that opened it. linkingConfig.filter already drops
-    // it for signed-in users, but this post-sign-in navigate runs outside react-navigation's linking.
-    if (isNativeOAuthCallbackURL(url)) {
+    // Native auth callbacks are consumed by the session that opened them. linkingConfig.filter already drops
+    // them for signed-in users, but this post-sign-in navigate runs outside react-navigation's linking.
+    if (isNativeAuthCallbackURL(url)) {
         return;
     }
 
@@ -741,6 +748,7 @@ function openReportFromDeepLink(
                         isPending = false;
                         disconnectSubscriptions();
 
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the route is the path of the deep link URL, and nothing checks a string against Route at runtime
                         const deeplinkRoute = route as Route;
 
                         const navigateHandler = (reportParam?: OnyxEntry<Report>) => {
@@ -945,22 +953,26 @@ function getTravelDotLink(policyID: OnyxEntry<string>) {
 }
 
 /**
+ * Fetches a short-lived auth token for the current session. Resolves to undefined if the request fails.
+ */
+async function getShortLivedAuthToken(): Promise<string | undefined> {
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- The token comes back in the response, not in Onyx data
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {});
+        return response?.shortLivedAuthToken;
+    } catch (error) {
+        Log.warn('[Link] Failed to fetch short-lived auth token', {error});
+        return undefined;
+    }
+}
+
+/**
  * Fetches a short-lived auth token and appends it to the given setup link.
  * Falls back to returning the original link if the token request fails.
  */
-function getShortLivedAuthTokenURL(setupLink: string): Promise<string> {
-    // eslint-disable-next-line rulesdir/no-api-side-effects-method
-    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_OLD_DOT_LINK, {}, {})
-        .then((response) => {
-            if (!response?.shortLivedAuthToken) {
-                return setupLink;
-            }
-            return Url.appendParam(setupLink, 'authToken', response.shortLivedAuthToken);
-        })
-        .catch((error) => {
-            Log.warn('[Link] Failed to fetch short-lived auth token', {error});
-            return setupLink;
-        });
+async function getShortLivedAuthTokenURL(setupLink: string): Promise<string> {
+    const shortLivedAuthToken = await getShortLivedAuthToken();
+    return shortLivedAuthToken ? Url.appendParam(setupLink, 'authToken', shortLivedAuthToken) : setupLink;
 }
 
 export {
@@ -973,5 +985,6 @@ export {
     buildTravelDotURL,
     getTravelDotLink,
     openReportFromDeepLink,
+    getShortLivedAuthToken,
     getShortLivedAuthTokenURL,
 };

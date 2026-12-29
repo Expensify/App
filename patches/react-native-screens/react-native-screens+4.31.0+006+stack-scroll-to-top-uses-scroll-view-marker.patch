@@ -1,0 +1,19 @@
+diff --git a/node_modules/react-native-screens/ios/RNSScreenStack.mm b/node_modules/react-native-screens/ios/RNSScreenStack.mm
+index 17a2eb3..29e2ee9 100644
+--- a/node_modules/react-native-screens/ios/RNSScreenStack.mm
++++ b/node_modules/react-native-screens/ios/RNSScreenStack.mm
+@@ -229,8 +229,12 @@ - (bool)onRepeatedTabSelectionOfTabScreenController:(RNSTabsScreenViewController
+       tabScreenController.tabScreenComponentView.shouldUseRepeatedTabSelectionPopToRootSpecialEffect) {
+     return [[self popToRootViewControllerAnimated:true] count] > 0;
+   } else if (tabScreenController.tabScreenComponentView.shouldUseRepeatedTabSelectionScrollToTopSpecialEffect) {
+-    UIScrollView *scrollView =
+-        [RNSScrollViewFinder findScrollViewInFirstDescendantChainFrom:[[self topViewController] view]];
++    // A ScrollViewMarker registers its scroll view with the tabs screen, not with this stack, so it can be on any
++    // screen of the stack. It is used only while the stack shows a single screen.
++    UIScrollView *markedScrollView =
++        [[self viewControllers] count] == 1 ? [tabScreenController.tabScreenComponentView cachedContentScrollView] : nil;
++    UIScrollView *scrollView = markedScrollView
++        ?: [RNSScrollViewFinder findScrollViewInFirstDescendantChainFrom:[[self topViewController] view]];
+     return [scrollView rnscreens_scrollToTop];
+   }
+ 

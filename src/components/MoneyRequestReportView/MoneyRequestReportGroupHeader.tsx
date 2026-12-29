@@ -1,5 +1,6 @@
 import Checkbox from '@components/Checkbox';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import TableCheckbox from '@components/Table/TableCheckbox';
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -83,8 +84,10 @@ function MoneyRequestReportGroupHeader({
         onToggleSelection?.(groupKey);
     };
 
+    const GroupCheckbox = shouldUseNarrowLayout ? Checkbox : TableCheckbox;
+
     const groupHeaderStyle = !shouldUseNarrowLayout
-        ? [{minHeight: variables.tableGroupRowHeight}, styles.justifyContentCenter, styles.highlightBG, styles.pv2, styles.ph3, StyleUtils.getSelectedBorderBottomStyle(isSelected)]
+        ? [StyleUtils.getMinimumHeight(variables.tableGroupRowHeight), styles.justifyContentCenter, styles.highlightBG, styles.ph3, StyleUtils.getSelectedBorderBottomStyle(isSelected)]
         : [styles.ph4, styles.pv3, styles.borderBottom];
 
     return (
@@ -92,15 +95,15 @@ function MoneyRequestReportGroupHeader({
             <View style={groupHeaderStyle}>
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.flex1]}>
                     {shouldShowCheckbox && (
-                        <Checkbox
+                        <GroupCheckbox
                             sentryLabel={CONST.SENTRY_LABEL.REPORT.GROUP_HEADER_CHECKBOX}
                             isChecked={isSelected}
                             isIndeterminate={isIndeterminate}
                             disabled={isDisabled}
                             onPress={handleToggleSelection}
                             accessibilityLabel={translate('reportLayout.selectGroup', {groupName: displayName})}
-                            containerStyle={!shouldUseNarrowLayout && styles.m0}
-                            style={!shouldUseNarrowLayout ? styles.mr3 : styles.mr2}
+                            // In the table, the click area's right padding keeps the 12px gap before the group name
+                            style={shouldUseNarrowLayout ? styles.mr2 : styles.mr0}
                         />
                     )}
                     <Text
