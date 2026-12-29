@@ -271,6 +271,7 @@ const EMAIL = {
     SVFG: 'svfg@expensify.com',
     EXPENSIFY_EMAIL_DOMAIN: '@expensify.com',
     EXPENSIFY_TEAM_EMAIL_DOMAIN: '@team.expensify.com',
+    EXPENSIFY_CASH_EMAIL_DOMAIN: '@expensify.cash',
     TEAM: 'team@expensify.com',
     QA_GUIDE: 'qa.guide@team.expensify.com',
 };
@@ -1046,6 +1047,7 @@ const CONST = {
             OPEN: 'OPEN',
             DELETED: 'DELETED',
             LOCKED: 'LOCKED',
+            VALIDATION_FAILED: 'VALIDATION_FAILED',
         },
         MAX_LENGTH: {
             FULL_SSN: 9,
@@ -1082,6 +1084,10 @@ const CONST = {
                 'resultcode.no.dob.available',
                 'resultcode.ssn.issued.prior.to.dob',
             ],
+        },
+        NOC_CODE: {
+            INSUFFICIENT_FUNDS: ['R01', 'R09'] as string[],
+            DEBIT_BLOCKED: ['R05', 'R06', 'R07', 'R08', 'R10', 'R11', 'R16', 'R23', 'R29'] as string[],
         },
     },
     CORPAY_DOCUMENT: {
@@ -1136,6 +1142,15 @@ const CONST = {
          * Routes can't import this constant, so the status route's query params and its param list spell it out too.
          */
         PAYMENT_INSTRUMENT_REDIRECT_ID_PARAM: 'paymentInstrumentId',
+
+        /**
+         * The query param the server adds to the KYC form's redirect URL when the bank account still needs a direct-debit authorization, so the status page opens Wise's
+         * direct-debit page next. Routes can't import this constant, so the status route's query params and its param list spell it out too.
+         */
+        KYC_REVIEW_REDIRECT_DIRECT_DEBIT_PARAM: 'continueToDirectDebit',
+
+        /** How long, in ms, the screen that takes the admin from the KYC form to the direct-debit page stays up at least, so it doesn't flash before Wise's page */
+        DIRECT_DEBIT_REDIRECT_MIN_DURATION: 2000,
 
         /** The bank account's field for the authorization being recorded, which marks it pending until the server answers and holds its error when the authorization fails */
         PAYMENT_INSTRUMENT_FIELD: 'wisePaymentInstrument',
@@ -1632,6 +1647,7 @@ const CONST = {
             OPEN: 'OPEN',
             DELETED: 'DELETED',
             LOCKED: 'LOCKED',
+            VALIDATION_FAILED: 'VALIDATION_FAILED',
         },
     },
     ENABLE_GLOBAL_REIMBURSEMENTS: {
@@ -2272,6 +2288,8 @@ const CONST = {
         // The backend rejects moving an expense into a report that already holds this many transactions, so the App
         // blocks the move up front with a warning instead of letting it fail silently.
         MAX_TRANSACTIONS: 500,
+        // The server accepts up to 50 source reports per merge, plus the report that is kept.
+        MAX_REPORTS_TO_MERGE: 51,
         UNREPORTED_REPORT_ID: '0',
         TRASH_REPORT_ID: '-1',
         SPLIT_REPORT_ID: '-2',
@@ -2305,6 +2323,7 @@ const CONST = {
             DUPLICATE_EXPENSE: 'duplicateExpense',
             DUPLICATE_REPORT: 'duplicateReport',
             MOVE_EXPENSE: 'moveExpense',
+            REPORT_HISTORY: 'reportHistory',
         },
         PRIMARY_ACTIONS: {
             SUBMIT: 'submit',
@@ -3297,6 +3316,7 @@ const CONST = {
             ROOT: 'BootsplashVisible',
             ONYX: 'BootsplashVisibleOnyx',
             ONYX_MIGRATIONS: 'BootsplashVisibleOnyxMigrations',
+            ONYX_READY: 'BootsplashVisibleOnyxReady',
             PUBLIC_ROOM_CHECK: 'BootsplashVisiblePublicRoomCheck',
             PUBLIC_ROOM_API: 'BootsplashVisiblePublicRoomAPI',
             NAVIGATION: 'BootsplashVisibleNavigation',
@@ -3421,6 +3441,9 @@ const CONST = {
         ATTRIBUTE_TONES_DURATION_MS: 'tones_duration_ms',
         ATTRIBUTE_TONES_OUTCOME: 'tones_outcome',
         ATTRIBUTE_CAPTURED_RECEIPT_PREVIEW_MS: 'captured_receipt_preview_ms',
+        ATTRIBUTE_BEFORE_RENDER_MS: 'before_render_ms',
+        ATTRIBUTE_RENDER_MS: 'render_ms',
+        ATTRIBUTE_AFTER_COMMIT_MS: 'after_commit_ms',
         ATTRIBUTE_PHOTO_WIDTH: 'photo_width',
         ATTRIBUTE_PHOTO_HEIGHT: 'photo_height',
         ATTRIBUTE_CAPTURE_DURATION_MS: 'capture_duration_ms',
@@ -3699,6 +3722,7 @@ const CONST = {
         UNAUTHORIZED: 401,
         // When Cloudflare answers with a challenge page instead of the API
         FORBIDDEN: 403,
+        PROXY_AUTHENTICATION_REQUIRED: 407,
         // When Cloudflare throttles
         TOO_MANY_REQUESTS: 429,
         INTERNAL_SERVER_ERROR: 500,
@@ -4966,19 +4990,20 @@ const CONST = {
         TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
         CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
-        SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
     },
 
     /**
      * The UK/EU Expensify Card program settles in GBP or EUR. The backend keeps the settings of each
      * currency under a key made of the card program and the currency.
      */
-    DUALENTRY_SETTLEMENT_STREAM: {
+    ACCOUNTING_SETTLEMENT_STREAM: {
         GBP: 'GB:GBP',
         EUR: 'GB:EUR',
     },
 
-    DUALENTRY_SETTLEMENT_STREAM_SETTING: {
+    ACCOUNTING_SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
+
+    ACCOUNTING_SETTLEMENT_STREAM_SETTING: {
         ENABLED: 'enabled',
         BANK_ACCOUNT_ID: 'bankAccountID',
         CARD_ACCOUNT_ID: 'cardAccountID',
@@ -8290,12 +8315,6 @@ const CONST = {
         EXPENSIFY_LOGO_MARGIN_RATIO: 0.03,
     },
 
-    ACCESSIBILITY_LABELS: {
-        COLLAPSE: 'Collapse',
-        EXPAND: 'Expand',
-        ERROR: 'Error',
-    },
-
     /**
      * Acceptable values for the `role` attribute on react native components.
      *
@@ -8689,14 +8708,8 @@ const CONST = {
         },
     },
 
-    /**
-     * native IDs for close buttons in Overlay component
-     */
-    OVERLAY: {
-        TOP_BUTTON_NATIVE_ID: 'overLayTopButton',
-        BOTTOM_BUTTON_NATIVE_ID: 'overLayBottomButton',
-    },
-
+    /** The form does not validate a field that loses focus to this button, so that no error flashes while a pane closes. */
+    OVERLAY_BUTTON_NATIVE_ID: 'overlayButton',
     BACK_BUTTON_NATIVE_ID: 'backButton',
     EMOJI_PICKER_BUTTON_NATIVE_ID: 'emojiPickerButton',
 
@@ -9150,6 +9163,10 @@ const CONST = {
         MAX_CACHED_PINNED_SNAPSHOTS: 25,
         // Keep in sync with FilterUtils::MAX_KEYWORD_TOKENS in Auth.
         MAX_KEYWORD_TOKENS: 50,
+        // Matches Auth's FilterUtils::isShortReportIDKeyword. Keep in sync with SHORT_REPORT_REFERENCE_REGEX in searchParser.peggy.
+        SHORT_REPORT_REFERENCE_REGEX: /^R00[0-9A-Za-z]{9}$/,
+        // Decodes to reportID 0, which means unreported expenses, so the parser keeps it a keyword. Keep in sync with searchParser.peggy.
+        UNREPORTED_SHORT_REPORT_REFERENCE: 'R00000000000',
         QUERY_ERROR_UUID: {
             TOO_MANY_KEYWORDS: '0e6765b2-f874-4750-b437-0a9b02ecf1d7',
             INVALID_REPORT_ID: '4a98efa5-a7f8-4413-9b52-8dbee6aaa651',
@@ -10344,6 +10361,7 @@ const CONST = {
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
             MISSING_RECEIPT: 'missingReceipt',
+            MISSING_CODING: 'missingCoding',
             OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
@@ -10857,6 +10875,11 @@ const CONST = {
             FAILED: 'failed',
         },
         TRIGGERS: RULE_TRIGGERS,
+        /**
+         * The vendorID a rule saves for "None". An empty vendorID means the rule doesn't set a vendor, so clearing it needs
+         * its own value. The server saves it as an empty vendor, which keeps vendor auto-matching off the expense.
+         */
+        VENDOR_ID_NONE: '__none__',
         /** Every action a rule can perform, across all rule kinds. */
         ACTIONS: {
             FORWARD_TO: 'ForwardTo',
@@ -11029,6 +11052,7 @@ const CONST = {
         HAS_HR_CONNECTION_ERROR: 'hasHRConnectionError',
         HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER: 'hasApprovalWorkflowNonMemberApprover',
         HAS_AGENT_ERRORS: 'hasAgentErrors',
+        HAS_VALIDATION_FAILED_BANK_ACCOUNT: 'hasValidationFailedBankAccount',
         HAS_GMAIL_CONNECTION_ERRORS: 'hasGmailConnectionErrors',
     },
 
@@ -11291,6 +11315,8 @@ const CONST = {
         INVOICE: 'invoice',
     },
     SKIPPABLE_COLLECTION_MEMBER_IDS: [String(DEFAULT_NUMBER_ID), '-1', 'undefined', 'null', 'NaN'] as string[],
+    // Fields copied from live Onyx updates into cached Search snapshots even when absent from the snapshot entry.
+    SNAPSHOT_MERGE_KEYS: ['pendingAction', 'pendingFields', 'receipt'] as string[],
     ACCOUNT_EXECUTIVE_LOGIN: 'Account Executive',
     // Legacy fallback login kept so personal details persisted in Onyx before the "Setup Specialist" → "Account Executive" rename are still excluded after users upgrade
     ACCOUNT_EXECUTIVE_LEGACY_LOGIN: 'Setup Specialist',
@@ -11681,6 +11707,8 @@ const CONST = {
 
         /** Prefix of the saved filter keys that hold the violation stage a user picked for one graph, followed by the graph key */
         VIOLATION_STAGE_SEARCH_KEY_PREFIX: 'insightsViolationStage_',
+        /** Prefix of the saved filter keys that hold the sort order a user picked on one graph, followed by the graph key */
+        SORT_ORDER_SEARCH_KEY_PREFIX: 'insightsSortOrder_',
 
         /** What a ranking graph that offers Exclude ranks, naming its items in the Exclude panel and the Excluding line */
         RANKED_ITEMS: {
@@ -11697,10 +11725,12 @@ const CONST = {
         DETAILS_SECTION: {
             SUMMARY: 'summary',
             RECENT_HISTORY: 'recentHistory',
+            BREAKDOWN: 'breakdown',
             BIGGEST_CHANGES: 'biggestChanges',
             TOP_EXPENSES: 'topExpenses',
         },
-        BIGGEST_CHANGES_LIMIT: 5,
+        /** Most rows a Details panel list shows, in Biggest changes and Breakdown */
+        DETAILS_ROW_LIMIT: 5,
         /** Changes from an average this large or larger are too big to read as a percentage, matching the AI insight cards */
         MAX_SHOWN_CHANGE_PERCENT: 1000,
         /** Minimum share of the headline total that future-dated spend needs for the future expenses note to show */

@@ -11,6 +11,7 @@ import type useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDet
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from '@libs/AgentRuleChangeLogUtils';
+import {isBillPayHistoryAction} from '@libs/BillPayReportActionUtils';
 import {isMobileSafari} from '@libs/Browser';
 import Clipboard from '@libs/Clipboard';
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
@@ -18,6 +19,7 @@ import EmailUtils from '@libs/EmailUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
 import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
+import getBillPayHistoryText, {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import getPlatform from '@libs/getPlatform';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -411,6 +413,9 @@ type ContextMenuActionPayload = {
     moneyRequestPolicy?: OnyxEntry<Policy>;
     card?: Card;
     originalReport: OnyxEntry<ReportType>;
+
+    /** Whether the action's report is an invoice linked to a bill, so its creation and submission show as Bill Pay history */
+    isInvoiceLinkedToBill?: boolean;
     isHarvestReport?: boolean;
     isTryNewDotNVPDismissed?: boolean;
     isTrackIntentUser?: boolean;
@@ -1228,6 +1233,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportParentAction,
                 card,
                 originalReport,
+                originalReportActions,
+                isInvoiceLinkedToBill,
                 isHarvestReport,
                 isTryNewDotNVPDismissed,
                 isTrackIntentUser,
@@ -1268,6 +1275,15 @@ const ContextMenuActions: ContextMenuAction[] = [
                     // When the user has highlighted part of a message, always copy exactly what's selected,
                     // regardless of the report action type (including system messages like "marked as paid").
                     setClipboardMessageWithCleanedMentions(selection, reportIDToName, accountIDToName);
+                } else if (isBillPayHistoryAction(reportAction, originalReport, !!isInvoiceLinkedToBill)) {
+                    // Match BillPayHistoryContent, which reads the report and actions that own the action
+                    const billPayText = getBillPayHistoryText(
+                        getBillPayHistoryParticipant(originalReport, reportAction, originalReportActions),
+                        personalDetails,
+                        translate,
+                        formatPhoneNumber,
+                    );
+                    setClipboardText(billPayText);
                 } else if (isReportPreviewAction) {
                     const iouReportID = getIOUReportIDFromReportActionPreview(reportAction);
                     const displayMessage = getReportPreviewMessageForCopy({
@@ -1393,15 +1409,15 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_IS_ATTENDEE_TRACKING_ENABLED) {
                     setClipboardText(getWorkspaceAttendeeTrackingUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_APPROVER) {
-                    setClipboardText(getDefaultApproverUpdateMessage(translate, reportAction));
+                    setClipboardText(getDefaultApproverUpdateMessage(translate, formatPhoneNumber, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_SUBMITS_TO) {
-                    setClipboardText(getSubmitsToUpdateMessage(translate, reportAction));
+                    setClipboardText(getSubmitsToUpdateMessage(translate, formatPhoneNumber, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FORWARDS_TO) {
-                    setClipboardText(getForwardsToUpdateMessage(translate, reportAction));
+                    setClipboardText(getForwardsToUpdateMessage(translate, formatPhoneNumber, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OVER_LIMIT_FORWARDS_TO) {
-                    setClipboardText(getOverLimitForwardsToUpdateMessage(translate, reportAction, convertToDisplayString));
+                    setClipboardText(getOverLimitForwardsToUpdateMessage(translate, formatPhoneNumber, reportAction, convertToDisplayString));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_APPROVAL_LIMIT) {
-                    setClipboardText(getApprovalLimitUpdateMessage(translate, reportAction, convertToDisplayString));
+                    setClipboardText(getApprovalLimitUpdateMessage(translate, formatPhoneNumber, reportAction, convertToDisplayString));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_PAY_APPROVED_REPORTS_ENABLED) {
                     setClipboardText(getAutoPayApprovedReportsEnabledMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REQUIRE_COMPANY_CARDS_ENABLED) {
@@ -1425,7 +1441,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_INVOICE_COMPANY_WEBSITE) {
                     setClipboardText(getInvoiceCompanyWebsiteUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REIMBURSER) {
-                    setClipboardText(getReimburserUpdateMessage(translate, reportAction));
+                    setClipboardText(getReimburserUpdateMessage(translate, formatPhoneNumber, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REIMBURSEMENT_ENABLED) {
                     setClipboardText(getWorkspaceReimbursementUpdateMessage(translate, reportAction));
                 } else if (reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_ACH_ACCOUNT) {
@@ -1564,17 +1580,17 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardText(translate('violations.resolvedDuplicates'));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
                     const integrationName = getOriginalMessage(reportAction)?.label;
-                    setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName));
+                    setClipboardMessage(getExportIntegrationMessageHTML(translate, reportAction, integrationName, false, originalReport));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION) {
                     setClipboardMessage(getUpdateRoomDescriptionMessage(translate, reportAction), reportIDToName);
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_AVATAR) {
                     setClipboardMessage(getRoomAvatarUpdatedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_EMPLOYEE) {
-                    setClipboardMessage(getPolicyChangeLogAddEmployeeMessage(translate, reportAction));
+                    setClipboardMessage(getPolicyChangeLogAddEmployeeMessage(translate, formatPhoneNumber, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE) {
-                    setClipboardMessage(getPolicyChangeLogUpdateEmployee(translate, reportAction, convertToDisplayString));
+                    setClipboardMessage(getPolicyChangeLogUpdateEmployee(translate, formatPhoneNumber, reportAction, convertToDisplayString));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_EMPLOYEE) {
-                    setClipboardMessage(getPolicyChangeLogDeleteMemberMessage(translate, reportAction));
+                    setClipboardMessage(getPolicyChangeLogDeleteMemberMessage(translate, formatPhoneNumber, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.DELETED_TRANSACTION) {
                     setClipboardMessage(getDeletedTransactionMessage(translate, reportAction, convertToDisplayString));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REOPENED) {
@@ -1680,9 +1696,9 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_POLICY_WORK_ARRANGEMENT)) {
                     setClipboardMessage(getPolicyWorkArrangementMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT)) {
-                    setClipboardMessage(getUpdatedMemberWorkArrangementMessage(translate, reportAction));
+                    setClipboardMessage(getUpdatedMemberWorkArrangementMessage(translate, formatPhoneNumber, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS)) {
-                    setClipboardMessage(getUpdatedMemberTravelAccessMessage(translate, reportAction));
+                    setClipboardMessage(getUpdatedMemberTravelAccessMessage(translate, formatPhoneNumber, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION)) {
                     setClipboardMessage(getAddedOfficeLocationMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_VENDOR)) {
@@ -1692,7 +1708,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION)) {
                     setClipboardMessage(getDeletedOfficeLocationMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION)) {
-                    setClipboardMessage(getUpdatedEmployeeOfficeLocationMessage(translate, reportAction));
+                    setClipboardMessage(getUpdatedEmployeeOfficeLocationMessage(translate, formatPhoneNumber, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.INDIVIDUAL_BUDGET_NOTIFICATION)) {
                     setClipboardMessage(getUpdatedIndividualBudgetNotificationMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SHARED_BUDGET_NOTIFICATION)) {
@@ -2046,9 +2062,12 @@ const ContextMenuActions: ContextMenuAction[] = [
         icon: 'ThreeDots',
         shouldShow: ({isMini}) => isMini,
         onPress: (closePopover, {openOverflowMenu, event, openContextMenu, anchorRef}) => {
-            // Keyboard presses reach this action too. openOverflowMenu's type leaves them out, but the popover handles them: it finds no pointer position and anchors to the menu button.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            openOverflowMenu(event as GestureResponderEvent | MouseEvent, anchorRef ?? {current: null});
+            // The mini menu is web-only, and its button turns Enter and Space into a click.
+            // A missing or raw key event, which this button never sends, keeps the menu closed.
+            if (!event || 'key' in event) {
+                return;
+            }
+            openOverflowMenu(event, anchorRef ?? {current: null});
             openContextMenu();
         },
         getDescription: () => {},

@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -83,6 +84,9 @@ function BusinessCentralPaymentMethodSelectPage({policy}: WithPolicyConnectionsP
         Navigation.goBack(backPath);
     };
 
+    const allOptions = paymentMethodOptions.length > 0 ? [noneOption, ...paymentMethodOptions] : [];
+    const draft = useAccountingSelectionDraft(data, selectPaymentMethod, allOptions);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -90,12 +94,12 @@ function BusinessCentralPaymentMethodSelectPage({policy}: WithPolicyConnectionsP
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="BusinessCentralPaymentMethodSelectPage"
             title="workspace.businessCentral.paymentMethod.label"
-            data={data}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={selectPaymentMethod}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={paymentMethodCode ?? ''}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL}
