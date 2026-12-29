@@ -72,13 +72,11 @@ function createPolicyVendor({
     }
 
     const optimisticVendorID = `${OPTIMISTIC_VENDOR_ID_PREFIX}${rand64()}`;
-    const activeIntegration = getActiveVendorMatchingIntegration(policy);
-    const optimisticOrigin = activeIntegration === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT ? CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT : CONST.POLICY.CONNECTIONS.NAME.QBO;
     const optimisticVendor: PolicyVendor = {
         externalID: optimisticVendorID,
         name: trimmedName,
         enabled: true,
-        origin: optimisticOrigin,
+        origin: getActiveVendorMatchingIntegration(policy),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
         errors: null,
     };
