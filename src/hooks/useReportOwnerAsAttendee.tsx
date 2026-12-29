@@ -28,8 +28,8 @@ function useReportOwnerAsAttendee(transaction: OnyxInputOrEntry<Transaction>): A
         reportOwnerAccountID ?? draftReportOwnerAccountID,
         cardHolderAccountID,
     );
-    const [creatorDetails] = usePersonalDetail(reportOwnerAccountIDAsAttendee);
-    return getReportOwnerAsAttendee(creatorDetails);
+    const [reportOwnerAsAttendee] = usePersonalDetail(reportOwnerAccountIDAsAttendee, getReportOwnerAsAttendee);
+    return reportOwnerAsAttendee;
 }
 
 export default useReportOwnerAsAttendee;
