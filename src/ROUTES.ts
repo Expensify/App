@@ -298,6 +298,20 @@ const DYNAMIC_ROUTES = {
         entryScreens: [SCREENS.SETTINGS.WALLET.ROOT],
         getRoute: (bankAccountID: string) => `${bankAccountID}/link-plaid` as const,
     },
+    FIX_BANK_ACCOUNT: {
+        path: 'fix-bank-account/:bankAccountID',
+        entryScreens: [
+            SCREENS.SETTINGS.WALLET.ROOT,
+            SCREENS.WORKSPACE.WORKFLOWS,
+            SCREENS.CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT_ROOT,
+            SCREENS.RIGHT_MODAL.SEARCH_REPORT,
+            SCREENS.RIGHT_MODAL.EXPENSE_REPORT,
+            SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT,
+            SCREENS.REPORT,
+            SCREENS.SEARCH.ROOT,
+        ],
+        getRoute: (bankAccountID: string) => `fix-bank-account/${bankAccountID}` as const,
+    },
     BANK_ACCOUNT_VERIFY_ACCOUNT: {
         path: 'verify-bank-account',
         entryScreens: [SCREENS.REIMBURSEMENT_ACCOUNT],
@@ -1510,12 +1524,7 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_INVITE_MESSAGE: {
         path: 'invite-message',
-        entryScreens: [
-            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE,
-            SCREENS.WORKSPACE.DYNAMIC_WORKFLOWS_APPROVALS_EXPENSES_FROM,
-            SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_NEW,
-            SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT,
-        ],
+        entryScreens: [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE, SCREENS.WORKSPACE.DYNAMIC_WORKFLOWS_APPROVALS_EXPENSES_FROM],
     },
     WORKSPACE_INVITE_WORK_ARRANGEMENT: {
         path: 'work-arrangement',
@@ -3838,10 +3847,14 @@ const ROUTES = {
         getRoute: (policyID: string, approverIndex: number, chooserApproverEmail?: string) =>
             `workspaces/${policyID}/workflows/approvals/approver?approverIndex=${approverIndex}${chooserApproverEmail ? `&chooserApproverEmail=${encodeURIComponent(chooserApproverEmail)}` : ''}` as const,
     },
+    WORKSPACE_WORKFLOWS_APPROVALS_APPROVER_CHANGE: {
+        route: 'workspaces/:policyID/workflows/approvals/approver-change',
+        getRoute: (policyID: string, approverIndex: number) => `workspaces/${policyID}/workflows/approvals/approver-change?approverIndex=${approverIndex}` as const,
+    },
     WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT: {
         route: 'workspaces/:policyID/workflows/approvals/approval-limit',
-        getRoute: (policyID: string, approverIndex: number, isAddingCondition?: boolean) =>
-            `workspaces/${policyID}/workflows/approvals/approval-limit?approverIndex=${approverIndex}${isAddingCondition ? '&isAddingCondition=true' : ''}` as const,
+        getRoute: (policyID: string, approverIndex: number, isAddingApprover?: boolean) =>
+            `workspaces/${policyID}/workflows/approvals/approval-limit?approverIndex=${approverIndex}${isAddingApprover ? '&isAddingApprover=true' : ''}` as const,
     },
     WORKSPACE_WORKFLOWS_APPROVALS_FORK: {
         route: 'workspaces/:policyID/workflows/approvals/:firstApproverEmail/fork',
@@ -6690,4 +6703,4 @@ type Route = {
 
 type DynamicRouteSuffix = (typeof DYNAMIC_ROUTES)[keyof typeof DYNAMIC_ROUTES]['path'];
 
-export type {Route, DynamicRouteSuffix};
+export type {Route, DynamicRouteConfig, DynamicRouteSuffix};

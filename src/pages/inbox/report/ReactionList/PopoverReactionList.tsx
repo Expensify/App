@@ -62,7 +62,6 @@ function PopoverReactionList({isVisible, emojiName, reportActionID, anchorPositi
             animationIn="fadeIn"
             disableAnimation={false}
             shouldSetModalVisibility={false}
-            fullscreen
             anchorRef={anchorRef}
             shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
         >
