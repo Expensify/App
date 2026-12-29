@@ -98,6 +98,9 @@ type InsightsChartWidgetProps = {
 
     isHeadline?: boolean;
 
+    /** Changes with every filter and control, so the summary shows their values at once instead of animating to them */
+    animationKey?: string;
+
     /** Keeps the summary skeleton visible when cached chart data is ready but the dashboard response is pending. */
     shouldWaitForSummary?: boolean;
 
@@ -184,6 +187,7 @@ function InsightsChartCard({
     average,
     headlineSummary,
     isHeadline = false,
+    animationKey,
     shouldWaitForSummary = false,
     isAverageLoaded,
     eligiblePolicyIDs,
@@ -523,6 +527,7 @@ function InsightsChartCard({
                 {isSummaryLoading && <InsightsChartSummarySkeleton />}
                 {isHeadline && state === INSIGHTS_CHART_STATE.READY && headlineSummary && (
                     <InsightsChartSummary
+                        key={animationKey}
                         summary={headlineSummary}
                         stages={stages}
                         currency={filters.groupCurrency}

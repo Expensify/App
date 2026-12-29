@@ -8,8 +8,10 @@ import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useStyleUtils from '@hooks/useStyleUtils';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Accessibility from '@libs/Accessibility';
 import DateUtils from '@libs/DateUtils';
 
 import type {InsightsChartStage} from '@pages/Insights/dashboardSpecs';
@@ -20,13 +22,17 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {InsightsHeadlineSummary} from '@src/types/onyx/InsightsDashboard';
 
-import React from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
+import InsightsRollingSentence from './InsightsRollingSentence';
 
 const SKELETON_HEADLINE_WIDTH = 136;
 const SKELETON_BREAKDOWN_WIDTH = 220;
+
+/** How long after the headline the change and breakdown start to move */
+const FOLLOW_UP_DELAY = 80;
 
 const stageLabels = {
     [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED]: 'insightsPage.headline.timeToSubmit',
@@ -41,46 +47,87 @@ type InsightsChartSummaryProps = {
     shouldShowChange: boolean;
 };
 
+type SummaryNumber = {
+    getSentence?: (formattedNumber: string) => string;
+    formattedValue: string;
+    value: number;
+};
+
+type InsightsChartSummaryChangeProps = {
+    formattedValue: string;
+    value: number;
+    isIncrease: boolean;
+};
+
+function InsightsChartSummaryChange({formattedValue, value, isIncrease}: InsightsChartSummaryChangeProps) {
+    const {translate} = useLocalize();
+    const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong']);
+    const isReducedMotionEnabled = Accessibility.useReducedMotion();
+    const [shownIsIncrease, setShownIsIncrease] = useState(isIncrease);
+
+    // Flips the arrow and color together with the change's number, which starts moving after the headline's
+    useEffect(() => {
+        if (shownIsIncrease === isIncrease) {
+            return;
+        }
+        const timeoutID = setTimeout(() => setShownIsIncrease(isIncrease), isReducedMotionEnabled ? 0 : FOLLOW_UP_DELAY);
+        return () => clearTimeout(timeoutID);
+    }, [isIncrease, shownIsIncrease, isReducedMotionEnabled]);
+
+    return (
+        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1, styles.flexShrink1]}>
+            <Icon
+                src={shownIsIncrease ? icons.ArrowUpLong : icons.ArrowDownLong}
+                fill={StyleUtils.getSpendChangeIconColor(shownIsIncrease)}
+                width={variables.iconSizeXXSmall}
+                height={variables.iconSizeXXSmall}
+            />
+            <View style={[styles.flexRow, styles.flexWrap, styles.flexShrink1]}>
+                <InsightsRollingSentence
+                    getSentence={(change) => translate('insightsPage.headline.vsPreviousPeriod', change)}
+                    formattedValue={formattedValue}
+                    value={value}
+                    variant="label"
+                    color={StyleUtils.getSpendChangeTextColor(shownIsIncrease)}
+                    delay={FOLLOW_UP_DELAY}
+                    accessibilityLabel={translate(
+                        'insightsPage.headline.vsPreviousPeriod',
+                        translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', formattedValue),
+                    )}
+                />
+            </View>
+        </View>
+    );
+}
+
 function InsightsChartSummary({summary, stages, currency, shouldShowChange}: InsightsChartSummaryProps) {
     const {translate, numberFormat} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
-    const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong']);
     const {cardPaddingHorizontal, shouldUseNarrowLayout} = useLayoutSpacing();
     const {current, previous} = summary;
     const formatDuration = (value: number) => DateUtils.formatAverageDuration(value, translate, numberFormat);
-    let headline: string;
-    let breakdown: string[];
+    let headline: SummaryNumber;
     let value: number;
     let previousValue: number | undefined;
     let isDuration = false;
+    let currentStages: ReturnType<typeof getEfficiencyHeadlineStages> = [];
     if ('total' in current) {
         value = current.total;
         previousValue = previous && 'total' in previous ? previous.total : undefined;
-        headline = convertToDisplayString(value, currency);
-        breakdown = [
-            translate('iou.expenseCount', {
-                count: current.expenseCount,
-                formattedCount: numberFormat(current.expenseCount),
-            }),
-        ];
-        if (current.expenseCount > 0) {
-            const averageExpense = convertToDisplayString(current.total / current.expenseCount, currency);
-            breakdown.push(translate('insightsPage.headline.averageExpense', averageExpense));
-        }
+        headline = {formattedValue: convertToDisplayString(value, currency), value};
     } else if ('violations' in current) {
         value = current.violations;
         previousValue = previous && 'violations' in previous ? previous.violations : undefined;
-        headline = translate('insightsPage.headline.violationCount', {count: value, formattedCount: numberFormat(value)});
-        breakdown = [
-            translate('insightsPage.headline.flaggedExpenses', {
-                count: current.flaggedExpenses,
-                formattedCount: numberFormat(current.flaggedExpenses),
-            }),
-        ];
+        headline = {
+            getSentence: (formattedCount) => translate('insightsPage.headline.violationCount', {count: current.violations, formattedCount}),
+            formattedValue: numberFormat(value),
+            value,
+        };
     } else {
-        const currentStages = getEfficiencyHeadlineStages(current, stages);
+        currentStages = getEfficiencyHeadlineStages(current, stages);
         const average = getEfficiencyHeadlineAverage(currentStages);
         if (average === undefined) {
             return null;
@@ -92,64 +139,111 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
             previousValue = getEfficiencyHeadlineAverage(previousStages);
         }
         isDuration = true;
-        headline = formatDuration(value);
-        breakdown = currentStages.map(({workflowStage, duration}) => translate(stageLabels[workflowStage], formatDuration(duration)));
+        headline = {formattedValue: formatDuration(value), value};
     }
 
     const difference = previousValue === undefined ? 0 : value - previousValue;
-    let change: string | undefined;
+    let change: Pick<SummaryNumber, 'formattedValue' | 'value'> | undefined;
     if (shouldShowChange && difference !== 0) {
         if (isDuration) {
             if (Math.round(Math.abs(difference) / CONST.DATE.SECONDS_PER_MINUTE) !== 0) {
-                change = formatDuration(Math.abs(difference));
+                change = {formattedValue: formatDuration(Math.abs(difference)), value: Math.abs(difference)};
             }
         } else if (previousValue) {
             const ratio = Math.abs(difference / previousValue);
             if (Math.round(ratio * 100) !== 0) {
-                change = numberFormat(ratio, {style: 'percent', maximumFractionDigits: 0});
+                change = {formattedValue: numberFormat(ratio, {style: 'percent', maximumFractionDigits: 0}), value: ratio};
             }
         }
     }
 
-    const isIncrease = difference > 0;
     return (
         <View style={[cardPaddingHorizontal, styles.mb3, styles.gap1]}>
             <View style={shouldUseNarrowLayout ? [styles.flexColumn, styles.alignItemsStart, styles.gap1] : [styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.gap2]}>
-                <Text variant="h1">{headline}</Text>
+                <View style={[styles.flexRow, styles.flexWrap, styles.flexShrink1]}>
+                    <InsightsRollingSentence
+                        getSentence={headline.getSentence}
+                        formattedValue={headline.formattedValue}
+                        value={headline.value}
+                        variant="h1"
+                    />
+                </View>
                 {!!change && (
-                    <View
-                        style={[styles.flexRow, styles.alignItemsCenter, styles.gap1, styles.flexShrink1]}
-                        role="group"
-                        accessible
-                        accessibilityLabel={translate(
-                            'insightsPage.headline.vsPreviousPeriod',
-                            translate(isIncrease ? 'insightsPage.compare.increase' : 'insightsPage.compare.decrease', change),
-                        )}
-                    >
-                        <Icon
-                            src={isIncrease ? icons.ArrowUpLong : icons.ArrowDownLong}
-                            fill={StyleUtils.getSpendChangeIconColor(isIncrease)}
-                            width={variables.iconSizeXXSmall}
-                            height={variables.iconSizeXXSmall}
-                        />
-                        <Text
-                            variant="label"
-                            color={StyleUtils.getSpendChangeTextColor(isIncrease)}
-                            style={styles.flexShrink1}
-                            aria-hidden
-                        >
-                            {translate('insightsPage.headline.vsPreviousPeriod', change)}
-                        </Text>
-                    </View>
+                    <InsightsChartSummaryChange
+                        formattedValue={change.formattedValue}
+                        value={change.value}
+                        isIncrease={difference > 0}
+                    />
                 )}
             </View>
-            <Text
-                variant="label"
-                style={styles.textSupporting}
-            >
-                {breakdown.join(` ${CONST.DOT_SEPARATOR} `)}
-            </Text>
+            <View style={[styles.flexRow, styles.flexWrap]}>
+                {'total' in current && (
+                    <>
+                        <InsightsChartSummaryBreakdownItem
+                            getSentence={(formattedCount) => translate('iou.expenseCount', {count: current.expenseCount, formattedCount})}
+                            formattedValue={numberFormat(current.expenseCount)}
+                            value={current.expenseCount}
+                        />
+                        {current.expenseCount > 0 && (
+                            <>
+                                <InsightsChartSummarySeparator />
+                                <InsightsChartSummaryBreakdownItem
+                                    getSentence={(amount) => translate('insightsPage.headline.averageExpense', amount)}
+                                    formattedValue={convertToDisplayString(current.total / current.expenseCount, currency)}
+                                    value={current.total / current.expenseCount}
+                                />
+                            </>
+                        )}
+                    </>
+                )}
+                {'violations' in current && (
+                    <InsightsChartSummaryBreakdownItem
+                        getSentence={(formattedCount) => translate('insightsPage.headline.flaggedExpenses', {count: current.flaggedExpenses, formattedCount})}
+                        formattedValue={numberFormat(current.flaggedExpenses)}
+                        value={current.flaggedExpenses}
+                    />
+                )}
+                {currentStages.map(({workflowStage, duration}, index) => (
+                    <React.Fragment key={workflowStage}>
+                        {index > 0 && <InsightsChartSummarySeparator />}
+                        <InsightsChartSummaryBreakdownItem
+                            getSentence={(formattedDuration) => translate(stageLabels[workflowStage], formattedDuration)}
+                            formattedValue={formatDuration(duration)}
+                            value={duration}
+                        />
+                    </React.Fragment>
+                ))}
+            </View>
         </View>
+    );
+}
+
+/** Number in the breakdown under the headline */
+function InsightsChartSummaryBreakdownItem({getSentence, formattedValue, value}: SummaryNumber) {
+    const theme = useTheme();
+    return (
+        <InsightsRollingSentence
+            getSentence={getSentence}
+            formattedValue={formattedValue}
+            value={value}
+            variant="label"
+            color={theme.textSupporting}
+            delay={FOLLOW_UP_DELAY}
+        />
+    );
+}
+
+/** Dot between two numbers of the breakdown */
+function InsightsChartSummarySeparator() {
+    const theme = useTheme();
+    return (
+        <Text
+            variant="label"
+            color={theme.textSupporting}
+            aria-hidden
+        >
+            {` ${CONST.DOT_SEPARATOR} `}
+        </Text>
     );
 }
 
