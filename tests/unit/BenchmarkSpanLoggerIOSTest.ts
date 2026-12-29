@@ -1,12 +1,17 @@
 import writeBenchmarkLog from '@libs/telemetry/writeBenchmarkLog/index.ios';
 
-const mockMkdir = jest.fn<Promise<void>, [string]>(() => Promise.resolve());
-const mockWriteFile = jest.fn<Promise<void>, [string, string, string]>(() => Promise.resolve());
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-jest.mock('react-native-fs', () => ({
-    CachesDirectoryPath: '/Library/Caches',
-    mkdir: (...args: [string]) => mockMkdir(...args),
-    writeFile: (...args: [string, string, string]) => mockWriteFile(...args),
+const mockMkdir = jest.fn<Promise<void>, [string]>(() => Promise.resolve());
+const mockWriteFile = jest.fn<Promise<number>, [string, string, string]>(() => Promise.resolve(0));
+
+jest.mock('react-native-blob-util', () => ({
+    fs: {
+        dirs: {CacheDir: '/Library/Caches'},
+        isDir: () => Promise.resolve(false),
+        mkdir: (...args: [string]) => mockMkdir(...args),
+        writeFile: (...args: [string, string, string]) => mockWriteFile(...args),
+    },
 }));
 
 describe('iOS benchmark span logging', () => {
@@ -15,8 +20,7 @@ describe('iOS benchmark span logging', () => {
 
         try {
             writeBenchmarkLog('[EXPENSIFY_BENCHMARK] {"durationMs":250}', 'Manual/App Startup');
-            await Promise.resolve();
-            await Promise.resolve();
+            await waitForBatchedUpdates();
 
             expect(mockMkdir).toHaveBeenCalledWith('/Library/Caches/ExpensifyBenchmark');
             expect(mockWriteFile).toHaveBeenCalledWith('/Library/Caches/ExpensifyBenchmark/Manual%2FApp%20Startup.log', '[EXPENSIFY_BENCHMARK] {"durationMs":250}', 'utf8');

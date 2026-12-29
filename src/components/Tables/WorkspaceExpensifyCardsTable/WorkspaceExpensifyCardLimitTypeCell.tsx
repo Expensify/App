@@ -37,6 +37,7 @@ function WorkspaceExpensifyCardLimitTypeCell({limitType, card, policy, canEdit, 
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('workspace.card.issueNewCard.limitType')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             anchorRef={anchorRef}
