@@ -62,7 +62,7 @@ function TransactionListItemWide({
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowFocus, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} =
         useCopyableTextRowPress();
-    useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
+    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus, shouldHandBackFocusOnRecycle: true});
 
     const transactionItem = item;
     const {isSelected} = useRowSelection(item.keyForList, transactionItem.selectionGroupKey);

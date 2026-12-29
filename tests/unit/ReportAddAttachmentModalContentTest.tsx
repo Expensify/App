@@ -27,7 +27,6 @@ jest.mock('@libs/actions/Report', () => ({openReport: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({dismissModal: jest.fn()}));
 jest.mock('@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment', () => () => jest.fn());
 jest.mock('@pages/media/AttachmentModalScreen/routes/hooks/useNavigateToReportOnRefresh', () => jest.fn());
-jest.mock('@pages/media/AttachmentModalScreen/routes/hooks/useReportAttachmentModalType', () => () => undefined);
 jest.mock('@pages/media/AttachmentModalScreen/routes/report/ReportAddAttachmentModalContent/AddAttachmentModalCarouselView', () => () => null);
 jest.mock('@pages/media/AttachmentModalScreen/AttachmentModalContainer', () => (props: AttachmentModalContainerProps<Screen>) => {
     mockContainerProps = props;

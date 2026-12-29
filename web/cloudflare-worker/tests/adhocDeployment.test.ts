@@ -1,13 +1,14 @@
 /** Simulate isolated Worker Previews in workerd with trusted packaging, real branch code and Static Assets. */
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, before, describe, test} from 'node:test';
 import {createTestHarness, experimental_readRawConfig} from 'wrangler';
 
 import {createConfig, createWrapper, getIdentity, getTarget, prepareDirectory} from '../scripts/adhocConfig.ts';
+import copyWorkerSource from './copyWorkerSource.ts';
 
 const WORKER_DIR = path.resolve(import.meta.dirname, '..');
 const EXTRACT_SCRIPT = path.resolve(WORKER_DIR, '../../scripts/extractAdhocAssets.ts');
@@ -22,10 +23,10 @@ describe('Worker Preview runtime packaging', () => {
     before(async () => {
         for (const prNumber of ['123', '456']) {
             const branch = path.join(temp, prNumber);
-            cpSync(path.join(WORKER_DIR, 'src'), path.join(branch, 'src'), {recursive: true});
+            const sourceDir = copyWorkerSource(branch);
             mkdirSync(path.join(branch, 'dist'), {recursive: true});
             writeFileSync(path.join(branch, 'dist/index.html'), FIXTURE_HTML);
-            const entryPath = path.join(branch, 'src/index.ts');
+            const entryPath = path.join(sourceDir, 'index.ts');
             const entry = readFileSync(entryPath, 'utf8');
             const target = "headers.set('Cache-Control', isErrorStatus(file.status) ? 'no-store' : 'no-cache');";
             assert.ok(entry.includes(target), 'The real Worker entry point must contain the fixture edit target');
@@ -33,7 +34,7 @@ describe('Worker Preview runtime packaging', () => {
             const {rawConfig} = experimental_readRawConfig({config: path.join(WORKER_DIR, 'wrangler.jsonc')});
             const runtime = {compatibility_date: rawConfig.compatibility_date ?? '', compatibility_flags: rawConfig.compatibility_flags ?? []};
             const branchConfig = path.join(branch, 'branch.json');
-            writeFileSync(branchConfig, JSON.stringify({name: `fixture-${prNumber}`, main: 'src/index.ts', ...runtime}));
+            writeFileSync(branchConfig, JSON.stringify({name: `fixture-${prNumber}`, main: path.relative(branch, entryPath), ...runtime}));
             execFileSync(
                 process.execPath,
                 [path.join(WORKER_DIR, 'node_modules/wrangler/bin/wrangler.js'), 'deploy', '--dry-run', '--config', branchConfig, '--outdir', path.join(branch, 'bundle')],
