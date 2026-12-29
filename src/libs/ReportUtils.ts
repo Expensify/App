@@ -6940,11 +6940,10 @@ type GetReportPreviewMessageBaseParams = {
  * `translateLocal`.
  */
 function getReportPreviewMessageForCopy(
-    params: Pick<GetReportPreviewMessageBaseParams, 'reportOrID' | 'iouReportAction' | 'originalReportAction'> & {derivedReportName: string | undefined},
+    params: Pick<GetReportPreviewMessageBaseParams, 'iouReportAction' | 'originalReportAction'> & {report: OnyxEntry<Report>; derivedReportName: string | undefined},
 ): string {
-    const {reportOrID, iouReportAction = null, derivedReportName} = params;
+    const {report, iouReportAction = null, derivedReportName} = params;
     const originalReportAction = params.originalReportAction ?? iouReportAction;
-    const report = typeof reportOrID === 'string' ? getReport(reportOrID, deprecatedAllReports) : reportOrID;
     if (report) {
         return getReportName(report, derivedReportName) || (originalReportAction?.childReportName ?? '');
     }

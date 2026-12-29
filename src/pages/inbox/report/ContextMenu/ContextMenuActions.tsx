@@ -79,7 +79,6 @@ import {
     getIntegrationSyncFailedMessage,
     getInvoiceCompanyNameUpdateMessage,
     getInvoiceCompanyWebsiteUpdateMessage,
-    getIOUReportIDFromReportActionPreview,
     getJoinRequestMessage,
     getMarkedReimbursedMessage,
     getMergedReportsMessage,
@@ -1284,11 +1283,10 @@ const ContextMenuActions: ContextMenuAction[] = [
                     );
                     setClipboardText(billPayText);
                 } else if (isReportPreviewAction) {
-                    const iouReportID = getIOUReportIDFromReportActionPreview(reportAction);
                     const displayMessage = getReportPreviewMessageForCopy({
-                        reportOrID: childReport,
+                        report: childReport,
                         iouReportAction: reportAction,
-                        derivedReportName: iouReportID ? reportAttributes?.[iouReportID]?.reportName : undefined,
+                        derivedReportName: childReport?.reportID ? reportAttributes?.[childReport.reportID]?.reportName : undefined,
                     });
                     setClipboardText(displayMessage);
                 } else if (isTaskActionReportActionsUtils(reportAction)) {

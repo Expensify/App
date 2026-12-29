@@ -27590,7 +27590,7 @@ describe('ReportUtils', () => {
             };
 
             // When we call getReportPreviewMessageForCopy
-            const result = getReportPreviewMessageForCopy({reportOrID: report, iouReportAction: reportAction, originalReportAction: reportAction, derivedReportName: undefined});
+            const result = getReportPreviewMessageForCopy({report, iouReportAction: reportAction, originalReportAction: reportAction, derivedReportName: undefined});
 
             // Then it should return the childReportName instead of "payer owes $0"
             expect(result).toBe('Expense Report 2025-01-15');
@@ -27606,7 +27606,7 @@ describe('ReportUtils', () => {
             };
 
             // When the report preview message is built for copying
-            const result = getReportPreviewMessageForCopy({reportOrID: undefined, iouReportAction: reportAction, originalReportAction: reportAction, derivedReportName: undefined});
+            const result = getReportPreviewMessageForCopy({report: undefined, iouReportAction: reportAction, originalReportAction: reportAction, derivedReportName: undefined});
 
             // Then it is the report name stored on the report preview
             expect(result).toBe('Child Report Name');
@@ -27633,7 +27633,7 @@ describe('ReportUtils', () => {
 
             // When called with reportAttributes that provide a report name, it should be preferred over the report's own name
             const result = getReportPreviewMessageForCopy({
-                reportOrID: report,
+                report,
                 iouReportAction: reportAction,
                 originalReportAction: reportAction,
                 derivedReportName: reportAttributes?.[report.reportID]?.reportName,
