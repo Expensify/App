@@ -32,3 +32,18 @@
 - Upstream PR/issue: https://github.com/jestjs/jest/pull/16816 (only covers Jest's own files)
 - E/App issue: https://github.com/Expensify/App/issues/111421
 - PR introducing patch: https://github.com/Expensify/App/pull/111425
+
+### [jest-runtime+30.5.2+003+copy-coverage-faster.patch](jest-runtime+30.5.2+003+copy-coverage-faster.patch)
+
+- Reason:
+
+    ```
+    After every test file, Jest copies the coverage of every module that file loaded. It rebuilt all of it property by
+    property, which took about a quarter of the CPU time of a CI test job. Coverage is plain data, so this patch copies it
+    with the small function that Jest has merged. For our Istanbul coverage, the copy is identical.
+    Remove this patch when we update to the first Jest release after 30.5.2.
+    ```
+
+- Upstream PR/issue: https://github.com/jestjs/jest/pull/16821
+- E/App issue: https://github.com/Expensify/App/issues/111421
+- PR introducing patch: https://github.com/Expensify/App/pull/111425
