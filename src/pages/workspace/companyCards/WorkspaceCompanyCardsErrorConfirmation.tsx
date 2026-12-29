@@ -49,9 +49,7 @@ function WorkspaceCompanyCardsErrorConfirmation({policyID, newFeed, errorMessage
         }
         const {cardList, ...cards} = cardsList ?? {};
         const cardIDs = Object.keys(cards);
-        const feedToOpen = ObjectUtils.typedKeys(companyFeeds).find(
-            (feed) => feed !== newFeed && companyFeeds[feed]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-        );
+        const feedToOpen = ObjectUtils.typedKeys(companyFeeds).find((feed) => feed !== newFeed && companyFeeds[feed]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
         deleteWorkspaceCompanyCardFeed(policyID, domainOrWorkspaceAccountID, getCompanyCardFeed(newFeed), cardIDs, feedToOpen);
     };
 
