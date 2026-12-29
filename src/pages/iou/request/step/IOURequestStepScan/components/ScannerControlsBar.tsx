@@ -133,13 +133,17 @@ function ScannerControlsBar({
         spacer
     );
 
+    const resetPicker = () => {
+        setIsAttachmentPickerActive(false);
+        onAttachmentPickerStatusChange?.(false);
+    };
+
     return (
         <View style={[styles.justifyContentAround, styles.alignItemsCenter, styles.p3, !isInLandscapeMode && styles.flexRow]}>
             <AttachmentPicker
-                onOpenPicker={() => {
-                    setIsAttachmentPickerActive(true);
-                    onAttachmentPickerStatusChange?.(true);
-                }}
+                // Block auto-capture through dismissal without showing the loader behind the menu.
+                onSelectPicker={() => setIsAttachmentPickerActive(true)}
+                onOpenPicker={() => onAttachmentPickerStatusChange?.(true)}
                 fileLimit={shouldAcceptMultipleFiles ? CONST.API_ATTACHMENT_VALIDATIONS.MAX_FILE_LIMIT : 1}
                 shouldValidateImage={false}
             >
@@ -156,11 +160,8 @@ function ScannerControlsBar({
                         onPress={() =>
                             openPicker({
                                 onPicked,
-                                onCanceled: () => onAttachmentPickerStatusChange?.(false),
-                                onClosed: () => {
-                                    setIsAttachmentPickerActive(false);
-                                    onAttachmentPickerStatusChange?.(false);
-                                },
+                                onCanceled: resetPicker,
+                                onClosed: resetPicker,
                             })
                         }
                     >

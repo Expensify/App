@@ -206,6 +206,7 @@ function AttachmentPicker({
     shouldHideGalleryOption = false,
     acceptedFileTypes,
     fileLimit = 1,
+    onSelectPicker,
     onOpenPicker,
     shouldSkipAttachmentTypeModal = false,
 }: AttachmentPickerProps) {
@@ -556,6 +557,9 @@ function AttachmentPicker({
             return;
         }
         pickerRequest.current = item;
+        if ('pickAttachment' in item) {
+            onSelectPicker?.();
+        }
         close();
     };
 

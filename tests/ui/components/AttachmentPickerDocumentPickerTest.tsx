@@ -14,6 +14,8 @@ import useTheme from '@hooks/useTheme';
 import processPickedAssetsSequentially from '@libs/fileDownload/processPickedAssets';
 import getPlatform from '@libs/getPlatform';
 
+import ScannerControlsBar from '@pages/iou/request/step/IOURequestStepScan/components/ScannerControlsBar';
+
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
 
@@ -25,9 +27,11 @@ import React from 'react';
 import {Alert} from 'react-native';
 import {launchImageLibrary} from 'react-native-image-picker';
 import Onyx from 'react-native-onyx';
+import {RESULTS} from 'react-native-permissions';
 
 import {translateLocal} from '../../utils/TestHelper';
 
+jest.mock('@components/AttachmentPicker', () => jest.requireActual<{default: typeof AttachmentPicker}>('@components/AttachmentPicker/index.native'));
 jest.mock(
     '@components/Popover',
     () =>
@@ -243,6 +247,44 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         expect(onClosed).toHaveBeenCalledTimes(1);
         fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
         expect(screen.getByRole('button', {name: translateLocal(option)})).toBeTruthy();
+    });
+
+    it.each(['attachmentPicker.chooseDocument', 'attachmentPicker.chooseFromGallery'] as const)('blocks scanner auto-capture during dismissal for %s', (option) => {
+        // Given a scanner that can resume auto-capture as soon as the menu starts closing.
+        jest.useFakeTimers();
+        const setPickerActive = jest.fn();
+        const setLoaderVisible = jest.fn();
+        render(
+            <OnyxListItemProvider>
+                <LocaleContextProvider>
+                    <ScannerControlsBar
+                        isInLandscapeMode={false}
+                        cameraPermissionStatus={RESULTS.GRANTED}
+                        setIsAttachmentPickerActive={setPickerActive}
+                        onAttachmentPickerStatusChange={setLoaderVisible}
+                        onPicked={jest.fn()}
+                        capturePhoto={jest.fn()}
+                    />
+                </LocaleContextProvider>
+            </OnyxListItemProvider>,
+        );
+
+        // When dismissal takes longer than a steady receipt needs to trigger capture.
+        fireEvent.press(screen.getByLabelText(translateLocal('receipt.gallery')), {nativeEvent: {}});
+        fireEvent.press(screen.getByRole('button', {name: translateLocal(option)}), {nativeEvent: {}});
+        expect(setPickerActive).toHaveBeenLastCalledWith(true);
+        jest.advanceTimersByTime(900);
+        expect(setPickerActive).toHaveBeenLastCalledWith(true);
+        expect(setLoaderVisible).not.toHaveBeenCalled();
+
+        // Then cancelling before launch must let the scanner resume without opening a picker.
+        const popover = screen.UNSAFE_getByType(Popover);
+        fireEvent(popover, 'close');
+        fireEvent(popover, 'modalHide');
+        jest.advanceTimersByTime(0);
+        expect(setPickerActive).toHaveBeenLastCalledWith(false);
+        expect(mockPick).not.toHaveBeenCalled();
+        expect(launchImageLibrary).not.toHaveBeenCalled();
     });
 
     it.each([false, true])('cancels Android Choose file on Back with dismissal complete: %s', (hasHidden) => {

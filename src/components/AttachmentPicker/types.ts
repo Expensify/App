@@ -59,6 +59,10 @@ type AttachmentPickerProps = {
     /** Whether to allow multiple files to be selected. */
     fileLimit?: number;
 
+    /** Called when Files or Gallery is selected, before the native attachment menu starts closing. */
+    onSelectPicker?: () => void;
+
+    /** Called when the file or gallery picker launches, after any menu dismissal. */
     onOpenPicker?: () => void;
 
     /** When true, skip the Camera/Gallery/Document modal and open the document picker directly (native only). */
