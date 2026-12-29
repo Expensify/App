@@ -1,4 +1,5 @@
 import type {Part} from '@libs/actions/Policy/CopyPolicySettings';
+import type {ControlOnlyCopyReason} from '@libs/CopyPolicySettingsControlRules';
 import {
     areAllTargetsAccountingCompatible,
     areAllTargetsCompatibleForAccountingPart,
@@ -961,6 +962,25 @@ describe('CopyPolicySettingsUtils', () => {
                 // When the upgrade step gate is evaluated
                 // Then it is false because nothing selected needs Control
                 expect(shouldShowCopyPolicySettingsUpgradeStep([collectTarget(1)], ['categories'] as Part[])).toBe(false);
+            });
+
+            it('is true when the source uses a Control-only setting inside a part Collect can receive', () => {
+                // Given a Collect target and a category GL code on the source, with only Categories selected
+                const target = collectTarget(1);
+                const reasons: ControlOnlyCopyReason[] = [
+                    {
+                        part: CONST.POLICY.POLICY_FEATURE.CATEGORIES,
+                        reason: 'categories.codes',
+                        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryCodes',
+                        policyIDs: [target.id],
+                    },
+                ];
+
+                // When the upgrade step gate is evaluated with that reason
+                const shouldShowUpgradeStep = shouldShowCopyPolicySettingsUpgradeStep([target], [CONST.POLICY.POLICY_FEATURE.CATEGORIES], undefined, reasons);
+
+                // Then it is true, because the reason alone must open the upgrade step before the server rejects the copy
+                expect(shouldShowUpgradeStep).toBe(true);
             });
 
             it('is true when rules target a Collect workspace', () => {

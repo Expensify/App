@@ -9,13 +9,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
 
 import useOnyxState from './useOnyxState';
-import {usePersonalDetail} from './usePersonalDetails';
 
 /** The Control-only settings the source uses within the selected parts, for the Collect targets among the given target workspaces. Categories and tags come from the data the copy flow loads for the source. */
 function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: readonly Part[], targetPolicyIDs: readonly string[] | undefined): ControlOnlyCopyReason[] {
     const sourceCurrency = sourcePolicy?.outputCurrency || CONST.CURRENCY.USD;
     const isCurrencyCopied = parts.includes('currency');
-    const [ruleBotEmail] = usePersonalDetail(sourcePolicy?.ruleBotAccountID, (personalDetail) => personalDetail?.login);
     return useOnyxState((state) => {
         // Only a Control source is checked, so a Collect source skips reading and copying its categories and tags.
         if (sourcePolicy?.type !== CONST.POLICY.TYPE.CORPORATE) {
@@ -33,12 +31,14 @@ function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: read
             {
                 policy: sourcePolicy,
                 categories:
-                    parts.includes('categories') && areCategoriesEnabled(sourcePolicy)
+                    parts.includes(CONST.POLICY.POLICY_FEATURE.CATEGORIES) && areCategoriesEnabled(sourcePolicy)
                         ? buildCopyPolicySettingsCategories(state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`])
                         : undefined,
-                tagLists: parts.includes('tags') && areTagsEnabled(sourcePolicy) ? buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`]) : undefined,
+                tagLists:
+                    parts.includes(CONST.POLICY.POLICY_FEATURE.TAGS) && areTagsEnabled(sourcePolicy)
+                        ? buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`])
+                        : undefined,
                 collectTargets,
-                ruleBotEmail,
             },
             parts,
         );

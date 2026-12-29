@@ -484,6 +484,7 @@ export {
     isCurrencyBlockedByTargetBA,
     needsCurrencyForWorkflows,
     isCopyPolicySettingsPartEnabledOnSource,
+    policyHasWithdrawalAccount,
     getTimeTrackingCopySettingsDescription,
     hasTravelEntity,
     shouldRequireTravelTerms,

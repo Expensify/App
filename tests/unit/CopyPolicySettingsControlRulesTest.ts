@@ -70,14 +70,6 @@ describe('getControlOnlyCopyReasons', () => {
     it.each<[string, ControlRuleSource]>([
         ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}})],
         ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.INTEGRATION_ADMIN}}})],
-        [
-            'members.customRoles',
-            {
-                ...makeSource({ruleBotAccountID: 7, employeeList: {'rulebot@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}),
-                ruleBotEmail: 'rulebot@test.com',
-                collectTargets: [{...usdTarget, ruleBotAccountID: 7}],
-            },
-        ],
         ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED})],
         ['workflows.advancedApproval', makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL})],
         ['workflows.autoApproval', makeSource({autoApproval: {limit: 10000}})],
@@ -91,7 +83,7 @@ describe('getControlOnlyCopyReasons', () => {
         ],
         ['categories.codes', makeSource({}, category({'GL Code': '6000'}))],
         ['categories.codes', makeSource({}, category({'Payroll Code': 'P1'}))],
-        ['categories.codes', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, category({'Payroll Code': 'P1'}))],
+        ['categories.codes', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: '1'}}}}, category({'Payroll Code': 'P1'}))],
         ['categories.limitsAndRequirements', makeSource({}, category({maxExpenseAmount: 5000}))],
         ['categories.limitsAndRequirements', makeSource({}, category({maxAmountNoReceipt: 0}))],
         ['categories.limitsAndRequirements', makeSource({}, category({areCommentsRequired: true}))],
@@ -99,23 +91,39 @@ describe('getControlOnlyCopyReasons', () => {
         ['categories.limitsAndRequirements', makeSource({}, category({commentHint: 'Add a note'}))],
         ['tags.glCodes', makeSource({}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
         ['tags.multiLevel', makeSource({}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
-        ['tags.multiLevel', makeSource({connections: {exactOnline: {config: {credentialOwnerID: ''}}}}, undefined, {Dept: tagList([{}], 'Dept'), Project: tagList([{}], 'Project')})],
+        [
+            'tags.multiLevel',
+            makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE]: {config: {credentialOwnerID: ''}}}}, undefined, {
+                Dept: tagList([{}], 'Dept'),
+                Project: tagList([{}], 'Project'),
+            }),
+        ],
         ['taxes.customCodes', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}})],
-        ['taxes.customCodes', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCode: 'OLD'}}}})],
-        ['accounting.controlConnection', makeSource({connections: {netsuite: {accountID: '123'}}})],
-        ['accounting.controlConnection', makeSource({connections: {businessCentral: {config: {companyID: 'company-1', credentials: {}}}}})],
-        ['accounting.controlConnection', makeSource({connections: {financialforce: {config: {credentials: {companyID: 'org-1'}}}}})],
-        ['accounting.controlConnection', makeSource({connections: {campfire: {config: {subsidiaryID: 'sub-1'}}}})],
-        ['accounting.controlConnection', makeSource({connections: {digits: {data: {company: {id: 'company-1'}}}}})],
+        ['accounting.controlConnection', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {accountID: '123'}}})],
+        [
+            'accounting.controlConnection',
+            makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {config: {[CONST.BUSINESS_CENTRAL_CONFIG.COMPANY_ID]: 'company-1', credentials: {}}}}}),
+        ],
+        ['accounting.controlConnection', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.CERTINIA]: {config: {credentials: {companyID: 'org-1'}}}}})],
+        ['accounting.controlConnection', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]: {config: {[CONST.CAMPFIRE_CONFIG.SUBSIDIARY_ID]: 'sub-1'}}}})],
+        ['accounting.controlConnection', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.DUALENTRY]: {config: {[CONST.DUALENTRY_CONFIG.SUBSIDIARY_ID]: 'sub-1'}}}})],
+        ['accounting.controlConnection', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.DIGITS]: {data: {company: {id: 'company-1'}}}}})],
         [
             'accounting.controlConnection',
             makeSource({
                 connections: {
-                    quickbooksOnline: {config: {realmId: 'realm-1', credentials: {scope: `com.intuit.quickbooks.accounting ${CONST.POLICY.CONNECTIONS.INTUIT_ENTERPRISE_SUITE_SCOPE}`}}},
+                    [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                        config: {realmId: 'realm-1', credentials: {scope: `com.intuit.quickbooks.accounting ${CONST.POLICY.CONNECTIONS.INTUIT_ENTERPRISE_SUITE_SCOPE}`}},
+                    },
                 },
             }),
         ],
-        ['accounting.controlConnection', makeSource({connections: {rillet: {config: {subsidiaryID: 'sub-1', isConfigured: true, credentials: {companyID: 'org-1'}}}}})],
+        [
+            'accounting.controlConnection',
+            makeSource({
+                connections: {[CONST.POLICY.CONNECTIONS.NAME.RILLET]: {config: {[CONST.RILLET_CONFIG.SUBSIDIARY_ID]: 'sub-1', isConfigured: true, credentials: {companyID: 'org-1'}}}},
+            }),
+        ],
     ])('returns %s when the source uses it', (reason, source) => {
         // Given a Control source that holds a value Collect has no way to set
         // When the Control-only reasons are collected for every part
@@ -129,28 +137,27 @@ describe('getControlOnlyCopyReasons', () => {
         ['an audit rate without an auto-approval limit', makeSource({autoApproval: {limit: 0, auditRate: 0.5}})],
         ['an older enabled flag without a limit, which the copy does not carry', makeSource({autoApproval: {auditRate: 0.5}, isAutoApprovalEnabled: true})],
         ['a custom role held only by the Collect target owner', makeSource({employeeList: {'Target-Owner@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}})],
-        [
-            'a custom role held only by the source RuleBot, which the copy drops',
-            {...makeSource({ruleBotAccountID: 7, employeeList: {'RuleBot@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), ruleBotEmail: 'rulebot@test.com'},
-        ],
         ['auto-pay with a limit but no bank account', makeSource({autoReimbursement: {limit: 10000}})],
         [
             'auto-pay after the bank account was disconnected, which keeps only the reimburser',
             makeSource({areWorkflowsEnabled: true, autoReimbursement: {limit: 10000}, achAccount: {reimburser: 'reimburser@test.com'}}),
         ],
         ['advanced approval on a Submit workspace', makeSource({type: CONST.POLICY.TYPE.SUBMIT, approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED})],
-        ['a connection with no company ID', makeSource({connections: {netsuite: {}}})],
+        ['a connection with no company ID', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: {}}})],
         [
             'several tag levels synced by Exact Online once a grant is linked',
-            makeSource({connections: {exactOnline: {config: {credentialOwnerID: '1'}}}}, undefined, {A: tagList([{}], 'A'), B: tagList([{}], 'B')}),
+            makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE]: {config: {credentialOwnerID: '1'}}}}, undefined, {A: tagList([{}], 'A'), B: tagList([{}], 'B')}),
         ],
-        ['a Collect-friendly connection', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}})],
+        ['a Collect-friendly connection', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: '1'}}}})],
         [
             'several tag levels synced by an accounting connection',
-            makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, undefined, {A: tagList([{}], 'A'), B: tagList([{}], 'B')}),
+            makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: '1'}}}}, undefined, {A: tagList([{}], 'A'), B: tagList([{}], 'B')}),
         ],
-        ['GL codes an integration imported on categories', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, category({'GL Code': '6000'}))],
-        ['GL codes an integration imported on tags', makeSource({connections: {quickbooksOnline: {config: {realmId: '1'}}}}, undefined, {Tag: tagList([{'GL Code': '7000'}])})],
+        ['GL codes an integration imported on categories', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: '1'}}}}, category({'GL Code': '6000'}))],
+        [
+            'GL codes an integration imported on tags',
+            makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: '1'}}}}, undefined, {Tag: tagList([{'GL Code': '7000'}])}),
+        ],
         ['an imported tax code that maps to itself', makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: ['A']}}}})],
         [
             'leftovers of a downgrade on a Collect source',
@@ -165,10 +172,6 @@ describe('getControlOnlyCopyReasons', () => {
         [
             'renamed tax codes while tax tracking is off',
             makeSource({tax: {trackingEnabled: false}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}}),
-        ],
-        [
-            'a tax whose scalar previous code is its own code',
-            makeSource({tax: {trackingEnabled: true}, taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCode: 'A'}}}}),
         ],
         ['a tax with no rename history', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: []}}}})],
     ])('ignores %s', (_description, source) => {

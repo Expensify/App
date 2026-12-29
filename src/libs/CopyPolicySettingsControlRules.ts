@@ -15,6 +15,8 @@ import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
 import type {Part} from './actions/Policy/CopyPolicySettings';
 
 import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
+import {policyHasWithdrawalAccount} from './CopyPolicySettingsUtils';
+import {getABAWithdrawalAccount} from './PolicyUtils/payments';
 import {isControlPolicyOnlyRole} from './PolicyUtils/permissions';
 
 type ControlOnlyCopyReason = {
@@ -35,9 +37,6 @@ type CollectTarget = {
 
     /** The owner keeps Admin, so a custom role the owner holds on the source doesn't reach their workspace. */
     ownerEmail: string;
-
-    /** The copy drops the source RuleBot or swaps in the target's, so its role reaches only a target that uses the same RuleBot. */
-    ruleBotAccountID?: number;
 };
 
 type ControlRuleSource = {
@@ -45,9 +44,6 @@ type ControlRuleSource = {
     categories: PolicyCategories | undefined;
     tagLists: PolicyTagLists | undefined;
     collectTargets: readonly CollectTarget[];
-
-    /** The login of the source RuleBot, whose role the copy doesn't carry over. */
-    ruleBotEmail?: string;
 };
 
 type ControlCopyRuleBase = {
@@ -71,41 +67,20 @@ type PerTargetRule = ControlCopyRuleBase & {
 
 type ControlCopyRule = SourceWideRule | PerTargetRule;
 
-const BILLCOM_ADDON_CONNECTION_NAME = 'billcomAddon';
-
 const CREDENTIALS_COMPANY_ID_PATH = ['config', 'credentials', 'companyID'];
-const SUBSIDIARY_ID_PATH = ['config', 'subsidiaryID'];
 
-/** Where each connection stores the ID of the external company it points at. Its keys are the connections a copy brings over. */
-const CONNECTION_COMPANY_ID_PATHS: Record<string, string[]> = {
-    [CONST.POLICY.CONNECTIONS.NAME.QBO]: ['config', 'realmId'],
+/** The connections only Control can use, and where each stores the ID of the external company it points at. */
+const CONTROL_ONLY_CONNECTION_COMPANY_ID_PATHS: Record<string, string[]> = {
     [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: ['accountID'],
     [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: CREDENTIALS_COMPANY_ID_PATH,
     [CONST.POLICY.CONNECTIONS.NAME.QBD]: CREDENTIALS_COMPANY_ID_PATH,
-    [CONST.POLICY.CONNECTIONS.NAME.XERO]: CREDENTIALS_COMPANY_ID_PATH,
-    [BILLCOM_ADDON_CONNECTION_NAME]: CREDENTIALS_COMPANY_ID_PATH,
     [CONST.POLICY.CONNECTIONS.NAME.CERTINIA]: CREDENTIALS_COMPANY_ID_PATH,
     [CONST.POLICY.CONNECTIONS.NAME.RILLET]: CREDENTIALS_COMPANY_ID_PATH,
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: ['config', CONST.BUSINESS_CENTRAL_CONFIG.COMPANY_ID],
-    [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: CREDENTIALS_COMPANY_ID_PATH,
-    [CONST.POLICY.CONNECTIONS.NAME.DUALENTRY]: SUBSIDIARY_ID_PATH,
-    [CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]: SUBSIDIARY_ID_PATH,
-    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: SUBSIDIARY_ID_PATH,
+    [CONST.POLICY.CONNECTIONS.NAME.DUALENTRY]: ['config', CONST.DUALENTRY_CONFIG.SUBSIDIARY_ID],
+    [CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]: ['config', CONST.CAMPFIRE_CONFIG.SUBSIDIARY_ID],
     [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: ['data', 'company', 'id'],
-    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: ['data', 'workspace', 'id'],
 };
-
-const CONTROL_ONLY_CONNECTION_NAMES = new Set<string>([
-    CONST.POLICY.CONNECTIONS.NAME.QBD,
-    CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
-    CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
-    CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
-    CONST.POLICY.CONNECTIONS.NAME.RILLET,
-    CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
-    CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
-    CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
-    CONST.POLICY.CONNECTIONS.NAME.DIGITS,
-]);
 
 /** Integrations that sync tag levels into a workspace. */
 const TAG_MANAGING_CONNECTION_NAMES = new Set<string>([
@@ -171,10 +146,9 @@ function getValueAtPath(data: unknown, path: string[]): unknown {
     return current;
 }
 
-function hasConfiguredConnection(policy: Policy, connectionName: string): boolean {
+function hasConfiguredConnection(policy: Policy, connectionName: string, companyIDPath: string[]): boolean {
     const connection: unknown = (policy.connections as Record<string, unknown> | undefined)?.[connectionName];
-    const path = CONNECTION_COMPANY_ID_PATHS[connectionName];
-    return !!connection && typeof connection === 'object' && !!path && isNonEmptyString(getValueAtPath(connection, path));
+    return !!connection && typeof connection === 'object' && isNonEmptyString(getValueAtPath(connection, companyIDPath));
 }
 
 function hasTagManagingConnection(policy: Policy): boolean {
@@ -189,44 +163,22 @@ function hasTagManagingConnection(policy: Policy): boolean {
     });
 }
 
-/** A linked withdrawal account stops the currency part from changing the target's currency. */
-function hasLinkedWithdrawalAccount(target: Policy): boolean {
-    const bankAccountID = getValueAtPath(target, ['achAccount', 'bankAccountID']);
-    const australianBankAccountID = getValueAtPath(target, ['reimbursement', 'countries', CONST.COUNTRY.AU, 'bankAccountID']);
-    return (
-        isPositiveNumber(bankAccountID) ||
-        (isNonEmptyString(getValueAtPath(target, ['achAccount', 'routingNumber'])) && isNonEmptyString(getValueAtPath(target, ['achAccount', 'accountNumber']))) ||
-        isPositiveNumber(australianBankAccountID)
-    );
-}
-
 /** Describes a Collect target for the copy. The currency part is copied before the workflows, unless a linked withdrawal account blocks the change. */
 function getCollectTarget(target: Policy, sourceCurrency: string, isCurrencyCopied: boolean): CollectTarget {
     const targetCurrency = target.outputCurrency || CONST.CURRENCY.USD;
+    const hasLinkedWithdrawalAccount = policyHasWithdrawalAccount(target) || isPositiveNumber(getABAWithdrawalAccount(target)?.bankAccountID);
     return {
         policyID: target.id,
-        currency: isCurrencyCopied && !hasLinkedWithdrawalAccount(target) ? sourceCurrency : targetCurrency,
+        currency: isCurrencyCopied && !hasLinkedWithdrawalAccount ? sourceCurrency : targetCurrency,
         ownerEmail: target.owner ?? '',
-        ruleBotAccountID: target.ruleBotAccountID,
     };
 }
 
-function getCustomRoleTargets({policy, collectTargets, ruleBotEmail}: ControlRuleSource): readonly CollectTarget[] {
-    const customRoleEmails = Object.entries(policy.employeeList ?? {}).flatMap(([email, employee]) =>
-        isActiveItem(employee) && isControlPolicyOnlyRole(employee?.role) ? [email.toLowerCase()] : [],
+function getCustomRoleTargets({policy, collectTargets}: ControlRuleSource): readonly CollectTarget[] {
+    const customRoleEmails = new Set(
+        Object.entries(policy.employeeList ?? {}).flatMap(([email, employee]) => (isActiveItem(employee) && isControlPolicyOnlyRole(employee?.role) ? [email.toLowerCase()] : [])),
     );
-    if (customRoleEmails.length === 0) {
-        return [];
-    }
-    // The source RuleBot's role reaches a target only when it keeps the same RuleBot, so it is kept apart from the members' roles.
-    const sourceRuleBotEmail = ruleBotEmail?.toLowerCase();
-    const memberEmails = new Set(customRoleEmails.filter((email) => email !== sourceRuleBotEmail));
-    const isRuleBotHoldingRole = sourceRuleBotEmail !== undefined && customRoleEmails.includes(sourceRuleBotEmail);
-    return collectTargets.filter(({ownerEmail, ruleBotAccountID}) => {
-        const owner = ownerEmail.toLowerCase();
-        const memberRolesReachingTarget = memberEmails.size - (memberEmails.has(owner) ? 1 : 0);
-        return memberRolesReachingTarget > 0 || (isRuleBotHoldingRole && ruleBotAccountID === policy.ruleBotAccountID && sourceRuleBotEmail !== owner);
-    });
+    return collectTargets.filter(({ownerEmail}) => customRoleEmails.size > (customRoleEmails.has(ownerEmail.toLowerCase()) ? 1 : 0));
 }
 
 function hasAdvancedApproval({policy}: ControlRuleSource): boolean {
@@ -290,17 +242,14 @@ function hasMultiLevelTags({policy, tagLists}: ControlRuleSource): boolean {
 }
 
 function hasCustomTaxCodes({policy}: ControlRuleSource): boolean {
-    // Renaming a tax code needs Control. An imported code maps to itself, which any plan can have. A rename made offline only carries the scalar previous code until the server adds the chain.
-    return Object.entries(policy.taxRates?.taxes ?? {}).some(
-        ([taxCode, tax]) =>
-            isActiveItem(tax) && (!!tax.previousTaxCodes?.some((previousTaxCode) => previousTaxCode !== taxCode) || (!!tax.previousTaxCode && tax.previousTaxCode !== taxCode)),
-    );
+    // Renaming a tax code needs Control. An imported code maps to itself, which any plan can have.
+    return Object.entries(policy.taxRates?.taxes ?? {}).some(([taxCode, tax]) => isActiveItem(tax) && !!tax.previousTaxCodes?.some((previousTaxCode) => previousTaxCode !== taxCode));
 }
 
 function hasControlConnection({policy}: ControlRuleSource): boolean {
     // Intuit Enterprise Suite shares the QuickBooks Online connection, and only its scope tells them apart.
-    const isIntuitEnterpriseSuite = hasConfiguredConnection(policy, CONST.POLICY.CONNECTIONS.NAME.QBO) && isIntuitEnterpriseSuiteConnection(policy);
-    return isIntuitEnterpriseSuite || [...CONTROL_ONLY_CONNECTION_NAMES].some((connectionName) => hasConfiguredConnection(policy, connectionName));
+    const isIntuitEnterpriseSuite = hasConfiguredConnection(policy, CONST.POLICY.CONNECTIONS.NAME.QBO, ['config', 'realmId']) && isIntuitEnterpriseSuiteConnection(policy);
+    return isIntuitEnterpriseSuite || Object.entries(CONTROL_ONLY_CONNECTION_COMPANY_ID_PATHS).some(([connectionName, path]) => hasConfiguredConnection(policy, connectionName, path));
 }
 
 const isAlwaysEnabled = () => true;
@@ -319,64 +268,70 @@ const isTaxTrackingEnabled = (policy: Policy) => !!policy.tax?.trackingEnabled;
 
 const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
     {
-        part: 'members',
+        part: CONST.POLICY.POLICY_FEATURE.MEMBERS,
         reason: 'members.customRoles',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles',
         isFeatureEnabled: isAlwaysEnabled,
         getReachedTargets: getCustomRoleTargets,
     },
     {
-        part: 'workflows',
+        part: CONST.POLICY.POLICY_FEATURE.WORKFLOWS,
         reason: 'workflows.advancedApproval',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.advancedApproval',
         isFeatureEnabled: isAlwaysEnabled,
         isUsed: hasAdvancedApproval,
     },
     {
-        part: 'workflows',
+        part: CONST.POLICY.POLICY_FEATURE.WORKFLOWS,
         reason: 'workflows.autoApproval',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval',
         isFeatureEnabled: areApprovalsEnabled,
         isUsed: hasAutoApproval,
     },
     {
-        part: 'workflows',
+        part: CONST.POLICY.POLICY_FEATURE.WORKFLOWS,
         reason: 'workflows.autoPay',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoPay',
         isFeatureEnabled: isAlwaysEnabled,
         getReachedTargets: getAutoPayTargets,
     },
     {
-        part: 'categories',
+        part: CONST.POLICY.POLICY_FEATURE.CATEGORIES,
         reason: 'categories.codes',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryCodes',
         isFeatureEnabled: areCategoriesEnabled,
         isUsed: hasCategoryCodes,
     },
     {
-        part: 'categories',
+        part: CONST.POLICY.POLICY_FEATURE.CATEGORIES,
         reason: 'categories.limitsAndRequirements',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryLimits',
         isFeatureEnabled: areCategoryRulesEnabled,
         isUsed: hasCategoryLimitsOrRequirements,
     },
-    {part: 'tags', reason: 'tags.glCodes', labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.tagGLCodes', isFeatureEnabled: areTagsEnabled, isUsed: hasTagGLCodes},
     {
-        part: 'tags',
+        part: CONST.POLICY.POLICY_FEATURE.TAGS,
+        reason: 'tags.glCodes',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.tagGLCodes',
+        isFeatureEnabled: areTagsEnabled,
+        isUsed: hasTagGLCodes,
+    },
+    {
+        part: CONST.POLICY.POLICY_FEATURE.TAGS,
         reason: 'tags.multiLevel',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.multiLevelTags',
         isFeatureEnabled: areTagsEnabled,
         isUsed: hasMultiLevelTags,
     },
     {
-        part: 'taxes',
+        part: CONST.POLICY.POLICY_FEATURE.TAXES,
         reason: 'taxes.customCodes',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customTaxCodes',
         isFeatureEnabled: isTaxTrackingEnabled,
         isUsed: hasCustomTaxCodes,
     },
     {
-        part: 'accounting',
+        part: CONST.POLICY.POLICY_FEATURE.ACCOUNTING,
         reason: 'accounting.controlConnection',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.controlConnection',
         isFeatureEnabled: isAlwaysEnabled,
