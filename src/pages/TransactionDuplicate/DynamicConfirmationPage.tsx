@@ -16,6 +16,8 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useParentReportAction from '@hooks/useParentReportAction';
+import usePreviousDefined from '@hooks/usePreviousDefined';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -30,6 +32,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {TransactionDuplicateNavigatorParamList} from '@libs/Navigation/types';
 import {resolveCurrentTaxCode} from '@libs/PolicyUtils';
+import {getParentReportActionDeletionStatus, isThreadReportDeleted} from '@libs/TransactionNavigationUtils';
 import {
     buildMergeDuplicatesParams,
     buildNewTransactionAfterReviewingDuplicates,
@@ -49,13 +52,9 @@ import * as TransactionUtils from '@src/libs/TransactionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {Transaction} from '@src/types/onyx';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {useRoute} from '@react-navigation/native';
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {View} from 'react-native';
 
 function DynamicConfirmationPage() {
@@ -66,9 +65,17 @@ function DynamicConfirmationPage() {
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_CONFIRMATION.path);
     const [reviewDuplicates] = useOnyx(ONYXKEYS.REVIEW_DUPLICATES);
     const [duplicatedTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(reviewDuplicates?.transactionID)}`);
-    const newTransaction = useMemo(() => buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, duplicatedTransaction), [duplicatedTransaction, reviewDuplicates]);
+    const newTransaction = useMemo(() => {
+        if (!reviewDuplicates?.transactionID || duplicatedTransaction?.transactionID !== reviewDuplicates.transactionID) {
+            return;
+        }
+        return buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, duplicatedTransaction);
+    }, [duplicatedTransaction, reviewDuplicates]);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${route.params.reportID}`);
-    const transactionID = TransactionUtils.getTransactionID(report);
+    const parentReportAction = useParentReportAction(report);
+    const transactionID = ReportActionsUtils.getLinkedTransactionID(parentReportAction);
+    const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${route.params.reportID}`);
+    const [parentReportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${report?.parentReportID}`);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [reviewDuplicatesReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reviewDuplicates?.reportID}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
@@ -90,10 +97,10 @@ function DynamicConfirmationPage() {
 
     const [duplicates] = useTransactionsByID(reviewDuplicates?.duplicates);
     const transactionsMergeParams = useMemo(
-        () => buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction, duplicatedTransaction),
+        () => newTransaction && buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction, duplicatedTransaction),
         [duplicates, reviewDuplicates, newTransaction, duplicatedTransaction],
     );
-    const transactionIDList = transactionsMergeParams.transactionList.map((transaction) => transaction.transactionID);
+    const transactionIDList = transactionsMergeParams?.transactionList.map((transaction) => transaction.transactionID);
     const transactionThreadReportIDMap = useTransactionThreadReportIDs(transactionIDList);
     const reviewDuplicatesTaxCode = reviewDuplicates?.taxCode;
     const reviewDuplicatesTaxAmount = reviewDuplicates?.taxAmount;
@@ -122,6 +129,9 @@ function DynamicConfirmationPage() {
     const childReportID = reportAction?.childReportID;
 
     const handleMergeDuplicates = useCallback(() => {
+        if (!transactionsMergeParams) {
+            return;
+        }
         const transactionThreadReportID = childReportID ?? generateReportID();
         const mergeParams = !childReportID ? {...transactionsMergeParams, transactionThreadReportID} : transactionsMergeParams;
         // Suppress the NotFound guard for the discarded thread the server tears down on merge.
@@ -190,6 +200,9 @@ function DynamicConfirmationPage() {
     ]);
 
     const handleResolveDuplicates = useCallback(() => {
+        if (!transactionsMergeParams) {
+            return;
+        }
         resolveDuplicates({...transactionsMergeParams, ...taxData, transactionThreadReportIDMap, allTransactionViolations, allReportActionsList: allReportActions, delegateAccountID});
         Navigation.dismissToSuperWideRHP();
     }, [transactionsMergeParams, taxData, transactionThreadReportIDMap, allTransactionViolations, allReportActions, delegateAccountID]);
@@ -215,12 +228,25 @@ function DynamicConfirmationPage() {
 
     const doesTransactionBelongToReport = reviewDuplicates?.transactionID === transactionID || (transactionID && reviewDuplicates?.duplicates.includes(transactionID));
 
-    const isDismissingRef = useRef(false);
+    const [isDismissing, setIsDismissing] = useState(false);
+    // DeleteMoneyRequest removes the expense on success and clears its pending action on failure.
+    // A cold link can also have no expense, but it never saw a delete for this ID.
+    const lastKeptExpense = usePreviousDefined(duplicatedTransaction, reviewDuplicates?.transactionID);
+    const wasKeptExpenseDeleted = duplicatedTransaction ? TransactionUtils.isDeletedTransaction(duplicatedTransaction) : TransactionUtils.isTransactionPendingDelete(lastKeptExpense);
+    const {wasParentActionDeleted} = getParentReportActionDeletionStatus({
+        parentReportID: report?.parentReportID,
+        parentReportActionID: report?.parentReportActionID,
+        parentReportAction,
+        parentReportLoadingState,
+    });
+    const isRouteDeleted = ReportUtils.isReportNotFound(report) || isThreadReportDeleted(report, reportLoadingState) || wasParentActionDeleted;
 
-    const shouldShowNotFoundPage =
-        isEmptyObject(report) || (!ReportUtils.isValidReport(report) && !isDismissingRef.current) || ReportUtils.isReportNotFound(report) || !doesTransactionBelongToReport;
+    const isDeletePending = TransactionUtils.isTransactionPendingDelete(duplicatedTransaction);
+    if (!isDismissing && !isDeletePending && (wasKeptExpenseDeleted || isRouteDeleted || (parentReportAction && !transactionID))) {
+        return <FullPageNotFoundView shouldShow />;
+    }
 
-    if (!newTransaction?.transactionID) {
+    if (!newTransaction || !transactionsMergeParams || !transactionIDList || (!transactionID && !isDismissing) || isDeletePending) {
         return <FullScreenLoadingIndicator onGoBack={() => Navigation.goBack(backPath, {compareParams: false})} />;
     }
 
@@ -229,7 +255,7 @@ function DynamicConfirmationPage() {
             testID="DynamicConfirmationPage"
             shouldShowOfflineIndicator
         >
-            <FullPageNotFoundView shouldShow={shouldShowNotFoundPage}>
+            <FullPageNotFoundView shouldShow={!isDismissing && !doesTransactionBelongToReport}>
                 <View style={[styles.flex1]}>
                     <HeaderWithBackButtonAndTitle
                         title={translate('iou.reviewDuplicates')}
@@ -254,7 +280,7 @@ function DynamicConfirmationPage() {
                                     parentReportID={report?.parentReportID}
                                     expensePolicy={policy}
                                     readonly
-                                    updatedTransaction={newTransaction as OnyxEntry<Transaction>}
+                                    updatedTransaction={newTransaction}
                                     isFromReviewDuplicates
                                 />
                             </ShowContextMenuActionsContext.Provider>
@@ -280,7 +306,7 @@ function DynamicConfirmationPage() {
                                 }
                                 if (!isReportOwner) {
                                     setMergeErrorMessage('');
-                                    isDismissingRef.current = true;
+                                    setIsDismissing(true);
                                     handleResolveDuplicates();
                                     return;
                                 }
@@ -293,12 +319,12 @@ function DynamicConfirmationPage() {
                                 }
                                 // Auth's MergeTransactions also rejects a merge when the kept expense's report is no
                                 // longer editable, so block it here and explain rather than failing server-side.
-                                if (!canMergeDuplicates(iouReport, newTransaction?.reportID, transactionIDList)) {
+                                if (!canMergeDuplicates(iouReport, newTransaction.reportID, transactionIDList)) {
                                     setMergeErrorMessage(translate('violations.cannotMergeDuplicates'));
                                     return;
                                 }
                                 setMergeErrorMessage('');
-                                isDismissingRef.current = true;
+                                setIsDismissing(true);
                                 handleMergeDuplicates();
                             }}
                             size={CONST.BUTTON_SIZE.LARGE}
