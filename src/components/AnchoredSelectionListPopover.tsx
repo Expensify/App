@@ -29,6 +29,9 @@ type AnchoredSelectionListPopoverProps = {
     /** Whether the list shows its search input, which the container makes room for and keeps above the keyboard */
     isSearchable: boolean;
 
+    /** Height of each row, for rows taller than the standard one. The container sizes itself to it */
+    optionHeight?: number;
+
     /** Name of the field the list picks for, shown in the header */
     title: string;
 
@@ -71,6 +74,7 @@ function AnchoredSelectionListPopover({
     shouldMeasureAnchorPositionFromTop = false,
     optionCount,
     isSearchable,
+    optionHeight,
     title,
     backButtonSentryLabel,
     headerActions,
@@ -90,6 +94,7 @@ function AnchoredSelectionListPopover({
         popoverHeight,
         shouldFitContentHeight,
         headerHeight: shouldShowHeader ? SELECTION_LIST_POPOVER_HEADER_HEIGHT : 0,
+        optionHeight,
     });
 
     return (

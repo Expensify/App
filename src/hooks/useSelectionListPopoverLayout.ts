@@ -34,6 +34,9 @@ type UseSelectionListPopoverLayoutParams = {
 
     /** Height of a header shown above the list */
     headerHeight?: number;
+
+    /** Height of each row. Defaults to the standard selection list row */
+    optionHeight?: number;
 };
 
 /**
@@ -41,7 +44,15 @@ type UseSelectionListPopoverLayoutParams = {
  * sheet that fits the window, fills it on a phone in landscape, makes room for the keyboard and pads itself for the bottom
  * safe area. Callers pass each value to the pop-over and style its content with `contentStyle`.
  */
-function useSelectionListPopoverLayout({optionCount, isSearchable, popoverWidth, popoverHeight, shouldFitContentHeight, headerHeight = 0}: UseSelectionListPopoverLayoutParams) {
+function useSelectionListPopoverLayout({
+    optionCount,
+    isSearchable,
+    popoverWidth,
+    popoverHeight,
+    shouldFitContentHeight,
+    headerHeight = 0,
+    optionHeight,
+}: UseSelectionListPopoverLayoutParams) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth -- must match PopoverWithMeasuredContent's dock decision (bottom-docked only when isSmallScreenWidth)
@@ -55,7 +66,7 @@ function useSelectionListPopoverLayout({optionCount, isSearchable, popoverWidth,
     // The bottom sheet already pads its own top, so under a header it skips the list's top padding to keep the header 20px from the edge.
     const shouldSkipListTopPadding = isSmallScreenWidth && headerHeight > 0;
     const estimatedContentHeight =
-        getSelectionListPopoverContentHeight({optionCount: Math.max(optionCount, 1), isSearchable}) + headerHeight - (shouldSkipListTopPadding ? styles.pt4.paddingTop : 0);
+        getSelectionListPopoverContentHeight({optionCount: Math.max(optionCount, 1), isSearchable, optionHeight}) + headerHeight - (shouldSkipListTopPadding ? styles.pt4.paddingTop : 0);
 
     // The sheet pads itself above the home indicator, except while the keyboard already covers it. The offline indicator
     // is drawn on the page behind the sheet, so no room is kept for it.
@@ -69,7 +80,7 @@ function useSelectionListPopoverLayout({optionCount, isSearchable, popoverWidth,
     // In portrait that list opens as tall as a sheet may be and its top edge stays put when the keyboard comes up, so the gap
     // above it is sized off the screen, which the keyboard leaves alone.
     const shouldKeepTopEdge = shouldPadForKeyboard && !isInLandscapeMode;
-    const minSheetHeight = getSelectionListPopoverContentHeight({optionCount: 1, isSearchable});
+    const minSheetHeight = getSelectionListPopoverContentHeight({optionCount: 1, isSearchable, optionHeight});
     const keptTopEdgeSheetHeight = windowHeight - Dimensions.get('screen').height * (1 - CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO) - BOTTOM_SHEET_TOP_PADDING;
     // On a phone a sheet that fits its content grows with its rows up to the window, the same height the list with a search
     // input opens at, rather than stopping at the dropdown cap sized for a pop-over on a wide layout: 11 options would

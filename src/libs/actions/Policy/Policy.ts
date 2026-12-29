@@ -4716,7 +4716,10 @@ function requestExpensifyCardLimitIncrease(settlementBankAccountID?: number, fun
     API.write(WRITE_COMMANDS.REQUEST_EXPENSIFY_CARD_LIMIT_INCREASE, params);
 }
 
-function updateMemberCustomField(policyID: string, login: string, customFieldType: CustomFieldType, value: string, currentValue: string | undefined) {
+/**
+ * When an earlier edit of the field is still pending, its failure restores the value the server last accepted, so this edit must not restore the earlier unconfirmed value.
+ */
+function updateMemberCustomField(policyID: string, login: string, customFieldType: CustomFieldType, value: string, currentValue: string | undefined, hasPendingEdit = false) {
     const customFieldKey = CONST.CUSTOM_FIELD_KEYS[customFieldType];
 
     if (!login || value === (currentValue ?? '')) {
@@ -4728,7 +4731,7 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
+                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {[customFieldKey]: null}}},
             },
         },
     ];
@@ -4737,7 +4740,7 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {pendingFields: {[customFieldKey]: null}}},
+                employeeList: {[login]: {[customFieldKey]: value, pendingFields: {[customFieldKey]: null}, errorFields: {[customFieldKey]: null}}},
             },
         },
     ];
@@ -4746,7 +4749,13 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
             onyxMethod: Onyx.METHOD.MERGE,
             value: {
-                employeeList: {[login]: {[customFieldKey]: currentValue, pendingFields: {[customFieldKey]: null}}},
+                employeeList: {
+                    [login]: {
+                        ...(!hasPendingEdit && {[customFieldKey]: currentValue}),
+                        pendingFields: {[customFieldKey]: null},
+                        errorFields: {[customFieldKey]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                    },
+                },
             },
         },
     ];
@@ -4754,6 +4763,12 @@ function updateMemberCustomField(policyID: string, login: string, customFieldTyp
     const params: UpdatePolicyMembersCustomFieldsParams = {policyID, employees: JSON.stringify([{email: login, [customFieldType]: value}])};
 
     API.write(WRITE_COMMANDS.UPDATE_POLICY_MEMBERS_CUSTOM_FIELDS, params, {optimisticData, successData, failureData});
+}
+
+function clearMemberCustomFieldError(policyID: string, login: string, customFieldType: CustomFieldType) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        employeeList: {[login]: {errorFields: {[CONST.CUSTOM_FIELD_KEYS[customFieldType]]: null}}},
+    });
 }
 
 function setWorkspaceInviteMessageDraft(policyID: string, message: string | null) {
@@ -8922,6 +8937,7 @@ export {
     bulkUpgradeToCorporate,
     openPolicyExpensifyCardsPage,
     updateMemberCustomField,
+    clearMemberCustomFieldError,
     openPolicyEditCardLimitTypePage,
     requestExpensifyCardLimitIncrease,
     hasInvoicingDetails,

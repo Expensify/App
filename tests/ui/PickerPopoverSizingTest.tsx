@@ -6,6 +6,8 @@ import type SelectionListWithSections from '@components/SelectionList/SelectionL
 import type {SelectionListViewportProps} from '@components/SelectionList/SelectionListWithSections/SelectionListViewport';
 import type {ListItem, SelectionListWithSectionsProps} from '@components/SelectionList/SelectionListWithSections/types';
 import TagPickerModal from '@components/TagPicker/TagPickerModal';
+import type {ValueSelectionListProps} from '@components/ValuePicker/types';
+import ValuePickerPopover from '@components/ValuePicker/ValuePickerPopover';
 
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useOnyx from '@hooks/useOnyx';
@@ -13,6 +15,8 @@ import usePickerPopoverRowCount from '@hooks/usePickerPopoverRowCount';
 
 import * as CategoryOptionListUtils from '@libs/CategoryOptionListUtils';
 import getSelectionListPopoverContentHeight from '@libs/getSelectionListPopoverContentHeight';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -88,6 +92,12 @@ jest.mock('@components/SelectionList/SelectionListWithSections', () => {
             </>
         ),
     });
+});
+
+let mockValueListLines: number | undefined;
+jest.mock('@components/ValuePicker/ValueSelectionList', () => ({alternateNumberOfSupportedLines}: ValueSelectionListProps) => {
+    mockValueListLines = alternateNumberOfSupportedLines;
+    return null;
 });
 
 const POLICY_ID = 'policy1';
@@ -287,6 +297,33 @@ describe('picker popover sizing', () => {
             getSelectionListPopoverContentHeight({
                 optionCount: 3,
                 isSearchable: false,
+            }),
+        );
+    });
+
+    it('leaves room for value rows whose descriptions wrap to a second line', () => {
+        // Given a value picker whose two options have descriptions long enough to wrap, like the member's work arrangement
+        render(
+            <ValuePickerPopover
+                {...popoverProps}
+                items={[
+                    {value: 'office', label: 'Office-based', description: 'Commutes between home and office'},
+                    {value: 'remote', label: 'No regular workspace', description: 'Never commutes to an office'},
+                ]}
+                alternateNumberOfSupportedLines={2}
+                title="Work arrangement"
+                backButtonSentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+            />,
+        );
+
+        // When it opens fitted to its rows
+        // Then its list shows both description lines and the container grows by one line per row, so neither option is clipped
+        expect(mockValueListLines).toBe(2);
+        expect(mockPopoverHeight).toBe(
+            getSelectionListPopoverContentHeight({
+                optionCount: 2,
+                isSearchable: false,
+                optionHeight: variables.optionRowHeight + variables.lineHeightNormal,
             }),
         );
     });

@@ -66,7 +66,7 @@ jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({getC
 jest.mock('@hooks/useShouldUseApprovalWorkflowRules', () => () => false);
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({login: 'admin@example.com'}));
 jest.mock('@hooks/usePersonalDetailsByEmail', () => () => ({[mockAdditionalApproverEmail]: {displayName: 'Additional Approver'}}));
-jest.mock('@userActions/Session', () => ({callIfAuthenticated: (callback: () => void) => callback}));
+jest.mock('@userActions/Session', () => ({callIfAuthenticated: (callback: () => void) => callback, getLinkRouteIfAuthenticated: (route: string) => route}));
 jest.mock('@libs/PolicyUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/PolicyUtils'),
     canMemberWrite: () => true,

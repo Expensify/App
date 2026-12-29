@@ -6,7 +6,7 @@ import DropdownField from '@components/DropdownField';
 import type {ValuePickerItem} from '@components/ValuePicker/types';
 import ValueSelectionList from '@components/ValuePicker/ValueSelectionList';
 
-import ComposerFocusManager from '@libs/ComposerFocusManager';
+import blurInputAndDismissKeyboard from '@libs/blurInputAndDismissKeyboard';
 
 import CONST from '@src/CONST';
 
@@ -38,11 +38,7 @@ function DistanceRateTaxRateDropdown({label, selectedTaxRateCode, taxRates, onSe
             shouldOpenInDropdown
             // The list always opens in place, so there is no full-page selector to fall back to
             onPress={noop}
-            // Same as the date pickers on this form. Otherwise closing the list brings back the keyboard of the field typed in before, covering it.
-            onOpen={() => {
-                ComposerFocusManager.blurActiveInput();
-                Keyboard.dismiss();
-            }}
+            onOpen={blurInputAndDismissKeyboard}
             renderDropdown={({onClose, ...popoverProps}) => (
                 <AnchoredSelectionListPopover
                     {...popoverProps}

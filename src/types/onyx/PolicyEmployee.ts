@@ -56,7 +56,9 @@ type PolicyEmployee = OnyxCommon.OnyxValueWithOfflineFeedback<
         errors?: OnyxCommon.Errors;
 
         /** Errors from api calls that changed a specific setting of the member, such as which categories they can use */
-        errorFields?: Partial<OnyxCommon.ErrorFields<'categoryVisibility' | TagVisibilityFieldKey | 'submitsTo'>>;
+        errorFields?: Partial<
+            OnyxCommon.ErrorFields<'categoryVisibility' | TagVisibilityFieldKey | 'employeeUserID' | 'employeePayrollID' | 'role' | 'hasOfficeWorkArrangement' | 'officeID' | 'submitsTo'>
+        >;
     },
     'categoryVisibility' | TagVisibilityFieldKey
 >;

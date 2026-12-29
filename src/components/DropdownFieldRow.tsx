@@ -6,9 +6,10 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Route} from '@src/ROUTES';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
@@ -71,6 +72,9 @@ type DropdownFieldRowProps = WithRequiredSentryLabel & {
 
     /** Opens the field's list, either in the container anchored to this row or on its own page */
     onPress?: () => void;
+
+    /** Renders the row as a link to this route on web, so it can be opened in a new tab. Only for a row that opens its own page */
+    linkRoute?: Route;
 
     /** The pressable row, for a form that scrolls to and focuses its first invalid field */
     rowRef?: Ref<ComponentRef<typeof View>>;
@@ -148,6 +152,7 @@ function DropdownFieldRow({
     shouldReadErrorWithLabel = false,
     hintText = '',
     onPress,
+    linkRoute,
     rowRef,
     anchorRef,
     onLayout,
@@ -241,6 +246,7 @@ function DropdownFieldRow({
                 // Otherwise the press is guarded like every other `MenuItem` preset, so an anonymous user gets
                 // the sign-in prompt rather than the field's selector.
                 onPress={isInteractive ? callIfAuthenticated(onPress, session) : undefined}
+                linkRoute={getLinkRouteIfAuthenticated(linkRoute, session)}
                 isDisabled={isDisabled}
                 shouldAllowTextSelection={shouldShowCopy}
                 accessibilityLabel={accessibilityLabel}
