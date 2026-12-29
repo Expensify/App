@@ -378,6 +378,8 @@ function getContactMethodListOptions(
         const hasWhatsAppRow = isValidated && isPhone && !!whatsAppPhones?.[e164Phone];
         const isWhatsAppAlert = hasWhatsAppRow && isAlertLogin && !!login?.isWhatsAppAlert;
         const isPlainRowAlert = isAlertLogin && !isWhatsAppAlert;
+        // Both rows of a phone share one login, so a pending change on either one disables both
+        const pendingAction = login?.pendingFields?.deletedLogin ?? login?.pendingFields?.whatsAppPreference ?? option.pendingAction;
 
         let description = option.description;
         if (isDefault && isPlainRowAlert) {
@@ -397,6 +399,7 @@ function getContactMethodListOptions(
         options.push({
             ...option,
             indicator: plainIndicator,
+            pendingAction,
             description,
             isDefault,
             isAlert: isPlainRowAlert,
@@ -411,7 +414,7 @@ function getContactMethodListOptions(
                 menuItemTitle: translate('contacts.whatsApp'),
                 description: isWhatsAppAlert ? translate('contacts.usedForAlerts') : '',
                 indicator: hasWhatsAppError ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
-                pendingAction: login?.pendingFields?.whatsAppPreference ?? undefined,
+                pendingAction,
                 isDefault: false,
                 isAlert: isWhatsAppAlert,
                 isValidated: true,

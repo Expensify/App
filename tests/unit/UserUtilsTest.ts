@@ -346,6 +346,29 @@ describe('UserUtils', () => {
             });
         });
 
+        it.each([
+            [
+                'deleted, even while WhatsApp is also changing',
+                {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                true,
+                2,
+                'delete',
+            ],
+            ['disconnected from WhatsApp', {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, false, 1, 'update'],
+            ['connected to WhatsApp', {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, true, 2, 'update'],
+        ] as const)('marks every row of a phone as pending while it is being %s', (_label, pendingFields, isConnected, expectedRowCount, expectedPendingAction) => {
+            // Given a phone with a queued change, which the plain and WhatsApp rows share because they use the same login
+            const loginListWithPendingPhone: LoginList = {...loginListWithPhoneAlerts, [phone]: {...loginListWithPhoneAlerts[phone], pendingFields}};
+            const whatsAppPhones: Record<string, boolean> = isConnected ? {[phone.replace(CONST.SMS.DOMAIN, '')]: true} : {};
+
+            // When the contact methods list is built
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithPendingPhone, defaultEmail, whatsAppPhones);
+
+            // Then every row of the phone has the same pending action, so no second change can be queued from either row
+            const phonePendingActions = options.filter((option) => option.partnerUserID === phone).map((option) => option.pendingAction);
+            expect(phonePendingActions).toEqual(Array(expectedRowCount).fill(expectedPendingAction));
+        });
+
         it('puts Alerts on the WhatsApp row of a default phone that is not flagged with isAlertLogin', () => {
             // Given a default phone with isWhatsAppAlert only, because the default login is never flagged with isAlertLogin
             const primaryPhoneLoginList: LoginList = {[phone]: {partnerUserID: phone, validatedDate: '2024-01-01', isWhatsAppAlert: true}};
