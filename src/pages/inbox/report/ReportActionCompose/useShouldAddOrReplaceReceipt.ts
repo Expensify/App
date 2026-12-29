@@ -72,6 +72,7 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
             fieldToEdit: CONST.EDIT_REQUEST_FIELD.RECEIPT,
             transaction,
             rules: state[ONYXKEYS.COLLECTION.RULE],
+            cardList: state[ONYXKEYS.CARD_LIST],
             reportNameValuePairs: getReportNameValuePairsCollection(moneyRequestReportID, state[nameValuePairsKey]),
             reportActions: isSingleTransactionView ? rawReportActions : parentReportActions,
         });

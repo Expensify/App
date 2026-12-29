@@ -446,10 +446,9 @@ function resolveTransactionEditPermissions({
     const isTransactionScanning = isScanning(transaction);
 
     // Matches MoneyRequestView's isEditable.
-    // For unreported expenses the user always owns these. When the transaction
-    // thread report hasn't been loaded into Onyx yet (common in Search), we
-    // can't evaluate canUserPerformWriteAction — skip the check and let
-    // canEditMoneyRequest be the gatekeeper instead of blocking all editing.
+    // Unreported expenses skip the write access check, and canEdit below decides whether they belong to the user.
+    // When the transaction thread report hasn't been loaded into Onyx yet (common in Search), we can't evaluate
+    // canUserPerformWriteAction, so canEdit decides too instead of blocking all editing.
     const isEditable = isUnreported || !transactionThreadReport || !!canUserPerformWriteAction(transactionThreadReport, isTransactionThreadArchived);
     if (!isEditable) {
         return NO_EDIT;

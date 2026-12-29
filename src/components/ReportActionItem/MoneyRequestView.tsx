@@ -431,7 +431,7 @@ function MoneyRequestView({
     const isEditable = !!canUserPerformWriteActionReportUtils(transactionThreadReport, isReportArchived) && !readonly;
     const canEdit =
         isMoneyRequestAction(parentReportAction) &&
-        canEditMoneyRequest(parentReportAction, transaction, rules, isChatReportArchived, moneyRequestReport, policy, parentReportActions) &&
+        canEditMoneyRequest(parentReportAction, transaction, rules, isChatReportArchived, moneyRequestReport, policy, parentReportActions, false, undefined, cardList) &&
         isEditable;
     const companyCardPageURL = `${environmentURL}/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(transactionThreadReport?.policyID)}`;
     const {personalCardsWithBrokenConnection} = useCardFeedErrors();
@@ -470,6 +470,7 @@ function MoneyRequestView({
             reportNameValuePairs,
             transaction,
             rules,
+            cardList,
         }) ||
             (shouldShowSplitIndicator && isSplitAvailable));
     const canEditMerchant =
@@ -484,6 +485,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         });
 
     const canEditDate =
@@ -498,6 +500,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         });
 
     const canEditDistanceOrRate = isPolicyAccessible(policy, currentUserEmailParam) || isTrackExpense || isP2PDistanceRequest;
@@ -515,6 +518,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         }) &&
         canEditDistanceOrRate;
 
@@ -530,6 +534,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         }) &&
         canEditDistanceOrRate;
 
@@ -546,6 +551,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         }) &&
         (!isPerDiemRequest || canSubmitPerDiemExpenseFromWorkspace(policy) || (isExpenseUnreported && !!perDiemOriginalPolicy));
 
@@ -592,6 +598,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         });
     const shouldShowAttendees = shouldShowAttendeesTransactionUtils(iouType, policy);
 

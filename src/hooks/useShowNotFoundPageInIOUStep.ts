@@ -38,6 +38,7 @@ const useShowNotFoundPageInIOUStep = (
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const [iouReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [iouReportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transaction?.reportID)}`, {
         selector: (nameValuePairs) => getReportNameValuePairsCollection(transaction?.reportID, nameValuePairs),
     });
@@ -67,7 +68,7 @@ const useShowNotFoundPageInIOUStep = (
             shouldShowNotFoundPage =
                 !isMoneyRequestAction(reportAction) ||
                 !(
-                    canEditMoneyRequest(reportAction, transaction, rules, false, iouReport, policy, iouReportActions, false, iouReportNameValuePairs) ||
+                    canEditMoneyRequest(reportAction, transaction, rules, false, iouReport, policy, iouReportActions, false, iouReportNameValuePairs, cardList) ||
                     (!!fieldToEdit &&
                         canEditFieldOfMoneyRequest({
                             rules,
@@ -78,6 +79,7 @@ const useShowNotFoundPageInIOUStep = (
                             policy,
                             reportNameValuePairs: iouReportNameValuePairs,
                             reportActions: iouReportActions,
+                            cardList,
                         }))
                 );
         }
