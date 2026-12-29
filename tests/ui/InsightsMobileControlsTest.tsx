@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import type {ButtonComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
 import MockText from '@components/Text';
@@ -73,13 +73,16 @@ describe('InsightsFiltersIconButton', () => {
 });
 
 describe('InsightsMobileControls', () => {
-    it('shows the filter chips next to the Filters icon and no Export', () => {
-        // Given the controls of a mobile dashboard, where export is a desktop feature
+    it('scrolls the chips horizontally and keeps the Filters button outside the scroll view', () => {
+        // Given a mobile dashboard, where chips may not fit and export is a desktop feature
         // When they render
         render(<InsightsMobileControls {...CONTROL_PROPS} />);
 
-        // Then the chips and the Filters icon are the only controls, so there is no Export button
-        expect(screen.getByText('Filter chips')).toBeOnTheScreen();
+        // Then the chips can scroll without hiding the only button
+        const chipRow = screen.getByTestId('InsightsFilterChips');
+        expect(chipRow).toHaveProp('horizontal', true);
+        expect(within(chipRow).getByText('Filter chips')).toBeOnTheScreen();
+        expect(within(chipRow).queryByRole(CONST.ROLE.BUTTON, {name: 'search.filtersHeader'})).toBeNull();
         expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'search.filtersHeader'})).toBeOnTheScreen();
         expect(screen.getAllByRole(CONST.ROLE.BUTTON)).toHaveLength(1);
     });

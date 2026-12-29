@@ -1,4 +1,4 @@
-import {getBillReceiverEmail, isBillReport, shouldHideBillReport} from '@libs/BillUtils';
+import {getBillReceiverEmail, isBillReimbursementPending, isBillReport, shouldHideBillReport, shouldHideBillSearch} from '@libs/BillUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -45,6 +45,30 @@ describe('BillUtils', () => {
         });
     });
 
+    describe('isBillReimbursementPending', () => {
+        it('returns true only for a bill with a pending reimbursement change', () => {
+            // Given a bill with a pending reimbursement change, a settled bill without one, and an expense report with one
+            const pendingBill = createMock<Report>({
+                reportID: '1',
+                type: CONST.REPORT.TYPE.BILL,
+                pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+            const idleBill = createMock<Report>({reportID: '2', type: CONST.REPORT.TYPE.BILL});
+            const pendingExpense = createMock<Report>({
+                reportID: '3',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                pendingFields: {reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+
+            // When we check whether a bill reimbursement change is in flight
+            // Then only the bill with pendingFields.reimbursed matches
+            expect(isBillReimbursementPending(pendingBill)).toBe(true);
+            expect(isBillReimbursementPending(idleBill)).toBe(false);
+            expect(isBillReimbursementPending(pendingExpense)).toBe(false);
+            expect(isBillReimbursementPending(undefined)).toBe(false);
+        });
+    });
+
     describe('shouldHideBillReport', () => {
         it.each([
             {reportType: CONST.REPORT.TYPE.BILL, isBillPayBetaEnabled: false, expected: true},
@@ -56,6 +80,23 @@ describe('BillUtils', () => {
             // When the report screen checks whether to hide the report
             // Then only bills are hidden, and only from users without the beta
             expect(shouldHideBillReport(reportType, isBillPayBetaEnabled)).toBe(expected);
+        });
+    });
+
+    describe('shouldHideBillSearch', () => {
+        it.each([
+            {searchType: CONST.SEARCH.DATA_TYPES.BILL, isBillPayBetaEnabled: false, expected: true},
+            {searchType: 'BILL', isBillPayBetaEnabled: false, expected: true},
+            {searchType: CONST.SEARCH.DATA_TYPES.BILL, isBillPayBetaEnabled: true, expected: false},
+            {searchType: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, isBillPayBetaEnabled: false, expected: false},
+            {searchType: [CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.INVOICE], isBillPayBetaEnabled: false, expected: false},
+            {searchType: [CONST.SEARCH.DATA_TYPES.BILL, CONST.SEARCH.DATA_TYPES.EXPENSE], isBillPayBetaEnabled: false, expected: false},
+            {searchType: undefined, isBillPayBetaEnabled: false, expected: false},
+        ])('returns $expected for $searchType when isBillPayBetaEnabled is $isBillPayBetaEnabled', ({searchType, isBillPayBetaEnabled, expected}) => {
+            // Given a search type and the user's newDotBillPay beta state
+            // When Search checks whether to hide a bill query
+            // Then only single bill searches are hidden, and only from users without the beta
+            expect(shouldHideBillSearch(searchType, isBillPayBetaEnabled)).toBe(expected);
         });
     });
 

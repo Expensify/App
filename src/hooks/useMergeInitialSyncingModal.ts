@@ -22,7 +22,7 @@ function useMergeInitialSyncingModal(policyID: string, connectionName: MergeConn
     const {translate} = useLocalize();
     const [hasShownModal] = useOnyx(`${MERGE_INITIAL_SYNC_MODAL_SHOWN_KEYS[connectionName]}${policyID}`);
     const [isAppVisible, setIsAppVisible] = useState(Visibility.isVisible);
-    const [isAnyModalVisible] = useOnyx(ONYXKEYS.MODAL, {selector: (modal) => !!modal?.isVisible});
+    const [isAnyModalVisible] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: (modal) => !!modal?.isVisible});
 
     useEffect(() => Visibility.onVisibilityChange(() => setIsAppVisible(Visibility.isVisible())), []);
 

@@ -136,7 +136,8 @@ function getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, ic
     return ObjectUtils.typedKeys(MERGE_ATS_PROVIDERS).flatMap((slug) => {
         const providerEntry: MergeATSProviderEntry = MERGE_ATS_PROVIDERS[slug];
         const state = getRecruitingCardState(policy, slug);
-        const needsSetup = state.isConnected && !state.needsReconnect && isMergeATSCompleteSetupNeeded(policy);
+        const isCopyPending = state.isConnected && !!policy?.connections?.merge_ats?.config?.pendingFields?.integration;
+        const needsSetup = state.isConnected && !state.needsReconnect && !isCopyPending && isMergeATSCompleteSetupNeeded(policy);
 
         // An unreleased provider stays connectable for beta users and for workspaces that already connected it.
         const canConnect = !providerEntry.beta || isBetaEnabled(providerEntry.beta) || state.isConnected;
@@ -149,12 +150,15 @@ function getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, ic
             waitlistIntegration: !canConnect && isATSWaitlistIntegration(slug) ? slug : undefined,
             category: CONST.POLICY.CONNECTIONS.CATEGORY.RECRUITING,
             connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS,
+            mergeSlug: slug,
             displayName: providerEntry.displayName,
             icon: providerEntry.iconUrl,
             setupLink: getMergeSetupLink(policyID, slug, CONST.MERGE.CATEGORY.ATS),
             completeSetupRoute: needsSetup ? ROUTES.WORKSPACE_RECRUITING_MERGE_IMPORT_SETTINGS.getRoute(policyID) : undefined,
-            configRows: state.isConnected && !state.needsReconnect ? getConfigRows(policy, policyID, policyEmployeePersonalDetails, icons, translate, formatPhoneNumber) : [],
+            configRows:
+                state.isConnected && !state.needsReconnect && !isCopyPending ? getConfigRows(policy, policyID, policyEmployeePersonalDetails, icons, translate, formatPhoneNumber) : [],
             ...state,
+            isSyncInProgress: state.isSyncInProgress || isCopyPending,
         };
 
         return [card];

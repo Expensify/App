@@ -19,7 +19,8 @@ import {
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {getReportOrDraftReport, getTransactionDetails, hasOnlyHeldExpenses, isIOUReport, isThread} from '@libs/ReportUtils';
+import {isIOUReport, isThread} from '@libs/ReportTypeAndStatus';
+import {getReportOrDraftReport, getTransactionDetails, hasOnlyHeldExpenses} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 
 import type {IOURequestType, IOUType} from '@src/CONST';
@@ -293,6 +294,11 @@ function getExpenseTypeTranslationKey(expenseType: ValueOf<typeof CONST.SEARCH.T
         case CONST.SEARCH.TRANSACTION_TYPE.TIME:
             return 'iou.time';
     }
+}
+
+/** Returns the translation key of the expense type an expense row shows, which says "Pending" while a card charge is pending */
+function getExpenseTypeDisplayTranslationKey(transaction: OnyxEntry<Transaction>, card?: Card): TranslationPaths {
+    return isPending(transaction) ? 'iou.pending' : getExpenseTypeTranslationKey(getTransactionType(transaction, card));
 }
 
 /**
@@ -1737,6 +1743,7 @@ export {
     getConvertedAmount,
     isTimeRequest,
     getExpenseTypeTranslationKey,
+    getExpenseTypeDisplayTranslationKey,
     getDetailedExpenseTypeTranslationKey,
     getReceiptTypeTranslationKey,
     isDistanceTypeRequest,
