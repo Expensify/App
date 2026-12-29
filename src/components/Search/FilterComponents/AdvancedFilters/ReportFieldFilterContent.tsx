@@ -1,6 +1,7 @@
 import Button from '@components/Button';
 import ReportFieldBase from '@components/Search/FilterComponents/ReportField';
 import type {ReportFieldHandle} from '@components/Search/FilterComponents/ReportField';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 
 import useLocalize from '@hooks/useLocalize';
 
@@ -20,7 +21,7 @@ type ReportFieldFilterContentProps = WithRequiredSentryLabel & {
     size?: Exclude<ValueOf<typeof CONST.BUTTON_SIZE>, typeof CONST.BUTTON_SIZE.SMALL>;
     style?: StyleProp<ViewStyle>;
     onFieldSelected: (field: PolicyReportField | null) => void;
-    onChange: (values: Partial<SearchAdvancedFiltersForm>) => void;
+    onChange: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
 function ReportFieldFilterContent({values, selectedField, size, style, sentryLabel, onFieldSelected, onChange}: ReportFieldFilterContentProps) {
@@ -39,12 +40,7 @@ function ReportFieldFilterContent({values, selectedField, size, style, sentryLab
                     return;
                 }
 
-                const value = reportFieldRef.current?.applySelectedFieldAndGoBack();
-                if (!value) {
-                    return;
-                }
-
-                onChange(value);
+                reportFieldRef.current?.applySelectedFieldAndGoBack(onChange);
             }}
         >
             <Button.KeyboardShortcut />

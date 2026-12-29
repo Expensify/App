@@ -4,7 +4,10 @@
 import ScrollView from '@components/ScrollView';
 import MerchantMatchTypeSelector from '@components/Search/FilterComponents/MerchantMatchTypeSelector';
 import NegatableFilter from '@components/Search/FilterComponents/NegatableFilter';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
 import useFilterPopupFocusWithoutPan from '@components/Search/hooks/useFilterPopupFocusWithoutPan';
+import {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import useTextFilterValidation from '@components/Search/hooks/useTextFilterValidation';
 import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
@@ -23,7 +26,7 @@ import CONST from '@src/CONST';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 import type {MerchantMatchType, SearchAdvancedFiltersForm} from '@src/types/form/SearchAdvancedFiltersForm';
 
-import React, {useRef, useState} from 'react';
+import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 import type {PopoverComponentProps} from './FilterPopupButton';
@@ -40,7 +43,7 @@ type MerchantFilterPopupProps = {
     /** Closes the filter popup. */
     closeOverlay: PopoverComponentProps['closeOverlay'];
     /** Applies the updated Merchant filter values. */
-    updateFilterForm: (value: Partial<SearchAdvancedFiltersForm>) => void;
+    updateFilterForm: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
 // The controls are rendered directly in BasePopup, like TextFilterPopup, because the popover sizes to its content.
@@ -59,9 +62,9 @@ function MerchantFilterPopup({baseFilterKey, values, label, updateFilterForm, cl
     const maxHeight = isKeyboardActive ? Math.min(popoverMaxHeight, windowHeight - keyboardActiveHeight - safeAreaTop - BOTTOM_SHEET_TOP_PADDING) : popoverMaxHeight;
 
     const {isNegated: initialIsNegated, value: initialValue} = getFilterNegatableValue(baseFilterKey, values);
-    const [isNegated, setIsNegated] = useState(initialIsNegated);
-    const [value, setValue] = useState(initialValue);
-    const [merchantOperator, setMerchantOperator] = useState<MerchantMatchType>(values?.[FILTER_KEYS.MERCHANT_OPERATOR] ?? CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS);
+    const [isNegated, setIsNegated] = useFilterDraftState(initialIsNegated);
+    const [value, setValue] = useFilterDraftState(initialValue);
+    const [merchantOperator, setMerchantOperator] = useFilterDraftState<MerchantMatchType>(values?.[FILTER_KEYS.MERCHANT_OPERATOR] ?? CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS);
 
     const error = useTextFilterValidation(baseFilterKey, value);
 
@@ -72,8 +75,7 @@ function MerchantFilterPopup({baseFilterKey, values, label, updateFilterForm, cl
         if (error) {
             return;
         }
-        updateFilterForm(getMerchantFilterFormValues(value, isNegated, merchantOperator));
-        closeOverlay();
+        completeFilterUpdate(updateFilterForm(getMerchantFilterFormValues(value, isNegated, merchantOperator)), closeOverlay);
     };
 
     return (

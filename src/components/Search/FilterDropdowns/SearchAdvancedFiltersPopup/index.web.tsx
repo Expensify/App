@@ -5,7 +5,10 @@ import SafeTriangle from '@components/SafeTriangle';
 import FilterList from '@components/Search/FilterComponents/AdvancedFilters/FilterList';
 import SearchAdvancedFiltersContent from '@components/Search/FilterComponents/AdvancedFilters/SearchAdvancedFiltersContent';
 import SearchNLFilterContent from '@components/Search/FilterComponents/AdvancedFilters/SearchNLFilterContent';
+import SearchFilterDraftContext from '@components/Search/hooks/SearchFilterDraftContext';
 import useFilterPanesKeyboardNavigation from '@components/Search/hooks/useFilterPanesKeyboardNavigation';
+import useFilterPopupSubmission from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import useUpdateFilterQuery from '@components/Search/hooks/useUpdateFilterQuery';
 import type {SearchQueryJSON} from '@components/Search/types';
 import SpacerView from '@components/SpacerView';
@@ -50,6 +53,7 @@ import ReportFieldFilterContentPopupWrapper from './ReportFieldFilterContentPopu
 import TextInputFilterContentPopupWrapper from './TextInputFilterContentPopupWrapper';
 
 type SearchAdvancedFiltersPopupProps = {
+    isExpanded?: boolean;
     queryJSON: SearchQueryJSON;
 
     /** Closes the filters popover overlay */
@@ -105,6 +109,7 @@ const DEFERRED_CONTENT_FILTERS = new Set<SearchFilter['key']>([
 ]);
 
 type MountedFilterContentProps = {
+    isActive: boolean;
     /** The filter whose content this is. */
     filterKey: SearchFilter['key'];
 
@@ -115,29 +120,32 @@ type MountedFilterContentProps = {
     ready: boolean;
 
     /** Called with the values a change in the content produces. */
-    onChange: (values: Partial<SearchAdvancedFiltersForm>) => void;
+    onChange: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
 // React Compiler caches the whole `mountedFilters.map()` in one slot, so every element is rebuilt on each change. Each
 // content sits in its own component, so a hover ends the render at the boundary of those whose props did not change.
 // `onChange` changes with the form, so an edit still re-renders them all.
-function MountedFilterContent({filterKey, values, ready, onChange}: MountedFilterContentProps) {
+function MountedFilterContent({filterKey, values, ready, onChange, isActive}: MountedFilterContentProps) {
     const styles = useThemeStyles();
+    const {submit, markDraftChanged} = useFilterPopupSubmission(onChange, filterKey, isActive);
 
     return (
-        <View style={styles.flex1}>
-            <SearchAdvancedFiltersContent
-                values={values}
-                baseFilterKey={filterKey}
-                components={filterComponents}
-                ready={ready}
-                onChange={onChange}
-            />
-        </View>
+        <SearchFilterDraftContext value={markDraftChanged}>
+            <View style={styles.flex1}>
+                <SearchAdvancedFiltersContent
+                    values={values}
+                    baseFilterKey={filterKey}
+                    components={filterComponents}
+                    ready={ready}
+                    onChange={submit}
+                />
+            </View>
+        </SearchFilterDraftContext>
     );
 }
 
-function SearchAdvancedFiltersPopup({queryJSON, closeOverlay, filterSearchInputRef}: SearchAdvancedFiltersPopupProps) {
+function SearchAdvancedFiltersPopup({queryJSON, closeOverlay, filterSearchInputRef, isExpanded = true}: SearchAdvancedFiltersPopupProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
@@ -388,6 +396,7 @@ function SearchAdvancedFiltersPopup({queryJSON, closeOverlay, filterSearchInputR
                                   mode={filterKey === activeFilter && isActiveFilterListed ? 'visible' : 'hidden'}
                               >
                                   <MountedFilterContent
+                                      isActive={isExpanded && filterKey === activeFilter && isActiveFilterListed}
                                       filterKey={filterKey}
                                       values={filterKey === activeFilter ? searchAdvancedFiltersForm : formWhileHidden[filterKey]}
                                       ready={mayDeriveContent(filterKey)}

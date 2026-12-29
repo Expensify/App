@@ -5,6 +5,9 @@ import ListPopup from '@components/Search/FilterDropdowns/ListPopup';
 import MerchantFilterPopup from '@components/Search/FilterDropdowns/MerchantFilterPopup';
 import ReportFieldPopup from '@components/Search/FilterDropdowns/ReportFieldPopup';
 import TextFilterPopup from '@components/Search/FilterDropdowns/TextFilterPopup';
+import SearchFilterDraftContext from '@components/Search/hooks/SearchFilterDraftContext';
+import useFilterPopupSubmission from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import useUpdateFilterQuery from '@components/Search/hooks/useUpdateFilterQuery';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
@@ -61,25 +64,45 @@ type UseSearchFiltersBarResult = {
     shouldShowFiltersBarLoading: boolean;
     canReset: boolean;
     canSave: boolean;
-    resetFilters: () => void;
+    resetFilters: () => Promise<void> | void;
 };
 
 type FilterPopupProps = {
+    isExpanded: boolean;
     baseFilterKey: SearchFilter['key'];
     isDefault: boolean;
     searchAdvancedFiltersForm: Partial<SearchAdvancedFiltersForm>;
     closeOverlay: () => void;
     setPopoverWidth: PopoverComponentProps['setPopoverWidth'];
-    updateFilterForm: (values: Partial<SearchAdvancedFiltersForm>) => void;
+    updateFilterForm: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
-function FilterPopup({baseFilterKey, isDefault, searchAdvancedFiltersForm, closeOverlay, setPopoverWidth, updateFilterForm}: FilterPopupProps) {
+function FilterPopup(props: FilterPopupProps) {
+    const {submit, markDraftChanged, canComplete} = useFilterPopupSubmission(props.updateFilterForm, props.baseFilterKey, props.isExpanded);
+    return (
+        <SearchFilterDraftContext value={markDraftChanged}>
+            <FilterPopupContent
+                {...props}
+                key={String(props.isExpanded)}
+                updateFilterForm={submit}
+                closeOverlay={() =>
+                    close(() => {
+                        if (!canComplete()) {
+                            return;
+                        }
+                        props.closeOverlay();
+                    })
+                }
+            />
+        </SearchFilterDraftContext>
+    );
+}
+
+function FilterPopupContent({baseFilterKey, isDefault, searchAdvancedFiltersForm, closeOverlay, setPopoverWidth, updateFilterForm}: Omit<FilterPopupProps, 'isExpanded'>) {
     const {translate} = useLocalize();
     const label = translate(getFilterViewLabelKey(baseFilterKey, searchAdvancedFiltersForm.type));
 
-    const closeModalAndUpdateFilterForm = (values: Partial<SearchAdvancedFiltersForm>) => {
-        close(() => updateFilterForm(values));
-    };
+    const closeModalAndUpdateFilterForm = updateFilterForm;
 
     if (isAmountFilterKey(baseFilterKey)) {
         const value = getAmountFilterValues(baseFilterKey, searchAdvancedFiltersForm);
@@ -182,9 +205,10 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarRes
         localeCompare,
         convertToDisplayStringWithoutCurrency,
         (filterKey, isDefault): FilterItem => ({
-            PopoverComponent: ({closeOverlay, setPopoverWidth}) => (
+            PopoverComponent: ({closeOverlay, setPopoverWidth, isExpanded}) => (
                 <ListFilterHeightContextProvider>
                     <FilterPopup
+                        isExpanded={isExpanded}
                         baseFilterKey={removeNegation(filterKey)}
                         isDefault={isDefault && !isSavedSearch}
                         searchAdvancedFiltersForm={searchAdvancedFiltersForm}

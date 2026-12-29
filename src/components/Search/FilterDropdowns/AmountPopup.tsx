@@ -1,6 +1,9 @@
 import MenuItem from '@components/MenuItem';
 import ScrollView from '@components/ScrollView';
 import AmountFilterInput from '@components/Search/FilterComponents/AmountFilterInput';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
+import {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import type {SearchAmountFilterKeys, SearchAmountValues} from '@components/Search/types';
 
 import useAmountFilterCurrency from '@hooks/useAmountFilterCurrency';
@@ -23,7 +26,7 @@ import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import type {ValueOf} from 'type-fest';
 
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useState} from 'react';
+import React from 'react';
 
 import BasePopup from './BasePopup';
 
@@ -31,7 +34,7 @@ type AmountPopupProps = {
     baseFilterKey: SearchAmountFilterKeys;
     label: string;
     value: SearchAmountValues;
-    updateFilterForm: (value: Partial<SearchAdvancedFiltersForm>) => void;
+    updateFilterForm: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
     closeOverlay: () => void;
 };
 
@@ -47,7 +50,7 @@ type AmountInputProps = {
 function AmountInput({title, value, name, baseFilterKey, onSave, onBackButtonPress}: AmountInputProps) {
     const styles = useThemeStyles();
     const initialValue = getAmountFilterInputValue(value);
-    const [amount, setAmount] = useState(initialValue.amount);
+    const [amount, setAmount] = useFilterDraftState(initialValue.amount);
     const {currency, setCurrency} = useAmountFilterCurrency(baseFilterKey, value);
 
     return (
@@ -82,8 +85,8 @@ function AmountPopup({baseFilterKey, label, value, closeOverlay, updateFilterFor
     const {windowHeight} = useWindowDimensions();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
-    const [selectedModifier, setSelectedModifier] = useState<ValueOf<typeof CONST.SEARCH.AMOUNT_MODIFIERS> | null>(null);
-    const [amountValues, setAmountValues] = useState(value);
+    const [selectedModifier, setSelectedModifier] = useFilterDraftState<ValueOf<typeof CONST.SEARCH.AMOUNT_MODIFIERS> | null>(null);
+    const [amountValues, setAmountValues] = useFilterDraftState(value);
 
     const title = {
         [CONST.SEARCH.AMOUNT_MODIFIERS.EQUAL_TO]: translate('search.filters.amount.equalTo'),
@@ -159,8 +162,7 @@ function AmountPopup({baseFilterKey, label, value, closeOverlay, updateFilterFor
     }
 
     const applyChanges = () => {
-        updateFilterForm(getAmountFilterFormValues(baseFilterKey, amountValues));
-        closeOverlay();
+        completeFilterUpdate(updateFilterForm(getAmountFilterFormValues(baseFilterKey, amountValues)), closeOverlay);
     };
 
     return (

@@ -1,6 +1,7 @@
 import RangeDateInputs from '@components/Search/FilterComponents/RangeDateInputs';
 import DateSelectPopup from '@components/Search/FilterDropdowns/DateSelectPopup';
 import type {PopoverComponentProps} from '@components/Search/FilterDropdowns/FilterPopupButton';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import type {ReportFieldTextKey, SearchDateFilterKeys} from '@components/Search/types';
 
 import type {SearchDateValues} from '@libs/SearchQueryUtils';
@@ -16,7 +17,7 @@ type DatePickerFilterPopupProps = Pick<PopoverComponentProps, 'closeOverlay' | '
     value: SearchDateValues;
     label: string;
     hasFeed: boolean;
-    updateFilterForm: (values: Partial<SearchAdvancedFiltersForm>) => void;
+    updateFilterForm: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
 function DatePickerFilterPopup({closeOverlay, setPopoverWidth, baseFilterKey, value, label, hasFeed, updateFilterForm}: DatePickerFilterPopupProps) {
@@ -26,7 +27,7 @@ function DatePickerFilterPopup({closeOverlay, setPopoverWidth, baseFilterKey, va
         dateFormValues[`${baseFilterKey}After`] = selectedDates[CONST.SEARCH.DATE_MODIFIERS.AFTER];
         dateFormValues[`${baseFilterKey}Before`] = selectedDates[CONST.SEARCH.DATE_MODIFIERS.BEFORE];
         dateFormValues[`${baseFilterKey}Range`] = selectedDates[CONST.SEARCH.DATE_MODIFIERS.RANGE];
-        updateFilterForm(dateFormValues as Partial<SearchAdvancedFiltersForm>);
+        return updateFilterForm(dateFormValues as Partial<SearchAdvancedFiltersForm>);
     };
     return (
         <DateSelectPopup

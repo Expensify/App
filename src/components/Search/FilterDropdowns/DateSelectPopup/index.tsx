@@ -4,6 +4,9 @@ import DatePresetFilterBase from '@components/Search/FilterComponents/DatePreset
 import type {CustomDateModifier, SearchDatePresetFilterBaseHandle} from '@components/Search/FilterComponents/DatePresetFilterBase';
 import type {RangeDatePickerProps} from '@components/Search/FilterComponents/RangeDatePicker';
 import ActionButtons from '@components/Search/FilterDropdowns/ActionButtons';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
+import {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import type {SearchDatePreset} from '@components/Search/types';
 import Text from '@components/Text';
 
@@ -38,7 +41,7 @@ type DateSelectPopupProps = {
     /** Replaces the built-in calendars and range summary with a self-contained editor using the normal popup width. */
     RangePicker?: ComponentType<RangeDatePickerProps>;
     style?: StyleProp<ViewStyle>;
-    onChange: (value: SearchDateValues) => void;
+    onChange: FilterUpdate<SearchDateValues>;
     closeOverlay: () => void;
 
     /** Function to set the popover width dynamically */
@@ -72,7 +75,7 @@ function DateSelectPopup({
     const {windowHeight} = useWindowDimensions();
     const searchDatePresetFilterBaseRef = useRef<SearchDatePresetFilterBaseHandle>(null);
     const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
-    const [selectedDateModifier, setSelectedDateModifier] = useState<SearchDateModifier | null>(null);
+    const [selectedDateModifier, setSelectedDateModifier] = useFilterDraftState<SearchDateModifier | null>(null);
     const [shouldShowRangeError, setShouldShowRangeError] = useState(false);
     const [rangeText, setRangeText] = useState(() =>
         getDateRangeDisplayValueFromFormValue(dateFnsLocale, value[CONST.SEARCH.DATE_MODIFIERS.RANGE], value[CONST.SEARCH.DATE_MODIFIERS.AFTER], value[CONST.SEARCH.DATE_MODIFIERS.BEFORE]),
@@ -123,14 +126,12 @@ function DateSelectPopup({
             }
 
             searchDatePresetFilterBaseRef.current.setDateValueOfSelectedDateModifier();
-            onChange(searchDatePresetFilterBaseRef.current.getDateValues());
-            closeOverlay();
+            completeFilterUpdate(onChange(searchDatePresetFilterBaseRef.current.getDateValues()), closeOverlay);
             return;
         }
 
         const dateValues = searchDatePresetFilterBaseRef.current.getDateValues();
-        onChange(dateValues);
-        closeOverlay();
+        completeFilterUpdate(onChange(dateValues), closeOverlay);
     };
 
     const maxPopupHeight = Math.round(windowHeight * 0.875);

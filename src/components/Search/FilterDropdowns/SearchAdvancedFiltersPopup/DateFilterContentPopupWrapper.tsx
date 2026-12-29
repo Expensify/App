@@ -1,6 +1,7 @@
 import DateFilterContent from '@components/Search/FilterComponents/AdvancedFilters/DateFilterContent';
 import type {DateFilterContentWrapperProps} from '@components/Search/FilterComponents/AdvancedFilters/SearchAdvancedFiltersContent';
 import RangeDateInputs from '@components/Search/FilterComponents/RangeDateInputs';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -10,12 +11,12 @@ import type {SearchDateModifier} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 
-import React, {useState} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 function DateFilterContentPopupWrapper({baseFilterKey, value, hasFeed, onChange}: DateFilterContentWrapperProps) {
     const styles = useThemeStyles();
-    const [selectedDateModifier, setSelectedDateModifier] = useState<SearchDateModifier | null>(null);
+    const [selectedDateModifier, setSelectedDateModifier] = useFilterDraftState<SearchDateModifier | null>(null);
     // Report field date filters have per-field keys, which aren't in FILTER_VIEW_MAP; they all apply as the report field filter.
     const applySentryLabel = hasKey(FILTER_VIEW_MAP, baseFilterKey) ? FILTER_VIEW_MAP[baseFilterKey].applySentryLabel : CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.REPORT_FIELD;
 

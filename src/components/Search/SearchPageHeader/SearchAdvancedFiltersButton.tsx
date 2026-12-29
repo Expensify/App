@@ -96,8 +96,9 @@ function SearchAdvancedFiltersButton({queryJSON}: SearchAdvancedFiltersButtonPro
               </Button>
           );
 
-    const filtersPopup = ({closeOverlay}: PopoverComponentProps) => (
+    const filtersPopup = ({closeOverlay, isExpanded}: PopoverComponentProps) => (
         <SearchAdvancedFiltersPopup
+            isExpanded={isExpanded}
             queryJSON={queryJSON}
             closeOverlay={closeOverlay}
             filterSearchInputRef={filterSearchInputRef}

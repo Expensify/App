@@ -1,5 +1,8 @@
 import ListFilterContent from '@components/Search/FilterComponents/ListFilterContent';
 import type {ListFilterContentProps} from '@components/Search/FilterComponents/ListFilterContent';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
+import {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 
 import {getFilterFormValues} from '@libs/SearchQueryUtils';
 import {FILTER_VIEW_MAP, getFilterNegatableValue} from '@libs/SearchUIUtils';
@@ -7,7 +10,7 @@ import {FILTER_VIEW_MAP, getFilterNegatableValue} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import type {SearchAdvancedFiltersForm} from '@src/types/form/SearchAdvancedFiltersForm';
 
-import React, {useState} from 'react';
+import React from 'react';
 
 import type {PopoverComponentProps} from './FilterPopupButton';
 
@@ -18,17 +21,16 @@ type ListPopupProps = Pick<ListFilterContentProps, 'baseFilterKey'> & {
     values: Partial<SearchAdvancedFiltersForm> | undefined;
     label: string;
     closeOverlay: PopoverComponentProps['closeOverlay'];
-    updateFilterForm: (value: Partial<SearchAdvancedFiltersForm>) => void;
+    updateFilterForm: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
 function ListPopup({baseFilterKey, isDefault, values, label, updateFilterForm, closeOverlay}: ListPopupProps) {
     const {isNegated: initialIsNegated, value: initialValue} = getFilterNegatableValue(baseFilterKey, values);
-    const [value, setValue] = useState(initialValue);
-    const [isNegated, setIsNegated] = useState(initialIsNegated);
+    const [value, setValue] = useFilterDraftState(initialValue);
+    const [isNegated, setIsNegated] = useFilterDraftState(initialIsNegated);
 
     const applyChanges = () => {
-        updateFilterForm(getFilterFormValues(baseFilterKey, value, isNegated));
-        closeOverlay();
+        completeFilterUpdate(updateFilterForm(getFilterFormValues(baseFilterKey, value, isNegated)), closeOverlay);
     };
 
     return (

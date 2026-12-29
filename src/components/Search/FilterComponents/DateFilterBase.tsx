@@ -3,6 +3,9 @@ import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScrollView from '@components/ScrollView';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
+import {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import type {SearchDatePreset} from '@components/Search/types';
 import Text from '@components/Text';
 
@@ -48,7 +51,7 @@ type DateFilterBaseProps = {
     /** Callback when the back button is pressed. Required when shouldShowHeader is true. */
     onBackButtonPress?: () => void;
     /** Callback when the filter is submitted with the selected date values */
-    onSubmit: (values: SearchDateValues) => void;
+    onSubmit: FilterUpdate<SearchDateValues>;
     /** Callback when the filter is reset, used to persist cleared values without triggering navigation */
     onReset?: (values: SearchDateValues) => void;
     /** Callback when a date value changes (e.g. preset click or calendar save) */
@@ -97,7 +100,7 @@ function DateFilterBase({
 
     const normalizedDefaultDateValues = {...getEmptyDateValues(), ...defaultDateValues};
     const searchDatePresetFilterBaseRef = useRef<SearchDatePresetFilterBaseHandle>(null);
-    const [selectedDateModifierState, setSelectedDateModifierState] = useState<SearchDateModifier | null>(null);
+    const [selectedDateModifierState, setSelectedDateModifierState] = useFilterDraftState<SearchDateModifier | null>(null);
     const [shouldShowRangeError, setShouldShowRangeError] = useState(false);
     const [rangeDisplayText, setRangeDisplayText] = useState(() =>
         getDateRangeDisplayValueFromFormValue(
@@ -197,15 +200,18 @@ function DateFilterBase({
 
             searchDatePresetFilterBaseRef.current.setDateValueOfSelectedDateModifier();
             const dateValues = searchDatePresetFilterBaseRef.current.getDateValues();
-            setSelectedDateModifier(null);
-            setShouldShowRangeError(false);
-            onDateModifierChange?.(false);
-            onSubmit(dateValues);
+            completeFilterUpdate(onSubmit(dateValues), () => {
+                setSelectedDateModifier(null);
+                setShouldShowRangeError(false);
+                onDateModifierChange?.(false);
+            });
             return;
         }
 
         const dateValues = searchDatePresetFilterBaseRef.current.getDateValues();
-        startWithLoading(() => onSubmit(dateValues));
+        startWithLoading(() => {
+            onSubmit(dateValues);
+        });
     };
 
     useImperativeHandle(

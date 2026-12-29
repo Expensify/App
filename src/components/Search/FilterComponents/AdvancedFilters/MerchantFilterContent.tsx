@@ -2,6 +2,8 @@
  * Renders the advanced Merchant filter input, match type, and negation controls.
  */
 import MerchantMatchTypeSelector from '@components/Search/FilterComponents/MerchantMatchTypeSelector';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -14,7 +16,7 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
-import React, {useState} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import TextInputFilterContent from './TextInputFilterContent';
@@ -48,7 +50,7 @@ type MerchantFilterContentProps = WithRequiredSentryLabel & {
     buttonStyles?: StyleProp<ViewStyle>;
 
     /** Called with the updated Merchant filter form values. */
-    onChange: (values: Partial<SearchAdvancedFiltersForm>) => void;
+    onChange: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
 function MerchantFilterContent({
@@ -65,10 +67,10 @@ function MerchantFilterContent({
     onChange,
 }: MerchantFilterContentProps) {
     const styles = useThemeStyles();
-    const [merchantOperator, setMerchantOperator] = useState<MerchantMatchType>(initialMerchantOperator ?? CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS);
+    const [merchantOperator, setMerchantOperator] = useFilterDraftState<MerchantMatchType>(initialMerchantOperator ?? CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS);
 
     const updateMerchantFilter = (newValue: string | undefined, newIsNegated: boolean) => {
-        onChange(getMerchantFilterFormValues(newValue, newIsNegated, merchantOperator));
+        return onChange(getMerchantFilterFormValues(newValue, newIsNegated, merchantOperator));
     };
 
     // A negated Merchant filter always uses the not-equal operator, so the match type is hidden.

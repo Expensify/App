@@ -5,6 +5,9 @@ import ScrollView from '@components/ScrollView';
 import DateFilterBase from '@components/Search/FilterComponents/DateFilterBase';
 import type {DateFilterBaseHandle} from '@components/Search/FilterComponents/DateFilterBase';
 import RangeDateInputs from '@components/Search/FilterComponents/RangeDateInputs';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
+import {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import type {ReportFieldDateKey, ReportFieldTextKey} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
@@ -40,7 +43,7 @@ type ReportFieldHandle = {
     getValue: () => ReportFieldValues;
     getEmptyValue: () => ReportFieldValues;
     isDateModifierSelected: () => boolean;
-    applySelectedFieldAndGoBack: () => ReportFieldValues | void;
+    applySelectedFieldAndGoBack: (onApply?: FilterUpdate<ReportFieldValues>) => ReportFieldValues | void;
 };
 
 type ReportFieldBaseProps = {
@@ -83,7 +86,7 @@ function getFilterKey(fieldName: string) {
 }
 
 function SelectedReportField({ref, field, value: initialValue, footer, shouldUseScrollView, onError}: SelectedReportFieldProps) {
-    const [value, setValue] = useState(initialValue);
+    const [value, setValue] = useFilterDraftState(initialValue);
     const fieldType = field.type as Exclude<ValueOf<typeof CONST.REPORT_FIELD_TYPES>, typeof CONST.REPORT_FIELD_TYPES.FORMULA | typeof CONST.REPORT_FIELD_TYPES.DATE>;
     const filterKey = getFilterKey(field.name);
 
@@ -127,7 +130,7 @@ function SelectedDateReportField({ref, field, value: initialValue, selectedDateM
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
-    const [value, setValue] = useState({
+    const [value, setValue] = useFilterDraftState({
         [CONST.SEARCH.DATE_MODIFIERS.ON]: initialValue[onKey],
         [CONST.SEARCH.DATE_MODIFIERS.AFTER]: initialValue[afterKey],
         [CONST.SEARCH.DATE_MODIFIERS.BEFORE]: initialValue[beforeKey],
@@ -190,8 +193,8 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
     const [fieldList] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: policyReportFieldsSelector,
     });
-    const [values, setValues] = useState<ReportFieldValues>(initialValues);
-    const [selectedDateModifier, setSelectedDateModifier] = useState<SearchDateModifier | null>(null);
+    const [values, setValues] = useFilterDraftState<ReportFieldValues>(initialValues);
+    const [selectedDateModifier, setSelectedDateModifier] = useFilterDraftState<SearchDateModifier | null>(null);
     const [focusedFieldKey, setFocusedFieldKey] = useState<string | null>(null);
     const selectedFieldRef = useRef<ReportFieldHandle>(null);
 
@@ -233,7 +236,7 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
                 },
                 {} as Record<ReportFieldTextKey | ReportFieldDateKey, undefined>,
             ),
-        applySelectedFieldAndGoBack: () => {
+        applySelectedFieldAndGoBack: (onApply) => {
             if (!selectedFieldRef.current) {
                 return;
             }
@@ -244,8 +247,10 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
             }
 
             const selectedValue = selectedFieldRef.current.getValue();
-            setValues((prevValues) => ({...prevValues, ...selectedValue}));
-            onFieldSelected(null);
+            completeFilterUpdate(onApply?.(selectedValue), () => {
+                setValues((prevValues) => ({...prevValues, ...selectedValue}));
+                onFieldSelected(null);
+            });
             return selectedValue;
         },
         isDateModifierSelected: () => !!selectedFieldRef.current?.isDateModifierSelected(),

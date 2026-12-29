@@ -3,6 +3,8 @@ import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SearchAdvancedFiltersContent from '@components/Search/FilterComponents/AdvancedFilters/SearchAdvancedFiltersContent';
+import SearchFilterDraftContext from '@components/Search/hooks/SearchFilterDraftContext';
+import useFilterPopupSubmission, {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import useUpdateFilterQuery from '@components/Search/hooks/useUpdateFilterQuery';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 
@@ -54,6 +56,7 @@ function SearchAdvancedFiltersContentBase() {
     const {setDraftFilters} = useContext(SearchAdvancedFiltersActionContext);
     const {currentSearchQueryJSON} = useSearchQueryContext();
     const {updateFilterQueryParams} = useUpdateFilterQuery(currentSearchQueryJSON);
+    const {submit, markDraftChanged, canComplete} = useFilterPopupSubmission(updateFilterQueryParams, `${route.key}:${route.params.filterKey}`);
     const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
 
     const validFilterKey = isFilterKeyValid(filterKey) ? filterKey : undefined;
@@ -61,6 +64,7 @@ function SearchAdvancedFiltersContentBase() {
     const currentValues = shouldApplyFilterChangeDirectly ? searchAdvancedFiltersForm : currentDraftFilters;
 
     const goBack = () => {
+        markDraftChanged();
         if (shouldApplyFilterChangeDirectly) {
             Navigation.goBack();
         } else {
@@ -109,43 +113,47 @@ function SearchAdvancedFiltersContentBase() {
                             />
                         </CollapsibleHeaderOnKeyboard>
 
-                        <View style={[styles.filterContentContainer]}>
-                            <SearchAdvancedFiltersContent
-                                values={currentValues}
-                                baseFilterKey={validFilterKey}
-                                ready={didScreenTransitionEnd}
-                                components={{
-                                    List: ListFilterContentPageWrapper,
-                                    Merchant: MerchantFilterContentPageWrapper,
-                                    Text: TextInputFilterContentPageWrapper,
-                                    Amount: AmountFilterContentPageWrapper,
-                                    Date: DateFilterContentPageWrapper,
-                                    ReportField: ReportFieldFilterContentPageWrapper,
-                                }}
-                                buttonText={buttonText}
-                                onChange={(newValues) => {
-                                    const updatedValues = {...newValues};
-                                    const selectedReceiptTypes = newValues.receiptType;
-                                    // A positive receipt-type selection drops those values from the negated filter so the query can't emit both receiptType and -receiptType for the same value
-                                    if (selectedReceiptTypes !== undefined) {
-                                        const remainingNegatedReceiptTypes = currentValues?.receiptTypeNot?.filter((receiptType) => !selectedReceiptTypes.includes(receiptType));
-                                        updatedValues.receiptTypeNot = remainingNegatedReceiptTypes?.length ? remainingNegatedReceiptTypes : undefined;
-                                    }
+                        <SearchFilterDraftContext value={markDraftChanged}>
+                            <View style={[styles.filterContentContainer]}>
+                                <SearchAdvancedFiltersContent
+                                    values={currentValues}
+                                    baseFilterKey={validFilterKey}
+                                    ready={didScreenTransitionEnd}
+                                    components={{
+                                        List: ListFilterContentPageWrapper,
+                                        Merchant: MerchantFilterContentPageWrapper,
+                                        Text: TextInputFilterContentPageWrapper,
+                                        Amount: AmountFilterContentPageWrapper,
+                                        Date: DateFilterContentPageWrapper,
+                                        ReportField: ReportFieldFilterContentPageWrapper,
+                                    }}
+                                    buttonText={buttonText}
+                                    onChange={(newValues) => {
+                                        const updatedValues = {...newValues};
+                                        const selectedReceiptTypes = newValues.receiptType;
+                                        // A positive receipt-type selection drops those values from the negated filter so the query can't emit both receiptType and -receiptType for the same value
+                                        if (selectedReceiptTypes !== undefined) {
+                                            const remainingNegatedReceiptTypes = currentValues?.receiptTypeNot?.filter((receiptType) => !selectedReceiptTypes.includes(receiptType));
+                                            updatedValues.receiptTypeNot = remainingNegatedReceiptTypes?.length ? remainingNegatedReceiptTypes : undefined;
+                                        }
 
-                                    if (shouldApplyFilterChangeDirectly) {
-                                        Navigation.dismissModal({
-                                            afterTransition: () => {
-                                                updateFilterQueryParams(updatedValues);
-                                            },
-                                        });
-                                        return;
-                                    }
+                                        if (shouldApplyFilterChangeDirectly) {
+                                            const result = submit(updatedValues);
+                                            completeFilterUpdate(result, () => {
+                                                if (!canComplete()) {
+                                                    return;
+                                                }
+                                                Navigation.dismissModal();
+                                            });
+                                            return result;
+                                        }
 
-                                    setDraftFilters(updatedValues);
-                                    goBack();
-                                }}
-                            />
-                        </View>
+                                        setDraftFilters(updatedValues);
+                                        goBack();
+                                    }}
+                                />
+                            </View>
+                        </SearchFilterDraftContext>
                     </>
                 ) : (
                     <FullPageNotFoundView shouldShow />

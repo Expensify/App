@@ -1,5 +1,7 @@
 import CalendarPicker from '@components/DatePicker/CalendarPicker';
 import MenuItem from '@components/MenuItem';
+import SearchFilterDraftContext from '@components/Search/hooks/SearchFilterDraftContext';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
 import type {SearchDatePreset} from '@components/Search/types';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import SpacerView from '@components/SpacerView';
@@ -24,7 +26,7 @@ import type {ComponentType, Ref} from 'react';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import {format} from 'date-fns';
-import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
+import React, {useContext, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {RangeDatePickerProps} from './RangeDatePicker';
@@ -180,6 +182,7 @@ function DatePresetFilterBase({
     };
 
     const [dateValues, setDateValues] = useState<SearchDateValues>(normalizedDefaultDateValues);
+    const markDraftChanged = useContext(SearchFilterDraftContext);
     const dateValuesRef = useRef<SearchDateValues>(normalizedDefaultDateValues);
     const [focusedPresetKey, setFocusedPresetKey] = useState<string | null>(null);
     const updateDateValues = (updater: SearchDateValues | ((prevDateValues: SearchDateValues) => SearchDateValues), shouldNotify = true) => {
@@ -236,6 +239,7 @@ function DatePresetFilterBase({
     };
 
     const setExclusiveDateValue = (dateModifier: SearchDateModifier, value: string | undefined) => {
+        markDraftChanged();
         updateDateValues(getExclusiveDateValues(dateModifier, value));
     };
 
@@ -251,10 +255,10 @@ function DatePresetFilterBase({
     };
 
     const getInitialEphemeralDateValue = (dateModifier: SearchDateModifier | null) => (dateModifier ? dateDisplayValues[dateModifier] : undefined);
-    const [ephemeralDateValue, setEphemeralDateValue] = useState<string | undefined>(() => getInitialEphemeralDateValue(selectedDateModifier));
+    const [ephemeralDateValue, setEphemeralDateValue] = useFilterDraftState<string | undefined>(() => getInitialEphemeralDateValue(selectedDateModifier));
     const resetEphemeralDateValue = (dateModifier: SearchDateModifier | null) => setEphemeralDateValue(getInitialEphemeralDateValue(dateModifier));
 
-    const [rangeEphemeralValues, setRangeEphemeralValues] = useState<{from?: string; to?: string}>(() => getRangeEphemeralValuesFromDateValues(normalizedDefaultDateValues));
+    const [rangeEphemeralValues, setRangeEphemeralValues] = useFilterDraftState<{from?: string; to?: string}>(() => getRangeEphemeralValuesFromDateValues(normalizedDefaultDateValues));
 
     // Synchronize dateValues when rangeEphemeralValues change, keeping the side effect
     // out of the setRangeEphemeralValues state updater to avoid unpredictable batching on Android.
@@ -369,6 +373,8 @@ function DatePresetFilterBase({
         }),
         [
             ephemeralDateValue,
+            setRangeEphemeralValues,
+            setEphemeralDateValue,
             getRangeDisplayTextFromDateValues,
             getRangeEphemeralValuesFromDateValues,
             normalizedDefaultDateValues,

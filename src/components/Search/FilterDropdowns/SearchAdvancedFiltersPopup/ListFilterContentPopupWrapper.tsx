@@ -1,17 +1,19 @@
 import LoadingIndicator from '@components/LoadingIndicator';
 import type {ListFilterContentWrapperProps} from '@components/Search/FilterComponents/AdvancedFilters/SearchAdvancedFiltersContent';
 import ListFilterContent from '@components/Search/FilterComponents/ListFilterContent';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isFilterNegatable} from '@libs/SearchQueryUtils';
 
-import React, {useState} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 function ListFilterContentPopupWrapper({baseFilterKey, value, isNegated: initialIsNegated, type, violationNames, policyID, ready, onChange}: ListFilterContentWrapperProps) {
     const styles = useThemeStyles();
-    const [isNegated, setIsNegated] = useState(initialIsNegated);
+    const [isNegated, setIsNegated] = useFilterDraftState(initialIsNegated);
+    const [draftValue, setDraftValue] = useFilterDraftState(value);
     const isFilterKeyNegatable = isFilterNegatable(baseFilterKey);
 
     // The filter is its own loading state, so its controls do not render behind the spinner.
@@ -26,7 +28,7 @@ function ListFilterContentPopupWrapper({baseFilterKey, value, isNegated: initial
     return (
         <ListFilterContent
             baseFilterKey={baseFilterKey}
-            value={value}
+            value={draftValue}
             isNegated={isNegated}
             type={type}
             violationNames={violationNames}
@@ -34,13 +36,16 @@ function ListFilterContentPopupWrapper({baseFilterKey, value, isNegated: initial
             style={[styles.mt6, styles.flex1]}
             selectionListTextInputStyle={[!isFilterKeyNegatable && [styles.pt5, styles.pb1]]}
             selectionListStyle={{contentContainerStyle: [isFilterKeyNegatable ? styles.pb2 : styles.pv2]}}
-            onChange={(newValue) => onChange(newValue, isNegated)}
+            onChange={(newValue) => {
+                setDraftValue(newValue);
+                onChange(newValue, isNegated);
+            }}
             onNegationChange={(negated) => {
                 setIsNegated(negated);
-                if (!value?.length) {
+                if (!draftValue?.length) {
                     return;
                 }
-                onChange(value, negated);
+                onChange(draftValue, negated);
             }}
         />
     );

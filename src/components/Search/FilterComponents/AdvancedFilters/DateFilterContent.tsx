@@ -3,6 +3,7 @@ import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import DateFilterBase from '@components/Search/FilterComponents/DateFilterBase';
 import type {DateFilterBaseHandle} from '@components/Search/FilterComponents/DateFilterBase';
 import type {RangeDatePickerProps} from '@components/Search/FilterComponents/RangeDatePicker';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import type {SearchDateFilterKeys} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
@@ -32,7 +33,7 @@ type DateFilterContentProps = WithRequiredSentryLabel & {
     /** Replaces the built-in calendars and their range summary. */
     RangePicker?: ComponentType<RangeDatePickerProps>;
     onDateModifierSelected: (modifier: SearchDateModifier | null) => void;
-    onChange: (values: SearchDateValues) => void;
+    onChange: FilterUpdate<SearchDateValues>;
 };
 
 function DateFilterContent({baseFilterKey, value, selectedDateModifier, hasFeed, size, style, RangePicker, sentryLabel, onDateModifierSelected, onChange}: DateFilterContentProps) {

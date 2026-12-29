@@ -1,5 +1,7 @@
 import type {ListFilterContentProps} from '@components/Search/FilterComponents/ListFilterContent';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 
+import type {AppliedSearchResult} from '@libs/AppliedSearch/types';
 import {getAmountFilterValues} from '@libs/SearchAmountFilterUtils';
 import {getFilterFormValues} from '@libs/SearchQueryUtils';
 import {getFilterNegatableValue, isAmountFilterKey, isDateFilterKey, isTextFilterKey} from '@libs/SearchUIUtils';
@@ -23,7 +25,7 @@ type DateFilterContentWrapperProps = Pick<DateFilterContentProps, 'baseFilterKey
 type ReportFieldFilterContentWrapperProps = Pick<ReportFieldFilterContentProps, 'values' | 'onChange'> & {buttonText?: string};
 type MerchantFilterContentWrapperProps = Pick<MerchantFilterContentProps, 'baseFilterKey' | 'value' | 'isNegated' | 'merchantOperator' | 'onChange' | 'buttonText'>;
 type ListFilterContentWrapperProps = Omit<ListFilterContentProps, 'onChange' | 'onNegationChange' | 'selectionListTextInputStyle' | 'selectionListStyle' | 'autoFocus' | 'footer'> & {
-    onChange: (value: ListFilterContentProps['value'], isNegated: boolean) => void;
+    onChange: (value: ListFilterContentProps['value'], isNegated: boolean) => Promise<AppliedSearchResult> | void;
     buttonText?: string;
 };
 
@@ -40,7 +42,7 @@ type SearchAdvancedFiltersContentProps = {
         ReportField: React.ComponentType<ReportFieldFilterContentWrapperProps>;
         List: React.ComponentType<ListFilterContentWrapperProps>;
     };
-    onChange: (values: Partial<SearchAdvancedFiltersForm>) => void;
+    onChange: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
 function SearchAdvancedFiltersContent({baseFilterKey, values, ready, components, buttonText, onChange}: SearchAdvancedFiltersContentProps) {

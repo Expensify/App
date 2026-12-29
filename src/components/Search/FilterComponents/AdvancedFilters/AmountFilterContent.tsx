@@ -1,6 +1,8 @@
 import Button from '@components/Button';
 import ScrollView from '@components/ScrollView';
 import AmountFilterInput from '@components/Search/FilterComponents/AmountFilterInput';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 import type {SearchAmountFilterKeys, SearchAmountValues} from '@components/Search/types';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
@@ -22,7 +24,7 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
-import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
+import React, {useEffect, useImperativeHandle, useRef} from 'react';
 import {View} from 'react-native';
 
 const BETWEEN_MODIFIER = 'Between';
@@ -34,7 +36,7 @@ type AmountFilterContentProps = WithRequiredSentryLabel & {
     autoFocus?: boolean;
     style?: StyleProp<ViewStyle>;
     buttonText?: string;
-    onChange: (values: Partial<SearchAdvancedFiltersForm>) => void;
+    onChange: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
 type AmountFilterValues = Partial<Record<`${SearchAmountFilterKeys}${ValueOf<typeof CONST.SEARCH.AMOUNT_MODIFIERS>}`, string>>;
@@ -54,7 +56,7 @@ type AmountInputProps = {
 function AmountInput({ref, baseFilterKey, modifier, value, label, autoFocus}: AmountInputProps) {
     const styles = useThemeStyles();
     const initialValue = getAmountFilterInputValue(value);
-    const [amount, setAmount] = useState(initialValue.amount);
+    const [amount, setAmount] = useFilterDraftState(initialValue.amount);
     const {currency, setCurrency} = useAmountFilterCurrency(baseFilterKey, value);
     const {didScreenTransitionEnd} = useScreenWrapperTransitionStatus();
     const inputRef = useRef<BaseTextInputRef>(null);
@@ -134,8 +136,8 @@ function AmountBetweenInput({ref, baseFilterKey, greaterThanValue, lessThanValue
     const styles = useThemeStyles();
     const initialGreaterThan = getAmountFilterInputValue(greaterThanValue);
     const initialLessThan = getAmountFilterInputValue(lessThanValue);
-    const [greaterThanAmount, setGreaterThanAmount] = useState(initialGreaterThan.amount);
-    const [lessThanAmount, setLessThanAmount] = useState(initialLessThan.amount);
+    const [greaterThanAmount, setGreaterThanAmount] = useFilterDraftState(initialGreaterThan.amount);
+    const [lessThanAmount, setLessThanAmount] = useFilterDraftState(initialLessThan.amount);
     const {currency: greaterThanCurrency, setCurrency: setGreaterThanCurrency} = useAmountFilterCurrency(baseFilterKey, greaterThanValue);
     const {currency: lessThanCurrency, setCurrency: setLessThanCurrency} = useAmountFilterCurrency(baseFilterKey, lessThanValue);
     const {didScreenTransitionEnd} = useScreenWrapperTransitionStatus();
@@ -214,7 +216,7 @@ function AmountFilterContent({baseFilterKey, value, autoFocus, buttonSize, style
 
         return CONST.SEARCH.AMOUNT_MODIFIERS.EQUAL_TO;
     };
-    const [selectedModifier, setSelectedModifier] = useState<ValueOf<typeof CONST.SEARCH.AMOUNT_MODIFIERS> | typeof BETWEEN_MODIFIER>(getInitialSelectedAmountModifier);
+    const [selectedModifier, setSelectedModifier] = useFilterDraftState<ValueOf<typeof CONST.SEARCH.AMOUNT_MODIFIERS> | typeof BETWEEN_MODIFIER>(getInitialSelectedAmountModifier);
 
     const inputRef = useRef<AmountFilterHandle>(null);
 

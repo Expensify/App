@@ -2,6 +2,7 @@ import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContain
 import Button from '@components/Button';
 import ScrollView from '@components/ScrollView';
 import NegatableFilter from '@components/Search/FilterComponents/NegatableFilter';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
 import useTextFilterValidation from '@components/Search/hooks/useTextFilterValidation';
 import type {ReportFieldTextKey, SearchTextFilterKeys} from '@components/Search/types';
 import TextInput from '@components/TextInput';
@@ -12,6 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {AppliedSearchResult} from '@libs/AppliedSearch/types';
 import getPlatform from '@libs/getPlatform';
 import {FILTER_VIEW_MAP} from '@libs/SearchUIUtils';
 import StringUtils from '@libs/StringUtils';
@@ -25,7 +27,7 @@ import type {ComponentRef, ReactNode} from 'react';
 import type {TextInput as RNTextInput, StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 type TextInputFilterContentProps = WithRequiredSentryLabel & {
@@ -41,7 +43,7 @@ type TextInputFilterContentProps = WithRequiredSentryLabel & {
     /** Renders extra controls under the input, inside the scrollable area. Receives the current negation state, so the content can change when the user negates the filter. */
     renderBelowInput?: (isNegated: boolean) => ReactNode;
 
-    onChange: (value: string | undefined, isNegated: boolean) => void;
+    onChange: (value: string | undefined, isNegated: boolean) => Promise<AppliedSearchResult> | void;
 };
 
 type TextInputFilterContentFillHeightProps = TextInputFilterContentProps & {
@@ -73,8 +75,8 @@ function shouldTextFilterGrow(baseFilterKey: TextInputFilterContentProps['baseFi
 function useTextInputFilterState({baseFilterKey, value: initialValue, isNegated: initialIsNegated, autoFocus, onChange, shouldSkipRepeatedSubmit = false}: TextInputFilterStateProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const [value, setValue] = useState(initialValue);
-    const [isNegated, setIsNegated] = useState(initialIsNegated);
+    const [value, setValue] = useFilterDraftState(initialValue);
+    const [isNegated, setIsNegated] = useFilterDraftState(initialIsNegated);
 
     const label = translate(FILTER_VIEW_MAP[baseFilterKey].labelKey);
     const {inputCallbackRef} = useAutoFocusInput();
@@ -109,7 +111,14 @@ function useTextInputFilterState({baseFilterKey, value: initialValue, isNegated:
             }
             lastAppliedRef.current = {value: normalizedValue, isNegated};
         }
-        onChange(normalizedValue, isNegated);
+        const attempt = lastAppliedRef.current;
+        const result = onChange(normalizedValue, isNegated);
+        result?.then((outcome) => {
+            if (outcome.status === 'applied' || lastAppliedRef.current !== attempt) {
+                return;
+            }
+            lastAppliedRef.current = null;
+        });
     };
 
     const renderTextInput = ({autoGrowHeight, maxAutoGrowHeight, onSubmitEditing, submitBehavior, textInputContainerStyles}: TextInputFilterInputOptions = {}) => (
@@ -124,7 +133,10 @@ function useTextInputFilterState({baseFilterKey, value: initialValue, isNegated:
             value={value}
             errorText={error}
             hasError={!!error}
-            onChangeText={setValue}
+            onChangeText={(next) => {
+                lastAppliedRef.current = null;
+                setValue(next);
+            }}
             accessibilityLabel={label}
             role={CONST.ROLE.PRESENTATION}
             containerStyles={[styles.ph5]}
@@ -136,7 +148,16 @@ function useTextInputFilterState({baseFilterKey, value: initialValue, isNegated:
         />
     );
 
-    return {isNegated, renderTextInput, setIsNegated, submit, value};
+    return {
+        isNegated,
+        renderTextInput,
+        setIsNegated: (next: boolean) => {
+            lastAppliedRef.current = null;
+            setIsNegated(next);
+        },
+        submit,
+        value,
+    };
 }
 
 type TextInputFilterLayoutProps = Pick<TextInputFilterContentProps, 'size' | 'style' | 'buttonText' | 'buttonStyles' | 'sentryLabel'> & {

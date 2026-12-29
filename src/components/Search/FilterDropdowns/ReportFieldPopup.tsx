@@ -1,5 +1,8 @@
 import ReportFieldBase from '@components/Search/FilterComponents/ReportField';
 import type {ReportFieldHandle} from '@components/Search/FilterComponents/ReportField';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
+import {completeFilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
+import type {FilterUpdate} from '@components/Search/hooks/useFilterPopupSubmission';
 
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useLocalize from '@hooks/useLocalize';
@@ -17,7 +20,7 @@ import BasePopup from './BasePopup';
 type ReportFieldPopupProps = {
     values: Partial<SearchAdvancedFiltersForm>;
     closeOverlay: () => void;
-    updateFilterForm: (value: Partial<SearchAdvancedFiltersForm>) => void;
+    updateFilterForm: FilterUpdate<Partial<SearchAdvancedFiltersForm>>;
 };
 
 function ReportFieldPopup({values, closeOverlay, updateFilterForm}: ReportFieldPopupProps) {
@@ -25,7 +28,7 @@ function ReportFieldPopup({values, closeOverlay, updateFilterForm}: ReportFieldP
     const {windowHeight} = useWindowDimensions();
     const isInLandscapeMode = useIsInLandscapeMode();
     const styles = useThemeStyles();
-    const [selectedField, setSelectedField] = useState<PolicyReportField | null>(null);
+    const [selectedField, setSelectedField] = useFilterDraftState<PolicyReportField | null>(null);
     const reportFieldRef = useRef<ReportFieldHandle>(null);
 
     const [error, setError] = useState<string>();
@@ -40,8 +43,7 @@ function ReportFieldPopup({values, closeOverlay, updateFilterForm}: ReportFieldP
             return;
         }
 
-        updateFilterForm(reportFieldRef.current.getValue());
-        closeOverlay();
+        completeFilterUpdate(updateFilterForm(reportFieldRef.current.getValue()), closeOverlay);
     };
 
     return (

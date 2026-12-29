@@ -1,6 +1,7 @@
 import Button from '@components/Button';
 import ReportFieldFilterContent from '@components/Search/FilterComponents/AdvancedFilters/ReportFieldFilterContent';
 import type {ReportFieldFilterContentWrapperProps} from '@components/Search/FilterComponents/AdvancedFilters/SearchAdvancedFiltersContent';
+import useFilterDraftState from '@components/Search/hooks/useFilterDraftState';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -8,14 +9,14 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 import type {PolicyReportField} from '@src/types/onyx';
 
-import React, {useState} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 function ReportFieldFilterContentPageWrapper({values: initialValues, onChange, buttonText}: ReportFieldFilterContentWrapperProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const [selectedField, setSelectedField] = useState<PolicyReportField | null>(null);
-    const [values, setValues] = useState(initialValues);
+    const [selectedField, setSelectedField] = useFilterDraftState<PolicyReportField | null>(null);
+    const [values, setValues] = useFilterDraftState(initialValues);
 
     return (
         <View style={[styles.flex1]}>
