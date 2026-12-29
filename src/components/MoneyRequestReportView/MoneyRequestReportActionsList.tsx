@@ -257,7 +257,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         hasNewerActions,
         unreadMarkerReportActionIndex,
         onScrolledOverThresholdChange: setHasScrolledOverThreshold,
-        markNewestActionAsRead,
+        // A jump to the latest message, for example from an "X Replies" link, must not mark the report as read before the first load either
+        markNewestActionAsRead: shouldWaitForFirstLoad ? completeSkippedMarkAsRead : markNewestActionAsRead,
         completeSkippedMarkAsRead,
         fullPolicySnapshot: report?.policyID && fullPolicySnapshotLastModified ? {policyID: report.policyID, lastModified: fullPolicySnapshotLastModified} : undefined,
     });

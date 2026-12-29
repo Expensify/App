@@ -248,4 +248,24 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
         // Then the held read can happen, as it would have on opening
         expect(mockUseMarkAsRead).toHaveBeenCalledWith(expect.objectContaining({hasNewerActions: false, isScrolledToEnd: true}));
     });
+
+    it('does not mark the report as read when a jump to the latest message lands before the first load', async () => {
+        // Given an unread report that waits for its first load
+        const markNewestActionAsRead = jest.fn();
+        mockUseMarkAsRead.mockReturnValue({markNewestActionAsRead, completeSkippedMarkAsRead: jest.fn()});
+        await openReport();
+
+        // When a jump to the latest message lands
+        mockUseMoneyRequestReportScroll.mock.calls.at(-1)?.at(0)?.markNewestActionAsRead();
+
+        // Then the report is not marked as read
+        expect(markNewestActionAsRead).not.toHaveBeenCalled();
+
+        // When the first load succeeds and a jump lands again
+        await setLoadingState(true);
+        mockUseMoneyRequestReportScroll.mock.calls.at(-1)?.at(0)?.markNewestActionAsRead();
+
+        // Then the report is marked as read
+        expect(markNewestActionAsRead).toHaveBeenCalledTimes(1);
+    });
 });
