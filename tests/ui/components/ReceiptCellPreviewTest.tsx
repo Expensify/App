@@ -2,6 +2,9 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ReceiptCell from '@components/TransactionItemRow/DataCells/ReceiptCell';
 
+import useCachedAuthImageWeb from '@hooks/useCachedAuthImage/index.web';
+import type UseCachedAuthImage from '@hooks/useCachedAuthImage/types';
+
 import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
 
@@ -24,6 +27,15 @@ jest.mock('react-dom', () => ({
     ...jest.requireActual<typeof ReactDOMModule>('react-dom'),
     createPortal: (children: React.ReactNode) => children,
 }));
+
+// By default nothing is in the browser cache. The tests of a cached photo run the real web hook on a fake cache.
+const mockUseCachedAuthImage = jest.fn<ReturnType<UseCachedAuthImage>, Parameters<UseCachedAuthImage>>();
+jest.mock(
+    '@hooks/useCachedAuthImage',
+    () =>
+        (...args: Parameters<UseCachedAuthImage>) =>
+            mockUseCachedAuthImage(...args),
+);
 
 jest.mock('@hooks/useHover', () => {
     const {useState} = jest.requireActual<typeof React>('react');
@@ -122,6 +134,7 @@ describe('ReceiptCell hover preview', () => {
         jest.useFakeTimers();
         // A 2x screen, like most laptop screens, so the preview needs 760px of image across.
         jest.spyOn(PixelRatio, 'get').mockReturnValue(2);
+        mockUseCachedAuthImage.mockReturnValue({cachedUri: undefined, isChecking: false});
     });
 
     afterEach(() => {
@@ -421,5 +434,143 @@ describe('ReceiptCell hover preview', () => {
         // Then the distance receipt is drawn and no image is loaded in the preview
         expect(screen.getByTestId('distance-ereceipt')).toBeOnTheScreen();
         expectPreviewImages([]);
+    });
+
+    describe('with the browser cache', () => {
+        const FULL_PHOTO_URL = `${RECEIPT_URL}.jpg`;
+        const CACHED_PHOTO_URI = 'blob:https://new.expensify.com/cached-full-photo';
+
+        let cachedURLs: Set<string>;
+        let mockCacheMatch: jest.Mock;
+        let mockFetch: jest.SpyInstance;
+
+        beforeEach(() => {
+            cachedURLs = new Set();
+            mockCacheMatch = jest.fn((url: string) => Promise.resolve(cachedURLs.has(url) ? {blob: () => Promise.resolve(new Blob(['photo']))} : undefined));
+            Object.defineProperty(window, 'caches', {value: {open: () => Promise.resolve({match: mockCacheMatch})}, writable: true, configurable: true});
+            global.URL.createObjectURL = jest.fn(() => CACHED_PHOTO_URI);
+            global.URL.revokeObjectURL = jest.fn();
+            mockFetch = jest.spyOn(global, 'fetch');
+            mockUseCachedAuthImage.mockImplementation(useCachedAuthImageWeb);
+        });
+
+        /** Lets the cache lookup finish. */
+        async function finishCacheLookup() {
+            await act(async () => {
+                await jest.advanceTimersByTimeAsync(0);
+            });
+        }
+
+        it('shows the cached full photo without the thumbnails', async () => {
+            // Given a receipt whose full photo is in the browser cache, e.g. because the user opened it before
+            cachedURLs.add(FULL_PHOTO_URL);
+
+            // When the user points at the receipt
+            hoverReceipt({receipt: buildReceipt(FULL_PHOTO_URL, 'w_receipt.jpg')});
+
+            // Then the preview requests no thumbnail while it looks in the cache
+            expectPreviewImages([]);
+            expect(screen.getByTestId('preview-spinner')).toBeOnTheScreen();
+
+            // And it shows only the cached photo, because both thumbnails would be a downgrade
+            await finishCacheLookup();
+            expect(mockCacheMatch).toHaveBeenCalledWith(FULL_PHOTO_URL);
+            expectPreviewImages([CACHED_PHOTO_URI]);
+
+            fireLargeImageEvent('load', {nativeEvent: {width: 2880, height: 2160}});
+            expectPreviewImages([CACHED_PHOTO_URI]);
+            expect(screen.queryByTestId('preview-spinner')).not.toBeOnTheScreen();
+            expect(mockFetch).not.toHaveBeenCalled();
+        });
+
+        it('loads the thumbnails when the full photo is not cached', async () => {
+            // Given a receipt that the user has never opened
+            hoverReceipt({receipt: buildReceipt(FULL_PHOTO_URL, 'w_receipt.jpg')});
+
+            // When the lookup finds nothing
+            await finishCacheLookup();
+
+            // Then the preview shows the small image and then loads the 1024px thumbnail, and the lookup itself downloads nothing
+            expectPreviewImages([`${FULL_PHOTO_URL}.320.jpg`]);
+            loadOrdinarySmallImage();
+            expectPreviewImages([`${FULL_PHOTO_URL}.320.jpg`, `${FULL_PHOTO_URL}.1024.jpg`]);
+            expect(mockFetch).not.toHaveBeenCalled();
+        });
+
+        it('switches to the full photo when the user opened the receipt between two hovers', async () => {
+            // Given a receipt whose preview has shown the 1024px thumbnail
+            hoverReceipt({receipt: buildReceipt(FULL_PHOTO_URL, 'w_receipt.jpg')});
+            await finishCacheLookup();
+            loadOrdinarySmallImage();
+            fireLargeImageEvent('load', {nativeEvent: {width: 1024, height: 768}});
+            fireEvent(screen.getByTestId('row-image'), 'mouseLeave');
+            act(() => {
+                jest.advanceTimersByTime(CONST.TIMING.SHOW_HOVER_PREVIEW_DELAY);
+            });
+
+            // When the user opens the receipt, which caches its full photo, and points at the same row again
+            cachedURLs.add(FULL_PHOTO_URL);
+            fireEvent(screen.getByTestId('row-image'), 'mouseEnter');
+            await finishCacheLookup();
+            act(() => {
+                jest.advanceTimersByTime(CONST.TIMING.SHOW_HOVER_PREVIEW_DELAY);
+            });
+
+            // Then the preview shows the cached photo instead of the thumbnail it showed before
+            expectPreviewImages([CACHED_PHOTO_URI]);
+            fireLargeImageEvent('loadStart');
+            expectPreviewImages([CACHED_PHOTO_URI]);
+        });
+
+        it('drops the cached photo when the receipt changes while the preview is open', async () => {
+            // Given an open preview that shows the cached photo of a receipt
+            cachedURLs.add(FULL_PHOTO_URL);
+            const {rerender} = hoverReceipt({receipt: buildReceipt(FULL_PHOTO_URL, 'w_receipt.jpg')});
+            await finishCacheLookup();
+            fireLargeImageEvent('load', {nativeEvent: {width: 2880, height: 2160}});
+
+            // When the expense gets another receipt that isn't cached
+            rerender(
+                <ReceiptCell
+                    transactionItem={buildTransaction({receipt: buildReceipt(`${OTHER_RECEIPT_URL}.jpg`, 'w_other.jpg')})}
+                    isSelected={false}
+                />,
+            );
+
+            // Then the old photo is gone at once, and the new receipt loads from its own thumbnails
+            expectPreviewImages([]);
+            expect(screen.getByTestId('preview-spinner')).toBeOnTheScreen();
+            await finishCacheLookup();
+            expectPreviewImages([`${OTHER_RECEIPT_URL}.jpg.320.jpg`]);
+        });
+
+        it('loads the thumbnails when the cached photo cannot be shown', async () => {
+            // Given an open preview whose cached photo is damaged
+            cachedURLs.add(FULL_PHOTO_URL);
+            hoverReceipt({receipt: buildReceipt(FULL_PHOTO_URL, 'w_receipt.jpg')});
+            await finishCacheLookup();
+
+            // When it fails to load
+            fireLargeImageEvent('error');
+
+            // Then the preview loads the receipt the same way as without a cached photo
+            expectPreviewImages([`${FULL_PHOTO_URL}.320.jpg`]);
+            expect(screen.getByTestId('preview-spinner')).toBeOnTheScreen();
+            loadOrdinarySmallImage();
+            expectPreviewImages([`${FULL_PHOTO_URL}.320.jpg`, `${FULL_PHOTO_URL}.1024.jpg`]);
+        });
+
+        it.each([
+            ['a receipt that has not been uploaded yet', LOCAL_RECEIPT_URI, 'receipt.jpg', [mockLocalThumbnailURI, LOCAL_RECEIPT_URI]],
+            ['a PDF receipt', `${RECEIPT_URL}.pdf`, 'w_receipt.pdf', [`${RECEIPT_URL}.jpg.320.jpg`, `${RECEIPT_URL}.jpg.1024.jpg`]],
+        ])('does not look in the cache for %s', (_, source, filename, expectedImages) => {
+            // Given a receipt without a separate full photo on the server
+            // When the user points at the receipt
+            hoverReceipt({receipt: buildReceipt(source, filename)});
+
+            // Then its images load right away
+            expect(mockCacheMatch).not.toHaveBeenCalled();
+            expectPreviewImages(expectedImages);
+        });
     });
 });

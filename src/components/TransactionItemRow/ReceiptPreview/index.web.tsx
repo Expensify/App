@@ -3,6 +3,7 @@ import DistanceEReceipt from '@components/DistanceEReceipt';
 import EReceiptWithSizeCalculation from '@components/EReceiptWithSizeCalculation';
 import type {ImageOnLoadEvent} from '@components/Image/types';
 
+import useCachedAuthImage from '@hooks/useCachedAuthImage';
 import useDebouncedState from '@hooks/useDebouncedState';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -84,10 +85,19 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
         setImageAspectRatio(height ? width / height : 'auto');
     };
 
+    const shouldShowImage = !!source && !(isEReceipt || isDistanceEReceipt || isPerDiemEReceipt);
+    const hasSeparateFullPhoto = !!fallbackSource && fallbackSource !== source;
+
+    // Opening a receipt leaves its full photo in the browser cache, and that copy is sharper than any thumbnail, so the preview uses it instead of downloading one.
+    // The lookup starts with the hover, so it is normally done before the preview opens.
+    const fullPhotoURI = hasSeparateFullPhoto && typeof fallbackSource === 'string' ? fallbackSource : undefined;
+    const {cachedUri, isChecking: isCheckingCache} = useCachedAuthImage(fullPhotoURI, shouldShow && shouldShowImage && !isSmallScreenWidth);
+    const cachedFullPhoto = cachedUri !== failedSource ? cachedUri : undefined;
+
     // The small image has the receipt's shape, so the preview waits for it to choose between the 1024px thumbnail and the full photo.
-    const canChooseByShape = !!placeholderSource && !!fallbackSource && fallbackSource !== source;
+    const canChooseByShape = !!placeholderSource && hasSeparateFullPhoto;
     const hasPlaceholderSettled = placeholderLoadResult?.source === placeholderSource;
-    const isWaitingForPlaceholder = canChooseByShape && !hasPlaceholderSettled;
+    const isWaitingForPlaceholder = canChooseByShape && !cachedFullPhoto && !hasPlaceholderSettled;
     const placeholderAspectRatio = hasPlaceholderSettled ? placeholderLoadResult?.aspectRatio : undefined;
     // A long receipt's thumbnail is narrower than the preview on this screen, so it would be stretched and look blurry. Those load the full photo.
     const isThumbnailTooNarrow =
@@ -96,8 +106,9 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
     // Once the 1024px thumbnail has failed, the preview loads the full photo and doesn't go back to the thumbnail, even if the full photo fails too.
     // A long receipt never tries the thumbnail, so its full photo counts as the fallback here as well.
     const hasThumbnailFailed = failedSource === source || (!!fallbackSource && failedSource === fallbackSource);
-    const imageSource = (hasThumbnailFailed || isThumbnailTooNarrow) && fallbackSource ? fallbackSource : source;
-    const willLoadFallback = imageSource === source && !!fallbackSource && fallbackSource !== source;
+    const serverSource = (hasThumbnailFailed || isThumbnailTooNarrow) && fallbackSource ? fallbackSource : source;
+    const imageSource = cachedFullPhoto ?? serverSource;
+    const willLoadFallback = !!cachedFullPhoto || (imageSource === source && hasSeparateFullPhoto);
 
     const handleLoad = (e: ImageOnLoadEvent) => {
         const {width, height} = e.nativeEvent;
@@ -124,7 +135,7 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
 
     const handleError = () => {
         setFailedSource(imageSource);
-        // The full photo starts loading next, so the spinner and the small image stay until it has loaded.
+        // Another image starts loading next, so the spinner and the small image stay until it has loaded.
         if (willLoadFallback) {
             return;
         }
@@ -139,12 +150,16 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
         return null;
     }
 
-    const shouldShowImage = source && !(isEReceipt || isDistanceEReceipt || isPerDiemEReceipt);
     const shouldShowDistanceEReceipt = isDistanceEReceipt && !isEReceipt && !isPerDiemEReceipt;
     const sourceObject = typeof imageSource === 'string' ? {uri: imageSource} : imageSource;
-    // The small image also stays when the shown image failed, so the user still sees the receipt.
-    const shouldShowPlaceholder = (isLoading || failedSource === imageSource || isWaitingForPlaceholder) && !!placeholderSource;
+    // The small image also stays when the shown image failed, so the user still sees the receipt. It never covers for a cached full photo, which is ready at once.
+    const shouldShowPlaceholder = !!placeholderSource && !isCheckingCache && !cachedFullPhoto && (isLoading || failedSource === imageSource || isWaitingForPlaceholder);
     const placeholderObject = typeof placeholderSource === 'string' ? {uri: placeholderSource} : placeholderSource;
+
+    let imageKey = imageSource === source ? 'source' : 'fallback';
+    if (cachedFullPhoto) {
+        imageKey = 'cached';
+    }
 
     const anchoredPositionStyle = getAnchoredPreviewPosition(anchorPosition, windowWidth, windowHeight, previewHeight);
 
@@ -169,17 +184,17 @@ function ReceiptPreview({source, placeholderSource, fallbackSource, hovered, isE
                             accessibilityIgnoresInvertColors
                         />
                     )}
-                    {isLoading && (
+                    {(isLoading || isCheckingCache) && (
                         <View style={[StyleSheet.absoluteFill, styles.justifyContentCenter, styles.alignItemsCenter]}>
                             <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                         </View>
                     )}
 
                     <View style={[styles.w100, {aspectRatio: imageAspectRatio ?? 1}]}>
-                        {!isWaitingForPlaceholder && (
+                        {!isCheckingCache && !isWaitingForPlaceholder && (
                             <Image
                                 // A new image for the fallback, because the failed one would download the photo twice.
-                                key={imageSource === source ? 'source' : 'fallback'}
+                                key={imageKey}
                                 source={sourceObject}
                                 style={[styles.w100, styles.h100]}
                                 onLoadStart={() => {
