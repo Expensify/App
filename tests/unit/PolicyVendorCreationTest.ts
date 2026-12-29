@@ -1,7 +1,8 @@
+import {updateNetSuiteCanCreateVendors} from '@libs/actions/connections/NetSuiteCommands';
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {canCreatePolicyVendor, findVendorByName} from '@libs/PolicyUtils';
+import {canCreatePolicyVendor, findVendorByName, getVendorCreationIntegrationName} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -69,6 +70,75 @@ describe('Policy vendor creation', () => {
 
             // Then it returns false
             expect(canCreatePolicyVendor(memberPolicy)).toBe(false);
+        });
+
+        it('supports NetSuite OAuth2 credit card workspaces when canCreateVendors is enabled', () => {
+            // Given a workspace connected to NetSuite over OAuth2 exporting company cards as credit card charge with canCreateVendors enabled
+            const basePolicy = createRandomPolicy(2);
+            const netsuiteAdminPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy2',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    netsuite: createMock<Connections['netsuite']>({
+                        verified: true,
+                        config: {
+                            authType: CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2,
+                        },
+                        options: {
+                            config: {
+                                nonreimbursableExpensesExportDestination: CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                                canCreateVendors: true,
+                            },
+                        },
+                    }),
+                },
+            };
+            const mockTranslate = ((key: string) => key) as Parameters<typeof getVendorCreationIntegrationName>[1];
+
+            // When checking if an admin can create a vendor and resolving the integration name
+            // Then creation is allowed and returns NetSuite
+            expect(canCreatePolicyVendor(netsuiteAdminPolicy)).toBe(true);
+            expect(getVendorCreationIntegrationName(netsuiteAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite);
+
+            // Given the NetSuite toggle is turned off
+            const disabledNetSuitePolicy: Policy = {
+                ...netsuiteAdminPolicy,
+                connections: {
+                    netsuite: createMock<Connections['netsuite']>({
+                        verified: true,
+                        config: {
+                            authType: CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2,
+                        },
+                        options: {
+                            config: {
+                                nonreimbursableExpensesExportDestination: CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                                canCreateVendors: false,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is not allowed
+            expect(canCreatePolicyVendor(disabledNetSuitePolicy)).toBe(false);
+        });
+
+        it('writes UpdateNetSuiteCanCreateVendors when toggling NetSuite vendor creation', () => {
+            // Given a NetSuite policy ID
+            // When the admin enables Create NetSuite vendors
+            updateNetSuiteCanCreateVendors('policy2', true);
+
+            // Then API.write is called with UpdateNetSuiteCanCreateVendors and enabled: true
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_NETSUITE_CAN_CREATE_VENDORS,
+                {policyID: 'policy2', enabled: true},
+                expect.objectContaining({
+                    optimisticData: expect.any(Array),
+                    successData: expect.any(Array),
+                    failureData: expect.any(Array),
+                }),
+            );
         });
     });
 

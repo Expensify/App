@@ -1176,6 +1176,9 @@ type NetSuiteConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether to automatically create employees and vendors upon export in NetSuite if they don't exist */
         autoCreateEntities: boolean;
 
+        /** Whether workspace admins can create new NetSuite vendors from Expensify */
+        canCreateVendors?: boolean;
+
         /** The account to run auto export */
         exporter?: string;
 

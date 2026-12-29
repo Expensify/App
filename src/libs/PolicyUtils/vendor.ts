@@ -788,10 +788,43 @@ function canCreateQuickbooksOnlineVendors(policy: OnyxEntry<Policy>): boolean {
 }
 
 /**
+ * Returns whether NetSuite vendor creation is enabled for this workspace.
+ */
+function canCreateNetSuiteVendors(policy: OnyxEntry<Policy>): boolean {
+    return isNetSuiteVendorMatchingActive(policy) && !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]?.options?.config?.canCreateVendors;
+}
+
+/**
  * Returns whether the current user can create a vendor on this workspace.
  */
 function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: string): boolean {
-    return isPolicyAdmin(policy, currentUserEmail) && canCreateQuickbooksOnlineVendors(policy);
+    if (!isPolicyAdmin(policy, currentUserEmail)) {
+        return false;
+    }
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    switch (activeIntegration) {
+        case CONST.POLICY.CONNECTIONS.NAME.QBO:
+            return canCreateQuickbooksOnlineVendors(policy);
+        case CONST.POLICY.CONNECTIONS.NAME.NETSUITE:
+            return canCreateNetSuiteVendors(policy);
+        default:
+            return false;
+    }
+}
+
+/**
+ * Returns the display name of the integration used for creating vendors on this workspace.
+ */
+function getVendorCreationIntegrationName(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate']): string {
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    switch (activeIntegration) {
+        case CONST.POLICY.CONNECTIONS.NAME.QBO:
+            return getQuickbooksOnlineIntegrationName(policy, translate);
+        case CONST.POLICY.CONNECTIONS.NAME.NETSUITE:
+            return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite;
+        default:
+            return '';
+    }
 }
 
 /**
@@ -825,6 +858,7 @@ function isVendorReadOnly(vendor: PolicyVendor | undefined): boolean {
 
 export {
     canCreatePolicyVendor,
+    getVendorCreationIntegrationName,
     findVendorByID,
     findVendorByName,
     getVendorDisplayName,

@@ -2829,6 +2829,7 @@ const SENTRY_LABEL = {
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingNetSuite-SyncReimbursedReportsSwitch',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingNetSuite-InviteEmployeesSwitch',
                 AUTO_CREATE_ENTITIES_SWITCH: 'WorkspaceAccountingNetSuite-AutoCreateEntitiesSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingNetSuite-CanCreateVendorsSwitch',
                 ENABLE_NEW_CATEGORIES_SWITCH: 'WorkspaceAccountingNetSuite-EnableNewCategoriesSwitch',
                 CUSTOM_FORM_ID_SWITCH: 'WorkspaceAccountingNetSuite-CustomFormIDSwitch',
                 FOREIGN_CURRENCY_AMOUNT_SWITCH: 'WorkspaceAccountingNetSuite-ForeignCurrencyAmountSwitch',
