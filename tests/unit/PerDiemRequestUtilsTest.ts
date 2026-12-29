@@ -111,6 +111,7 @@ describe('PerDiemRequestUtils', () => {
             const policy: Policy = {
                 ...getFakePolicy(),
                 id: policyID,
+                arePerDiemRatesEnabled: true,
                 customUnits: {
                     [CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS]: {
                         name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
@@ -124,6 +125,29 @@ describe('PerDiemRequestUtils', () => {
 
             const customUnitID = getCustomUnitID(report, parentReport, policy);
             expect(customUnitID.customUnitID).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+        });
+
+        it('should return fake P2P ID if the policy has per diem turned off but still has its per diem unit', () => {
+            // Given a workspace that had per diem and turned it off, which keeps the per diem unit
+            const policy: Policy = {
+                ...getFakePolicy(),
+                id: policyID,
+                arePerDiemRatesEnabled: false,
+                customUnits: {
+                    perDiemUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        customUnitID: 'perDiemUnit',
+                        enabled: true,
+                        rates: {},
+                    },
+                },
+            };
+
+            // When the custom unit for a per diem draft in that workspace's chat is resolved
+            const customUnitID = getCustomUnitID(report, parentReport, policy);
+
+            // Then the unused unit is not picked, so the per diem form points the draft at a workspace that has per diem
+            expect(customUnitID.customUnitID).toBe(CONST.CUSTOM_UNITS.FAKE_P2P_ID);
         });
 
         it('should return fake P2P ID if the policy does not have a custom unit', async () => {
