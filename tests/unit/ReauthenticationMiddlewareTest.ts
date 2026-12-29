@@ -1022,6 +1022,32 @@ describe('Reauthentication middleware', () => {
                 expect(xhr.mock.calls.at(1)?.at(1)).toEqual(expect.objectContaining({authToken: 'newToken'}));
             });
 
+            test('does not send it again for another account that signed in before the 407 arrived', async () => {
+                // Given a page read that is still waiting for its answer when the user signs out and signs in to another account
+                await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'firstAccountToken'});
+                await waitForBatchedUpdates();
+                const xhr = jest
+                    .spyOn(HttpUtils, 'xhr')
+                    .mockImplementationOnce(async () => {
+                        await Onyx.set(ONYXKEYS.SESSION, null);
+                        await waitForBatchedUpdates();
+                        await Onyx.set(ONYXKEYS.SESSION, {accountID: 2, authToken: 'secondAccountToken'});
+                        await waitForBatchedUpdates();
+                        return {jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED};
+                    })
+                    .mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+
+                // When the 407 for the first account is handled
+                await Request.processWithMiddleware(getPageRead());
+                await waitForBatchedUpdates();
+
+                // Then nothing is sent or saved, because the page belonged to the account that signed out
+                expect(xhr).toHaveBeenCalledTimes(1);
+                expect(reauthenticate).not.toHaveBeenCalled();
+                expect(reconnectSpy).not.toHaveBeenCalled();
+                expect(await Onyx.get(ONYXKEYS.NETWORK)).toBeUndefined();
+            });
+
             test('stops after one more try when the 407 came late and the new token is rejected too', async () => {
                 // Given a read whose 407 arrives after another request already renewed the session, and a server that keeps rejecting it
                 await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
@@ -1075,6 +1101,73 @@ describe('Reauthentication middleware', () => {
 
                 // Then only the new search is sent again, because the results of the old one could replace its results
                 expect(xhr.mock.calls.map(([, data]) => data.searchInput)).toEqual(['travel', 'hotel', 'hotel']);
+            });
+
+            test('waits for a change made while the session was renewed, because its answer could undo that change', async () => {
+                // Given a page read that waits for the session to be renewed, and a change the user makes on that page in the meantime
+                let finishRenewal: (result: {wasSuccessful: boolean}) => void = () => {};
+                jest.mocked(reauthenticate).mockReturnValueOnce(
+                    new Promise((resolve) => {
+                        finishRenewal = resolve;
+                    }),
+                );
+                let finishWrite: () => void = () => {};
+                const xhr = jest
+                    .spyOn(HttpUtils, 'xhr')
+                    .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})
+                    .mockImplementationOnce(
+                        () =>
+                            new Promise((resolve) => {
+                                finishWrite = () => resolve({jsonCode: CONST.JSON_CODE.SUCCESS});
+                            }),
+                    )
+                    .mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+                const read = Request.processWithMiddleware(getPageRead());
+                await waitForBatchedUpdates();
+                SequentialQueue.push({command: 'TestWrite', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}});
+                await waitForBatchedUpdates();
+
+                // When the session is renewed before the server has saved the change
+                finishRenewal({wasSuccessful: true});
+                await waitForBatchedUpdates();
+
+                // Then the read is only sent again once the change is saved, like any other read
+                expect(xhr.mock.calls.map(([command]) => command)).toEqual(['TestCommand', 'TestWrite']);
+                finishWrite();
+                await read;
+                expect(xhr.mock.calls.map(([command]) => command)).toEqual(['TestCommand', 'TestWrite', 'TestCommand']);
+            });
+
+            test.each([
+                ['the user signs out', null],
+                ['another account signs in', {accountID: 2, authToken: 'secondAccountToken'}],
+            ])('is dropped when %s while it waits to be sent again', async (_, newSession) => {
+                // Given a page read whose session was renewed, and that waits for a change to be saved before it is sent again
+                await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+                await waitForBatchedUpdates();
+                let finishWrite: () => void = () => {};
+                const xhr = jest.spyOn(HttpUtils, 'xhr').mockImplementation((command) =>
+                    command === 'TestWrite'
+                        ? new Promise((resolve) => {
+                              finishWrite = () => resolve({jsonCode: CONST.JSON_CODE.SUCCESS});
+                          })
+                        : Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED}),
+                );
+                SequentialQueue.push({command: 'TestWrite', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}});
+                await waitForBatchedUpdates();
+                const read = Request.processWithMiddleware(getPageRead());
+                await waitForBatchedUpdates();
+
+                // When the session of that account ends before the change is saved
+                await Onyx.set(ONYXKEYS.SESSION, newSession);
+                await waitForBatchedUpdates();
+                finishWrite();
+                await read;
+                await waitForBatchedUpdates();
+
+                // Then the read is not sent again and none of its updates are saved, because the page belonged to the account that signed out
+                expect(xhr.mock.calls.filter(([command]) => command === 'TestCommand')).toHaveLength(1);
+                expect(await Onyx.get(ONYXKEYS.NETWORK)).toBeUndefined();
             });
 
             test('runs its failure data when the server rejects it again', async () => {
