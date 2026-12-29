@@ -6716,6 +6716,16 @@ const staticStyles = (theme: ThemeColors) =>
             maxWidth: 260,
         },
 
+        // The thicker border takes 1px from each padding, so the pill keeps the size of the others in its row
+        userPillManualApprover: {
+            borderStyle: 'dashed',
+            borderColor: theme.success,
+            borderWidth: 2,
+            paddingLeft: 4,
+            paddingRight: 6,
+            paddingVertical: 2,
+        },
+
         userPillStandalone: {
             marginTop: 4,
             marginBottom: 4,

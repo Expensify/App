@@ -24,7 +24,7 @@ import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
-import type {UserPillData} from './UserPills';
+import type {UserPillData, UserPillDecoration} from './UserPills';
 
 import Button from './Button';
 import FormHelpMessage from './FormHelpMessage';
@@ -182,14 +182,21 @@ function ApprovalWorkflowSection({
     const manualApproverMemberEmails = isHRAdvancedMode ? new Set(sortedMembers.filter((member) => member.isApproverManual).map((member) => member.email)) : undefined;
 
     // The marker sits on the member's pill rather than on the card, because the card's other members still follow their HR manager
-    const renderPillAccessory = manualApproverMemberEmails
-        ? (user: UserPillData) =>
-              user.email && manualApproverMemberEmails.has(user.email) ? (
-                  <ManualApproverMarker
-                      memberName={user.displayName}
-                      provider={providerName ?? ''}
-                  />
-              ) : null
+    const getPillDecoration = manualApproverMemberEmails
+        ? (user: UserPillData): UserPillDecoration | undefined => {
+              if (!user.email || !manualApproverMemberEmails.has(user.email)) {
+                  return undefined;
+              }
+              const tooltip = translate('workflowsPage.manualApproverTooltip', {
+                  memberName: Str.isSMSLogin(user.displayName) ? formatPhoneNumber(user.displayName) : user.displayName,
+                  provider: providerName ?? '',
+              });
+              return {
+                  style: styles.userPillManualApprover,
+                  tooltip,
+                  accessory: <ManualApproverMarker accessibilityLabel={tooltip} />,
+              };
+          }
         : undefined;
     const pressAction = isDisabled ? undefined : onPress;
     const forkPressAction = isDisabled ? undefined : onForkPress;
@@ -255,12 +262,12 @@ function ApprovalWorkflowSection({
                                         users={memberPills}
                                         onShowAllPress={onShowAllMembersPress}
                                         showAllSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_SHOW_ALL_MEMBERS}
-                                        renderPillAccessory={renderPillAccessory}
+                                        getPillDecoration={getPillDecoration}
                                     />
                                 ) : (
                                     <UserPills
                                         users={memberPills}
-                                        renderPillAccessory={renderPillAccessory}
+                                        getPillDecoration={getPillDecoration}
                                     />
                                 )}
                             </View>
