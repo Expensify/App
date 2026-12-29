@@ -67,7 +67,6 @@
 "src/pages/Insights/exportInsightsDashboard/index.native.ts"	1
 "src/pages/settings/Agents/Fields/DynamicEditPromptPage.tsx"	1
 "src/pages/settings/Profile/Contacts/DynamicContactMethodDetailsPage.tsx"	1
-"src/pages/settings/Subscription/CardSection/BillingBanner/EarlyRenewalBillingBanner/index.tsx"	1
 "src/pages/settings/Wallet/PersonalCards/steps/BankConnection/openBankConnection/index.tsx"	1
 "src/pages/signin/LoginForm/BaseLoginForm.tsx"	1
 "src/pages/signin/SignInPageLayout/index.tsx"	2

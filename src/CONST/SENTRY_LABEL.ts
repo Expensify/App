@@ -295,10 +295,6 @@ const SENTRY_LABEL = {
     OPTION_CARD_PICKER: {
         OPTION_ITEM: 'OptionCardPicker-OptionItem',
     },
-    EARLY_RENEWAL_OFFER: {
-        OPTION: 'EarlyRenewalOffer-Option',
-        RENEW_AND_CLAIM: 'EarlyRenewalOffer-RenewAndClaim',
-    },
     ATTACHMENT_CAMERA: {
         CLOSE: 'AttachmentCamera-Close',
         FLASH: 'AttachmentCamera-Flash',
@@ -1727,8 +1723,6 @@ const SENTRY_LABEL = {
             BOOK_TRAVEL: 'HomePage-QuickCreate-BookTravel',
         },
         UPCOMING_TRAVEL_ITEM: 'HomePage-UpcomingTravelItem',
-        EARLY_RENEWAL_CLAIM_BUTTON: 'HomePage-EarlyRenewalClaimButton',
-        EARLY_RENEWAL_NUDGE_BUTTON: 'HomePage-EarlyRenewalNudgeButton',
         FREE_TRIAL_BUTTON: 'HomePage-FreeTrialButton',
         SPEND_AWAITING_APPROVAL_ROW: 'HomePage-SpendAwaitingApprovalRow',
         SPEND_REPAID_ROW: 'HomePage-SpendRepaidRow',

@@ -6,7 +6,6 @@ import RenderHTML from '@components/RenderHTML';
 import Section from '@components/Section';
 
 import useConfirmModal from '@hooks/useConfirmModal';
-import useEarlyRenewalPeriod from '@hooks/useEarlyRenewalPeriod';
 import useHasTeam2025Pricing from '@hooks/useHasTeam2025Pricing';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -45,7 +44,6 @@ import {View} from 'react-native';
 import type {BillingStatusResult} from './utils';
 
 import EarlyDiscountBanner from './BillingBanner/EarlyDiscountBanner';
-import EarlyRenewalBillingBanner from './BillingBanner/EarlyRenewalBillingBanner';
 import PreTrialBillingBanner from './BillingBanner/PreTrialBillingBanner';
 import SubscriptionBillingBanner from './BillingBanner/SubscriptionBillingBanner';
 import SubscriptionExpiringSoonBanner from './BillingBanner/SubscriptionExpiringSoonBanner';
@@ -65,8 +63,6 @@ function CardSection() {
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['History', 'Bill', 'Close']);
     const illustrations = useMemoizedLazyIllustrations(['CreditCardEyes']);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [earlyRenewalEligibility] = useOnyx(ONYXKEYS.EARLY_RENEWAL_OFFER_ELIGIBILITY);
-    const {isNonIncentivizedPeriod, isIncentivizedPeriod} = useEarlyRenewalPeriod();
     const privateSubscription = usePrivateSubscription();
     const [privateStripeCustomerID] = useOnyx(ONYXKEYS.NVP_PRIVATE_STRIPE_CUSTOMER_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION);
@@ -199,10 +195,7 @@ function CardSection() {
     };
 
     let BillingBanner: React.ReactNode | undefined;
-    // Renewing early also resolves an expiring subscription, so the offer wins over every other non-error banner
-    if (earlyRenewalEligibility?.canClaim && (isNonIncentivizedPeriod || isIncentivizedPeriod)) {
-        BillingBanner = <EarlyRenewalBillingBanner />;
-    } else if (shouldShowSubscriptionExpiringSoonUI(privateSubscription)) {
+    if (shouldShowSubscriptionExpiringSoonUI(privateSubscription)) {
         // Checked before the trial banners because the pre-trial check also passes when the free trial NVPs are absent,
         // which an annual subscriber can have
         BillingBanner = <SubscriptionExpiringSoonBanner endDate={privateSubscription?.endDate} />;
