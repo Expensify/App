@@ -46,6 +46,9 @@ type AmountFormInlineProps = AmountFormBaseProps & {
     /** Disables both the input and the trailing dropdown */
     disabled?: boolean;
 
+    /** Locks only the text input while keeping its normal text color and leaving the trailing dropdown enabled */
+    readOnly?: boolean;
+
     /** When true, shows the trailing dropdown (same as currency picker in IOU amount flows) */
     shouldShowCurrencyButton?: boolean;
 

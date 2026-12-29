@@ -24,6 +24,7 @@ function AmountFormInline({
     currencyButtonLabel,
     currencyButtonAccessibilityLabel,
     disabled = false,
+    readOnly,
     autoFocus,
     onSubmitEditing,
     onFocus,
@@ -48,6 +49,8 @@ function AmountFormInline({
                 accessibilityLabel={label}
                 label={label}
                 disabled={disabled}
+                // BaseTextInput reads readOnly before disabled, so keep the input locked whenever disabled is true.
+                readOnly={disabled || readOnly}
                 autoFocus={autoFocus}
                 onFocus={onFocus}
                 onBlur={onBlur}

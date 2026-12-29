@@ -9,6 +9,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type * as NativeNavigation from '@react-navigation/native';
@@ -291,6 +292,32 @@ describe('AmountFormInline', () => {
             // Then the callback is not invoked and the input cannot be edited
             expect(onCurrencyButtonPress).not.toHaveBeenCalled();
             expect(screen.getByDisplayValue('10').props.readOnly).toBe(true);
+        });
+
+        it('keeps the input locked when disabled is true and readOnly is false', async () => {
+            // Given a disabled AmountFormInline that also receives readOnly as false
+            renderForm({value: '10', currency: CONST.CURRENCY.USD, disabled: true, readOnly: false});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then disabled keeps the input locked
+            expect(screen.getByDisplayValue('10').props.readOnly).toBe(true);
+        });
+    });
+
+    describe('readOnly', () => {
+        it('locks only the text input while keeping the currency button interactive', async () => {
+            // Given an AmountFormInline with readOnly enabled and a currency button
+            const onCurrencyButtonPress = jest.fn();
+            renderForm({value: '10', currency: CONST.CURRENCY.USD, readOnly: true, shouldShowCurrencyButton: true, onCurrencyButtonPress});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses the currency button
+            fireEvent.press(screen.getByText(CONST.CURRENCY.USD));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the input stays locked and the currency button still invokes its handler
+            expect(screen.getByDisplayValue('10').props.readOnly).toBe(true);
+            expect(onCurrencyButtonPress).toHaveBeenCalledTimes(1);
         });
     });
 });

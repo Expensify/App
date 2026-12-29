@@ -72,6 +72,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const receiverDescription = receiverEmail !== receiverTitle ? receiverEmail : undefined;
     const [currency, setCurrency] = useState<string>(CONST.CURRENCY.USD);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
+    const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false);
     const [defaultDate] = useState(() => format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
     const [amount, setAmount] = useState('');
     const [vendorEmail, setVendorEmail] = useState('');
@@ -94,6 +95,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
 
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => hasUnsavedChanges,
+        onVisibilityChange: setIsDiscardModalVisible,
         shouldCloseRHPOnDiscard: true,
     });
 
@@ -203,6 +205,8 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                     shouldShowCurrencyButton
                                     currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
                                     onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
+                                    // Lock the text inputs while the discard prompt is open so iOS cannot refocus them after a canceled back swipe.
+                                    readOnly={isDiscardModalVisible}
                                     ref={inputCallbackRef}
                                 />
                             </View>
@@ -258,6 +262,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         role={CONST.ROLE.PRESENTATION}
                         inputMode={CONST.INPUT_MODE.EMAIL}
                         autoCapitalize="none"
+                        readOnly={isDiscardModalVisible}
                     />
                     <InputWrapper
                         InputComponent={TextInput}
@@ -267,6 +272,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         label={translate('common.merchant')}
                         accessibilityLabel={translate('common.merchant')}
                         role={CONST.ROLE.PRESENTATION}
+                        readOnly={isDiscardModalVisible}
                     />
                     <InputWrapper
                         InputComponent={DatePicker}
