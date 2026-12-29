@@ -19,6 +19,7 @@ import {moveIOUReportToPolicy, moveIOUReportToPolicyAndInviteSubmitter} from '@l
 import {doesPolicyHavePartiallySetupBankAccount, isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
 import getClickedTargetLocation from '@libs/getClickedTargetLocation';
 import Log from '@libs/Log';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import setNavigationActionToMicrotaskQueue from '@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue';
 import Navigation from '@libs/Navigation/Navigation';
 import {hasExpensifyPaymentMethod} from '@libs/PaymentUtils';
@@ -31,7 +32,7 @@ import {setKYCWallSource} from '@userActions/Wallet';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import {doesPersonalDetailExist, loginSelector} from '@src/selectors/PersonalDetails';
 import {lastWorkspaceNumberSelector, ownerPoliciesSelector} from '@src/selectors/Policy';
@@ -278,9 +279,23 @@ function KYCWall({
                     return;
                 }
 
+                const expenseReportPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`] ?? policy;
+
+                // An account that failed validation can only be recovered on the Fix page, so it isn't resumed in the regular setup.
+                const paymentPolicy = isExpenseReportReportUtils(iouReport) ? expenseReportPolicy : policy;
+                const paymentPolicyBankAccount = getAccessiblePolicyBankAccount(paymentPolicy, bankAccountList);
+                const paymentPolicyBankAccountID = paymentPolicy?.achAccount?.bankAccountID;
+                if (paymentPolicyBankAccountID && paymentPolicyBankAccount?.accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED) {
+                    Log.info('[KYC Wallet] Redirecting to fix bank account: policy bank account failed validation', false, {
+                        policyID: paymentPolicy?.id,
+                        achBankAccountID: paymentPolicyBankAccountID,
+                    });
+                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(paymentPolicyBankAccountID.toString())));
+                    return;
+                }
+
                 // Adding a funding source for a report must preserve an existing workspace bank account. Use the
                 // wallet setup without a policyID, rather than linking a new or existing account to the workspace.
-                const expenseReportPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`] ?? policy;
                 if (isExpenseReportReportUtils(iouReport) && expenseReportPolicy?.achAccount?.bankAccountID) {
                     const workspaceBankAccount = getAccessiblePolicyBankAccount(expenseReportPolicy, bankAccountList);
                     if (workspaceBankAccount && isBankAccountPartiallySetup(workspaceBankAccount.accountData?.state)) {
@@ -293,6 +308,7 @@ function KYCWall({
                         (bankAccount) =>
                             bankAccount.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
                             isBankAccountPartiallySetup(bankAccount.accountData?.state) &&
+                            bankAccount.accountData?.state !== CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED &&
                             !bankAccount.accountData?.policyIDs?.length &&
                             bankAccount.bankCurrency === currency,
                     );
