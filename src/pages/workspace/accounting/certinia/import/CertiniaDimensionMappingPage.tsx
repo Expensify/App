@@ -93,7 +93,7 @@ function CertiniaDimensionMappingPage({
             data={inputSectionData}
             shouldBeBlocked={!!config?.hasPSA}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.CERTINIA}
-            onSelectRow={(selection: SelectorType) => updateMapping(selection as MappingListItem)}
+            onSelectRow={updateMapping}
             initiallyFocusedOptionKey={inputSectionData.find((option) => option.isSelected)?.keyForList}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_CERTINIA_IMPORT.getRoute(policyID))}
             headerTitleAlreadyTranslated={translate('workspace.certinia.import.dimensionMapping', {n: dimensionParamToNumber(dimension)})}

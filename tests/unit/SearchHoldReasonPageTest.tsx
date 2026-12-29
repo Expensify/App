@@ -12,7 +12,7 @@ import SearchHoldReasonPage from '@pages/Search/SearchHoldReasonPage';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Rule} from '@src/types/onyx';
+import type {Report, Rule, Transaction} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -170,6 +170,26 @@ describe('SearchHoldReasonPage', () => {
         // Then the selected expense is held directly and nothing is queued on the backend
         expect(putOnHold).toHaveBeenCalledTimes(1);
         expect(queueBulkExpenseAction).not.toHaveBeenCalled();
+    });
+
+    it('starts each hold from the totals the previous hold on the same report returned', async () => {
+        // Given two expenses of one report selected in Search, since the page reads the report once and then holds both in one loop
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}report1`, createMock<Report>({reportID: 'report1', unheldTotal: -2900, unheldReimbursableTotal: -2900}));
+        mockSelectedTransactions = {
+            tx1: {reportID: 'report1', transaction: createMock<Transaction>({transactionID: 'tx1', reportID: 'report1'})},
+            tx2: {reportID: 'report1', transaction: createMock<Transaction>({transactionID: 'tx2', reportID: 'report1'})},
+        };
+        const reportAfterFirstHold = createMock<Report>({reportID: 'report1', unheldTotal: -1500, unheldReimbursableTotal: -1500});
+        jest.mocked(putOnHold).mockReturnValueOnce(reportAfterFirstHold);
+        renderPage(false);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits a reason
+        await submitHoldReason('needs a receipt');
+
+        // Then the second hold gets the totals the first one returned, not the report read before the loop
+        expect(putOnHold).toHaveBeenNthCalledWith(1, expect.objectContaining({transactionID: 'tx1', transactionReport: expect.objectContaining({unheldTotal: -2900})}));
+        expect(putOnHold).toHaveBeenNthCalledWith(2, expect.objectContaining({transactionID: 'tx2', transactionReport: reportAfterFirstHold}));
     });
 
     it('passes the stored rules and track intent to each expense held when Select all is not checked', async () => {

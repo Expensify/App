@@ -78,7 +78,7 @@ async function buildChartFontsValue(typefaces: ChartDefaultTypeface): Promise<Ch
         }
     }
 
-    return {typefaces, fontManager};
+    return {typefaces, fontManager, fallbackTypefaces: Object.values(supplementalTypefaces)};
 }
 
 function loadChartFonts(): Promise<ChartFontsValue> {

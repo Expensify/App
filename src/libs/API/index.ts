@@ -240,7 +240,7 @@ function paginate<TRequestType extends ApiRequestType, TCommand extends CommandO
         case CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS:
             return processRequest(request, type);
         case CONST.API_REQUEST_TYPE.READ:
-            waitForWrites(command as ReadCommand).then(() => processRequest(request, type));
+            waitForWrites(command).then(() => processRequest(request, type));
             return;
         default:
             throw new Error('Unknown API request type');

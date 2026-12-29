@@ -17,7 +17,9 @@ import useKeyboardCollapseMetrics from './useKeyboardCollapseMetrics';
  * Uses height animation (not translateY) so the freed space is reclaimed by the layout below.
  */
 function CollapsibleHeaderOnKeyboard({children, collapsibleHeaderOffset = 0, alwaysCollapseHeaderOnKeyboard = false, disabled = false}: CollapsibleHeaderOnKeyboardProps) {
-    const collapsibleHeader = useCollapsibleHeader();
+    // Rotating to landscape with an input focused starts the collapse before the landscape layout is measured, so measure
+    // while collapsed too. Otherwise the header keeps its taller portrait height and leaves a blank strip below it.
+    const collapsibleHeader = useCollapsibleHeader({shouldMeasureWhileCollapsed: true});
     const {naturalHeight, animatedHeight, isFocusedSV, isInLandscapeModeSV} = collapsibleHeader;
 
     const {keyboardHeightSV, keyboardProgressSV, availableWindowHeightSV, collapsibleHeaderOffsetSV} = useKeyboardCollapseMetrics(collapsibleHeaderOffset);

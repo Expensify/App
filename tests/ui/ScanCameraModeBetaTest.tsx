@@ -82,7 +82,7 @@ function renderScanFromReport() {
             iouType={CONST.IOU.TYPE.SUBMIT}
             reportID="1"
             transactionID="1"
-            transaction={undefined}
+            transactionKey={`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}1`}
             backToReport={undefined}
         />,
     );

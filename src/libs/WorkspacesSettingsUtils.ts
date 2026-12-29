@@ -212,7 +212,7 @@ function getBulkArchiveWorkspacesConsequences(workspaces: BulkArchiveWorkspace[]
 
 type WorkspacesBulkActionRow = {
     policyID: string;
-    role: ValueOf<typeof CONST.POLICY.ROLE>;
+    role: string | undefined;
     type: ValueOf<typeof CONST.POLICY.TYPE>;
     ownerAccountID?: number;
     isArchived: boolean;

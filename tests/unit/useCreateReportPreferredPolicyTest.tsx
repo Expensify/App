@@ -141,7 +141,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress();
 
         // Then the report goes to the preferred workspace and no selector opens
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
@@ -154,7 +154,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress();
 
         // Then the user's own default workspace is used
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
@@ -167,7 +167,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress();
 
         // Then the lock cannot be honoured and the normal rules apply: the eligible active workspace is used
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
@@ -180,7 +180,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress();
 
         // Then the lock cannot be honoured and the normal rules apply, the same as useDefaultExpensePolicy does
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
@@ -196,7 +196,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         const onCreateReport = await renderAndPress(SearchScopeWrapper);
 
         // Then the hook reads live policies and the report still goes to the preferred workspace
-        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), false);
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), expect.anything(), expect.anything(), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 

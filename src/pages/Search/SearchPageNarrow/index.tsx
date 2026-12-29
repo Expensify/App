@@ -41,6 +41,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
+import {shouldHideBillSearch} from '@libs/BillUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
@@ -69,6 +70,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 import type {ScrollAwayHeaderContainerHandle} from './ScrollAwayHeaderContainer/types';
 
 import ScrollAwayHeaderContainer from './ScrollAwayHeaderContainer';
+import SearchHeaderReveal from './SearchHeaderReveal';
 import {SearchActionsBarSwitch, SearchFiltersBarSwitch, SearchPageInputSwitch, SearchTypeMenuSwitch} from './Switches';
 
 const TOO_CLOSE_TO_BOTTOM_DISTANCE = 10;
@@ -142,6 +144,7 @@ function SearchPageNarrow({
 
     const scrollOffset = useSharedValue(0);
     const topBarOffset = useSharedValue<number>(StyleUtils.searchHeaderDefaultOffset);
+    const isPreviousListShown = useSharedValue(false);
 
     // Distance the header may travel before it is fully off screen. Only used while the header floats above the list;
     // where it scrolls away with the list area there is nothing to animate.
@@ -170,6 +173,12 @@ function SearchPageNarrow({
         {
             onScroll: (event) => {
                 scheduleOnRN(triggerScrollEvent);
+                // The previous list keeps flinging under the new results, and its offsets do not describe the list
+                // about to show. Its offset is still tracked, as the user can go back to it before the new results lay out.
+                if (isPreviousListShown.get()) {
+                    scrollOffset.set(event.contentOffset.y);
+                    return;
+                }
                 const {contentOffset, layoutMeasurement, contentSize} = event;
                 const currentOffset = contentOffset.y;
                 if (shouldScrollMainHeader) {
@@ -199,10 +208,11 @@ function SearchPageNarrow({
 
     const {isBetaEnabled} = usePermissions();
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
+    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const handleSearchAction = (value: SearchParams | string) => {
         if (typeof value === 'string') {
             searchInServer(value);
-        } else {
+        } else if (!shouldHideBillSearch(value.queryJSON.type, isBillPayBetaEnabled)) {
             search({...value, shouldReturnTripRooms: isTravelApprovalEnabled});
         }
     };
@@ -322,6 +332,15 @@ function SearchPageNarrow({
         />
     );
 
+    const searchHeaderReveal = (
+        <SearchHeaderReveal
+            topBarOffset={topBarOffset}
+            scrollOffset={scrollOffset}
+            isPreviousListShown={isPreviousListShown}
+            animationDuration={ANIMATION_DURATION_IN_MS}
+        />
+    );
+
     const searchHeaderContent = (
         <PulsingView
             shouldPulse={!isHeaderInteractive}
@@ -431,6 +450,7 @@ function SearchPageNarrow({
                                             hash={contentQueryJSON.hash}
                                             shouldWaitForResults={isInteractive && !shouldShowStaticLoadingSkeleton}
                                         >
+                                            {searchHeaderReveal}
                                             {isInteractive &&
                                                 (shouldShowStaticLoadingSkeleton ? (
                                                     <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
@@ -478,6 +498,7 @@ function SearchPageNarrow({
                                                 entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
                                                 style={StyleSheet.absoluteFill}
                                             >
+                                                {searchHeaderReveal}
                                                 {shouldShowLoadingSkeleton ? (
                                                     <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
                                                 ) : (

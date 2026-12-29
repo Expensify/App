@@ -76,7 +76,7 @@ jest.mock('@hooks/useLazyAsset', () => ({
 
 jest.mock('@hooks/useCardFeeds', () => ({
     __esModule: true,
-    default: () => [undefined, {status: 'loaded'}, undefined],
+    default: () => [undefined],
 }));
 
 jest.mock('@hooks/useCardsLists', () => ({

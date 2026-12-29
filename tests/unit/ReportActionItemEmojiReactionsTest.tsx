@@ -4,15 +4,32 @@
  * correct bubble props (emojiCodes + reactionCount), which is the data shape
  * consumed by EmojiReactionBubble.
  */
-import {render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import EmojiReactionBubble from '@components/Reactions/EmojiReactionBubble';
+import ReportActionItemEmojiReactions from '@components/Reactions/ReportActionItemEmojiReactions';
 
 import {getEmojiReactionDetails, mergeReactionsByEmoji} from '@libs/EmojiUtils';
 
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {ReportAction} from '@src/types/onyx';
 import type {ReportActionReaction} from '@src/types/onyx/ReportActionReactions';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+const mockToggleEmojiReaction = jest.fn<void, unknown[]>();
+jest.mock('@userActions/EmojiReactions', () => ({
+    __esModule: true,
+    default: (...args: unknown[]) => mockToggleEmojiReaction(...args),
+}));
 
 const USER_ACCOUNT_ID = 12345;
 const USER_ID_KEY = String(USER_ACCOUNT_ID);
@@ -146,5 +163,94 @@ describe('mergeReactionsByEmoji', () => {
         expect(Object.keys(skinTones)).toHaveLength(2);
         expect(skinTones[SKIN_TONE_1]).toBeDefined();
         expect(skinTones[SKIN_TONE_3]).toBeDefined();
+    });
+});
+
+describe('ReportActionItemEmojiReactions bubble press', () => {
+    const REPORT_ID = '1';
+    const REPORT_ACTION_ID = '10';
+    const THUMBS_UP_HEX = '1F44D';
+    const PREVIOUS_SKIN_TONE = 2;
+    const STORED_SKIN_TONE = 3;
+    const reportAction: ReportAction = {
+        reportActionID: REPORT_ACTION_ID,
+        actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+        created: '2024-01-01 00:00:00',
+    };
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        // Given an action with a thumbs up from another user, so the bubble shows and can be pressed
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {
+                accountID: USER_ACCOUNT_ID,
+                email: 'reactor@test.com',
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_REACTIONS}${REPORT_ACTION_ID}`, {[THUMBS_UP_HEX]: makeReaction()});
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(async () => {
+        jest.clearAllMocks();
+        await act(async () => {
+            await Onyx.clear();
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    async function renderReactions() {
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
+                <ReportActionItemEmojiReactions
+                    reportAction={reportAction}
+                    reportID={REPORT_ID}
+                    isEditingInline={false}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    async function pressThumbsUpBubble() {
+        fireEvent.press(screen.getByLabelText('👍'));
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    it('toggles the reaction with the skin tone stored at the press', async () => {
+        // Given the reactions are shown while the user has a skin tone stored
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PREFERRED_EMOJI_SKIN_TONE, PREVIOUS_SKIN_TONE);
+        });
+        await waitForBatchedUpdatesWithAct();
+        await renderReactions();
+
+        // When the user picks another skin tone, then presses the thumbs up bubble
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PREFERRED_EMOJI_SKIN_TONE, STORED_SKIN_TONE);
+        });
+        await waitForBatchedUpdatesWithAct();
+        await pressThumbsUpBubble();
+
+        // Then the toggle uses the skin tone stored at the press, not the one stored when the reactions were shown (the fifth argument)
+        expect(mockToggleEmojiReaction).toHaveBeenCalledTimes(1);
+        expect(mockToggleEmojiReaction.mock.lastCall?.[4]).toBe(STORED_SKIN_TONE);
+        // And it ignores the tone when it compares reactions (the ninth argument), because the bubble stands for the emoji in every tone
+        expect(mockToggleEmojiReaction.mock.lastCall?.[8]).toBe(true);
+    });
+
+    it('toggles the reaction with the default skin tone when none is stored', async () => {
+        // Given no skin tone was ever chosen, so the press has nothing stored to read
+
+        // When the user presses the thumbs up bubble
+        await renderReactions();
+        await pressThumbsUpBubble();
+
+        // Then the toggle uses the default skin tone
+        expect(mockToggleEmojiReaction).toHaveBeenCalledTimes(1);
+        expect(mockToggleEmojiReaction.mock.lastCall?.[4]).toBe(CONST.EMOJI_DEFAULT_SKIN_TONE);
     });
 });

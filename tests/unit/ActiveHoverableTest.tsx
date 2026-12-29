@@ -1,6 +1,6 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
-import ActiveHoverable from '@components/Hoverable/ActiveHoverable';
+import ActiveHoverable from '@components/Hoverable/ActiveHoverable.web';
 
 import type {ComponentRef} from 'react';
 
