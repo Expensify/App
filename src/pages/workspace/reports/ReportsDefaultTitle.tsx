@@ -85,7 +85,9 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
     const submitForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.REPORTS_DEFAULT_TITLE_MODAL_FORM>) => {
         // The input can wrap to multiple lines while editing, but the title is a single-line value. Squash any pasted line breaks before saving.
         const defaultTitle = normalizeDefaultTitle(values.defaultTitle);
-        setPolicyDefaultReportTitle(policyID, defaultTitle, policy?.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE], getReviewWorkspaceSettingsTaskCompletion());
+        if (defaultTitle !== normalizeDefaultTitle(customNameDefaultValue)) {
+            setPolicyDefaultReportTitle(policyID, defaultTitle, policy?.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE], getReviewWorkspaceSettingsTaskCompletion());
+        }
         Navigation.goBack();
     };
 
@@ -132,6 +134,7 @@ function ReportsDefaultTitlePage({route}: RulesCustomNamePageProps) {
                                         role={CONST.ROLE.PRESENTATION}
                                         inputID={INPUT_IDS.DEFAULT_TITLE}
                                         defaultValue={customNameDefaultValue}
+                                        shouldFollowStoredValue
                                         label={translate('workspace.reports.customNameInputLabel')}
                                         aria-label={translate('workspace.reports.customNameInputLabel')}
                                         maxAutoGrowHeight={maxAutoGrowHeight}

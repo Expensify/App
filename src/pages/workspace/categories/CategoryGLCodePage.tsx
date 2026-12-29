@@ -41,7 +41,7 @@ function CategoryGLCodePage({route}: EditCategoryPageProps) {
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
 
     const categoryName = route.params.categoryName;
-    const glCode = policyCategories?.[categoryName]?.['GL Code'];
+    const glCode = policyCategories?.[categoryName]?.['GL Code'] ?? '';
     const {inputCallbackRef} = useAutoFocusInput();
     const isQuickSettingsFlow = route.name === SCREENS.SETTINGS_CATEGORIES.SETTINGS_CATEGORY_GL_CODE;
     const workspaceBackPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path);
@@ -108,6 +108,7 @@ function CategoryGLCodePage({route}: EditCategoryPageProps) {
                         ref={inputCallbackRef}
                         InputComponent={TextInput}
                         defaultValue={glCode}
+                        shouldFollowStoredValue
                         label={translate('workspace.categories.glCode')}
                         accessibilityLabel={translate('workspace.categories.glCode')}
                         inputID={INPUT_IDS.GL_CODE}

@@ -58,7 +58,9 @@ function WorkspaceTaxesSettingsCustomTaxName({
     };
 
     const submit = ({name}: WorkspaceTaxCustomName) => {
-        setPolicyCustomTaxName(policyID, name, policy?.taxRates?.name);
+        if (name !== policy?.taxRates?.name) {
+            setPolicyCustomTaxName(policyID, name, policy?.taxRates?.name);
+        }
         Navigation.goBack(ROUTES.WORKSPACE_TAXES_SETTINGS.getRoute(policyID));
     };
 
@@ -101,6 +103,7 @@ function WorkspaceTaxesSettingsCustomTaxName({
                                 label={translate('workspace.editor.nameInputLabel')}
                                 accessibilityLabel={translate('workspace.editor.nameInputLabel')}
                                 defaultValue={policy?.taxRates?.name}
+                                shouldFollowStoredValue
                                 ref={inputCallbackRef}
                                 maxAutoGrowHeight={maxAutoGrowHeight}
                                 autoGrowSingleLine

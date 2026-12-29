@@ -61,6 +61,7 @@ function renderFormWrapper({
         <FormContext.Provider
             value={{
                 registerInput: jest.fn(),
+                followStoredValue: jest.fn(),
                 getErrorAnnouncementKey: () => 0,
                 getFallbackAnnouncementMessage: () => '',
             }}

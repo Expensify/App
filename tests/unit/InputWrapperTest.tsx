@@ -59,6 +59,7 @@ function renderAndCaptureRegistration({autoGrowSingleLine, autoGrowHeight, multi
     const registerInput: jest.MockedFunction<RegisterInput> = jest.fn((_inputID, _shouldSubmitForm, inputProps) => inputProps);
     const contextValue = {
         registerInput,
+        followStoredValue: jest.fn(),
         getErrorAnnouncementKey: () => 0,
         getFallbackAnnouncementMessage: () => '',
     };

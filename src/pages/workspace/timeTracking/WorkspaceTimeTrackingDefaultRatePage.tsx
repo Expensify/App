@@ -49,6 +49,8 @@ function WorkspaceTimeTrackingDefaultRatePage({
         return <FullScreenLoadingIndicator />;
     }
 
+    const storedRate = convertToFrontendAmountAsString(getDefaultTimeTrackingRate(policy), getCurrencyDecimals(currency));
+
     return (
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
@@ -61,7 +63,9 @@ function WorkspaceTimeTrackingDefaultRatePage({
                     formID={ONYXKEYS.FORMS.WORKSPACE_TIME_TRACKING_DEFAULT_RATE_FORM}
                     submitButtonText={translate('common.save')}
                     onSubmit={(values) => {
-                        setPolicyTimeTrackingDefaultRate(policyID, Number.parseFloat(values[INPUT_IDS.RATE]));
+                        if (values[INPUT_IDS.RATE] !== storedRate) {
+                            setPolicyTimeTrackingDefaultRate(policyID, Number.parseFloat(values[INPUT_IDS.RATE]));
+                        }
                         Navigation.dismissModal();
                     }}
                     style={[styles.flex1, styles.mh5]}
@@ -73,7 +77,8 @@ function WorkspaceTimeTrackingDefaultRatePage({
                         InputComponent={AmountFormInline}
                         inputID={INPUT_IDS.RATE}
                         currency={currency}
-                        defaultValue={convertToFrontendAmountAsString(getDefaultTimeTrackingRate(policy), getCurrencyDecimals(currency))}
+                        defaultValue={storedRate}
+                        shouldFollowStoredValue
                         ref={inputCallbackRef}
                     />
                 </FormProvider>

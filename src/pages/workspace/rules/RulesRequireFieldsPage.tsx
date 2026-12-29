@@ -76,18 +76,15 @@ function RulesRequireFieldsPage({
     const initialCategoryRequired = !!policy?.requiresCategory;
     const initialTagRequired = !!policy?.requiresTag;
 
-    const [categoryRequired, setCategoryRequired] = useState(initialCategoryRequired);
-    const [tagRequired, setTagRequired] = useState(initialTagRequired);
+    const [editedCategoryRequired, setEditedCategoryRequired] = useState<boolean>();
+    const [editedTagRequired, setEditedTagRequired] = useState<boolean>();
+    const categoryRequired = editedCategoryRequired ?? initialCategoryRequired;
+    const tagRequired = editedTagRequired ?? initialTagRequired;
     // Pending per-level edits until Save, keyed by orderWeight. Only toggled levels are here, so late-arriving tag lists aren't edits.
     const [tagRequiredByLevel, setTagRequiredByLevel] = useState<Record<number, boolean>>({});
-    const syncedPolicyIDRef = useRef<string | undefined>(undefined);
     const hasRequestedTagsRef = useRef(false);
 
     const getLevelRequired = (tagList: ValueOf<PolicyTagLists>) => tagRequiredByLevel[tagList.orderWeight] ?? !!tagList.required;
-
-    useEffect(() => {
-        syncedPolicyIDRef.current = undefined;
-    }, [policyID]);
 
     useEffect(() => {
         // The General tab hydrates the tag lists, but it only mounts when it is the last selected Rules tab, so the
@@ -116,17 +113,6 @@ function RulesRequireFieldsPage({
             setPolicyTagsRequired(policyData, false, tagList.orderWeight, isVendorMatchingBetaEnabled);
         }
     }, [canWriteTags, hasPerLevelTagRequired, policyData, tagLists, tagRequiredByLevel, isVendorMatchingBetaEnabled]);
-
-    useEffect(() => {
-        if (!policy?.id || policy.isLoading || syncedPolicyIDRef.current === policy.id) {
-            return;
-        }
-
-        syncedPolicyIDRef.current = policy.id;
-        setCategoryRequired(!!policy.requiresCategory);
-        setTagRequired(!!policy.requiresTag);
-        setTagRequiredByLevel({});
-    }, [policy?.id, policy?.isLoading, policy?.requiresCategory, policy?.requiresTag]);
 
     const changedTagLevels = hasPerLevelTagRequired ? tagLists.filter((tagList) => getLevelRequired(tagList) !== !!tagList.required) : [];
 
@@ -245,7 +231,7 @@ function RulesRequireFieldsPage({
 
         enablePolicyCategories(policyData, true, isVendorMatchingBetaEnabled, false);
         setWorkspaceRequiresCategory(policyData, true, isVendorMatchingBetaEnabled);
-        setCategoryRequired(true);
+        setEditedCategoryRequired(true);
     };
 
     const tagDisabledText = (() => {
@@ -327,7 +313,7 @@ function RulesRequireFieldsPage({
                         pendingAction={policy?.pendingFields?.requiresCategory}
                         errors={policy?.errorFields?.requiresCategory ?? undefined}
                         onCloseError={() => clearPolicyErrorField(policyID, 'requiresCategory')}
-                        onToggle={setCategoryRequired}
+                        onToggle={setEditedCategoryRequired}
                     />
 
                     {hasPerLevelTagRequired ? (
@@ -371,7 +357,7 @@ function RulesRequireFieldsPage({
                             pendingAction={policy?.pendingFields?.requiresTag}
                             errors={policy?.errorFields?.requiresTag ?? undefined}
                             onCloseError={() => clearPolicyErrorField(policyID, 'requiresTag')}
-                            onToggle={setTagRequired}
+                            onToggle={setEditedTagRequired}
                         />
                     )}
                 </ScrollView>

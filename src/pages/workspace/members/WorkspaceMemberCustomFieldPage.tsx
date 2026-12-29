@@ -46,7 +46,8 @@ function WorkspaceMemberCustomFieldPage({policy, route}: WorkspaceMemberCustomFi
     // The route's last segment matches any member subpage, such as a tag visibility link with its orderWeight removed
     const isValidCustomFieldType = isCustomFieldType(customFieldType);
     const customFieldKey = CONST.CUSTOM_FIELD_KEYS[customFieldType];
-    const [customField, setCustomField] = useState(member?.[customFieldKey ?? ''] ?? '');
+    const [editedCustomField, setEditedCustomField] = useState<string>();
+    const customField = editedCustomField ?? member?.[customFieldKey ?? ''] ?? '';
     const customFieldText = isValidCustomFieldType ? translate(`workspace.common.${customFieldType}`) : '';
     const policyID = params.policyID;
     const goBack = () => {
@@ -90,7 +91,7 @@ function WorkspaceMemberCustomFieldPage({policy, route}: WorkspaceMemberCustomFi
                         role={CONST.ROLE.PRESENTATION}
                         inputID="customField"
                         value={customField}
-                        onChangeText={setCustomField}
+                        onChangeText={setEditedCustomField}
                     />
                 </FormProvider>
             </ScreenWrapper>

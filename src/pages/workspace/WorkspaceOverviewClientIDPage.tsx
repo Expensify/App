@@ -37,7 +37,12 @@ function WorkspaceOverviewClientIDPage({policy}: Props) {
             return;
         }
 
-        updateWorkspaceClientID(policy.id, values.clientID.trim(), policy.clientID);
+        const clientID = values.clientID.trim();
+        // A workspace without a client ID has none stored, while the input then holds an empty text
+        const hasClientID = !!clientID || !!policy.clientID;
+        if (hasClientID && clientID !== policy.clientID) {
+            updateWorkspaceClientID(policy.id, clientID, policy.clientID);
+        }
         Keyboard.dismiss();
         Navigation.goBack();
     };
@@ -71,6 +76,7 @@ function WorkspaceOverviewClientIDPage({policy}: Props) {
                         label={translate('workspace.common.clientID')}
                         accessibilityLabel={translate('workspace.common.clientID')}
                         defaultValue={policy?.clientID}
+                        shouldFollowStoredValue
                         spellCheck={false}
                         containerStyles={styles.mb4}
                         autoFocus

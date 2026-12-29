@@ -7,8 +7,8 @@ import type {AmountFormFieldProps} from './types';
 
 import {AmountFormFieldActionsContext, AmountFormFieldStateContext} from './context';
 
-function AmountFormField({value = '', onInputChange, allowNegative = false, decimals = 0, maxLength, errorText, ref, children}: AmountFormFieldProps) {
-    const controller = useAmountEditingController({value, onInputChange, allowNegative, decimals, maxLength});
+function AmountFormField({value = '', onInputChange, allowNegative = false, decimals = 0, maxLength, shouldFollowExternalValue, errorText, ref, children}: AmountFormFieldProps) {
+    const controller = useAmountEditingController({value, onInputChange, allowNegative, decimals, maxLength, shouldFollowExternalValue});
 
     useImperativeHandle(ref, () => ({
         clearSelection: controller.clearSelection,

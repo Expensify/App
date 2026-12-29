@@ -21,6 +21,9 @@ type KeypadAmountEditorProps = {
     /** Maximum number of integer digits accepted by the composer. */
     maxLength?: number;
 
+    /** Whether to show a new `value` that didn't come from the user, for example a stored amount that arrives late */
+    shouldFollowExternalValue?: boolean;
+
     /** Error message placed by the layout under the amount. */
     errorText?: string;
 

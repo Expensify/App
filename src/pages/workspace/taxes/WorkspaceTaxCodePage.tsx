@@ -110,6 +110,7 @@ function WorkspaceTaxCodePage({route}: WorkspaceTaxCodePageProps) {
                             label={translate('workspace.taxes.taxCode')}
                             accessibilityLabel={translate('workspace.taxes.taxCode')}
                             defaultValue={isTaxCodeCustomized ? currentTaxCode : ''}
+                            shouldFollowStoredValue
                             ref={inputCallbackRef}
                         />
                     </View>

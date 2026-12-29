@@ -4,7 +4,7 @@ import type {AmountEditingKeyPressEvent, AmountEditingSelection} from '@componen
 import useAmountEditingController from './useAmountEditingController';
 
 type UseDetachedSignEditingControllerParams = {
-    /** Canonical signed value. Only an empty value resets editing state. */
+    /** Canonical signed value. Only an empty value resets editing state, unless `shouldFollowExternalValue` is set. */
     value?: string;
 
     /** Called with the canonical signed value when an edit commits. */
@@ -18,6 +18,8 @@ type UseDetachedSignEditingControllerParams = {
 
     /** Maximum number of integer digits accepted by the controller. */
     maxLength?: number;
+
+    shouldFollowExternalValue?: boolean;
 };
 
 /**
@@ -25,13 +27,13 @@ type UseDetachedSignEditingControllerParams = {
  * value keeps its sign: typing a minus toggles it, pasting a signed number sets it, replacing the whole number clears it,
  * and backspace at the start of the magnitude removes it.
  */
-function useDetachedSignEditingController({value, onInputChange, allowNegative = false, decimals, maxLength}: UseDetachedSignEditingControllerParams) {
+function useDetachedSignEditingController({value, onInputChange, allowNegative = false, decimals, maxLength, shouldFollowExternalValue}: UseDetachedSignEditingControllerParams) {
     const toDisplayText = (canonicalValue: string) => (allowNegative ? getMagnitude(canonicalValue) : canonicalValue);
 
     const toCanonicalValue = (displayText: string, previousCanonicalValue: string, previousSelection: AmountEditingSelection) =>
         allowNegative ? restoreSign(displayText, previousCanonicalValue, previousSelection) : displayText;
 
-    const controller = useAmountEditingController({value, onInputChange, allowNegative, decimals, maxLength, toDisplayText, toCanonicalValue});
+    const controller = useAmountEditingController({value, onInputChange, allowNegative, decimals, maxLength, shouldFollowExternalValue, toDisplayText, toCanonicalValue});
 
     const isNegative = allowNegative && controller.value.startsWith('-');
 

@@ -119,6 +119,7 @@ function DynamicWorkspaceEditTagsPage({route}: DynamicWorkspaceEditTagsPageProps
                                 label={translate(`workspace.tags.customTagName`)}
                                 accessibilityLabel={translate(`workspace.tags.customTagName`)}
                                 defaultValue={getCleanedTagName(tagListName)}
+                                shouldFollowStoredValue
                                 role={CONST.ROLE.PRESENTATION}
                                 ref={inputCallbackRef}
                                 maxAutoGrowHeight={maxAutoGrowHeight}

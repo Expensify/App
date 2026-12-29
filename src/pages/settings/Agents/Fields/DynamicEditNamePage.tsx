@@ -44,7 +44,10 @@ function DynamicEditNamePage({route, navigation}: DynamicEditNamePageProps) {
         if (isSettling) {
             return;
         }
-        updateAgentName(accountID, values[INPUT_IDS.FIRST_NAME].trim(), displayName ?? '');
+        const name = values[INPUT_IDS.FIRST_NAME].trim();
+        if (name !== (displayName ?? '')) {
+            updateAgentName(accountID, name, displayName ?? '');
+        }
         Navigation.goBack(backPath);
     };
 
@@ -81,6 +84,7 @@ function DynamicEditNamePage({route, navigation}: DynamicEditNamePageProps) {
                             autoCapitalize="words"
                             spellCheck={false}
                             defaultValue={displayName ?? ''}
+                            shouldFollowStoredValue
                             ref={inputCallbackRef}
                             maxAutoGrowHeight={maxAutoGrowHeight}
                             autoGrowSingleLine

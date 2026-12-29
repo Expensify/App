@@ -64,13 +64,10 @@ function WorkspaceCompanyCardStatementCloseDateSelectionList({
     const styles = useThemeStyles();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
 
-    const [selectedDate, setSelectedDate] = useState<CompanyCardStatementCloseDate | undefined>(() => {
-        if (defaultStatementPeriodEndDay) {
-            return CONST.COMPANY_CARDS.STATEMENT_CLOSE_DATE.CUSTOM_DAY_OF_MONTH;
-        }
-        return defaultStatementPeriodEnd;
-    });
-    const [selectedCustomDate, setSelectedCustomDate] = useState<number | undefined>(defaultStatementPeriodEndDay);
+    const [editedDate, setEditedDate] = useState<CompanyCardStatementCloseDate>();
+    const [editedCustomDate, setEditedCustomDate] = useState<number>();
+    const selectedDate = editedDate ?? (defaultStatementPeriodEndDay ? CONST.COMPANY_CARDS.STATEMENT_CLOSE_DATE.CUSTOM_DAY_OF_MONTH : defaultStatementPeriodEnd);
+    const selectedCustomDate = editedCustomDate ?? defaultStatementPeriodEndDay;
     const [isChoosingCustomDate, setIsChoosingCustomDate] = useState(false);
     const [error, setError] = useState<string | undefined>(undefined);
     const {isLoading, startWithLoading} = usePressLoading();
@@ -87,12 +84,12 @@ function WorkspaceCompanyCardStatementCloseDateSelectionList({
     };
 
     const selectDateAndClearError = (item: StatementCloseDateListItem) => {
-        setSelectedDate(item.value);
+        setEditedDate(item.value);
         setError(undefined);
     };
 
     const selectCustomDateAndClearError = (day: number) => {
-        setSelectedCustomDate(day);
+        setEditedCustomDate(day);
         setError(undefined);
         goBack();
     };

@@ -109,7 +109,9 @@ function SpendRulePageBase({policyID, ruleID, testID, upgradeBackTo}: SpendRuleP
     const existingFormValues = getSpendRuleFormValuesFromCardRule(existingRule);
 
     const [isErrorVisible, setIsErrorVisible] = useState(false);
-    const [isRestrictMerchantsOff, setIsRestrictMerchantsOff] = useState(() => !hasSpendRuleMerchantRestrictions(isNewRule ? spendRuleForm : existingFormValues));
+    const [editedIsRestrictMerchantsOff, setEditedIsRestrictMerchantsOff] = useState<boolean>();
+    // Saving with this off removes the merchants of the rule, so it has to follow a stored rule that arrives late
+    const isRestrictMerchantsOff = editedIsRestrictMerchantsOff ?? !hasSpendRuleMerchantRestrictions(isNewRule ? spendRuleForm : existingFormValues);
 
     useEffect(() => () => clearDraftSpendRule(), []);
 
@@ -117,7 +119,7 @@ function SpendRulePageBase({policyID, ruleID, testID, upgradeBackTo}: SpendRuleP
         const eligibleCardIDs = expensifyCardSettings ? getEligibleSpendRuleCards(cardsList, expensifyCardSettings).map((card) => String(card.cardID)) : undefined;
         const draft = getSpendRuleDraftFromGeneratedValues(values, eligibleCardIDs, spendRuleForm?.cardIDs);
         setDraftSpendRule(draft);
-        setIsRestrictMerchantsOff(!hasSpendRuleMerchantRestrictions(draft));
+        setEditedIsRestrictMerchantsOff(!hasSpendRuleMerchantRestrictions(draft));
     };
 
     useEffect(() => {
@@ -287,11 +289,11 @@ function SpendRulePageBase({policyID, ruleID, testID, upgradeBackTo}: SpendRuleP
         clearError();
 
         if (action === null) {
-            setIsRestrictMerchantsOff(true);
+            setEditedIsRestrictMerchantsOff(true);
             return;
         }
 
-        setIsRestrictMerchantsOff(false);
+        setEditedIsRestrictMerchantsOff(false);
         updateDraftSpendRule({restrictionAction: action});
     };
 

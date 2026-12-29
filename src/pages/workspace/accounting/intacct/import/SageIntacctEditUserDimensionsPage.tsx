@@ -87,7 +87,9 @@ function SageIntacctEditUserDimensionsPage({route}: SageIntacctEditUserDimension
                 formID={ONYXKEYS.FORMS.SAGE_INTACCT_DIMENSION_TYPE_FORM}
                 validate={validate}
                 onSubmit={(value) => {
-                    editSageIntacctUserDimensions(policyID, editedUserDimensionName, value[INPUT_IDS.INTEGRATION_NAME], value[INPUT_IDS.DIMENSION_TYPE], userDimensions ?? []);
+                    if (value[INPUT_IDS.INTEGRATION_NAME] !== editedUserDimensionName || value[INPUT_IDS.DIMENSION_TYPE] !== editedUserDimension?.mapping) {
+                        editSageIntacctUserDimensions(policyID, editedUserDimensionName, value[INPUT_IDS.INTEGRATION_NAME], value[INPUT_IDS.DIMENSION_TYPE], userDimensions ?? []);
+                    }
                     Navigation.goBack(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_USER_DIMENSIONS.getRoute(policyID));
                 }}
                 submitButtonText={translate('common.save')}
@@ -118,6 +120,7 @@ function SageIntacctEditUserDimensionsPage({route}: SageIntacctEditUserDimension
                             role={CONST.ROLE.PRESENTATION}
                             spellCheck={false}
                             defaultValue={editedUserDimensionName}
+                            shouldFollowStoredValue
                         />
                     </View>
                     <View style={[]}>
@@ -126,6 +129,7 @@ function SageIntacctEditUserDimensionsPage({route}: SageIntacctEditUserDimension
                             inputID={INPUT_IDS.DIMENSION_TYPE}
                             aria-label="dimensionTypeSelector"
                             defaultValue={editedUserDimension?.mapping}
+                            shouldFollowStoredValue
                         />
                     </View>
                     <View style={[styles.mhn5]}>

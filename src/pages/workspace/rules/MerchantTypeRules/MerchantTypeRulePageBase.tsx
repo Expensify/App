@@ -38,7 +38,7 @@ import INPUT_IDS from '@src/types/form/MerchantTypeRuleForm';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type MerchantTypeRulePageBaseProps = {
@@ -69,6 +69,7 @@ function MerchantTypeRulePageBase({policyID, groupID, testID}: MerchantTypeRuleP
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const [shouldShowError, setShouldShowError] = useState(false);
     const initializedDraftForGroupIDRef = useRef<string | null>(null);
+    const storedCategoryInDraftRef = useRef<string | undefined>(undefined);
 
     const mccGroup = policy?.mccGroup;
     const currentCategory = mccGroup?.[groupID]?.category ?? getDefaultMccGroupCategory(groupID);
@@ -77,17 +78,26 @@ function MerchantTypeRulePageBase({policyID, groupID, testID}: MerchantTypeRuleP
 
     useEffect(() => () => clearDraftMerchantTypeRule(), []);
 
+    const putStoredCategoryInDraft = useEffectEvent(() => {
+        const draftCategory = form?.[INPUT_IDS.CATEGORY];
+        const hasUserPickedCategory = draftCategory !== undefined && draftCategory !== storedCategoryInDraftRef.current;
+
+        // The stored category can arrive after the page has opened, so the draft follows it until the user picks another one
+        if (initializedDraftForGroupIDRef.current === groupID && hasUserPickedCategory) {
+            return;
+        }
+
+        initializedDraftForGroupIDRef.current = groupID;
+        storedCategoryInDraftRef.current = currentCategory;
+        setDraftMerchantTypeRule(getMerchantTypeRuleFormFromMccGroup(groupID, currentCategory));
+    });
+
     useEffect(() => {
         if (!isDefaultMccGroupID(groupID)) {
             return;
         }
 
-        if (initializedDraftForGroupIDRef.current === groupID) {
-            return;
-        }
-
-        initializedDraftForGroupIDRef.current = groupID;
-        setDraftMerchantTypeRule(getMerchantTypeRuleFormFromMccGroup(groupID, currentCategory));
+        putStoredCategoryInDraft();
     }, [currentCategory, groupID]);
 
     const fetchPolicyData = () => {

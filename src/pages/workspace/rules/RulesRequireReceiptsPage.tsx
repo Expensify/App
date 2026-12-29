@@ -29,7 +29,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/RulesRequireReceiptsForm';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type RulesRequireReceiptsPageProps = PlatformStackScreenProps<
@@ -57,28 +57,15 @@ function RulesRequireReceiptsPage({
     const initialReceiptAmount = initialReceiptEnabled ? convertToFrontendAmountAsString(policy?.maxExpenseAmountNoReceipt ?? 0, decimals) : '';
     const initialItemizedAmount = initialItemizedEnabled ? convertToFrontendAmountAsString(policy?.maxExpenseAmountNoItemizedReceipt ?? 0, decimals) : '';
 
-    const [receiptEnabled, setReceiptEnabled] = useState(initialReceiptEnabled);
-    const [itemizedEnabled, setItemizedEnabled] = useState(initialItemizedEnabled);
-    const syncedPolicyIDRef = useRef<string | undefined>(undefined);
+    const [editedReceiptEnabled, setEditedReceiptEnabled] = useState<boolean>();
+    const [editedItemizedEnabled, setEditedItemizedEnabled] = useState<boolean>();
+    const receiptEnabled = editedReceiptEnabled ?? initialReceiptEnabled;
+    const itemizedEnabled = editedItemizedEnabled ?? initialItemizedEnabled;
 
     // The two amounts share one constraint, so neither field is individually wrong when it breaks. Following the
     // two-fields-one-constraint pattern in IOURequestStepDistanceOdometer, the violation is shown as a single message
     // below the pair rather than as an error on either input, raised on a save attempt and cleared on the next edit.
     const [amountConflictError, setAmountConflictError] = useState('');
-
-    useEffect(() => {
-        syncedPolicyIDRef.current = undefined;
-    }, [policyID]);
-
-    useEffect(() => {
-        if (!policy?.id || policy.isLoading || syncedPolicyIDRef.current === policy.id) {
-            return;
-        }
-
-        syncedPolicyIDRef.current = policy.id;
-        setReceiptEnabled(isMaxExpenseAmountSet(policy.maxExpenseAmountNoReceipt));
-        setItemizedEnabled(isMaxExpenseAmountSet(policy.maxExpenseAmountNoItemizedReceipt));
-    }, [policy?.id, policy?.isLoading, policy?.maxExpenseAmountNoReceipt, policy?.maxExpenseAmountNoItemizedReceipt]);
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM> => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM> = {};
@@ -203,7 +190,7 @@ function RulesRequireReceiptsPage({
                         errors={policy?.errorFields?.maxExpenseAmountNoReceipt ?? undefined}
                         onCloseError={() => clearPolicyErrorField(policyID, 'maxExpenseAmountNoReceipt')}
                         onToggle={(newValue) => {
-                            setReceiptEnabled(newValue);
+                            setEditedReceiptEnabled(newValue);
                             clearAmountConflictError();
                             if (!newValue) {
                                 formRef.current?.resetFormFieldError(INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_RECEIPT);
@@ -217,6 +204,7 @@ function RulesRequireReceiptsPage({
                                 inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_RECEIPT}
                                 currency={policyCurrency}
                                 defaultValue={initialReceiptAmount}
+                                shouldFollowStoredValue
                                 label={translate('workspace.rules.requireReceipts.requireAboveAmount')}
                                 onValueChange={clearAmountConflictError}
                             />
@@ -236,7 +224,7 @@ function RulesRequireReceiptsPage({
                         errors={policy?.errorFields?.maxExpenseAmountNoItemizedReceipt ?? undefined}
                         onCloseError={() => clearPolicyErrorField(policyID, 'maxExpenseAmountNoItemizedReceipt')}
                         onToggle={(newValue) => {
-                            setItemizedEnabled(newValue);
+                            setEditedItemizedEnabled(newValue);
                             clearAmountConflictError();
                             if (!newValue) {
                                 formRef.current?.resetFormFieldError(INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_ITEMIZED_RECEIPT);
@@ -250,6 +238,7 @@ function RulesRequireReceiptsPage({
                                 inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_ITEMIZED_RECEIPT}
                                 currency={policyCurrency}
                                 defaultValue={initialItemizedAmount}
+                                shouldFollowStoredValue
                                 label={translate('workspace.rules.requireReceipts.requireAboveAmount')}
                                 onValueChange={clearAmountConflictError}
                             />

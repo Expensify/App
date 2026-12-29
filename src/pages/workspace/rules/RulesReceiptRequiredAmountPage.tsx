@@ -85,7 +85,9 @@ function RulesReceiptRequiredAmountPage({
                     style={[styles.flexGrow1, styles.ph5]}
                     formID={ONYXKEYS.FORMS.RULES_REQUIRED_RECEIPT_AMOUNT_FORM}
                     onSubmit={({maxExpenseAmountNoReceipt}) => {
-                        setPolicyMaxExpenseAmountNoReceipt(policyID, maxExpenseAmountNoReceipt, policy?.maxExpenseAmountNoReceipt, getReviewWorkspaceSettingsTaskCompletion());
+                        if (maxExpenseAmountNoReceipt !== defaultValue) {
+                            setPolicyMaxExpenseAmountNoReceipt(policyID, maxExpenseAmountNoReceipt, policy?.maxExpenseAmountNoReceipt, getReviewWorkspaceSettingsTaskCompletion());
+                        }
                         Navigation.setNavigationActionToMicrotaskQueue(Navigation.goBack);
                     }}
                     validate={validate}
@@ -101,6 +103,7 @@ function RulesReceiptRequiredAmountPage({
                             inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_RECEIPT}
                             currency={policy?.outputCurrency ?? CONST.CURRENCY.USD}
                             defaultValue={defaultValue}
+                            shouldFollowStoredValue
                             ref={inputCallbackRef}
                         />
                         <Text style={[styles.mutedTextLabel, styles.mt2]}>{translate('workspace.rules.individualExpenseRules.receiptRequiredAmountDescription')}</Text>

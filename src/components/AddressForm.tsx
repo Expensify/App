@@ -153,6 +153,7 @@ function AddressFormFields({ref}: AddressFormFieldsProps) {
                         onAddressChanged(data, key);
                     }}
                     defaultValue={street1}
+                    shouldFollowStoredValue
                     renamedInputKeys={{
                         street: INPUT_IDS.ADDRESS_LINE_1,
                         street2: INPUT_IDS.ADDRESS_LINE_2,
@@ -173,6 +174,7 @@ function AddressFormFields({ref}: AddressFormFieldsProps) {
                 aria-label={translate('common.addressLine', 2)}
                 role={CONST.ROLE.PRESENTATION}
                 defaultValue={street2}
+                shouldFollowStoredValue
                 spellCheck={false}
                 shouldSaveDraft={shouldSaveDraft}
                 autoComplete="address-line2"
@@ -223,6 +225,8 @@ function AddressFormFields({ref}: AddressFormFieldsProps) {
                 aria-label={translate('common.city')}
                 role={CONST.ROLE.PRESENTATION}
                 defaultValue={city}
+                // Pages empty the city and zip when the user edits another part of the address. That isn't a stored value, so it stays out of the input.
+                shouldFollowStoredValue={!!city}
                 spellCheck={false}
                 onValueChange={onAddressChanged}
                 shouldSaveDraft={shouldSaveDraft}
@@ -236,6 +240,8 @@ function AddressFormFields({ref}: AddressFormFieldsProps) {
                 role={CONST.ROLE.PRESENTATION}
                 autoCapitalize="characters"
                 defaultValue={zip}
+                // Not when it is empty, for the same reason as the city
+                shouldFollowStoredValue={!!zip}
                 hint={zipFormat}
                 onValueChange={onAddressChanged}
                 shouldSaveDraft={shouldSaveDraft}

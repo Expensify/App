@@ -45,7 +45,8 @@ function NamePage({
     const {inputCallbackRef} = useAutoFocusInput(true);
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
-    const [name, setName] = useState(currentTaxRate?.name ?? '');
+    const [editedName, setEditedName] = useState<string>();
+    const name = editedName ?? currentTaxRate?.name ?? '';
 
     const goBack = () => Navigation.goBack(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
 
@@ -113,7 +114,7 @@ function NamePage({
                                 label={translate('workspace.editor.nameInputLabel')}
                                 accessibilityLabel={translate('workspace.editor.nameInputLabel')}
                                 value={name}
-                                onChangeText={setName}
+                                onChangeText={setEditedName}
                                 ref={inputCallbackRef}
                                 maxAutoGrowHeight={maxAutoGrowHeight}
                                 autoGrowSingleLine

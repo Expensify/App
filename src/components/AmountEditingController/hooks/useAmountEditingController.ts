@@ -22,6 +22,9 @@ type UseAmountEditingControllerParams = {
     /** Maximum number of integer digits accepted by the controller. */
     maxLength?: number;
 
+    /** Whether to show a new external value. By default only an empty one is, so a recalculated amount can't replace what the user types. */
+    shouldFollowExternalValue?: boolean;
+
     /** Maps canonical values to displayed text. Defaults to identity. */
     toDisplayText?: (canonicalValue: string) => string;
 
@@ -51,6 +54,7 @@ function useAmountEditingController({
     allowNegative = false,
     decimals = 0,
     maxLength,
+    shouldFollowExternalValue = false,
     toDisplayText = toDisplayTextDefault,
     toCanonicalValue = toCanonicalValueDefault,
 }: UseAmountEditingControllerParams) {
@@ -70,12 +74,15 @@ function useAmountEditingController({
         displayText: formattedNumber,
     });
 
-    // Reset when the external value is cleared. Ignore other external changes while editing.
+    // Reset when the external value is cleared. Other external changes are ignored while editing, unless the caller asked to follow them.
     if (previousExternalValue !== externalValue) {
         setPreviousExternalValue(externalValue);
         if (externalValue === '') {
             setCurrentValue('');
             reset();
+        } else if (shouldFollowExternalValue && externalValue !== currentValue) {
+            setCurrentValue(externalValue);
+            reset(toDisplayText(externalValue).length);
         }
     }
 

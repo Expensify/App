@@ -64,7 +64,8 @@ function CompanyCardTransactionStartDateForm({
     const styles = useThemeStyles();
     const [localDateOption, setLocalDateOption] = useState<DateOption | undefined>(undefined);
     const dateOptionSelected = localDateOption ?? initialDateOption;
-    const [startDate, setStartDate] = useState(initialStartDate);
+    const [editedStartDate, setEditedStartDate] = useState<string>();
+    const startDate = editedStartDate ?? initialStartDate;
     const [errorText, setErrorText] = useState('');
 
     const handleSelectDateOption = (dateOption: DateOption) => {
@@ -73,7 +74,7 @@ function CompanyCardTransactionStartDateForm({
         if (dateOption !== CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.CUSTOM || !shouldResetStartDateOnCustomSelection) {
             return;
         }
-        setStartDate(format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
+        setEditedStartDate(format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
     };
 
     const submit = () => {
@@ -145,7 +146,7 @@ function CompanyCardTransactionStartDateForm({
                                     label={translate('iou.startDate')}
                                     onInputChange={(value) => {
                                         setErrorText(isRequiredFulfilled(value) ? '' : translate('common.error.fieldRequired'));
-                                        setStartDate(value);
+                                        setEditedStartDate(value);
                                     }}
                                     minDate={CONST.CALENDAR_PICKER.MIN_DATE}
                                     errorText={errorText}

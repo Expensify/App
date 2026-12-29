@@ -1,0 +1,603 @@
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
+
+import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import {ModalProvider} from '@components/Modal/Global/ModalContext';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
+import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
+
+import * as API from '@libs/API';
+import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
+
+import DynamicEditNamePage from '@pages/settings/Agents/Fields/DynamicEditNamePage';
+import DynamicEditPromptPage from '@pages/settings/Agents/Fields/DynamicEditPromptPage';
+import SageIntacctEditUserDimensionsPage from '@pages/workspace/accounting/intacct/import/SageIntacctEditUserDimensionsPage';
+import NetSuiteCustomFormIDPage from '@pages/workspace/accounting/netsuite/advanced/NetSuiteCustomFormIDPage';
+import CategoryGLCodePage from '@pages/workspace/categories/CategoryGLCodePage';
+import CategoryPayrollCodePage from '@pages/workspace/categories/CategoryPayrollCodePage';
+import DynamicCategoryDescriptionHintPage from '@pages/workspace/categories/DynamicCategoryDescriptionHintPage';
+import DynamicCategoryFlagAmountsOverPage from '@pages/workspace/categories/DynamicCategoryFlagAmountsOverPage';
+import WorkspaceCompanyCardEditCardNamePage from '@pages/workspace/companyCards/WorkspaceCompanyCardEditCardNamePage';
+import CompanyCardTransactionStartDatePage from '@pages/workspace/companyCards/WorkspaceCompanyCardEditTransactionStartDatePage';
+import WorkspaceCompanyCardsSettingsFeedNamePage from '@pages/workspace/companyCards/WorkspaceCompanyCardsSettingsFeedNamePage';
+import WorkspaceCompanyCardStatementCloseDatePage from '@pages/workspace/companyCards/WorkspaceCompanyCardStatementCloseDatePage';
+import PolicyCommuterExclusionsPage from '@pages/workspace/distanceRates/PolicyCommuterExclusionsPage';
+import PolicyDistanceRateTaxReclaimableEditPage from '@pages/workspace/distanceRates/PolicyDistanceRateTaxReclaimableEditPage';
+import DynamicExpensifyCardLimitPage from '@pages/workspace/expensifyCard/DynamicExpensifyCardLimitPage';
+import DynamicExpensifyCardLimitTypePage from '@pages/workspace/expensifyCard/DynamicExpensifyCardLimitTypePage';
+import DynamicExpensifyCardNamePage from '@pages/workspace/expensifyCard/DynamicExpensifyCardNamePage';
+import WorkspaceInvoicingDetailsName from '@pages/workspace/invoices/WorkspaceInvoicingDetailsName';
+import WorkspaceInvoicingDetailsWebsite from '@pages/workspace/invoices/WorkspaceInvoicingDetailsWebsite';
+import WorkspaceMemberCustomFieldPage from '@pages/workspace/members/WorkspaceMemberCustomFieldPage';
+import ReportFieldsInitialValuePage from '@pages/workspace/reports/ReportFieldsInitialValuePage';
+import ReportsDefaultTitle from '@pages/workspace/reports/ReportsDefaultTitle';
+import EditMerchantTypeRulePage from '@pages/workspace/rules/MerchantTypeRules/EditMerchantTypeRulePage';
+import RulesCustomPage from '@pages/workspace/rules/RulesCustomPage';
+import RulesItemizedReceiptRequiredAmountPage from '@pages/workspace/rules/RulesItemizedReceiptRequiredAmountPage';
+import RulesMaxExpenseAgePage from '@pages/workspace/rules/RulesMaxExpenseAgePage';
+import RulesMaxExpenseAmountPage from '@pages/workspace/rules/RulesMaxExpenseAmountPage';
+import RulesProhibitedDefaultPage from '@pages/workspace/rules/RulesProhibitedDefaultPage';
+import RulesReceiptRequiredAmountPage from '@pages/workspace/rules/RulesReceiptRequiredAmountPage';
+import RulesRequireFieldsPage from '@pages/workspace/rules/RulesRequireFieldsPage';
+import RulesRequireReceiptsPage from '@pages/workspace/rules/RulesRequireReceiptsPage';
+import DynamicTagGLCodePage from '@pages/workspace/tags/DynamicTagGLCodePage';
+import NamePage from '@pages/workspace/taxes/NamePage';
+import WorkspaceTaxesSettingsCustomTaxName from '@pages/workspace/taxes/WorkspaceTaxesSettingsCustomTaxName';
+import WorkspaceTimeTrackingDefaultRatePage from '@pages/workspace/timeTracking/WorkspaceTimeTrackingDefaultRatePage';
+import WorkspaceTravelBillingMonthlyLimitPage from '@pages/workspace/travel/WorkspaceTravelBillingMonthlyLimitPage';
+import WorkspaceOverviewAddressPage from '@pages/workspace/WorkspaceOverviewAddressPage';
+import WorkspaceOverviewClientIDPage from '@pages/workspace/WorkspaceOverviewClientIDPage';
+import WorkspaceOverviewDescriptionPage from '@pages/workspace/WorkspaceOverviewDescriptionPage';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
+import type {Policy} from '@src/types/onyx';
+
+import type {ComponentType} from 'react';
+
+import {PortalProvider} from '@gorhom/portal';
+import {NavigationContainer} from '@react-navigation/native';
+import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import createRandomPolicy from '../utils/collections/policies';
+import * as TestHelper from '../utils/TestHelper';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+// The access checks are not what these tests are about, and they would hide a page whose workspace has only partly loaded
+jest.mock(
+    '@pages/workspace/AccessOrNotFoundWrapper',
+    () =>
+        ({children}: {children: React.ReactNode}) =>
+            children,
+);
+
+// Jest can't build the HTML hint of the default report title page
+jest.mock('@components/RenderHTML', () => () => null);
+
+TestHelper.setupGlobalFetchMock();
+
+const writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+
+const POLICY_ID = 'ABC123';
+const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`;
+const CATEGORIES_KEY = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`;
+const FUND_ID = 77;
+const CARD_ID = '55';
+const CARDS_KEY = `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${FUND_ID}_${CONST.EXPENSIFY_CARD.BANK}`;
+const VISA = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+const VISA_FEED = `${VISA}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${FUND_ID}`;
+const AGENT_ACCOUNT_ID = 900;
+const MEMBER_ACCOUNT_ID = 1;
+const MEMBER_LOGIN = 'test@user.com';
+const FIELD_ID = 'field_cost_center';
+
+const GL_CODE = 'GL Code';
+const PAYROLL_CODE = 'Payroll Code';
+
+type StoredData = Record<string, unknown>;
+
+type FormCase = {
+    name: string;
+
+    // The pages have different route types, and the test only passes their params through
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    Page: ComponentType<any>;
+
+    params?: Record<string, unknown>;
+
+    /** What the device has before the page's data arrives, on top of the light copy of the workspace */
+    before?: StoredData;
+
+    /** What the server stores */
+    after: StoredData;
+};
+
+const category = (fields: StoredData) => ({
+    [CATEGORIES_KEY]: {Travel: {name: 'Travel', enabled: true, ...fields}},
+});
+const policy = (fields: StoredData) => ({[POLICY_KEY]: fields});
+const card = (nameValuePairs: StoredData) => ({
+    [CARDS_KEY]: {
+        [CARD_ID]: {
+            cardID: Number(CARD_ID),
+            accountID: MEMBER_ACCOUNT_ID,
+            state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+            bank: CONST.EXPENSIFY_CARD.BANK,
+            nameValuePairs,
+        },
+    },
+});
+const taxes = (name: string) => ({
+    taxRates: {name, taxes: {TAX1: {name: 'Tax Rate 1', value: '5%'}}},
+});
+const reportField = (defaultValue: string) => ({
+    fieldList: {
+        [`expensify_${FIELD_ID}`]: {
+            fieldID: FIELD_ID,
+            name: 'Cost center',
+            type: CONST.REPORT_FIELD_TYPES.TEXT,
+            target: CONST.REPORT_FIELD_TARGETS.EXPENSE,
+            defaultValue,
+            values: [],
+            disabledOptions: [],
+        },
+    },
+});
+const title = (defaultValue: string) => ({
+    fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {defaultValue}},
+});
+
+const tag = (fields: StoredData) => ({
+    [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`]: {Region: {name: 'Region', orderWeight: 0, required: false, tags: {North: {name: 'North', enabled: true, ...fields}}}},
+});
+const distanceRate = (attributes: StoredData) =>
+    policy({
+        customUnits: {
+            UNIT1: {
+                customUnitID: 'UNIT1',
+                name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                rates: {RATE1: {customUnitRateID: 'RATE1', name: 'Default', rate: 100, currency: CONST.CURRENCY.USD, attributes}},
+            },
+        },
+    });
+const companyCard = (fields: StoredData) => ({
+    [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${FUND_ID}_${VISA}`]: {
+        [CARD_ID]: {cardID: Number(CARD_ID), accountID: MEMBER_ACCOUNT_ID, state: CONST.EXPENSIFY_CARD.STATE.OPEN, bank: VISA, ...fields},
+    },
+});
+const address = policy({address: {addressStreet: '1 Main Street', addressStreet2: '', city: 'Boston', state: 'MA', zipCode: '02101', country: 'US'}});
+
+const cardFeed = (settings: StoredData, nickname?: string) => ({
+    [`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${FUND_ID}`]: {
+        settings: {companyCards: {[VISA]: {liabilityType: 'corporate', preferredPolicy: POLICY_ID, ...settings}}, companyCardNicknames: {[VISA]: nickname}},
+    },
+    [`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${POLICY_ID}`]: VISA_FEED,
+});
+const travelLimit = (fields: StoredData) => ({
+    [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${FUND_ID}`]: {[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {linkedPolicyIDs: [POLICY_ID], ...fields}},
+});
+const dimension = (mapping: string) => policy({connections: {intacct: {config: {mappings: {dimensions: [{dimension: 'Region', mapping}]}}}}});
+
+const forms: FormCase[] = [
+    {name: 'default report title that has only the fallback', Page: ReportsDefaultTitle, after: policy(title('{report:type} {report:startdate} {report:id}'))},
+    {
+        name: 'default hourly rate',
+        Page: WorkspaceTimeTrackingDefaultRatePage,
+        before: policy({units: {time: {enabled: true, rate: 10}}}),
+        after: policy({units: {time: {enabled: true, rate: 25}}}),
+    },
+    {name: 'company address', Page: WorkspaceOverviewAddressPage, after: address},
+    {
+        name: 'agent name',
+        Page: DynamicEditNamePage,
+        params: {accountID: String(AGENT_ACCOUNT_ID)},
+        after: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: {[AGENT_ACCOUNT_ID]: {accountID: AGENT_ACCOUNT_ID, displayName: 'Receipt helper'}}},
+    },
+    {
+        name: 'NetSuite form ID',
+        Page: NetSuiteCustomFormIDPage,
+        params: {expenseType: CONST.NETSUITE_EXPENSE_TYPE.REIMBURSABLE},
+        after: policy({connections: {netsuite: {options: {config: {customFormIDOptions: {reimbursable: {expenseReport: '88'}}}}}}}),
+    },
+    {name: 'travel monthly limit', Page: WorkspaceTravelBillingMonthlyLimitPage, before: travelLimit({}), after: travelLimit({monthlySpendLimitPerUser: 10000})},
+    {
+        name: 'company card name',
+        Page: WorkspaceCompanyCardEditCardNamePage,
+        params: {cardID: CARD_ID, feed: VISA_FEED},
+        before: companyCard({}),
+        after: companyCard({nameValuePairs: {cardTitle: 'Office card'}}),
+    },
+    {name: 'company card feed name', Page: WorkspaceCompanyCardsSettingsFeedNamePage, before: cardFeed({}), after: cardFeed({}, 'Our Visa')},
+    {
+        name: 'statement close date',
+        Page: WorkspaceCompanyCardStatementCloseDatePage,
+        before: cardFeed({}),
+        after: cardFeed({statementPeriodEndDay: CONST.COMPANY_CARDS.STATEMENT_CLOSE_DATE.LAST_DAY_OF_MONTH}),
+    },
+    {
+        name: 'Sage Intacct dimension',
+        Page: SageIntacctEditUserDimensionsPage,
+        params: {dimensionName: 'Region'},
+        before: dimension(CONST.SAGE_INTACCT_MAPPING_VALUE.TAG),
+        after: dimension(CONST.SAGE_INTACCT_MAPPING_VALUE.REPORT_FIELD),
+    },
+    {name: 'tag GL code', Page: DynamicTagGLCodePage, params: {tagName: 'North', orderWeight: '0'}, before: tag({}), after: tag({[GL_CODE]: '7200'})},
+    {
+        name: 'tax reclaimable on a distance rate',
+        Page: PolicyDistanceRateTaxReclaimableEditPage,
+        params: {rateID: 'RATE1'},
+        before: distanceRate({}),
+        after: distanceRate({taxClaimablePercentage: 40}),
+    },
+    {name: 'merchant type rule', Page: EditMerchantTypeRulePage, params: {groupID: 'airlines'}, after: policy({mccGroup: {airlines: {groupID: 'airlines', category: 'Flights'}}})},
+    {
+        name: 'agent instructions',
+        Page: DynamicEditPromptPage,
+        params: {accountID: String(AGENT_ACCOUNT_ID)},
+        after: {[`${ONYXKEYS.COLLECTION.AGENT}${AGENT_ACCOUNT_ID}`]: {prompt: 'Be brief'}},
+    },
+    {
+        name: 'company card start date',
+        Page: CompanyCardTransactionStartDatePage,
+        params: {cardID: CARD_ID, feed: VISA_FEED},
+        before: companyCard({}),
+        after: companyCard({scrapeMinDate: '2026-03-04'}),
+    },
+    {
+        name: 'workspace description',
+        Page: WorkspaceOverviewDescriptionPage,
+        after: policy({description: 'Our own description'}),
+    },
+    {
+        name: 'client ID',
+        Page: WorkspaceOverviewClientIDPage,
+        after: policy({clientID: 'CLIENT-1'}),
+    },
+    {
+        name: 'default report title',
+        Page: ReportsDefaultTitle,
+        before: policy(title('New Report')),
+        after: policy(title('{report:type} {report:startdate}')),
+    },
+    {
+        name: 'report field initial value',
+        Page: ReportFieldsInitialValuePage,
+        params: {reportFieldID: FIELD_ID},
+        before: policy(reportField('')),
+        after: policy(reportField('CC-100')),
+    },
+    {
+        name: 'expense policy text',
+        Page: RulesCustomPage,
+        after: policy({customRules: 'No minibar'}),
+    },
+    {
+        name: 'highest expense age',
+        Page: RulesMaxExpenseAgePage,
+        after: policy({maxExpenseAge: 45}),
+    },
+    {
+        name: 'highest expense amount',
+        Page: RulesMaxExpenseAmountPage,
+        after: policy({maxExpenseAmount: 30000}),
+    },
+    {
+        name: 'receipt amount',
+        Page: RulesReceiptRequiredAmountPage,
+        before: policy({maxExpenseAmountNoReceipt: 2500}),
+        after: policy({
+            maxExpenseAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE,
+        }),
+    },
+    {
+        name: 'itemized receipt amount',
+        Page: RulesItemizedReceiptRequiredAmountPage,
+        before: policy({maxExpenseAmountNoItemizedReceipt: 7500}),
+        after: policy({
+            maxExpenseAmountNoItemizedReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE,
+        }),
+    },
+    {
+        name: 'require receipts',
+        Page: RulesRequireReceiptsPage,
+        before: policy({
+            maxExpenseAmountNoReceipt: 2500,
+            maxExpenseAmountNoItemizedReceipt: 7500,
+        }),
+        after: policy({
+            maxExpenseAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE,
+            maxExpenseAmountNoItemizedReceipt: 9000,
+        }),
+    },
+    {
+        name: 'flag receipt line items',
+        Page: RulesProhibitedDefaultPage,
+        after: policy({
+            prohibitedExpenses: {gambling: true, adultEntertainment: true},
+        }),
+    },
+    {
+        name: 'require fields',
+        Page: RulesRequireFieldsPage,
+        after: policy({requiresCategory: true, requiresTag: true}),
+    },
+    {
+        name: 'category GL code',
+        Page: CategoryGLCodePage,
+        params: {categoryName: 'Travel'},
+        before: category({}),
+        after: category({[GL_CODE]: '6100'}),
+    },
+    {
+        name: 'category payroll code',
+        Page: CategoryPayrollCodePage,
+        params: {categoryName: 'Travel'},
+        before: category({}),
+        after: category({[PAYROLL_CODE]: 'P77'}),
+    },
+    {
+        name: 'category description hint',
+        Page: DynamicCategoryDescriptionHintPage,
+        params: {categoryName: 'Travel'},
+        before: category({}),
+        after: category({commentHint: 'Which client?'}),
+    },
+    {
+        name: 'category flag amount',
+        Page: DynamicCategoryFlagAmountsOverPage,
+        params: {categoryName: 'Travel'},
+        before: category({}),
+        after: category({maxExpenseAmount: 10000, expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.DAILY}),
+    },
+    {
+        name: 'member custom field',
+        Page: WorkspaceMemberCustomFieldPage,
+        params: {
+            accountID: String(MEMBER_ACCOUNT_ID),
+            customFieldType: 'customField1',
+        },
+        before: policy({
+            employeeList: {
+                [MEMBER_LOGIN]: {email: MEMBER_LOGIN, role: CONST.POLICY.ROLE.ADMIN},
+            },
+        }),
+        after: policy({
+            employeeList: {[MEMBER_LOGIN]: {employeeUserID: 'EMP-7'}},
+        }),
+    },
+    {
+        name: 'commuter exclusions',
+        Page: PolicyCommuterExclusionsPage,
+        after: policy({
+            commuterExclusions: {
+                method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                fixedDistance: 12,
+                fixedDistanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            },
+        }),
+    },
+    {
+        name: 'tax name',
+        Page: WorkspaceTaxesSettingsCustomTaxName,
+        after: policy(taxes('GST')),
+    },
+    {
+        name: 'tax rate name',
+        Page: NamePage,
+        params: {taxID: 'TAX1'},
+        before: policy({
+            taxRates: {taxes: {TAX1: {name: 'Old rate', value: '5%'}}},
+        }),
+        after: policy(taxes('GST')),
+    },
+    {
+        name: 'invoice company name',
+        Page: WorkspaceInvoicingDetailsName,
+        after: policy({invoice: {companyName: 'Acme'}}),
+    },
+    {
+        name: 'invoice website',
+        Page: WorkspaceInvoicingDetailsWebsite,
+        after: policy({invoice: {companyWebsite: 'https://www.acme.com'}}),
+    },
+    {
+        name: 'Expensify Card limit',
+        Page: DynamicExpensifyCardLimitPage,
+        params: {cardID: CARD_ID},
+        after: card({unapprovedExpenseLimit: 50000, limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY}),
+    },
+    {
+        name: 'Expensify Card name',
+        Page: DynamicExpensifyCardNamePage,
+        params: {cardID: CARD_ID},
+        after: card({cardTitle: 'Travel card'}),
+    },
+    {
+        name: 'Expensify Card limit type',
+        Page: DynamicExpensifyCardLimitTypePage,
+        params: {cardID: CARD_ID},
+        after: card({
+            limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY,
+            isVirtual: true,
+        }),
+    },
+];
+
+const Stack = createPlatformStackNavigator<Record<string, Record<string, unknown>>>();
+
+const store = async (data: StoredData = {}) => {
+    await act(async () => {
+        for (const [key, value] of Object.entries(data)) {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the keys and values come from the table above
+            await Onyx.merge(key as `${typeof ONYXKEYS.COLLECTION.POLICY}${string}`, value as Policy);
+        }
+    });
+    await waitForBatchedUpdatesWithAct();
+};
+
+const openForm = async ({Page, params, before}: Pick<FormCase, 'Page' | 'params' | 'before'>) => {
+    await TestHelper.signInWithTestUser(MEMBER_ACCOUNT_ID, MEMBER_LOGIN);
+    const {name, owner, outputCurrency} = createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE);
+    await store({
+        // The light copy of a workspace has its name and features, but not its settings
+        [POLICY_KEY]: {
+            name,
+            owner,
+            outputCurrency,
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            policyAccountID: FUND_ID,
+            areRulesEnabled: true,
+            areCategoriesEnabled: true,
+            areTagsEnabled: true,
+        },
+        [`${ONYXKEYS.COLLECTION.LAST_SELECTED_EXPENSIFY_CARD_FEED}${POLICY_ID}`]: FUND_ID,
+    });
+    await store(before);
+    render(
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, CurrencyListContextProvider]}>
+            <PortalProvider>
+                <ModalProvider>
+                    <NavigationContainer>
+                        <Stack.Navigator>
+                            <Stack.Screen
+                                name={SCREENS.WORKSPACE.RULES_CUSTOM}
+                                component={Page}
+                                initialParams={{policyID: POLICY_ID, ...params}}
+                            />
+                        </Stack.Navigator>
+                    </NavigationContainer>
+                </ModalProvider>
+            </PortalProvider>
+        </ComposeProviders>,
+    );
+    await waitForBatchedUpdatesWithAct();
+    writeSpy.mockClear();
+};
+
+const save = async () => {
+    fireEvent.press(await screen.findByRole(CONST.ROLE.BUTTON, {name: /^(Save|Apply|Confirm)/}));
+    await waitForBatchedUpdatesWithAct();
+};
+
+describe('settings forms opened before their stored value has arrived', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
+        });
+    });
+
+    afterEach(async () => {
+        await act(async () => {
+            await Onyx.clear();
+        });
+        jest.clearAllMocks();
+    });
+
+    it.each(forms)('$name: Save without an edit sends nothing after the value has arrived', async ({Page, params, before, after}) => {
+        // Given a form that opened with a default or an empty value, because this device doesn't have the setting yet
+        await openForm({Page, params, before});
+
+        // When the setting arrives and the user presses Save without changing anything
+        await store(after);
+        await save();
+
+        // Then nothing is sent, because the first value would overwrite a setting that nobody changed
+        expect(writeSpy).not.toHaveBeenCalled();
+    });
+
+    it.each(forms)('$name: Save without an edit sends nothing before the value has arrived', async ({Page, params, before}) => {
+        // Given the same form, on a connection so slow that the setting has not arrived
+        await openForm({Page, params, before});
+
+        // When the user presses Save without changing anything
+        await save();
+
+        // Then nothing is sent, because the form can't know the real setting yet
+        expect(writeSpy).not.toHaveBeenCalled();
+    });
+
+    it('flag receipt line items: saving one switch keeps the others as they are stored', async () => {
+        // Given an admin who switches one item on before the stored items have arrived
+        await openForm({Page: RulesProhibitedDefaultPage});
+        const switches = screen.getAllByRole(CONST.ROLE.SWITCH);
+        const alcohol = switches.at(0);
+        if (!alcohol) {
+            throw new Error('Expected the page to have switches');
+        }
+        fireEvent.press(alcohol);
+
+        // When the stored items arrive and the admin saves
+        await store(
+            policy({
+                prohibitedExpenses: {gambling: true, adultEntertainment: true},
+            }),
+        );
+        await save();
+
+        // Then the change is sent together with the stored items, because all of them are saved as one set
+        const params = writeSpy.mock.calls.at(0)?.at(1);
+        expect(params).toEqual({
+            policyID: POLICY_ID,
+            prohibitedExpenses: JSON.stringify({
+                alcohol: true,
+                hotelIncidentals: false,
+                gambling: true,
+                tobacco: false,
+                adultEntertainment: true,
+                giftCard: false,
+                handwrittenReceipt: false,
+            }),
+        });
+    });
+
+    it('company address: shows an address that arrives late', async () => {
+        // Given the address page of a workspace whose address is not on this device yet
+        await openForm({Page: WorkspaceOverviewAddressPage});
+
+        // When the address arrives
+        await store(address);
+
+        // Then the page shows all of it, because a half-filled address could not be saved
+        expect(screen.getByDisplayValue('1 Main Street')).toBeOnTheScreen();
+        expect(screen.getByDisplayValue('Boston')).toBeOnTheScreen();
+        expect(screen.getByDisplayValue('02101')).toBeOnTheScreen();
+    });
+
+    it('company address: editing the city keeps the zip that the user sees', async () => {
+        // Given the address page with a complete address
+        await openForm({Page: WorkspaceOverviewAddressPage, before: address});
+
+        // When the user corrects the city
+        fireEvent.changeText(screen.getByDisplayValue('Boston'), 'Boston East');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the zip stays. The page clears the zip it passes down on every such edit, and that is not a stored value.
+        expect(screen.getByDisplayValue('02101')).toBeOnTheScreen();
+    });
+
+    it('company address: shows a city and zip that arrive after the user has edited the street', async () => {
+        // Given an address page where only the street is on this device, and a user who corrects it
+        await openForm({Page: WorkspaceOverviewAddressPage, before: policy({address: {addressStreet: '1 Main Street', country: 'US'}})});
+        fireEvent.changeText(screen.getByDisplayValue('1 Main Street'), '2 Main Street');
+        await waitForBatchedUpdatesWithAct();
+
+        // When the rest of the address arrives
+        await store(address);
+
+        // Then it is shown next to the edited street, because the whole address is saved at once
+        expect(screen.getByDisplayValue('2 Main Street')).toBeOnTheScreen();
+        expect(screen.getByDisplayValue('Boston')).toBeOnTheScreen();
+        expect(screen.getByDisplayValue('02101')).toBeOnTheScreen();
+    });
+});

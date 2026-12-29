@@ -85,7 +85,8 @@ function WorkspaceWorkflowsPayerPage({route, policy, isLoadingReportData = true}
     const [searchTerm, setSearchTerm] = useState('');
     const [sharedBankAccountData] = useOnyx(ONYXKEYS.SHARE_BANK_ACCOUNT);
     const savedPayer = policy?.achAccount?.reimburser ?? policy?.owner;
-    const [selectedPayer, setSelectedPayer] = useState<string | undefined>(savedPayer);
+    const [editedPayer, setEditedPayer] = useState<string>();
+    const selectedPayer = editedPayer ?? savedPayer;
     const initialPayer = useInitialSelection(savedPayer, {resetOnFocus: true});
     const shouldShowSuccess = sharedBankAccountData?.shouldShowSuccess ?? false;
     const styles = useThemeStyles();
@@ -206,7 +207,9 @@ function WorkspaceWorkflowsPayerPage({route, policy, isLoadingReportData = true}
             Navigation.closeRHPFlow();
             return;
         }
-        setWorkspacePayer(policy.id, authorizedPayerEmail, policy.achAccount?.reimburser);
+        if (selectedPayer !== savedPayer) {
+            setWorkspacePayer(policy.id, authorizedPayerEmail, policy.achAccount?.reimburser);
+        }
         Navigation.closeRHPFlow();
     };
 
@@ -330,7 +333,7 @@ function WorkspaceWorkflowsPayerPage({route, policy, isLoadingReportData = true}
         });
     };
 
-    const setPolicyAuthorizedPayer = (member: MemberOption) => setSelectedPayer(personalDetails?.[member.accountID]?.login);
+    const setPolicyAuthorizedPayer = (member: MemberOption) => setEditedPayer(personalDetails?.[member.accountID]?.login);
 
     const shouldShowBlockingPage =
         (isEmptyObject(policy) && !isLoadingReportData) ||

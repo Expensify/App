@@ -41,7 +41,9 @@ function WorkspaceInvoicingDetailsWebsite({route}: WorkspaceInvoicingDetailsWebs
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_INVOICES_COMPANY_WEBSITE_FORM>) => {
         const companyWebsite = Str.sanitizeURL(values[INPUT_IDS.COMPANY_WEBSITE], CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
-        updateInvoiceCompanyWebsite(policyID, companyWebsite, policy?.invoice?.companyWebsite);
+        if (companyWebsite !== policy?.invoice?.companyWebsite) {
+            updateInvoiceCompanyWebsite(policyID, companyWebsite, policy?.invoice?.companyWebsite);
+        }
         Navigation.goBack();
     };
 
@@ -98,6 +100,7 @@ function WorkspaceInvoicingDetailsWebsite({route}: WorkspaceInvoicingDetailsWebs
                         accessibilityLabel={translate('workspace.invoices.companyWebsite')}
                         role={CONST.ROLE.PRESENTATION}
                         defaultValue={policy?.invoice?.companyWebsite}
+                        shouldFollowStoredValue
                         ref={inputCallbackRef}
                         inputMode={CONST.INPUT_MODE.URL}
                     />

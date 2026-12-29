@@ -22,6 +22,9 @@ type AmountFormFieldProps = {
     /** Maximum number of integer digits accepted by the form. */
     maxLength?: number;
 
+    /** Whether to show a new `value` that didn't come from the user, for example a stored amount that arrives late */
+    shouldFollowExternalValue?: boolean;
+
     /** Error message rendered by the text input. */
     errorText?: string;
 

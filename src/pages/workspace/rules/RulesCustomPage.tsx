@@ -24,7 +24,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/RulesCustomForm';
 
-import React, {useState} from 'react';
+import React from 'react';
 
 type RulesCustomPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_CUSTOM>;
 
@@ -39,11 +39,7 @@ function RulesCustomPage({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
-    const [customRulesValue, setCustomRulesValue] = useState(() => Parser.htmlToMarkdown(policy?.customRules ?? ''));
-
-    const onChangeCustomRules = (newValue: string) => {
-        setCustomRulesValue(newValue);
-    };
+    const storedCustomRules = Parser.htmlToMarkdown(policy?.customRules ?? '');
 
     return (
         <AccessOrNotFoundWrapper
@@ -62,7 +58,9 @@ function RulesCustomPage({
                     style={[styles.flexGrow1, styles.ph5]}
                     formID={ONYXKEYS.FORMS.RULES_CUSTOM_FORM}
                     onSubmit={({customRules}) => {
-                        updateCustomRules(policyID, customRules, policy?.customRules);
+                        if (customRules !== storedCustomRules.trim()) {
+                            updateCustomRules(policyID, customRules, policy?.customRules);
+                        }
                         Navigation.setNavigationActionToMicrotaskQueue(Navigation.goBack);
                     }}
                     submitButtonText={translate('workspace.editor.save')}
@@ -80,8 +78,8 @@ function RulesCustomPage({
                                 inputID={INPUT_IDS.CUSTOM_RULES}
                                 label={translate('workspace.rules.customRules.title')}
                                 role={CONST.ROLE.PRESENTATION}
-                                value={customRulesValue}
-                                onChangeText={onChangeCustomRules}
+                                defaultValue={storedCustomRules}
+                                shouldFollowStoredValue
                                 ref={inputCallbackRef}
                                 type="markdown"
                                 autoGrowHeight

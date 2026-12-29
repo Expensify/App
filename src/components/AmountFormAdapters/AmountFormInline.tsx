@@ -40,6 +40,7 @@ function AmountFormInline({
             onInputChange={onInputChange}
             decimals={decimals}
             maxLength={amountMaxLength}
+            shouldFollowExternalValue
             errorText={errorText}
             ref={numberFormRef}
         >
