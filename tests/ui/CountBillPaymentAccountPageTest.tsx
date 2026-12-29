@@ -73,8 +73,10 @@ describe('CountBillPaymentAccountPage', () => {
 
         // When the admin picks another bank account
         act(() => {
-            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow?.(createMock<SelectorType>({value: 'savings'}));
+            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow?.(createMock<SelectorType>({value: 'savings', keyForList: 'savings'}));
         });
+        expect(updateCountBillPaymentAccount).not.toHaveBeenCalled();
+        act(() => mockedSelectionScreen.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
 
         // Then the new account is saved, with the old one ready to restore if the server rejects it
         expect(updateCountBillPaymentAccount).toHaveBeenCalledWith('1', 'savings', 'bank');

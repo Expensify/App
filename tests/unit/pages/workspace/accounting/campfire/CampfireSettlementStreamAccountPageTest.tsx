@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import SelectionScreen from '@components/SelectionScreen';
 
@@ -143,7 +143,9 @@ describe('CampfireSettlementStreamAccountPage', () => {
         expect(selectionScreenProps.data.map((item) => item.keyForList)).toEqual([GBP_BANK_ACCOUNT.id]);
 
         // When the admin picks it
-        selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id));
+        act(() => selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id)));
+        expect(updateCampfireSettlementStreamBankAccount).not.toHaveBeenCalled();
+        act(() => jest.mocked(SelectionScreen).mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
 
         // Then it is saved as the GBP stream's bank account, not its card account, and the admin returns to the advanced page
         expect(updateCampfireSettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, undefined);
@@ -156,7 +158,9 @@ describe('CampfireSettlementStreamAccountPage', () => {
         const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
 
         // When the admin picks a different account
-        selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id));
+        act(() => selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id)));
+        expect(updateCampfireSettlementStreamCardAccount).not.toHaveBeenCalled();
+        act(() => jest.mocked(SelectionScreen).mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
 
         // Then it replaces the card account, with the old one passed along for rollback
         expect(updateCampfireSettlementStreamCardAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, GBP_CARD_ACCOUNT.id);
@@ -169,7 +173,9 @@ describe('CampfireSettlementStreamAccountPage', () => {
         const bankPicker = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID, stream);
 
         // When the admin clears the settlement bank account
-        bankPicker.onSelectRow(getOption(bankPicker, ''));
+        act(() => bankPicker.onSelectRow(getOption(bankPicker, '')));
+        expect(updateCampfireSettlementStreamBankAccount).not.toHaveBeenCalled();
+        act(() => jest.mocked(SelectionScreen).mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
 
         // Then the picker saves an empty ID and the released account is available for the card
         expect(updateCampfireSettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, '', GBP_CARD_ACCOUNT.id);

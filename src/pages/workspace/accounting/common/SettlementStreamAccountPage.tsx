@@ -6,6 +6,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -134,6 +135,9 @@ function SettlementStreamAccountPage({
         Navigation.goBack(backPath);
     };
 
+    const allOptions = canClearAccount ? [{value: '', text: translate('common.none'), keyForList: ''}, ...accountOptions] : accountOptions;
+    const draft = useAccountingSelectionDraft(data, setStreamAccount, allOptions);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -142,12 +146,12 @@ function SettlementStreamAccountPage({
             shouldBeBlocked={!isStreamAvailable || !accountSetting}
             displayName={isCampfire ? 'CampfireSettlementStreamAccountPage' : 'DualEntrySettlementStreamAccountPage'}
             headerTitleAlreadyTranslated={streamCurrency ? translate(title, streamCurrency) : ''}
-            data={data}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={setStreamAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={selectedAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={connectionName}
