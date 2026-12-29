@@ -2,7 +2,7 @@ import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilde
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import isUnreadStateIncomplete from '@libs/isUnreadStateIncomplete';
 import {getOriginalMessage} from '@libs/ReportActionMessageUtils';
-import {getCombinedReportActions, getFilteredReportActionsForReportView, isCreatedAction, isTransactionThread} from '@libs/ReportActionsUtils';
+import {getCombinedReportActions, getFilteredReportActionsForReportView, isCreatedAction, isSentMoneyReportAction, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isConciergeChatReport, isInvoiceReport, isMoneyRequestReport, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
 import getReportActionsToDisplay, {buildPlaceholderCreatedAction, buildPlaceholderExpenseAction} from '@pages/inbox/report/getReportActionsToDisplay';
@@ -104,10 +104,12 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
     // reportID of the thread, therefore allReportActionIDs does not contain them.
     const persistedReportActionIDs = [...allReportActionIDs, ...(thread.transactionThreadReportActions ?? []).map((action) => action.reportActionID)];
 
-    const hasTransactionThread = !!thread.transactionThreadReportID && thread.transactionThreadReportID !== CONST.FAKE_REPORT_ID;
+    // A sent-money report has a thread too, but does not show its comments
+    const isShowingThreadComments =
+        !!thread.transactionThreadReportID && thread.transactionThreadReportID !== CONST.FAKE_REPORT_ID && !unfilteredReportActions.some((action) => isSentMoneyReportAction(action));
     const isMissingUnreadState =
         isUnreadStateIncomplete(report, unfilteredReportActions) ||
-        (hasTransactionThread && isUnreadStateIncomplete(thread.transactionThreadReport, thread.transactionThreadReportActions ?? []));
+        (isShowingThreadComments && isUnreadStateIncomplete(thread.transactionThreadReport, thread.transactionThreadReportActions ?? [], report));
 
     return {
         reportActions,
