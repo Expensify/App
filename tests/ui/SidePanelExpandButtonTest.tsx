@@ -1,6 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import NativeSidePanelButton from '@components/SidePanel/SidePanelButton/index.native';
+import SidePanelButtonBase from '@components/SidePanel/SidePanelButton/SidePanelButtonBase';
 import SidePanelExpandButton from '@components/SidePanel/SidePanelExpandButton';
 
 import type * as OnyxHook from '@hooks/useOnyx';
@@ -109,27 +110,46 @@ describe('SidePanelExpandButton', () => {
         expect(screen.queryByLabelText('common.expand')).toBeNull();
     });
 
-    it.each([
-        {
-            sourcePolicyID: undefined,
-            expectedParams: {sourceReportID: REPORT_ID},
-        },
-        {
-            sourcePolicyID: SOURCE_POLICY_ID,
-            expectedParams: {sourcePolicyID: SOURCE_POLICY_ID},
-        },
-    ])('keeps the native Help context when sourcePolicyID is $sourcePolicyID', ({sourcePolicyID, expectedParams}) => {
-        // Given Help opened from a report or workspace with the Concierge page enabled
-        jest.mocked(getFocusedWorkspacePolicyID).mockReturnValue(sourcePolicyID);
-        render(<NativeSidePanelButton />);
+    describe.each([
+        {platform: 'native', HelpButton: NativeSidePanelButton},
+        {platform: 'narrow web', HelpButton: SidePanelButtonBase},
+    ])('$platform Help', ({HelpButton}) => {
+        it.each([
+            {
+                sourcePolicyID: undefined,
+                expectedParams: {sourceReportID: REPORT_ID},
+            },
+            {
+                sourcePolicyID: SOURCE_POLICY_ID,
+                expectedParams: {sourcePolicyID: SOURCE_POLICY_ID},
+            },
+        ])('keeps the context when sourcePolicyID is $sourcePolicyID', ({sourcePolicyID, expectedParams}) => {
+            // Given Help opened from a report or workspace with the Concierge page enabled
+            mockFocusedReportID = REPORT_ID;
+            mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: true}));
+            jest.mocked(getFocusedWorkspacePolicyID).mockReturnValue(sourcePolicyID);
+            render(<HelpButton />);
 
-        // When the user asks for help
+            // When the user asks for help
+            fireEvent.press(screen.getByLabelText('common.help'));
+
+            // Then the Concierge route carries only the context of the page the user was viewing
+            const route = mockNavigate.mock.calls.at(-1)?.[0];
+            const url = new URL(route ?? '', CONST.NEW_EXPENSIFY_URL);
+            expect(url.pathname).toBe(`/${ROUTES.CONCIERGE_CONVERSATION.getRoute(CONCIERGE_REPORT_ID)}`);
+            expect(Object.fromEntries(url.searchParams)).toEqual(expectedParams);
+        });
+    });
+
+    it('does not pass an inactive Inbox report when narrow-web Help opens from another tab', () => {
+        // Given Home or Spend is focused while the Inbox retains the previously viewed report
+        mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: true}));
+        render(<SidePanelButtonBase />);
+
+        // When the user asks for help from the current tab
         fireEvent.press(screen.getByLabelText('common.help'));
 
-        // Then the Concierge route carries only the context of the page the user was viewing
-        const route = mockNavigate.mock.calls.at(-1)?.[0];
-        const url = new URL(route ?? '', CONST.NEW_EXPENSIFY_URL);
-        expect(url.pathname).toBe(`/${ROUTES.CONCIERGE_CONVERSATION.getRoute(CONCIERGE_REPORT_ID)}`);
-        expect(Object.fromEntries(url.searchParams)).toEqual(expectedParams);
+        // Then Concierge receives no report context from the inactive Inbox
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.CONCIERGE_CONVERSATION.getRoute(CONCIERGE_REPORT_ID));
     });
 });

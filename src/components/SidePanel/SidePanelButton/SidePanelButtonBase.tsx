@@ -13,6 +13,9 @@ import useSidePanelState from '@hooks/useSidePanelState';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getFocusedWorkspacePolicyID from '@libs/Navigation/helpers/getFocusedWorkspacePolicyID';
+import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+
 import {openConciergeConversation} from '@userActions/ConciergeThreads';
 
 import CONST from '@src/CONST';
@@ -47,7 +50,15 @@ function SidePanelButtonBase({style}: SidePanelButtonProps) {
                 accessibilityLabel={translate('common.help')}
                 role={CONST.ROLE.BUTTON}
                 style={[styles.flexRow, styles.touchableButtonImage, style]}
-                onPress={shouldOpenConciergePage ? () => openConciergeConversation(conciergeReportID) : openSidePanel}
+                onPress={
+                    shouldOpenConciergePage
+                        ? () => {
+                              const sourcePolicyID = getFocusedWorkspacePolicyID(navigationRef.getRootState());
+                              const sourceReportID = sourcePolicyID ? undefined : Navigation.getFocusedReportId();
+                              openConciergeConversation(conciergeReportID, sourceReportID && sourceReportID !== conciergeReportID ? sourceReportID : undefined, sourcePolicyID);
+                          }
+                        : openSidePanel
+                }
             >
                 <Icon
                     src={Concierge}

@@ -27,8 +27,8 @@ function useSidePanelContext(reportID: string): OnyxTypes.SidePanelContext | und
     const {selectedTransactionIDs, selectedTransactions, selectedReports} = useSearchSelectionContext();
     const focusedWorkspacePolicyID = useRootNavigationState(getFocusedWorkspacePolicyID);
 
-    // On native there is no side panel: the source report is threaded onto this Concierge screen's route params
-    // (see SidePanelButton/index.native.tsx). Reading it here keeps it scoped to this navigation entry, so a second
+    // Outside the side panel, the source report is threaded onto this Concierge screen's route params
+    // by SidePanelButton. Reading it here keeps it scoped to this navigation entry, so a second
     // Concierge screen pushed later (e.g. via search) has its own param and can't collide.
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const sourceReportID = route.params?.sourceReportID;
@@ -38,7 +38,7 @@ function useSidePanelContext(reportID: string): OnyxTypes.SidePanelContext | und
         return undefined;
     }
 
-    // Native (no side panel): use the source workspace or report captured when Concierge Anywhere was opened via the
+    // Outside the side panel: use the source workspace or report captured when Concierge Anywhere was opened via the
     // sidebar button. Mirrors the {policyID} or {reportID} context the side panel builds on web. The button drops a self-referencing
     // source report, but it can only do so when CONCIERGE_REPORT_ID is already cached. On the create/open path
     // it is not, so guard here as well (reportID is the Concierge report by the check above).

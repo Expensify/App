@@ -2376,7 +2376,11 @@ function isConciergeFeedbackCandidate(action: ReportAction): boolean {
  * Returns the ID of the author's newest comment in a report that can show the feedback prompt.
  * Reading the report's own actions is what lets a thread decide about the message it hangs off, which lives in the parent report.
  */
-function getLatestConciergeFeedbackActionIDFromReportActions(reportActions: OnyxEntry<ReportActions>, authorAccountID: number = CONST.ACCOUNT_ID.CONCIERGE): string | undefined {
+function getLatestConciergeFeedbackActionIDFromReportActions(
+    reportActions: OnyxEntry<ReportActions>,
+    authorAccountID: number = CONST.ACCOUNT_ID.CONCIERGE,
+    parentReportAction?: ReportAction,
+): string | undefined {
     let latestComment: ReportAction | undefined;
 
     for (const action of Object.values(reportActions ?? {})) {
@@ -2385,7 +2389,7 @@ function getLatestConciergeFeedbackActionIDFromReportActions(reportActions: Onyx
         }
     }
 
-    if (!latestComment || !isAnswer(latestComment, Object.values(reportActions ?? {}))) {
+    if (!latestComment || !isAnswer(latestComment, Object.values(reportActions ?? {}), parentReportAction)) {
         return undefined;
     }
 

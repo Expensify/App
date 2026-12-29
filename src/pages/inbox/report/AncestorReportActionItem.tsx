@@ -2,6 +2,7 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useOpenAncestorReport from '@hooks/useOpenAncestorReport';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -17,7 +18,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import {getStableReportSelector} from '@src/selectors/Report';
-import {getLatestFeedbackActionIDByAuthorSelector} from '@src/selectors/ReportAction';
+import {getLatestFeedbackActionIDByAuthorSelector, getParentReportActionSelector} from '@src/selectors/ReportAction';
 import type {IntroSelected, PersonalDetails, Report, ReportAction, ReportNameValuePairs} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
@@ -110,8 +111,12 @@ function AncestorReportActionItem({
     // The message shown above a thread belongs to the parent report, so its own actions decide whether it is the author's newest answer.
     // The viewed thread's feedback marker is deliberately left out of that decision: the marker outlives the reaction, so consulting it would keep the prompt
     // away here after the user takes their thumbs down back, while the same message offers it again in the chat.
-    const [latestConciergeFeedbackActionID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(report?.reportID)}`, {
-        selector: getLatestFeedbackActionIDByAuthorSelector(canAuthorCollectFeedback ? authorAccountID : undefined),
+    const latestConciergeFeedbackActionID = useOnyxState((state) => {
+        const openingQuestion = getParentReportActionSelector(state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(report.parentReportID)}`], report.parentReportActionID);
+        return getLatestFeedbackActionIDByAuthorSelector(
+            canAuthorCollectFeedback ? authorAccountID : undefined,
+            openingQuestion,
+        )(state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(report.reportID)}`]);
     });
 
     const {canOpenAncestorReport, openAncestorReport} = useOpenAncestorReport(report, reportAction, shouldDisplayNewMarker, isArchivedReport(ancestorReportNameValuePairs));
