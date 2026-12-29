@@ -1683,7 +1683,7 @@ function isViolationArray(value: unknown, entryType: 'string' | 'number'): boole
     }
     const entries: unknown[] = value;
     for (const entry of entries) {
-        if (typeof entry !== entryType) {
+        if (entryType === 'number' ? !Number.isFinite(entry) : typeof entry !== 'string') {
             return false;
         }
     }
@@ -1700,12 +1700,13 @@ function isValidViolationFilter(value: unknown): boolean {
             return false;
         }
 
-        if (isRuleFilterComparison(node)) {
-            if (typeof node.right !== 'string' && typeof node.right !== 'number' && !isViolationArray(node.right, 'string')) {
-                return false;
-            }
-        } else {
+        if (node.operator === CONST.SEARCH.SYNTAX_OPERATORS.AND || node.operator === CONST.SEARCH.SYNTAX_OPERATORS.OR) {
             nodes.push(node.left, node.right);
+            continue;
+        }
+
+        if (!isRuleFilterComparison(node) || !node.left || (typeof node.right !== 'string' && !Number.isFinite(node.right) && !isViolationArray(node.right, 'string'))) {
+            return false;
         }
     }
     return true;
@@ -1724,6 +1725,9 @@ function isTransactionViolationData(data: unknown): boolean {
 
         const expected = TRANSACTION_VIOLATION_DATA_TYPES[key];
         switch (expected) {
+            case 'number':
+                // JSON.parse can return Infinity for large exponents. Saving that value would turn it into null.
+                return Number.isFinite(value);
             case 'number[]':
                 return isViolationArray(value, 'number');
             case 'string[]':

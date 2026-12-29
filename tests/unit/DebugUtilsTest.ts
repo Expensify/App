@@ -981,6 +981,23 @@ describe('DebugUtils', () => {
         });
 
         it.each([
+            ['amount', '{"amount":1e400}'],
+            ['error index', '{"errorIndexes":[1e400]}'],
+            ['filter operand', `{"filters":{"operator":"${CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO}","left":"amount","right":1e400}}`],
+        ])('rejects an overflowing %s before storage converts it to null', (_, data) => {
+            // Given raw JSON so the number reaches the parser without being rounded or serialized first
+            const json = `{"type":"${violation.type}","name":"${violation.name}","data":${data}}`;
+
+            // When Details converts the draft before saving
+            const parsed = DebugUtils.stringToOnyxData(json, 'object');
+
+            // Then both editors reject the number instead of saving a null field
+            expect(DebugUtils.isTransactionViolation(parsed)).toBe(false);
+            expect(() => DebugUtils.validateTransactionViolationDraftProperty('data', data)).toThrow('debug.invalidValue');
+            expect(() => DebugUtils.validateTransactionViolationJSON(json)).toThrow('debug.invalidProperty');
+        });
+
+        it.each([
             ['null property', {amount: null}],
             ['wrong scalar type', {amount: '10'}],
             ['unknown data type', {type: 'invalid'}],
@@ -993,6 +1010,10 @@ describe('DebugUtils', () => {
             ['non-string rule name', {prohibitedExpenseRule: ['travel', null]}],
             ['missing filter operands', {filters: {}}],
             ['invalid operator', {filters: {...comparison, operator: 'invalid'}}],
+            ['logical operator with a field', {filters: {...comparison, operator: CONST.SEARCH.SYNTAX_OPERATORS.AND}}],
+            ['logical operator with a literal', {filters: {...filters, operator: CONST.SEARCH.SYNTAX_OPERATORS.OR, right: 'Cafe'}}],
+            ['comparison operator with child filters', {filters: {...filters, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO}}],
+            ['empty comparison field', {filters: {...comparison, left: ''}}],
             ['invalid comparison value', {filters: {...comparison, right: [1]}}],
             ['invalid nested operand', {filters: {...filters, right: {...filters, left: null}}}],
         ])('reports a field error for %s', (_, data) => {

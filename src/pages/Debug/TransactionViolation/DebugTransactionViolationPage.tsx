@@ -1,3 +1,4 @@
+import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -8,7 +9,6 @@ import useTransactionViolations from '@hooks/useTransactionViolations';
 import Debug from '@libs/actions/Debug';
 import DebugUtils from '@libs/DebugUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
-import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import type {DebugTabNavigatorRoutes} from '@libs/Navigation/DebugTabNavigator';
 import DebugTabNavigator from '@libs/Navigation/DebugTabNavigator';
 import Navigation from '@libs/Navigation/Navigation';
@@ -19,13 +19,11 @@ import DebugDetails from '@pages/Debug/DebugDetails';
 import DebugJSON from '@pages/Debug/DebugJSON';
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
-import {setErrors} from '@userActions/FormActions';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 
-import React from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type DebugTransactionViolationPageProps = PlatformStackScreenProps<DebugParamList, typeof SCREENS.DEBUG.TRANSACTION_VIOLATION>;
@@ -40,13 +38,17 @@ function DebugTransactionViolationPage({
     const transactionViolation = transactionViolations?.[Number(index)];
 
     const styles = useThemeStyles();
+    // All debug editors share a form, so a failed save must stay with the violation being edited.
+    const violationKey = `${transactionID}:${index}`;
+    const [rejectedViolationKey, setRejectedViolationKey] = useState<string>();
 
     const saveChanges = (data: Record<string, unknown>) => {
         if (!DebugUtils.isTransactionViolation(data)) {
-            setErrors(ONYXKEYS.FORMS.DEBUG_DETAILS_FORM, getMicroSecondOnyxErrorWithMessage(translate('debug.invalidValue', {expectedValues: 'TransactionViolation'})));
+            setRejectedViolationKey(violationKey);
             return;
         }
 
+        setRejectedViolationKey(undefined);
         const updatedTransactionViolations = [...(transactionViolations ?? [])];
         updatedTransactionViolations.splice(Number(index), 1, data);
         Debug.setDebugData(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, updatedTransactionViolations);
@@ -71,7 +73,9 @@ function DebugTransactionViolationPage({
             onSave={saveChanges}
             onDelete={deleteTransactionViolation}
             validate={DebugUtils.validateTransactionViolationDraftProperty}
-        />
+        >
+            {rejectedViolationKey === violationKey && <FormHelpMessage message={translate('debug.invalidValue', {expectedValues: translate('debug.transactionViolation')})} />}
+        </DebugDetails>
     );
 
     const jsonTab = <DebugJSON data={transactionViolation ?? {}} />;
