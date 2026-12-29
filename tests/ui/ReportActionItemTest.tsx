@@ -422,10 +422,9 @@ describe('ReportActionItem', () => {
         });
 
         it.each([
-            ['hides the inline report header when a single-expense bill uses table view', [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, false],
-            ['shows the inline report header when a single-expense bill uses expense view', [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, true],
-            ['shows the inline report header when the single-expense table view beta is off', [], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, true],
-        ] as const)('%s', async (_label, betas, viewPreference, shouldRenderHeader) => {
+            ['hides the inline report header when a single-expense bill uses table view', CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, false],
+            ['shows the inline report header when a single-expense bill uses expense view', CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, true],
+        ] as const)('%s', async (_label, viewPreference, shouldRenderHeader) => {
             // Given a bill with one transaction, where the table view renders its own report header above the action list.
             const senderAccountID = 321;
             const bill: Report = {
@@ -446,7 +445,6 @@ describe('ReportActionItem', () => {
                 created: '2025-07-12 08:03:17.653',
             };
             await act(async () => {
-                await Onyx.set(ONYXKEYS.BETAS, [...betas]);
                 await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, viewPreference);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
@@ -492,7 +490,6 @@ describe('ReportActionItem', () => {
                 created: '2025-07-12 08:03:17.653',
             };
             await act(async () => {
-                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
                 await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`, {billID: 9886});
