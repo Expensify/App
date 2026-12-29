@@ -2067,6 +2067,66 @@ const mergePersonalDetailsLists = memoize(
     {maxSize: 1, equality: 'shallow', monitoringName: 'SearchUIUtils.mergePersonalDetailsLists'},
 );
 
+type ReportDerivedTransactionFields = {
+    report: OnyxTypes.Report | undefined;
+    actions: OnyxTypes.ReportAction[];
+    submitted: string | undefined;
+    approved: string | undefined;
+    paid: string | undefined;
+    exportedTo: string;
+    reportOwnerLogin: string | undefined;
+    reportManagerLogin: string | undefined;
+};
+
+type GetCachedReportDerivedTransactionFieldsParams = {
+    cache: Map<string, ReportDerivedTransactionFields>;
+    reportID: string | undefined;
+    data: OnyxTypes.SearchResults['data'];
+    reportActions: Record<string, OnyxTypes.ReportAction[]>;
+    lastReimbursedActionByReportID: Map<string, OnyxTypes.ReportAction>;
+    exportedToNamesByReportID: Map<string, Set<string>>;
+    mergedPersonalDetails: OnyxTypes.PersonalDetailsList;
+};
+
+/**
+ * Resolves report-level fields shared by all transaction rows of the same report,
+ * caching per reportID within a single getSections pass so multi-expense reports
+ * don't repeat Object.values(reportActions), lifecycle date scans, or export sorting per row.
+ */
+function getCachedReportDerivedTransactionFields({
+    cache,
+    reportID,
+    data,
+    reportActions,
+    lastReimbursedActionByReportID,
+    exportedToNamesByReportID,
+    mergedPersonalDetails,
+}: GetCachedReportDerivedTransactionFieldsParams): ReportDerivedTransactionFields {
+    const cached = reportID ? cache.get(reportID) : undefined;
+    if (cached) {
+        return cached;
+    }
+
+    const report = getSearchRowReport(data, reportID);
+    const actions = getLiveOrSnapshotReportActions(reportActions, data, reportID);
+    const derived: ReportDerivedTransactionFields = {
+        report,
+        actions,
+        submitted: report ? getSubmittedDate(report, actions) : undefined,
+        approved: report ? getApprovedDate(report, actions) : undefined,
+        paid: report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined,
+        exportedTo: getExportedToSortValue(exportedToNamesByReportID, reportID),
+        reportOwnerLogin: getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails),
+        reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+    };
+
+    if (reportID) {
+        cache.set(reportID, derived);
+    }
+
+    return derived;
+}
+
 /**
  * @private
  * Organizes data into List Sections for display, for the TransactionListItemType of Search Results.
@@ -2115,6 +2175,7 @@ function getTransactionsSections({
     const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
 
     const transactionsSections: TransactionListItemType[] = [];
+    const reportDerivedFieldsByReportID = new Map<string, ReportDerivedTransactionFields>();
 
     const currentQueryJSON = queryJSON ?? getCurrentSearchQueryJSON();
     const violationHasValues = getPositiveHasFilterValues(currentQueryJSON);
@@ -2122,7 +2183,7 @@ function getTransactionsSections({
 
     for (const key of transactionKeys) {
         const transactionItem = data[key];
-        const report = getSearchRowReport(data, transactionItem.reportID);
+        const report = (transactionItem.reportID ? reportDerivedFieldsByReportID.get(transactionItem.reportID)?.report : undefined) ?? getSearchRowReport(data, transactionItem.reportID);
 
         const isActionLoading = !!isActionLoadingSet?.has(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${transactionItem.reportID}`);
         // Keep the tracked optimistic item visible before the server snapshot arrives, but only under
@@ -2143,10 +2204,18 @@ function getTransactionsSections({
         }
 
         if (shouldShow) {
+            const {actions, submitted, approved, paid, exportedTo, reportOwnerLogin, reportManagerLogin} = getCachedReportDerivedTransactionFields({
+                cache: reportDerivedFieldsByReportID,
+                reportID: transactionItem.reportID,
+                data,
+                reportActions,
+                lastReimbursedActionByReportID,
+                exportedToNamesByReportID,
+                mergedPersonalDetails,
+            });
             const reportAction = moneyRequestReportActionsByTransactionID.get(transactionItem.transactionID);
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
             const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
             // Use Map.get() for faster lookups with default values
             // The holder of the card an expense was charged to is its canonical owner, so check it first.
@@ -2166,10 +2235,6 @@ function getTransactionsSections({
                 report,
                 translate,
             );
-            const actions = getLiveOrSnapshotReportActions(reportActions, data, transactionItem.reportID);
-            const submitted = report ? getSubmittedDate(report, actions) : undefined;
-            const approved = report ? getApprovedDate(report, actions) : undefined;
-            const paid = report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined;
             const reportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${transactionItem.reportID}`] ?? {};
             const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, reportMetadata, approvalRulesByPolicyID, actions);
             const transactionPendingAction = getTransactionPendingAction(transactionItem);
@@ -2208,7 +2273,7 @@ function getTransactionsSections({
                 holdReportAction: holdReportActionsByTransactionID.get(transactionItem.transactionID),
                 from,
                 to,
-                reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportManagerLogin,
                 reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
@@ -2221,7 +2286,7 @@ function getTransactionsSections({
                 paid,
                 posted,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
-                exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
+                exportedTo,
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated,
                 shouldShowYearSubmitted,
@@ -3101,25 +3166,21 @@ function isReceivedPayAction(action: OnyxTypes.ReportAction): boolean {
     return isMoneyRequestAction(action) && !!getOriginalMessage<typeof CONST.REPORT.ACTIONS.TYPE.IOU>(action)?.isSubmitterMarkedPaymentReceived;
 }
 
-/**
- * Whether the payment action is the submitter marking the report as paid outside Expensify ("payment received"),
- * mirroring the backend paid-by rules: the flagged pay action, or a payment action recorded by the report owner that
- * is paired with a MARKED_REDEEMED action. The flagged pay action pairs it too, because right after marking only it is
- * stored; MARKED_REDEEMED arrives when the report's actions are next loaded.
- */
-function isPaymentMarkedAsReceived(action: OnyxTypes.ReportAction, actions: OnyxTypes.ReportAction[], ownerAccountID: number | undefined): boolean {
-    if (isReceivedPayAction(action)) {
-        return true;
+function getLatestOwnerReceivedMarkerCreated(actions: OnyxTypes.ReportAction[], ownerAccountID: number | undefined): string | undefined {
+    if (ownerAccountID === undefined) {
+        return undefined;
     }
-    if (action.actorAccountID !== ownerAccountID) {
-        return false;
+    let latestCreated: string | undefined;
+    for (const action of actions) {
+        if (
+            action.actorAccountID === ownerAccountID &&
+            (action.actionName === CONST.REPORT.ACTIONS.TYPE.MARKED_REDEEMED || isReceivedPayAction(action)) &&
+            (latestCreated === undefined || action.created > latestCreated)
+        ) {
+            latestCreated = action.created;
+        }
     }
-    return actions.some(
-        (pairedAction) =>
-            (pairedAction.actionName === CONST.REPORT.ACTIONS.TYPE.MARKED_REDEEMED || isReceivedPayAction(pairedAction)) &&
-            pairedAction.actorAccountID === action.actorAccountID &&
-            pairedAction.created >= action.created,
-    );
+    return latestCreated;
 }
 
 /**
@@ -3131,7 +3192,10 @@ function getLastPaidAction(
     actions: OnyxTypes.ReportAction[],
     ownerAccountID: number | undefined,
 ): OnyxTypes.ReportAction | undefined {
-    return getPaymentAction(snapshotPaidAction, actions, 'latest', (action) => !isPaymentMarkedAsReceived(action, actions, ownerAccountID));
+    const latestOwnerReceivedMarkerCreated = getLatestOwnerReceivedMarkerCreated(actions, ownerAccountID);
+    const isMarkedReceived = (action: OnyxTypes.ReportAction) =>
+        isReceivedPayAction(action) || (action.actorAccountID === ownerAccountID && latestOwnerReceivedMarkerCreated !== undefined && latestOwnerReceivedMarkerCreated >= action.created);
+    return getPaymentAction(snapshotPaidAction, actions, 'latest', (action) => !isMarkedReceived(action));
 }
 
 /**
@@ -3145,8 +3209,11 @@ function getPaidDate(reportItem: OnyxTypes.Report, snapshotPaidAction: OnyxTypes
         return '';
     }
     const {paid: reportPaid = ''} = reportItem;
+    const latestOwnerReceivedMarkerCreated = getLatestOwnerReceivedMarkerCreated(actions, reportItem.ownerAccountID);
     // Marking a payment as received again keeps the date it was first marked, like the backend's paid date, while a real payment moves it to the latest one
-    const isReceived = (action: OnyxTypes.ReportAction) => isPaymentMarkedAsReceived(action, actions, reportItem.ownerAccountID);
+    const isReceived = (action: OnyxTypes.ReportAction) =>
+        isReceivedPayAction(action) ||
+        (action.actorAccountID === reportItem.ownerAccountID && latestOwnerReceivedMarkerCreated !== undefined && latestOwnerReceivedMarkerCreated >= action.created);
     const firstReceivedPaid = getPaymentAction(undefined, actions, 'earliest', isReceived)?.created ?? '';
     const lastPaymentPaid = getPaymentAction(snapshotPaidAction, actions, 'latest', (action) => !isReceived(action))?.created ?? '';
     const actionPaid = firstReceivedPaid >= lastPaymentPaid ? firstReceivedPaid : lastPaymentPaid;
@@ -3240,6 +3307,7 @@ function getReportSections({
 
     const orderedKeys: string[] = [...reportKeys, ...transactionKeys];
     const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
+    const reportDerivedFieldsByReportID = new Map<string, ReportDerivedTransactionFields>();
 
     for (const key of orderedKeys) {
         // The bill receiver pays the vendor's invoice through its linked bill, so that invoice gets no row and the bill shows once.
@@ -3386,15 +3454,26 @@ function getReportSections({
                 reportIDToTransactions[reportKey].reportName = StringUtils.lineBreaksToSpaces(Parser.htmlToText(reportIDToTransactions[reportKey].reportName ?? '', {accountIDToName}));
             }
         } else if (isTransactionEntry(key)) {
-            const transactionItem = {...data[key]};
+            const rawTransactionItem = data[key];
+            const reportKey: ReportKey = `${ONYXKEYS.COLLECTION.REPORT}${rawTransactionItem.reportID}`;
+            const reportSection = reportIDToTransactions[reportKey];
+            if (!reportSection) {
+                continue;
+            }
+            const transactionItem = {...rawTransactionItem};
             const reportAction = moneyRequestReportActionsByTransactionID.get(transactionItem.transactionID);
-            const reportKey: ReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transactionItem.reportID}`;
-            const report = getSearchRowReport(data, transactionItem.reportID);
+            const {report, actions, submitted, approved, paid, exportedTo, reportOwnerLogin, reportManagerLogin} = getCachedReportDerivedTransactionFields({
+                cache: reportDerivedFieldsByReportID,
+                reportID: transactionItem.reportID,
+                data,
+                reportActions,
+                lastReimbursedActionByReportID,
+                exportedToNamesByReportID,
+                mergedPersonalDetails,
+            });
             const policy = data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
             const shouldShowBlankTo = !report || isOpenExpenseReport(report);
-            const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, mergedPersonalDetails);
             const transactionViolations = getTransactionViolations(transactionItem, allViolations, currentUserEmail, currentAccountID, report, reportOwnerLogin, policy);
-            const actions = getLiveOrSnapshotReportActions(reportActions, data, transactionItem.reportID);
             const from = reportAction?.actorAccountID ? (mergedPersonalDetails?.[reportAction.actorAccountID] ?? emptyPersonalDetails) : emptyPersonalDetails;
             const to = getToFieldValueForTransaction(transactionItem, report, mergedPersonalDetails, reportAction);
             const isIOUReport = report?.type === CONST.REPORT.TYPE.IOU;
@@ -3435,18 +3514,18 @@ function getReportSections({
                 policy,
                 from,
                 to,
-                reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
+                reportManagerLogin,
                 reportOwnerLogin,
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
                 formattedMerchant,
                 date,
-                submitted: report ? getSubmittedDate(report, actions) : undefined,
-                approved: report ? getApprovedDate(report, actions) : undefined,
-                paid: report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined,
+                submitted,
+                approved,
+                paid,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
-                exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
+                exportedTo,
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated || shouldShowYearCreatedReport,
                 shouldShowYearSubmitted,
@@ -3462,16 +3541,13 @@ function getReportSections({
                 category: isIOUReport ? '' : transactionItem?.category,
                 errors: undefined,
             };
-            if (reportIDToTransactions[reportKey]) {
-                const reportSection = reportIDToTransactions[reportKey];
-                const hadTransactions = reportSection.transactions.length > 0;
-                reportSection.transactions.push(transaction);
-                // A bill comes from its vendor, not from the policy that owns it, so From keeps the bill sender.
-                const sectionReport = data?.[reportKey];
-                const fromAccountID = sectionReport?.billSenderAccountID ?? sectionReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
-                reportSection.from = data?.personalDetailsList?.[fromAccountID] ?? emptyPersonalDetails;
-                reportSection.isAllScanning = hadTransactions ? !!reportSection.isAllScanning && isScanning(transaction) : isScanning(transaction);
-            }
+            const hadTransactions = reportSection.transactions.length > 0;
+            reportSection.transactions.push(transaction);
+            // A bill comes from its vendor, not from the policy that owns it, so From keeps the bill sender.
+            const sectionReport = data?.[reportKey];
+            const fromAccountID = sectionReport?.billSenderAccountID ?? sectionReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
+            reportSection.from = data?.personalDetailsList?.[fromAccountID] ?? emptyPersonalDetails;
+            reportSection.isAllScanning = hadTransactions ? !!reportSection.isAllScanning && isScanning(transaction) : isScanning(transaction);
         }
     }
 

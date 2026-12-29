@@ -9491,6 +9491,117 @@ describe('SearchUIUtils', () => {
                 expect(item?.paid).toBe('');
             });
 
+            it('should cache per-report actions, lifecycle dates, and exportedTo across multi-expense reports in getSections', () => {
+                // Given a single paid, submitted, approved, and exported report with 5 transactions and snapshot report actions
+                const submittedAt = '2026-06-10 09:00:00';
+                const approvedAt = '2026-06-11 10:00:00';
+                const paidAt = '2026-06-12 11:00:00';
+                const exportedAt = '2026-06-13 12:00:00';
+                const snapshotReportActions = {
+                    submitAction: {
+                        reportActionID: 'submitAction',
+                        actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+                        actorAccountID: adminAccountID,
+                        created: submittedAt,
+                    },
+                    approveAction: {
+                        reportActionID: 'approveAction',
+                        actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED,
+                        actorAccountID: approverAccountID,
+                        created: approvedAt,
+                    },
+                    payAction: {
+                        reportActionID: 'payAction',
+                        actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+                        actorAccountID: approverAccountID,
+                        created: paidAt,
+                    },
+                    exportAction: {
+                        reportActionID: 'exportAction',
+                        actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
+                        actorAccountID: approverAccountID,
+                        created: exportedAt,
+                        originalMessage: {label: 'NetSuite'},
+                    },
+                };
+
+                const extraTransactions: Record<string, unknown> = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: snapshotReportActions,
+                };
+                for (let i = 2; i <= 5; i++) {
+                    const txID = `rpt-filter-tx-${i}`;
+                    extraTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${txID}`] = {
+                        ...searchResults.data[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`],
+                        transactionID: txID,
+                        reportID: rptFilterReportID,
+                    };
+                }
+
+                const data = makeReportFilterTestData(
+                    {
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                        statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                        approved: approvedAt,
+                        ownerAccountID: adminAccountID,
+                        managerID: approverAccountID,
+                    },
+                    {},
+                    extraTransactions,
+                );
+
+                // When getSections runs for EXPENSE and EXPENSE_REPORT views
+                const objectValuesSpy = jest.spyOn(Object, 'values');
+                try {
+                    const [expenseSections] = getSectionsByType(
+                        SearchUIUtils.getSections({
+                            dateFnsLocale: undefined,
+                            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                            data,
+                            currentAccountID: adminAccountID,
+                            currentUserEmail: adminEmail,
+                            translate: translateLocal,
+                            formatPhoneNumber,
+                            bankAccountList: {},
+                            approvalRulesByPolicyID: undefined,
+                            conciergeReportID: undefined,
+                            convertToDisplayString,
+                            reportAttributes: {},
+                        }),
+                        SearchUIUtils.isTransactionListItemType,
+                    );
+                    const expenseActionScans = objectValuesSpy.mock.calls.filter(([arg]) => arg === snapshotReportActions).length;
+
+                    objectValuesSpy.mockClear();
+                    const [reportSections] = callGetReportSections(data);
+                    const reportActionScans = objectValuesSpy.mock.calls.filter(([arg]) => arg === snapshotReportActions).length;
+
+                    // Then snapshot report actions are unpacked once per report (plus preprocess/report row), not once per transaction
+                    expect(expenseActionScans).toBe(2);
+                    expect(reportActionScans).toBe(3);
+
+                    const reportTransactions = expenseSections.filter((row) => row.reportID === rptFilterReportID);
+                    expect(reportTransactions).toHaveLength(5);
+                    for (const row of reportTransactions) {
+                        expect(row.submitted).toBe(submittedAt);
+                        expect(row.approved).toBe(approvedAt);
+                        expect(row.paid).toBe(paidAt);
+                        expect(row.exportedTo).toBe('NetSuite');
+                    }
+
+                    const reportSection = reportSections.find((s) => s.keyForList === rptFilterReportID);
+                    expect(reportSection?.transactions).toHaveLength(5);
+                    for (const childTx of reportSection?.transactions ?? []) {
+                        expect(childTx.submitted).toBe(submittedAt);
+                        expect(childTx.approved).toBe(approvedAt);
+                        expect(childTx.paid).toBe(paidAt);
+                        expect(childTx.exportedTo).toBe('NetSuite');
+                    }
+                } finally {
+                    objectValuesSpy.mockRestore();
+                }
+            });
+
             it('should widen the Paid column when a report was paid in a past year', () => {
                 // Given a report the backend returned as paid in a past year
                 const data = makeReportFilterTestData({
