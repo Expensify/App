@@ -9,8 +9,8 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {navigateToConciergeChat} from '@libs/actions/Report';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
-import {getChatUsedForOnboarding} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -19,7 +19,6 @@ import ROUTES from '@src/ROUTES';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import React from 'react';
 import {View} from 'react-native';
-import Onyx from 'react-native-onyx';
 
 import BillingBanner from './BillingBanner';
 
@@ -35,14 +34,12 @@ function PreTrialBillingBanner() {
     const hasCompletedGuidedSetupFlow = hasCompletedGuidedSetupFlowSelector(onboarding);
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
+    // The onboarding chat is the one saved in the onboarding NVP, or the Concierge chat when there is none
+    const onboardingChatReportID = onboarding?.chatReportID ?? conciergeReportID;
+    const [onboardingChatReportIDInOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(onboardingChatReportID)}`, {selector: (report) => report?.reportID});
 
-    const navigateToChat = async () => {
-        // The onboarding chat is only needed on press, so read the reports once here instead of subscribing to every report.
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getChatUsedForOnboarding's module-level Onyx.connect read, which never read a Search snapshot
-        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
-        const reportUsedForOnboarding = getChatUsedForOnboarding(onboarding, conciergeReportID, reports);
-
-        if (!reportUsedForOnboarding) {
+    const navigateToChat = () => {
+        if (!onboardingChatReportIDInOnyx) {
             navigateToConciergeChat({
                 conciergeReportID,
                 introSelected,
@@ -56,7 +53,7 @@ function PreTrialBillingBanner() {
             return;
         }
 
-        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportUsedForOnboarding.reportID));
+        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(onboardingChatReportIDInOnyx));
     };
 
     return (
@@ -66,9 +63,7 @@ function PreTrialBillingBanner() {
                 <View style={styles.renderHTML}>
                     <RenderHTML
                         html={translate('subscription.billingBanner.preTrial.subtitle')}
-                        onLinkPress={() => {
-                            navigateToChat();
-                        }}
+                        onLinkPress={navigateToChat}
                     />
                 </View>
             }

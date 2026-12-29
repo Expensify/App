@@ -15114,14 +15114,6 @@ function isPostingTasksInAdminsRoom(engagementChoice?: OnboardingPurpose, curren
 }
 
 /**
- * Get the report used for the user's onboarding process. For most users it is the Concierge chat, however in the past
- * we also used the system DM for A/B tests.
- */
-function getChatUsedForOnboarding(onboardingValue: OnyxEntry<Onboarding>, conciergeReportID: string | undefined, reports: OnyxCollection<Report>): OnyxEntry<Report> {
-    return Object.values(reports ?? {}).find((report) => isChatUsedForOnboarding(report, onboardingValue, conciergeReportID));
-}
-
-/**
  * Checks if given field has any violations and returns name of the first encountered one
  */
 function getFieldViolation(reportField: PolicyReportField, report: OnyxEntry<Report>): ReportViolationName | undefined {
@@ -16955,7 +16947,6 @@ export {
     canEditReportTitle,
     isChatUsedForOnboarding,
     buildOptimisticExportIntegrationAction,
-    getChatUsedForOnboarding,
     getFieldViolationTranslation,
     getFieldViolation,
     findPolicyExpenseChatByPolicyID,
