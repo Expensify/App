@@ -192,6 +192,7 @@ describe('UserUtils', () => {
                         osVersion: '',
                         timestamp: '',
                         isAlertLogin: true,
+                        isWhatsAppAlert: true,
                     },
                 },
             };
@@ -199,8 +200,9 @@ describe('UserUtils', () => {
             // When the contact methods list reads the logins
             const loginList = UserUtils.expensifyLoginsSelector(logins);
 
-            // Then it sees the phone as the alert login
+            // Then it sees the phone as the alert login that uses WhatsApp
             expect(loginList?.[phone]?.isAlertLogin).toBe(true);
+            expect(loginList?.[phone]?.isWhatsAppAlert).toBe(true);
         });
 
         it('ignores the alert flag on logins that are not Expensify logins', () => {
@@ -307,9 +309,11 @@ describe('UserUtils', () => {
         it('emits a separate Alerts-only WhatsApp row and moves the Alerts badge to it when WhatsApp alerts are active', () => {
             // Given a validated phone connected to WhatsApp with active WhatsApp alerts
             const e164Phone = '+15555551234';
+            const whatsAppPhones = {[e164Phone]: true};
+            const loginListWithWhatsAppAlerts: LoginList = {...loginListWithPhoneAlerts, [phone]: {...loginListWithPhoneAlerts[phone], isWhatsAppAlert: true}};
 
-            // When the contact methods list is built with whatsAppPhones[e164]=true
-            const whatsAppAlertOptions = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithPhoneAlerts, defaultEmail, {[e164Phone]: true});
+            // When the contact methods list is built
+            const whatsAppAlertOptions = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithWhatsAppAlerts, defaultEmail, whatsAppPhones);
 
             // Then Default is first, the separate WhatsApp row (without the phone number) is second with Alerts, and the plain phone row has no Alerts badge
             expect(whatsAppAlertOptions.at(0)?.partnerUserID).toBe(defaultEmail);
@@ -325,8 +329,8 @@ describe('UserUtils', () => {
             expect(plainPhoneRow?.isAlert).toBe(false);
             expect(plainPhoneRow?.description).toBe('');
 
-            // When whatsAppPhones[e164]=false (connected to WhatsApp, but alerts are routed via SMS)
-            const smsAlertOptions = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithPhoneAlerts, defaultEmail, {[e164Phone]: false});
+            // When the phone is connected to WhatsApp but isWhatsAppAlert is not set, so its alerts go by SMS
+            const smsAlertOptions = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithPhoneAlerts, defaultEmail, whatsAppPhones);
 
             // Then the plain phone row keeps Alerts right after Default and the WhatsApp row still appears without Alerts
             expect(smsAlertOptions.at(1)).toMatchObject({partnerUserID: phone, isAlert: true});
@@ -340,6 +344,19 @@ describe('UserUtils', () => {
                 isAlert: false,
                 isWhatsApp: true,
             });
+        });
+
+        it('puts Alerts on the WhatsApp row of a default phone that is not flagged with isAlertLogin', () => {
+            // Given a default phone with isWhatsAppAlert only, because the default login is never flagged with isAlertLogin
+            const primaryPhoneLoginList: LoginList = {[phone]: {partnerUserID: phone, validatedDate: '2024-01-01', isWhatsAppAlert: true}};
+
+            // When the contact methods list is built
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, primaryPhoneLoginList, phone, {[phone.replace(CONST.SMS.DOMAIN, '')]: true});
+
+            // Then the plain row stays the default and the WhatsApp row gets the alerts
+            expect(options).toHaveLength(2);
+            expect(options.at(0)).toMatchObject({isDefault: true, isAlert: false, description: translateLocal('contacts.usedForNotifications')});
+            expect(options.at(1)).toMatchObject({isWhatsApp: true, isDefault: false, isAlert: true, description: translateLocal('contacts.usedForAlerts')});
         });
     });
 

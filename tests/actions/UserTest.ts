@@ -507,7 +507,8 @@ describe('actions/User', () => {
     });
 
     describe('setAlertContactMethod', () => {
-        const phone = '+15555551234@expensify.sms';
+        const e164Phone = '+15555551234';
+        const phone = `${e164Phone}${CONST.SMS.DOMAIN}`;
         const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
         const defaultEmail = 'user@example.com';
         const defaultLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${defaultEmail}`;
@@ -529,8 +530,8 @@ describe('actions/User', () => {
                 [phoneLoginKey]: {pendingFields: {alertLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {alertLogin: null}},
             });
             expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
-                [workLoginKey]: {additionalData: {isAlertLogin: null}},
-                [phoneLoginKey]: {additionalData: {isAlertLogin: true}, pendingFields: {alertLogin: null}},
+                [workLoginKey]: {additionalData: {isAlertLogin: null, isWhatsAppAlert: null}},
+                [phoneLoginKey]: {additionalData: {isAlertLogin: true, isWhatsAppAlert: null}, pendingFields: {alertLogin: null}},
             });
         });
 
@@ -544,8 +545,8 @@ describe('actions/User', () => {
             // Then no login is flagged, like the server does, so alerts keep following the default if it changes later
             const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
             expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
-                [phoneLoginKey]: {additionalData: {isAlertLogin: null}},
-                [defaultLoginKey]: {additionalData: {isAlertLogin: null}, pendingFields: {alertLogin: null}},
+                [phoneLoginKey]: {additionalData: {isAlertLogin: null, isWhatsAppAlert: null}},
+                [defaultLoginKey]: {additionalData: {isAlertLogin: null, isWhatsAppAlert: null}, pendingFields: {alertLogin: null}},
             });
 
             // When the stored default login differs from the session email only in case
@@ -554,7 +555,7 @@ describe('actions/User', () => {
 
             // Then it's still treated as the default, so it's not flagged and nothing else is cleared
             expect(mockAPI.write.mock.calls.at(1)?.[2]?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
-                [`${CONST.PARTNER_ID.EXPENSIFY}_${mixedCaseDefault}`]: {additionalData: {isAlertLogin: null}, pendingFields: {alertLogin: null}},
+                [`${CONST.PARTNER_ID.EXPENSIFY}_${mixedCaseDefault}`]: {additionalData: {isAlertLogin: null, isWhatsAppAlert: null}, pendingFields: {alertLogin: null}},
             });
         });
 
@@ -571,20 +572,24 @@ describe('actions/User', () => {
             expect(failedLogins).toContain(`"${phoneLoginKey}":{"pendingFields":{"alertLogin":null},"errorFields":{"alertLogin":{`);
             expect(failedLogins).toContain('"alertLogin":{"0":"contacts.genericFailureMessages.setAlertContactMethod"}');
             expect(failedLogins).not.toContain('isAlertLogin');
+            expect(failedLogins).not.toContain('isWhatsAppAlert');
         });
 
-        it.each([true, false])('passes useWhatsApp=%s and updates nvp_whatsAppPhones on success when switching alert channel', (useWhatsApp) => {
-            // Given a WhatsApp-connected phone whose alert channel is being switched
-            const e164Phone = '+15555551234';
+        it.each([
+            ['a secondary phone to WhatsApp', defaultEmail, true, {isAlertLogin: true, isWhatsAppAlert: true}, {[e164Phone]: true}],
+            ['a secondary phone to SMS', defaultEmail, false, {isAlertLogin: true, isWhatsAppAlert: null}, undefined],
+            ['the default phone to WhatsApp', phone, true, {isAlertLogin: null, isWhatsAppAlert: true}, {[e164Phone]: true}],
+        ])('stores the alert channel on the login when switching %s', (_label, defaultContactMethod, useWhatsApp, additionalData, whatsAppPhones) => {
+            // Given a phone that already gets the alerts
+            // When the user switches its alert channel
+            UserActions.setAlertContactMethod(phone, '123456', defaultContactMethod, phone, useWhatsApp);
 
-            // When setAlertContactMethod is called with useWhatsApp
-            UserActions.setAlertContactMethod(phone, '123456', defaultEmail, phone, useWhatsApp);
-
-            // Then the parameter is forwarded and successData updates nvp_whatsAppPhones for that number
+            // Then the channel is saved on the login, and nvp_whatsAppPhones only ever gets true, because it just lists the connected phones
             const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
             expect(command).toBe(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD);
             expect(parameters).toEqual({partnerUserID: phone, validateCode: '123456', useWhatsApp});
-            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: useWhatsApp});
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({[phoneLoginKey]: {additionalData, pendingFields: {alertLogin: null}}});
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual(whatsAppPhones);
         });
     });
 
@@ -594,50 +599,49 @@ describe('actions/User', () => {
         const phoneLoginKey = `${CONST.PARTNER_ID.EXPENSIFY}_${phone}`;
 
         it.each([
-            [true, undefined, true, null],
-            [false, true, null, true],
-            [false, false, null, false],
-        ])(
-            'updates nvp_whatsAppPhones optimistically when enabled is %s (previous=%s) and restores exact value on failure',
-            (enabled, previousPreference, optimisticValue, rollbackValue) => {
-                // Given a verified phone contact method with a known previous WhatsApp preference
-                // When the user connects or disconnects WhatsApp
-                UserActions.setContactMethodWhatsAppPreference(phone, enabled, false, previousPreference);
+            [true, true, null],
+            [false, null, true],
+        ])('updates nvp_whatsAppPhones optimistically when enabled is %s and undoes it on failure', (enabled, optimisticValue, rollbackValue) => {
+            // Given a verified phone contact method
+            // When the user connects or disconnects WhatsApp
+            UserActions.setContactMethodWhatsAppPreference(phone, enabled);
 
-                // Then SetContactMethodWhatsAppPreference is sent with optimistic Onyx state and restores the exact prior preference on failure
-                const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
-                expect(command).toBe(WRITE_COMMANDS.SET_CONTACT_METHOD_WHATSAPP_PREFERENCE);
-                expect(parameters).toEqual({partnerUserID: phone, enabled});
-                expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: optimisticValue});
-                expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
-                    [phoneLoginKey]: {pendingFields: {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {whatsAppPreference: null}},
-                });
-                expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
-                    [phoneLoginKey]: {pendingFields: {whatsAppPreference: null}},
-                });
-                expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: rollbackValue});
-                const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
-                expect(failedLogins).toContain('"whatsAppPreference":{"0":"contacts.genericFailureMessages.setWhatsAppPreference"}');
-                expect(failedLogins).not.toContain('isAlertLogin');
-            },
-        );
+            // Then SetContactMethodWhatsAppPreference is sent with optimistic Onyx state and undoes it on failure
+            const [command, parameters, onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.SET_CONTACT_METHOD_WHATSAPP_PREFERENCE);
+            expect(parameters).toEqual({partnerUserID: phone, enabled});
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: optimisticValue});
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {pendingFields: {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, errorFields: {whatsAppPreference: null}},
+            });
+            expect(onyxData?.successData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
+                [phoneLoginKey]: {pendingFields: {whatsAppPreference: null}},
+            });
+            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_WHATSAPP_PHONES)?.value).toEqual({[e164Phone]: rollbackValue});
+            const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
+            expect(failedLogins).toContain('"whatsAppPreference":{"0":"contacts.genericFailureMessages.setWhatsAppPreference"}');
+            expect(failedLogins).not.toContain('additionalData');
+        });
 
-        it('clears isAlertLogin optimistically and rolls it back on failure when removing the active WhatsApp alerts row', () => {
-            // Given a verified phone whose WhatsApp row is currently the active alerts contact method
-            // When the WhatsApp row is removed with shouldClearAlertLogin=true
-            UserActions.setContactMethodWhatsAppPreference(phone, false, true);
+        it.each([
+            ['both flags', true, true, {isAlertLogin: null, isWhatsAppAlert: null}, {isAlertLogin: true, isWhatsAppAlert: true}],
+            ['only isWhatsAppAlert on a default phone', false, true, {isWhatsAppAlert: null}, {isWhatsAppAlert: true}],
+        ])('clears %s when removing the WhatsApp alerts row and restores the same on failure', (_label, shouldClearAlertLogin, shouldClearWhatsAppAlert, clearedFlags, restoredFlags) => {
+            // Given a verified phone that gets its alerts over WhatsApp
+            // When its WhatsApp row is removed
+            UserActions.setContactMethodWhatsAppPreference(phone, false, shouldClearAlertLogin, shouldClearWhatsAppAlert);
 
-            // Then optimisticData clears isAlertLogin and failureData restores it
+            // Then only the flags that were set are cleared, and a failure restores exactly those
             const [, , onyxData] = mockAPI.write.mock.calls.at(0) ?? [];
             expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value).toEqual({
                 [phoneLoginKey]: {
-                    additionalData: {isAlertLogin: null},
+                    additionalData: clearedFlags,
                     pendingFields: {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                     errorFields: {whatsAppPreference: null},
                 },
             });
             const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
-            expect(failedLogins).toContain('"additionalData":{"isAlertLogin":true}');
+            expect(failedLogins).toContain(`"additionalData":${JSON.stringify(restoredFlags)}`);
         });
 
         it('does nothing for non-phone contact methods', () => {

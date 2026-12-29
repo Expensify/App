@@ -85,6 +85,7 @@ function expensifyLoginsSelector(logins: OnyxEntry<Logins>): LoginList | undefin
             validateCodeSent: login.validateCodeSent,
             validateCodeRetryAt: login.validateCodeRetryAt,
             isAlertLogin: login.additionalData?.isAlertLogin,
+            isWhatsAppAlert: login.additionalData?.isWhatsAppAlert,
             errorFields: login.errorFields,
             pendingFields: login.pendingFields,
             pendingAction: login.pendingAction,
@@ -349,9 +350,6 @@ type ContactMethodListOption = ContactMethodOption & {
 
     /** True on a plain phone row that currently has a paired WhatsApp row */
     hasWhatsAppRow?: boolean;
-
-    /** Exact stored value from nvp_whatsAppPhones for a WhatsApp row, used to roll back a failed removal */
-    whatsAppPreference?: boolean;
 };
 
 /**
@@ -377,8 +375,8 @@ function getContactMethodListOptions(
         const isValidated = !!login?.validatedDate;
         const isPhone = Str.isSMSLogin(option.partnerUserID);
         const e164Phone = isPhone ? Str.removeSMSDomain(option.partnerUserID) : '';
-        const hasWhatsAppRow = isValidated && isPhone && !!whatsAppPhones && Object.prototype.hasOwnProperty.call(whatsAppPhones, e164Phone);
-        const isWhatsAppAlert = hasWhatsAppRow && isAlertLogin && whatsAppPhones[e164Phone] === true;
+        const hasWhatsAppRow = isValidated && isPhone && !!whatsAppPhones?.[e164Phone];
+        const isWhatsAppAlert = hasWhatsAppRow && isAlertLogin && !!login?.isWhatsAppAlert;
         const isPlainRowAlert = isAlertLogin && !isWhatsAppAlert;
 
         let description = option.description;
@@ -418,7 +416,6 @@ function getContactMethodListOptions(
                 isAlert: isWhatsAppAlert,
                 isValidated: true,
                 isWhatsApp: true,
-                whatsAppPreference: whatsAppPhones[e164Phone],
             });
         }
     }

@@ -43,9 +43,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     const [primaryLogin] = useOnyx(ONYXKEYS.ACCOUNT, {selector: primaryLoginSelector});
     const [defaultEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
-    const [whatsAppPhoneValue] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES, {
-        selector: (whatsAppPhones) => (isPhone && whatsAppPhones && Object.prototype.hasOwnProperty.call(whatsAppPhones, e164Phone) ? whatsAppPhones[e164Phone] : undefined),
-    });
+    const [isPhoneConnectedToWhatsApp = false] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES, {selector: (whatsAppPhones) => isPhone && !!whatsAppPhones?.[e164Phone]});
     const [isLoadingReportData = true] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const listPath = useDynamicBackPath(DYNAMIC_ROUTES.USE_CONTACT_METHOD_FOR_ALERTS.path);
     const defaultContactMethod = getContactMethod(primaryLogin, defaultEmail);
@@ -58,8 +56,7 @@ function DynamicUseContactMethodForAlertsPage({route}: DynamicUseContactMethodFo
     const hasLoginDataRef = useRef(hasLoginData);
     const alertLoginError = getLatestErrorField(loginData, 'alertLogin');
     const alertContactMethod = getAlertContactMethod(loginList, defaultEmail);
-    const isPhoneConnectedToWhatsApp = whatsAppPhoneValue !== undefined;
-    const isAlertChannelMatch = useWhatsApp ? whatsAppPhoneValue === true : whatsAppPhoneValue !== true;
+    const isAlertChannelMatch = useWhatsApp ? !!loginData?.isWhatsAppAlert : !loginData?.isWhatsAppAlert;
     const isAlertContactMethod = !!alertContactMethod && Str.caseInsensitiveEquals(alertContactMethod, contactMethod) && isAlertChannelMatch;
 
     useEffect(() => {

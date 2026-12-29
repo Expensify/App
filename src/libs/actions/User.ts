@@ -1150,7 +1150,7 @@ function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<P
  */
 function setAlertContactMethod(contactMethod: string, validateCode: string, defaultContactMethod: string | undefined, previousAlertContactMethod: string | undefined, useWhatsApp?: boolean) {
     const loginKey = getExpensifyLoginKey(contactMethod);
-    const whatsAppPhone = useWhatsApp !== undefined && Str.isSMSLogin(contactMethod) ? Str.removeSMSDomain(contactMethod) : '';
+    const whatsAppPhone = useWhatsApp && Str.isSMSLogin(contactMethod) ? Str.removeSMSDomain(contactMethod) : '';
     // Logins match case-insensitively, the same way Auth matches them
     const isSameLogin = (login: string | undefined) => !!login && Str.caseInsensitiveEquals(login, contactMethod);
     // Pattern C: only set a pending indicator optimistically, because the server can reject the magic code
@@ -1178,11 +1178,12 @@ function setAlertContactMethod(contactMethod: string, validateCode: string, defa
             key: ONYXKEYS.LOGINS,
             value: {
                 ...(previousAlertContactMethod && !isSameLogin(previousAlertContactMethod)
-                    ? {[getExpensifyLoginKey(previousAlertContactMethod)]: {additionalData: {isAlertLogin: null}}}
+                    ? {[getExpensifyLoginKey(previousAlertContactMethod)]: {additionalData: {isAlertLogin: null, isWhatsAppAlert: null}}}
                     : {}),
                 [loginKey]: {
                     additionalData: {
                         isAlertLogin: isSameLogin(defaultContactMethod) ? null : true,
+                        isWhatsAppAlert: useWhatsApp ? true : null,
                     },
                     pendingFields: {
                         alertLogin: null,
@@ -1196,7 +1197,7 @@ function setAlertContactMethod(contactMethod: string, validateCode: string, defa
                       onyxMethod: Onyx.METHOD.MERGE,
                       key: ONYXKEYS.NVP_WHATSAPP_PHONES,
                       value: {
-                          [whatsAppPhone]: useWhatsApp,
+                          [whatsAppPhone]: true,
                       },
                   },
               ]
@@ -1233,18 +1234,19 @@ function setAlertContactMethod(contactMethod: string, validateCode: string, defa
 /**
  * Connects or disconnects WhatsApp for a verified phone contact method without re-verifying it.
  *
- * @param shouldClearAlertLogin - when disconnecting the active WhatsApp alerts row, optimistically clears its alert flag so alerts fall back to the default
- * @param previousWhatsAppPreference - exact stored boolean in nvp_whatsAppPhones before disconnecting, restored on failure
+ * @param shouldClearAlertLogin - when disconnecting the active WhatsApp alerts row, optimistically clears its isAlertLogin flag so alerts fall back to the default
+ * @param shouldClearWhatsAppAlert - when disconnecting, optimistically clears its isWhatsAppAlert flag
  */
-function setContactMethodWhatsAppPreference(contactMethod: string, enabled: boolean, shouldClearAlertLogin = false, previousWhatsAppPreference?: boolean) {
+function setContactMethodWhatsAppPreference(contactMethod: string, enabled: boolean, shouldClearAlertLogin = false, shouldClearWhatsAppAlert = false) {
     if (!Str.isSMSLogin(contactMethod)) {
         return;
     }
 
     const e164Phone = Str.removeSMSDomain(contactMethod);
     const loginKey = getExpensifyLoginKey(contactMethod);
-    const shouldResetAlertFlag = !enabled && shouldClearAlertLogin;
-    const rollbackPreference = previousWhatsAppPreference ?? shouldClearAlertLogin;
+    const shouldResetAlertLogin = !enabled && shouldClearAlertLogin;
+    const shouldResetWhatsAppAlert = !enabled && shouldClearWhatsAppAlert;
+    const shouldResetAlertFlags = shouldResetAlertLogin || shouldResetWhatsAppAlert;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_WHATSAPP_PHONES | typeof ONYXKEYS.LOGINS>> = [
         {
@@ -1259,7 +1261,9 @@ function setContactMethodWhatsAppPreference(contactMethod: string, enabled: bool
             key: ONYXKEYS.LOGINS,
             value: {
                 [loginKey]: {
-                    ...(shouldResetAlertFlag ? {additionalData: {isAlertLogin: null}} : {}),
+                    ...(shouldResetAlertFlags
+                        ? {additionalData: {...(shouldResetAlertLogin ? {isAlertLogin: null} : {}), ...(shouldResetWhatsAppAlert ? {isWhatsAppAlert: null} : {})}}
+                        : {}),
                     pendingFields: {
                         whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                     },
@@ -1290,7 +1294,7 @@ function setContactMethodWhatsAppPreference(contactMethod: string, enabled: bool
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.NVP_WHATSAPP_PHONES,
             value: {
-                [e164Phone]: enabled ? null : rollbackPreference,
+                [e164Phone]: enabled ? null : true,
             },
         },
         {
@@ -1298,7 +1302,9 @@ function setContactMethodWhatsAppPreference(contactMethod: string, enabled: bool
             key: ONYXKEYS.LOGINS,
             value: {
                 [loginKey]: {
-                    ...(shouldResetAlertFlag ? {additionalData: {isAlertLogin: true}} : {}),
+                    ...(shouldResetAlertFlags
+                        ? {additionalData: {...(shouldResetAlertLogin ? {isAlertLogin: true} : {}), ...(shouldResetWhatsAppAlert ? {isWhatsAppAlert: true} : {})}}
+                        : {}),
                     pendingFields: {
                         whatsAppPreference: null,
                     },

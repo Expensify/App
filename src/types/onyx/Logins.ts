@@ -56,6 +56,9 @@ type Login = OnyxValueWithOfflineFeedback<
 
             /** Whether this login gets the account's time-sensitive alerts instead of the default contact method */
             isAlertLogin?: boolean;
+
+            /** Whether this phone login gets its time-sensitive alerts over WhatsApp instead of SMS */
+            isWhatsAppAlert?: boolean;
         };
 
         errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'alertLogin' | 'deletedLogin' | 'whatsAppPreference'>;

@@ -107,7 +107,7 @@ function DynamicNewContactMethodPage() {
             return false;
         }
         const e164Phone = Str.removeSMSDomain(validatedPhone);
-        if (whatsAppPhones && Object.prototype.hasOwnProperty.call(whatsAppPhones, e164Phone)) {
+        if (whatsAppPhones?.[e164Phone]) {
             return false;
         }
         return !isSMSSupportedPhoneNumber(validatedPhone) || sendViaWhatsApp;

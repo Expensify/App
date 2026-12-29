@@ -123,19 +123,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const {showLockedAccountModal} = useLockedAccountActions();
     const confirmRemoveContactMethod = useConfirmRemoveContactMethod();
 
-    const {
-        partnerUserID,
-        menuItemTitle,
-        description,
-        indicator,
-        pendingAction,
-        isDefault,
-        isAlert,
-        isValidated,
-        isWhatsApp = false,
-        hasWhatsAppRow = false,
-        whatsAppPreference,
-    } = contactMethod;
+    const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated, isWhatsApp = false, hasWhatsAppRow = false} = contactMethod;
     const isPhone = Str.isSMSLogin(partnerUserID);
     const isSMSSupportedPhone = isPhone && isSMSSupportedPhoneNumber(partnerUserID);
 
@@ -201,8 +189,10 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             return;
         }
         if (isWhatsApp) {
-            const hasExplicitAlertFlag = isAlert && !!loginList?.[partnerUserID]?.isAlertLogin;
-            setContactMethodWhatsAppPreference(partnerUserID, false, hasExplicitAlertFlag, whatsAppPreference);
+            const login = loginList?.[partnerUserID];
+            // A phone that gets its alerts by SMS keeps them when only WhatsApp is disconnected
+            const shouldClearAlertLogin = isAlert && !!login?.isAlertLogin;
+            setContactMethodWhatsAppPreference(partnerUserID, false, shouldClearAlertLogin, !!login?.isWhatsAppAlert);
             return;
         }
         deleteContactMethod(partnerUserID, loginList ?? {});
