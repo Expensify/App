@@ -59,6 +59,9 @@ const SENTRY_LABEL = {
             MARK_AS_PAID: 'BillPaymentButton-PaymentMenu-MarkAsPaid',
         },
     },
+    CREATE_BILL: {
+        ATTACH_PDF_BUTTON: 'CreateBill-AttachPDFButton',
+    },
     PAY_MENU: {
         OPTION: {
             PERSONAL: 'PayMenu-Option-Personal',
@@ -643,6 +646,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-Filter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-Filter-WithdrawalStatus',
             PAID_STATUS: 'Search-Filter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-Filter-ApprovalChange',
             AMOUNT: 'Search-Filter-Amount',
             CONVERTED_AMOUNT: 'Search-Filter-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-Filter-PurchaseAmount',
@@ -708,6 +712,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-AdvancedFilter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-AdvancedFilter-WithdrawalStatus',
             PAID_STATUS: 'Search-AdvancedFilter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-AdvancedFilter-ApprovalChange',
             AMOUNT: 'Search-AdvancedFilter-Amount',
             CONVERTED_AMOUNT: 'Search-AdvancedFilter-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-AdvancedFilter-PurchaseAmount',
@@ -773,6 +778,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-FilterPopupApply-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-FilterPopupApply-WithdrawalStatus',
             PAID_STATUS: 'Search-FilterPopupApply-PaidStatus',
+            APPROVAL_CHANGE: 'Search-FilterPopupApply-ApprovalChange',
             AMOUNT: 'Search-FilterPopupApply-Amount',
             CONVERTED_AMOUNT: 'Search-FilterPopupApply-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-FilterPopupApply-PurchaseAmount',

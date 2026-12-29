@@ -4,6 +4,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues, FormRef} from '@components/Form/types';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
@@ -25,7 +26,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/AddAgentRuleForm';
 
-import type {KeyboardEvent, ReactNode} from 'react';
+import type {KeyboardEvent, ReactNode, RefObject} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useRef} from 'react';
@@ -48,11 +49,14 @@ type AddAgentRuleWriteTabProps = {
     /** Called with the form values when the user saves the rule */
     onSave: (values: FormOnyxValues<AddAgentRuleFormID>) => void;
 
+    /** Lets the page focus the prompt when the admin chooses to write their own rule */
+    promptInputRef?: RefObject<AnimatedTextInputRef | null>;
+
     /** Options that save with the rule, shown below the prompt */
     children?: ReactNode;
 };
 
-function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave, children}: AddAgentRuleWriteTabProps) {
+function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave, promptInputRef, children}: AddAgentRuleWriteTabProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const formRef = useRef<FormRef>(null);
@@ -139,6 +143,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave, chi
                 <View style={inputWrapperStyles}>
                     <InputWrapper
                         InputComponent={TextInput}
+                        ref={promptInputRef}
                         inputID={INPUT_IDS.PROMPT}
                         label={describeRuleLabel}
                         accessibilityLabel={describeRuleLabel}

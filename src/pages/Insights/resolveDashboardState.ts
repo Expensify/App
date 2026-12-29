@@ -163,5 +163,5 @@ function getDashboardState(
     return INSIGHTS_DASHBOARD_STATE.READY;
 }
 
-export {INSIGHTS_DASHBOARD_STATE, getDashboardState, hasDashboardResponse, isDashboardContentVisible, shouldShowAIRow};
+export {INSIGHTS_DASHBOARD_STATE, getDashboardState, hasDashboardResponse, hasSnapshotExpenses, isDashboardContentVisible, shouldShowAIRow};
 export type {InsightsDashboardState, InsightsDashboardChart};
