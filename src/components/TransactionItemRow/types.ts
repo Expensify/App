@@ -39,6 +39,9 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
     /** The date of the current failed export of the report */
     exportFailed?: string;
 
+    /** The text of the integration message that tells why the current export of the report failed */
+    exportFailedReason?: string;
+
     /** formatted "to" value used for displaying and sorting on Reports page */
     formattedTo?: string;
 

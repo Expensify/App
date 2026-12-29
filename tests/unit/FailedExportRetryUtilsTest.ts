@@ -148,6 +148,31 @@ describe('FailedExportRetryUtils', () => {
             expect(failedExportReports.map((report) => report.reportID)).toEqual(['20', '10']);
         });
 
+        it('gives the text of the newest integration message as the reason for the failure', () => {
+            // Given a failed export with an older failure message and a newer one
+            const data = buildSnapshotData([{reportID: '1', exportFailedTime: '1765000000000000'}]);
+            data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`] = {
+                old: createMock<ReportAction>({
+                    reportActionID: 'old',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                    created: '2025-12-05 10:00:00.000',
+                    originalMessage: {result: {success: false, messages: ['The vendor does not exist.']}},
+                }),
+                new: createMock<ReportAction>({
+                    reportActionID: 'new',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                    created: '2025-12-06 10:00:00.000',
+                    originalMessage: {result: {success: true, messages: ['Invalid credentials, please check the configuration of your connection.']}},
+                }),
+            };
+
+            // When we read the failed exports from the snapshot
+            const failedExportReports = getFailedExportReports(data);
+
+            // Then the row has the text of the newest message, which tells why the current export failed
+            expect(failedExportReports.at(0)?.exportFailedReason).toBe('Invalid credentials, please check the configuration of your connection.');
+        });
+
         it('returns nothing before Search responds', () => {
             // Given no snapshot data
 

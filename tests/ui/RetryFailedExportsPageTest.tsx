@@ -8,6 +8,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {exportToIntegrationOnSearch, markInFlightSearchRequestsStale, search} from '@libs/actions/Search';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import DateUtils from '@libs/DateUtils';
 import {getFailedExportsQueryJSON} from '@libs/FailedExportRetryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -105,12 +106,27 @@ function buildSnapshotReport(reportID: string): Report {
     };
 }
 
-/** Writes a Search response with the reports, where a larger report ID failed later. */
-async function setSearchResponse(reportIDs: string[], hasMoreResults = false, {offset = 0, hasErrors = false}: {offset?: number; hasErrors?: boolean} = {}) {
+/** Writes a Search response with the reports, where a larger report ID failed later. Each report gets a failure message with `failureReason` when it is given. */
+async function setSearchResponse(
+    reportIDs: string[],
+    hasMoreResults = false,
+    {offset = 0, hasErrors = false, failureReason}: {offset?: number; hasErrors?: boolean; failureReason?: string} = {},
+) {
     const data: SearchResults['data'] = {};
     for (const reportID of reportIDs) {
+        const exportFailedTime = Date.UTC(2026, 11, Number(reportID));
         data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = buildSnapshotReport(reportID);
-        data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`] = {exportFailedTime: String(Date.UTC(2026, 11, Number(reportID)) * 1000)};
+        data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`] = {exportFailedTime: String(exportFailedTime * 1000)};
+        if (failureReason) {
+            data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] = {
+                failure: createMock<ReportAction>({
+                    reportActionID: 'failure',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
+                    created: DateUtils.getDBTime(exportFailedTime),
+                    originalMessage: {result: {success: false, messages: [failureReason]}},
+                }),
+            };
+        }
     }
     await act(async () => {
         await Onyx.set(
@@ -212,6 +228,17 @@ describe('RetryFailedExportsPage', () => {
         // Then the Ignore and Export buttons appear, and Export counts the selection
         expect(screen.getByText(translateLocal('common.ignore'))).toBeOnTheScreen();
         expect(screen.getByText(translateLocal('workspace.accounting.failedExportsToRetry.exportReports', {count: 1}))).toBeOnTheScreen();
+    });
+
+    it('shows why each export failed after the failure date', async () => {
+        // Given a failed export whose integration message tells why it failed
+        await setSearchResponse(['1'], false, {failureReason: 'The vendor does not exist.'});
+
+        // When the admin opens the page
+        await renderPage();
+
+        // Then the row shows the failure date and the reason, therefore the admin can fix the cause before exporting again
+        expect(screen.getByText(/^Failed .+ • The vendor does not exist\.$/)).toBeOnTheScreen();
     });
 
     it('exports every listed report with Select all and closes the page', async () => {
