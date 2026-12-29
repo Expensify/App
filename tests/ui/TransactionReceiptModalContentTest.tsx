@@ -571,8 +571,56 @@ describe('TransactionReceiptModalContent', () => {
                 expect(cropOrRotateImage).not.toHaveBeenCalled();
                 expect(replaceReceipt).not.toHaveBeenCalled();
 
+                // Then it is not requested again, because the session still has the token that just failed
+                expect(jest.mocked(fetchImage).mock.calls).toEqual([[remoteSourceA, 'token-1']]);
+
                 // Then the same button works again, and a failed crop keeps the editor open
                 await waitFor(() => expect(screen.getByRole('button', {name: edit === 'crop' ? 'common.save' : 'common.rotate'})).not.toBeDisabled());
+            });
+
+            it.each([
+                {edit: 'rotate', result: 'succeeds'},
+                {edit: 'rotate', result: 'fails'},
+                {edit: 'crop', result: 'succeeds'},
+                {edit: 'crop', result: 'fails'},
+            ])('requests the image for a $edit once more with a refreshed token, and that request $result', async ({edit, result}) => {
+                // Given an edit that is still downloading its image with the token from the press
+                const firstDownload = Promise.withResolvers<string>();
+                jest.mocked(fetchImage).mockReturnValueOnce(firstDownload.promise);
+                if (result === 'succeeds') {
+                    jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1);
+                } else {
+                    jest.mocked(fetchImage).mockRejectedValueOnce(new Error('Offline'));
+                }
+                jest.mocked(cropOrRotateImage).mockResolvedValue({uri: manipulatedUri, width: 640, height: 480, size: 12, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+                render(receiptViewer(remoteSourceA));
+                await waitForBatchedUpdatesWithAct();
+                pressEdit(edit);
+                await waitFor(() => expect(fetchImage).toHaveBeenCalledTimes(1));
+
+                // When the session refreshes, and the server then refuses the old token
+                await Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'token-2', creationDate: Date.now()});
+                await waitForBatchedUpdatesWithAct();
+                expect(fetchImage).toHaveBeenCalledTimes(1);
+                firstDownload.reject(new Error('Failed to download receipt image (HTTP 401)'));
+
+                // Then only one more request is made, because a second failure would not be about the old token
+                if (result === 'succeeds') {
+                    await waitFor(() => expect(replaceReceipt).toHaveBeenCalledTimes(1));
+                    expect(cropOrRotateImage).toHaveBeenCalledWith(blobUrl1, expect.anything(), expect.anything());
+                } else {
+                    await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+                }
+                await waitFor(() => expect(screen.getByRole('button', {name: edit === 'crop' && result === 'fails' ? 'common.save' : 'common.rotate'})).not.toBeDisabled());
+                expect(jest.mocked(fetchImage).mock.calls).toEqual([
+                    [remoteSourceA, 'token-1'],
+                    [remoteSourceA, 'token-2'],
+                ]);
+
+                // Then the user only hears about an edit that failed, and the downloaded image is released once
+                expect(mockShowConfirmModal).toHaveBeenCalledTimes(result === 'succeeds' ? 0 : 1);
+                expect(replaceReceipt).toHaveBeenCalledTimes(result === 'succeeds' ? 1 : 0);
+                expect(revokeObjectURLSpy.mock.calls).toEqual(result === 'succeeds' ? [[blobUrl1]] : []);
             });
         });
     });

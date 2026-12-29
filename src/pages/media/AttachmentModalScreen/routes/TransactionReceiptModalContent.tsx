@@ -105,6 +105,20 @@ function createFetchedImage(source: string, uri: string) {
     };
 }
 
+/** Asks once more when the download fails and the session has a new token by then. */
+async function fetchImageForEdit(source: string, getLatestAuthToken: () => string): Promise<string> {
+    const authToken = getLatestAuthToken();
+    try {
+        return await fetchImage(source, authToken);
+    } catch (error: unknown) {
+        const newAuthToken = getLatestAuthToken();
+        if (!newAuthToken || newAuthToken === authToken) {
+            throw error;
+        }
+        return fetchImage(source, newAuthToken);
+    }
+}
+
 /** Each press turns the PDF a quarter turn counter-clockwise. */
 function getNextPdfRotation(rotation: RotationDegrees): RotationDegrees {
     switch (rotation) {
@@ -322,6 +336,12 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     // Native downloads a local copy for Rotate and Crop when the viewer opens. Web takes the copy that the viewer saved, and only when an edit needs it.
     const sourceToFetch = isNative && needsDownload && isImage && hasUsableToken ? source : undefined;
     const getAuthToken = useEffectEvent(() => session?.encryptedAuthToken);
+    // The session can refresh while an edit downloads its image, and the press handler only sees the session from the press.
+    const latestAuthToken = useRef(session?.encryptedAuthToken);
+    useEffect(() => {
+        latestAuthToken.current = session?.encryptedAuthToken;
+    }, [session?.encryptedAuthToken]);
+
     const retryFailedDownload = useRef<(() => Promise<void>) | null>(null);
     const currentImage = fetchedImage?.source === sourceToFetch ? fetchedImage : undefined;
     const sourceUri = needsDownload ? currentImage?.uri : source;
@@ -516,13 +536,12 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     /** Applies the edit and replaces the receipt. Resolves to false when the edit failed and the previous receipt was kept. */
     const editReceiptImage = async (step: ReceiptImageEditStep, imageUri: string, editAction: Action): Promise<boolean> => {
-        const authToken = session?.encryptedAuthToken ?? '';
         let releaseImage = currentImage?.retain();
         let localUri = imageUri;
         let isEdited = false;
         try {
             if (shouldFetchOnEdit) {
-                localUri = await fetchImage(imageUri, authToken);
+                localUri = await fetchImageForEdit(imageUri, () => latestAuthToken.current ?? '');
                 releaseImage = createFetchedImage(imageUri, localUri).release;
             }
             const editedImage = await cropOrRotateImageWithMaxSize(localUri, [editAction], {compress: 1, name: fileName, type: fileType}, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
