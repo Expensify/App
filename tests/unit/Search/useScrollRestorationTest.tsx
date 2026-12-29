@@ -383,4 +383,220 @@ describe('useScrollRestoration', () => {
             animated: false,
         });
     });
+
+    describe('when the first-page response lands after the user is already back', () => {
+        let frames: FrameRequestCallback[] = [];
+        const runFrames = () => {
+            while (frames.length > 0) {
+                frames.shift()?.(0);
+            }
+        };
+
+        /** Leaves a list of 150 rows at 6049 and comes back while all of them are still loaded. */
+        const comeBackWithAllRowsLoaded = () => {
+            const {list, listRef, scrollToOffset} = buildList(0);
+            const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+            focus();
+            runFrames();
+            list.setOffset(6049);
+            blur();
+            focus();
+            runFrames();
+            scrollToOffset.mockClear();
+            return {list, rerender, scrollToOffset};
+        };
+
+        beforeEach(() => {
+            frames = [];
+            jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback: FrameRequestCallback) => frames.push(callback));
+        });
+
+        it('waits for the dropped rows and puts the list back', () => {
+            // Given the user pressed Back before the response landed, so the list was still complete and nothing had to be waited for
+            const {list, rerender, scrollToOffset} = comeBackWithAllRowsLoaded();
+
+            // When the response cuts the list to one page, the scroll is clamped to its end, and the dropped rows load again
+            rerender({count: 50});
+            list.setOffset(2803);
+            runFrames();
+            rerender({count: 100});
+            expect(scrollToOffset).not.toHaveBeenCalled();
+            rerender({count: 150});
+
+            // Then the list goes back to where the user was, because the clamp is not a scroll by the user
+            expect(scrollToOffset).toHaveBeenCalledTimes(1);
+            expect(scrollToOffset).toHaveBeenCalledWith({offset: 6049, animated: false});
+        });
+
+        it('puts the list back where the user scrolled to after coming back', () => {
+            // Given the user came back to a complete list and scrolled on to 5000 before the response landed
+            const {list, rerender, scrollToOffset} = comeBackWithAllRowsLoaded();
+            list.setOffset(5000);
+
+            // When the response cuts the list to one page and the dropped rows load again
+            rerender({count: 50});
+            list.setOffset(2803);
+            runFrames();
+            rerender({count: 150});
+
+            // Then the last place they looked at wins over the older position from before they opened the report
+            expect(scrollToOffset).toHaveBeenCalledTimes(1);
+            expect(scrollToOffset).toHaveBeenCalledWith({offset: 5000, animated: false});
+        });
+
+        it('does not move the list if the user scrolls after the rows were dropped', () => {
+            // Given the response already cut the list to one page after the user came back
+            const {list, rerender, scrollToOffset} = comeBackWithAllRowsLoaded();
+            rerender({count: 50});
+            list.setOffset(2803);
+            runFrames();
+
+            // When the user scrolls to 1000 by hand and then the dropped rows arrive
+            list.setOffset(1000);
+            rerender({count: 150});
+
+            // Then the list stays where the user put it
+            expect(scrollToOffset).not.toHaveBeenCalled();
+        });
+
+        it('does not wait when rows went away and no more can come in', () => {
+            // Given the user came back to a complete list
+            const {rerender, scrollToOffset} = comeBackWithAllRowsLoaded();
+
+            // When a row is deleted and the server has nothing more to load
+            rerender({count: 149, canLoadMoreRows: false});
+            runFrames();
+
+            // Then the list is left alone, since there is nothing to wait for
+            expect(scrollToOffset).not.toHaveBeenCalled();
+        });
+
+        it('still puts the list back when a row left it while the report was open', () => {
+            // Given a row disappeared under the RHP, so the list is already waiting for it, still at 6049, when the user is back
+            const {list, listRef, scrollToOffset} = buildList(0);
+            const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+            focus();
+            runFrames();
+            list.setOffset(6049);
+            blur();
+            rerender({count: 149});
+            focus();
+            runFrames();
+            scrollToOffset.mockClear();
+
+            // When the first-page response lands on top of that and the dropped rows load again
+            rerender({count: 50});
+            list.setOffset(2803);
+            runFrames();
+            rerender({count: 150});
+
+            // Then the clamp is not mistaken for a scroll by the user, and the list goes back to 6049
+            expect(scrollToOffset).toHaveBeenCalledTimes(1);
+            expect(scrollToOffset).toHaveBeenCalledWith({offset: 6049, animated: false});
+        });
+
+        it('still puts the list back when a row leaves it just before the response', () => {
+            // Given one row went away after the user came back, which does not move the list
+            const {list, rerender, scrollToOffset} = comeBackWithAllRowsLoaded();
+            rerender({count: 149});
+            runFrames();
+
+            // When the first-page response lands and the dropped rows load again
+            rerender({count: 50});
+            list.setOffset(2803);
+            runFrames();
+            rerender({count: 149});
+
+            // Then that one row has not used up the wait for the response
+            expect(scrollToOffset).toHaveBeenCalledTimes(1);
+            expect(scrollToOffset).toHaveBeenCalledWith({offset: 6049, animated: false});
+        });
+
+        it('still puts the list back when a row and the rest of the pages go in back-to-back updates', () => {
+            // Given one row goes away and the response lands before the first update has settled
+            const {list, rerender, scrollToOffset} = comeBackWithAllRowsLoaded();
+            rerender({count: 149});
+            frames.shift()?.(0);
+            rerender({count: 50});
+
+            // When the first update settles before the clamp of the second one is reported
+            frames.shift()?.(0);
+            frames.shift()?.(0);
+            list.setOffset(2803);
+            runFrames();
+            rerender({count: 150});
+
+            // Then the first update has not ended the wait that belongs to the second one
+            expect(scrollToOffset).toHaveBeenCalledTimes(1);
+            expect(scrollToOffset).toHaveBeenCalledWith({offset: 6049, animated: false});
+        });
+
+        it('uses the latest place when the user scrolled while a missing row was awaited', () => {
+            // Given a row disappeared under the RHP, and the user scrolled on to 5000 after coming back
+            const {list, listRef, scrollToOffset} = buildList(0);
+            const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+            focus();
+            runFrames();
+            list.setOffset(6049);
+            blur();
+            rerender({count: 149});
+            focus();
+            runFrames();
+            list.setOffset(5000);
+            scrollToOffset.mockClear();
+
+            // When the first-page response lands and the dropped rows load again
+            rerender({count: 50});
+            list.setOffset(2803);
+            runFrames();
+            rerender({count: 149});
+
+            // Then the list goes back to 5000, where the user was when the rows were dropped
+            expect(scrollToOffset).toHaveBeenCalledTimes(1);
+            expect(scrollToOffset).toHaveBeenCalledWith({offset: 5000, animated: false});
+        });
+
+        it('puts the list back again after a second first-page response', () => {
+            // Given the list was already put back once after the user came back
+            const {list, rerender, scrollToOffset} = comeBackWithAllRowsLoaded();
+            rerender({count: 50});
+            list.setOffset(2803);
+            runFrames();
+            rerender({count: 150});
+            scrollToOffset.mockClear();
+
+            // When another first-page response drops the rows and they load again
+            rerender({count: 50});
+            list.setOffset(2803);
+            runFrames();
+            rerender({count: 150});
+
+            // Then the position is not lost the second time either
+            expect(scrollToOffset).toHaveBeenCalledTimes(1);
+            expect(scrollToOffset).toHaveBeenCalledWith({offset: 6049, animated: false});
+        });
+
+        it('keeps the wait when the response lands before the list is put back on focus', () => {
+            // Given the user came back, but the frame that puts the list back has not run yet
+            const {list, listRef, scrollToOffset} = buildList(0);
+            const {rerender} = renderScrollRestoration(listRef, 150, 2803);
+            focus();
+            runFrames();
+            list.setOffset(6049);
+            blur();
+            focus();
+            scrollToOffset.mockClear();
+
+            // When the response lands in that gap and the dropped rows load again
+            rerender({count: 50});
+            frames.shift()?.(0);
+            list.setOffset(2803);
+            runFrames();
+            rerender({count: 150});
+
+            // Then the list still goes back to 6049
+            expect(scrollToOffset).toHaveBeenCalledTimes(1);
+            expect(scrollToOffset).toHaveBeenCalledWith({offset: 6049, animated: false});
+        });
+    });
 });

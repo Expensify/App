@@ -1456,6 +1456,72 @@ describe('SearchPageNarrow', () => {
             expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
             expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE * 2)).toBe(true);
         });
+
+        const replaceWithFirstPage = async () => {
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, getExpenseSnapshot(false));
+            });
+            await act(async () => {
+                jest.advanceTimersByTime(0);
+            });
+            expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
+            mockSearch.mockClear();
+        };
+
+        /** The request writes its offset to the snapshot when it starts, and a failure leaves it there next to the error. */
+        const failSecondPage = async () => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {
+                    errors: {error: 'Something went wrong'},
+                    search: {offset: CONST.SEARCH.RESULTS_PAGE_SIZE, isLoading: false, responseJsonCode: CONST.JSON_CODE.NO_RESPONSE},
+                });
+            });
+            await act(async () => {
+                jest.advanceTimersByTime(0);
+            });
+        };
+
+        it('does not skip a dropped page that failed to load again', async () => {
+            // Given three loaded pages
+            await loadThreePages();
+
+            // When a first-page response replaces them and the request for the second page fails
+            await replaceWithFirstPage();
+            await failSecondPage();
+
+            // Then the second page is requested again and the third is not, because that would clear the error and leave a hole
+            expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
+            expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE * 2)).toBe(false);
+
+            // When the retry fails too
+            mockSearch.mockClear();
+            await failSecondPage();
+
+            // Then nothing more is requested, so the error stays on screen instead of being cleared by a later page
+            expect(mockSearch).not.toHaveBeenCalled();
+        });
+
+        it('asks for the failed page, not the one after it, once back online', async () => {
+            // Given three loaded pages, replaced by a first-page response, and a second page that failed because the connection dropped
+            await loadThreePages();
+            await replaceWithFirstPage();
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            await failSecondPage();
+            expect(mockSearch).not.toHaveBeenCalled();
+
+            // When the connection is back
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {search: {isLoading: false, hasMoreResults: true, count: 200}});
+            });
+            await act(async () => {
+                jest.advanceTimersByTime(0);
+            });
+
+            // Then the second page is requested again, so its rows are not missing from the list
+            expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE)).toBe(true);
+            expect(wasSearchedAt(CONST.SEARCH.RESULTS_PAGE_SIZE * 2)).toBe(false);
+        });
     });
     it('holds a page reached while offline and requests it once back online', async () => {
         mockUseNetwork.mockReturnValue({isOffline: true} as ReturnType<typeof useNetwork>);

@@ -4,7 +4,7 @@ import type {FlashListRef} from '@shopify/flash-list';
 import type {RefObject} from 'react';
 
 import {useFocusEffect, useRoute} from '@react-navigation/native';
-import {useCallback, useContext, useEffect, useRef} from 'react';
+import {useCallback, useContext, useEffect, useLayoutEffect, useRef} from 'react';
 
 type ListPosition = {
     /** Scroll offset of the list */
@@ -15,8 +15,8 @@ type ListPosition = {
 };
 
 type PendingPosition = ListPosition & {
-    /** Where the list was when we started waiting, so a scroll by the user in the meantime can be detected */
-    startOffset: number;
+    /** Where the list was when we started waiting, so a scroll by the user in the meantime can be detected. Not set until the list has settled. */
+    startOffset?: number;
 };
 
 type ScrollRestorationOptions = {
@@ -29,7 +29,7 @@ type ScrollRestorationOptions = {
 
 /** Whether the user moved the list since we started waiting for the dropped rows */
 function hasScrolledSinceWaitStarted<TItem>(list: FlashListRef<TItem>, pendingPosition: PendingPosition) {
-    return Math.abs(list.getAbsoluteLastScrollOffset() - pendingPosition.startOffset) > 1;
+    return pendingPosition.startOffset !== undefined && Math.abs(list.getAbsoluteLastScrollOffset() - pendingPosition.startOffset) > 1;
 }
 
 /**
@@ -41,6 +41,7 @@ function hasScrolledSinceWaitStarted<TItem>(list: FlashListRef<TItem>, pendingPo
  *
  * A first-page refresh under the RHP shrinks the list and the clamped offset gets saved to the context,
  * so the position read from the list on blur is used first, and waits for the dropped rows if needed.
+ * The refresh can also land after the user is back, so a drop at that point is waited for in the same way.
  */
 function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | null>, rowCount: number, {canLoadMoreRows = true, isEditingCell = false}: ScrollRestorationOptions = {}) {
     const route = useRoute();
@@ -53,6 +54,8 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
     const isFocusedRef = useRef(false);
     // Set when a refresh drops rows while the screen is under the RHP, so the list can be put back once they are loaded again
     const hasDroppedRowsWhileBlurredRef = useRef(false);
+    // Set when the user comes back, as the refresh that drops rows may still be on its way
+    const canDropRowsAfterFocusRef = useRef(false);
 
     useFocusEffect(
         useCallback(() => {
@@ -60,9 +63,11 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
             hasDroppedRowsWhileBlurredRef.current = false;
             const positionAtBlur = positionAtBlurRef.current;
             positionAtBlurRef.current = undefined;
+            canDropRowsAfterFocusRef.current = !!positionAtBlur;
             const offset = positionAtBlur?.offset ?? getScrollOffset(route);
             requestAnimationFrame(() => {
-                if (!offset || !listRef.current) {
+                // Rows dropped before this frame ran are already being waited for
+                if (!offset || !listRef.current || pendingPositionRef.current) {
                     return;
                 }
 
@@ -95,6 +100,38 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
             };
         }, [getScrollOffset, route, listRef]),
     );
+
+    // A layout effect runs before the browser reports the scroll it clamps to the shorter list, so the list still has the user's offset here
+    useLayoutEffect(() => {
+        const list = listRef.current;
+        const previousRowCount = rowCountRef.current;
+        if (!list || !isFocusedRef.current || !canDropRowsAfterFocusRef.current || rowCount >= previousRowCount || !canLoadMoreRows) {
+            return;
+        }
+
+        // Keep the position we are already waiting for, unless the user has scrolled away from it
+        const currentPosition = pendingPositionRef.current;
+        const isStillWaiting = !!currentPosition && !hasScrolledSinceWaitStarted(list, currentPosition);
+        const pendingPosition: PendingPosition = isStillWaiting
+            ? {offset: currentPosition.offset, rowCount: currentPosition.rowCount}
+            : {offset: list.getAbsoluteLastScrollOffset(), rowCount: previousRowCount};
+        pendingPositionRef.current = pendingPosition;
+
+        // The clamped offset is reported by the second frame. Reading it earlier would make the clamp look like a scroll by the user.
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+                if (pendingPositionRef.current !== pendingPosition) {
+                    return;
+                }
+                pendingPosition.startOffset = listRef.current?.getAbsoluteLastScrollOffset();
+
+                // The list was not clamped, so it is still where the user left it and there is nothing to put back
+                if (pendingPosition.startOffset !== undefined && pendingPosition.startOffset >= pendingPosition.offset - 1) {
+                    pendingPositionRef.current = undefined;
+                }
+            }),
+        );
+    }, [rowCount, canLoadMoreRows, listRef]);
 
     useEffect(() => {
         rowCountRef.current = rowCount;

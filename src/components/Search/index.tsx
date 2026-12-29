@@ -250,6 +250,13 @@ function Search({
         setIsLivePageAdopted(false);
     }
 
+    // The request writes its offset to the snapshot when it starts, so after a failure that offset is the page we are missing.
+    // Go back to it, or the next request would start after its rows and leave a hole in the list.
+    const failedPageOffset = !shouldUseLiveData && !isEmptyObject(searchResults?.errors) ? (searchResults?.search?.offset ?? 0) : 0;
+    if (failedPageOffset > 0 && offset > failedPageOffset) {
+        setOffset(failedPageOffset);
+    }
+
     // live results drop `errors`, so the response code is the only failure signal left
     const didLastLivePageFail = shouldUseLiveData && typeof searchResults?.search?.responseJsonCode === 'number';
 
@@ -1212,6 +1219,12 @@ function Search({
     // Ask again for a page that never arrived, either because a search was still running when the list hit
     // its end or because a first-page response replaced it. Both leave the request with nothing to retry it.
     useEffect(() => {
+        // The snapshot's offset is a page that never arrived, so asking for the next one would skip it and clear its error
+        if (failedPageOffset > 0) {
+            wantedOffsetRef.current = undefined;
+            return;
+        }
+
         const serverOffset = shouldUseLiveData ? answeredLiveOffset : (searchResults?.search?.offset ?? 0);
         // A first-page response that lands after the page it displaces drags the cursor back below the page we
         // hold, after that page's arrival already cleared the intent. The list has not moved, so arm it again.
@@ -1232,7 +1245,17 @@ function Search({
         }
 
         fetchMoreResults();
-    }, [answeredLiveOffset, didLastLivePageFail, fetchMoreResults, isLoadingMorePage, offset, searchResults?.search?.hasMoreResults, searchResults?.search?.offset, shouldUseLiveData]);
+    }, [
+        answeredLiveOffset,
+        didLastLivePageFail,
+        failedPageOffset,
+        fetchMoreResults,
+        isLoadingMorePage,
+        offset,
+        searchResults?.search?.hasMoreResults,
+        searchResults?.search?.offset,
+        shouldUseLiveData,
+    ]);
 
     const onLayoutBase = useCallback(() => {
         hasHadFirstLayout.current = true;
