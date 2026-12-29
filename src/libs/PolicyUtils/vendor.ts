@@ -4,7 +4,7 @@
  */
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
-import {getQuickbooksOnlineIntegrationName} from '@libs/AccountingUtils';
+import {getAccountingIntegrationDisplayName, getQuickbooksOnlineIntegrationName} from '@libs/AccountingUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyVendor, PolicyVendors} from '@src/types/onyx';
@@ -817,14 +817,10 @@ function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: str
  */
 function getVendorCreationIntegrationName(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate']): string {
     const activeIntegration = getActiveVendorMatchingIntegration(policy);
-    switch (activeIntegration) {
-        case CONST.POLICY.CONNECTIONS.NAME.QBO:
-            return getQuickbooksOnlineIntegrationName(policy, translate);
-        case CONST.POLICY.CONNECTIONS.NAME.NETSUITE:
-            return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite;
-        default:
-            return '';
+    if (!activeIntegration) {
+        return '';
     }
+    return getAccountingIntegrationDisplayName(policy, activeIntegration, translate);
 }
 
 /**
