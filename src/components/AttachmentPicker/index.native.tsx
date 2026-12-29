@@ -559,7 +559,7 @@ function AttachmentPicker({
         close();
     };
 
-    const handleMenuHide = () => {
+    const launchPendingPicker = () => {
         const item = pickerRequest.current;
         if (!item || item === 'active' || modalDismissTimeoutRef.current !== null) {
             return;
@@ -635,7 +635,7 @@ function AttachmentPicker({
                 }}
                 isVisible={isVisible}
                 anchorRef={popoverRef}
-                onModalHide={handleMenuHide}
+                onModalHide={launchPendingPicker}
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
                 <View style={[!shouldUseNarrowLayout && styles.createMenuContainer, bottomSafeAreaPaddingStyle]}>
