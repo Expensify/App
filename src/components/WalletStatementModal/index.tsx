@@ -5,11 +5,12 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isRecord} from '@libs/ObjectUtils';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import type {WebViewMessageEvent, WebViewNavigation} from 'react-native-webview';
-import type {ValueOf} from 'type-fest';
+import type {WebViewMessageEvent} from 'react-native-webview';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React, {useRef} from 'react';
@@ -20,10 +21,6 @@ import type {WalletStatementProps} from './types';
 
 import getStatementWebViewSource from './getStatementWebViewSource';
 import handleWalletStatementNavigation from './walletNavigationUtils';
-
-type WebViewMessageType = ValueOf<typeof CONST.WALLET.WEB_MESSAGE_TYPE>;
-
-type WebViewNavigationEvent = WebViewNavigation & {type?: WebViewMessageType};
 
 function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     const styles = useThemeStyles();
@@ -52,14 +49,14 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     }
 
     const onMessage = (event: WebViewMessageEvent) => {
-        let parsedData: WebViewNavigationEvent | null = null;
+        let parsedData: unknown;
         try {
-            parsedData = JSON.parse(event.nativeEvent.data) as WebViewNavigationEvent;
+            parsedData = JSON.parse(event.nativeEvent.data);
         } catch (error) {
             console.error('Error parsing message from WebView:', error);
             return;
         }
-        if (!webViewRef.current || !parsedData) {
+        if (!webViewRef.current || !isRecord(parsedData)) {
             return;
         }
         handleWalletStatementNavigation(
@@ -70,8 +67,8 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
             hasCompletedGuidedSetupFlow,
             conciergePersonalDetails,
             delegateAccountID,
-            parsedData.type,
-            parsedData.url,
+            typeof parsedData.type === 'string' ? parsedData.type : undefined,
+            typeof parsedData.url === 'string' ? parsedData.url : undefined,
         );
     };
 
