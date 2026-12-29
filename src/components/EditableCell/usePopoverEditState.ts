@@ -16,18 +16,18 @@ type PopoverPosition = {
     vertical: number;
 };
 
-type UsePopoverEditStateOptions = {
+type UsePopoverEditStateOptions<T> = {
     /** Whether editing is currently permitted. When false, editing will be cancelled. */
     canEdit: boolean | undefined;
 
     /** The current value being edited */
-    value?: unknown;
+    value?: T;
 
     /** Callback when the value is saved */
-    onSave?: (value: unknown) => InlineEditSaveResult;
+    onSave?: (value: T) => InlineEditSaveResult;
 
     /** Custom equality function. If not provided, Object.is is used. */
-    isEqual?: (newValue: unknown, originalValue: unknown) => boolean;
+    isEqual?: (newValue: T, originalValue: T) => boolean;
 
     /** Preferred popover height. Shrunk when the chosen side has less room. */
     popoverHeight?: number;
@@ -42,10 +42,21 @@ type UsePopoverEditStateOptions = {
 };
 
 /**
- * Non-generic implementation so OXC's React Compiler can memoize the hook.
- * OXC bails on type params inside hooks ("Unsupported declaration type for hoisting").
+ * Hook for managing popover-based editing state (date picker, category picker, etc.).
+ *
+ * Handles:
+ *   - Anchor ref for popover positioning
+ *   - measureInWindow-based position calculation
+ *   - Side selection (opens above the anchor when the popover can't fit below it)
+ *   - Adaptive height calculation (shrinks popover when space is limited)
+ *
+ * Callers should pass `shouldSwitchPositionIfOverflow={false}` to the popover, since flipping the chosen side would cover the anchor.
+ *   - Auto-open after layout via requestAnimationFrame
+ *   - isEditing + isPopoverVisible toggling
+ *   - Auto-cancel when canEdit becomes false
+ *   - Value comparison to prevent no-op saves
  */
-function usePopoverEditStateImpl({
+function usePopoverEditState<T>({
     canEdit,
     value,
     onSave,
@@ -53,7 +64,7 @@ function usePopoverEditStateImpl({
     popoverHeight: preferredPopoverHeight = CONST.POPOVER_DROPDOWN_MAX_HEIGHT,
     padding = CONST.MODAL.POPOVER_MENU_PADDING,
     anchorEdge = CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
-}: UsePopoverEditStateOptions) {
+}: UsePopoverEditStateOptions<T>) {
     const {windowHeight} = useWindowDimensions();
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const [isEditing, setIsEditing] = useState(false);
@@ -93,7 +104,7 @@ function usePopoverEditStateImpl({
         setIsEditing(false);
     };
 
-    const handleSave = (newValue: unknown) => {
+    const handleSave = (newValue: T) => {
         if (value !== undefined && onSave) {
             const shouldSave = isEqual ? !isEqual(newValue, value) : !Object.is(newValue, value);
             if (shouldSave) {
@@ -128,37 +139,6 @@ function usePopoverEditStateImpl({
         startEditing,
         cancelEditing,
         handleSave,
-    };
-}
-
-type UsePopoverEditStateOptionsGeneric<T> = {
-    canEdit: boolean | undefined;
-    value?: T;
-    onSave?: (value: T) => InlineEditSaveResult;
-    isEqual?: (newValue: T, originalValue: T) => boolean;
-    popoverHeight?: number;
-    padding?: number;
-    anchorEdge?: ValueOf<typeof CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL>;
-};
-
-/**
- * Hook for managing popover-based editing state (date picker, category picker, etc.).
- *
- * Handles:
- *   - Anchor ref for popover positioning
- *   - measureInWindow-based position calculation
- *   - Side selection (opens above the anchor when the popover can't fit below it)
- *   - Adaptive height calculation (shrinks popover when space is limited)
- *
- * Callers should pass `shouldSwitchPositionIfOverflow={false}` to the popover, since flipping the chosen side would cover the anchor.
- *   - Auto-open after layout via requestAnimationFrame
- *   - isEditing + isPopoverVisible toggling
- *   - Auto-cancel when canEdit becomes false
- *   - Value comparison to prevent no-op saves
- */
-function usePopoverEditState<T>(options: UsePopoverEditStateOptionsGeneric<T>) {
-    return usePopoverEditStateImpl(options as UsePopoverEditStateOptions) as ReturnType<typeof usePopoverEditStateImpl> & {
-        handleSave: (newValue: T) => void;
     };
 }
 

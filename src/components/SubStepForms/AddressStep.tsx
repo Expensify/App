@@ -73,13 +73,7 @@ type AddressStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPageProp
         shouldShowPatriotActLink?: boolean;
     };
 
-type AddressStepPropsWidened = Omit<AddressStepProps<keyof OnyxFormValuesMapping>, never>;
-
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function AddressStepImpl({
+function AddressStep<TFormID extends keyof OnyxFormValuesMapping>({
     formID,
     formTitle,
     formPOBoxDisclaimer,
@@ -101,7 +95,7 @@ function AddressStepImpl({
     shouldValidateZipCodeFormat = true,
     shouldShowPatriotActLink = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.MASK,
-}: AddressStepPropsWidened) {
+}: AddressStepProps<TFormID>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
@@ -121,7 +115,7 @@ function AddressStepImpl({
         setDraftValues(formID, {[inputFieldsIDs.country]: defaultValues.country});
     }, [defaultValues.country, formID, inputFieldsIDs.country, shouldAllowCountryChange]);
 
-    const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
+    const validate = (values: FormOnyxValues<TFormID>): FormInputErrors<TFormID> => {
         const errors = getFieldRequiredErrors(values, stepFields, translate);
 
         const street = getStringFormValue(values, inputFieldsIDs.street);
@@ -185,10 +179,6 @@ function AddressStepImpl({
             </View>
         </FormProvider>
     );
-}
-
-function AddressStep<TFormID extends keyof OnyxFormValuesMapping>(props: AddressStepProps<TFormID>) {
-    return <AddressStepImpl {...(props as unknown as AddressStepPropsWidened)} />;
 }
 
 export default AddressStep;
