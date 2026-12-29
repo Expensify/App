@@ -16,8 +16,10 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 
+type APIWrite = typeof API.write;
+
 describe('Policy vendor creation', () => {
-    let writeSpy: jest.SpyInstance<ReturnType<typeof API.write>, Parameters<typeof API.write>>;
+    let writeSpy: jest.SpyInstance<ReturnType<APIWrite>, Parameters<APIWrite>>;
 
     beforeEach(() => {
         writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
