@@ -8,7 +8,6 @@
 import type {TableHandle} from '@components/Table';
 import type {WorkspaceListTableProps, WorkspaceRowData, WorkspaceTableColumnKey} from '@components/Tables/WorkspaceListTable';
 import WorkspaceListTable from '@components/Tables/WorkspaceListTable';
-import isWorkspaceShownByDefault from '@components/Tables/WorkspaceListTable/isWorkspaceShownByDefault';
 import WorkspaceListTableSkeleton from '@components/Tables/WorkspaceListTable/WorkspaceListTableSkeleton';
 
 import useRunAfterTransitionsOnMount from '@hooks/useRunAfterTransitionsOnMount';
@@ -83,7 +82,7 @@ function WorkspaceListDeferredTable({workspaces, headerComponent, selectedKeys, 
         return (
             <>
                 {headerComponent}
-                <WorkspaceListTableSkeleton rowCount={workspaces.filter(isWorkspaceShownByDefault).length} />
+                <WorkspaceListTableSkeleton rowCount={workspaces.filter((workspace) => !workspace.isArchived).length} />
             </>
         );
     }

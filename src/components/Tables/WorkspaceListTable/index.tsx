@@ -32,7 +32,6 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
-import isWorkspaceShownByDefault from './isWorkspaceShownByDefault';
 import WorkspaceRow from './WorkspaceTableRow';
 
 type WorkspaceTableColumnKey = 'workspaces' | 'owner' | 'type' | 'actions';
@@ -183,7 +182,7 @@ export default function WorkspaceListTable({ref, workspaces, headerComponent, se
         }
 
         if (!filterValues || filterValues.length === 0) {
-            return isWorkspaceShownByDefault(item);
+            return !item.isArchived;
         }
 
         if (filterValues.includes(CONST.POLICY.WORKSPACE_STATUS.ACTIVE) && !item.isArchived) {
@@ -234,7 +233,7 @@ export default function WorkspaceListTable({ref, workspaces, headerComponent, se
             ref={ref}
             shouldUseDynamicColumns
             columnResizingID={CONST.TABLES.COLUMN_RESIZING_IDS.WORKSPACE_LIST}
-            data={canSeeFilter ? workspaces : workspaces.filter(isWorkspaceShownByDefault)}
+            data={canSeeFilter ? workspaces : workspaces.filter((w) => !w.isArchived)}
             columns={workspaceTableColumns}
             renderItem={renderTableItem}
             compareItems={compareTableItems}
