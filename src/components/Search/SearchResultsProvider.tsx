@@ -1,3 +1,4 @@
+import useDeferredWhileRHPOpen from '@hooks/useDeferredWhileRHPOpen';
 import useStableObjectReference from '@hooks/useStableObjectReference';
 import useTodoSearchResults from '@hooks/useTodoSearchResults';
 
@@ -45,7 +46,11 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     const {currentSearchHash, currentSearchKey, currentSearchQueryJSON, suggestedSearches} = useSearchQueryContext();
     const currentRecentSearchHash = currentSearchQueryJSON?.recentSearchHash ?? -1;
 
-    const [snapshotSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentSearchHash}`);
+    const [latestSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentSearchHash}`);
+    const deferredSnapshot = useDeferredWhileRHPOpen({hash: currentSearchHash, searchResults: latestSearchResults});
+    // Only an update to results already on screen can wait. Another search, or its first results, shows right away.
+    const canShowDeferredSnapshot = deferredSnapshot.hash === currentSearchHash && !!deferredSnapshot.searchResults?.data && !!latestSearchResults?.data;
+    const snapshotSearchResults = canShowDeferredSnapshot ? deferredSnapshot.searchResults : latestSearchResults;
 
     const shouldUseLiveData = !!currentSearchKey && isTodoSearch(currentRecentSearchHash, suggestedSearches);
     // A to-do search has no snapshot to carry the backend's aggregate, so the breakdown the footer asks for is
