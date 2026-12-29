@@ -232,7 +232,7 @@ Expensify adds new rates when HMRC publishes new Advisory Fuel Rates, usually ea
 
 The standard HMRC mileage rate stays enabled alongside them, without a tax rate. If you want members to use only the Advisory Fuel Rates, disable the standard rate.
 
-To hide rates your members don't need, disable them instead of deleting them. If you haven't edited a disabled rate, its replacement is added disabled too, but a deleted rate is added again with the next update.
+To hide rates your members don't need, disable them instead of deleting them. If you haven't edited a disabled rate, its replacement is added disabled too. Deleting a current or future government rate disables **Auto-update government rate**.
 
 If you disable **Taxes** or **Track tax**, future updates add the single standard HMRC mileage rate instead. The Advisory Fuel Rate distance rates already in the workspace stay.
 
