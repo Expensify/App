@@ -3,8 +3,6 @@ import {render, screen} from '@testing-library/react-native';
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 
-import type VisibilityStyles from '@styles/utils/visibility/types';
-
 import CONST from '@src/CONST';
 
 import type {ReactNode} from 'react';
@@ -27,7 +25,7 @@ const SidePanelModal = jest.requireActual<{default: React.ComponentType<SidePane
 
 jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
 // The native version of these styles is empty
-jest.mock('@styles/utils/visibility', () => jest.requireActual<{default: VisibilityStyles}>('@styles/utils/visibility/index.ts'));
+jest.mock('@styles/utils/visibility', () => jest.requireActual<Record<string, unknown>>('@styles/utils/visibility/index.ts'));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({isExtraLargeScreenWidth: false, shouldUseNarrowLayout: false}));
 jest.mock(
     '@components/FocusTrap/FocusTrapForModal',
