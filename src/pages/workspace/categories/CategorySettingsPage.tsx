@@ -21,6 +21,7 @@ import useExpenseDefaultConditionNames from '@hooks/useExpenseDefaultConditionNa
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMembersNeedCategoryModal from '@hooks/useMembersNeedCategoryModal';
+import useNavigationAfterInlineSave from '@hooks/useNavigationAfterInlineSave';
 import useNetwork from '@hooks/useNetwork';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
 import useOnyx from '@hooks/useOnyx';
@@ -44,6 +45,7 @@ import {
 } from '@libs/CategoryUtils';
 import ComposerFocusManager from '@libs/ComposerFocusManager';
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isDisablingOrDeletingLastEnabledCategory} from '@libs/OptionsListUtils';
@@ -72,6 +74,7 @@ import {callIfAuthenticated} from '@userActions/Session';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {authTokenTypeSelector} from '@src/selectors/Session';
 
@@ -85,9 +88,11 @@ type CategorySettingsPageProps =
 
 function CategorySettingsPage({route: {params, name}, navigation}: CategorySettingsPageProps) {
     const {policyID, categoryName} = params;
+    const backTo = 'backTo' in params && typeof params.backTo === 'string' ? params.backTo : undefined;
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
-    const {isBetaEnabledOrUnknown} = usePermissions();
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
+    const isInlineEditEnabled = isBetaEnabled(CONST.BETAS.INLINE_SETTINGS_FIELDS);
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Trashcan', 'Plus', 'Bolt']);
@@ -155,12 +160,24 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
 
     const isFocused = useIsFocused();
 
+    // Blurring saves the input being typed in. A press on a row leaves the input focused in the native apps, and leaving
+    // the page with an unsaved edit in a focused input asks to discard it.
+    const saveFocusedInput = () => {
+        ComposerFocusManager.blurActiveInput();
+        Keyboard.dismiss();
+    };
+    const {navigateAfterSave, trackInputEditing, holdNavigationForRename, releaseNavigationAfterRename} = useNavigationAfterInlineSave(saveFocusedInput);
+
     useEffect(() => {
-        if (policyCategory?.name === categoryName || !isFocused) {
+        if (!isFocused) {
             return;
         }
-        navigation.setParams({categoryName: policyCategory?.name});
-    }, [categoryName, navigation, policyCategory?.name, isFocused]);
+        if (policyCategory?.name !== categoryName) {
+            navigation.setParams({categoryName: policyCategory?.name});
+            return;
+        }
+        releaseNavigationAfterRename();
+    }, [categoryName, navigation, policyCategory?.name, isFocused, releaseNavigationAfterRename]);
 
     const categoryApprover = getCategoryApproverRule(policy?.rules?.approvalRules ?? [], categoryName)?.approver ?? '';
     const approverText = usePersonalDetailByLogin(categoryApprover, (personalDetails) => formatPhoneNumber(personalDetails?.displayName ?? categoryApprover));
@@ -209,20 +226,12 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
         });
     };
 
-    // Blurring saves the input being typed in. A press on a row leaves the input focused in the native apps, and leaving
-    // the page with an unsaved edit in a focused input asks to discard it.
-    const saveFocusedInput = () => {
-        ComposerFocusManager.blurActiveInput();
-        Keyboard.dismiss();
-    };
-
     const navigateToVisibleTo = () => {
-        saveFocusedInput();
         startSpan(CONST.TELEMETRY.SPAN_OPEN_CATEGORY_VISIBLE_TO, {
             name: CONST.TELEMETRY.SPAN_OPEN_CATEGORY_VISIBLE_TO,
             op: CONST.TELEMETRY.SPAN_OPEN_CATEGORY_VISIBLE_TO,
         });
-        Navigation.navigate(buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_VISIBLE_TO.path));
+        navigateAfterSave(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_VISIBLE_TO.path)));
     };
 
     const deleteCategory = () => {
@@ -253,23 +262,54 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
 
     /** Collect sees this section but every destination is Control-only, so upgrade instead of hitting Not Found. */
     const navigateToCategoryRule = (dynamicRouteSuffix: string) => {
-        saveFocusedInput();
-        const ruleRoute = buildDynamicRoute(dynamicRouteSuffix);
-        if (tryNavigateToControlPolicyUpgrade(policy, CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.alias, ruleRoute)) {
-            return;
-        }
-        Navigation.navigate(ruleRoute);
+        navigateAfterSave(() => {
+            const ruleRoute = createDynamicRoute(dynamicRouteSuffix);
+            if (tryNavigateToControlPolicyUpgrade(policy, CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.alias, ruleRoute)) {
+                return;
+            }
+            Navigation.navigate(ruleRoute);
+        });
+    };
+
+    const openCategoryRule = (dynamicRouteSuffix: string) => {
+        callIfAuthenticated(() => navigateToCategoryRule(dynamicRouteSuffix), session)();
     };
 
     if (!policyCategory) {
         return <NotFoundPage />;
     }
 
-    // The codes need the Control plan. After the upgrade they are edited on these settings, so the upgrade page comes back here.
-    const canEditCodes = canWriteCategories && isControlPolicy(policy);
-    const navigateToCodesUpgrade = () => {
-        saveFocusedInput();
-        Navigation.navigate(ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias, Navigation.getActiveRoute()));
+    // Without the beta, each field is still edited on a page of its own.
+    const editCategoryRoute = buildDynamicRoute(isQuickSettingsFlow ? DYNAMIC_ROUTES.SETTINGS_CATEGORY_EDIT.path : DYNAMIC_ROUTES.WORKSPACE_CATEGORY_EDIT.path);
+    const glCodeRoute = isQuickSettingsFlow
+        ? ROUTES.SETTINGS_CATEGORY_GL_CODE.getRoute(policyID, policyCategory.name, backTo)
+        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_GL_CODE.path);
+    const payrollCodeRoute = isQuickSettingsFlow
+        ? ROUTES.SETTINGS_CATEGORY_PAYROLL_CODE.getRoute(policyID, policyCategory.name, backTo)
+        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path);
+
+    const isControl = isControlPolicy(policy);
+    const canEditNameInline = isInlineEditEnabled && canWriteCategories;
+    const canEditCodesInline = canEditNameInline && isControl;
+
+    /**
+     * The codes need the Control plan, so Collect upgrades first. With the beta the codes are then edited on these settings,
+     * so the upgrade page comes back here. Without it, the upgrade page goes on to the code's own page.
+     */
+    const navigateToCode = (codeRoute: Route, routeAfterUpgrade: Route) => {
+        if (!isControl) {
+            navigateAfterSave(() =>
+                Navigation.navigate(
+                    ROUTES.WORKSPACE_UPGRADE.getRoute(
+                        policyID,
+                        CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias,
+                        isInlineEditEnabled ? Navigation.getActiveRoute() : routeAfterUpgrade,
+                    ),
+                ),
+            );
+            return;
+        }
+        Navigation.navigate(codeRoute);
     };
 
     // The category name is a single-line value, so it is validated and saved with any pasted line breaks turned into spaces.
@@ -281,6 +321,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     };
 
     const renameCategory = (newName: string) => {
+        holdNavigationForRename();
         renamePolicyCategory(policyData, {oldName: policyCategory.name, newName}, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
     };
 
@@ -340,9 +381,9 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                             </View>
                         </View>
                     </OfflineWithFeedback>
-                    {/* Members who can't edit the category keep the read-only rows, so every value on the page looks the same to them. */}
+                    {/* Without the beta the fields stay rows. Members who can't edit the category keep rows too, so every value on the page looks the same to them. */}
                     <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.name}>
-                        {canWriteCategories ? (
+                        {canEditNameInline ? (
                             <View style={[styles.mh5, styles.mb3]}>
                                 <SaveOnBlurTextInput
                                     label={translate('common.name')}
@@ -351,6 +392,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                     onSave={renameCategory}
                                     getValueToSave={getCategoryNameToSave}
                                     getErrorMessage={getCategoryNameErrorText}
+                                    onEditingChange={trackInputEditing}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_NAME}
                                 />
                             </View>
@@ -358,11 +400,13 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                             <MenuItemField
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_NAME}
                                 name={translate('common.name')}
+                                onPress={canWriteCategories ? () => Navigation.navigate(editCategoryRoute) : undefined}
+                                linkRoute={editCategoryRoute}
                                 value={decodedCategoryName}
                             />
                         )}
                     </OfflineWithFeedback>
-                    {isControlPolicy(policy) && (
+                    {isControl && (
                         <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.visibleTo}>
                             <MenuItemField
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_VISIBLE_TO}
@@ -374,7 +418,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                             />
                         </OfflineWithFeedback>
                     )}
-                    {canEditCodes ? (
+                    {canEditCodesInline ? (
                         <View style={[styles.mh5, styles.mv3]}>
                             <FormFields>
                                 <OfflineWithFeedback pendingAction={policyCategory.pendingFields?.['GL Code']}>
@@ -384,6 +428,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                         value={policyCategory['GL Code'] ?? ''}
                                         onSave={(glCode) => setPolicyCategoryGLCode(policyID, policyCategory.name, glCode, policyCategories)}
                                         getErrorMessage={getCodeErrorText}
+                                        onEditingChange={trackInputEditing}
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_GL_CODE}
                                     />
                                 </OfflineWithFeedback>
@@ -394,6 +439,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                         value={policyCategory['Payroll Code'] ?? ''}
                                         onSave={(payrollCode) => setPolicyCategoryPayrollCode(policyID, policyCategory.name, payrollCode, policyCategories)}
                                         getErrorMessage={getCodeErrorText}
+                                        onEditingChange={trackInputEditing}
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_PAYROLL_CODE}
                                     />
                                 </OfflineWithFeedback>
@@ -405,7 +451,8 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 <MenuItemField
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_GL_CODE}
                                     name={translate('workspace.categories.glCode')}
-                                    onPress={canWriteCategories ? navigateToCodesUpgrade : undefined}
+                                    onPress={canWriteCategories ? () => navigateToCode(glCodeRoute, glCodeRoute) : undefined}
+                                    linkRoute={isControl ? glCodeRoute : undefined}
                                     value={policyCategory['GL Code']}
                                 />
                             </OfflineWithFeedback>
@@ -413,7 +460,8 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 <MenuItemField
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_PAYROLL_CODE}
                                     name={translate('workspace.categories.payrollCode')}
-                                    onPress={canWriteCategories ? navigateToCodesUpgrade : undefined}
+                                    onPress={canWriteCategories ? () => navigateToCode(payrollCodeRoute, buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path)) : undefined}
+                                    linkRoute={isControl ? payrollCodeRoute : undefined}
                                     value={policyCategory['Payroll Code']}
                                 />
                             </OfflineWithFeedback>
@@ -494,7 +542,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 >
                                     <MenuItem.Root
                                         sentryLabel={rule.sentryLabel}
-                                        onPress={rule.isDisabled ? undefined : callIfAuthenticated(() => navigateToCategoryRule(rule.dynamicRoutePath), session)}
+                                        onPress={rule.isDisabled ? undefined : () => openCategoryRule(rule.dynamicRoutePath)}
                                         isDisabled={rule.isDisabled}
                                     >
                                         <MenuItem.Row>

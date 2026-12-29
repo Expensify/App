@@ -28,11 +28,14 @@ type SaveOnBlurTextInputProps = Omit<BaseTextInputProps, 'value' | 'defaultValue
 
     /** Error for a value the field cannot save, or nothing when it can */
     getErrorMessage?: (newValue: string) => string | undefined;
+
+    /** Called when the input takes focus, and again once it has handled losing it, which is after any save */
+    onEditingChange?: (isEditing: boolean) => void;
 };
 
 const trimValue = (typedValue: string) => typedValue.trim();
 
-function SaveOnBlurTextInput({value, onSave, getValueToSave = trimValue, getErrorMessage, ...textInputProps}: SaveOnBlurTextInputProps) {
+function SaveOnBlurTextInput({value, onSave, getValueToSave = trimValue, getErrorMessage, onEditingChange, ...textInputProps}: SaveOnBlurTextInputProps) {
     const {translate} = useLocalize();
     const [inputError, setInputError] = useState('');
     const {inputValue, setInputValue, isEdited, startEditing, finishEditing, discardEditing} = useMirroredInputValue(value, () => setInputError(''));
@@ -47,6 +50,7 @@ function SaveOnBlurTextInput({value, onSave, getValueToSave = trimValue, getErro
         discardEdit: () => {
             discardEditing();
             setInputError('');
+            onEditingChange?.(false);
         },
         focusInput: () => {
             if (!isTextInputRef(inputRef.current)) {
@@ -57,9 +61,6 @@ function SaveOnBlurTextInput({value, onSave, getValueToSave = trimValue, getErro
     });
 
     const saveValue = () => {
-        if (shouldKeepEditOnBlur()) {
-            return;
-        }
         const typedValue = finishEditing();
         // Leaving the input untouched is not an edit, so it neither validates nor saves.
         if (typedValue === undefined) {
@@ -81,14 +82,27 @@ function SaveOnBlurTextInput({value, onSave, getValueToSave = trimValue, getErro
         onSave(newValue);
     };
 
+    const startEdit = () => {
+        startEditing();
+        onEditingChange?.(true);
+    };
+
+    const endEdit = () => {
+        if (shouldKeepEditOnBlur()) {
+            return;
+        }
+        saveValue();
+        onEditingChange?.(false);
+    };
+
     return (
         <TextInput
             {...textInputProps}
             ref={inputRef}
             value={inputValue}
             onChangeText={setInputValue}
-            onFocus={startEditing}
-            onBlur={saveValue}
+            onFocus={startEdit}
+            onBlur={endEdit}
             errorText={inputError}
         />
     );

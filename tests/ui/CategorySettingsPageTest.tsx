@@ -42,6 +42,11 @@ import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
+// The test renders the page in a navigator of its own, which the app's route helpers cannot read the active route from.
+jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => ({
+    __esModule: true,
+    default: (dynamicRouteSuffix: string) => dynamicRouteSuffix,
+}));
 jest.mock('@components/Modal/ReanimatedModal', () => {
     const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
     return MockReanimatedModal;
@@ -82,7 +87,11 @@ describe('CategorySettingsPage inline fields', () => {
     let visibleToLabel = '';
 
     /** Seeds a workspace with two categories and opens the settings of the first */
-    const openCategorySettings = async ({isControl = true, role = CONST.POLICY.ROLE.ADMIN}: {isControl?: boolean; role?: ValueOf<typeof CONST.POLICY.ROLE>} = {}) => {
+    const openCategorySettings = async ({
+        isControl = true,
+        role = CONST.POLICY.ROLE.ADMIN,
+        isInlineEditEnabled = true,
+    }: {isControl?: boolean; role?: ValueOf<typeof CONST.POLICY.ROLE>; isInlineEditEnabled?: boolean} = {}) => {
         await TestHelper.signInWithTestUser();
         const policy = {
             ...LHNTestUtils.getFakePolicy(),
@@ -95,6 +104,7 @@ describe('CategorySettingsPage inline fields', () => {
             [TRAVEL]: {name: TRAVEL, enabled: true},
         };
         await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, isInlineEditEnabled ? [CONST.BETAS.INLINE_SETTINGS_FIELDS] : []);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`, categories);
         });
@@ -275,6 +285,68 @@ describe('CategorySettingsPage inline fields', () => {
         expect(navigate).toHaveBeenCalledTimes(2);
         expect(navigate).toHaveBeenNthCalledWith(1, upgradeRoute);
         expect(navigate).toHaveBeenNthCalledWith(2, upgradeRoute);
+    });
+
+    it('keeps the name and the codes as rows that open their pages while the beta is off', async () => {
+        // Given a category on a Control workspace of an account without the inline fields beta
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(jest.fn());
+        await openCategorySettings({isInlineEditEnabled: false});
+
+        // When its settings show and the GL code row is pressed
+        // Then no field is an input, and the row opens the GL code page as it did before the beta
+        expect(screen.queryByDisplayValue(MEALS)).not.toBeOnTheScreen();
+        expect(screen.queryByDisplayValue('6400')).not.toBeOnTheScreen();
+        fireEvent.press(screen.getByRole('link', {name: new RegExp(`^${glCodeLabel}`)}), {nativeEvent: {}, preventDefault: jest.fn()});
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate.mock.calls.at(0)?.at(0)).toContain('gl-code');
+    });
+
+    it('opens Visible to only once a rename saved by the same press has reached the route', async () => {
+        // Given the settings of a category whose name input holds a new name and still has focus, on a rename that
+        // takes a moment to land
+        const renamePolicyCategory = jest.spyOn(CategoryActions, 'renamePolicyCategory').mockImplementation(jest.fn());
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(jest.fn());
+        const {policy} = await openCategorySettings();
+        const nameInput = screen.getByLabelText(nameLabel);
+        jest.spyOn(ComposerFocusManager, 'blurActiveInput').mockImplementation(() => fireEvent(nameInput, 'blur'));
+        fireEvent(nameInput, 'focus');
+        fireEvent.changeText(nameInput, 'Dining');
+
+        // When the Visible to row is pressed, which saves the name
+        fireEvent.press(screen.getByRole('link', {name: new RegExp(`^${visibleToLabel}`)}), {nativeEvent: {}, preventDefault: jest.fn()});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page does not open yet, because its route would still name the category that is being renamed away
+        expect(renamePolicyCategory).toHaveBeenCalledTimes(1);
+        expect(navigate).not.toHaveBeenCalled();
+
+        // When the rename lands
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`, {Dining: {name: 'Dining', enabled: true, previousCategoryName: MEALS}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page opens, from a route built after the settings took the new name
+        expect(navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens Visible to right after saving a code typed before the press', async () => {
+        // Given the settings of a category whose GL code input holds a new code and still has focus
+        const setPolicyCategoryGLCode = jest.spyOn(CategoryActions, 'setPolicyCategoryGLCode').mockImplementation(jest.fn());
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(jest.fn());
+        await openCategorySettings();
+        const glCodeInput = screen.getByLabelText(glCodeLabel);
+        jest.spyOn(ComposerFocusManager, 'blurActiveInput').mockImplementation(() => fireEvent(glCodeInput, 'blur'));
+        fireEvent(glCodeInput, 'focus');
+        fireEvent.changeText(glCodeInput, '6500');
+
+        // When the Visible to row is pressed
+        fireEvent.press(screen.getByRole('link', {name: new RegExp(`^${visibleToLabel}`)}), {nativeEvent: {}, preventDefault: jest.fn()});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the code is saved and the page opens, as no rename is on its way to the route
+        expect(setPolicyCategoryGLCode).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledTimes(1);
     });
 
     it('keeps every field a read-only row for a member who cannot edit categories', async () => {
