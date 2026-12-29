@@ -117,14 +117,14 @@ describe('useModalCardStyleInterpolator', () => {
             isOpenedByContent: true,
         });
         // Animated values turn into plain numbers when they are serialized
-        const getTranslateX = () => (JSON.parse(JSON.stringify(style.cardStyle)) as {transform: Array<{translateX: number}>}).transform.at(0)?.translateX;
+        const getCurrentCardStyle = (): unknown => JSON.parse(JSON.stringify(style.cardStyle));
 
         // When the card opens, then it is already in its final place, because a second slide would end later than the one of the content
-        expect(getTranslateX()).toBe(0);
+        expect(getCurrentCardStyle()).toMatchObject({transform: [{translateX: 0}]});
 
         // When the card is closing and the stack is halfway, then the card follows the stack, so Back still slides the content out
         closing.setValue(1);
         stackProgress.setValue(0.5);
-        expect(getTranslateX()).toBe(SCREEN_WIDTH / 2);
+        expect(getCurrentCardStyle()).toMatchObject({transform: [{translateX: SCREEN_WIDTH / 2}]});
     });
 });
