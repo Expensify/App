@@ -5,6 +5,7 @@ import SelectionList from '@components/SelectionList';
 
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
+import {toIndexMap} from '@libs/RuleUtils';
 
 import RejectExpenseReportPage from '@pages/RejectExpenseReportPage';
 
@@ -13,20 +14,33 @@ import {navigateToConciergeChat} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportActions} from '@src/types/onyx';
+import type {IntroSelected, Policy, Report, ReportActions, Rule} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
+import type {OnyxCollection} from 'react-native-onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const REPORT_ID = '3646885945156113';
 const OWNER_ACCOUNT_ID = 155;
 const CURRENT_USER_ACCOUNT_ID = 156;
 const VENDOR_ACCOUNT_ID = 157;
+const CONCIERGE_REPORT_ID = '999';
+const INTRO_SELECTED: IntroSelected = {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL};
+const RULES: OnyxCollection<Rule> = {
+    [`${ONYXKEYS.COLLECTION.RULE}1`]: {
+        scope: CONST.RULES.SCOPE.POLICY,
+        scopeID: 'A',
+        triggers: toIndexMap([CONST.RULES.TRIGGERS.REPORT_SUBMIT]),
+        filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, right: 1000},
+        actions: toIndexMap([{name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'approver@expensifail.com'}]),
+    },
+};
 
 const mockCallOrder: string[] = [];
 
@@ -88,6 +102,12 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 156, 
 jest.mock('@hooks/useDelegateAccountID', () => () => undefined);
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, formatPhoneNumber: (phone: string) => phone}));
 
+// The submit handler reads Onyx before it rejects, so let that read finish before checking what it did
+async function submitRejection() {
+    fireEvent.press(screen.getByTestId('submit'));
+    await waitForBatchedUpdatesWithAct();
+}
+
 function renderPage() {
     render(<RejectExpenseReportPage {...createMock<React.ComponentProps<typeof RejectExpenseReportPage>>({route: {params: {reportID: REPORT_ID}}})} />, {
         wrapper: PersonalDetailsByLoginProvider,
@@ -123,7 +143,7 @@ describe('RejectExpenseReportPage', () => {
         await waitForBatchedUpdates();
 
         // When the approver submits the rejection
-        fireEvent.press(screen.getByTestId('submit'));
+        await submitRejection();
 
         // Then the app leaves the bill and opens Concierge, and only then rejects it, because the bill screen can't follow the removal
         expect(Navigation.dismissModal).toHaveBeenCalled();
@@ -159,11 +179,73 @@ describe('RejectExpenseReportPage', () => {
         await waitForBatchedUpdates();
 
         // When the approver submits the rejection
-        fireEvent.press(screen.getByTestId('submit'));
+        await submitRejection();
 
         // Then the report is rejected and the modal closes, without opening Concierge
         expect(mockCallOrder).toEqual(['rejectExpenseReport', 'goBack']);
         expect(navigateToConciergeChat).not.toHaveBeenCalled();
+    });
+
+    it('rejects an expense report with the stored rules and track intent', async () => {
+        // Given a submitted expense report, a workspace rule and a track onboarding choice, because rejectExpenseReport
+        // builds the report's optimistic next step from both the rules and the track intent
+        await Onyx.multiSet({
+            [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const]: createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: OWNER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                policyID: 'A',
+                stateNum: 1,
+                statusNum: 1,
+            }),
+            [ONYXKEYS.NVP_INTRO_SELECTED]: INTRO_SELECTED,
+            ...RULES,
+        });
+        await waitForBatchedUpdates();
+        renderPage();
+        await waitForBatchedUpdates();
+
+        // When the approver submits the rejection
+        await submitRejection();
+
+        // Then the page goes back only after rejectExpenseReport ran
+        expect(mockCallOrder).toEqual(['rejectExpenseReport', 'goBack']);
+        // And the stored track intent is its isTrackIntentUser argument
+        expect(jest.mocked(rejectExpenseReport).mock.lastCall?.[6]).toBe(true);
+        // And the stored rules are its rules argument
+        expect(jest.mocked(rejectExpenseReport).mock.lastCall?.[8]).toEqual(RULES);
+    });
+
+    it('opens the stored Concierge chat with the stored tour status when it rejects a bill back to the vendor', async () => {
+        // Given a submitted bill and a stored Concierge chat, onboarding choice and viewed tour, because Concierge
+        // opens with them after the app leaves the bill
+        await Onyx.multiSet({
+            [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const]: createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: OWNER_ACCOUNT_ID,
+                billSenderAccountID: VENDOR_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                policyID: 'A',
+                stateNum: 1,
+                statusNum: 1,
+            }),
+            [ONYXKEYS.CONCIERGE_REPORT_ID]: CONCIERGE_REPORT_ID,
+            [ONYXKEYS.NVP_INTRO_SELECTED]: INTRO_SELECTED,
+            [ONYXKEYS.NVP_ONBOARDING]: {selfTourViewed: true, hasCompletedGuidedSetupFlow: false},
+        });
+        await waitForBatchedUpdates();
+        renderPage();
+        await waitForBatchedUpdates();
+
+        // When the approver submits the rejection
+        await submitRejection();
+
+        // Then Concierge opens with the stored chat, onboarding choice and tour status
+        expect(navigateToConciergeChat).toHaveBeenCalledWith(
+            expect.objectContaining({conciergeReportID: CONCIERGE_REPORT_ID, introSelected: INTRO_SELECTED, isSelfTourViewed: true, hasCompletedGuidedSetupFlow: false}),
+        );
     });
 
     it('returns to Search before rejecting a bill opened from Search', async () => {
@@ -185,7 +267,7 @@ describe('RejectExpenseReportPage', () => {
         await waitForBatchedUpdates();
 
         // When the approver submits the rejection to the vendor
-        fireEvent.press(screen.getByTestId('submit'));
+        await submitRejection();
 
         // Then the app returns to Search before deleting the bill, without opening Concierge
         expect(mockCallOrder).toEqual(['dismissModal', 'rejectExpenseReport']);
@@ -245,7 +327,7 @@ describe('RejectExpenseReportPage', () => {
         if (vendor) {
             act(() => picker?.onSelectRow?.(vendor));
         }
-        fireEvent.press(screen.getByTestId('submit'));
+        await submitRejection();
 
         // Then any picker lists the previous approver and the vendor, and Auth gets the vendor ID
         if (showsPicker) {
@@ -295,7 +377,7 @@ describe('RejectExpenseReportPage', () => {
         await waitForBatchedUpdates();
 
         // When the current approver rejects the bill
-        fireEvent.press(screen.getByTestId('submit'));
+        await submitRejection();
 
         // Then the bill receiver is the last approver. Instant submit hides the invoice sender like Classic, so the bill goes to the bill receiver without a picker.
         const picker = jest.mocked(SelectionList).mock.lastCall?.[0];

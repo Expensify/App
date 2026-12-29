@@ -26,7 +26,7 @@ function YourSpendSection() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {cardPaddingHorizontal} = useLayoutSpacing();
+    const {cardRowHoverInset} = useLayoutSpacing();
     const icons = useMemoizedLazyExpensifyIcons(['ThumbsUpHourglass', 'MoneyBag']);
     const [isExpanded, setIsExpanded] = useState(false);
 
@@ -44,7 +44,7 @@ function YourSpendSection() {
         return null;
     }
 
-    const wrapperStyle = [styles.alignItemsCenter, cardPaddingHorizontal];
+    const wrapperStyle = [styles.alignItemsCenter, cardRowHoverInset, styles.br2];
     const visibleSummaryRowsCount = (isApprovalRowVisible ? 1 : 0) + (isPaymentRowVisible ? 1 : 0);
     const cardLimit = Math.max(0, CONST.HOME.SECTION_VISIBLE_LIMIT - visibleSummaryRowsCount);
     const hiddenCount = Math.max(0, cardRows.length - cardLimit);

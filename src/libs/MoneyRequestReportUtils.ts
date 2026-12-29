@@ -11,6 +11,7 @@ import type {ValueOf} from 'type-fest';
 
 import {getStableReportSelector} from '@selectors/Report';
 
+import {isBillReport} from './BillUtils';
 import {getCategoryGLCode, hasAnyCategoryGLCode} from './CategoryUtils';
 import {getLatestErrorField} from './ErrorUtils';
 import {hasPendingSubmitWriteForReport} from './pendingSubmitWrite';
@@ -19,6 +20,7 @@ import {getIOUActionsByTransactionID, getOriginalMessage, isDeletedAction, isDel
 import {
     getMoneyRequestSpendBreakdown,
     getNonHeldAndFullAmount,
+    getReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOnlyHeldExpenses as hasOnlyHeldExpensesReportUtils,
     hasOnlyNonReimbursableTransactions,
@@ -251,6 +253,11 @@ const getTotalAmountForIOUReportPreviewButton = (
     transactions: Transaction[],
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
 ) => {
+    // Bills are paid in full including held expenses, so use the bill's reimbursable total directly.
+    if (reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY && isBillReport(report)) {
+        return convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency);
+    }
+
     // Determine whether the non-held amount is appropriate to display for the PAY button.
     const {nonHeldAmount, hasValidNonHeldAmount} = getNonHeldAndFullAmount(report, reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, transactions, convertToDisplayString);
     const hasOnlyHeldExpenses = hasOnlyHeldExpensesReportUtils(transactions);

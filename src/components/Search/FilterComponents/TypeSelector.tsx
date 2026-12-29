@@ -1,5 +1,6 @@
 import type {SearchFilterCommonProps} from '@components/Search/types';
 
+import useBillSearchVisibility from '@hooks/useBillSearchVisibility';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
@@ -54,8 +55,9 @@ function TypeSelector({value = CONST.SEARCH.DATA_TYPES.EXPENSE, selectionListSty
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: typeOptionsPoliciesSelector});
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [hasSentInvoiceReport] = useOnyx(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT);
+    const {hasBills} = useBillSearchVisibility();
 
-    const types = getTypeOptions(translate, allPolicies, sessionEmail, hasSentInvoiceReport);
+    const types = getTypeOptions(translate, allPolicies, sessionEmail, hasSentInvoiceReport, hasBills);
 
     return (
         <SingleSelect

@@ -15,7 +15,6 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import Onyx from 'react-native-onyx';
@@ -103,13 +102,12 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
         const getFullMoneyRequestReport = () => getReportOrDraftReport({reportID: moneyRequestReport?.reportID, reportDraft: {}}) ?? moneyRequestReport;
 
         if (isApprove) {
-            const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, rules, introSelected, account] = await Onyx.multiGet([
+            const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, rules, introSelected] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
                 ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
                 ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
                 ONYXKEYS.COLLECTION.RULE,
                 ONYXKEYS.NVP_INTRO_SELECTED,
-                ONYXKEYS.ACCOUNT,
             ]);
             return () => {
                 confirmApproveReportViolations(() => {
@@ -130,7 +128,6 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                         full,
                         onApproved: animationCallback,
                         expenseReportPolicy: policy,
-                        delegateEmail: delegateEmailSelector(account),
                         delegateAccountID,
                         isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
                         allTransactionViolations: transactionViolations,

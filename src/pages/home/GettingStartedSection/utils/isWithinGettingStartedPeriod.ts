@@ -20,8 +20,8 @@ function isWithinGettingStartedPeriod(onboardingStartDate: string | undefined): 
         return false;
     }
 
-    const elapsed = Date.now() - startMs;
-    return elapsed >= 0 && elapsed <= SIXTY_DAYS_MS;
+    // The server stamps the start when the trial or workspace is created, so a start that is still ahead means the device clock is behind
+    return Date.now() - startMs <= SIXTY_DAYS_MS;
 }
 
 export default isWithinGettingStartedPeriod;

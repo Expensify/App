@@ -34,7 +34,7 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {currentSearchKey} = useSearchQueryContext();
+    const {currentSearchKey, pendingCardSearchQueryJSON} = useSearchQueryContext();
 
     const [textInputValue, setTextInputValue] = useState('');
 
@@ -57,8 +57,8 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
             return;
         }
 
-        // A keyword narrows the current search instead of starting a new one, so it keeps the search key.
-        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: updatedQuery, searchKey: currentSearchKey}));
+        // A keyword narrows the current search, so it keeps the same search key and any pending default feed.
+        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: updatedQuery, searchKey: currentSearchKey, resolveCardFeed: pendingCardSearchQueryJSON ? 'true' : undefined}));
     }
 
     return (

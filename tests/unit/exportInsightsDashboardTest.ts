@@ -1,8 +1,9 @@
 import createDownloadLink from '@libs/fileDownload/createDownloadLink.web';
 
+import type * as CopyInsightsChartImageModule from '@pages/Insights/copyInsightsChartImage/index.web';
 import exportInsightsDashboardNative from '@pages/Insights/exportInsightsDashboard/index.native';
 import type ExportInsightsDashboard from '@pages/Insights/exportInsightsDashboard/types';
-import type {InsightsCaptureRef} from '@pages/Insights/exportInsightsDashboard/types';
+import type {InsightsCaptureRef, InsightsChartImageSource} from '@pages/Insights/exportInsightsDashboard/types';
 
 import type {Options} from 'modern-screenshot';
 import type {ComponentRef} from 'react';
@@ -50,6 +51,33 @@ const fileName = 'Insights - Spend - This year - 2026-10-16.png';
 const backgroundColor = '#101010';
 const captureNode = jest.mocked<(node: Node, options?: Options) => Promise<HTMLCanvasElement>>(domToCanvas);
 const exportInsightsDashboard = jest.requireActual<{default: ExportInsightsDashboard}>('@pages/Insights/exportInsightsDashboard/index.web.ts').default;
+const {default: copyInsightsChartImage} = jest.requireActual<typeof CopyInsightsChartImageModule>('@pages/Insights/copyInsightsChartImage/index.web.ts');
+
+type MockClipboardItems = Array<{data: Record<string, Promise<Blob>>}>;
+
+function mockImageClipboard(write: (items: MockClipboardItems) => Promise<void>) {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const clipboardItem = Object.getOwnPropertyDescriptor(globalThis, 'ClipboardItem');
+    Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {write}});
+    Object.defineProperty(globalThis, 'ClipboardItem', {
+        configurable: true,
+        value: class ClipboardItem {
+            constructor(readonly data: Record<string, Promise<Blob>>) {}
+        },
+    });
+    return () => {
+        if (clipboard) {
+            Object.defineProperty(navigator, 'clipboard', clipboard);
+        } else {
+            Reflect.deleteProperty(navigator, 'clipboard');
+        }
+        if (clipboardItem) {
+            Object.defineProperty(globalThis, 'ClipboardItem', clipboardItem);
+        } else {
+            Reflect.deleteProperty(globalThis, 'ClipboardItem');
+        }
+    };
+}
 
 describe('exportInsightsDashboard on web', () => {
     const fillRect = jest.fn();
@@ -120,6 +148,69 @@ describe('exportInsightsDashboard on web', () => {
         // Then the caller can restore the button and show its retry error
         await expect(capture).rejects.toThrow('Could not encode Insights image');
         expect(createDownloadLink).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {cardType: 'chart', requiresCanvas: true},
+        {cardType: 'table', requiresCanvas: false},
+    ])('starts the clipboard write before capturing only the selected $cardType', async ({requiresCanvas}) => {
+        // Given a dashboard with multiple cards and a selected card waiting to render in light mode
+        const dashboard = document.body.appendChild(document.createElement('div'));
+        const chart = dashboard.appendChild(document.createElement('div'));
+        if (requiresCanvas) {
+            const plot = chart.appendChild(document.createElement('canvas'));
+            jest.spyOn(plot, 'toDataURL').mockReturnValue('data:image/png;base64,plot');
+        } else {
+            chart.appendChild(document.createElement('table'));
+        }
+        dashboard.appendChild(document.createElement('div'));
+        const captureReady = Promise.withResolvers<InsightsChartImageSource>();
+        const write = jest.fn(async ([item]: MockClipboardItems) => {
+            await expect(item.data['image/png']).resolves.toMatchObject({type: 'image/png'});
+        });
+        const restoreClipboard = mockImageClipboard(write);
+        captureNode.mockResolvedValueOnce(document.createElement('canvas'));
+
+        try {
+            // When the menu click requests a copy, the browser receives the write before any async capture work
+            const copy = copyInsightsChartImage(captureReady.promise);
+            expect(write).toHaveBeenCalledTimes(1);
+            expect(captureNode).not.toHaveBeenCalled();
+            captureReady.resolve({element: chart, backgroundColor, requiresCanvas});
+            await copy;
+
+            // Then only the selected card is rendered into the clipboard PNG
+            expect(captureNode).toHaveBeenCalledTimes(1);
+            expect(captureNode).toHaveBeenCalledWith(chart, expect.objectContaining({scale: 2, backgroundColor}));
+            expect(createDownloadLink).not.toHaveBeenCalled();
+        } finally {
+            dashboard.remove();
+            restoreClipboard();
+        }
+    });
+
+    it('handles a failed capture while the browser is still checking clipboard permission', async () => {
+        // Given a browser that waits for permission before reading the clipboard item
+        const permissionCheck = Promise.withResolvers<void>();
+        const restoreClipboard = mockImageClipboard(async ([item]) => {
+            await permissionCheck.promise;
+            await item.data['image/png'];
+        });
+        const captureReady = Promise.withResolvers<InsightsChartImageSource>();
+        try {
+            // When the chart fails before the browser reads the image
+            const copy = copyInsightsChartImage(captureReady.promise);
+            captureReady.reject(new Error('Chart did not render'));
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 0);
+            });
+            permissionCheck.resolve();
+
+            // Then the failure reaches the caller without an unhandled rejection
+            await expect(copy).rejects.toThrow('Chart did not render');
+        } finally {
+            restoreClipboard();
+        }
     });
 
     it('copies WebGL buffers after redraw and preserves each canvas CSS size in the clone', async () => {

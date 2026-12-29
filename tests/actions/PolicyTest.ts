@@ -4520,6 +4520,29 @@ describe('actions/Policy', () => {
             expect(failedPolicy?.areRulesEnabled).toBe(true);
             expect(failedPolicy?.requiresCategory).toBe(true);
         });
+
+        it('should evict bill snapshots that are not shown when disabling rules with preventSelfApproval enabled', async () => {
+            // Given a policy with rules and preventSelfApproval enabled and cached bill and expense snapshots
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}401`, {search: {hash: 401, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}402`, {search: {hash: 402, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+            await waitForBatchedUpdates();
+
+            const fakePolicy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                areRulesEnabled: true,
+                preventSelfApproval: true,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the policy admin disables rules on the policy
+            Policy.enablePolicyRules(fakePolicy, false, false);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot is cleared while the expense snapshot stays cached
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}401`)).toBeUndefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}402`)).toBeDefined();
+        });
     });
 
     describe('setWorkspaceApprovalMode', () => {
@@ -4966,6 +4989,66 @@ describe('actions/Policy', () => {
             expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SET_WORKSPACE_APPROVAL_MODE, expect.objectContaining({policyID}), expect.anything());
 
             apiWriteSpy.mockRestore();
+        });
+
+        it('should evict bill snapshots that are not shown when approvalMode changes', async () => {
+            // Given a policy with Approvals enabled and cached bill and expense snapshots
+            await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}201`, {search: {hash: 201, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}202`, {search: {hash: 202, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+            await waitForBatchedUpdates();
+
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+            const policyID = Policy.generatePolicyID();
+            const fakePolicy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: ESH_EMAIL,
+                owner: ESH_EMAIL,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the policy admin disables Approvals on the policy
+            Policy.setWorkspaceApprovalMode(fakePolicy, ESH_EMAIL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, ESH_ACCOUNT_ID, ESH_EMAIL, false, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot is cleared while the expense snapshot stays cached
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}201`)).toBeUndefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}202`)).toBeDefined();
+
+            apiWriteSpy.mockRestore();
+        });
+
+        it('should keep cached bill snapshots when changing approvalMode while offline', async () => {
+            // Given an offline user on a policy with Approvals enabled and a cached bill snapshot
+            await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}203`, {search: {hash: 203, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await waitForBatchedUpdates();
+
+            const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+            const policyID = Policy.generatePolicyID();
+            const fakePolicy: PolicyType = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: ESH_EMAIL,
+                owner: ESH_EMAIL,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the policy admin disables Approvals while offline
+            Policy.setWorkspaceApprovalMode(fakePolicy, ESH_EMAIL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, ESH_ACCOUNT_ID, ESH_EMAIL, false, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot stays intact for offline viewing
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}203`)).toBeDefined();
+
+            apiWriteSpy.mockRestore();
+            offlineSpy.mockRestore();
         });
 
         it('should not modify employee list when switching to non-OPTIONAL mode', async () => {
@@ -6191,6 +6274,82 @@ describe('actions/Policy', () => {
 
         it('should return "My Group Workspace" when the domain is SMS', () => {
             const workspaceName = Policy.generateDefaultWorkspaceName(TEST_SMS_DOMAIN_EMAIL, TEST_DISPLAY_NAME, undefined, TestHelper.translateLocal);
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {}));
+        });
+
+        it.each([
+            ['a C0 control', 'Esh\u0007Gupta'],
+            ['DEL', 'Esh\u007FGupta'],
+            ['a C1 control', 'Esh\u0085Gupta'],
+            ['an unpaired high surrogate', 'Esh\uD800Gupta'],
+            ['an unpaired low surrogate', 'Esh\uDC00Gupta'],
+            ['a leading tab', '\tEsh Gupta'],
+            ['a trailing line feed', 'Esh Gupta\n'],
+            ['a trailing C1 control', 'Esh Gupta\u0085'],
+            ['only control characters', '\n\t'],
+        ])('should use the group workspace name when the legacy display name has %s', (_invalidPart, legacyDisplayName) => {
+            // Given a display name saved before Auth checked name characters, which Auth now rejects in a policy name. Auth checks a name
+            // before trimming it, so a control character at either end must not be trimmed away into a name that looks valid.
+
+            // When a default name is generated for a public domain user, both without and with an earlier default workspace
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, legacyDisplayName, undefined, TestHelper.translateLocal);
+            const numberedWorkspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, legacyDisplayName, 1, TestHelper.translateLocal);
+
+            // Then the localized group workspace name is used instead of a cleaned copy of the display name, so Auth accepts the create request
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {}));
+            expect(numberedWorkspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {workspaceNumber: 2}));
+        });
+
+        it.each([
+            ['a line separator', 'Esh\u2028Gupta'],
+            ['a paragraph separator', 'Esh\u2029Gupta'],
+            ['an emoji outside the Basic Multilingual Plane', 'Esh Gupta \u{1F389}'],
+            ['accented and CJK letters', 'Jos\u00E9 \u674E'],
+        ])('should keep a valid display name with %s unchanged', (_validPart, validDisplayName) => {
+            // Given a display name that Auth accepts, including a surrogate pair that must not count as an unpaired surrogate
+
+            // When a default name is generated for a public domain user
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, validDisplayName, 1, TestHelper.translateLocal);
+
+            // Then the display name is used exactly as saved, because only names that Auth would reject fall back
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', validDisplayName, 2));
+        });
+
+        it.each([
+            ['leading and trailing spaces', '  Esh Gupta  '],
+            ['a trailing line separator', 'Esh Gupta\u2028'],
+            ['a leading paragraph separator', '\u2029Esh Gupta'],
+        ])('should trim a valid display name with %s', (_boundaryPart, validDisplayName) => {
+            // Given a display name that Auth accepts, with whitespace at either end that the default name has always trimmed
+
+            // When a default name is generated for a public domain user
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_EMAIL, validDisplayName, undefined, TestHelper.translateLocal);
+
+            // Then the existing trim still applies to valid names, so only names that Auth rejects use the group workspace name
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', TEST_DISPLAY_NAME));
+        });
+
+        it('should ignore an invalid display name when the email domain is private', () => {
+            // Given a private domain user, whose default name comes from the domain, and a legacy display name that Auth rejects
+            const legacyDisplayName = 'Esh\u0007Gupta';
+
+            // When a default name is generated
+            const workspaceName = Policy.generateDefaultWorkspaceName(TEST_NON_PUBLIC_DOMAIN_EMAIL, legacyDisplayName, undefined, TestHelper.translateLocal);
+
+            // Then the domain name is used, because a display name that is not part of the default name must not force the group workspace name
+            expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.workspaceName', 'Example'));
+        });
+
+        it.each([
+            ['the username of a public domain email', 'esh\u0001@gmail.com'],
+            ['the domain of a private domain email', 'esh@example\u009F.com'],
+        ])('should use the group workspace name when %s has a control character', (_emailPart, email) => {
+            // Given no display name, so the default name would come from the email, and an email part that Auth rejects in a policy name
+
+            // When a default name is generated
+            const workspaceName = Policy.generateDefaultWorkspaceName(email, '', undefined, TestHelper.translateLocal);
+
+            // Then the localized group workspace name is used, because the email fallback is checked the same way as the display name
             expect(workspaceName).toBe(TestHelper.translateLocal('workspace.new.myGroupWorkspace', {}));
         });
 
@@ -7842,6 +8001,22 @@ describe('actions/Policy', () => {
             expect(updatedPolicy?.reimbursementChoice).toBe(CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES);
             expect(updatedPolicy?.pendingFields?.areWorkflowsEnabled).toBeUndefined();
         });
+
+        it('should evict bill snapshots that are not shown when disabling workflows with approvals enabled', async () => {
+            // Given a policy with workflows and Approvals enabled and cached bill and expense snapshots
+            const policyID = '1';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}301`, {search: {hash: 301, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}302`, {search: {hash: 302, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+            await waitForBatchedUpdates();
+
+            // When the policy admin disables workflows on the policy
+            Policy.enablePolicyWorkflows(policyID, false, CONST.POLICY.APPROVAL_MODE.BASIC, false, {enabled: false}, CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot is cleared while the expense snapshot stays cached
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}301`)).toBeUndefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}302`)).toBeDefined();
+        });
     });
     describe('dismissUKFuelRateTaxError', () => {
         it.each([false, true])('clears a dismissal failure locally before allowing retry, with warning already dismissed: %s', async (isDismissed) => {
@@ -8474,6 +8649,26 @@ describe('actions/Policy', () => {
             expect(updatedPolicy?.preventSelfApproval).toBe(false);
             expect(updatedPolicy?.pendingFields?.preventSelfApproval).toBeUndefined();
             expect(updatedPolicy?.errorFields?.preventSelfApproval).toBeTruthy();
+        });
+
+        it('should evict bill snapshots that are not shown when preventSelfApproval changes', async () => {
+            // Given a policy with preventSelfApproval disabled and cached bill and expense snapshots
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}501`, {search: {hash: 501, type: CONST.SEARCH.DATA_TYPES.BILL}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}502`, {search: {hash: 502, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+            const policy = {
+                ...createRandomPolicy(0),
+                preventSelfApproval: false,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await waitForBatchedUpdates();
+
+            // When the policy admin enables preventSelfApproval on the policy
+            Policy.setPolicyPreventSelfApproval(policy.id, true, policy.preventSelfApproval);
+            await waitForBatchedUpdates();
+
+            // Then the cached bill snapshot is cleared while the expense snapshot stays cached
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}501`)).toBeUndefined();
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}502`)).toBeDefined();
         });
     });
 
