@@ -35,6 +35,7 @@ import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
 import useSearchColumnsToShow from './useSearchColumnsToShow';
 import useStableOptimisticSortedData from './useStableOptimisticSortedData';
+import useStableTransactionRows from './useStableTransactionRows';
 
 type OptimisticTrackingReturn = ReturnType<typeof useOptimisticSearchTracking>;
 type OptimisticTrackingParams = Parameters<typeof useOptimisticSearchTracking>[0];
@@ -399,7 +400,8 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
 
     // Keep the optimistic row visible across a snapshot-replacement gap for up to
     // OPTIMISTIC_ROLLBACK_GRACE_MS until the new snapshot picks it up or the grace expires.
-    const {stableSortedData, hasCachedOptimisticItem} = useStableOptimisticSortedData(chartData, searchResults, trackingState);
+    const {stableSortedData: sortedDataWithOptimisticItem, hasCachedOptimisticItem} = useStableOptimisticSortedData(chartData, searchResults, trackingState);
+    const stableSortedData = useStableTransactionRows(sortedDataWithOptimisticItem);
 
     // Not memoized: unlike the data chain above, `columns` is not part of the render loop, and its
     // reference is already stabilized downstream by `columnsToShow` in <Search> (which preserves the
