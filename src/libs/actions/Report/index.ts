@@ -117,7 +117,7 @@ import Pusher from '@libs/Pusher';
 import type {UserIsLeavingRoomEvent, UserIsTypingEvent} from '@libs/Pusher/types';
 import * as ReportActionsFollowupUtils from '@libs/ReportActionFollowupUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
-import {buildReportIDToNameMap, getMentionedReportIDs, getMentionedReportIDsInReportActions, getReportIDToNameMapForRoomsInMarkdown} from '@libs/ReportIDToNameMapUtils';
+import {buildReportIDToNameMap, getMentionedReportIDs, getReportIDToNameMapForRoomsInMarkdown} from '@libs/ReportIDToNameMapUtils';
 import {updateTitleFieldToMatchPolicy} from '@libs/ReportTitleUtils';
 import type {Ancestor, OptimisticAddCommentReportAction, OptimisticChatReport, SelfDMParameters} from '@libs/ReportUtils';
 import {
@@ -478,6 +478,9 @@ type AddCommentParams = {
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
     openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+
+    /** Names of the rooms the report's current last visible message mentions, so the preview restored on failure doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 type AddActionsParams = {
@@ -501,6 +504,9 @@ type AddActionsParams = {
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
     openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+
+    /** Names of the rooms the report's current last visible message mentions, so the preview restored on failure doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -520,6 +526,9 @@ type AddAttachmentWithCommentParams = {
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
     openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+
+    /** Names of the rooms the report's current last visible message mentions, so the preview restored on failure doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 type MergeReportsProps = {
@@ -1018,6 +1027,7 @@ function addActions({
     conciergeReportID,
     conciergeThreadReportID,
     openInSidePanel,
+    reportIDToName,
 }: AddActionsParams) {
     if (!report?.reportID) {
         return;
@@ -1289,7 +1299,7 @@ function addActions({
         lastMessageText: '',
         lastVisibleActionCreated: '',
     };
-    const {lastMessageText = ''} = ReportActionsUtils.getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID, undefined, allReports);
+    const {lastMessageText = ''} = ReportActionsUtils.getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID, reportIDToName);
     if (lastMessageText) {
         const lastVisibleActionCreated = lastVisibleAction?.created;
         failureReport = {
@@ -1514,6 +1524,7 @@ function addAttachmentWithComment({
     conciergeReportID,
     conciergeThreadReportID,
     openInSidePanel,
+    reportIDToName,
 }: AddAttachmentWithCommentParams) {
     if (!report?.reportID) {
         return;
@@ -1543,6 +1554,7 @@ function addAttachmentWithComment({
             conciergeReportID,
             conciergeThreadReportID,
             openInSidePanel,
+            reportIDToName,
         });
         handlePlaySound();
         return;
@@ -1560,6 +1572,7 @@ function addAttachmentWithComment({
         isInSidePanel,
         delegateAccountID,
         conciergeReportID,
+        reportIDToName,
     });
 
     // Remaining: attachment-only actions (no text duplication)
@@ -1576,6 +1589,7 @@ function addAttachmentWithComment({
             delegateAccountID,
             sidePanelContext,
             conciergeReportID,
+            reportIDToName,
         });
     }
 
@@ -1601,6 +1615,7 @@ function addComment({
     conciergeReportID,
     conciergeThreadReportID,
     openInSidePanel,
+    reportIDToName,
 }: AddCommentParams) {
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
@@ -1621,6 +1636,7 @@ function addComment({
         conciergeReportID,
         conciergeThreadReportID,
         openInSidePanel,
+        reportIDToName,
     });
 }
 
@@ -3334,6 +3350,8 @@ function navigateToAndOpenChildReport(
     delegateAccountID?: number,
     // Passed from the side panel, so the thread opens there instead of in the main pane.
     openInSidePanel?: (reportID: string) => void,
+    // Names of the rooms the parent action mentions, so a new thread's optimistic name doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ) {
     const report =
         childReport ??
@@ -3348,6 +3366,7 @@ function navigateToAndOpenChildReport(
             conciergeChat,
             hasCompletedGuidedSetupFlow,
             delegateAccountID,
+            reportIDToName,
         );
     if (openInSidePanel) {
         openInSidePanel(report.reportID);
@@ -3387,9 +3406,13 @@ function navigateToAndOpenChildReport(
     Navigation.navigate(appendParam(moneyRequestRoute, REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST, 'true'));
 }
 
-/** Returns the optimistic name of a thread, which is the text of its parent action with the rooms it mentions named, so they aren't shown as #Hidden */
-function getChildReportName(parentReportAction: ReportAction): string {
-    return ReportActionsUtils.getReportActionText(parentReportAction, buildReportIDToNameMap(allReports, getMentionedReportIDsInReportActions([parentReportAction])));
+/**
+ * Returns the optimistic name of a thread, which is the text of its parent action.
+ *
+ * @param reportIDToName - names of the rooms the parent action mentions, so they aren't shown as #Hidden
+ */
+function getChildReportName(parentReportAction: ReportAction, reportIDToName: Record<string, string> | undefined): string {
+    return ReportActionsUtils.getReportActionText(parentReportAction, reportIDToName);
 }
 
 /**
@@ -3397,6 +3420,7 @@ function getChildReportName(parentReportAction: ReportAction): string {
  * If childReportID is not provided, creates an optimistic report and calls openReport()
  * so the optimistic data is available when navigating to the thread.
  */
+// eslint-disable-next-line @typescript-eslint/max-params -- mirrors the positional params of navigateToAndOpenChildReport and explain, its only callers; moving them to a params object is tracked in https://github.com/Expensify/App/issues/66425
 function createChildReport(
     childReport: OnyxEntry<Report>,
     parentReportAction: ReportAction,
@@ -3411,13 +3435,15 @@ function createChildReport(
     hasCompletedGuidedSetupFlow: boolean | undefined,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
+    // Names of the rooms the parent action mentions, so the optimistic thread name doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ): Report {
     const participantAccountIDs = [...new Set([currentUserAccountID, Number(parentReportAction.actorAccountID)])];
     // Threads from DMs and selfDMs don't have a chatType. All other threads inherit the chatType from their parent
     const childReportChatType = parentReport && isSelfDM(parentReport) ? undefined : parentReport?.chatType;
     const newChat = buildOptimisticChatReport({
         participantList: participantAccountIDs,
-        reportName: getChildReportName(parentReportAction),
+        reportName: getChildReportName(parentReportAction, reportIDToName),
         chatType: childReportChatType,
         policyID: parentReport?.policyID ?? CONST.POLICY.OWNER_EMAIL_FAKE,
         ownerAccountID: CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
@@ -3486,6 +3512,9 @@ type ExplainParams = {
 
     /** False when the caller opens the thread itself, as the side panel does */
     shouldNavigateToThread?: boolean;
+
+    /** Names of the rooms the explained action mentions, so a new thread's optimistic name doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 /** Opens the explanation thread for a report action and asks Concierge to explain it. Returns the thread's reportID. */
@@ -3503,6 +3532,7 @@ function explain({
     participantsPersonalDetails,
     timezone = CONST.DEFAULT_TIME_ZONE,
     shouldNavigateToThread = true,
+    reportIDToName,
 }: ExplainParams): string | undefined {
     if (!originalReport?.reportID || !reportAction) {
         return;
@@ -3522,6 +3552,7 @@ function explain({
             conciergeChat,
             hasCompletedGuidedSetupFlow,
             delegateAccountID,
+            reportIDToName,
         );
 
     if (shouldNavigateToThread && isSearchTopmostFullScreenRoute()) {
@@ -3995,6 +4026,9 @@ type DeleteReportCommentParams = {
     isOffline: boolean;
     currentUserAccountID: number;
     visibleReportActionsData?: VisibleReportActionsDerivedValue;
+
+    /** Names of the rooms the report's remaining messages mention, so the restored last message doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 /** Deletes a comment from the report, basically sets it as empty string */
@@ -4010,6 +4044,7 @@ function deleteReportComment({
     isOffline,
     currentUserAccountID,
     visibleReportActionsData,
+    reportIDToName,
 }: DeleteReportCommentParams) {
     const reportID = report?.reportID;
     const originalReportID = getOriginalReportID(reportID, reportAction, reportActions, isOffline);
@@ -4113,7 +4148,14 @@ function deleteReportComment({
     // If we are deleting the last visible message, let's find the previous visible one (or set an empty one if there are none) and update the lastMessageText in the LHN.
     // Similarly, if we are deleting the last read comment we will want to update the lastVisibleActionCreated to use the previous visible message.
     const canUserPerformWriteAction = canUserPerformWriteActionReportUtils(report, isReportArchived);
-    const optimisticLastReportData = optimisticReportLastData(originalReportID, currentUserAccountID, optimisticReportActions, canUserPerformWriteAction, isOriginalReportArchived);
+    const optimisticLastReportData = optimisticReportLastData(
+        originalReportID,
+        currentUserAccountID,
+        optimisticReportActions,
+        canUserPerformWriteAction,
+        isOriginalReportArchived,
+        reportIDToName,
+    );
 
     const optimisticReport: Partial<Report> = {
         ...optimisticLastReportData,
@@ -4635,6 +4677,9 @@ type ToggleSubscribeToChildReportParams = {
     prevNotificationPreference: NotificationPreference | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     hasReportActions: boolean;
+
+    /** Names of the rooms the parent action mentions, so a new thread's optimistic name doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 /**
@@ -4658,6 +4703,7 @@ function toggleSubscribeToChildReport({
     prevNotificationPreference,
     personalDetails,
     hasReportActions,
+    reportIDToName,
 }: ToggleSubscribeToChildReportParams) {
     if (childReportID) {
         openReport({
@@ -4695,7 +4741,7 @@ function toggleSubscribeToChildReport({
         const participantAccountIDs = [...new Set([currentUserAccountID, Number(parentReportAction.actorAccountID)])];
         const newChat = buildOptimisticChatReport({
             participantList: participantAccountIDs,
-            reportName: getChildReportName(parentReportAction),
+            reportName: getChildReportName(parentReportAction, reportIDToName),
             chatType: parentReport?.chatType,
             policyID: parentReport?.policyID ?? CONST.POLICY.OWNER_EMAIL_FAKE,
             ownerAccountID: CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
@@ -6783,14 +6829,18 @@ function removeFromGroupChat(report: Report, accountIDList: number[]) {
     removeFromRoom(report, accountIDList);
 }
 
+/**
+ * @param reportIDToName - names of the rooms the report's remaining messages mention, so the new last message doesn't show them as #Hidden
+ */
 function optimisticReportLastData(
     reportID: string,
     currentUserAccountID: number,
     optimisticReportActions: Record<string, NullishDeep<ReportAction> | null> = {},
     canUserPerformWriteAction?: boolean,
     isReportArchived?: boolean,
+    reportIDToName?: Record<string, string>,
 ) {
-    const lastMessageText = getLastVisibleMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID, undefined, allReports).lastMessageText ?? '';
+    const lastMessageText = getLastVisibleMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID, reportIDToName).lastMessageText ?? '';
     const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(reportID, canUserPerformWriteAction, optimisticReportActions, undefined, undefined, currentUserAccountID);
     return {
         lastMessageText,
@@ -6806,6 +6856,8 @@ function flagComment(
     originalReport: OnyxEntry<Report> | undefined,
     isOriginalReportArchived: boolean | undefined,
     currentUserAccountID: number,
+    // Names of the rooms the report's messages mention, so the last message restored after hiding this one doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ) {
     const originalReportID = originalReport?.reportID;
     const message = ReportActionsUtils.getReportActionMessage(reportAction);
@@ -6868,6 +6920,7 @@ function flagComment(
         } as ReportActions,
         canUserPerformWriteAction,
         isOriginalReportArchived,
+        reportIDToName,
     );
 
     const optimisticReport: Partial<Report> = {
@@ -7382,6 +7435,8 @@ function resolveActionableMentionWhisper(
     isReportArchived: boolean | undefined,
     currentUserAccountID: number,
     parentReport?: OnyxEntry<Report>,
+    // Names of the rooms the report's messages mention, so the last message restored after resolving the whisper doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ) {
     const reportID = report?.reportID;
     if (!reportAction || !reportID) {
@@ -7406,7 +7461,7 @@ function resolveActionableMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID, undefined, allReports);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID, reportIDToName);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -7533,8 +7588,10 @@ function resolveActionableMentionConfirmWhisper(
     resolution: ValueOf<typeof CONST.REPORT.ACTIONABLE_MENTION_INVITE_TO_SUBMIT_EXPENSE_CONFIRM_WHISPER>,
     isReportArchived: boolean,
     currentUserAccountID: number,
+    // Names of the rooms the report's messages mention, so the last message restored after resolving the whisper doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ) {
-    resolveActionableMentionWhisper(report, reportAction, resolution, isReportArchived, currentUserAccountID);
+    resolveActionableMentionWhisper(report, reportAction, resolution, isReportArchived, currentUserAccountID, undefined, reportIDToName);
 }
 
 function resolveActionableReportMentionWhisper(
@@ -7543,6 +7600,8 @@ function resolveActionableReportMentionWhisper(
     resolution: ValueOf<typeof CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION>,
     isReportArchived: boolean | undefined,
     currentUserAccountID: number,
+    // Names of the rooms the report's messages mention, so the last message restored after resolving the whisper doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ) {
     const reportId = report?.reportID;
     if (!reportAction || !reportId) {
@@ -7557,7 +7616,7 @@ function resolveActionableReportMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions, currentUserAccountID, undefined, allReports);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions, currentUserAccountID, reportIDToName);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -9057,6 +9116,9 @@ type ChangePolicyExpenseData = {
     reportActions: OnyxEntry<ReportActions>;
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     isVendorMatchingBetaEnabled: boolean;
+
+    /** Names of the rooms the old workspace chat's messages mention, so its restored last message doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
@@ -9088,6 +9150,7 @@ function buildOptimisticChangePolicyData({
     reportActions,
     getCurrencySymbol,
     isVendorMatchingBetaEnabled,
+    reportIDToName,
 }: {
     report: Report;
     parentReport: OnyxEntry<Report>;
@@ -9321,8 +9384,7 @@ function buildOptimisticChangePolicyData({
                 [oldReportPreviewActionID]: updatedReportPreviewAction,
             },
             currentUserAccountID,
-            undefined,
-            allReports,
+            reportIDToName,
         );
 
         optimisticData.push({

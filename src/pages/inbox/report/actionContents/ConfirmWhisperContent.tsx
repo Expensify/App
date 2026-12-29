@@ -5,6 +5,7 @@ import ActionableItemButtons from '@components/ReportActionItem/ActionableItemBu
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {resolveActionableMentionConfirmWhisper} from '@libs/actions/Report';
@@ -40,6 +41,9 @@ function ConfirmWhisperContent({action, reportID, originalReportID, actionOwnerR
     // Subscribe to the full report here — the resolve action needs heartbeat fields for its failure-revert payload.
     const [actionOwnerReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${actionOwnerReportStable?.reportID}`);
 
+    // Names of the rooms the report's last messages mention, which resolving the whisper writes back as its optimistic last message
+    const reportIDToName = useReportIDToNameMapForRecentMessages([actionOwnerReportStable?.reportID], currentUserAccountID);
+
     return (
         <MentionReportContext.Provider value={mentionReportContextValue}>
             <View>
@@ -59,6 +63,7 @@ function ConfirmWhisperContent({action, reportID, originalReportID, actionOwnerR
                                 CONST.REPORT.ACTIONABLE_MENTION_INVITE_TO_SUBMIT_EXPENSE_CONFIRM_WHISPER.DONE,
                                 isOriginalReportArchived,
                                 currentUserAccountID,
+                                reportIDToName,
                             )
                         }
                     >

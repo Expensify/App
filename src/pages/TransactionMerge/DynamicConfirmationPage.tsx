@@ -18,6 +18,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useSelfDMReport from '@hooks/useSelfDMReport';
@@ -109,6 +110,8 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
     const [sourceActionChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(sourceActionIOUReport?.chatReportID)}`);
 
     const isSourceActionIOUReportArchived = useReportIsArchived(sourceIOUReportID);
+    // Names of the rooms the self DM's last messages mention, which removing a tracked source expense writes back as its last message
+    const selfDMReportIDToName = useReportIDToNameMapForRecentMessages(selfDMSourceIOUAction ? [selfDMReport?.reportID] : [], currentUserAccountIDParam);
 
     // Build the merged transaction data for display
     const mergedTransactionData = buildMergedTransactionData(targetTransaction, mergeTransaction);
@@ -170,6 +173,7 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
             sourceActionChatReport,
             rules,
             isSourceActionIOUReportArchived,
+            reportIDToName: selfDMReportIDToName,
         });
 
         const reportIDToDismiss = reportID !== CONST.REPORT.UNREPORTED_REPORT_ID ? reportID : undefined;

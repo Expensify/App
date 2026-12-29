@@ -32,6 +32,7 @@ import {
     isDeletedAction,
     isMoneyRequestAction,
 } from '@libs/ReportActionsUtils';
+import {buildRoomIDToNameMap} from '@libs/ReportIDToNameMapUtils';
 import {
     buildOptimisticAddCommentReportAction,
     canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
@@ -1684,6 +1685,8 @@ function updateSplitTransactions({
     );
     const removedSplitTransactionIDs = new Set<string>();
 
+    // Names of the rooms the split chats' messages mention, so their last messages name them once a split is removed
+    const reportIDToName = buildRoomIDToNameMap(allReportsList);
     for (const undeletedTransaction of undeletedTransactions) {
         const splitTransaction = allTransactionsList?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${undeletedTransaction?.transactionID}`];
         const isSelfDMTransaction = splitTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
@@ -1728,6 +1731,7 @@ function updateSplitTransactions({
             transactionThread: allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${currentReportAction?.childReportID}`],
             transactionThreadReportActions: allReportActionsList?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentReportAction?.childReportID}`],
             shouldRemoveIOUTransaction,
+            reportIDToName,
         });
 
         // getDeleteTrackExpenseInformation only handles deleting the transaction report thread, so we need to update the report preview action here

@@ -478,6 +478,9 @@ type MergeTransactionRequestParams = {
     rules: OnyxCollection<Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     isSourceActionIOUReportArchived: boolean;
+
+    /** Names of the rooms the self DM's messages mention, so its last message names them once the source expense is removed */
+    reportIDToName?: Record<string, string>;
 };
 /**
  * Merges two transactions by updating the target transaction with selected fields and deleting the source transaction.
@@ -520,6 +523,7 @@ function mergeTransactionRequest({
     rules,
     isVendorMatchingBetaEnabled,
     isSourceActionIOUReportArchived,
+    reportIDToName,
 }: MergeTransactionRequestParams) {
     // For both unreported expenses and expense reports, negate the display amount when storing
     // This preserves the user's chosen sign while following the storage convention
@@ -731,6 +735,7 @@ function mergeTransactionRequest({
                 resolution: CONST.REPORT.ACTIONABLE_TRACK_EXPENSE_WHISPER_RESOLUTION.NOTHING,
                 shouldRemoveIOUTransaction: false,
                 transactionThread: sourceIOUActionThreadReport,
+                reportIDToName,
             });
 
             sourceTransactionOptimisticData.push(...optimisticData);

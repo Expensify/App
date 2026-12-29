@@ -2911,9 +2911,8 @@ describe('actions/Report', () => {
         });
         await waitForBatchedUpdates();
 
-        // Then the last message restored on failure is resolved with that user's whisper visibility instead of the session fallback,
-        // and with the reports collection that names the rooms the message mentions
-        expect(getLastVisibleMessageSpy).toHaveBeenCalledWith(REPORT_ID, undefined, {}, undefined, undefined, CURRENT_USER_ACCOUNT_ID, undefined, expect.anything());
+        // Then the last message restored on failure is resolved with that user's whisper visibility instead of the session fallback
+        expect(getLastVisibleMessageSpy).toHaveBeenCalledWith(REPORT_ID, undefined, {}, undefined, undefined, CURRENT_USER_ACCOUNT_ID, undefined);
         getLastVisibleMessageSpy.mockRestore();
     });
 
@@ -10260,19 +10259,18 @@ describe('actions/Report', () => {
         });
 
         it('names the rooms the previous comment mentions in the optimistic last message when the newest comment is deleted', async () => {
-            // Given a report whose newest comment follows a comment that mentions a room by reportID
+            // Given a report whose newest comment follows a comment that mentions a room kept out of Onyx, so only the names the caller passes can name it
             const newestComment: OnyxTypes.ReportAction = {
                 ...TestHelper.buildTestReportComment('2026-12-01 11:00:00.000', TEST_USER_ACCOUNT_ID, '663862'),
                 reportID: REPORT_ID,
             };
             await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}`, ROOM_REPORT);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, REPORT);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[MENTION_COMMENT.reportActionID]: MENTION_COMMENT, [newestComment.reportActionID]: newestComment});
             await waitForBatchedUpdates();
             htmlToTextSpy.mockClear();
 
-            // When the newest comment is deleted
+            // When the newest comment is deleted with the room names its caller read
             Report.deleteReportComment({
                 report: REPORT,
                 reportAction: newestComment,
@@ -10284,26 +10282,28 @@ describe('actions/Report', () => {
                 currentEmail: TEST_USER_LOGIN,
                 isOffline: false,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                reportIDToName: {[ROOM_REPORT_ID]: ROOM_REPORT.reportName ?? ''},
             });
             await waitForBatchedUpdates();
 
-            // Then the optimistic last message names the room, looked up from the reports the action already has, instead of showing #Hidden
+            // Then the optimistic last message names the room from the names passed in, instead of showing #Hidden
             expect(htmlToTextSpy).toHaveBeenCalledWith(MENTION_HTML, expect.objectContaining({reportIDToName: {[ROOM_REPORT_ID]: '#announce'}}));
             const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`);
             expect(report?.lastMessageText).toBe('see #announce');
         });
 
         it('names the rooms the parent comment mentions in the optimistic thread name', async () => {
-            // Given a comment that mentions a room by reportID and has no thread yet
+            // Given a comment with no thread yet that mentions a room kept out of Onyx, so only the names the caller passes can name it
             await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
             await TestHelper.setPersonalDetails(TEST_USER_LOGIN, TEST_USER_ACCOUNT_ID);
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}`, ROOM_REPORT);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, REPORT);
             await waitForBatchedUpdates();
             htmlToTextSpy.mockClear();
 
-            // When the user opens a thread on it
-            Report.navigateToAndOpenChildReport(undefined, MENTION_COMMENT, REPORT, TEST_USER_ACCOUNT_ID, undefined, undefined, undefined, undefined, undefined);
+            // When the user opens a thread on it with the room names its caller read
+            Report.navigateToAndOpenChildReport(undefined, MENTION_COMMENT, REPORT, TEST_USER_ACCOUNT_ID, undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+                [ROOM_REPORT_ID]: ROOM_REPORT.reportName ?? '',
+            });
             await waitForBatchedUpdates();
 
             // Then the optimistic thread is named after the comment with the room's name, instead of showing #Hidden

@@ -1,12 +1,21 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import useReportIDToNameMap, {useMentionedReportIDToNameMap, useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
+import {SearchQueryContext, SearchShouldUseLiveDataContext} from '@components/Search/SearchContextDefinitions';
+import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
+
+import useReportIDToNameMap, {
+    useMentionedReportIDToNameMap,
+    useReportIDToNameMapForLiveRooms,
+    useReportIDToNameMapForRecentMessages,
+    useReportIDToNameMapForReportIDs,
+} from '@hooks/useReportIDToNameMap';
 
 import {
     buildMentionedReportIDToNameMapFromReportNames,
     buildMentionedRoomPlaceholderMap,
     buildReportIDToNameMap,
     buildReportIDToNameMapFromReportNames,
+    buildRoomIDToNameMap,
     buildRoomPlaceholderMap,
     getMentionedReportIDs,
     getMentionedReportIDsInReportActions,
@@ -16,9 +25,11 @@ import {
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
+import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import React, {use, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -301,6 +312,173 @@ describe('useReportIDToNameMapForReportIDs', () => {
 
         // Then the header shows the new name, and the report that isn't mentioned is still left out
         expect(result.current).toEqual({[adminsRoomID]: '#renamed'});
+    });
+});
+
+describe('useReportIDToNameMapForRecentMessages', () => {
+    const REPORT_ID = '100';
+    const CURRENT_USER_ACCOUNT_ID = 1;
+    const [oldestRoomID, previousRoomID, lastRoomID] = ['1', '2', '3'];
+    const buildComment = (reportActionID: string, created: string, roomID: string): ReportAction =>
+        createMock<ReportAction>({
+            reportActionID,
+            reportID: REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            created,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: `see <mention-report reportID="${roomID}"></mention-report>`, text: 'see'}],
+        });
+    const oldestComment = buildComment('1001', '2026-12-01 09:00:00.000', oldestRoomID);
+    const previousComment = buildComment('1002', '2026-12-01 10:00:00.000', previousRoomID);
+    const lastComment = buildComment('1003', '2026-12-01 11:00:00.000', lastRoomID);
+
+    const renderRecentMessagesMap = async (reportIDs: Array<string | undefined>) => {
+        const hook = renderHook(() => useReportIDToNameMapForRecentMessages(reportIDs, CURRENT_USER_ACCOUNT_ID));
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+        return hook;
+    };
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${oldestRoomID}`, createReport(oldestRoomID, {reportName: '#oldest'}));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${previousRoomID}`, createReport(previousRoomID, {reportName: '#previous'}));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${lastRoomID}`, createReport(lastRoomID, {reportName: '#last'}));
+        await waitForBatchedUpdates();
+    });
+
+    it('maps the rooms of the last visible action and of the one that replaces it', async () => {
+        // Given a report whose three comments each mention a different room
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            [oldestComment.reportActionID]: oldestComment,
+            [previousComment.reportActionID]: previousComment,
+            [lastComment.reportActionID]: lastComment,
+        });
+
+        // When a handler maps the rooms of the report's recent messages
+        const {result} = await renderRecentMessagesMap([REPORT_ID]);
+
+        // Then the last comment's room is named for a message updated in place, and the previous comment's room for a deleted last message,
+        // while the oldest comment, which no single change can make the last message, is left out
+        expect(result.current).toEqual({[previousRoomID]: '#previous', [lastRoomID]: '#last'});
+    });
+
+    it('follows the recent messages when a newer comment arrives', async () => {
+        // Given a report with two comments
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[oldestComment.reportActionID]: oldestComment, [previousComment.reportActionID]: previousComment});
+        const {result} = await renderRecentMessagesMap([REPORT_ID]);
+        expect(result.current).toEqual({[oldestRoomID]: '#oldest', [previousRoomID]: '#previous'});
+
+        // When a newer comment mentioning another room is added to the report
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[lastComment.reportActionID]: lastComment});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the map moves to the two newest comments, so the next rollback restores the right preview
+        expect(result.current).toEqual({[previousRoomID]: '#previous', [lastRoomID]: '#last'});
+    });
+
+    it('returns an empty map when no report is passed', async () => {
+        // Given a row that can't need the names yet, so it passes no report, or a report that isn't known yet
+        // When mapping the rooms of its recent messages
+        const {result} = await renderRecentMessagesMap([undefined]);
+
+        // Then nothing is looked up
+        expect(result.current).toEqual({});
+    });
+});
+
+const SEARCH_HASH = 66386;
+
+// A Search screen showing a snapshot that holds an expense report but none of the rooms, like real Search results
+function SearchScreen({children}: ChildrenProps) {
+    const queryContext = use(SearchQueryContext);
+    const queryContextWithHash = useMemo(() => ({...queryContext, currentSearchHash: SEARCH_HASH}), [queryContext]);
+    return (
+        <SearchScopeProvider>
+            <SearchQueryContext.Provider value={queryContextWithHash}>
+                <SearchShouldUseLiveDataContext value={false}>{children}</SearchShouldUseLiveDataContext>
+            </SearchQueryContext.Provider>
+        </SearchScopeProvider>
+    );
+}
+
+describe('live room names in Search', () => {
+    const [roomID, expenseReportID] = ['1', '2'];
+    const expenseReportKey = `${ONYXKEYS.COLLECTION.REPORT}2` as const;
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${roomID}`, createReport(roomID, {reportName: '#announce'}));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, createReport(expenseReportID, {reportName: 'Expense Report'}));
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {
+            data: {[expenseReportKey]: createReport(expenseReportID, {reportName: 'Expense Report'})},
+        });
+        await waitForBatchedUpdates();
+    });
+
+    it('useReportIDToNameMapForLiveRooms maps the live rooms, even though the Search snapshot holds none', async () => {
+        // Given a Search screen whose snapshot has only an expense report, while the room exists in live data
+        // When a synchronous delete handler on that screen reads the room names
+        const {result} = renderHook(() => useReportIDToNameMapForLiveRooms(), {wrapper: SearchScreen});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+
+        // Then the live room is named, and the expense report is left out because a message can only mention rooms
+        expect(result.current).toEqual({[roomID]: '#announce'});
+    });
+
+    it('useReportIDToNameMapForLiveRooms follows a room rename', async () => {
+        // Given the live room names read on a Search screen
+        const {result} = renderHook(() => useReportIDToNameMapForLiveRooms(), {wrapper: SearchScreen});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+
+        // When the room is renamed
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${roomID}`, {reportName: '#renamed'});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the next restored last message uses the new name
+        expect(result.current).toEqual({[roomID]: '#renamed'});
+    });
+
+    it('useReportIDToNameMapForReportIDs reads live data only when asked to', async () => {
+        // Given a merge started from Search, whose self DM mentions a room the snapshot doesn't hold
+        // When the names are read from the snapshot and from live data
+        const {result: snapshotResult} = renderHook(() => useReportIDToNameMapForReportIDs([roomID]), {wrapper: SearchScreen});
+        const {result: liveResult} = renderHook(() => useReportIDToNameMapForReportIDs([roomID], true), {wrapper: SearchScreen});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+
+        // Then only the live read names the room, which is why the merge page asks for live data
+        expect(snapshotResult.current).toEqual({});
+        expect(liveResult.current).toEqual({[roomID]: '#announce'});
+    });
+});
+
+describe('buildRoomIDToNameMap', () => {
+    it('maps only the reports whose name starts with #', () => {
+        // Given a room, an expense report, a report without a name and a missing entry
+        const adminsRoomID = '1';
+        const reports: OnyxCollection<Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${adminsRoomID}`]: createReport(adminsRoomID, {reportName: '#admins'}),
+            [`${ONYXKEYS.COLLECTION.REPORT}2`]: createReport('2', {reportName: 'Expense Report'}),
+            [`${ONYXKEYS.COLLECTION.REPORT}3`]: createReport('3', {reportName: undefined}),
+            [`${ONYXKEYS.COLLECTION.REPORT}4`]: undefined,
+        };
+
+        // When building the room name map
+        const map = buildRoomIDToNameMap(reports);
+
+        // Then only the room is kept, so callers hold names for what a message can mention and nothing else
+        expect(map).toEqual({[adminsRoomID]: '#admins'});
     });
 });
 

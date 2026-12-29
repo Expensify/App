@@ -17,13 +17,13 @@ type ReportIDToNameMap = Record<string, string>;
 
 /** Narrows a map of reportID to name to the rooms whose #name appears in the given markdown, e.g. a draft that will be compared against HTML holding <mention-report reportID=...> */
 function getReportIDToNameMapForRoomsInMarkdown(reportIDToName: ReportIDToNameMap | undefined, markdown: string): ReportIDToNameMap | undefined {
-    if (!reportIDToName || !markdown.includes('#')) {
+    if (!reportIDToName || !markdown.includes(CONST.POLICY.ROOM_PREFIX)) {
         return undefined;
     }
     const map: ReportIDToNameMap = {};
     for (const [reportID, reportName] of Object.entries(reportIDToName)) {
         // Only rooms can be mentioned in markdown, and their names keep the leading #.
-        if (reportName.startsWith('#') && markdown.includes(reportName)) {
+        if (reportName.startsWith(CONST.POLICY.ROOM_PREFIX) && markdown.includes(reportName)) {
             map[reportID] = reportName;
         }
     }
@@ -125,6 +125,18 @@ function buildReportIDToNameMap(reports: OnyxCollection<Report> | undefined, rep
     return map;
 }
 
+/** Builds a map of reportID to name for the rooms among the given reports, the only reports a message can mention by name, which start with #. */
+function buildRoomIDToNameMap(reports: OnyxCollection<Report> | undefined): ReportIDToNameMap {
+    const map: ReportIDToNameMap = {};
+    for (const [key, report] of Object.entries(reports ?? {})) {
+        if (!report?.reportName?.startsWith(CONST.POLICY.ROOM_PREFIX)) {
+            continue;
+        }
+        map[key.slice(ONYXKEYS.COLLECTION.REPORT.length)] = report.reportName;
+    }
+    return map;
+}
+
 /**
  * Builds a map of reportID to room name for the given reportIDs, from the raw report names in the REPORT_ATTRIBUTES derived value.
  * It uses the stored room names, not the display names, which mark archived rooms, so the text names rooms the same way the rendered HTML does.
@@ -154,6 +166,7 @@ export {
     buildMentionedRoomPlaceholderMap,
     buildReportIDToNameMap,
     buildReportIDToNameMapFromReportNames,
+    buildRoomIDToNameMap,
     buildRoomPlaceholderMap,
     getMentionedReportIDs,
     getMentionedReportIDsInReportActions,

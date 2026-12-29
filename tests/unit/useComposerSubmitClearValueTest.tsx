@@ -33,6 +33,7 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useDelegateAccountID', () => () => undefined);
 jest.mock('@hooks/useIsInSidePanel', () => () => false);
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
+jest.mock('@hooks/useReportIDToNameMap', () => ({useReportIDToNameMapForRecentMessages: () => ({})}));
 jest.mock('@hooks/useReportIsArchived', () => () => false);
 jest.mock('@hooks/useSidePanelActions', () => () => ({
     openSidePanel: jest.fn<

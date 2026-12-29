@@ -5,6 +5,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
+import {useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {openLink} from '@libs/actions/Link';
@@ -13,6 +14,7 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getParticipantsPersonalDetails} from '@libs/PersonalDetailsUtils';
 import {hasReasoning} from '@libs/ReportActionsUtils';
+import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -50,6 +52,8 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
 
     const actionHasReasoning = hasReasoning(action);
     const computedMessage = actionHasReasoning ? `${message}${translate('iou.AskToExplain')}` : message;
+    // A thread that isn't loaded is created optimistically and named after this action, so it needs live names of the rooms the action mentions
+    const reportIDToName = useReportIDToNameMapForReportIDs(childReport ? [] : getMentionedReportIDsInReportActions([action]), true);
 
     const explainAction = async () => {
         const [introSelected, onboarding, conciergeReportID] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.NVP_ONBOARDING, ONYXKEYS.CONCIERGE_REPORT_ID]);
@@ -69,6 +73,7 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
             delegateAccountID,
             participantsPersonalDetails,
             timezone: personalDetail?.timezone,
+            reportIDToName,
         });
     };
 

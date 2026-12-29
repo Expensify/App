@@ -23,6 +23,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useOriginalReportID from '@hooks/useOriginalReportID';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -311,6 +312,8 @@ function ReportActionItem({
     const [sendMoneyChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isSendingMoney ? report?.chatReportID : undefined)}`);
     // Only the send money cleanup reads this policy, so report preview rows don't re-render on every policy write
     const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(isSendingMoney ? iouReport?.policyID : undefined)}`);
+    // Names of the rooms the IOU and chat reports' last messages mention, which dismissing a failed payment writes back; only payment rows read them
+    const sendMoneyReportIDToName = useReportIDToNameMapForRecentMessages(isSendingMoney ? [reportID, report?.chatReportID] : [], currentUserAccountID);
 
     const updateHiddenState = (isHiddenValue: boolean) => {
         setModerationReveal({
@@ -354,6 +357,7 @@ function ReportActionItem({
                 parentHierarchicalReports: reportsParentHierarchy,
                 relatedReportActions: allReportActions,
                 chatReportActions: sendMoneyChatReportActions,
+                reportIDToName: sendMoneyReportIDToName,
             });
             return;
         }

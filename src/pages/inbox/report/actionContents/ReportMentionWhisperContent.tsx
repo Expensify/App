@@ -5,6 +5,7 @@ import ActionableItemButtons from '@components/ReportActionItem/ActionableItemBu
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {getOriginalMessage} from '@libs/ReportActionsUtils';
@@ -39,6 +40,9 @@ function ReportMentionWhisperContent({action, reportID, actionOwnerReportStable}
     // Subscribe to the full report here — the resolve action needs heartbeat fields for its failure-revert payload.
     const [actionOwnerReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${actionOwnerReportStable?.reportID}`);
 
+    // Names of the rooms the report's last messages mention, which resolving the whisper writes back as its optimistic last message
+    const reportIDToName = useReportIDToNameMapForRecentMessages([actionOwnerReportStable?.reportID], currentUserAccountID);
+
     const mentionReportContextValue = {currentReportID: reportID, exactlyMatch: true};
 
     return (
@@ -61,6 +65,7 @@ function ReportMentionWhisperContent({action, reportID, actionOwnerReportStable}
                                     CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.CREATE,
                                     isReportArchived,
                                     currentUserAccountID,
+                                    reportIDToName,
                                 )
                             }
                         >
@@ -75,6 +80,7 @@ function ReportMentionWhisperContent({action, reportID, actionOwnerReportStable}
                                     CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.NOTHING,
                                     isReportArchived,
                                     currentUserAccountID,
+                                    reportIDToName,
                                 )
                             }
                         >

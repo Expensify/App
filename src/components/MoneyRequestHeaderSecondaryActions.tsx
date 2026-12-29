@@ -25,6 +25,7 @@ import {usePersonalDetail, usePersonalDetailsByIDs} from '@hooks/usePersonalDeta
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -214,6 +215,11 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const {shouldNavigateToUpgradePath} = usePolicyForMovingExpenses(isPerDiemRequest(transaction));
     const {deleteTransactions, shouldOpenSplitExpenseEditFlowOnDelete} = useDeleteTransactions({report: parentReport, reportActions: parentReportAction ? [parentReportAction] : [], policy});
     const {iouReport, chatReport: chatIOUReport, isChatIOUReportArchived} = useGetIOUReportFromReportAction(parentReportAction);
+    // Names of the rooms the last messages mention, which deleting a tracked expense writes back: the chat's, or the IOU report's and its chat's when the chat isn't the self DM
+    const reportIDToName = useReportIDToNameMapForRecentMessages(
+        isTrackExpenseAction(parentReportAction) ? [report?.parentReportID, iouReport?.reportID, chatIOUReport?.reportID] : [],
+        accountID,
+    );
     const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`);
     const iouReportTransactionsCollection = useReportTransactionsCollection(iouReport?.reportID);
     const iouReportTransactions = Object.values(iouReportTransactionsCollection);
@@ -650,6 +656,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                             currentUserEmail: currentUserLogin ?? '',
                             policy: iouPolicy,
                             getCurrencyDecimals,
+                            reportIDToName,
                         });
                     } else {
                         if (shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID])) {

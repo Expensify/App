@@ -31,6 +31,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePrevious from '@hooks/usePrevious';
 import useReceiptTranslation from '@hooks/useReceiptTranslation';
 import useRelatedReportActions from '@hooks/useRelatedReportActions';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportsParentHierarchy from '@hooks/useReportsParentHierarchy';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
@@ -250,6 +251,11 @@ function MoneyRequestReceiptView({
     const isReportArchived = useReportIsArchived(report?.reportID);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    // Names of the rooms the expense and chat reports' last messages mention, which dismissing a failed new expense writes back; read only while the expense is still being created
+    const reportIDToName = useReportIDToNameMapForRecentMessages(
+        transaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && parentReportAction ? [iouReport?.reportID, iouReport?.chatReportID] : [],
+        currentUserAccountID,
+    );
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {personalCardsWithBrokenConnection} = useCardFeedErrors();
     const {showConfirmModal} = useConfirmModal();
@@ -565,6 +571,7 @@ function MoneyRequestReceiptView({
                     parentHierarchicalReports: reportsParentHierarchy,
                     relatedReportActions,
                     chatReportActions: chatIOUReportActions,
+                    reportIDToName,
                 });
                 return;
             }

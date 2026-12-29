@@ -13,6 +13,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -74,6 +75,8 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
     const [originalReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${originalReportID}`);
     const isOriginalReportArchived = useReportIsArchived(originalReportID);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    // Names of the rooms the report's last messages mention, which the flag writes back as its optimistic last message
+    const reportIDToName = useReportIDToNameMapForRecentMessages([originalReportID], currentUserAccountID);
     const {superWideRHPRouteKeys, wideRHPRouteKeys} = useWideRHPState();
 
     const severities: SeverityItemList = [
@@ -135,7 +138,7 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
 
     const flagComment = (severity: Severity) => {
         if (reportAction && canFlagReportAction(reportAction, reportID, currentUserAccountID)) {
-            flagCommentUtil(reportAction, severity, originalReport, isOriginalReportArchived, currentUserAccountID);
+            flagCommentUtil(reportAction, severity, originalReport, isOriginalReportArchived, currentUserAccountID, reportIDToName);
         }
 
         if (superWideRHPRouteKeys.length > 0 || wideRHPRouteKeys.length > 0) {

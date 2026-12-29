@@ -44,7 +44,7 @@ import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate}
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
-import {getAllReportActionsFromIOU, getAllReports, getAllTransactions} from '.';
+import {getAllReportActionsFromIOU, getAllTransactions} from '.';
 import {getReportPreviewReportAction, maybeUpdateReportNameForFormulaTitle} from './MoneyRequestBuilder';
 import {getGroupPendingDeleteOnyxUpdate} from './SearchUpdate';
 
@@ -88,6 +88,9 @@ type DeleteMoneyRequestFunctionParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Names of the rooms the IOU and chat reports' messages mention, so the last messages restored after the delete don't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 type PrepareToCleanUpMoneyRequestParams = {
@@ -105,6 +108,9 @@ type PrepareToCleanUpMoneyRequestParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     currentUserAccountID: number;
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Names of the rooms the IOU and chat reports' messages mention, so the last messages restored after the delete don't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 /** Builds the Onyx surface a delete needs to touch: updated report + preview action, thread/report deletion flags, sticky-total marker. */
@@ -123,6 +129,7 @@ function prepareToCleanUpMoneyRequest({
     policy,
     currentUserAccountID,
     chatReportActions,
+    reportIDToName,
 }: PrepareToCleanUpMoneyRequestParams): PrepareToCleanUpMoneyRequestResult {
     const allTransactions = getAllTransactions();
     const allReportActions = getAllReportActionsFromIOU();
@@ -283,8 +290,7 @@ function prepareToCleanUpMoneyRequest({
             undefined,
             undefined,
             currentUserAccountID,
-            undefined,
-            getAllReports(),
+            reportIDToName,
         ).lastMessageText;
         updatedIOUReport.lastMessageText = iouReportLastMessageText;
         updatedIOUReport.lastVisibleActionCreated = lastVisibleAction?.created;
@@ -465,6 +471,9 @@ type CleanUpMoneyRequestParams = {
     parentHierarchicalReports: OnyxCollection<ReportHierarchyInfo>;
     relatedReportActions: OnyxCollection<OnyxTypes.ReportActions>;
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Names of the rooms the IOU and chat reports' messages mention, so the last messages restored after the delete don't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 function cleanUpMoneyRequest({
@@ -485,6 +494,7 @@ function cleanUpMoneyRequest({
     parentHierarchicalReports,
     relatedReportActions,
     chatReportActions,
+    reportIDToName,
 }: CleanUpMoneyRequestParams) {
     const {shouldDeleteTransactionThread, shouldDeleteIOUReport, updatedReportAction, updatedIOUReport, updatedReportPreviewAction, transactionThreadID, reportPreviewAction} =
         prepareToCleanUpMoneyRequest({
@@ -500,6 +510,7 @@ function cleanUpMoneyRequest({
             policy,
             currentUserAccountID,
             chatReportActions,
+            reportIDToName,
         });
 
     const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
@@ -646,8 +657,7 @@ function cleanUpMoneyRequest({
             undefined,
             undefined,
             currentUserAccountID,
-            undefined,
-            getAllReports(),
+            reportIDToName,
         )?.lastMessageText;
         const lastVisibleActionCreated = getLastVisibleAction(
             iouReport?.chatReportID,
@@ -894,6 +904,7 @@ function deleteMoneyRequest({
     policy,
     getCurrencyDecimals,
     chatReportActions,
+    reportIDToName,
 }: DeleteMoneyRequestFunctionParams) {
     if (!transactionID) {
         return;
@@ -926,6 +937,7 @@ function deleteMoneyRequest({
         policy,
         currentUserAccountID,
         chatReportActions,
+        reportIDToName,
     });
 
     const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
@@ -1047,6 +1059,8 @@ function deleteMoneyRequest({
             currentUserAccountID,
             optimisticReportActions,
             canUserPerformWriteAction,
+            undefined,
+            reportIDToName,
         );
 
         if (chatReport) {

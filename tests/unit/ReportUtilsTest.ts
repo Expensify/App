@@ -715,12 +715,12 @@ describe('ReportUtils', () => {
         });
 
         it('names the rooms the previous message mentions after the newest one is removed optimistically', () => {
-            // Given a report whose previous comment mentions a room by reportID, and a room that only the passed reports collection knows,
-            // as when an action restores the LHN preview with the reports it already subscribes to
-            const reports: OnyxCollection<Report> = {[`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}`]: {reportID: ROOM_REPORT_ID, reportName: '#announce'}};
+            // Given a report whose previous comment mentions a room kept out of Onyx, so only the names the caller passes can name it,
+            // as when an action restores the LHN preview with the room names its caller built
+            const reportIDToName = {[ROOM_REPORT_ID]: '#announce'};
 
-            // When the newest comment is removed and the last message is recomputed with the reports collection
-            const result = getReportLastMessage(REPORT_ID, false, {[newestComment.reportActionID]: null}, currentUserAccountID, undefined, reports);
+            // When the newest comment is removed and the last message is recomputed with those names
+            const result = getReportLastMessage(REPORT_ID, false, {[newestComment.reportActionID]: null}, currentUserAccountID, reportIDToName);
 
             // Then the restored preview names the room instead of showing #Hidden
             expect(result.lastMessageText).toBe('see #announce');

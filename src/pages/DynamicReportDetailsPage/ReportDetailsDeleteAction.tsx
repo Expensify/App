@@ -5,6 +5,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useOnyx from '@hooks/useOnyx';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 
 import {isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils';
@@ -37,6 +38,11 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
     const {getCurrencyDecimals} = useCurrencyListActions();
     const showDeleteModal = useReportDetailsDeleteModal(reportID, caseID);
     const {shouldShowEditSplitOnDeleteAction, deleteMenuItemTitle} = requestData;
+    // Names of the rooms the last messages mention, which deleting a tracked expense writes back: the chat's, or the IOU report's and its chat's when the chat isn't the self DM
+    const reportIDToName = useReportIDToNameMapForRecentMessages(
+        isTrackExpenseAction(requestData.requestParentReportAction) ? [requestData.moneyRequestReport?.reportID, requestData.iouReport?.reportID, requestData.chatIOUReport?.reportID] : [],
+        currentUserAccountID,
+    );
 
     const deleteTransaction = () => {
         const {
@@ -90,6 +96,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 currentUserEmail: currentUserEmail ?? '',
                 policy: iouPolicy,
                 getCurrencyDecimals,
+                reportIDToName,
             });
         } else if (iouTransactionID) {
             const deleteResult = deleteTransactions([iouTransactionID], duplicateTransactions, duplicateTransactionViolations, undefined, isSingleTransactionView);

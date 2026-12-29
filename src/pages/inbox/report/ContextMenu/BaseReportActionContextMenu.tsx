@@ -21,7 +21,7 @@ import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import useReportAction from '@hooks/useReportAction';
 import useReportAttributes, {useDerivedIsEmptyReport, useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
-import useReportIDToNameMap from '@hooks/useReportIDToNameMap';
+import useReportIDToNameMap, {useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -43,6 +43,7 @@ import {
     isMemberChangeAction,
     withDEWRoutedActionsObject,
 } from '@libs/ReportActionsUtils';
+import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import {
     chatIncludesChronosWithID,
@@ -413,6 +414,9 @@ function BaseReportActionContextMenu({
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPadding && isSmallScreenWidth, style: wrapperStyle});
 
     const reportIDToName = useReportIDToNameMap();
+    // The thread actions write live data, so their names can't come from the Search snapshot that reportIDToName may read.
+    // A thread that isn't loaded is created optimistically and named after this action, even when the action already has a childReportID
+    const threadReportIDToName = useReportIDToNameMapForReportIDs(childReport ? [] : getMentionedReportIDsInReportActions([reportAction]), true);
     const accountIDToName = useAccountIDToNameMap();
 
     return (
@@ -432,6 +436,7 @@ function BaseReportActionContextMenu({
                                 originalReportActions,
                                 reportIDToName,
                                 accountIDToName,
+                                threadReportIDToName,
                                 // ContextMenuActionPayload.reportAction is typed ReportAction, but the menu can open without an action.
                                 // Making it optional means changing that type in ContextMenuActions.tsx and about 14 of its 24 menu callbacks that read reportAction.
                                 // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style, @typescript-eslint/no-unsafe-type-assertion

@@ -70,7 +70,6 @@ import {formatTaxRateName} from './PolicyUtils/tax';
 import stripFollowupListFromHtml from './ReportActionFollowupUtils/stripFollowupListFromHtml';
 import {getOriginalMessage, getReportActionHtml, getReportActionMessage, getReportActionText, getTextFromHtml} from './ReportActionMessageUtils';
 import {isActionOfType, isDynamicExternalWorkflowApproveFailedAction, isModifiedExpenseAction, isMoneyRequestAction} from './ReportActionTypeGuards';
-import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
 import StringUtils from './StringUtils';
 import {getAutoReportingOffsetDisplayName, parseAutoReportingOffset} from './SubmissionScheduleUtils';
 import {getWorkArrangementLabel} from './WorkArrangementUtils';
@@ -1899,12 +1898,14 @@ function isReportActionVisible(
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
     reportActions?: OnyxEntry<ReportActions>,
+    // The action's report, so a caller that reads it itself (like an Onyx selector) doesn't fall back to the module-level reports
+    report?: OnyxEntry<Report>,
 ): boolean {
     if (!reportAction?.reportActionID) {
         return false;
     }
 
-    const isSupportTicketReport = getReportOrDraftReport({reportID})?.type === CONST.REPORT.TYPE.SUPPORT_TICKET;
+    const isSupportTicketReport = getReportOrDraftReport({reportID, report})?.type === CONST.REPORT.TYPE.SUPPORT_TICKET;
 
     // Actions with pendingAction are optimistic or in-flight, so their visibility may differ
     // from what's cached in visibleReportActions (which reflects persisted Onyx data).
@@ -1945,6 +1946,8 @@ function isReportActionVisibleAsLastAction(
     reportID?: string,
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
+    // The action's report, so a caller that reads it itself (like an Onyx selector) doesn't fall back to the module-level reports
+    report?: OnyxEntry<Report>,
 ): boolean {
     if (!reportAction) {
         return false;
@@ -1962,7 +1965,7 @@ function isReportActionVisibleAsLastAction(
     return (
         (!(isWhisperAction(reportAction) && !isReportPreviewAction(reportAction) && !isMoneyRequestAction(reportAction) && !isModifiedExpenseAction(reportAction)) ||
             isActionableMentionWhisper(reportAction)) &&
-        isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActions, currentUserAccountID) &&
+        isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActions, currentUserAccountID, undefined, report) &&
         reportAction.actionName !== CONST.REPORT.ACTIONS.TYPE.CREATED &&
         reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE
     );
@@ -1995,6 +1998,8 @@ function getLastVisibleAction(
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
+    // The report, so a caller that reads it itself (like an Onyx selector) doesn't fall back to the module-level reports
+    report?: OnyxEntry<Report>,
 ): OnyxEntry<ReportAction> {
     let reportActions: Array<ReportAction | null | undefined> = [];
     if (!isEmpty(actionsToMerge)) {
@@ -2013,7 +2018,7 @@ function getLastVisibleAction(
         if (!action || (newest && !isNewerReportAction(action, newest))) {
             continue;
         }
-        if (isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID)) {
+        if (isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID, report)) {
             newest = action;
         }
     }
@@ -2071,7 +2076,6 @@ function formatLastMessageText(lastMessageText: string | undefined) {
 
 /**
  * @param reportIDToName - names for the rooms the last visible message mentions by reportID, so they aren't shown as #Hidden
- * @param reports - looks up the rooms the last visible message mentions, for callers that can't pass reportIDToName because they don't know which action is the last visible one
  */
 function getLastVisibleMessage(
     reportID: string | undefined,
@@ -2082,7 +2086,6 @@ function getLastVisibleMessage(
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
     reportIDToName?: Record<string, string>,
-    reports?: OnyxCollection<Report>,
 ): LastVisibleMessage {
     const lastVisibleAction = reportAction ?? getLastVisibleAction(reportID, canUserPerformWriteAction, actionsToMerge, undefined, visibleReportActionsData, currentUserAccountID);
     const message = getReportActionMessage(lastVisibleAction);
@@ -2100,8 +2103,7 @@ function getLastVisibleMessage(
         };
     }
 
-    const lastVisibleActionReportIDToName = reportIDToName ?? (reports ? buildReportIDToNameMap(reports, getMentionedReportIDsInReportActions([lastVisibleAction])) : undefined);
-    let messageText = getReportActionMessageText(lastVisibleAction, lastVisibleActionReportIDToName) ?? '';
+    let messageText = getReportActionMessageText(lastVisibleAction, reportIDToName) ?? '';
     if (messageText) {
         messageText = formatLastMessageText(messageText);
     }

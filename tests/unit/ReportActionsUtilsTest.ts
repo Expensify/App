@@ -12,7 +12,6 @@ import {isExpenseReport} from '@libs/ReportUtils';
 import IntlStore from '@src/languages/IntlStore';
 import ROUTES from '@src/ROUTES';
 
-import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {de} from 'date-fns/locale/de';
@@ -1703,34 +1702,13 @@ describe('ReportActionsUtils', () => {
                 reportActionID: 'visibleMessageRoomMention',
                 message: [{type: 'COMMENT', html: `see <mention-report reportID="${ROOM_REPORT_ID}"></mention-report>`, text: 'see'}],
             };
-            // Kept out of Onyx, so only the collection passed to getLastVisibleMessage can name the room
-            const reports: OnyxCollection<Report> = {[`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}`]: {reportID: ROOM_REPORT_ID, reportName: '#announce'}};
-
-            it('names the rooms the last visible message mentions from the reports it is given', () => {
-                // Given a last visible comment that mentions a room by reportID, and a caller that can't know which action is the last visible one
-                // When the last visible message is resolved with the reports collection
-                const result = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, true, {}, mentionComment, undefined, WHISPER_TARGET_ACCOUNT_ID + 1, undefined, reports);
+            it('names the rooms the last visible message mentions from the names it is given', () => {
+                // Given a last visible comment that mentions a room kept out of Onyx, so only the names the caller passes can name it
+                // When the last visible message is resolved with those names
+                const result = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, true, {}, mentionComment, undefined, WHISPER_TARGET_ACCOUNT_ID + 1, {[ROOM_REPORT_ID]: '#announce'});
 
                 // Then the message names the room instead of showing #Hidden
                 expect(result.lastMessageText).toBe('see #announce');
-            });
-
-            it('prefers the names the caller passes over the reports collection', () => {
-                // Given the same comment, and a caller that already built the names of the rooms it mentions
-                // When the last visible message is resolved with both
-                const result = ReportActionsUtils.getLastVisibleMessage(
-                    REPORT_ID,
-                    true,
-                    {},
-                    mentionComment,
-                    undefined,
-                    WHISPER_TARGET_ACCOUNT_ID + 1,
-                    {[ROOM_REPORT_ID]: '#from-map'},
-                    reports,
-                );
-
-                // Then the names from the caller are used, so callers like the LHN keep their own lookup
-                expect(result.lastMessageText).toBe('see #from-map');
             });
         });
     });

@@ -7,12 +7,14 @@ import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
+import {useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {navigateToAndOpenChildReport, navigateToSupportTicket} from '@libs/actions/Report';
 import {getParticipantsPersonalDetails} from '@libs/PersonalDetailsUtils';
 import {isCreatedSupportTicketReportAction} from '@libs/ReportActionsUtils';
+import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -58,6 +60,8 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`, {selector: getStableReportSelector});
+    // A thread that isn't loaded is created optimistically and named after this action, so it needs live names of the rooms the action mentions
+    const reportIDToName = useReportIDToNameMapForReportIDs(childReport ? [] : getMentionedReportIDsInReportActions([reportAction]), true);
     const participantAccountIDs = [currentUserAccountID, Number(reportAction.actorAccountID)];
     const [personalDetails] = useAllPersonalDetailsWithoutSnapshots(personalDetailsListSelector(participantAccountIDs));
 
@@ -103,6 +107,7 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
                             guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
                             undefined,
                             isInSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
+                            reportIDToName,
                         );
                     }}
                     role={CONST.ROLE.BUTTON}

@@ -14,6 +14,7 @@ import useGetIOUReportFromReportAction from '@hooks/useGetIOUReportFromReportAct
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
@@ -89,6 +90,9 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
     });
 
     const [originalReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${originalReportID}`);
+    // Names of the rooms the last messages mention, which a delete writes back: the chat's, plus the IOU report's and its chat's for a tracked expense outside the self DM.
+    // Nothing is read until an action is being deleted
+    const reportIDToName = useReportIDToNameMapForRecentMessages(reportAction ? [reportID, originalReportID, iouReport?.reportID, chatReport?.reportID] : [], currentUserAccountID);
     const ancestors = useAncestors(originalReport);
     const {transactions: reportTransactions} = useTransactionsAndViolationsForReport(originalReport?.iouReportID);
 
@@ -120,6 +124,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                     currentUserEmail: email ?? '',
                     policy: iouPolicy,
                     getCurrencyDecimals,
+                    reportIDToName,
                 });
             } else if (originalMessage?.IOUTransactionID) {
                 const deleteResult = deleteTransactions([originalMessage.IOUTransactionID], duplicateTransactions, duplicateTransactionViolations, undefined);
@@ -160,6 +165,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                     isOffline,
                     currentUserAccountID,
                     visibleReportActionsData: visibleReportActionsData ?? undefined,
+                    reportIDToName,
                 });
             });
         }

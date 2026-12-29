@@ -452,6 +452,9 @@ type ContextMenuActionPayload = {
     reportIDToName: Record<string, string>;
     accountIDToName: Record<string, string>;
 
+    /** Live names of the rooms this action mentions, for the thread it creates optimistically, which is written to live data even in Search */
+    threadReportIDToName: Record<string, string>;
+
     /** Whether the action is shown at the top of its own thread, where some messages show more detail */
     isThreadReportParentAction?: boolean;
 
@@ -613,6 +616,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 conciergeChat,
                 isInSidePanel,
                 openSidePanel,
+                threadReportIDToName,
             },
         ) => {
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserAccountID, Number(reportAction.actorAccountID)], personalDetails);
@@ -629,6 +633,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     storedHasCompletedGuidedSetupFlow,
                     undefined,
                     isInSidePanel && openSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
+                    threadReportIDToName,
                 );
             };
             if (closePopover) {
@@ -687,6 +692,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 conciergeChat,
                 isInSidePanel,
                 openSidePanel,
+                threadReportIDToName,
             },
         ) => {
             if (!originalReport?.reportID) {
@@ -709,6 +715,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     participantsPersonalDetails,
                     timezone: currentUserPersonalDetails?.timezone,
                     shouldNavigateToThread: !isInSidePanel,
+                    reportIDToName: threadReportIDToName,
                 });
                 if (isInSidePanel && threadReportID) {
                     openSidePanel?.({reportID: threadReportID});
@@ -1047,7 +1054,18 @@ const ContextMenuActions: ContextMenuAction[] = [
         },
         onPress: (
             closePopover,
-            {reportAction, currentUserAccountID, originalReport, introSelected, isSelfTourViewed, hasCompletedGuidedSetupFlow, personalDetails, childReportActions, conciergeChat},
+            {
+                reportAction,
+                currentUserAccountID,
+                originalReport,
+                introSelected,
+                isSelfTourViewed,
+                hasCompletedGuidedSetupFlow,
+                personalDetails,
+                childReportActions,
+                conciergeChat,
+                threadReportIDToName,
+            },
         ) => {
             const childReportNotificationPreference = getChildReportNotificationPreferenceReportUtils(reportAction);
             if (closePopover) {
@@ -1065,6 +1083,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         prevNotificationPreference: childReportNotificationPreference,
                         personalDetails,
                         hasReportActions: !!childReportActions,
+                        reportIDToName: threadReportIDToName,
                     });
                 });
                 return;
@@ -1083,6 +1102,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 prevNotificationPreference: childReportNotificationPreference,
                 personalDetails,
                 hasReportActions: !!childReportActions,
+                reportIDToName: threadReportIDToName,
             });
         },
         getDescription: () => {},
@@ -1118,7 +1138,18 @@ const ContextMenuActions: ContextMenuAction[] = [
         },
         onPress: (
             closePopover,
-            {reportAction, currentUserAccountID, originalReport, introSelected, isSelfTourViewed, hasCompletedGuidedSetupFlow, personalDetails, childReportActions, conciergeChat},
+            {
+                reportAction,
+                currentUserAccountID,
+                originalReport,
+                introSelected,
+                isSelfTourViewed,
+                hasCompletedGuidedSetupFlow,
+                personalDetails,
+                childReportActions,
+                conciergeChat,
+                threadReportIDToName,
+            },
         ) => {
             const childReportNotificationPreference = getChildReportNotificationPreferenceReportUtils(reportAction);
             if (closePopover) {
@@ -1136,6 +1167,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         prevNotificationPreference: childReportNotificationPreference,
                         personalDetails,
                         hasReportActions: !!childReportActions,
+                        reportIDToName: threadReportIDToName,
                     });
                 });
                 return;
@@ -1154,6 +1186,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 prevNotificationPreference: childReportNotificationPreference,
                 personalDetails,
                 hasReportActions: !!childReportActions,
+                reportIDToName: threadReportIDToName,
             });
         },
         getDescription: () => {},
