@@ -10,6 +10,8 @@ import {
 } from '@src/selectors/Report';
 import type {Report} from '@src/types/onyx';
 
+import type {OnyxCollection} from 'react-native-onyx';
+
 describe('policyChatRoomsSelector', () => {
     const REPORT_KEY_PREFIX = ONYXKEYS.COLLECTION.REPORT;
     const REPORT_NVP_KEY_PREFIX = ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS;
@@ -264,10 +266,10 @@ describe('invoiceRoomReportIDsSelector', () => {
 
     it('returns the IDs of the invoice rooms only', () => {
         // Given an invoice room, a workspace chat and an expense report
-        const reports = {
-            [`${ONYXKEYS.COLLECTION.REPORT}${INVOICE_ROOM_REPORT_ID}`]: {reportID: INVOICE_ROOM_REPORT_ID, type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.INVOICE} as Report,
-            [`${ONYXKEYS.COLLECTION.REPORT}2`]: {reportID: '2', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT} as Report,
-            [`${ONYXKEYS.COLLECTION.REPORT}3`]: {reportID: '3', type: CONST.REPORT.TYPE.EXPENSE} as Report,
+        const reports: OnyxCollection<Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${INVOICE_ROOM_REPORT_ID}`]: {reportID: INVOICE_ROOM_REPORT_ID, type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.INVOICE},
+            [`${ONYXKEYS.COLLECTION.REPORT}2`]: {reportID: '2', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT},
+            [`${ONYXKEYS.COLLECTION.REPORT}3`]: {reportID: '3', type: CONST.REPORT.TYPE.EXPENSE},
         };
 
         // When the invoice room IDs are selected
