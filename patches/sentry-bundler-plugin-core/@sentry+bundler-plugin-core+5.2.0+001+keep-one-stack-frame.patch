@@ -1,5 +1,5 @@
 diff --git a/node_modules/@sentry/bundler-plugin-core/dist/cjs/index.js b/node_modules/@sentry/bundler-plugin-core/dist/cjs/index.js
-index 6d95143..9d28ec6 100644
+index 6d95143..e58258d 100644
 --- a/node_modules/@sentry/bundler-plugin-core/dist/cjs/index.js
 +++ b/node_modules/@sentry/bundler-plugin-core/dist/cjs/index.js
 @@ -1989,8 +1989,8 @@ function containsOnlyImports(code) {
@@ -8,13 +8,13 @@ index 6d95143..9d28ec6 100644
  		this.body = body;
 -		this.header = `!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{};`;
 -		this.footer = "}catch(e){}}();";
-+		this.header = `!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},r=e.Error,l=r.stackTraceLimit;l>1&&(r.stackTraceLimit=1);try{`;
++		this.header = `!function(){try{var e="undefined"!=typeof globalThis?globalThis:self,r=e.Error,l=r.stackTraceLimit;try{l>1&&(r.stackTraceLimit=1)}catch(e){}try{`;
 +		this.footer = "}finally{l>1&&(r.stackTraceLimit=l)}}catch(e){}}();";
  	}
  	code() {
  		if (this.isEmpty()) return "";
 diff --git a/node_modules/@sentry/bundler-plugin-core/dist/esm/index.mjs b/node_modules/@sentry/bundler-plugin-core/dist/esm/index.mjs
-index cab7b7f..0345427 100644
+index cab7b7f..c10d339 100644
 --- a/node_modules/@sentry/bundler-plugin-core/dist/esm/index.mjs
 +++ b/node_modules/@sentry/bundler-plugin-core/dist/esm/index.mjs
 @@ -1957,8 +1957,8 @@ function containsOnlyImports(code) {
@@ -23,7 +23,7 @@ index cab7b7f..0345427 100644
  		this.body = body;
 -		this.header = `!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{};`;
 -		this.footer = "}catch(e){}}();";
-+		this.header = `!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},r=e.Error,l=r.stackTraceLimit;l>1&&(r.stackTraceLimit=1);try{`;
++		this.header = `!function(){try{var e="undefined"!=typeof globalThis?globalThis:self,r=e.Error,l=r.stackTraceLimit;try{l>1&&(r.stackTraceLimit=1)}catch(e){}try{`;
 +		this.footer = "}finally{l>1&&(r.stackTraceLimit=l)}}catch(e){}}();";
  	}
  	code() {
