@@ -27,7 +27,7 @@ Enter search operators in the search bar that opens from the **Search** icon.
 2. Select the **Search** icon in the top-right corner.
 3. Type your query using search operators. Start typing after `:` to see autocomplete suggestions.
 
-The search bar on the **Spend** page filters your current results by keyword only. Anything you type there is matched as a keyword, even if it looks like an operator. To filter with operators, open the search bar from the **Search** icon.
+The search field on the **Spend** page usually filters your current results by keyword, even if the text looks like an operator. In expense searches, entering a short report reference on its own (for example, `R00321AGdhZN`) filters to that report's expenses; use quotes (`"R00321AGdhZN"`) to search it as a keyword. To filter with operators, open the search field from the **Search** icon.
 
 ---
 
@@ -263,4 +263,4 @@ If the search operator isn’t recognized, the system will ignore it and return 
 
 ## Do I need to use quotes for everything?
 
-Only use quotes for values that include spaces, commas, or exact phrases, like `description:"client lunch"`, `workspace:"Acme, Inc"`, or `in:"#general"`.
+Use quotes for values that include spaces, commas, or exact phrases, like `description:"client lunch"`, `workspace:"Acme, Inc"`, or `in:"#general"`.
