@@ -26,6 +26,9 @@ type ConfirmModalWrapperProps = ModalProps &
 
         /** Resolves without a value to close, or with a localized error to keep the modal open for retry. */
         onConfirm?: () => Promise<string | void>;
+
+        /** Stops the user dismissing the modal while it loads after a confirm, so only the caller can close it (with closeModalByID). Needs isConfirmLoading */
+        shouldPreventDismissWhileLoading?: boolean;
     };
 
 // This wrapper bridges the ConfirmModal API with the global modal system, providing handlers for the onConfirm and onCancel callbacks to ConfirmModal.
@@ -33,7 +36,16 @@ type ConfirmModalWrapperProps = ModalProps &
 // - handle closeModal inside ConfirmModal
 // - remove ConfirmModalWrapper
 
-function ConfirmModalWrapper({closeModal, onModalHide, resolveModal, onBackdropPress, shouldHideOnBackdropPress = false, onConfirm, ...props}: ConfirmModalWrapperProps) {
+function ConfirmModalWrapper({
+    closeModal,
+    onModalHide,
+    resolveModal,
+    onBackdropPress,
+    shouldHideOnBackdropPress = false,
+    onConfirm,
+    shouldPreventDismissWhileLoading = false,
+    ...props
+}: ConfirmModalWrapperProps) {
     const activeElementRole = useActiveElementRole();
     const {isOffline} = useNetwork();
     const {translate} = useLocalize();
@@ -45,6 +57,7 @@ function ConfirmModalWrapper({closeModal, onModalHide, resolveModal, onBackdropP
     const isSubmittingRef = useRef(false);
 
     const isConfirmDisabledWhileOffline = !!props.shouldDisableConfirmButtonWhenOffline && isOffline;
+    const isDismissPrevented = shouldPreventDismissWhileLoading && isConfirmLoading;
 
     const submitConfirmation = async () => {
         if (!onConfirm) {
@@ -91,7 +104,7 @@ function ConfirmModalWrapper({closeModal, onModalHide, resolveModal, onBackdropP
     };
 
     const handleCancel = () => {
-        if (isSubmittingRef.current) {
+        if (isSubmittingRef.current || isDismissPrevented) {
             return;
         }
         setCloseAction(ModalActions.CLOSE);
@@ -150,6 +163,7 @@ function ConfirmModalWrapper({closeModal, onModalHide, resolveModal, onBackdropP
             onModalHide={handleModalHide}
             isConfirmLoading={isConfirmLoading || props.isConfirmLoading}
             shouldShowCancelButton={onConfirm && isConfirmLoading ? false : props.shouldShowCancelButton}
+            isCancelDisabled={isDismissPrevented}
         />
     );
 }
