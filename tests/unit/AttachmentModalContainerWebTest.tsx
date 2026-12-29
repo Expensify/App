@@ -6,6 +6,8 @@ import Navigation from '@libs/Navigation/Navigation';
 import type AttachmentModalContainerModule from '@pages/media/AttachmentModalScreen/AttachmentModalContainer';
 import type AttachmentModalContainerProps from '@pages/media/AttachmentModalScreen/AttachmentModalContainer/types';
 
+import {close} from '@userActions/Modal';
+
 import type SCREENS from '@src/SCREENS';
 
 import React from 'react';
@@ -104,6 +106,24 @@ describe('AttachmentModalContainer on web', () => {
         fireEvent.press(screen.getByTestId('close-button'));
 
         // Then the later ones do nothing, because they would close the expense
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes before another panel opens, and only while it is open', () => {
+        // Given an open attachment
+        const {unmount} = renderContainer();
+
+        // When a shortcut such as New chat closes what is open first
+        const openPanel = jest.fn();
+        close(openPanel);
+
+        // Then the attachment closes too, so the panel doesn't open above a photo that still takes Escape
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        expect(openPanel).toHaveBeenCalledTimes(1);
+
+        // And a closed attachment is not asked again
+        unmount();
+        close(openPanel);
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
     });
 

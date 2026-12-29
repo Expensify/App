@@ -5,6 +5,7 @@ import type ModalType from '@src/types/utils/ModalType';
 import Onyx from 'react-native-onyx';
 
 const closeModals: Array<(isNavigating?: boolean) => void> = [];
+const closeModalScreens: Array<() => void> = [];
 const coveringModalIDs = new Set<number>();
 
 let onModalClose: null | (() => void | Promise<void>);
@@ -27,6 +28,17 @@ function setCloseModal(onClose: () => void) {
     };
 }
 
+/**
+ * Lets `close` also close a screen that draws modal content itself, without a Modal component.
+ * The screen is not counted by `areAllModalsHidden`, because it is a route and handles Escape and Back on its own.
+ */
+function setCloseModalScreen(onClose: () => void) {
+    closeModalScreens.push(onClose);
+    return () => {
+        closeModalScreens.splice(closeModalScreens.indexOf(onClose), 1);
+    };
+}
+
 function closeTop() {
     if (closeModals.length === 0) {
         return;
@@ -46,6 +58,7 @@ function closeTop() {
  */
 function close(onModalCloseCallback?: () => void | Promise<void>, isNavigating = true, shouldCloseAllModals = false) {
     if (closeModals.length === 0) {
+        closeModalScreens.at(-1)?.();
         onModalCloseCallback?.();
         return;
     }
@@ -64,6 +77,9 @@ function onModalDidClose() {
     if (closeModals.length && shouldCloseAll) {
         closeTop();
         return;
+    }
+    if (shouldCloseAll) {
+        closeModalScreens.at(-1)?.();
     }
     onModalClose();
     onModalClose = null;
@@ -133,6 +149,7 @@ function areAllModalsHidden() {
 
 export {
     setCloseModal,
+    setCloseModalScreen,
     close,
     onModalDidClose,
     setModalVisibility,

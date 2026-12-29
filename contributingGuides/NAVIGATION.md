@@ -1801,6 +1801,7 @@ Instead, give the screen the `transparentModal` presentation and draw the conten
 -   Use `styles.getFullSizeModalCard()` for a card that fills the window on a narrow layout and has margins on a wide one, or `CenteredModalLayout` for a card that is as big as its content.
 -   Use `ScreenWrapper` inside a full size card. It adds the safe area paddings and traps the focus. `CenteredModalLayout` already traps it.
 -   Set `role={CONST.ROLE.DIALOG}` and `aria-modal` on the card, because the screen doesn't add them.
+-   Register the screen with `setCloseModalScreen()`, so `Modal.close()` closes it before the search, another panel or a notification opens a page.
 -   The side panel is above all screens. If the content can be opened from the side panel, hide the panel while the screen is open, but keep it mounted. See `isCoveredByAttachment` in `SidePanelModal`.
 
 `AttachmentModalContainer` and `DynamicCardAuthenticationPage` are examples. The `Modal` component is still the right choice for content that opens on top of a page without its own URL, such as menus and confirmations.

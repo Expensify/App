@@ -12,6 +12,8 @@ import AttachmentStateContextProvider from '@pages/media/AttachmentModalScreen/A
 import AttachmentModalContext from '@pages/media/AttachmentModalScreen/AttachmentModalContext';
 import type {AttachmentModalScreenType} from '@pages/media/AttachmentModalScreen/types';
 
+import {setCloseModalScreen} from '@userActions/Modal';
+
 import CONST from '@src/CONST';
 
 import React, {useContext, useEffect} from 'react';
@@ -39,6 +41,9 @@ function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({con
         // The current attachment is kept until the screen unmounts, because the content stays on screen during the closing animation.
         onClose?.();
     };
+
+    // The search, the other shortcuts that open a panel, and a click on a notification close what is open first
+    useEffect(() => setCloseModalScreen(closeScreen), [closeScreen]);
 
     useEffect(() => {
         onShow?.();
