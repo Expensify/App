@@ -1,4 +1,6 @@
 import {Document, PDF_DOCUMENT_OPTIONS, Thumbnail} from '@components/PDFThumbnail';
+import type {SharedReceiptDocument} from '@components/PDFView/sharedReceiptPDF';
+import {shareReceiptPDF} from '@components/PDFView/sharedReceiptPDF';
 
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -7,15 +9,12 @@ import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 
 import {useReportActionItemState} from '@pages/inbox/report/ReportActionIndexContext';
 
-import variables from '@styles/variables';
-
 import {retrieveMaxCanvasArea, retrieveMaxCanvasHeight, retrieveMaxCanvasWidth} from '@userActions/CanvasSize';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {useEffect, useState} from 'react';
-import {PDFPreviewer} from 'react-fast-pdf';
 import {View} from 'react-native';
 
 import type ReceiptPDFOverlayProps from './types';
@@ -33,9 +32,20 @@ const oversampleContainerStyle: React.CSSProperties = {
 
 const pageContainerStyle: React.CSSProperties = {
     position: 'absolute',
-    top: CONST.RECEIPT.PDF_PAGE_BORDER,
     left: 0,
 };
+
+/**
+ * Where the page sits in the frame. PDFPreviewer centers a single page shorter than its frame and pads every page by
+ * its border, so the overlay does the same to stay aligned with how the receipt was framed before.
+ */
+function getPageTop(width: number, aspectRatio: number | undefined, centeringHeight: number | undefined) {
+    if (!aspectRatio || !centeringHeight) {
+        return CONST.RECEIPT.PDF_PAGE_BORDER;
+    }
+    const framedPageHeight = width * aspectRatio + CONST.RECEIPT.PDF_PAGE_BORDER * 2;
+    return Math.max(0, (centeringHeight - framedPageHeight) / 2) + CONST.RECEIPT.PDF_PAGE_BORDER;
+}
 
 type CanvasLimits = {
     maxCanvasWidth?: number;
@@ -62,6 +72,9 @@ type ReceiptPDFPageProps = CanvasLimits & {
     /** Width to render the page at */
     width: number;
 
+    /** Height of the frame to center the page in, when the document has a single page */
+    centeringHeight?: number;
+
     /** Called once the page has been drawn */
     onRenderSuccess?: () => void;
 
@@ -69,12 +82,14 @@ type ReceiptPDFPageProps = CanvasLimits & {
     onError: () => void;
 };
 
-function ReceiptPDFPage({pageNumber, width, onRenderSuccess, onError, ...canvasLimits}: ReceiptPDFPageProps) {
+function ReceiptPDFPage({pageNumber, width, centeringHeight, onRenderSuccess, onError, ...canvasLimits}: ReceiptPDFPageProps) {
     const [aspectRatio, setAspectRatio] = useState<number>();
     const devicePixelRatio = aspectRatio ? getDevicePixelRatio(width, width * aspectRatio, canvasLimits) : undefined;
 
+    const containerStyle = {...pageContainerStyle, top: getPageTop(width, aspectRatio, centeringHeight)};
+
     return (
-        <div style={pageContainerStyle}>
+        <div style={containerStyle}>
             <Thumbnail
                 pageNumber={pageNumber}
                 width={width}
@@ -90,21 +105,21 @@ function ReceiptPDFPage({pageNumber, width, onRenderSuccess, onError, ...canvasL
     );
 }
 
-function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure, onLoadSuccess, page}: ReceiptPDFOverlayProps) {
+function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure, onLoadSuccess, page = CONST.RECEIPT.FIRST_PDF_PAGE}: ReceiptPDFOverlayProps) {
     const styles = useThemeStyles();
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [maxCanvasArea] = useOnyx(ONYXKEYS.MAX_CANVAS_AREA);
     const [maxCanvasHeight] = useOnyx(ONYXKEYS.MAX_CANVAS_HEIGHT);
     const [maxCanvasWidth] = useOnyx(ONYXKEYS.MAX_CANVAS_WIDTH);
-    const [oversampleWidth, setOversampleWidth] = useState(0);
-    const shouldRenderOnlyCurrentPage = page !== undefined;
+    const [oversampleSize, setOversampleSize] = useState({width: 0, height: 0});
+    const oversampleWidth = oversampleSize.width;
 
     // A ResizeObserver reports the size as soon as it starts observing, unlike onLayout added after mount
     const observeOversampleWidth = (container: HTMLDivElement | null) => {
-        if (!container || !shouldRenderOnlyCurrentPage) {
+        if (!container) {
             return undefined;
         }
-        const observer = new ResizeObserver(([entry]) => setOversampleWidth(entry.contentRect.width));
+        const observer = new ResizeObserver(([entry]) => setOversampleSize({width: entry.contentRect.width, height: entry.contentRect.height}));
         observer.observe(container);
         return () => observer.disconnect();
     };
@@ -135,6 +150,23 @@ function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure
     const [renderedPageState, setRenderedPageState] = useState({fileURL, page});
     const renderedPage = renderedPageState.fileURL === fileURL ? renderedPageState.page : undefined;
 
+    const [loadedReceipt, setLoadedReceipt] = useState<{
+        fileURL: string;
+        document: SharedReceiptDocument;
+        numPages: number;
+    }>();
+    const currentReceipt = !hasFailed && loadedReceipt?.fileURL === fileURL ? loadedReceipt : undefined;
+    const loadedDocument = currentReceipt?.document;
+    const centeringHeight = currentReceipt?.numPages === 1 ? oversampleSize.height : undefined;
+
+    // Lets the full-screen viewer reuse this download instead of fetching the same receipt again.
+    useEffect(() => {
+        if (!loadedDocument) {
+            return;
+        }
+        return shareReceiptPDF(fileURL, loadedDocument);
+    }, [fileURL, loadedDocument]);
+
     // If the PDF can't be rendered, fall back to the thumbnail underneath by rendering nothing.
     if (hasFailed) {
         return null;
@@ -159,55 +191,47 @@ function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure
             <div
                 ref={observeOversampleWidth}
                 style={oversampleContainerStyle}
+                // react-pdf's Thumbnail is an unnamed `<a href="#">`; this preview is decorative, so keep it out of the tab order
+                inert
             >
-                {!shouldRenderOnlyCurrentPage ? (
-                    <PDFPreviewer
+                {/* Only the visible page is drawn. PDFPreviewer measures every page before showing any, which takes
+                    tens of seconds on long PDFs and isn't needed when one page is shown at a time. */}
+                {oversampleWidth > 0 && (
+                    <Document
                         file={fileURL}
-                        pageMaxWidth={variables.pdfPageMaxWidth}
-                        // Fit the page to the full width of the (oversized) container, matching the thumbnail framing.
-                        isSmallScreen
-                        maxCanvasWidth={maxCanvasWidth}
-                        maxCanvasHeight={maxCanvasHeight}
-                        maxCanvasArea={maxCanvasArea}
-                        containerStyle={styles.bgTransparent}
-                        contentContainerStyle={styles.bgTransparent}
-                        shouldShowErrorComponent={false}
-                        LoadingComponent={null}
+                        options={PDF_DOCUMENT_OPTIONS}
+                        loading={null}
+                        error={null}
+                        onLoadSuccess={(document: SharedReceiptDocument & {numPages: number}) => {
+                            setLoadedReceipt({fileURL, document, numPages: document.numPages});
+                            onLoadSuccess?.();
+                        }}
                         onLoadError={handleLoadError}
-                    />
-                ) : (
-                    // Only the visible page is loaded. PDFPreviewer measures every page before showing any, which takes
-                    // tens of seconds on long PDFs and isn't needed when one page is shown at a time.
-                    oversampleWidth > 0 && (
-                        <Document
-                            file={fileURL}
-                            options={PDF_DOCUMENT_OPTIONS}
-                            loading={null}
-                            error={null}
-                            onLoadSuccess={onLoadSuccess}
-                            onLoadError={handleLoadError}
-                        >
-                            {renderedPage !== undefined && (
-                                <ReceiptPDFPage
-                                    key={renderedPage}
-                                    pageNumber={renderedPage}
-                                    width={pageWidth}
-                                    onError={handleLoadError}
-                                    {...canvasLimits}
-                                />
-                            )}
-                            {page !== renderedPage && (
-                                <ReceiptPDFPage
-                                    key={page}
-                                    pageNumber={page}
-                                    width={pageWidth}
-                                    onRenderSuccess={() => setRenderedPageState({fileURL, page})}
-                                    onError={handleLoadError}
-                                    {...canvasLimits}
-                                />
-                            )}
-                        </Document>
-                    )
+                        // The full-screen viewer asks for the password. Here the thumbnail stays instead of a browser prompt.
+                        onPassword={handleLoadError}
+                    >
+                        {renderedPage !== undefined && (
+                            <ReceiptPDFPage
+                                key={renderedPage}
+                                pageNumber={renderedPage}
+                                width={pageWidth}
+                                centeringHeight={centeringHeight}
+                                onError={handleLoadError}
+                                {...canvasLimits}
+                            />
+                        )}
+                        {page !== renderedPage && (
+                            <ReceiptPDFPage
+                                key={page}
+                                pageNumber={page}
+                                width={pageWidth}
+                                centeringHeight={centeringHeight}
+                                onRenderSuccess={() => setRenderedPageState({fileURL, page})}
+                                onError={handleLoadError}
+                                {...canvasLimits}
+                            />
+                        )}
+                    </Document>
                 )}
             </div>
         </View>

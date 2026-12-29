@@ -35,7 +35,7 @@ jest.mock('@rnmapbox/maps', () => ({
     setAccessToken: jest.fn(),
 }));
 
-jest.mock('@components/LocaleContextProvider', () => {
+jest.mock('@components/LocaleContext', () => {
     const React2 = require('react');
     const defaultContextValue = {
         translate: (path: string) => path,
@@ -53,8 +53,8 @@ jest.mock('@components/LocaleContextProvider', () => {
     };
     const LocaleContext = React2.createContext(defaultContextValue);
     return {
-        LocaleContext,
-        LocaleContextProvider: ({children}: {children: React.ReactNode}) => React2.createElement(LocaleContext.Provider, {value: defaultContextValue}, children),
+        __esModule: true,
+        default: LocaleContext,
     };
 });
 

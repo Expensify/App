@@ -1,3 +1,4 @@
+import {getQueuedOnyxValue, hasQueuedUpdates} from '@libs/actions/QueuedOnyxUpdates';
 import type {ApiCommand} from '@libs/API/types';
 import Log from '@libs/Log';
 import {isRecord} from '@libs/ObjectUtils';
@@ -80,99 +81,132 @@ function isPaginatedRequest<TKey extends OnyxKey>(request: Request<TKey> | Pagin
     return 'isPaginated' in request && request.isPaginated;
 }
 
-function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response<TKey> | void>, request: PaginatedRequest<TKey>, paginationConfig: PaginationConfigMapValue) {
+function getPageItems<TKey extends OnyxKey>(request: PaginatedRequest<TKey>, response: Response<TKey>, {resourceCollectionKey}: PaginationConfigMapValue): ReportActions {
+    const pageValue = response.onyxData?.find((data) => data.key === `${resourceCollectionKey}${request.resourceID}`)?.value;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the response value for a report actions key is the server's report actions, and checking each action would need a decoder
+    return (isRecord(pageValue) ? pageValue : {}) as ReportActions;
+}
+
+/**
+ * Builds the updates that add the response's page to the stored pages.
+ *
+ * @param shouldIncludeQueuedUpdates Whether to build on the updates that wait in the WRITE queue too. Only updates that join the queue may do so,
+ * because pages whose items aren't stored yet would hide that those items are missing.
+ */
+function buildPaginationUpdates<TKey extends OnyxKey>(
+    request: PaginatedRequest<TKey>,
+    response: Response<TKey>,
+    paginationConfig: PaginationConfigMapValue,
+    pageItems: ReportActions,
+    shouldIncludeQueuedUpdates: boolean,
+): AnyOnyxUpdate[] {
     const {resourceCollectionKey, pageCollectionKey, sortItems, getItemID, type} = paginationConfig;
     const {resourceID, cursorID} = request;
+    const resourceKey = `${resourceCollectionKey}${resourceID}` as const;
+    const pageKey = `${pageCollectionKey}${resourceID}` as const;
+
+    // Create a new page based on the response
+    const sortedPageItems = sortItems(pageItems, resourceID);
+    if (sortedPageItems.length === 0) {
+        // Must have at least 1 action to create a page.
+        Log.hmmm(`[Pagination] Did not receive any items in the response to ${request.command}`);
+        return [];
+    }
+
+    const newPage = sortedPageItems.map((item) => getItemID(item));
+
+    const shouldMarkNoNewerActions = response.hasNewerActions === false || response.hasNewerActions === null || (type === 'initial' && !cursorID && response.hasNewerActions !== true);
+    if (shouldMarkNoNewerActions) {
+        newPage.unshift(CONST.PAGINATION_START_ID);
+    }
+    if (response.hasOlderActions === false || response.hasOlderActions === null) {
+        newPage.push(CONST.PAGINATION_END_ID);
+    }
+
+    const storedResource = resources.get(resourceCollectionKey)?.[resourceKey];
+    const storedPages = pages.get(pageCollectionKey)?.[pageKey];
+    const existingResource = shouldIncludeQueuedUpdates ? getQueuedOnyxValue(resourceKey, storedResource) : storedResource;
+    const existingPages = (shouldIncludeQueuedUpdates ? getQueuedOnyxValue(pageKey, storedPages) : storedPages) ?? [];
+    const existingItems: ReportActions = isRecord(existingResource) ? existingResource : {};
+    const sortedAllItems = sortItems(fastMerge(existingItems, pageItems, true), resourceID);
+
+    const isMiddleInitialSlice = type === 'initial' && !cursorID && response.hasNewerActions === true && response.hasOlderActions === true;
+
+    // Only strip PAGINATION_START_ID from cached pages when the server explicitly confirms newer actions exist.
+    // Some commands (e.g. GetOlderActions) don't return hasNewerActions at all — in that case, preserve the existing boundary.
+    const shouldStripStartMarker = response.hasNewerActions === true;
+    const sanitizedExistingPages = shouldStripStartMarker ? existingPages.map((page) => page.filter((id) => id !== CONST.PAGINATION_START_ID)) : existingPages;
+
+    const mergedPages: Pages = isMiddleInitialSlice
+        ? mergePagesByIDOverlap(sortedAllItems, [...sanitizedExistingPages, newPage], getItemID)
+        : mergeAndSortContinuousPages(sortedAllItems, [...sanitizedExistingPages, newPage], getItemID);
+
+    const paginationUpdates: AnyOnyxUpdate[] = [
+        {
+            key: pageKey,
+            onyxMethod: Onyx.METHOD.SET,
+            value: mergedPages,
+        },
+    ];
+
+    // Store cursor IDs scoped to pagination direction so backfill (getOlderActions)
+    // doesn't overwrite the forward cursor used by auto-pagination.
+    // Display sorting adds DEW routed rows that belong in pages, but the API only accepts IDs returned by the server.
+    const newestFetchedID = newPage.find((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID && Object.hasOwn(pageItems, id));
+    const oldestFetchedID = newPage.findLast((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID);
+    const isOlderDirection = type === 'previous';
+    const value: Record<string, string> = {};
+    if (newestFetchedID && !isOlderDirection) {
+        value.newestFetchedReportActionID = newestFetchedID;
+    }
+    if (oldestFetchedID && isOlderDirection) {
+        value.oldestFetchedReportActionID = oldestFetchedID;
+    }
+    if (Object.keys(value).length > 0) {
+        paginationUpdates.push({
+            key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,
+            onyxMethod: Onyx.METHOD.MERGE,
+            value,
+        });
+    }
+
+    return paginationUpdates;
+}
+
+function processResponse<TKey extends OnyxKey>(requestResponse: Promise<Response<TKey> | void>, request: PaginatedRequest<TKey>, paginationConfig: PaginationConfigMapValue) {
     return Promise.all([requestResponse, paginationConfig.readyPromise]).then(([response]) => {
-        if (!response?.onyxData) {
-            return Promise.resolve(response);
-        }
-
-        const resourceKey = `${resourceCollectionKey}${resourceID}` as const;
-        const pageKey = `${pageCollectionKey}${resourceID}` as const;
-
-        // Create a new page based on the response
-        const pageValue = response.onyxData.find((data) => data.key === resourceKey)?.value;
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the response value for a report actions key is the server's report actions, and checking each action would need a decoder
-        const pageItems = (isRecord(pageValue) ? pageValue : {}) as ReportActions;
-        const sortedPageItems = sortItems(pageItems, resourceID);
-        if (sortedPageItems.length === 0) {
-            // Must have at least 1 action to create a page.
-            Log.hmmm(`[Pagination] Did not receive any items in the response to ${request.command}`);
-            return Promise.resolve(response);
-        }
-
-        const newPage = sortedPageItems.map((item) => getItemID(item));
-
-        const shouldMarkNoNewerActions = response.hasNewerActions === false || response.hasNewerActions === null || (type === 'initial' && !cursorID && response.hasNewerActions !== true);
-        if (shouldMarkNoNewerActions) {
-            newPage.unshift(CONST.PAGINATION_START_ID);
-        }
-        if (response.hasOlderActions === false || response.hasOlderActions === null) {
-            newPage.push(CONST.PAGINATION_END_ID);
-        }
-
-        const resourceCollections = resources.get(resourceCollectionKey) ?? {};
-        const existingResource = resourceCollections[resourceKey];
-        const existingItems: ReportActions = isRecord(existingResource) ? existingResource : {};
-        const allItems = fastMerge(existingItems, pageItems, true);
-        const sortedAllItems = sortItems(allItems, resourceID);
-
-        const pagesCollections = pages.get(pageCollectionKey) ?? {};
-        const existingPages: Pages = pagesCollections[pageKey] ?? [];
-
-        const isMiddleInitialSlice = type === 'initial' && !cursorID && response.hasNewerActions === true && response.hasOlderActions === true;
-
-        // Only strip PAGINATION_START_ID from cached pages when the server explicitly confirms newer actions exist.
-        // Some commands (e.g. GetOlderActions) don't return hasNewerActions at all — in that case, preserve the existing boundary.
-        const shouldStripStartMarker = response.hasNewerActions === true;
-        const sanitizedExistingPages = shouldStripStartMarker ? existingPages.map((page) => page.filter((id) => id !== CONST.PAGINATION_START_ID)) : existingPages;
-
-        const mergedPages: Pages = isMiddleInitialSlice
-            ? mergePagesByIDOverlap(sortedAllItems, [...sanitizedExistingPages, newPage], getItemID)
-            : mergeAndSortContinuousPages(sortedAllItems, [...sanitizedExistingPages, newPage], getItemID);
-
-        const paginationUpdates: AnyOnyxUpdate[] = [
-            {
-                key: pageKey,
-                onyxMethod: Onyx.METHOD.SET,
-                value: mergedPages,
-            },
-        ];
-
-        // Store cursor IDs scoped to pagination direction so backfill (getOlderActions)
-        // doesn't overwrite the forward cursor used by auto-pagination.
-        // Display sorting adds DEW routed rows that belong in pages, but the API only accepts IDs returned by the server.
-        const newestFetchedID = newPage.find((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID && Object.hasOwn(pageItems, id));
-        const oldestFetchedID = newPage.findLast((id) => id !== CONST.PAGINATION_START_ID && id !== CONST.PAGINATION_END_ID);
-        const isOlderDirection = type === 'previous';
-        const value: Record<string, string> = {};
-        if (newestFetchedID && !isOlderDirection) {
-            value.newestFetchedReportActionID = newestFetchedID;
-        }
-        if (oldestFetchedID && isOlderDirection) {
-            value.oldestFetchedReportActionID = oldestFetchedID;
-        }
-        if (Object.keys(value).length > 0) {
-            paginationUpdates.push({
-                key: `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${resourceID}`,
-                onyxMethod: Onyx.METHOD.MERGE,
-                value,
-            });
+        // A READ's pages are built once its items are stored (see buildReadPaginationUpdates).
+        if (!response?.onyxData || request.data?.apiRequestType !== CONST.API_REQUEST_TYPE.WRITE) {
+            return response;
         }
 
         // Write responses queue all their updates into one flush, where later updates can land long before the items.
         // OpenReport's linked-message check would then see a finished load without the linked action, so writes keep the page in onyxData.
-        if (request.data?.apiRequestType === CONST.API_REQUEST_TYPE.WRITE) {
-            (response.onyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
-            return Promise.resolve(response);
-        }
-
-        // A page written in the same batch as its items can land first, and lists then show only the cached items inside its range
-        response.paginationOnyxData = [];
-        (response.paginationOnyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
-        return Promise.resolve(response);
+        const paginationUpdates = buildPaginationUpdates(request, response, paginationConfig, getPageItems(request, response, paginationConfig), true);
+        (response.onyxData as AnyOnyxUpdate[]).push(...paginationUpdates);
+        return response;
     });
+}
+
+/**
+ * Builds a READ's pagination updates. Call it only once its items are stored, because other responses can change the stored or queued pages while the items are written.
+ * The flush overwrites the stored pages with the queued ones, so if pages are queued, the new page has to join them through `queuedUpdates`.
+ */
+function buildReadPaginationUpdates<TKey extends OnyxKey>(request: PaginatedRequest<TKey>, response: Response<TKey>): {updates: AnyOnyxUpdate[]; queuedUpdates?: AnyOnyxUpdate[]} {
+    const paginationConfig = paginationConfigs.get(request.command);
+    if (!paginationConfig) {
+        return {updates: []};
+    }
+
+    // Items can be gone again, for example after a sign-out, and a page that lists them would hide that they are missing.
+    const {resourceCollectionKey, pageCollectionKey} = paginationConfig;
+    const storedItems = resources.get(resourceCollectionKey)?.[`${resourceCollectionKey}${request.resourceID}`] ?? {};
+    const pageItems = Object.fromEntries(Object.entries(getPageItems(request, response, paginationConfig)).filter(([id]) => Object.hasOwn(storedItems, id)));
+
+    return {
+        updates: buildPaginationUpdates(request, response, paginationConfig, pageItems, false),
+        queuedUpdates: hasQueuedUpdates(`${pageCollectionKey}${request.resourceID}`) ? buildPaginationUpdates(request, response, paginationConfig, pageItems, true) : undefined,
+    };
 }
 
 /**
@@ -199,4 +233,4 @@ const Pagination: Middleware = (requestResponse, request) => {
     return processResponse(requestResponse, request, paginationConfig);
 };
 
-export {Pagination, registerPaginationConfig};
+export {Pagination, buildReadPaginationUpdates, isPaginatedRequest, registerPaginationConfig};

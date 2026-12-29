@@ -34,8 +34,6 @@ function PopoverWithoutOverlay({
     children,
     shouldDisplayBelowModals = false,
     enableEdgeToEdgeBottomSafeAreaPadding,
-    shouldCloseOnWheel = true,
-    shouldCloseOnBrowserTabChange = true,
     forwardedFSClass = CONST.FULLSTORY.CLASS.UNMASK,
 }: PopoverWithoutOverlayProps) {
     const styles = useThemeStyles();
@@ -68,8 +66,6 @@ function PopoverWithoutOverlay({
                 ref: withoutOverlayRef,
                 close: onClose ?? NOOP,
                 anchorRef,
-                shouldCloseOnWheel,
-                shouldCloseOnBrowserTabChange,
             });
             removeOnClose = setCloseModal(onClose ?? NOOP);
         } else {
@@ -110,7 +106,6 @@ function PopoverWithoutOverlay({
                 ref={viewRef(withoutOverlayRef)}
                 // Prevent the parent element to capture a click. This is useful when the modal component is put inside a pressable.
                 onClick={(e) => e.stopPropagation()}
-                dataSet={{dragArea: false}}
             >
                 <FSClassView
                     style={{

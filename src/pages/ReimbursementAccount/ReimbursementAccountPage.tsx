@@ -2,7 +2,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {useSession} from '@components/OnyxListItemProvider';
 import ReimbursementAccountLoadingIndicator from '@components/ReimbursementAccountLoadingIndicator';
 import RenderHTML from '@components/RenderHTML';
@@ -68,6 +68,7 @@ import {deepEqual} from 'fast-equals';
 import lodashPick from 'lodash/pick';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import ConnectedVerifiedBankAccount from './ConnectedVerifiedBankAccount';
 import getStartPageForContinueSetup from './NonUSD/utils/getStartPageForContinueSetup';
@@ -93,7 +94,6 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const [reimbursementAccountDraft] = useOnyx(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT);
     const [plaidCurrentEvent = ''] = useOnyx(ONYXKEYS.PLAID_CURRENT_EVENT);
-    const [onfidoToken = ''] = useOnyx(ONYXKEYS.ONFIDO_TOKEN);
     const [isLoadingApp = false] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const topmostFullScreenRoute = useRootNavigationState((state) => state?.routes.findLast((lastRoute) => isFullScreenName(lastRoute.name)));
     const [isChangingToNewBankAccount] = useOnyx(ONYXKEYS.IS_CHANGING_TO_NEW_BANK_ACCOUNT);
@@ -531,9 +531,7 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
         Navigation.navigate(ROUTES.BANK_ACCOUNT_NON_USD_SETUP.getRoute({policyID: policyIDParam ?? '', page: startPage, subPage: startSubPage, backTo}));
     };
 
-    const goBack = () => {
-        const shouldShowOnfido = onfidoToken && !achData?.isOnfidoSetupComplete;
-
+    const goBack = async () => {
         switch (currentStep) {
             case CONST.BANK_ACCOUNT.STEP.COUNTRY:
                 if (hasInProgressUSDVBBA(achData)) {
@@ -550,13 +548,16 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
                 goToWithdrawalAccountSetupStep(CONST.BANK_ACCOUNT.STEP.REQUESTOR);
                 break;
 
-            case CONST.BANK_ACCOUNT.STEP.REQUESTOR:
+            case CONST.BANK_ACCOUNT.STEP.REQUESTOR: {
+                const onfidoToken = await Onyx.get(ONYXKEYS.ONFIDO_TOKEN);
+                const shouldShowOnfido = onfidoToken && !achData?.isOnfidoSetupComplete;
                 if (shouldShowOnfido) {
                     clearOnfidoToken();
                 } else {
                     goToWithdrawalAccountSetupStep(CONST.BANK_ACCOUNT.STEP.BANK_ACCOUNT);
                 }
                 break;
+            }
 
             case CONST.BANK_ACCOUNT.STEP.BENEFICIAL_OWNERS:
                 goToWithdrawalAccountSetupStep(CONST.BANK_ACCOUNT.STEP.COMPANY);
@@ -599,7 +600,7 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
     if (isOffline && (!hasLoadedData || !hasAchDataForThisPage)) {
         return (
             <ScreenWrapper testID="ReimbursementAccountPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('bankAccount.addBankAccount')}
                     onBackButtonPress={() => Navigation.goBack(backTo)}
                 />
@@ -651,7 +652,7 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
     if (errorText) {
         return (
             <ScreenWrapper testID="ReimbursementAccountPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('bankAccount.addBankAccount')}
                     subtitle={policyNameToDisplay}
                     onBackButtonPress={() => Navigation.goBack(backTo)}
@@ -667,7 +668,7 @@ function ReimbursementAccountPage({route, policy, isLoadingPolicy}: Reimbursemen
         if (topmostFullScreenRoute?.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR) {
             return (
                 <ScreenWrapper testID="ReimbursementAccountPage">
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('bankAccount.addBankAccount')}
                         onBackButtonPress={() => Navigation.dismissModal()}
                     />
