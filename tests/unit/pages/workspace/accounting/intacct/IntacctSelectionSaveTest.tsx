@@ -48,6 +48,7 @@ jest.mock('@libs/actions/connections/SageIntacct', () => ({
 }));
 jest.mock('@userActions/Policy/Policy', () => ({clearSageIntacctErrorField: jest.fn()}));
 jest.mock('@libs/PolicyUtils', () => ({
+    getRequiredSageIntacctMapping: () => undefined,
     settingsPendingAction: () => undefined,
     isExpensifyTeam: () => false,
     getAccountingWriterEmployees: () => [{email: 'owner@example.com'}, {email: 'second@example.com'}],
