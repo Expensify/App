@@ -7121,18 +7121,18 @@ ${amount} para ${merchant} - ${date}`,
                 one: '1 UDD añadido',
                 other: (count: number) => `${count} UDDs añadido`,
             }),
-            mappingTitle: (mappingName) => {
+            mappingTitle: (mappingName: SageIntacctMappingName) => {
                 switch (mappingName) {
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.DEPARTMENTS:
                         return 'departamentos';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CLASSES:
                         return 'clases';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.LOCATIONS:
-                        return 'lugares';
+                        return 'ubicaciones';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CUSTOMERS:
                         return 'clientes';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
-                        return 'proyectos (empleos)';
+                        return 'proyectos (trabajos)';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
                         return 'tareas';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:

@@ -7115,8 +7115,8 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                 'I tuoi progetti e le tue attività di Sage Intacct verranno importati in Expensify come un unico elenco di tag combinati, invece che come un elenco di progetti.',
             tasksRequireProjects: 'Per importare le attività, importa prima i progetti come tag.',
             costTypesDescription:
-                'I tuoi progetti, attività e tipi di costo di Sage Intacct verranno importati in Expensify come un unico elenco combinato di tag, invece che come un elenco di progetti e attività.',
-            costTypesRequireTasks: 'Per importare i tipi di costo, prima importa le attività.',
+                'I tuoi progetti, attività e tipi di costo di Sage Intacct verranno importati in Expensify come un unico elenco di tag combinato, invece che come un elenco di progetti e attività.',
+            costTypesRequireTasks: 'Per importare i tipi di costo, importa prima le attività.',
             expenseTypes: 'Tipi di spesa',
             expenseTypesDescription: 'I tuoi tipi di spesa Sage Intacct verranno importati in Expensify come categorie.',
             accountTypesDescription: 'Il tuo piano dei conti di Sage Intacct verrà importato in Expensify come categorie.',
