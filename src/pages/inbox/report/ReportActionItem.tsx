@@ -1,4 +1,5 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
+import {AttachmentContext} from '@components/AttachmentContext';
 import HiddenAccessibilityDescription from '@components/HiddenAccessibilityDescription';
 import Hoverable from '@components/Hoverable';
 import InlineSystemMessage from '@components/InlineSystemMessage';
@@ -584,189 +585,194 @@ function ReportActionItem({
     // A grouped message has no header with its sender and time, so its masked content doesn't name them. A label would replace the
     // content the message is read from, so on the web they go in a description instead, from a hidden summary inside the masked chat
     const shouldDescribeWithSenderSummary = isMessageMasked && displayAsGroup;
+    const attachmentContextValue = isOnSearch ? {type: CONST.ATTACHMENT_TYPE.SEARCH} : {reportID, type: CONST.ATTACHMENT_TYPE.REPORT};
 
     return (
         <ShowContextMenuStateContext.Provider value={contextMenuStateValue}>
             <ShowContextMenuActionsContext.Provider value={contextMenuActionsValue}>
-                <View>
-                    {shouldShowCreatedAction && (
-                        <ReportActionItemContentCreated
-                            parentReportAction={parentReportAction}
-                            transactionID={createdTransactionID}
-                            draftMessage={draftMessage}
-                            shouldHideThreadDividerLine={shouldHideThreadDividerLine}
-                            hasActionsAfterCreated={hasActionsAfterCreated}
-                        />
-                    )}
-                    {shouldDescribeWithSenderSummary && (
-                        <HiddenAccessibilityDescription
-                            description={`${actorDisplayName ?? ''}, ${formattedTimestamp}`}
-                            nativeID={senderSummaryID}
-                        />
-                    )}
-                    <PressableWithSecondaryInteraction
-                        ref={popoverAnchorRef}
-                        accessible={shouldBreakGrouping && isScreenReaderActive && isCreatedTaskReportAction(action) ? false : undefined}
-                        onPress={() => {
-                            if (!hasDraft) {
-                                onPress?.();
-                            }
-                            if (!Keyboard.isVisible()) {
-                                return;
-                            }
-                            Keyboard.dismiss();
-                        }}
-                        style={[action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isDeletedParentAction ? styles.pointerEventsNone : styles.pointerEventsAuto]}
-                        onPressIn={() => shouldUseNarrowLayout && canUseTouchScreen() && ControlSelection.block()}
-                        onPressOut={() => ControlSelection.unblock()}
-                        onSecondaryInteraction={showPopover}
-                        preventDefaultContextMenu={!isContextMenuDisabled}
-                        withoutFocusOnSecondaryInteraction
-                        accessibilityLabel={accessibilityLabel}
-                        aria-describedby={shouldDescribeWithSenderSummary ? senderSummaryID : undefined}
-                        accessibilityHint={translate('accessibilityHints.chatMessage')}
-                        accessibilityRole={isSafari() && hasHoverSupport() ? undefined : CONST.ROLE.BUTTON}
-                        shouldAllowTextSelection={hasHoverSupport()}
-                        sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_ACTION_ITEM}
-                    >
-                        <Hoverable
-                            shouldHandleScroll
-                            isDisabled={hasDraft}
-                            shouldFreezeCapture={isPaymentMethodPopoverActive}
-                            onHoverIn={() => {
-                                setIsReportActionActive(false);
+                <AttachmentContext.Provider value={attachmentContextValue}>
+                    <View>
+                        {shouldShowCreatedAction && (
+                            <ReportActionItemContentCreated
+                                parentReportAction={parentReportAction}
+                                transactionID={createdTransactionID}
+                                draftMessage={draftMessage}
+                                shouldHideThreadDividerLine={shouldHideThreadDividerLine}
+                                hasActionsAfterCreated={hasActionsAfterCreated}
+                            />
+                        )}
+                        {shouldDescribeWithSenderSummary && (
+                            <HiddenAccessibilityDescription
+                                description={`${actorDisplayName ?? ''}, ${formattedTimestamp}`}
+                                nativeID={senderSummaryID}
+                            />
+                        )}
+                        <PressableWithSecondaryInteraction
+                            ref={popoverAnchorRef}
+                            accessible={shouldBreakGrouping && isScreenReaderActive && isCreatedTaskReportAction(action) ? false : undefined}
+                            onPress={() => {
+                                if (!hasDraft) {
+                                    onPress?.();
+                                }
+                                if (!Keyboard.isVisible()) {
+                                    return;
+                                }
+                                Keyboard.dismiss();
                             }}
-                            onHoverOut={() => {
-                                setIsReportActionActive(!!isReportActionLinked);
-                            }}
+                            style={[action.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isDeletedParentAction ? styles.pointerEventsNone : styles.pointerEventsAuto]}
+                            onPressIn={() => shouldUseNarrowLayout && canUseTouchScreen() && ControlSelection.block()}
+                            onPressOut={() => ControlSelection.unblock()}
+                            onSecondaryInteraction={showPopover}
+                            preventDefaultContextMenu={!isContextMenuDisabled}
+                            withoutFocusOnSecondaryInteraction
+                            accessibilityLabel={accessibilityLabel}
+                            aria-describedby={shouldDescribeWithSenderSummary ? senderSummaryID : undefined}
+                            accessibilityHint={translate('accessibilityHints.chatMessage')}
+                            accessibilityRole={isSafari() && hasHoverSupport() ? undefined : CONST.ROLE.BUTTON}
+                            shouldAllowTextSelection={hasHoverSupport()}
+                            sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_ACTION_ITEM}
                         >
-                            {(hovered) => {
-                                const isHoveredOrActive = !!hovered || !!isReportActionLinked || isContextMenuActive || !!isEmojiPickerActive;
+                            <Hoverable
+                                shouldHandleScroll
+                                isDisabled={hasDraft}
+                                shouldFreezeCapture={isPaymentMethodPopoverActive}
+                                onHoverIn={() => {
+                                    setIsReportActionActive(false);
+                                }}
+                                onHoverOut={() => {
+                                    setIsReportActionActive(!!isReportActionLinked);
+                                }}
+                            >
+                                {(hovered) => {
+                                    const isHoveredOrActive = !!hovered || !!isReportActionLinked || isContextMenuActive || !!isEmojiPickerActive;
 
-                                return (
-                                    <View style={highlightedBackgroundColorIfNeeded}>
-                                        {shouldDisplayNewMarker && (!shouldUseThreadDividerLine || !isFirstVisibleReportAction) && (
-                                            <UnreadActionIndicator reportActionID={action.reportActionID} />
-                                        )}
-                                        {shouldDisplayContextMenu && (hovered || !!isEmojiPickerActive || isContextMenuActive) && !hasDraft && !hasActionErrors && (
-                                            <MiniReportActionContextMenu
-                                                reportID={reportID}
-                                                reportActionID={action.reportActionID}
-                                                anchor={popoverAnchorRef}
-                                                originalReportID={originalReportID}
-                                                displayAsGroup={displayAsGroup}
-                                                disabledActions={disabledActions}
-                                                isVisible={hovered}
-                                                isThreadReportParentAction={isThreadReportParentAction}
-                                                isInSidePanel={isInSidePanel}
-                                                checkIfContextMenuActive={toggleContextMenuFromActiveReportAction}
-                                                setIsEmojiPickerActive={setIsEmojiPickerActive}
-                                            />
-                                        )}
-                                        <View
-                                            style={[
-                                                StyleUtils.getReportActionItemStyle(
-                                                    hovered || isWhisper || isContextMenuActive || !!isEmojiPickerActive || hasDraft || isPaymentMethodPopoverActive,
-                                                    !hasDraft && !!onPress,
-                                                ),
-                                                // The Pressable above renders as a role=button, whose UA text-align:center is inherited by
-                                                // bare inline content (e.g. an auto-linked URL with no wrapping Text). Reset it to left here.
-                                                styles.textAlignLeft,
-                                            ]}
-                                        >
-                                            <OfflineWithFeedback
-                                                onClose={onClose}
-                                                pendingAction={
-                                                    hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
-                                                }
-                                                shouldHideOnDelete={!isDeletedParentAction}
-                                                // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
-                                                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-                                                errors={(linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}}
-                                                errorRowStyles={styles.ml10}
-                                                needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}
-                                                shouldDisableStrikeThrough
+                                    return (
+                                        <View style={highlightedBackgroundColorIfNeeded}>
+                                            {shouldDisplayNewMarker && (!shouldUseThreadDividerLine || !isFirstVisibleReportAction) && (
+                                                <UnreadActionIndicator reportActionID={action.reportActionID} />
+                                            )}
+                                            {shouldDisplayContextMenu && (hovered || !!isEmojiPickerActive || isContextMenuActive) && !hasDraft && !hasActionErrors && (
+                                                <MiniReportActionContextMenu
+                                                    reportID={reportID}
+                                                    reportActionID={action.reportActionID}
+                                                    anchor={popoverAnchorRef}
+                                                    originalReportID={originalReportID}
+                                                    displayAsGroup={displayAsGroup}
+                                                    disabledActions={disabledActions}
+                                                    isVisible={hovered}
+                                                    isThreadReportParentAction={isThreadReportParentAction}
+                                                    isInSidePanel={isInSidePanel}
+                                                    checkIfContextMenuActive={toggleContextMenuFromActiveReportAction}
+                                                    setIsEmojiPickerActive={setIsEmojiPickerActive}
+                                                />
+                                            )}
+                                            <View
+                                                style={[
+                                                    StyleUtils.getReportActionItemStyle(
+                                                        hovered || isWhisper || isContextMenuActive || !!isEmojiPickerActive || hasDraft || isPaymentMethodPopoverActive,
+                                                        !hasDraft && !!onPress,
+                                                    ),
+                                                    // The Pressable above renders as a role=button, whose UA text-align:center is inherited by
+                                                    // bare inline content (e.g. an auto-linked URL with no wrapping Text). Reset it to left here.
+                                                    styles.textAlignLeft,
+                                                ]}
                                             >
-                                                <SearchActionHeader
-                                                    action={action}
-                                                    report={report}
-                                                    isWhisper={isWhisper}
-                                                    onPress={onPress}
+                                                <OfflineWithFeedback
+                                                    onClose={onClose}
+                                                    pendingAction={
+                                                        hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
+                                                    }
+                                                    shouldHideOnDelete={!isDeletedParentAction}
+                                                    errors={
+                                                        // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
+                                                        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+                                                        (linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}
+                                                    }
+                                                    errorRowStyles={styles.ml10}
+                                                    needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}
+                                                    shouldDisableStrikeThrough
                                                 >
-                                                    {isWhisper && <WhisperBanner whisperedTo={whisperedTo} />}
-                                                    {isEmpty ? (
-                                                        <RenderHTML html="" />
-                                                    ) : (
-                                                        <ReportActionItemFrame
-                                                            action={action}
-                                                            report={report}
-                                                            iouReport={iouReport}
-                                                            displayAsGroup={displayAsGroup}
-                                                            isEditingInline={isEditingInline}
-                                                            isWhisper={isWhisper}
-                                                            isOnSearch={isOnSearch}
-                                                            hovered={isHoveredOrActive}
-                                                            isActive={isReportActionActive && !isContextMenuActive}
-                                                        >
-                                                            <ActionContentRouter
+                                                    <SearchActionHeader
+                                                        action={action}
+                                                        report={report}
+                                                        isWhisper={isWhisper}
+                                                        onPress={onPress}
+                                                    >
+                                                        {isWhisper && <WhisperBanner whisperedTo={whisperedTo} />}
+                                                        {isEmpty ? (
+                                                            <RenderHTML html="" />
+                                                        ) : (
+                                                            <ReportActionItemFrame
                                                                 action={action}
                                                                 report={report}
-                                                                chatReport={chatReport}
-                                                                reportID={reportID}
-                                                                originalReportID={originalReportID}
                                                                 iouReport={iouReport}
                                                                 displayAsGroup={displayAsGroup}
-                                                                draftMessage={draftMessage}
+                                                                isEditingInline={isEditingInline}
                                                                 isWhisper={isWhisper}
-                                                                hovered={isHoveredOrActive}
-                                                                isHidden={isHidden}
-                                                                updateHiddenState={updateHiddenState}
-                                                                isClosedExpenseReportWithNoExpenses={isClosedExpenseReportWithNoExpenses}
-                                                                isTrackIntentUser={isTrackIntentUser}
-                                                                paymentExpectedDate={paymentExpectedDate}
-                                                                isHarvestCreatedExpenseReport={isHarvestCreatedExpenseReport}
-                                                                shouldShowBorder={shouldShowBorder}
                                                                 isOnSearch={isOnSearch}
-                                                                setIsPaymentMethodPopoverActive={setIsPaymentMethodPopoverActive}
-                                                                isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
-                                                                isThreadReportParentAction={isThreadReportParentAction}
-                                                            />
-                                                            {!isOnSearch && !isMessageDeleted(action) && action.actionName !== CONST.REPORT.ACTIONS.TYPE.SUPPORT_SURVEY && (
-                                                                <ReportActionItemEmojiReactions
-                                                                    reportAction={action}
-                                                                    reportID={reportID}
-                                                                    shouldBlockReactions={hasActionErrors}
-                                                                    setIsEmojiPickerActive={setIsEmojiPickerActive}
-                                                                    isEditingInline={isEditingInline}
-                                                                />
-                                                            )}
-                                                            {shouldDisplayThreadReplies && (
-                                                                <ReportActionItemThread
-                                                                    reportAction={action}
+                                                                hovered={isHoveredOrActive}
+                                                                isActive={isReportActionActive && !isContextMenuActive}
+                                                            >
+                                                                <ActionContentRouter
+                                                                    action={action}
                                                                     report={report}
-                                                                    isHovered={isHoveredOrActive}
-                                                                    onSecondaryInteraction={showPopover}
-                                                                    isActive={isReportActionActive && !isContextMenuActive}
-                                                                    isEditingInline={isEditingInline}
-                                                                    processingAgentIDs={isAgentProcessingInThread ? threadProcessingAgentIDs : undefined}
+                                                                    chatReport={chatReport}
+                                                                    reportID={reportID}
+                                                                    originalReportID={originalReportID}
+                                                                    iouReport={iouReport}
+                                                                    displayAsGroup={displayAsGroup}
+                                                                    draftMessage={draftMessage}
+                                                                    isWhisper={isWhisper}
+                                                                    hovered={isHoveredOrActive}
+                                                                    isHidden={isHidden}
+                                                                    updateHiddenState={updateHiddenState}
+                                                                    isClosedExpenseReportWithNoExpenses={isClosedExpenseReportWithNoExpenses}
+                                                                    isTrackIntentUser={isTrackIntentUser}
+                                                                    paymentExpectedDate={paymentExpectedDate}
+                                                                    isHarvestCreatedExpenseReport={isHarvestCreatedExpenseReport}
+                                                                    shouldShowBorder={shouldShowBorder}
+                                                                    isOnSearch={isOnSearch}
+                                                                    setIsPaymentMethodPopoverActive={setIsPaymentMethodPopoverActive}
+                                                                    isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
+                                                                    isThreadReportParentAction={isThreadReportParentAction}
                                                                 />
-                                                            )}
-                                                        </ReportActionItemFrame>
-                                                    )}
-                                                </SearchActionHeader>
-                                            </OfflineWithFeedback>
+                                                                {!isOnSearch && !isMessageDeleted(action) && action.actionName !== CONST.REPORT.ACTIONS.TYPE.SUPPORT_SURVEY && (
+                                                                    <ReportActionItemEmojiReactions
+                                                                        reportAction={action}
+                                                                        reportID={reportID}
+                                                                        shouldBlockReactions={hasActionErrors}
+                                                                        setIsEmojiPickerActive={setIsEmojiPickerActive}
+                                                                        isEditingInline={isEditingInline}
+                                                                    />
+                                                                )}
+                                                                {shouldDisplayThreadReplies && (
+                                                                    <ReportActionItemThread
+                                                                        reportAction={action}
+                                                                        report={report}
+                                                                        isHovered={isHoveredOrActive}
+                                                                        onSecondaryInteraction={showPopover}
+                                                                        isActive={isReportActionActive && !isContextMenuActive}
+                                                                        isEditingInline={isEditingInline}
+                                                                        processingAgentIDs={isAgentProcessingInThread ? threadProcessingAgentIDs : undefined}
+                                                                    />
+                                                                )}
+                                                            </ReportActionItemFrame>
+                                                        )}
+                                                    </SearchActionHeader>
+                                                </OfflineWithFeedback>
+                                            </View>
                                         </View>
-                                    </View>
-                                );
-                            }}
-                        </Hoverable>
-                        {!!action.error && (
-                            <View style={styles.reportActionSystemMessageContainer}>
-                                <InlineSystemMessage message={action.error} />
-                            </View>
-                        )}
-                    </PressableWithSecondaryInteraction>
-                </View>
+                                    );
+                                }}
+                            </Hoverable>
+                            {!!action.error && (
+                                <View style={styles.reportActionSystemMessageContainer}>
+                                    <InlineSystemMessage message={action.error} />
+                                </View>
+                            )}
+                        </PressableWithSecondaryInteraction>
+                    </View>
+                </AttachmentContext.Provider>
             </ShowContextMenuActionsContext.Provider>
         </ShowContextMenuStateContext.Provider>
     );

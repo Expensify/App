@@ -9,7 +9,7 @@ import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
 import useRememberFlatNavSectionSearch from '@libs/Navigation/FlatNav/useRememberFlatNavSectionSearch';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, BILLS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {isAccountingCardSearch} from '@libs/SearchNavigationUtils';
 import {buildSearchQueryJSON, buildSearchQueryString, getFilterFromQuery, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
@@ -21,7 +21,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {NavigationState} from '@react-navigation/routers';
 
 import {useNavigation} from '@react-navigation/native';
-import React, {useState} from 'react';
+import React, {useLayoutEffect, useRef, useState} from 'react';
 
 import type {SearchQueryActionsValue, SearchQueryContextValue} from './types';
 
@@ -99,22 +99,27 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     if (isFlatNavEnabled === false) {
         suggestedSearches = omitSuggestedSearches(allSuggestedSearches, FLAT_NAV_ONLY_SEARCH_KEYS);
     } else if (isSubmitterAndApproverUser === false && hasFreshSearchPageData) {
-        // Cached policies, or the workspaces OpenApp sends without their members, can wrongly show no dual role. Pruning then would move a My expenses link to another key for good,
+        // Cached policies, or the workspaces OpenApp sends without their members, can wrongly show no dual role. Pruning then would move a My expenses or My reports link to another key for good,
         // so prune only once OpenSearchPage (all workspaces with members) has returned. Pruning later is safe: a key that no longer exists is re-derived from the query.
-        suggestedSearches = omitSuggestedSearches(allSuggestedSearches, new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]));
+        suggestedSearches = omitSuggestedSearches(allSuggestedSearches, new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]));
     }
     // Without both betas the Exceptions and Audit searches stay keyless, so their last query and column widths are not stored
     // under a search the user doesn't have
     if (isFlatNavEnabled === false || isBetaEnabledOrUnknown(CONST.BETAS.ACCOUNTING_WORKFLOWS) === false) {
         suggestedSearches = omitSuggestedSearches(suggestedSearches, ACCOUNTING_WORKFLOWS_SEARCH_KEYS);
     }
+    // Without the newDotBillPay beta, bill searches stay keyless so their last query and column widths are not stored
+    // under a search the user doesn't have
+    if (isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY) === false) {
+        suggestedSearches = omitSuggestedSearches(suggestedSearches, BILLS_SEARCH_KEYS);
+    }
 
     const currentSearchHash = isResolvingCardFeed ? -1 : (currentSearchQueryJSON?.hash ?? -1);
     const currentSimilarSearchHash = isResolvingCardFeed ? -1 : (currentSearchQueryJSON?.similarSearchHash ?? -1);
 
     const {currentSearchKey, currentDefaultSearchQueryJSON, getSearchKeyForQuery, isSearchKeyConfirmed} = useSearchKeyParam(currentSearchQueryJSON, suggestedSearches, {
-        // A false role may still be stale. A My expenses link keeps its key, but a plain query isn't resolved to it, as that would show a tab for a search the user may not have.
-        shouldResolveMyExpensesFromQuery: isSubmitterAndApproverUser !== false,
+        // A false role may still be stale. A My expenses or My reports link keeps its key, but a plain query isn't resolved to it, as that would show a tab for a search the user may not have.
+        shouldResolveOwnSearchesFromQuery: isSubmitterAndApproverUser !== false,
     });
     const currentDefaultSearchQueryFilterKeys = new Set(currentDefaultSearchQueryJSON?.flatFilters.map((filter) => filter.key));
 
@@ -135,9 +140,17 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         pendingCardSearchQueryJSON: isResolvingCardFeed ? currentSearchQueryJSON : undefined,
     };
 
+    // Kept in a ref so the actions context stays stable while the key changes on every Search tab switch
+    const currentSearchKeyRef = useRef(currentSearchKey);
+    useLayoutEffect(() => {
+        currentSearchKeyRef.current = currentSearchKey;
+    }, [currentSearchKey]);
+    const getCurrentSearchKey = () => currentSearchKeyRef.current;
+
     const queryActionsValue: SearchQueryActionsValue = {
         setShouldResetSearchQuery,
         getSearchKeyForQuery,
+        getCurrentSearchKey,
     };
 
     return (

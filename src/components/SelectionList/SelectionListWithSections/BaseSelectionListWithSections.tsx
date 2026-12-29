@@ -22,6 +22,7 @@ import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {FlashListRef, ListRenderItemInfo} from '@shopify/flash-list';
 import type {ValueOf} from 'type-fest';
@@ -300,7 +301,7 @@ function BaseSelectionListWithSectionsImpl({
     const viewportRef = interactionRefs?.viewportRef;
     // A desktop shortcut subscribed before a transition can still run after the new rows commit.
     const submitCommittedFocusedRow = () => viewportRef?.current?.submitFocusedRow();
-    const isSearchInputTarget = (event: KeyboardEvent | undefined) => {
+    const isSearchInputTarget = (event: WebKeyboardEvent | undefined) => {
         const input = interactionRefs?.inputRef.current;
         if (event && 'target' in event) {
             return !!input && event.target === input;

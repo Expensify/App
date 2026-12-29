@@ -41,7 +41,7 @@ function buildOpenReportRequest(requestIndex: number, reportActionID?: string, r
         key: getResultKey(resultID),
         value: {id: resultID, created: CREATED, hasFailed: true},
     };
-    return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex, queueFlushedData: [successResult], failureData: [failureResult]};
+    return {command: 'OpenReport', data: {reportID: REPORT_ID, reportActionID}, requestIndex, responseStoredData: [successResult], failureData: [failureResult]};
 }
 
 /** Simulates the leader tab sending a request and clearing it from the ongoing request when it is done */
@@ -203,9 +203,9 @@ describe('OpenReport finished in another tab', () => {
         await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, secondRequest);
         await waitForBatchedUpdates();
 
-        // When the second request fails, then the first one's success lands as the queue drains, both before this tab sees the second request clear
+        // When the second request fails, then the first one's success lands with its response, both before this tab sees the second request clear
         await Onyx.update(secondRequest.failureData ?? []);
-        await Onyx.update(firstRequest.queueFlushedData ?? []);
+        await Onyx.update(firstRequest.responseStoredData ?? []);
         await Onyx.set(ONYXKEYS.PERSISTED_ONGOING_REQUESTS, null);
         await waitForBatchedUpdates();
 
@@ -306,22 +306,22 @@ describe('clearExpiredOpenReportResults', () => {
 
 describe('getExpectedOpenReportResultID', () => {
     it('returns the result ID the leader will record', () => {
-        // Given an OpenReport whose flush data records a result
+        // Given an OpenReport that records a result with its response
         const request = buildOpenReportRequest(1, LINKED_REPORT_ACTION_ID, 'result-1');
 
         // When reading the expected result ID
         const resultID = getExpectedOpenReportResultID(request);
 
-        // Then it is the ID from the flush data, so the follower can match the result the leader writes
+        // Then it is the ID from the updates written with the response, so the follower can match the result the leader writes
         expect(resultID).toBe('result-1');
     });
 
-    it('returns undefined when the flush data has no OpenReport result', () => {
-        // Given a request whose flush data only updates another key
+    it('returns undefined when the updates written with the response have no OpenReport result', () => {
+        // Given a request whose updates written with the response only update another key
         const request: AnyRequest = {
             command: 'OpenReport',
             data: {reportID: REPORT_ID},
-            queueFlushedData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.HAS_LOADED_APP, value: true}],
+            responseStoredData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.HAS_LOADED_APP, value: true}],
         };
 
         // When reading the expected result ID
@@ -331,12 +331,12 @@ describe('getExpectedOpenReportResultID', () => {
         expect(resultID).toBeUndefined();
     });
 
-    it('returns undefined when the ID is not a string or there is no flush data', () => {
-        // Given one request whose result has a non-string ID and one with no flush data at all
+    it('returns undefined when the ID is not a string or there are no updates written with the response', () => {
+        // Given one request whose result has a non-string ID and one with no updates written with the response at all
         const requestWithInvalidID: AnyRequest = {
             command: 'OpenReport',
             data: {reportID: REPORT_ID},
-            queueFlushedData: [{onyxMethod: Onyx.METHOD.SET, key: getResultKey('1'), value: {id: 1}}],
+            responseStoredData: [{onyxMethod: Onyx.METHOD.SET, key: getResultKey('1'), value: {id: 1}}],
         };
         const requestWithoutFlushData = buildOpenReportRequest(1, LINKED_REPORT_ACTION_ID);
 

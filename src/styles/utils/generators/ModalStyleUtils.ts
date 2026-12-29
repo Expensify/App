@@ -1,5 +1,4 @@
-import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
-
+import type {AnimationIn, AnimationOut} from '@libs/Animation/types';
 import {isMobile} from '@libs/Browser';
 import RHP_FLOATING_CARD_INSET from '@libs/Navigation/helpers/rhpFloatingCardInset';
 import {getSingleRHPWidthStyleValue} from '@libs/Navigation/helpers/singleRHPWidth';
@@ -39,9 +38,8 @@ type WindowDimensions = {
 type GetModalStyles = {
     modalStyle: ViewStyle;
     modalContainerStyle: ViewStyle;
-    swipeDirection: ReanimatedModalProps['swipeDirection'];
-    animationIn: ReanimatedModalProps['animationIn'];
-    animationOut: ReanimatedModalProps['animationOut'];
+    animationIn: AnimationIn;
+    animationOut: AnimationOut;
     hideBackdrop: boolean;
     shouldAddTopSafeAreaMargin: boolean;
     shouldAddBottomSafeAreaMargin: boolean;
@@ -100,7 +98,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
         };
 
         let modalContainerStyle: Writable<GetModalStyles['modalContainerStyle']>;
-        let swipeDirection: GetModalStyles['swipeDirection'];
         let animationIn: GetModalStyles['animationIn'];
         let animationOut: GetModalStyles['animationOut'];
         let hideBackdrop = false;
@@ -114,7 +111,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
             case CONST.MODAL.MODAL_TYPE.FULLSCREEN:
                 modalStyle = {...modalStyle, height: '100%'};
                 modalContainerStyle = {};
-                swipeDirection = 'down';
                 animationIn = 'slideInUp';
                 animationOut = 'slideOutDown';
                 break;
@@ -133,42 +129,10 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                     overflow: 'hidden',
                     width: variables.sideBarWidth,
                 };
-
-                // setting this to undefined we effectively disable the
-                // ability to swipe our modal
-                swipeDirection = undefined;
                 animationIn = 'fadeIn';
                 animationOut = 'fadeOut';
                 break;
             case CONST.MODAL.MODAL_TYPE.CENTERED:
-                // A centered modal is one that has a visible backdrop
-                // and can be dismissed by clicking outside of the modal.
-                // This modal should take up the entire visible area when
-                // viewed on a smaller device (e.g. mobile or mobile web).
-                modalStyle = {
-                    ...modalStyle,
-                    alignItems: 'center',
-                    height: '100%',
-                };
-                modalContainerStyle = {
-                    boxShadow: theme.shadow,
-                    flex: 1,
-                    marginTop: isSmallScreenWidth ? 0 : 20,
-                    marginBottom: isSmallScreenWidth ? 0 : 20,
-                    borderRadius: isSmallScreenWidth ? 0 : variables.componentBorderRadiusLarge,
-                    overflow: 'hidden',
-                    ...getCenteredModalStyles(styles, windowWidth, isSmallScreenWidth),
-                };
-
-                // Allow this modal to be dismissed with a swipe down or swipe right
-                swipeDirection = ['down', 'right'];
-                animationIn = isSmallScreenWidth ? 'slideInRight' : 'fadeIn';
-                animationOut = isSmallScreenWidth ? 'slideOutRight' : 'fadeOut';
-                shouldAddTopSafeAreaMargin = !isSmallScreenWidth;
-                shouldAddBottomSafeAreaMargin = !isSmallScreenWidth;
-                shouldAddTopSafeAreaPadding = isSmallScreenWidth;
-                shouldAddBottomSafeAreaPadding = false;
-                break;
             case CONST.MODAL.MODAL_TYPE.CENTERED_SWIPEABLE_TO_RIGHT:
                 // A centered modal is one that has a visible backdrop
                 // and can be dismissed by clicking outside of the modal.
@@ -188,9 +152,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                     overflow: 'hidden',
                     ...getCenteredModalStyles(styles, windowWidth, isSmallScreenWidth),
                 };
-
-                // Allow this modal to be dismissed with a swipe to the right, required when we want to have a list in centered modal
-                swipeDirection = ['right'];
                 animationIn = isSmallScreenWidth ? 'slideInRight' : 'fadeIn';
                 animationOut = isSmallScreenWidth ? 'slideOutRight' : 'fadeOut';
                 shouldAddTopSafeAreaMargin = !isSmallScreenWidth;
@@ -215,7 +176,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                     overflow: 'hidden',
                     ...getCenteredModalStyles(styles, windowWidth, isSmallScreenWidth, true),
                 };
-                swipeDirection = undefined;
                 animationIn = isSmallScreenWidth ? 'slideInRight' : 'fadeIn';
                 animationOut = isSmallScreenWidth ? 'slideOutRight' : 'fadeOut';
                 shouldAddTopSafeAreaMargin = !isSmallScreenWidth;
@@ -237,9 +197,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                     marginTop: 'auto',
                     marginBottom: 'auto',
                 };
-
-                // Allow this modal to be dismissed with a swipe down or swipe right
-                swipeDirection = ['down', 'right'];
                 animationIn = 'fadeIn';
                 animationOut = 'fadeOut';
                 shouldAddTopSafeAreaMargin = false;
@@ -281,7 +238,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                 shouldAddBottomSafeAreaPadding = !enableEdgeToEdgeBottomSafeAreaPadding && !safeAreaOptions?.shouldDisableBottomSafeAreaPadding;
                 shouldAddTopSafeAreaMargin = !!safeAreaOptions?.modalOverlapsWithTopSafeArea;
                 shouldAddSideSafeAreaPadding = !shouldShowBottomDockedModalAsCard;
-                swipeDirection = undefined;
                 animationIn = 'slideInUp';
                 animationOut = 'slideOutDown';
                 break;
@@ -304,7 +260,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                 };
 
                 hideBackdrop = true;
-                swipeDirection = undefined;
                 animationIn = 'fadeIn';
                 animationOut = 'fadeOut';
                 break;
@@ -354,7 +309,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                 animationIn = 'slideInRight';
                 animationOut = 'slideOutRight';
 
-                swipeDirection = undefined;
                 shouldAddBottomSafeAreaPadding = !enableEdgeToEdgeBottomSafeAreaPadding;
                 shouldAddTopSafeAreaPadding = true;
                 break;
@@ -362,7 +316,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
             default:
                 modalStyle = {height: '100%'};
                 modalContainerStyle = {};
-                swipeDirection = 'down';
                 animationIn = 'slideInUp';
                 animationOut = 'slideOutDown';
         }
@@ -372,7 +325,6 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
         return {
             modalStyle,
             modalContainerStyle,
-            swipeDirection,
             animationIn,
             animationOut,
             hideBackdrop,

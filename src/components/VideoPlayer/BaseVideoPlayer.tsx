@@ -17,7 +17,7 @@ import {isSafari} from '@libs/Browser';
 import {canUseTouchScreen as canUseTouchScreenLib} from '@libs/DeviceCapabilities';
 
 import CONST from '@src/CONST';
-import type {WebElement} from '@src/types/utils/PlatformTypes';
+import type {WebElement, WebWheelEvent} from '@src/types/utils/PlatformTypes';
 
 import type {MutedChangeEventPayload, PlayingChangeEventPayload, StatusChangeEventPayload, VideoPlayer} from 'expo-video';
 import type {ComponentRef} from 'react';
@@ -273,7 +273,7 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         debouncedHideControl();
     }, [canUseTouchScreen, controlStatusState, debouncedHideControl, isPlaying, isPopoverVisible]);
 
-    const stopWheelPropagation = useCallback((ev: WheelEvent) => ev.stopPropagation(), []);
+    const stopWheelPropagation = useCallback((ev: WebWheelEvent) => ev.stopPropagation(), []);
 
     const toggleControl = useCallback(() => {
         if (controlStatusState === CONST.VIDEO_PLAYER.CONTROLS_STATUS.SHOW) {
