@@ -210,7 +210,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     const isInitialMountRef = useRef(true);
     const prevReportIDFromRoute = usePrevious(reportIDFromRoute);
     const prevOneTransactionID = usePrevious(oneTransactionID);
-    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportLoadingState, visibleTransactions.length);
+    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportLoadingState, visibleTransactions.length, reportActions);
 
     useEffect(() => {
         // Reset flag when reportID changes (screen stays mounted but navigates to different report)

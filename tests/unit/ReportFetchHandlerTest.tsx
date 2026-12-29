@@ -11,6 +11,7 @@ import type * as UserActionsReport from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
 
@@ -92,7 +93,7 @@ function renderHandler(isInPreloadedTab = false, isHiddenPreMount = false) {
 }
 
 /** Writes one expense of the report, together with the action that links it to its existing thread. */
-async function addExpenseWithThread(transactionID = '5') {
+async function addExpenseWithThread(transactionID = '5', pendingAction?: OnyxCommon.PendingAction) {
     const reportActionID = `iou${transactionID}`;
     await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {...createRandomTransaction(1), transactionID, reportID: REPORT_ID});
     await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
@@ -101,6 +102,7 @@ async function addExpenseWithThread(transactionID = '5') {
             reportActionID,
             actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
             childReportID: `thread${transactionID}`,
+            pendingAction,
             originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID, IOUReportID: REPORT_ID, amount: 100, currency: CONST.CURRENCY.USD},
         },
     });
@@ -568,6 +570,22 @@ describe('ReportFetchHandler', () => {
         await waitForBatchedUpdates();
 
         // Then nothing is requested again, because a second answer would only repeat the first one and hold up the write queue
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the report again when the user adds an existing expense before the first load finishes', async () => {
+        // Given an open empty report whose first load is still on its way
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+
+        // When the user adds an expense that already has a thread, and the server hasn't confirmed it yet
+        await addExpenseWithThread('5', CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+        await waitForBatchedUpdates();
+
+        // Then the report is fetched again, because the pending answer may be for the report without this expense and its comments
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
     });
 

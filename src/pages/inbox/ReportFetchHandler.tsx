@@ -175,7 +175,7 @@ function ReportFetchHandler() {
     const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
     const prevTransactionThreadReportID = usePrevious(transactionThreadReportID);
-    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportLoadingState, visibleTransactions?.length ?? 0);
+    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportLoadingState, visibleTransactions?.length ?? 0, reportActions);
 
     const isTransactionThreadView = isReportTransactionThread(report);
 

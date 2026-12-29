@@ -464,6 +464,22 @@ describe('SearchMoneyRequestReportPage report fetching', () => {
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
     });
 
+    it('fetches the report again when the user adds an existing expense before the first load finishes', async () => {
+        // Given an open empty report whose first load is still on its way
+        const {rerender} = renderPage({reportLoadingState: firstLoadPending});
+        await waitForBatchedUpdatesWithAct();
+        mockOpenReport.mockClear();
+
+        // When the user adds an expense that already has a thread, and the server hasn't confirmed it yet
+        const pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+        mockPageData({...oneExpense, reportActions: oneExpense.reportActions?.map((action) => ({...action, pendingAction})), reportLoadingState: firstLoadPending});
+        rerender(<SearchMoneyRequestReportPage {...pageProps} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is fetched again, because the pending answer may be for the report without this expense and its comments
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
         {description: 'after the first load', reportLoadingState: mockReportLoadingState},
         {description: 'before the first load finishes', reportLoadingState: firstLoadPending},
