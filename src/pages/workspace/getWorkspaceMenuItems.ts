@@ -174,6 +174,7 @@ function getWorkspaceMenuItems({
         CONST.POLICY.POLICY_FEATURE.COMPANY_CARDS,
         CONST.POLICY.POLICY_FEATURE.PER_DIEM,
         CONST.POLICY.POLICY_FEATURE.MORE_FEATURES,
+        CONST.POLICY.POLICY_FEATURE.TRAVEL,
     ].some(canReadPolicyFeature);
 
     const accountingConnectionNames = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES;
@@ -381,7 +382,7 @@ function getWorkspaceMenuItems({
         });
     }
 
-    if (canShowProtectedItems && policyFeatureStates[CONST.POLICY.MORE_FEATURES.IS_TRAVEL_ENABLED] && canReadMoreFeatures) {
+    if (canShowProtectedItems && policyFeatureStates[CONST.POLICY.MORE_FEATURES.IS_TRAVEL_ENABLED] && canReadPolicyFeature(CONST.POLICY.POLICY_FEATURE.TRAVEL)) {
         spendItems.push({
             translationKey: 'workspace.common.travel',
             icon: icons.LuggageWithLines,
