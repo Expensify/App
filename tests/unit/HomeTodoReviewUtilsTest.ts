@@ -113,7 +113,7 @@ describe('HomeTodoReviewUtils', () => {
             const paid = buildReport({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
             const waiting = buildReport({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED});
             // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-            const waitingNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA}};
+            const waitingNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: true};
 
             // When the pay row checks them
             // Then both count as the pay row's action

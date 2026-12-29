@@ -2355,8 +2355,7 @@ function isArchivedReport(reportNameValuePairs?: OnyxInputOrEntry<ReportNameValu
 }
 
 /**
- * Whether a payment of the report waits for the payee to add a bank account. Only checks that the value is present,
- * since older rows store it as a plain value instead of the payment details.
+ * Whether a payment of the report waits for the payee to add a bank account
  */
 function isReportWaitingOnBankAccount(reportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>): boolean {
     return !!reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount;

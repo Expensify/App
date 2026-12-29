@@ -3267,7 +3267,7 @@ describe('ReportActionItem', () => {
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}testReport`, {
                     // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-                    expensify_waitingOnEmployeeBankAccount: {reimbursementID: '1'},
+                    expensify_waitingOnEmployeeBankAccount: true,
                 });
             });
             await waitForBatchedUpdatesWithAct();

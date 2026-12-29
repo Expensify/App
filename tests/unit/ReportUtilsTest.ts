@@ -6312,7 +6312,7 @@ describe('ReportUtils', () => {
                 };
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, waitingReport);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`, {
-                    expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA},
+                    expensify_waitingOnEmployeeBankAccount: true,
                 });
                 await waitForBatchedUpdates();
 
@@ -25232,7 +25232,7 @@ describe('ReportUtils', () => {
         await Promise.all([
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport),
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport),
-            Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA}}),
+            Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {expensify_waitingOnEmployeeBankAccount: true}),
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`, {
                 [reimbursementQueuedAction.reportActionID]: reimbursementQueuedAction,
             }),
@@ -27256,7 +27256,7 @@ describe('ReportUtils', () => {
         await Promise.all([
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport),
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport),
-            Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA}}),
+            Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {expensify_waitingOnEmployeeBankAccount: true}),
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`, {
                 [reimbursementQueuedAction.reportActionID]: reimbursementQueuedAction,
             }),
@@ -29325,7 +29325,7 @@ describe('ReportUtils', () => {
             await Onyx.clear();
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserEmail});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.EXPENSIFY}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {expensify_waitingOnEmployeeBankAccount: true});
             await waitForBatchedUpdates();
         }
 
@@ -29418,7 +29418,7 @@ describe('ReportUtils', () => {
             await Promise.all([
                 Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport),
                 Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport),
-                Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.EXPENSIFY}}),
+                Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_waitingOnEmployeeBankAccount: true}),
             ]);
             await waitForBatchedUpdates();
 
@@ -35698,7 +35698,7 @@ describe('ReportUtils', () => {
             const approved = makeApprovedReport();
             const waitingReport = makeApprovedReport();
             const otherWaitingReport = makeApprovedReport();
-            const waitingNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA}};
+            const waitingNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: true};
             const reportNameValuePairs = {
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`]: waitingNameValuePairs,
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${otherWaitingReport.reportID}`]: waitingNameValuePairs,

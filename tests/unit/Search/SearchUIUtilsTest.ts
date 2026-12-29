@@ -3029,7 +3029,7 @@ describe('SearchUIUtils', () => {
             };
             const waitingInNameValuePairs: OnyxTypes.SearchResults['data'] = {
                 ...approvedReportData,
-                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: {expensify_waitingOnEmployeeBankAccount: {amount: 100}},
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: {expensify_waitingOnEmployeeBankAccount: true},
             };
             const waitingOnSnapshotReport: OnyxTypes.SearchResults['data'] = {
                 ...approvedReportData,

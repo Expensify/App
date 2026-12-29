@@ -312,7 +312,7 @@ const mockReportActions: OnyxTypes.ReportAction[] = [
 let mockReportNameValuePairs: OnyxTypes.ReportNameValuePairs | undefined;
 const waitingOnBankAccountNameValuePairs: OnyxTypes.ReportNameValuePairs = {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-    expensify_waitingOnEmployeeBankAccount: {reimbursementID: '1'},
+    expensify_waitingOnEmployeeBankAccount: true,
 };
 
 const renderReportActionsList = (props: {reportID?: string} = {}) => {

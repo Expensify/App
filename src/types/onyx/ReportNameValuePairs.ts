@@ -117,9 +117,9 @@ type ReportNameValuePairs = OnyxCommon.OnyxValueWithOfflineFeedback<{
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_statementCardID
     expensify_statementCardID?: string | number;
 
-    /** Set while a payment of the report waits for the payee to add a bank account. Auth sends the stored payment details, which older rows store as a plain value. */
+    /** True while a payment of the report waits for the payee to add a bank account */
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-    expensify_waitingOnEmployeeBankAccount?: Record<string, unknown> | string | number | null;
+    expensify_waitingOnEmployeeBankAccount?: boolean | null;
 
     /** On an invoice, the reportID of the bill linked to it. Auth sends it as a number, and an empty value means no bill. */
     billID?: string | number;

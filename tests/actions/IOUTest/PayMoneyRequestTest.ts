@@ -2565,7 +2565,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 nonReimbursableTotal: 0,
                 nextStep,
             });
-            const waitingOnEmployeeBankAccount = {reimbursementID: '1'};
+            const waitingOnEmployeeBankAccount = true;
             const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
             try {
                 // When the payer cancels the payment
@@ -2821,7 +2821,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             };
-            const waitingOnEmployeeBankAccount = {reimbursementID: '1'};
+            const waitingOnEmployeeBankAccount = true;
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
             // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount

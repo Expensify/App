@@ -830,11 +830,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 expensify_waitingOnEmployeeBankAccount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
             });
         case 'expensify_waitingOnEmployeeBankAccount':
-            // Older rows store a plain value instead of the payment details object
-            return unionValidation(
-                () => validateObject<Record<string, unknown>>(value, {}),
-                () => validateString(value),
-            );
+            return validateBoolean(value);
         case 'expensify_text_title':
             return validateObject<ObjectElement<ReportNameValuePairs, 'expensify_text_title'>>(value, {
                 fieldID: 'string',

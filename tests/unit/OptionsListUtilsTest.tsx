@@ -1588,7 +1588,7 @@ describe('OptionsListUtils', () => {
                 participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, waitingReport);
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`, {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA}});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`, {expensify_waitingOnEmployeeBankAccount: true});
             await waitForBatchedUpdates();
             const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`]: chatReport};
             const optionList = createFilteredOptionList(

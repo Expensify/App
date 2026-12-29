@@ -3212,7 +3212,7 @@ describe('getTransactionThreadPrimaryAction', () => {
             statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
         });
         // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-        const reportNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA}};
+        const reportNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: true};
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
         const policy = createMock<Policy>({
             connections: {

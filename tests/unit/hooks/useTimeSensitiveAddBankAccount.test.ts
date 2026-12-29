@@ -20,7 +20,7 @@ function makeReport(reportID: string, ownerAccountID = ACCOUNT_ID): Report {
 
 const WAITING_ON_BANK_ACCOUNT_NAME_VALUE_PAIRS: ReportNameValuePairs = {
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-    expensify_waitingOnEmployeeBankAccount: {reimbursementID: '1'},
+    expensify_waitingOnEmployeeBankAccount: true,
 };
 
 /** Stores the report with name value pairs saying its payment waits for the payee to add a bank account */

@@ -50,22 +50,10 @@ describe('useReportIsWaitingOnBankAccount', () => {
         await waitForBatchedUpdates();
     });
 
-    it('returns true when the name value pairs hold the stored payment details', async () => {
-        // Given name value pairs whose waiting entry holds the stored payment details
+    it('returns true while the report waits on a bank account', async () => {
+        // Given name value pairs that mark the report as waiting on a bank account
         // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-        await setNameValuePairs({expensify_waitingOnEmployeeBankAccount: {reimbursementID: '1'}});
-
-        // When the hook reads the report
-        const {result} = renderHook(() => useReportIsWaitingOnBankAccount(REPORT_ID));
-
-        // Then the report is waiting on a bank account
-        expect(result.current).toBe(true);
-    });
-
-    it('returns true for a legacy plain value', async () => {
-        // Given name value pairs from an older row, which store the waiting entry as a plain value
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-        await setNameValuePairs({expensify_waitingOnEmployeeBankAccount: '1'});
+        await setNameValuePairs({expensify_waitingOnEmployeeBankAccount: true});
 
         // When the hook reads the report
         const {result} = renderHook(() => useReportIsWaitingOnBankAccount(REPORT_ID));
@@ -125,7 +113,7 @@ describe('useReportIsWaitingOnBankAccount', () => {
         // Given a Search snapshot whose name value pairs hold the waiting entry
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {
             // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-            data: {[NAME_VALUE_PAIRS_KEY]: {expensify_waitingOnEmployeeBankAccount: {reimbursementID: '1'}}},
+            data: {[NAME_VALUE_PAIRS_KEY]: {expensify_waitingOnEmployeeBankAccount: true}},
         });
         await waitForBatchedUpdates();
 
