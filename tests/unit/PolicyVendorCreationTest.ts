@@ -298,8 +298,9 @@ describe('Policy vendor creation', () => {
             const reconciledWithServerMessage = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.CREATE_POLICY_VENDOR, failureData, undefined, serverRejection);
 
             // Then both the optimistic vendor row and the transaction Vendor error field show the server rejection message
-            expect(JSON.stringify(reconciledWithServerMessage)).toContain(serverRejection);
-            expect(JSON.stringify(reconciledWithServerMessage)).not.toContain('We could not create "Acme Supply" in Sage Intacct.');
+            const serialized = JSON.stringify(reconciledWithServerMessage);
+            expect(serialized).toContain(JSON.stringify(serverRejection));
+            expect(serialized).not.toContain(JSON.stringify('We could not create "Acme Supply" in Sage Intacct.'));
 
             // When reconciling failureData with no server message
             const reconciledWithoutServerMessage = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.CREATE_POLICY_VENDOR, failureData, undefined, '   ');
