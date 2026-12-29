@@ -62,6 +62,7 @@ function getOptionalIsCategoryLockedQuery(isCategoryLocked?: boolean): string {
  */
 function getUrlWithBackToParam<TUrl extends string>(url: TUrl, backTo?: string, shouldEncodeURIComponent = true): `${TUrl}` {
     const backToParam = backTo ? (`${url.includes('?') ? '&' : '?'}backTo=${shouldEncodeURIComponent ? encodeURIComponent(backTo) : backTo}` as const) : '';
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- deprecated helper appends backTo while preserving the TUrl return type across its 56 legacy call sites
     return `${url}${backToParam}` as `${TUrl}`;
 }
 

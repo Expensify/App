@@ -312,6 +312,7 @@ function advancedSearchPoliciesSelector(policies: OnyxCollection<Policy>): OnyxC
         if (!policy) {
             continue;
         }
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- returns a Policy subset consumed by useWorkspaceList, WorkspaceSelector, and getHasOptionAvailability, which expect OnyxCollection<Policy>
         result[key] = {
             id: policy.id,
             name: policy.name,

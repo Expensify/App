@@ -7745,6 +7745,7 @@ const dynamicStyles = (theme: ThemeColors) =>
             }
 
             return {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- ViewStyle.backgroundColor does not accept AnimatedInterpolation even though animated tab callers consume this style
                 backgroundColor: hovered && !isFocused ? theme.highlightBG : (background as string),
             };
         },

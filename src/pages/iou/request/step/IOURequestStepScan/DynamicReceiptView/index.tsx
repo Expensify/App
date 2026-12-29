@@ -114,6 +114,7 @@ function DynamicReceiptView({route}: DynamicReceiptViewProps) {
                 />
             </HeaderWithBackButtonAndTitle>
             <AttachmentCarouselView
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Receipt.source is optional while Attachment.source is required, and defaulting missing sources to an empty string would produce duplicate carousel keys
                 attachments={receipts as Attachment[]}
                 source={currentReceipt?.source ?? ''}
                 page={page}

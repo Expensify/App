@@ -349,6 +349,7 @@ const receiptSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<Transaction>
         errors: t.errors,
         errorFields: t.errorFields,
     };
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- ReceiptSection passes this slice to getThumbnailAndImageURIs, which returns transaction in ThumbnailAndImageURI for shared callers
     return slice as Transaction;
 };
 

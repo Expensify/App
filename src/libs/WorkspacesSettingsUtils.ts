@@ -64,7 +64,9 @@ function getOwnershipChecksDisplayText(
     let buttonText;
 
     const changeOwner = policy?.errorFields?.changeOwner;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- server errorFields leaves changeOwner.subscription untyped, and validating ownerUserCount/totalUserCount would alter fallback error text
     const subscription = changeOwner?.subscription as unknown as {ownerUserCount: number; totalUserCount: number};
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- server errorFields leaves changeOwner.ownerOwesAmount untyped, and validating ownerEmail/amount/currency would alter fallback error text
     const ownerOwesAmount = changeOwner?.ownerOwesAmount as unknown as {ownerEmail: string; amount: number; currency: string};
 
     switch (error) {
