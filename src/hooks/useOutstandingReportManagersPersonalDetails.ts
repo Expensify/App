@@ -3,6 +3,7 @@
  * expenses depends on who it is waiting on, so moving an expense needs each destination manager's login.
  */
 
+import {loginListSelector} from '@src/selectors/PersonalDetails';
 import type {OutstandingReportsByPolicyID} from '@src/types/onyx/Report';
 
 import {usePersonalDetailsByIDs} from './usePersonalDetails';
@@ -12,7 +13,7 @@ function getOutstandingReportManagerIDs(outstandingReportsByPolicyID: Outstandin
 }
 
 function useOutstandingReportManagersPersonalDetails(outstandingReportsByPolicyID: OutstandingReportsByPolicyID) {
-    return usePersonalDetailsByIDs(getOutstandingReportManagerIDs(outstandingReportsByPolicyID));
+    return usePersonalDetailsByIDs(getOutstandingReportManagerIDs(outstandingReportsByPolicyID), loginListSelector);
 }
 
 export default useOutstandingReportManagersPersonalDetails;
