@@ -51,11 +51,7 @@ type WorkspaceCategoryRulesTableProps<TItem extends CategoryRulesTableItem> = {
     columnResizingID: string;
 };
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function WorkspaceCategoryRulesTableImpl({
+function WorkspaceCategoryRulesTable<TItem extends CategoryRulesTableItem>({
     rulesData,
     selectionEnabled,
     selectedKeys,
@@ -71,12 +67,12 @@ function WorkspaceCategoryRulesTableImpl({
     typeColumnWidth = variables.tableTypeColumnWidth,
     columnResizingID,
     bulkActionOptions,
-}: WorkspaceCategoryRulesTableProps<CategoryRulesTableItem>) {
+}: WorkspaceCategoryRulesTableProps<TItem>) {
     const {localeCompare} = useLocalize();
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const shouldUseNarrowTableLayout = shouldUseNarrowLayout || isMediumScreenWidth;
 
-    const columns: Array<TableColumn<CategoryRulesTableColumnKey, CategoryRulesTableItem>> = [
+    const columns: Array<TableColumn<CategoryRulesTableColumnKey, TItem>> = [
         {
             key: 'type',
             label: typeColumnLabel,
@@ -103,7 +99,7 @@ function WorkspaceCategoryRulesTableImpl({
         {key: 'actions', label: '', sortable: false, width: variables.tableCaretColumnWidth},
     ];
 
-    const compareItems: CompareItemsCallback<CategoryRulesTableItem, CategoryRulesTableColumnKey> = (a, b, activeSorting) => {
+    const compareItems: CompareItemsCallback<TItem, CategoryRulesTableColumnKey> = (a, b, activeSorting) => {
         const orderMultiplier = activeSorting.order === 'asc' ? 1 : -1;
 
         if (activeSorting.columnKey === 'type') {
@@ -121,12 +117,12 @@ function WorkspaceCategoryRulesTableImpl({
         return 0;
     };
 
-    const isItemInSearch: IsItemInSearchCallback<CategoryRulesTableItem> = (item, searchString) => {
+    const isItemInSearch: IsItemInSearchCallback<TItem> = (item, searchString) => {
         const matchingItems = tokenizedSearch([item], searchString, (i) => i.searchTokens);
         return matchingItems.length > 0;
     };
 
-    const renderItem = ({item, index}: ListRenderItemInfo<CategoryRulesTableItem>) => renderRow({item, rowIndex: index, shouldUseNarrowTableLayout});
+    const renderItem = ({item, index}: ListRenderItemInfo<TItem>) => renderRow({item, rowIndex: index, shouldUseNarrowTableLayout});
 
     const searchBarComponent = <Table.FilterBar label={findRuleLabel} />;
     const tableHeaderComponent = composeTableListHeader(headerComponent, searchBarComponent);
@@ -155,10 +151,6 @@ function WorkspaceCategoryRulesTableImpl({
             {!!bulkActionOptions && <Table.BulkActionBar options={bulkActionOptions} />}
         </Table>
     );
-}
-
-function WorkspaceCategoryRulesTable<TItem extends CategoryRulesTableItem>(props: WorkspaceCategoryRulesTableProps<TItem>) {
-    return <WorkspaceCategoryRulesTableImpl {...(props as unknown as WorkspaceCategoryRulesTableProps<CategoryRulesTableItem>)} />;
 }
 
 export default WorkspaceCategoryRulesTable;

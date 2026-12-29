@@ -4,19 +4,16 @@ import type {AdditionalPickerEvents, BasePickerProps, OnChange, OnMouseDown} fro
 
 import BasePicker from './BasePicker';
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function PickerImpl({ref, ...props}: BasePickerProps<unknown>) {
-    const additionalPickerEvents = (onMouseDown: OnMouseDown, onChange: OnChange<unknown>): AdditionalPickerEvents => ({
+function Picker<TPickerValue>({ref, ...props}: BasePickerProps<TPickerValue>) {
+    const additionalPickerEvents = (onMouseDown: OnMouseDown, onChange: OnChange<TPickerValue>): AdditionalPickerEvents => ({
         onMouseDown,
         onChange: (e) => {
             if (e.target.selectedIndex === undefined) {
                 return;
             }
             const index = e.target.selectedIndex;
-            const value = e.target.options[index].value;
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the DOM gives every option value as a string, so it is a TPickerValue only when the items have string values (LocalePicker, the only caller in the app, passes locale strings). Reading items[index] instead is not safe: react-native-picker-select puts a placeholder option before the items when one is set, and that option has no item. The DOM value is passed on unchanged as before
+            const value = e.target.options[index].value as TPickerValue;
             onChange(value, index);
         },
     });
@@ -34,10 +31,6 @@ function PickerImpl({ref, ...props}: BasePickerProps<unknown>) {
             additionalPickerEvents={additionalPickerEvents}
         />
     );
-}
-
-function Picker<TPickerValue>({ref, ...props}: BasePickerProps<TPickerValue>) {
-    return <PickerImpl {...({ref, ...props} as BasePickerProps<unknown>)} />;
 }
 
 export default Picker;

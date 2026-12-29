@@ -28,11 +28,7 @@ import getAccessibilityLabelConfig from './getAccessibilityLabelConfig';
 
 type IconToRender = () => ReactElement;
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function BasePickerImpl({
+function BasePicker<TPickerValue>({
     items,
     backgroundColor,
     inputID,
@@ -53,7 +49,7 @@ function BasePickerImpl({
     onBlur = () => {},
     additionalPickerEvents = () => {},
     ref,
-}: BasePickerProps<unknown>) {
+}: BasePickerProps<TPickerValue>) {
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
     const {translate} = useLocalize();
     const theme = useTheme();
@@ -88,7 +84,7 @@ function BasePickerImpl({
      * Forms use inputID to set values. But BasePicker passes an index as the second parameter to onValueChange
      * We are overriding this behavior to make BasePicker work with Form
      */
-    const onValueChange = (inputValue: unknown, index: number) => {
+    const onValueChange = (inputValue: TPickerValue, index: number) => {
         if (inputID) {
             onInputChange?.(inputValue);
             return;
@@ -272,10 +268,6 @@ function BasePickerImpl({
             {!!hintText && <Text style={[styles.textLabel, styles.colorMuted, formSpacingStyles.fieldMessage]}>{hintText}</Text>}
         </>
     );
-}
-
-function BasePicker<TPickerValue>(props: BasePickerProps<TPickerValue>) {
-    return <BasePickerImpl {...(props as BasePickerProps<unknown>)} />;
 }
 
 export default BasePicker;
