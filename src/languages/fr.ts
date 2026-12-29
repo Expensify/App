@@ -44,6 +44,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Nous n’avons pas pu payer cette facture. Veuillez réessayer.',
         createBill: 'Créer une facture à payer',
         vendorEmail: 'E-mail du fournisseur',
+        attachPDF: 'Joindre un PDF',
+        replacePDF: 'Remplacer le PDF',
         createFailed: 'Nous n’avons pas pu créer cette facture. Veuillez réessayer.',
     },
     common: {
@@ -12210,6 +12212,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 title: 'Aucune dépense hors politique',
                 subtitle: 'Aucune dépense n’a été approuvée avec une violation de la politique au cours des 30 derniers jours.',
             },
+            emptyMissingCodingResults: {title: 'Aucun code manquant', subtitle: 'Chaque dépense non déclarée, en brouillon et en attente a une catégorie.'},
         },
         columns: 'Colonnes',
         editColumns: 'Modifier les colonnes',
@@ -12573,6 +12576,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             missingReceipt: 'Reçu manquant',
             audit: 'Audit',
             outOfPolicy: 'Hors politique',
+            missingCoding: 'Codage manquant',
         },
         mergeReports: {
             title: 'Fusionner des notes de frais',
@@ -12581,6 +12585,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 'Une ou plusieurs notes de frais sélectionnées ont déjà été exportées vers une intégration comptable. Les fusionner peut entraîner des doublons si elles sont exportées de nouveau.',
             reportFieldsMismatch:
                 '<strong>Ces notes de frais ont des valeurs de champ de note de frais différentes.</strong> Pour les fusionner, faites d’abord correspondre les champs de note de frais sur chaque note de frais.',
+            tooManyReports: `Vous pouvez fusionner jusqu’à ${CONST.REPORT.MAX_REPORTS_TO_MERGE} notes de frais à la fois. Veuillez sélectionner moins de notes de frais.`,
             listPage: {noEligibleReportsFound: 'Aucune note de frais éligible trouvée', noEligibleReportsFoundSubtitle: 'Vous n’avez aucune note de frais pouvant être fusionnée.'},
         },
         periodSoFar: ({period}: {period: string}) => `${period} jusqu’à présent`,

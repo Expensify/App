@@ -44,6 +44,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
         createBill: 'Eingangsrechnung erstellen',
         vendorEmail: 'E-Mail des Lieferanten',
+        attachPDF: 'PDF anhängen',
+        replacePDF: 'PDF ersetzen',
         createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
     },
     common: {
@@ -12180,6 +12182,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
             emptyMissingReceiptResults: {title: 'Keine fehlenden Belege', subtitle: 'Jeder Entwurf und jede ausstehende Kartenausgabe hat eine Quittung.'},
             emptyOutOfPolicyResults: {title: 'Keine Ausgaben außerhalb der Richtlinie', subtitle: 'In den letzten 30 Tagen wurden keine Spesen mit einem Richtlinienverstoß genehmigt.'},
+            emptyMissingCodingResults: {title: 'Kein fehlender Code', subtitle: 'Jede nicht gemeldete, Entwurf- und ausstehende Ausgabe hat eine Kategorie.'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12543,6 +12546,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             missingReceipt: 'Quittung fehlt',
             audit: 'Prüfung',
             outOfPolicy: 'Außerhalb der Richtlinie',
+            missingCoding: 'Fehlende Codierung',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
@@ -12551,6 +12555,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 'Ein oder mehrere ausgewählte Berichte wurden bereits an eine Buchhaltungsintegration exportiert. Das Zusammenführen kann zu doppelten Daten führen, wenn sie erneut exportiert werden.',
             reportFieldsMismatch:
                 '<strong>Diese Berichte haben unterschiedliche Berichtsfeldwerte.</strong> Um sie zusammenzuführen, passen Sie zuerst die Berichtsfelder in jedem Bericht aneinander an.',
+            tooManyReports: `Sie können bis zu ${CONST.REPORT.MAX_REPORTS_TO_MERGE} Berichte gleichzeitig zusammenführen. Bitte wählen Sie weniger Berichte aus.`,
             listPage: {noEligibleReportsFound: 'Keine berechtigten Berichte gefunden', noEligibleReportsFoundSubtitle: 'Sie haben keine Berichte, die zusammengeführt werden können.'},
         },
         periodSoFar: ({period}: {period: string}) => `${period} bisher`,

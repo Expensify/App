@@ -2,6 +2,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import {useLockedAccountState} from '@components/LockedAccountModalProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import type * as UseRunWithPaymentCardModule from '@hooks/useRunWithPaymentCard';
@@ -41,6 +42,7 @@ const BILLING_FUND_ID = 1234;
 
 let mockCurrentUserLogin = CURRENT_USER_EMAIL;
 let mockIsNativeApp = false;
+const mockShowLockedAccountModal = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
@@ -58,6 +60,10 @@ jest.mock('@hooks/useRunWithPaymentCard', () => {
     }
     return {__esModule: true, default: useRunWithPaymentCardForPlatform};
 });
+jest.mock('@components/LockedAccountModalProvider', () => ({
+    useLockedAccountState: jest.fn(() => ({isAccountLocked: false})),
+    useLockedAccountActions: () => ({showLockedAccountModal: mockShowLockedAccountModal}),
+}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => jest.fn((suffix: string) => suffix));
 jest.mock('@hooks/useConfirmModal', () => jest.requireActual<typeof ConfirmModalMock>('../utils/mockUseConfirmModal').default);
@@ -131,6 +137,7 @@ describe('DomainAdminsSettingsPage', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked: false});
         resetMockConfirmModal();
         mockCurrentUserLogin = CURRENT_USER_EMAIL;
         mockIsNativeApp = false;
@@ -352,6 +359,32 @@ describe('DomainAdminsSettingsPage', () => {
         // Then the primary contact picker opens, because the admin can add a card after picking themselves.
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.DOMAIN_ADD_PRIMARY_CONTACT.getRoute(DOMAIN_ACCOUNT_ID));
+    });
+
+    it('shows the locked account modal instead of turning the setting off when the admin is locked', async () => {
+        // Given billing that is on, which any admin can normally turn off, viewed by a locked admin
+        await seedDomain(PRIMARY_CONTACT_EMAIL, true);
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked: true});
+
+        // When the admin presses the switch
+        await renderPageAndPressSwitch();
+
+        // Then the lock explanation is shown and no request is sent, because the server would reject it
+        expect(mockShowLockedAccountModal).toHaveBeenCalledTimes(1);
+        expect(toggleConsolidatedDomainBilling).not.toHaveBeenCalled();
+    });
+
+    it('shows the locked account modal instead of opening the primary contact picker when the admin is locked', async () => {
+        // Given billing that is off, viewed by a locked admin
+        await seedDomain(PRIMARY_CONTACT_EMAIL);
+        jest.mocked(useLockedAccountState).mockReturnValue({isAccountLocked: true});
+
+        // When the admin presses the primary contact row
+        await renderPageAndPressPrimaryContactRow();
+
+        // Then the lock explanation is shown and the picker stays closed
+        expect(mockShowLockedAccountModal).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
     it('shows the domain bill pay forwarding address hint text under primary contact', async () => {
