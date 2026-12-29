@@ -78,7 +78,7 @@ describe('polyfillDateTimeFormatRange', () => {
             // When Search requests a compact year, the polyfill loads the language on first use
             const label = DateUtils.getShortFormattedDateRangeForSearch('2026-06-20', '2026-06-27', locale);
 
-            // Then the label matches web, including the two-digit year that formatjs 8 writes in full on its own
+            // Then the label matches web, including the two-digit year, which formatjs before 9.0.1 writes in full
             expect(label).toBe(nativeRange);
         }
     });

@@ -87,20 +87,6 @@ function getFormatjsFormatter(dateTimeFormat: Intl.DateTimeFormat): FormatjsForm
     return formatter;
 }
 
-/** Formats the range with formatjs, keeping a two-digit year when the formatter asks for one. */
-function formatRangeWithFormatjs(formatter: FormatjsFormatter, startDate: Date | number, endDate: Date | number): string {
-    if (formatter.resolvedOptions().year !== '2-digit') {
-        return formatter.formatRange(startDate, endDate);
-    }
-
-    // formatjs 8 writes the full year in every range, even when the formatter asks for two digits, so the year is
-    // shortened here to match the engine's own `formatRange` on web.
-    return formatter
-        .formatRangeToParts(startDate, endDate)
-        .map(({type, value}) => (type === 'year' ? value?.slice(-2) : value))
-        .join('');
-}
-
 export default function polyfillDateTimeFormatRange() {
     if (typeof Intl.DateTimeFormat.prototype.formatRange === 'function') {
         return;
@@ -120,7 +106,7 @@ export default function polyfillDateTimeFormatRange() {
             if (!formatjsFormatter) {
                 return `${this.format(startDate)}${RANGE_SEPARATOR}${this.format(endDate)}`;
             }
-            return formatRangeWithFormatjs(formatjsFormatter, startDate, endDate);
+            return formatjsFormatter.formatRange(startDate, endDate);
         },
         writable: true,
         configurable: true,
