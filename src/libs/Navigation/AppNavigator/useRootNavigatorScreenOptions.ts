@@ -1,4 +1,5 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSidePanelState from '@hooks/useSidePanelState';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -16,6 +17,7 @@ import type {StackCardInterpolationProps} from '@react-navigation/stack';
 
 import type {EnterAnimation} from './useModalCardStyleInterpolator';
 
+import getAttachmentTransitionSpec from './getAttachmentTransitionSpec';
 import hideKeyboardOnSwipe from './hideKeyboardOnSwipe';
 import RHP_WEB_TRANSITION_SPEC, {getNarrowLayoutTransitionSpec} from './RHPTransitionSpec';
 import useModalCardStyleInterpolator from './useModalCardStyleInterpolator';
@@ -28,6 +30,7 @@ type RootNavigatorScreenOptions = {
     splitNavigator: PlatformStackNavigationOptions;
     fullScreen: PlatformStackNavigationOptions;
     fullScreenTabPage: PlatformStackNavigationOptions;
+    attachmentScreen: PlatformStackNavigationOptions;
 };
 
 const commonScreenOptions: PlatformStackNavigationOptions = {
@@ -42,10 +45,16 @@ const useRootNavigatorScreenOptions = () => {
     const modalCardStyleInterpolator = useModalCardStyleInterpolator();
     const {shouldUseNarrowLayout, onboardingIsMediumOrLargerScreenWidth} = useResponsiveLayout();
     const themeStyles = useThemeStyles();
+    const {shouldHideSidePanel} = useSidePanelState();
 
     const fullScreenEnter: EnterAnimation = shouldUseNarrowLayout ? {kind: 'slide-from-width'} : {kind: 'none'};
     const onboardingEnter: EnterAnimation = onboardingIsMediumOrLargerScreenWidth ? {kind: 'fade'} : {kind: 'slide-from-width'};
     const rhpEnter: EnterAnimation = shouldUseNarrowLayout ? {kind: 'slide-from-width'} : {kind: 'slide-and-fade', distancePx: CONST.MODAL.RHP_ENTER_OFFSET_PX_WEB};
+
+    // On a narrow layout the side panel fills the window and hides as soon as an attachment opens. Without a slide the attachment
+    // takes its place at once, instead of showing the page behind the panel until the slide ends.
+    const attachmentNarrowEnter: EnterAnimation = shouldHideSidePanel ? {kind: 'slide-from-width'} : {kind: 'none'};
+    const attachmentEnter: EnterAnimation = shouldUseNarrowLayout ? attachmentNarrowEnter : {kind: 'fade'};
 
     // Web dims the screen behind a centered modal with the modal's Overlay. Native has no Overlay, so the modal screen's
     // own background dims it.
@@ -129,6 +138,16 @@ const useRootNavigatorScreenOptions = () => {
             web: {
                 cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: {kind: 'none'}, applySidePanelOffset: true}),
                 cardStyle: shouldUseNarrowLayout ? StyleUtils.getStyleWithEnvSafeAreaPadding(StyleUtils.getNavigationModalCardStyle()) : {...themeStyles.h100, width: '100%'},
+            },
+        },
+        attachmentScreen: {
+            headerShown: false,
+            web: {
+                presentation: Presentation.TRANSPARENT_MODAL,
+                // The attachment draws its own backdrop on a wide layout. On a narrow one it fills the window, so only the slide needs the dimmed page.
+                cardOverlayEnabled: shouldUseNarrowLayout,
+                cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: attachmentEnter}),
+                transitionSpec: getAttachmentTransitionSpec(shouldUseNarrowLayout),
             },
         },
     } satisfies RootNavigatorScreenOptions;

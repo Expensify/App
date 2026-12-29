@@ -864,6 +864,21 @@ describe('ProductMarketingWindowManager', () => {
         expect(screen.queryByText(windowHeading)).toBeNull();
     });
 
+    it('stays hidden while an attachment screen is open', async () => {
+        // Given a user who is eligible for the window
+        await act(async () => {
+            await setupOnyxBaseline();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When an attachment is the topmost screen. It no longer reports itself as a covering modal, so only the route tells
+        renderManager(SCREENS.REPORT_ATTACHMENTS);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the window stays away, because its layer would be above the attachment
+        expect(screen.queryByText(windowHeading)).toBeNull();
+    });
+
     it('shows the window for regular topmost routes', async () => {
         await act(async () => {
             await setupOnyxBaseline();

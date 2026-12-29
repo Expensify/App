@@ -31,10 +31,11 @@ type SidePanelModalProps = {
     children: ReactNode;
     sidePanelTranslateX: RefObject<Animated.Value>;
     shouldHideSidePanelBackdrop: boolean;
+    isCoveredByAttachment: boolean;
     closeSidePanel: (options?: {afterTransition?: () => void}) => void;
 };
 
-function SidePanelModal({children, sidePanelTranslateX, closeSidePanel, shouldHideSidePanelBackdrop}: SidePanelModalProps) {
+function SidePanelModal({children, sidePanelTranslateX, closeSidePanel, shouldHideSidePanelBackdrop, isCoveredByAttachment}: SidePanelModalProps) {
     const styles = useThemeStyles();
     const {isExtraLargeScreenWidth, shouldUseNarrowLayout} = useResponsiveLayout();
     const {paddingTop, paddingBottom, paddingLeft, paddingRight} = useSafeAreaPaddings();
@@ -64,7 +65,7 @@ function SidePanelModal({children, sidePanelTranslateX, closeSidePanel, shouldHi
             }
             closeSidePanel();
         },
-        {isActive: !isExtraLargeScreenWidth, shouldBubble: false},
+        {isActive: !isExtraLargeScreenWidth && !isCoveredByAttachment, shouldBubble: false},
     );
     // Close Side Panel on debug key press i.e. opening the TestTools modal
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.DEBUG, () => closeSidePanel(), {shouldBubble: true});
@@ -90,7 +91,8 @@ function SidePanelModal({children, sidePanelTranslateX, closeSidePanel, shouldHi
     return (
         <ModalPortal>
             <FocusTrapForModal active={!isExtraLargeScreenWidth}>
-                <View style={styles.sidePanelContainer}>
+                {/* Hidden instead of unmounted, so the chat keeps its scroll position and draft while an attachment covers it. */}
+                <View style={[styles.sidePanelContainer, isCoveredByAttachment && styles.visibilityHidden]}>
                     <View>
                         {!shouldHideSidePanelBackdrop && (
                             <SidePanelOverlay

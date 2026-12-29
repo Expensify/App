@@ -4,6 +4,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldShowRequire2FAPage from '@hooks/useShouldShowRequire2FAPage';
 
 import {dismissMarketingWindow} from '@libs/actions/User';
+import {isAttachmentScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import Navigation, {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
 import openExternalLink from '@libs/openExternalLink';
 import {getActiveProductMarketingAnnouncement, isProductMarketingAnnouncementDismissed, isProductMarketingAnnouncementEligibleByAccountAge} from '@libs/ProductMarketingWindowUtils';
@@ -83,7 +84,7 @@ function ProductMarketingWindowManager({topmostRouteName}: ProductMarketingWindo
     const isDismissed = isProductMarketingAnnouncementDismissed(announcement, lastDismissedMarketingWindow);
 
     const isEligibleByAccountAge = isProductMarketingAnnouncementEligibleByAccountAge(announcement, firstSignInDate);
-    const isCoveredByCenteredModalScreen = !!topmostRouteName && CENTERED_MODAL_SCREEN_NAVIGATORS.has(topmostRouteName);
+    const isCoveredByCenteredModalScreen = (!!topmostRouteName && CENTERED_MODAL_SCREEN_NAVIGATORS.has(topmostRouteName)) || isAttachmentScreenName(topmostRouteName);
     const shouldSuppressForOnboardingSession = hasCompletedGuidedSetupFlow === false || (currentAccountID !== undefined && accountIDsWithObservedActiveOnboarding.has(currentAccountID));
     const shouldShowRequire2FAPage = useShouldShowRequire2FAPage();
     const navigation = useNavigation();

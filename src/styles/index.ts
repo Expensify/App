@@ -7886,7 +7886,7 @@ const dynamicStyles = (theme: ThemeColors) =>
             };
         },
 
-        getCardAuthenticationModalInnerView: (shouldUseNarrowLayout: boolean) =>
+        getFullSizeModalCard: (shouldUseNarrowLayout: boolean) =>
             ({
                 flex: 1,
                 margin: shouldUseNarrowLayout ? 0 : 20,

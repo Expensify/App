@@ -63,7 +63,6 @@ import {PortalHost} from '@gorhom/portal';
 import React, {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
 
-import attachmentModalScreenOptions from './attachmentModalScreenOptions';
 import AuthScreensInitHandler from './AuthScreensInitHandler';
 import createRootStackNavigator from './createRootStackNavigator';
 import {screensWithEnteringAnimation} from './createRootStackNavigator/GetStateForActionHandlers';
@@ -257,61 +256,61 @@ function AuthScreens() {
                         />
                         <RootStack.Screen
                             name={SCREENS.REPORT_ATTACHMENTS}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />
                         <RootStack.Screen
                             name={SCREENS.REPORT_ADD_ATTACHMENT}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />
                         <RootStack.Screen
                             name={SCREENS.REPORT_AVATAR}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />
                         <RootStack.Screen
                             name={SCREENS.DYNAMIC_PROFILE_AVATAR}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />
                         <RootStack.Screen
                             name={SCREENS.WORKSPACE_AVATAR}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />
                         <RootStack.Screen
                             name={SCREENS.WORKSPACE_DOCUMENT}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />
                         <RootStack.Screen
                             name={SCREENS.BILLING_RECEIPT}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />
                         <RootStack.Screen
                             name={SCREENS.TRANSACTION_RECEIPT}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />
                         <RootStack.Screen
                             name={SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />
                         <RootStack.Screen
                             name={SCREENS.MONEY_REQUEST.ODOMETER_PREVIEW}
-                            options={attachmentModalScreenOptions}
+                            options={rootNavigatorScreenOptions.attachmentScreen}
                             getComponent={loadAttachmentModalScreen}
                             listeners={modalScreenListeners}
                         />

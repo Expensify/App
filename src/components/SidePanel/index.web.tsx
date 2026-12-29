@@ -10,7 +10,12 @@ import SidePanelModal from './SidePanelModal';
 import SidePanelReport from './SidePanelReport';
 import useSyncSidePanelWithHistory from './useSyncSidePanelWithHistory';
 
-function SidePanel({navigation}: Pick<ExtraContentProps, 'navigation'>) {
+type SidePanelProps = Pick<ExtraContentProps, 'navigation'> & {
+    /** Whether an attachment is open above the page. The panel's layer is above every screen, so it hides until the attachment closes. */
+    isCoveredByAttachment: boolean;
+};
+
+function SidePanel({navigation, isCoveredByAttachment}: SidePanelProps) {
     const {sidePanelNVP, isSidePanelTransitionEnded, shouldHideSidePanel, sidePanelTranslateX, shouldHideSidePanelBackdrop} = useSidePanelState();
     const reportID = useSidePanelReportID();
     const {closeSidePanel} = useSidePanelActions();
@@ -32,6 +37,7 @@ function SidePanel({navigation}: Pick<ExtraContentProps, 'navigation'>) {
             sidePanelTranslateX={sidePanelTranslateX}
             closeSidePanel={closeSidePanel}
             shouldHideSidePanelBackdrop={shouldHideSidePanelBackdrop}
+            isCoveredByAttachment={isCoveredByAttachment}
         >
             <SidePanelReport
                 navigation={navigation}
