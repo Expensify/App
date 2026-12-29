@@ -26,6 +26,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
+import {mergePersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 
 jest.mock(
     '@components/ScreenWrapper',
@@ -148,7 +149,7 @@ describe('Compliance Details Breakdown', () => {
         jest.clearAllMocks();
         await Onyx.clear();
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${admin.id}`, admin);
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[SUBMITTER_ACCOUNT_ID]: {accountID: SUBMITTER_ACCOUNT_ID, displayName: 'Submitter'}});
+        await mergePersonalDetailsList({[SUBMITTER_ACCOUNT_ID]: {accountID: SUBMITTER_ACCOUNT_ID, displayName: 'Submitter'}});
         await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {
             [CONST.INSIGHTS.SEARCH_KEY.COMPLIANCE]: {query: 'groupBy:month date>=2026-09-01 date<=2026-10-31'},
         });

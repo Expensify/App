@@ -12,6 +12,7 @@ import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {createRandomReport} from '../utils/collections/reports';
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation');
@@ -44,7 +45,7 @@ describe('AvatarWithDisplayName personal details subscription', () => {
     });
 
     beforeEach(async () => {
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [OWNER_ACCOUNT_ID]: {accountID: OWNER_ACCOUNT_ID, login: 'owner@test.com', displayName: 'Owner'},
             [MANAGER_ACCOUNT_ID]: {accountID: MANAGER_ACCOUNT_ID, login: 'manager@test.com', displayName: 'Manager'},
             [STRANGER_ACCOUNT_ID]: {accountID: STRANGER_ACCOUNT_ID, login: 'stranger@test.com', displayName: 'Stranger'},
@@ -64,7 +65,7 @@ describe('AvatarWithDisplayName personal details subscription', () => {
 
         // When someone the header does not show is renamed, as happens constantly on large accounts
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[STRANGER_ACCOUNT_ID]: {displayName: 'Renamed stranger'}});
+            await mergePersonalDetailsList({[STRANGER_ACCOUNT_ID]: {displayName: 'Renamed stranger'}});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -83,14 +84,14 @@ describe('AvatarWithDisplayName personal details subscription', () => {
 
         // When someone the header does not show is renamed first, so this render is proven to stay quiet for unrelated profiles
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[STRANGER_ACCOUNT_ID]: {displayName: 'Renamed stranger'}});
+            await mergePersonalDetailsList({[STRANGER_ACCOUNT_ID]: {displayName: 'Renamed stranger'}});
         });
         await waitForBatchedUpdatesWithAct();
         const commitsBeforeShownWrite = onRender.mock.calls.length;
 
         // And then a person the header does read is changed, which it only hears through its narrowed subscription
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[shownAccountID]: change});
+            await mergePersonalDetailsList({[shownAccountID]: change});
         });
         await waitForBatchedUpdatesWithAct();
 

@@ -3,6 +3,7 @@
  * comments when a different account signs in.
  */
 import {flush} from '@libs/Network/SequentialQueue';
+import {convertLegacyPersonalDetailsInRequest} from '@libs/PersonalDetailsCollection';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {RequestsKeptOnSAMLSignOut} from '@src/types/onyx';
@@ -24,7 +25,7 @@ function sendOrDeleteRequestsKeptOnSAMLSignOut(requestsKeptOnSAMLSignOut: Reques
             const requestIndex = getClientRequestIndex(request);
             return requestIndex === undefined || !queuedRequestIndexes.has(requestIndex);
         })
-        .map((request) => savePersistedRequest(request));
+        .map((request) => savePersistedRequest(convertLegacyPersonalDetailsInRequest(request)));
 
     // The set-aside copy is the only one until the queue is saved to storage
     return Promise.all(saves).then(() => {

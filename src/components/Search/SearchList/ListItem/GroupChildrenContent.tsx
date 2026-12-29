@@ -5,7 +5,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 
 import {search} from '@libs/actions/Search';
-import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
+import {getSnapshotPersonalDetail} from '@libs/PersonalDetailsCollection';
 import {isReportSearchType, isTransactionEntry} from '@libs/SearchUIUtils';
 import {getVisibleTransactionViolations} from '@libs/TransactionUtils';
 
@@ -89,7 +89,7 @@ function GroupChildrenContent({
                         currentUserDetails?.email ?? '',
                         currentUserDetails.accountID,
                         report,
-                        getLoginByAccountID(report.ownerAccountID, snapshotData.personalDetailsList),
+                        getSnapshotPersonalDetail(snapshotData, report.ownerAccountID)?.login,
                         policy,
                     );
                     if (merged.length > 0) {

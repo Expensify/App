@@ -15,6 +15,7 @@ import type {Policy, Report} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {setPersonalDetailsList} from '../../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
 const ALTERNATE_TEXT_TEST_ID = 'alternate-text';
@@ -67,7 +68,7 @@ describe('ConfirmationParticipantListItem', () => {
             approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
             approver: APPROVER_LOGIN,
         } satisfies Policy);
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [OWNER_ACCOUNT_ID]: {accountID: OWNER_ACCOUNT_ID, login: OWNER_LOGIN, displayName: 'Owner'},
             [APPROVER_ACCOUNT_ID]: {accountID: APPROVER_ACCOUNT_ID, login: APPROVER_LOGIN, displayName: 'Jane Approver'},
         });

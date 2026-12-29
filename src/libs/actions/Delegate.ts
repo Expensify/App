@@ -13,6 +13,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import * as NetworkStore from '@libs/Network/NetworkStore';
 import * as SequentialQueue from '@libs/Network/SequentialQueue';
+import {getPersonalDetailsKey} from '@libs/PersonalDetailsCollection';
 import Pusher from '@libs/Pusher';
 import {requestPusherReinitialize} from '@libs/requestPusherReinitialize';
 
@@ -63,16 +64,23 @@ const KEYS_TO_PRESERVE_DELEGATE_ACCESS = [
     ONYXKEYS.BETA_OVERRIDES,
     ONYXKEYS.COLLECTION.PASSKEY_CREDENTIALS,
     ONYXKEYS.COLLECTION.DEVICE_BIOMETRICS,
-
-    // Keep personal details through the switch so the nav avatar and user names render
-    // instantly instead of showing a skeleton while OpenApp responds. OpenApp overwrites
-    // this key with fresh data when its response lands, so stale entries are short lived.
-    ONYXKEYS.PERSONAL_DETAILS_LIST,
 ];
 
-/** Atomically reset Onyx for a delegate-access transition. `extraSeeds` are written in the same step as the clear. */
-function clearOnyxForDelegateTransition(extraSeeds?: OnyxMultiSetInput): Promise<void> {
-    return clearOnyxAndSeedFullReconnect(KEYS_TO_PRESERVE_DELEGATE_ACCESS, extraSeeds);
+type ClearOnyxForDelegateTransitionParams = {
+    /** Accounts shown as the current user during the switch. Their personal details are kept, so the avatar and name render without a skeleton while the account loads. */
+    accountIDs?: Array<number | undefined>;
+
+    /** Values written in the same step as the clear */
+    extraSeeds?: OnyxMultiSetInput;
+};
+
+/**
+ * Atomically reset Onyx for a delegate-access transition. Everyone else's personal details are cleared, because the server only merges
+ * people into the collection, so the previous account's contacts would stay visible in the next one.
+ */
+function clearOnyxForDelegateTransition({accountIDs = [], extraSeeds}: ClearOnyxForDelegateTransitionParams = {}): Promise<void> {
+    const personalDetailsKeys = accountIDs.filter((accountID) => !!accountID).map(getPersonalDetailsKey);
+    return clearOnyxAndSeedFullReconnect([...KEYS_TO_PRESERVE_DELEGATE_ACCESS, ...personalDetailsKeys], extraSeeds);
 }
 
 /** Never throws: it runs mid-switch, and a failed navigation reset must not abort the account switch. */
@@ -304,7 +312,8 @@ function connect({email, delegatedAccess, credentials, session, activePolicyID, 
                     NetworkStore.setAuthToken(response?.restrictedToken ?? null);
                     resetNavigationForDelegateTransition(routeAfterSwitch);
                     Pusher.disconnect();
-                    return clearOnyxForDelegateTransition();
+                    // The session keeps the previous accountID until OpenApp responds, so both accounts are shown as the current user
+                    return clearOnyxForDelegateTransition({accountIDs: [session?.accountID, response.accountID]});
                 })
                 .then(() =>
                     loadAccountAfterDelegateTransition({
@@ -1051,12 +1060,15 @@ function restoreDelegateSession({authToken, encryptedAuthToken, accountID, email
 
             // Seeded with the clear: written after it, an interrupted restore would leave the session without credentials
             return clearOnyxForDelegateTransition({
-                [ONYXKEYS.CREDENTIALS]: {
-                    ...(stashedCredentials ?? {}),
-                    accountID,
+                accountIDs: [accountID],
+                extraSeeds: {
+                    [ONYXKEYS.CREDENTIALS]: {
+                        ...(stashedCredentials ?? {}),
+                        accountID,
+                    },
+                    [ONYXKEYS.STASHED_CREDENTIALS]: {},
+                    [ONYXKEYS.STASHED_SESSION]: {},
                 },
-                [ONYXKEYS.STASHED_CREDENTIALS]: {},
-                [ONYXKEYS.STASHED_SESSION]: {},
             });
         })
         .then(() => {

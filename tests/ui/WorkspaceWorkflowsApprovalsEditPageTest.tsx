@@ -34,6 +34,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../utils/getOnyxValue';
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {buildPersonalDetails, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -220,7 +221,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${POLICY_ID}`, {hasOnceLoaded: true});
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await setPersonalDetailsList(personalDetails);
             await Onyx.merge(ONYXKEYS.SESSION, {email: ALICE_EMAIL, accountID: ALICE_ACCOUNT_ID});
             await waitForBatchedUpdatesWithAct();
         });
@@ -467,7 +468,7 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
                     [staffEmail]: {email: staffEmail, submitsTo: ALICE_EMAIL},
                 },
             });
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [bobAccountID]: buildPersonalDetails(bobEmail, bobAccountID, 'bob'),
                 [carolAccountID]: buildPersonalDetails(carolEmail, carolAccountID, 'carol'),
             });

@@ -10,20 +10,10 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import type {OnyxKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {
-    CardList,
-    PersonalDetails,
-    PersonalDetailsList,
-    Policy,
-    Report,
-    ReportAction,
-    ReportActions,
-    ReportAttributesDerivedValue,
-    Transaction,
-    TransactionViolation,
-} from '@src/types/onyx';
+import type {CardList, PersonalDetails, Policy, Report, ReportAction, ReportActions, ReportAttributesDerivedValue, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxCollection, OnyxEntry, OnyxValue} from 'react-native-onyx';
@@ -37,10 +27,12 @@ import {isBillPayHistoryActionType} from './BillPayReportActionUtils';
 import computeReportName from './computeReportName';
 import {convertToDisplayStringForLocale, convertToDisplayStringWithoutCurrencyForLocale} from './CurrencyUtils';
 import {getCachedEnvironment} from './Environment/getEnvironment';
+import getCollectionDelta from './getCollectionDelta';
 import {formatPhoneNumberWithCountryCode} from './LocalePhoneNumber';
 import {translate as translateForLocale} from './Localize';
 import {getIsOffline} from './NetworkState';
 import Permissions from './Permissions';
+import {toPersonalDetailsList} from './PersonalDetailsCollection';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from './PolicyUtils';
 import {getLinkedTransactionID, getOriginalMessage, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
@@ -65,8 +57,7 @@ import SidebarUtils from './SidebarUtils';
 import {buildTransactionsByReportID} from './TodosUtils';
 
 // The name-related fields we saw for each account last time, so we can spot which accounts changed.
-let previousDisplayNames: Record<string, string> = {};
-let previousPersonalDetails: OnyxEntry<PersonalDetailsList> | undefined;
+let previousPersonalDetails: OnyxCollection<PersonalDetails>;
 let hasStartedFirstFlush = false;
 let previousPolicies: OnyxCollection<Policy>;
 let previousReportsTransactions: Record<string, Transaction[]> | undefined;
@@ -103,71 +94,31 @@ const hasPolicyRelevantFieldChanged = (prev: Policy | null | undefined, next: Po
     );
 };
 
-// A short string built from the fields a report name can come from: displayName and firstName.
-const displayNameSignature = (details: PersonalDetails | null): string => JSON.stringify([details?.displayName ?? '', details?.firstName ?? '']);
-
-const snapshotDisplayNames = (personalDetails: PersonalDetailsList): Record<string, string> => {
-    const snapshot: Record<string, string> = {};
-    for (const key of Object.keys(personalDetails)) {
-        snapshot[key] = displayNameSignature(personalDetails[key]);
-    }
-    return snapshot;
-};
-
-// Remembers the personal details we just used, so the next change can be compared against them.
-// Updating both variables together here keeps them from getting out of sync.
-const commitDisplayNamesBaseline = (personalDetails: OnyxEntry<PersonalDetailsList>, snapshot: Record<string, string>) => {
-    previousDisplayNames = snapshot;
-    previousPersonalDetails = personalDetails;
-};
-
-// Records the current names the first time we have them on a pass that wasn't itself a personal-details
-// change. The report names already match these names, so there's nothing to recompute — we just save them
-// so the next personal-details change can be compared and narrowed to the reports it actually affects.
-const seedDisplayNamesBaseline = (personalDetails: OnyxEntry<PersonalDetailsList>) => {
-    if (!personalDetails || previousPersonalDetails === personalDetails || Object.keys(previousDisplayNames).length > 0) {
-        return;
-    }
-    commitDisplayNamesBaseline(personalDetails, snapshotDisplayNames(personalDetails));
-};
+const hasDisplayNameChanged = (previous: PersonalDetails, next: PersonalDetails) =>
+    (previous.displayName ?? '') !== (next.displayName ?? '') || (previous.firstName ?? '') !== (next.firstName ?? '');
 
 // Works out which accounts had a name change since last time. Returns the set of those accountIDs, or null
 // when nothing changed, or 'all' when there's no previous data to compare against yet and every report needs
 // refreshing.
-const getDisplayNameChanges = (personalDetails: OnyxEntry<PersonalDetailsList>): Set<number> | typeof RECOMPUTE_ALL | null => {
-    if (!personalDetails) {
+const getDisplayNameChanges = (
+    personalDetails: OnyxCollection<PersonalDetails>,
+    changedPersonalDetails: OnyxCollection<PersonalDetails> | undefined,
+): Set<number> | typeof RECOMPUTE_ALL | null => {
+    if (!personalDetails || previousPersonalDetails === personalDetails) {
         return null;
     }
-
-    if (previousPersonalDetails === personalDetails) {
-        return null;
+    const previous = previousPersonalDetails;
+    previousPersonalDetails = personalDetails;
+    if (!previous || isEmptyObject(previous)) {
+        return isEmptyObject(personalDetails) ? null : RECOMPUTE_ALL;
     }
-
-    const hadBaseline = Object.keys(previousDisplayNames).length > 0;
-    const nextSnapshot: Record<string, string> = {};
+    const changes = changedPersonalDetails ?? getCollectionDelta(personalDetails, previous);
     const changedAccountIDs = new Set<number>();
-
-    // Build the new snapshot and compare it against the old one in the same loop.
-    for (const key of Object.keys(personalDetails)) {
-        const signature = displayNameSignature(personalDetails[key]);
-        nextSnapshot[key] = signature;
-        if (hadBaseline && signature !== previousDisplayNames[key]) {
-            changedAccountIDs.add(Number(key));
+    for (const [key, next] of Object.entries(changes ?? {})) {
+        const previousDetails = previous[key];
+        if (!previousDetails || !next || hasDisplayNameChanged(previousDetails, next)) {
+            changedAccountIDs.add(Number(key.slice(ONYXKEYS.COLLECTION.PERSONAL_DETAILS.length)));
         }
-    }
-    // An account that existed before but is gone now also affects any report name that used it.
-    if (hadBaseline) {
-        for (const key of Object.keys(previousDisplayNames)) {
-            if (!(key in nextSnapshot)) {
-                changedAccountIDs.add(Number(key));
-            }
-        }
-    }
-
-    commitDisplayNamesBaseline(personalDetails, nextSnapshot);
-
-    if (!hadBaseline) {
-        return Object.keys(nextSnapshot).length > 0 ? RECOMPUTE_ALL : null;
     }
     return changedAccountIDs.size > 0 ? changedAccountIDs : null;
 };
@@ -303,7 +254,7 @@ const REPORT_ATTRIBUTES_DEPENDENCIES = [
     ONYXKEYS.COLLECTION.REPORT_ACTIONS,
     ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
     ONYXKEYS.COLLECTION.TRANSACTION,
-    ONYXKEYS.PERSONAL_DETAILS_LIST,
+    ONYXKEYS.COLLECTION.PERSONAL_DETAILS,
     ONYXKEYS.SESSION,
     ONYXKEYS.COLLECTION.POLICY,
     ONYXKEYS.COLLECTION.POLICY_TAGS,
@@ -372,7 +323,7 @@ function computeReportAttributes(
         reportActions,
         reportNameValuePairs,
         transactions,
-        personalDetails,
+        personalDetailsCollection,
         session,
         policies,
         policyTags,
@@ -390,6 +341,7 @@ function computeReportAttributes(
 ): ReportAttributesDerivedValue {
     // Read the in-memory offline state directly. Going offline doesn't trigger a recompute.
     const isOffline = getIsOffline();
+    const personalDetails = toPersonalDetailsList(personalDetailsCollection);
     const dateFnsLocale = IntlStore.getDateFnsLocale(preferredLocale);
     const translate: LocalizedTranslate = (path, ...parameters) => translateForLocale(preferredLocale, path, ...parameters);
     const formatPhoneNumber: LocaleContextProps['formatPhoneNumber'] = (phoneNumber) => formatPhoneNumberWithCountryCode(phoneNumber, countryCodeByIP ?? CONST.DEFAULT_COUNTRY_CODE);
@@ -404,8 +356,8 @@ function computeReportAttributes(
     // The first flush saves the names; later flushes, including its retry after a throw, diff against them.
     const isFirstFlush = !sourceValues && !hasStartedFirstFlush;
     hasStartedFirstFlush = true;
-    if (!isFirstFlush && hasKeyTriggeredCompute(ONYXKEYS.PERSONAL_DETAILS_LIST, triggeredKeys)) {
-        displayNameChanges = getDisplayNameChanges(personalDetails);
+    if (!isFirstFlush && hasKeyTriggeredCompute(ONYXKEYS.COLLECTION.PERSONAL_DETAILS, triggeredKeys)) {
+        displayNameChanges = getDisplayNameChanges(personalDetailsCollection, sourceValues?.[ONYXKEYS.COLLECTION.PERSONAL_DETAILS]);
 
         // Only short-circuit when personal details were the sole trigger; coalescing can batch them
         // with report/transaction changes, and returning early would drop those.
@@ -413,9 +365,9 @@ function computeReportAttributes(
         if (!displayNameChanges && personalDetailsIsOnlyTrigger && currentValue) {
             return currentValue;
         }
-    } else {
+    } else if (!previousPersonalDetails || isEmptyObject(previousPersonalDetails)) {
         // Save the current names now, so the first real name change can be narrowed to the reports it affects.
-        seedDisplayNamesBaseline(personalDetails);
+        previousPersonalDetails = personalDetailsCollection;
     }
 
     // Seed the policy value-baseline on the startup flush (policies from disk, no POLICY trigger). Without
@@ -1007,7 +959,6 @@ function computeReportAttributes(
 // change. Otherwise the rehydrated data is diffed against the stale pre-clear baseline, "nothing changed"
 // is concluded, and names computed while data was empty stay blank.
 function resetReportAttributesComputeState() {
-    previousDisplayNames = {};
     previousPersonalDetails = undefined;
     hasStartedFirstFlush = false;
     previousPolicies = undefined;

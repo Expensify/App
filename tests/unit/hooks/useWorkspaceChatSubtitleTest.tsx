@@ -16,6 +16,7 @@ import type {ReactNode} from 'react';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 const REPORT_ID = '1';
@@ -62,7 +63,7 @@ describe('useWorkspaceChatSubtitle', () => {
         await Onyx.clear();
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, workspaceChat);
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [OWNER_ACCOUNT_ID]: {accountID: OWNER_ACCOUNT_ID, login: OWNER_LOGIN, displayName: 'Owner'},
             [APPROVER_ACCOUNT_ID]: {accountID: APPROVER_ACCOUNT_ID, login: APPROVER_LOGIN, displayName: 'Jane Approver'},
         });
@@ -80,7 +81,7 @@ describe('useWorkspaceChatSubtitle', () => {
 
     it('falls back to the approver login when they have no display name', async () => {
         // Given an approver whose personal details carry only their login
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[APPROVER_ACCOUNT_ID]: {displayName: null}});
+        await mergePersonalDetailsList({[APPROVER_ACCOUNT_ID]: {displayName: null}});
 
         // When the subtitle is worked out
         const {result} = await renderSubtitle(REPORT_ID);
@@ -146,7 +147,7 @@ describe('useWorkspaceChatSubtitle', () => {
 
         // When the approver's display name changes
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[APPROVER_ACCOUNT_ID]: {displayName: 'Jane Doe'}});
+            await mergePersonalDetailsList({[APPROVER_ACCOUNT_ID]: {displayName: 'Jane Doe'}});
         });
         await waitForBatchedUpdatesWithAct();
 

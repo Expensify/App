@@ -12,6 +12,7 @@ import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {createRandomReport} from '../utils/collections/reports';
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation');
@@ -51,7 +52,7 @@ describe('ReportWelcomeText personal details subscription', () => {
 
     beforeEach(async () => {
         await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'me@test.com'});
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'me@test.com', displayName: 'Me'},
             [FRIEND_ACCOUNT_ID]: {accountID: FRIEND_ACCOUNT_ID, login: 'friend@test.com', displayName: 'Friend'},
             [STRANGER_ACCOUNT_ID]: {accountID: STRANGER_ACCOUNT_ID, login: 'stranger@test.com', displayName: 'Stranger'},
@@ -71,7 +72,7 @@ describe('ReportWelcomeText personal details subscription', () => {
 
         // When someone who is not in the chat is renamed, as happens constantly on large accounts
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[STRANGER_ACCOUNT_ID]: {displayName: 'Renamed stranger'}});
+            await mergePersonalDetailsList({[STRANGER_ACCOUNT_ID]: {displayName: 'Renamed stranger'}});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -86,14 +87,14 @@ describe('ReportWelcomeText personal details subscription', () => {
 
         // When someone outside the chat is renamed first, so this render is proven to stay quiet for unrelated profiles
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[STRANGER_ACCOUNT_ID]: {displayName: 'Renamed stranger'}});
+            await mergePersonalDetailsList({[STRANGER_ACCOUNT_ID]: {displayName: 'Renamed stranger'}});
         });
         await waitForBatchedUpdatesWithAct();
         const commitsBeforeParticipantWrite = onRender.mock.calls.length;
 
         // And then a participant is changed, which the message only hears through its narrowed subscription
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[FRIEND_ACCOUNT_ID]: {displayName: 'Renamed friend'}});
+            await mergePersonalDetailsList({[FRIEND_ACCOUNT_ID]: {displayName: 'Renamed friend'}});
         });
         await waitForBatchedUpdatesWithAct();
 

@@ -23,6 +23,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -301,7 +302,7 @@ describe('RejectExpenseReportPage', () => {
             }),
         );
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, createMock<Policy>({employeeList: {[previousApproverLogin]: {email: previousApproverLogin}}}));
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [vendorAccountID]: {accountID: vendorAccountID, login: vendorLogin, displayName: 'Vendor'},
             [previousApproverAccountID]: {accountID: previousApproverAccountID, login: previousApproverLogin, displayName: 'First approver'},
         });
@@ -361,7 +362,7 @@ describe('RejectExpenseReportPage', () => {
             }),
         );
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, createMock<Policy>({autoReporting: true, autoReportingFrequency, employeeList: {[ownerLogin]: {email: ownerLogin}}}));
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [OWNER_ACCOUNT_ID]: {accountID: OWNER_ACCOUNT_ID, login: ownerLogin, displayName: 'Owner'},
             [VENDOR_ACCOUNT_ID]: {accountID: VENDOR_ACCOUNT_ID, login: vendorLogin, displayName: 'Vendor'},
         });

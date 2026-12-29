@@ -14,6 +14,7 @@ import type {ValueOf} from 'type-fest';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import {withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const CURRENT_USER_EMAIL = 'employee@example.com';
@@ -62,7 +63,7 @@ async function setUpConfirmedEdits(
 ) {
     await Onyx.multiSet({
         [ONYXKEYS.SESSION]: {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID},
-        [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL}},
+        ...withPersonalDetails({[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL}}),
         [ONYXKEYS.RAM_ONLY_MERCHANT_RULE_SUGGESTION]: {
             transactionID: TRANSACTION_ID,
             reportIDs: {[TRANSACTION_ID]: REPORT_ID},

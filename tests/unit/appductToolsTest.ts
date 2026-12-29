@@ -25,6 +25,7 @@ import {addAppductListener, registerTool} from '@appduct/react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import {mergePersonalDetailsList, withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 
 jest.mock('@userActions/Session', () => ({
     ...jest.requireActual<Record<string, unknown>>('@userActions/Session'),
@@ -161,7 +162,7 @@ describe('get_state', () => {
     it('reports the signed-in identity, taking the login from personal details', async () => {
         await Onyx.multiSet({
             [ONYXKEYS.SESSION]: {...SIGNED_IN_SESSION, email: 'session@gmail.com'},
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: 's@gmail.com'}},
+            ...withPersonalDetails({[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: 's@gmail.com'}}),
             [ONYXKEYS.NVP_ONBOARDING]: {hasCompletedGuidedSetupFlow: true},
             [ONYXKEYS.IS_LOADING_APP]: false,
         });
@@ -399,7 +400,7 @@ describe('create_workspace', () => {
     async function seedSignedIn() {
         await Onyx.multiSet({
             [ONYXKEYS.SESSION]: SIGNED_IN_SESSION,
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}},
+            ...withPersonalDetails({[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}}),
             [ONYXKEYS.IS_LOADING_APP]: false,
         });
     }
@@ -571,7 +572,7 @@ describe('invite_members', () => {
     async function seedSignedIn(policy: Policy) {
         await Onyx.multiSet({
             [ONYXKEYS.SESSION]: SIGNED_IN_SESSION,
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}},
+            ...withPersonalDetails({[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}}),
             [ONYXKEYS.IS_LOADING_APP]: false,
             [POLICY_KEY]: policy,
         });
@@ -579,7 +580,7 @@ describe('invite_members', () => {
 
     async function respondAccepted(email: string, accountID: number, role?: string) {
         await Onyx.merge(POLICY_KEY, {employeeList: {[email]: {pendingAction: null, ...(role ? {role} : {})}}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {accountID, login: email}});
+        await mergePersonalDetailsList({[accountID]: {accountID, login: email}});
     }
 
     function mockAddMembersAction(emailsToAccountIDs: Record<string, number>) {
@@ -600,7 +601,7 @@ describe('invite_members', () => {
         // hash of the email, and the response's data applies after the queue key clears: the queue drains first and
         // the failure data lands later
         await seedSignedIn(buildAdminPolicy());
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_LOGIN, isOptimisticPersonalDetail: true}});
+        await mergePersonalDetailsList({[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_LOGIN, isOptimisticPersonalDetail: true}});
         mockAddMembersAction({[INVITEE_LOGIN]: INVITEE_ACCOUNT_ID});
         setTimeout(() => {
             Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: {pendingAction: null, errors: {[REJECTION_ERROR_KEY]: 'add failed'}}}});
@@ -681,7 +682,7 @@ describe('invite_members', () => {
         // Given the workspace is signed into but its record has not arrived under its own key yet
         await Onyx.multiSet({
             [ONYXKEYS.SESSION]: SIGNED_IN_SESSION,
-            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}},
+            ...withPersonalDetails({[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}}),
             [ONYXKEYS.IS_LOADING_APP]: false,
             ...toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [buildAdminPolicy({id: 'other'})], (policy) => policy.id),
         });
@@ -869,7 +870,7 @@ describe('invite_members', () => {
         // Given a settled member row for the address with the server's personal details for it: an earlier dropped
         // invite could leave exactly this row behind, and only the member-list read can tell the two apart
         await seedSignedIn(buildAdminPolicy({employeeList: {...buildAdminPolicy().employeeList, [INVITEE_LOGIN]: {email: INVITEE_LOGIN, role: CONST.POLICY.ROLE.USER}}}));
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_LOGIN}});
+        await mergePersonalDetailsList({[INVITEE_ACCOUNT_ID]: {accountID: INVITEE_ACCOUNT_ID, login: INVITEE_LOGIN}});
         jest.mocked(openWorkspace).mockImplementation(() => {
             Onyx.merge(POLICY_KEY, {employeeList: {[INVITEE_LOGIN]: null}});
         });

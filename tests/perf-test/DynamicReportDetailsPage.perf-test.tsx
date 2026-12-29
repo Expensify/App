@@ -29,6 +29,7 @@ import createRandomReportAction from '../utils/collections/reportActions';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -218,7 +219,7 @@ function renderPage(report: Report) {
 async function seedCommonData() {
     await Promise.all([
         Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false),
-        Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, buildPersonalDetails()),
+        setPersonalDetailsList(buildPersonalDetails()),
         Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy),
         Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${ROOM_REPORT_ID}`, roomReport),
         Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_CHAT_REPORT_ID}`, expenseChatReport),
@@ -321,9 +322,7 @@ describe('DynamicReportDetailsPage', () => {
             // When several participants are renamed, because the page subscribes to the whole personal details list
             for (let index = 0; index < UPDATES_PER_SCENARIO; index++) {
                 const accountID = participantAccountIDs.at(index + 1) ?? 2;
-                await mergeAndFlush(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                    [accountID]: {displayName: `Renamed ${run}-${index}`},
-                });
+                await mergeAndFlush(`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${accountID}`, {displayName: `Renamed ${run}-${index}`});
             }
             run++;
         };

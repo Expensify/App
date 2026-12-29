@@ -20,6 +20,7 @@ import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import Onyx from 'react-native-onyx';
 
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@hooks/useResponsiveLayout', () => {
@@ -90,7 +91,7 @@ describe('WorkspaceListPage', () => {
             accountID: TEST_ACCOUNT_ID,
         });
 
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [TEST_ACCOUNT_ID]: {
                 login: TEST_EMAIL,
                 accountID: TEST_ACCOUNT_ID,
@@ -135,7 +136,7 @@ describe('WorkspaceListPage', () => {
             accountID: TEST_ACCOUNT_ID,
         });
 
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [TEST_ACCOUNT_ID]: {
                 login: TEST_EMAIL,
                 accountID: TEST_ACCOUNT_ID,
@@ -222,7 +223,7 @@ describe('WorkspaceListPage', () => {
 
         // Given one workspace the user owns and one they administer for someone else
         await Onyx.set(ONYXKEYS.SESSION, {email: 'test@domain.com', accountID: TEST_ACCOUNT_ID});
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [TEST_ACCOUNT_ID]: {login: 'test@domain.com', accountID: TEST_ACCOUNT_ID, displayName: 'test@domain.com'},
         });
         await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, 'other-policy');

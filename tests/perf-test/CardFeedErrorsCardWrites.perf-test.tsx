@@ -16,6 +16,7 @@ import {measureAsyncFunction, measureRenders} from 'reassure';
 
 import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
+import {withPersonalDetails} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
@@ -214,7 +215,7 @@ function CardFeedErrorsConsumers() {
 
 async function seed(cardsPerWorkspace: number) {
     await Onyx.multiSet({
-        [ONYXKEYS.PERSONAL_DETAILS_LIST]: personalDetails,
+        ...withPersonalDetails(personalDetails),
         ...policies,
         ...createWorkspaceCards(cardsPerWorkspace),
         ...Object.fromEntries(previewReports.map((report) => [`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report])),

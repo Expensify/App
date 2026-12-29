@@ -22,6 +22,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../../../../utils/createMock';
+import {mergePersonalDetailsList} from '../../../../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../../../../utils/TestHelper';
 import waitForBatchedUpdates from '../../../../utils/waitForBatchedUpdates';
 
@@ -185,7 +186,7 @@ describe('WorkspaceCompanyCardsTable card name mapping', () => {
     it('uses nameValuePairs.cardTitle as customCardName when the card has been renamed', async () => {
         // Given a card whose admin has set a custom title
         const card = buildAssignedCard({nameValuePairs: {cardTitle: 'My Custom Card'}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await mergePersonalDetailsList({
             [ACCOUNT_ID]: {accountID: ACCOUNT_ID, displayName: 'Alice Smith', login: 'alice@example.com'},
         });
         await waitForBatchedUpdates();
@@ -201,7 +202,7 @@ describe('WorkspaceCompanyCardsTable card name mapping', () => {
     it("falls back to the cardholder's display name when no cardTitle is stored", async () => {
         // Given a card that has never been renamed (no cardTitle in nameValuePairs)
         const card = buildAssignedCard({nameValuePairs: {}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await mergePersonalDetailsList({
             [ACCOUNT_ID]: {accountID: ACCOUNT_ID, displayName: 'Alice Smith', login: 'alice@example.com'},
         });
         await waitForBatchedUpdates();

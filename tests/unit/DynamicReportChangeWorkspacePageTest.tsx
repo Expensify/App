@@ -21,6 +21,7 @@ import Onyx from 'react-native-onyx';
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
+import {mergePersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const CURRENT_USER_ACCOUNT_ID = 920001;
@@ -172,7 +173,7 @@ describe('DynamicReportChangeWorkspacePage', () => {
         mockReportTransactions = [buildCommuterExcludedDistanceTransaction()];
         await Onyx.clear();
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL}});
+        await mergePersonalDetailsList({[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL}});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${SOURCE_POLICY_ID}`, buildPolicy(SOURCE_POLICY_ID, 'Source workspace'));
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${DESTINATION_POLICY_ID}`, buildPolicy(DESTINATION_POLICY_ID, 'Destination workspace'));
     });

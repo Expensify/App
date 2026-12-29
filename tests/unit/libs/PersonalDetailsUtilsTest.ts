@@ -13,6 +13,7 @@ import {
     getPersonalDetailsListByIDs,
     getPersonalDetailsOnyxDataForOptimisticUsers,
     getPersonalDetailsByIDs,
+    getPersonalDetailsFromOnyxUpdates,
     temporaryGetDisplayNameOrDefault,
 } from '@libs/PersonalDetailsUtils';
 import {generateAccountID} from '@libs/UserUtils';
@@ -24,6 +25,7 @@ import type {InvitedEmailsToAccountIDs, PersonalDetails, PersonalDetailsList} fr
 
 import Onyx from 'react-native-onyx';
 
+import {personalDetailsUpdate, setPersonalDetailsList} from '../../utils/PersonalDetailsTestUtils';
 import {formatPhoneNumber, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
@@ -159,50 +161,42 @@ describe('PersonalDetailsUtils', () => {
             const result = getPersonalDetailsOnyxDataForOptimisticUsers(newLogins, newAccountIDs, formatPhoneNumber);
             const expected = {
                 optimisticData: [
-                    {
-                        key: ONYXKEYS.PERSONAL_DETAILS_LIST,
-                        onyxMethod: 'merge',
-                        value: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
-                            '1': {
-                                accountID: 1,
-                                avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_15.png',
-                                displayName: '3322076524',
-                                isOptimisticPersonalDetail: true,
-                                login: '3322076524',
-                            },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
-                            '2': {
-                                accountID: 2,
-                                avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/generated/letter/v1/ice700/T.png',
-                                displayName: 'test2@test.com',
-                                isOptimisticPersonalDetail: true,
-                                login: 'test2@test.com',
-                            },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
-                            '3': {
-                                accountID: 3,
-                                avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_6.png',
-                                displayName: '(418) 543-8090',
-                                isOptimisticPersonalDetail: true,
-                                login: '+14185438090',
-                            },
+                    personalDetailsUpdate({
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        '1': {
+                            accountID: 1,
+                            avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_15.png',
+                            displayName: '3322076524',
+                            isOptimisticPersonalDetail: true,
+                            login: '3322076524',
                         },
-                    },
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        '2': {
+                            accountID: 2,
+                            avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/generated/letter/v1/ice700/T.png',
+                            displayName: 'test2@test.com',
+                            isOptimisticPersonalDetail: true,
+                            login: 'test2@test.com',
+                        },
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        '3': {
+                            accountID: 3,
+                            avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_6.png',
+                            displayName: '(418) 543-8090',
+                            isOptimisticPersonalDetail: true,
+                            login: '+14185438090',
+                        },
+                    }),
                 ],
                 finallyData: [
-                    {
-                        key: ONYXKEYS.PERSONAL_DETAILS_LIST,
-                        onyxMethod: Onyx.METHOD.MERGE,
-                        value: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
-                            '1': null,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
-                            '2': null,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
-                            '3': null,
-                        },
-                    },
+                    personalDetailsUpdate({
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        '1': null,
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        '2': null,
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        '3': null,
+                    }),
                 ],
             };
             expect(result).toEqual(expected);
@@ -632,7 +626,7 @@ describe('PersonalDetailsUtils', () => {
                 },
             };
 
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await setPersonalDetailsList(personalDetails);
             await waitForBatchedUpdates();
 
             // The cache is built with lowercase keys, so we need to test that the lookup works
@@ -655,7 +649,7 @@ describe('PersonalDetailsUtils', () => {
                 },
             };
 
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, closedHasHigherAccountID);
+            await setPersonalDetailsList(closedHasHigherAccountID);
             await waitForBatchedUpdates();
 
             expect(getAccountIDsByLogins(['user1@example.com'])).toEqual([accountID1]);
@@ -672,7 +666,7 @@ describe('PersonalDetailsUtils', () => {
                 },
             };
 
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, closedHasLowerAccountID);
+            await setPersonalDetailsList(closedHasLowerAccountID);
             await waitForBatchedUpdates();
 
             expect(getAccountIDsByLogins(['user1@example.com'])).toEqual([accountID2]);
@@ -691,7 +685,7 @@ describe('PersonalDetailsUtils', () => {
                 },
             };
 
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, optimisticHasHigherAccountID);
+            await setPersonalDetailsList(optimisticHasHigherAccountID);
             await waitForBatchedUpdates();
 
             expect(getAccountIDsByLogins(['user1@example.com'])).toEqual([accountID1]);
@@ -708,7 +702,7 @@ describe('PersonalDetailsUtils', () => {
                 },
             };
 
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, optimisticHasLowerAccountID);
+            await setPersonalDetailsList(optimisticHasLowerAccountID);
             await waitForBatchedUpdates();
 
             expect(getAccountIDsByLogins(['user1@example.com'])).toEqual([accountID2]);
@@ -727,7 +721,7 @@ describe('PersonalDetailsUtils', () => {
                 },
             };
 
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await setPersonalDetailsList(personalDetails);
             await waitForBatchedUpdates();
 
             const result = getPersonalDetailByEmail('test@example.com');
@@ -747,7 +741,7 @@ describe('PersonalDetailsUtils', () => {
                 },
             };
 
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await setPersonalDetailsList(personalDetails);
             await waitForBatchedUpdates();
 
             const result = getPersonalDetailByEmail('unknown@example.com');
@@ -763,7 +757,7 @@ describe('PersonalDetailsUtils', () => {
                 },
             };
 
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await setPersonalDetailsList(personalDetails);
             await waitForBatchedUpdates();
 
             const result = getPersonalDetailByEmail('test@example.com');
@@ -1057,6 +1051,47 @@ describe('PersonalDetailsUtils', () => {
         test('should return displayName when accountID is not the same as currentUserAccountID', () => {
             const result = getDisplayNameOrYou('John Doe', 123, 456, translateLocal);
             expect(result).toBe('John Doe');
+        });
+    });
+
+    describe('getPersonalDetailsFromOnyxUpdates', () => {
+        const accountID = 101;
+        const personKey = `${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}${accountID}`;
+        const person = {accountID, login: 'alice@example.com', displayName: 'Alice'};
+
+        test.each([
+            {
+                format: 'legacy list',
+                updates: [
+                    {key: ONYXKEYS.PERSONAL_DETAILS_LIST, value: {[accountID]: person}},
+                    {key: ONYXKEYS.PERSONAL_DETAILS_LIST, value: {[accountID]: {displayName: 'Renamed'}}},
+                ],
+            },
+            {
+                format: 'collection',
+                updates: [
+                    {key: ONYXKEYS.COLLECTION.PERSONAL_DETAILS, value: {[personKey]: person}},
+                    {key: personKey, value: {displayName: 'Renamed'}},
+                ],
+            },
+        ])('combines two updates of the same person in the $format format', ({updates}) => {
+            // Given a response that sends a person and then only their new name
+            // When their details are read from the response
+            // Then the login from the first update is kept, because Onyx merges both and queued requests are fixed by login
+            expect(getPersonalDetailsFromOnyxUpdates(updates)).toEqual({[accountID]: {...person, displayName: 'Renamed'}});
+        });
+
+        test('respects a removal between two updates of the same person', () => {
+            // Given updates that add a person, remove them and add them back with only a name
+            const updates = [
+                {key: personKey, value: person},
+                {key: personKey, value: null},
+            ];
+
+            // When their details are read from the updates
+            // Then nothing from before the removal is kept, because Onyx removes the whole person
+            expect(getPersonalDetailsFromOnyxUpdates(updates)).toEqual({[accountID]: null});
+            expect(getPersonalDetailsFromOnyxUpdates([...updates, {key: personKey, value: {displayName: 'Renamed'}}])).toEqual({[accountID]: {displayName: 'Renamed'}});
         });
     });
 

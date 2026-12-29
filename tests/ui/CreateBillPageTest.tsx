@@ -36,6 +36,7 @@ import type * as MockUseConfirmModalUtil from '../utils/mockUseConfirmModal';
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
 import {MockModalActions, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 type MockNavigationAction = {type: string; source?: string; target?: string};
@@ -290,7 +291,7 @@ describe('CreateBillPage', () => {
             [CONST.CURRENCY.USD]: {symbol: '$', decimals: 2, name: 'US Dollar'},
             [CONST.CURRENCY.EUR]: {symbol: '€', decimals: 2, name: 'Euro'},
         });
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             [RECEIVER_ACCOUNT_ID]: {
                 accountID: RECEIVER_ACCOUNT_ID,
                 login: RECEIVER_EMAIL,

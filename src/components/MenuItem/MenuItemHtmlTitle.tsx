@@ -12,7 +12,7 @@ type MenuItemHtmlTitleProps = {
 
 /**
  * Thin wrapper that owns the useMentionedAccountIDToNameMap hook so that only
- * MenuItems with an HTML title pay the PERSONAL_DETAILS_LIST subscription cost.
+ * MenuItems with an HTML title pay the personal details subscription cost.
  */
 function MenuItemHtmlTitle({processedTitle}: MenuItemHtmlTitleProps) {
     const styles = useThemeStyles();

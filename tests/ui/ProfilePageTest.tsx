@@ -34,6 +34,7 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {mergePersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import {isObject} from '../utils/typeGuards';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -244,7 +245,7 @@ describe('ProfilePage - agent account', () => {
         };
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await mergePersonalDetailsList(personalDetails);
             await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
         });
 
@@ -256,7 +257,7 @@ describe('ProfilePage - agent account', () => {
         await setupUser('user@expensify.com');
         const accountID = 123;
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {firstName: '', lastName: ''}});
+            await mergePersonalDetailsList({[accountID]: {firstName: '', lastName: ''}});
         });
         renderPageWithNavigation(SCREENS.SETTINGS.PROFILE.ROOT);
         await waitForBatchedUpdatesWithAct();
@@ -264,7 +265,7 @@ describe('ProfilePage - agent account', () => {
 
         // When saving the required first name updates the record while the optional last name stays empty.
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {firstName: 'Ada', lastName: ''}});
+            await mergePersonalDetailsList({[accountID]: {firstName: 'Ada', lastName: ''}});
         });
 
         // Then the Display name indicator clears reactively.
@@ -681,7 +682,7 @@ describe('ProfilePage - See chat history', () => {
         };
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await mergePersonalDetailsList(personalDetails);
             await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
         });
         await waitForBatchedUpdatesWithAct();
@@ -801,7 +802,7 @@ describe('ProfilePage - own profile self DM', () => {
         };
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await mergePersonalDetailsList(personalDetails);
             await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
         });
         await waitForBatchedUpdatesWithAct();
@@ -943,7 +944,7 @@ describe('ProfilePage - SMS domain handling', () => {
         };
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await mergePersonalDetailsList(personalDetails);
             await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
         });
 
@@ -983,7 +984,7 @@ describe('ProfilePage - SMS domain handling', () => {
         };
 
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
+            await mergePersonalDetailsList(personalDetails);
             await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
         });
 

@@ -18,6 +18,7 @@ import type {InsightsBreakdownGroupBy, InsightsDetailsBreakdown} from '@src/type
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {mergePersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
@@ -47,7 +48,7 @@ describe('InsightsBreakdown', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         await Onyx.clear();
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, Object.fromEntries(SUBMITTERS.map((accountID) => [accountID, {accountID, displayName: `Submitter ${accountID}`}])));
+        await mergePersonalDetailsList(Object.fromEntries(SUBMITTERS.map((accountID) => [accountID, {accountID, displayName: `Submitter ${accountID}`}])));
     });
 
     it('lists the top five submitters and opens the pressed one in Violations by submitter', async () => {

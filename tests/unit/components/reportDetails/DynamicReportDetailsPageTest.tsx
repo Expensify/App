@@ -33,6 +33,7 @@ import createRandomReportAction from '../../../utils/collections/reportActions';
 import {createRandomReport} from '../../../utils/collections/reports';
 import createMock from '../../../utils/createMock';
 import {mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../../../utils/mockUseConfirmModal';
+import {mergePersonalDetailsList} from '../../../utils/PersonalDetailsTestUtils';
 import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
@@ -273,7 +274,7 @@ describe('DynamicReportDetailsPage', () => {
                 return {cancel: jest.fn()};
             });
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[taskOwnerAccountID]: {accountID: taskOwnerAccountID, login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
+                await mergePersonalDetailsList({[taskOwnerAccountID]: {accountID: taskOwnerAccountID, login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
             });
 
             // When another admin opens the task without personal onboarding data
@@ -308,7 +309,7 @@ describe('DynamicReportDetailsPage', () => {
             await act(async () => {
                 await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeReportID);
                 await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: delegateEmail}});
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[delegateAccountID]: {accountID: delegateAccountID, login: delegateEmail}});
+                await mergePersonalDetailsList({[delegateAccountID]: {accountID: delegateAccountID, login: delegateEmail}});
             });
             await renderTaskDetailsAs(CONST.POLICY.ROLE.ADMIN);
 
@@ -335,7 +336,7 @@ describe('DynamicReportDetailsPage', () => {
         ])('should protect setup tasks using their parent room: %j', async ({ownerAccountID, chatType, onboarding}) => {
             // Given setup tasks with or without inherited chatType, the viewing admin may have unrelated or missing onboarding data
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[taskOwnerAccountID]: {accountID: taskOwnerAccountID, login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
+                await mergePersonalDetailsList({[taskOwnerAccountID]: {accountID: taskOwnerAccountID, login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
                 if (onboarding) {
                     await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, onboarding);
                 }
@@ -352,7 +353,7 @@ describe('DynamicReportDetailsPage', () => {
         it.each([undefined, CONST.REPORT.CHAT_TYPE.POLICY_ADMINS])('should not grant admin deletion while the parent is missing, with task chatType %s', async (chatType) => {
             // Given a Guide-owned task whose parent is not loaded, its setup context is not yet known
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[taskOwnerAccountID]: {accountID: taskOwnerAccountID, login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
+                await mergePersonalDetailsList({[taskOwnerAccountID]: {accountID: taskOwnerAccountID, login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
             });
 
             // When an admin opens the task before its parent arrives
@@ -375,7 +376,7 @@ describe('DynamicReportDetailsPage', () => {
         it('should preserve creator deletion for a Guide-owned task in #admins', async () => {
             // Given a task created by the current Guide, the setup exception must only restrict the additional admin permission
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[currentUserAccountID]: {accountID: currentUserAccountID, login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
+                await mergePersonalDetailsList({[currentUserAccountID]: {accountID: currentUserAccountID, login: `guide@${CONST.EMAIL.GUIDES_DOMAIN}`}});
             });
 
             // When the creator opens their task without being a workspace admin

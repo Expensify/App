@@ -115,7 +115,7 @@ function mockReportData(hasPreviousApprover = false) {
         if (key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1`) {
             return [hasPreviousApprover ? 3 : undefined];
         }
-        if (key === ONYXKEYS.PERSONAL_DETAILS_LIST) {
+        if (key === ONYXKEYS.COLLECTION.PERSONAL_DETAILS) {
             return [{submitterEmail: 'submitter@example.com', lastForwardedActorEmail: hasPreviousApprover ? 'approver@example.com' : undefined}];
         }
         if (key === ONYXKEYS.NVP_INTRO_SELECTED) {

@@ -31,6 +31,7 @@ import Onyx from 'react-native-onyx';
 
 import currencyList from '../unit/currencyList.json';
 import {getFakePolicy} from '../utils/LHNTestUtils';
+import {mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -104,7 +105,7 @@ describe('Workspace Expensify Card details cardholder contact', () => {
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
             await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await setPersonalDetailsList({
                 [adminAccountID]: TestHelper.buildPersonalDetails(adminEmail, adminAccountID, 'Admin'),
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
@@ -137,7 +138,7 @@ describe('Workspace Expensify Card details cardholder contact', () => {
         // Given display names can be unrelated to the contact, neither should replace the other.
         await act(async () => {
             await Onyx.set(workspaceCardsKey, {[cardID]: buildCard(isVirtual)});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [cardholderAccountID]: {accountID: cardholderAccountID, login: cardholderEmail, displayName},
             });
         });
@@ -173,7 +174,7 @@ describe('Workspace Expensify Card details cardholder contact', () => {
         await act(async () => {
             await Onyx.set(ONYXKEYS.COUNTRY_CODE, countryCode);
             await Onyx.set(workspaceCardsKey, {[cardID]: buildCard(isVirtual)});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await mergePersonalDetailsList({
                 [cardholderAccountID]: {accountID: cardholderAccountID, login, displayName: 'Card Holder'},
             });
         });
@@ -208,13 +209,13 @@ describe('Workspace Expensify Card details cardholder contact', () => {
 
             // When only a display name arrives, it still cannot stand in for the contact.
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[cardholderAccountID]: {accountID: cardholderAccountID, displayName: 'Card Holder'}});
+                await mergePersonalDetailsList({[cardholderAccountID]: {accountID: cardholderAccountID, displayName: 'Card Holder'}});
             });
             expect(screen.queryByText(contactLabel)).toBeNull();
 
             // Then a subsequent profile update supplies the selected contact without a remount.
             await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[cardholderAccountID]: {login: cardholderEmail}});
+                await mergePersonalDetailsList({[cardholderAccountID]: {login: cardholderEmail}});
             });
             expect(await screen.findByLabelText(`${contactLabel}, ${cardholderEmail}`)).toBeOnTheScreen();
         },
@@ -225,7 +226,7 @@ describe('Workspace Expensify Card details cardholder contact', () => {
         const longEmail = 'a.very.long.cardholder.email.address.for.narrow.layouts@example.com';
         await act(async () => {
             await Onyx.set(workspaceCardsKey, {[cardID]: buildCard()});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[cardholderAccountID]: {accountID: cardholderAccountID, login: longEmail, displayName: 'Card Holder'}});
+            await mergePersonalDetailsList({[cardholderAccountID]: {accountID: cardholderAccountID, login: longEmail, displayName: 'Card Holder'}});
         });
 
         // When the contact row is rendered and pressed, it must remain a read-only value.

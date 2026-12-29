@@ -49,6 +49,7 @@ import createRandomPolicy from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, getGlobalFetchMock, getOnyxData, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -1435,7 +1436,7 @@ describe('actions/Transaction', () => {
                 const txIDs = ['tx-bulk-1', 'tx-bulk-2', 'tx-bulk-3'];
                 const allTransactions: OnyxCollection<Transaction> = {};
                 await Onyx.set(ONYXKEYS.SESSION, {email: RORY_EMAIL, accountID: RORY_ACCOUNT_ID});
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RORY_ACCOUNT_ID]: createPersonalDetails(RORY_ACCOUNT_ID)});
+                await setPersonalDetailsList({[RORY_ACCOUNT_ID]: createPersonalDetails(RORY_ACCOUNT_ID)});
                 await Onyx.set(policyKey, freshPolicy);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${targetReport.reportID}`, targetReport);
                 await Onyx.merge(expensesSnapKey, {

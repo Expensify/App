@@ -12,6 +12,7 @@ import {resetReportAttributesCache} from '@libs/ReportAttributesCache';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import type {OnyxKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportActions} from '@src/types/onyx';
 
@@ -21,6 +22,7 @@ import Onyx from 'react-native-onyx';
 
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
+import {buildPersonalDetailsCollection, mergePersonalDetailsList, setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import readReportAttributes from '../utils/readReportAttributes';
 import {getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -246,7 +248,7 @@ describe('ReportAttributesCache', () => {
     it('should not recompute reportAttributes when personalDetailsList changes without displayName change', async () => {
         // Given a room and a personal detail whose display name it could read
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockReport.reportID}`, mockReport);
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             '1': {
                 accountID: 1,
                 displayName: 'John Doe',
@@ -265,7 +267,7 @@ describe('ReportAttributesCache', () => {
         const generateReportAttributesSpy = jest.spyOn(require('@libs/ReportUtils'), 'generateReportAttributes');
 
         // When only the login changes, which no report name reads
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await mergePersonalDetailsList({
             '1': {
                 login: 'john.newemail@example.com',
             },
@@ -283,7 +285,7 @@ describe('ReportAttributesCache', () => {
     it('should recompute reportAttributes when personalDetailsList displayName changes', async () => {
         // Given a DM whose name comes from the other participant's display name
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${mockDMReport.reportID}`, mockDMReport);
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await setPersonalDetailsList({
             '1': {
                 accountID: 1,
                 displayName: 'John Doe',
@@ -298,7 +300,7 @@ describe('ReportAttributesCache', () => {
         const initialDerivedReportAttributes = await readReportAttributes();
 
         // Change the displayName - this should trigger full recomputation
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+        await mergePersonalDetailsList({
             '1': {
                 displayName: 'Jane Doe',
                 firstName: 'Jane',
@@ -323,19 +325,13 @@ describe('ReportAttributesCache', () => {
             [`${ONYXKEYS.COLLECTION.REPORT}ref_report`]: {...mockDMReport, reportID: 'ref_report', ownerAccountID: 2, participants: {'2': {notificationPreference: 'always'}}},
             [`${ONYXKEYS.COLLECTION.REPORT}unrelated_report`]: {...mockReport, reportID: 'unrelated_report', policyID: '456', ownerAccountID: 3},
         };
-        const personalDetails = {
+        const renamedAlice = {accountID: 2, displayName: 'Alice Smith', login: 'alice@example.com'};
+        const personalDetails = buildPersonalDetailsCollection({
             '2': {accountID: 2, displayName: 'Alice', login: 'alice@example.com'},
             '3': {accountID: 3, displayName: 'Bob', login: 'bob@example.com'},
-        };
-        const changedPersonalDetails = {...personalDetails, '2': {accountID: 2, displayName: 'Alice Smith', login: 'alice@example.com'}};
-
-        // PERSONAL_DETAILS_LIST is a valid runtime source key (hasKeyTriggeredCompute reads it), but the
-        // sourceValues type only models collection keys, so there's no representable type for this marker.
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- non-collection source keys aren't modeled by DerivedSourceValues
-        const personalDetailsSource = {
-            sourceValues: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: true},
-            triggeredKeys: new Set([ONYXKEYS.PERSONAL_DETAILS_LIST]),
-        } as unknown as Parameters<typeof computeReportAttributes>[1];
+        });
+        const changedPersonalDetails = {...personalDetails, [`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}2`]: renamedAlice};
+        const triggeredKeys = new Set<OnyxKey>([ONYXKEYS.COLLECTION.PERSONAL_DETAILS]);
 
         // First personal-details compute computes both reports (no prior currentValue) and seeds the baseline.
         const initial = computeReportAttributes(
@@ -361,9 +357,9 @@ describe('ReportAttributesCache', () => {
                 undefined,
                 undefined,
             ],
-            personalDetailsSource,
+            {sourceValues: {[ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: personalDetails}, triggeredKeys},
         );
-        // When only account 2's display name changes
+        // When only account 2's display name changes, which arrives as the only changed member
         const afterChange = computeReportAttributes(
             [
                 reports,
@@ -387,7 +383,7 @@ describe('ReportAttributesCache', () => {
                 undefined,
                 undefined,
             ],
-            {...personalDetailsSource, currentValue: initial},
+            {sourceValues: {[ONYXKEYS.COLLECTION.PERSONAL_DETAILS]: {[`${ONYXKEYS.COLLECTION.PERSONAL_DETAILS}2`]: renamedAlice}}, triggeredKeys, currentValue: initial},
         );
 
         // Then only account 2's report is recomputed; the other keeps its object, so its readers don't re-render
@@ -728,7 +724,7 @@ describe('ReportAttributesCache', () => {
         beforeEach(async () => {
             // The submitter sends reports to the first approver, who forwards them to the second
             await Onyx.set(ONYXKEYS.SESSION, {accountID: SUBMITTER_ACCOUNT_ID, email: SUBMITTER_LOGIN});
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            await setPersonalDetailsList({
                 [SUBMITTER_ACCOUNT_ID]: {accountID: SUBMITTER_ACCOUNT_ID, login: SUBMITTER_LOGIN},
                 [FIRST_APPROVER_ACCOUNT_ID]: {accountID: FIRST_APPROVER_ACCOUNT_ID, login: FIRST_APPROVER_LOGIN},
                 [SECOND_APPROVER_ACCOUNT_ID]: {accountID: SECOND_APPROVER_ACCOUNT_ID, login: SECOND_APPROVER_LOGIN},

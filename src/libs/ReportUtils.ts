@@ -15044,7 +15044,7 @@ function prepareOnboardingOnyxData({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${targetChatReportID}`,
                 value: {
-                    [welcomeSignOffCommentAction.reportActionID]: welcomeSignOffCommentAction as ReportAction,
+                    [welcomeSignOffCommentAction.reportActionID]: welcomeSignOffCommentAction,
                 },
             });
 

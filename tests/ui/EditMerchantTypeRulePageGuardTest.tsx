@@ -25,6 +25,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import {setPersonalDetailsList} from '../utils/PersonalDetailsTestUtils';
 import {buildPersonalDetails} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -48,7 +49,7 @@ async function seedOnyx(role: Policy['role']) {
             pendingAction: undefined,
             mccGroup: {[GROUP_ID]: {category: CATEGORY}},
         });
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: buildPersonalDetails(EMAIL, ACCOUNT_ID, 'member')});
+        await setPersonalDetailsList({[ACCOUNT_ID]: buildPersonalDetails(EMAIL, ACCOUNT_ID, 'member')});
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.DEFAULT);
         await Onyx.merge(ONYXKEYS.SESSION, {email: EMAIL, accountID: ACCOUNT_ID});
         await waitForBatchedUpdatesWithAct();

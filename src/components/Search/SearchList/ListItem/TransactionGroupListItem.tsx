@@ -22,7 +22,7 @@ import {search} from '@libs/actions/Search';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import isTransactionGroupListItemType from '@libs/isTransactionGroupListItemType';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
-import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
+import {getSnapshotPersonalDetail} from '@libs/PersonalDetailsCollection';
 import {
     getViolationsFromSearchData,
     isCashBackWithdrawalGroup,
@@ -502,7 +502,7 @@ function TransactionGroupListItemImpl({
                         currentUserDetails?.email ?? '',
                         currentUserDetails.accountID,
                         report,
-                        getLoginByAccountID(report.ownerAccountID, transactionsSnapshot.data.personalDetailsList),
+                        getSnapshotPersonalDetail(snapshotData, report.ownerAccountID)?.login,
                         policy,
                     );
                     if (merged.length > 0) {
