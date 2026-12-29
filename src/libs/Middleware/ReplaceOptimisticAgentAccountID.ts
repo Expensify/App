@@ -51,7 +51,7 @@ function replaceNumbersInRecord(target: object, oldVal: number, newVal: number):
 }
 
 // Mirrors the OnyxDataBase fields of the Request type.
-const REQUEST_ONYX_DATA_FIELDS = ['successData', 'failureData', 'finallyData', 'optimisticData', 'queueFlushedData'] as const;
+const REQUEST_ONYX_DATA_FIELDS = ['successData', 'failureData', 'finallyData', 'optimisticData', 'queueFlushedData', 'responseStoredData'] as const;
 
 // Stored Onyx updates are rewritten too, or a request succeeding later would resurrect data under the optimistic
 // keys that replaceOptimisticAgentWithActualAgent clears.

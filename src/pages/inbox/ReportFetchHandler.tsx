@@ -25,6 +25,7 @@ import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 import {getFilteredReportActionsForReportView, getIOUActionForReportID, getOneTransactionThreadReportID, isCreatedAction} from '@libs/ReportActionsUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
 import {
     getOneOnOneChatParticipants,
     isChatThread,
@@ -35,7 +36,6 @@ import {
     isPublicRoom,
     isReportTransactionThread,
     isTaskReport,
-    isThread,
     isValidReportIDFromPath,
 } from '@libs/ReportUtils';
 

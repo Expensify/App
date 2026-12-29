@@ -1,23 +1,27 @@
-import StatusBar from './types';
+import type {StatusBarExtended} from './types';
 
-StatusBar.getBackgroundColor = () => {
-    const element = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
+import StatusBarRN from './types';
 
-    if (!element?.content) {
-        return null;
-    }
+const StatusBar: StatusBarExtended = Object.assign(StatusBarRN, {
+    getBackgroundColor: (): string | null => {
+        const element = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
 
-    return element.content;
-};
+        if (!element?.content) {
+            return null;
+        }
 
-StatusBar.setBackgroundColor = (backgroundColor) => {
-    const element = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
+        return element.content;
+    },
 
-    if (!element) {
-        return;
-    }
+    setBackgroundColor: (backgroundColor: string): void => {
+        const element = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
 
-    element.content = backgroundColor;
-};
+        if (!element) {
+            return;
+        }
+
+        element.content = backgroundColor;
+    },
+});
 
 export default StatusBar;

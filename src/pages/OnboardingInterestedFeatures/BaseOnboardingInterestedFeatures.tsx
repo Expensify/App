@@ -33,7 +33,6 @@ import {isGroupPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
@@ -268,7 +267,7 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
             key={section.titleTranslationKey}
             containerStyles={[styles.p0, styles.mh0, styles.bgTransparent, styles.noBorderRadius]}
             childrenStyles={[styles.flexRow, styles.flexWrap, styles.gap3]}
-            renderTitle={() => <Text style={[styles.mutedNormalTextLabel, styles.mb3]}>{translate(section.titleTranslationKey as TranslationPaths)}</Text>}
+            renderTitle={() => <Text style={[styles.mutedNormalTextLabel, styles.mb3]}>{translate(section.titleTranslationKey)}</Text>}
             subtitleMuted
         >
             {section.items.map(renderItem)}
