@@ -4,7 +4,7 @@
  */
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
-import {getQuickbooksOnlineIntegrationName} from '@libs/AccountingUtils';
+import {getAccountingIntegrationDisplayName, getQuickbooksOnlineIntegrationName} from '@libs/AccountingUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyVendor, PolicyVendors} from '@src/types/onyx';
@@ -788,10 +788,39 @@ function canCreateQuickbooksOnlineVendors(policy: OnyxEntry<Policy>): boolean {
 }
 
 /**
+ * Returns whether Xero vendor creation is enabled for this workspace.
+ */
+function canCreateXeroVendors(policy: OnyxEntry<Policy>): boolean {
+    return isXeroVendorMatchingActive(policy) && !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.XERO]?.config?.canCreateVendors;
+}
+
+/**
  * Returns whether the current user can create a vendor on this workspace.
  */
 function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: string): boolean {
-    return isPolicyAdmin(policy, currentUserEmail) && canCreateQuickbooksOnlineVendors(policy);
+    if (!isPolicyAdmin(policy, currentUserEmail)) {
+        return false;
+    }
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    switch (activeIntegration) {
+        case CONST.POLICY.CONNECTIONS.NAME.QBO:
+            return canCreateQuickbooksOnlineVendors(policy);
+        case CONST.POLICY.CONNECTIONS.NAME.XERO:
+            return canCreateXeroVendors(policy);
+        default:
+            return false;
+    }
+}
+
+/**
+ * Returns the display name of the integration used for creating vendors on this workspace.
+ */
+function getVendorCreationIntegrationName(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate']): string {
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    if (!activeIntegration) {
+        return '';
+    }
+    return getAccountingIntegrationDisplayName(policy, activeIntegration, translate);
 }
 
 /**
@@ -825,6 +854,7 @@ function isVendorReadOnly(vendor: PolicyVendor | undefined): boolean {
 
 export {
     canCreatePolicyVendor,
+    getVendorCreationIntegrationName,
     findVendorByID,
     findVendorByName,
     getVendorDisplayName,

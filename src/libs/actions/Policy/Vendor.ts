@@ -9,6 +9,7 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithMessage, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import {rand64} from '@libs/NumberUtils';
+import {getActiveVendorMatchingIntegration} from '@libs/PolicyUtils';
 import {buildOptimisticModifiedExpenseReportAction, isExpenseReport} from '@libs/ReportUtils';
 import type {PolicyOptimisticOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 import {pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
@@ -75,7 +76,7 @@ function createPolicyVendor({
         externalID: optimisticVendorID,
         name: trimmedName,
         enabled: true,
-        origin: CONST.POLICY.CONNECTIONS.NAME.QBO,
+        origin: getActiveVendorMatchingIntegration(policy),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
         errors: null,
     };

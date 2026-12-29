@@ -1,7 +1,11 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
+import {updateXeroCanCreateVendors} from '@libs/actions/connections/Xero';
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {canCreatePolicyVendor, findVendorByName} from '@libs/PolicyUtils';
+import {translate} from '@libs/Localize';
+import {canCreatePolicyVendor, findVendorByName, getVendorCreationIntegrationName} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -12,8 +16,10 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 
+type APIWrite = typeof API.write;
+
 describe('Policy vendor creation', () => {
-    let writeSpy: jest.SpyInstance;
+    let writeSpy: jest.SpyInstance<ReturnType<APIWrite>, Parameters<APIWrite>>;
 
     beforeEach(() => {
         writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -69,6 +75,65 @@ describe('Policy vendor creation', () => {
 
             // Then it returns false
             expect(canCreatePolicyVendor(memberPolicy)).toBe(false);
+        });
+
+        it('supports configured Xero workspaces when canCreateVendors is enabled', () => {
+            // Given a workspace connected to Xero with isConfigured and canCreateVendors enabled
+            const basePolicy = createRandomPolicy(3);
+            const xeroAdminPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy3',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    xero: createMock<Connections['xero']>({
+                        config: {
+                            isConfigured: true,
+                            canCreateVendors: true,
+                        },
+                    }),
+                },
+            };
+
+            // When checking if an admin can create a vendor and resolving the integration name
+            // Then creation is allowed and returns Xero
+            expect(canCreatePolicyVendor(xeroAdminPolicy)).toBe(true);
+            const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+            expect(getVendorCreationIntegrationName(xeroAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero);
+
+            // Given the Xero toggle is turned off
+            const disabledXeroPolicy: Policy = {
+                ...xeroAdminPolicy,
+                connections: {
+                    xero: createMock<Connections['xero']>({
+                        config: {
+                            isConfigured: true,
+                            canCreateVendors: false,
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is not allowed
+            expect(canCreatePolicyVendor(disabledXeroPolicy)).toBe(false);
+        });
+
+        it('writes UpdateXeroCanCreateVendors when toggling Xero vendor creation', () => {
+            // Given a Xero policy ID
+            // When the admin enables Create Xero vendors
+            updateXeroCanCreateVendors('policy3', true, false);
+
+            // Then API.write is called with UpdateXeroCanCreateVendors and settingValue "true"
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            const [command, params, onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.UPDATE_XERO_CAN_CREATE_VENDORS);
+            expect(params).toEqual({
+                policyID: 'policy3',
+                settingValue: 'true',
+                idempotencyKey: CONST.XERO_CONFIG.CAN_CREATE_VENDORS,
+            });
+            expect(Array.isArray(onyxData?.optimisticData)).toBe(true);
+            expect(Array.isArray(onyxData?.successData)).toBe(true);
+            expect(Array.isArray(onyxData?.failureData)).toBe(true);
         });
     });
 

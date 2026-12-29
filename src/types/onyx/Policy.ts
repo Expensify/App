@@ -832,6 +832,9 @@ type XeroConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** TODO: Will be handled in another issue */
         enableNewCategories: boolean;
 
+        /** Whether workspace admins can create new Xero vendors from Expensify */
+        canCreateVendors?: boolean;
+
         export: XeroExportConfig;
 
         /** Whether customers should be imported from Xero */

@@ -2514,6 +2514,7 @@ const SENTRY_LABEL = {
                 TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingXero-TravelBillingPayableAccount',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingXero-SyncReimbursedReportsSwitch',
                 ENABLE_NEW_CATEGORIES_SWITCH: 'WorkspaceAccountingXero-EnableNewCategoriesSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingXero-CanCreateVendorsSwitch',
                 IMPORT_CUSTOMERS_SWITCH: 'WorkspaceAccountingXero-ImportCustomersSwitch',
                 IMPORT_TAX_RATES_SWITCH: 'WorkspaceAccountingXero-ImportTaxRatesSwitch',
                 IMPORT_TRACKING_CATEGORIES_SWITCH: 'WorkspaceAccountingXero-ImportTrackingCategoriesSwitch',

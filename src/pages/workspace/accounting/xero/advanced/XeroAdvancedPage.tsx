@@ -13,13 +13,13 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {areSettingsInErrorFields, getCurrentXeroOrganizationName, settingsPendingAction} from '@libs/PolicyUtils';
+import {areSettingsInErrorFields, getCurrentXeroOrganizationName, isXeroVendorMatchingActive, settingsPendingAction} from '@libs/PolicyUtils';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
-import {updateXeroSyncSyncReimbursedReports} from '@userActions/connections/Xero';
+import {updateXeroCanCreateVendors, updateXeroSyncSyncReimbursedReports} from '@userActions/connections/Xero';
 import {clearXeroErrorField} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
@@ -158,6 +158,22 @@ function XeroAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     </OfflineWithFeedback>
                 </>
             </Accordion>
+            {isXeroVendorMatchingActive(policy) && (
+                <ToggleSettingOptionRow
+                    key={CONST.XERO_CONFIG.CAN_CREATE_VENDORS}
+                    title={translate('workspace.qbo.advancedConfig.createVendors', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero)}
+                    subtitle={translate('workspace.qbo.advancedConfig.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero)}
+                    switchAccessibilityLabel={translate('workspace.qbo.advancedConfig.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero)}
+                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.XERO.CAN_CREATE_VENDORS_SWITCH}
+                    shouldPlaceSubtitleBelowSwitch
+                    wrapperStyle={styles.mv3}
+                    isActive={!!xeroConfig?.canCreateVendors}
+                    onToggle={(isEnabled) => updateXeroCanCreateVendors(policyID, isEnabled, xeroConfig?.canCreateVendors)}
+                    pendingAction={settingsPendingAction([CONST.XERO_CONFIG.CAN_CREATE_VENDORS], pendingFields)}
+                    errors={getLatestErrorField(xeroConfig ?? {}, CONST.XERO_CONFIG.CAN_CREATE_VENDORS)}
+                    onCloseError={() => clearXeroErrorField(policyID, CONST.XERO_CONFIG.CAN_CREATE_VENDORS)}
+                />
+            )}
         </ConnectionLayout>
     );
 }
