@@ -19,6 +19,7 @@ type UseDetachedSignEditingControllerParams = {
     /** Maximum number of integer digits accepted by the controller. */
     maxLength?: number;
 
+    /** Whether to show a new `value` that didn't come from the user */
     shouldFollowExternalValue?: boolean;
 };
 

@@ -18,8 +18,12 @@ import DomainGroupEditNamePage from '@pages/domain/Groups/DomainGroupEditNamePag
 import DynamicEditNamePage from '@pages/settings/Agents/Fields/DynamicEditNamePage';
 import DynamicEditPromptPage from '@pages/settings/Agents/Fields/DynamicEditPromptPage';
 import StatusPage from '@pages/settings/Profile/CustomStatus/StatusPage';
+import DisplayNamePage from '@pages/settings/Profile/DisplayNamePage';
+import EditBankAccountNicknamePage from '@pages/settings/Wallet/EditBankAccountNicknamePage';
+import PersonalCardEditNamePage from '@pages/settings/Wallet/PersonalCardEditNamePage';
 import SageIntacctEditUserDimensionsPage from '@pages/workspace/accounting/intacct/import/SageIntacctEditUserDimensionsPage';
 import NetSuiteCustomFormIDPage from '@pages/workspace/accounting/netsuite/advanced/NetSuiteCustomFormIDPage';
+import NetSuiteImportCustomFieldEdit from '@pages/workspace/accounting/netsuite/import/NetSuiteImportCustomFieldEdit';
 import CategoryGLCodePage from '@pages/workspace/categories/CategoryGLCodePage';
 import CategoryPayrollCodePage from '@pages/workspace/categories/CategoryPayrollCodePage';
 import DynamicCategoryDescriptionHintPage from '@pages/workspace/categories/DynamicCategoryDescriptionHintPage';
@@ -29,6 +33,7 @@ import CompanyCardTransactionStartDatePage from '@pages/workspace/companyCards/W
 import WorkspaceCompanyCardsSettingsFeedNamePage from '@pages/workspace/companyCards/WorkspaceCompanyCardsSettingsFeedNamePage';
 import WorkspaceCompanyCardStatementCloseDatePage from '@pages/workspace/companyCards/WorkspaceCompanyCardStatementCloseDatePage';
 import PolicyCommuterExclusionsPage from '@pages/workspace/distanceRates/PolicyCommuterExclusionsPage';
+import PolicyDistanceRateDateEditPage from '@pages/workspace/distanceRates/PolicyDistanceRateDateEditPage';
 import PolicyDistanceRateEditPage from '@pages/workspace/distanceRates/PolicyDistanceRateEditPage';
 import PolicyDistanceRateNameEditPage from '@pages/workspace/distanceRates/PolicyDistanceRateNameEditPage';
 import PolicyDistanceRateTaxReclaimableEditPage from '@pages/workspace/distanceRates/PolicyDistanceRateTaxReclaimableEditPage';
@@ -39,8 +44,11 @@ import WorkspaceInvoicingDetailsName from '@pages/workspace/invoices/WorkspaceIn
 import WorkspaceInvoicingDetailsWebsite from '@pages/workspace/invoices/WorkspaceInvoicingDetailsWebsite';
 import WorkspaceMemberCustomFieldPage from '@pages/workspace/members/WorkspaceMemberCustomFieldPage';
 import EditPerDiemAmountPage from '@pages/workspace/perDiem/EditPerDiemAmountPage';
+import EditPerDiemDestinationPage from '@pages/workspace/perDiem/EditPerDiemDestinationPage';
+import EditPerDiemSubratePage from '@pages/workspace/perDiem/EditPerDiemSubratePage';
 import ReportFieldsInitialValuePage from '@pages/workspace/reports/ReportFieldsInitialValuePage';
 import ReportsDefaultTitle from '@pages/workspace/reports/ReportsDefaultTitle';
+import EditAgentRulePage from '@pages/workspace/rules/AgentRules/EditAgentRulePage';
 import EditMerchantTypeRulePage from '@pages/workspace/rules/MerchantTypeRules/EditMerchantTypeRulePage';
 import RulesAutoApproveReportsUnderPage from '@pages/workspace/rules/RulesAutoApproveReportsUnderPage';
 import RulesAutoPayReportsUnderPage from '@pages/workspace/rules/RulesAutoPayReportsUnderPage';
@@ -210,6 +218,24 @@ const cardFeed = (settings: StoredData, nickname?: string) => ({
 });
 const travelLimit = (fields: StoredData) => ({
     [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${FUND_ID}`]: {[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {linkedPolicyIDs: [POLICY_ID], ...fields}},
+});
+const perDiem = (name: string, subRate: string) =>
+    policy({
+        customUnits: {
+            U: {
+                customUnitID: 'U',
+                name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                rates: {R: {customUnitRateID: 'R', name, currency: CONST.CURRENCY.USD, subRates: [{id: 'S', name: subRate, rate: 1500}]}},
+            },
+        },
+    });
+const customList = (transactionFieldID: string) =>
+    policy({connections: {netsuite: {options: {config: {syncOptions: {customLists: [{listName: 'Region', internalID: '1', transactionFieldID, mapping: 'TAG'}]}}}}}});
+const agentRule = (prompt: string) => policy({rules: {agentRules: {RULE1: {prompt, created: '2026-01-01 00:00:00'}}}});
+const person = (details: StoredData) => ({
+    [ONYXKEYS.SESSION]: {accountID: MEMBER_ACCOUNT_ID},
+    [ONYXKEYS.IS_LOADING_APP]: false,
+    [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[MEMBER_ACCOUNT_ID]: {accountID: MEMBER_ACCOUNT_ID, ...details}},
 });
 const spendRule = (maxAmount: string) => ({
     [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${FUND_ID}`]: {
@@ -470,6 +496,38 @@ const forms: FormCase[] = [
     {name: 'distance rate', Page: PolicyDistanceRateEditPage, params: {rateID: 'RATE1'}, before: distanceRate({}), after: distanceRate({}, {rate: 72.5})},
     {name: 'distance rate name', Page: PolicyDistanceRateNameEditPage, params: {rateID: 'RATE1'}, before: distanceRate({}), after: distanceRate({}, {name: 'Client visits'})},
     {name: 'invoice website stored in another format', Page: WorkspaceInvoicingDetailsWebsite, after: policy({invoice: {companyWebsite: 'www.acme.com'}})},
+    {
+        name: 'distance rate end date',
+        Page: PolicyDistanceRateDateEditPage,
+        params: {rateID: 'RATE1'},
+        before: distanceRate({}, {endDate: '2026-01-01'}),
+        after: distanceRate({}, {endDate: '2026-02-01'}),
+    },
+    {name: 'per diem destination', Page: EditPerDiemDestinationPage, params: {rateID: 'R', subRateID: 'S'}, before: perDiem('Boston', 'Lunch'), after: perDiem('Austin', 'Lunch')},
+    {name: 'per diem subrate', Page: EditPerDiemSubratePage, params: {rateID: 'R', subRateID: 'S'}, before: perDiem('Boston', 'Lunch'), after: perDiem('Boston', 'Dinner')},
+    {
+        name: 'NetSuite custom list',
+        Page: NetSuiteImportCustomFieldEdit,
+        params: {importCustomField: CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_LISTS, valueIndex: '0', fieldName: 'transactionFieldID'},
+        before: customList('custcol_1'),
+        after: customList('custcol_2'),
+    },
+    {name: 'AI rule', Page: EditAgentRulePage, params: {ruleID: 'RULE1'}, before: agentRule('No alcohol'), after: agentRule('No alcohol before 6 pm')},
+    {name: 'display name', Page: DisplayNamePage, before: person({firstName: 'Alex', lastName: ''}), after: person({lastName: 'Carter'})},
+    {
+        name: 'personal card name',
+        Page: PersonalCardEditNamePage,
+        params: {cardID: CARD_ID},
+        before: {[ONYXKEYS.CARD_LIST]: {[CARD_ID]: {cardID: Number(CARD_ID), bank: VISA, cardName: 'Visa 1234', accountID: MEMBER_ACCOUNT_ID}}},
+        after: {[ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES]: {[CARD_ID]: 'Holiday card'}},
+    },
+    {
+        name: 'bank account nickname',
+        Page: EditBankAccountNicknamePage,
+        params: {bankAccountID: '7'},
+        before: {[ONYXKEYS.BANK_ACCOUNT_LIST]: {7: {title: 'Checking', accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, bankAccountID: 7}}}},
+        after: {[ONYXKEYS.BANK_ACCOUNT_LIST]: {7: {title: 'Savings'}}},
+    },
     {name: 'spend rule', Page: EditSpendRulePage, params: {ruleID: 'RULE1'}, before: spendRule('100.00'), after: spendRule('250.00')},
     {
         name: 'tag list name with special characters',
@@ -1136,5 +1194,34 @@ describe('settings forms opened before their stored value has arrived', () => {
         // Then the form closes without a change, because the user didn't turn anything on
         await waitFor(() => expect(closeForm).toHaveBeenCalled());
         expect(writeSpy).not.toHaveBeenCalled();
+    });
+
+    it('highest expense amount: the currency list that arrives before a new amount is not an edit', async () => {
+        // Given the amount page of a workspace in a currency without decimals, opened before the currency list has loaded
+        await openForm({Page: RulesMaxExpenseAmountPage, before: policy({outputCurrency: 'JPY', maxExpenseAmount: 100000})});
+
+        // When the currency list arrives, which makes the field drop its decimals by itself, and the stored amount changes after that
+        await store({[ONYXKEYS.CURRENCY_LIST]: {JPY: {decimals: 0, name: 'Japanese Yen', symbol: '¥'}}});
+        await store(policy({maxExpenseAmount: 200000}));
+        await save();
+
+        // Then nothing is sent, because the first amount would overwrite the stored one
+        await waitFor(() => expect(closeForm).toHaveBeenCalled());
+        expect(writeSpy).not.toHaveBeenCalled();
+    });
+
+    it('company address: a zip that arrives after the user has edited the city is not saved as empty', async () => {
+        // Given only the street and country of the address, in a country where the zip can be empty, and a user who fills in the city
+        await openForm({Page: WorkspaceOverviewAddressPage, before: policy({address: {addressStreet: '1 Main Street', country: 'AE'}})});
+        fireEvent.changeText(screen.getByLabelText('City'), 'Abu Dhabi');
+        await waitForBatchedUpdatesWithAct();
+
+        // When the rest of the address arrives and the user saves
+        await store(policy({address: {addressStreet: '1 Main Street', addressStreet2: '', city: 'Dubai', state: 'Dubai', zipCode: '12345', country: 'AE'}}));
+        await save();
+
+        // Then the new city is sent with the stored zip, because the user never touched the zip
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+        expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({city: 'Abu Dhabi', zipCode: '12345'}));
     });
 });
