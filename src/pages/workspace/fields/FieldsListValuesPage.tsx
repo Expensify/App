@@ -59,6 +59,7 @@ type FieldsListValuesPageProps = {
     isInvoicePage: boolean;
     featureName: ValueOf<typeof CONST.POLICY.MORE_FEATURES>;
     policyFeature: PolicyFeature;
+    createRoute: Routes;
     getValueSettingsRoute: (isInvoiceRoute: boolean, policyID: string, valueIndex: number, reportFieldID?: string) => Routes;
     getAddValueRoute: (isInvoiceRoute: boolean, policyID: string, reportFieldID?: string) => Routes;
     testID: string;
@@ -87,7 +88,18 @@ function FieldsListValuesTableHeader({headerButtons, shouldDisplayButtonsInSepar
     );
 }
 
-function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, featureName, policyFeature, getValueSettingsRoute, getAddValueRoute, testID}: FieldsListValuesPageProps) {
+function FieldsListValuesPage({
+    policy,
+    policyID,
+    reportFieldID,
+    isInvoicePage,
+    featureName,
+    policyFeature,
+    createRoute,
+    getValueSettingsRoute,
+    getAddValueRoute,
+    testID,
+}: FieldsListValuesPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout here to use the mobile selection mode on small screens only
@@ -101,6 +113,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
     const navigation = useNavigation();
     const route = useRoute();
     const isCreatingField = !reportFieldID;
+    const backToRoute = isCreatingField ? createRoute : undefined;
 
     // Add field normally sits below this page and guards the new field's draft. After a refresh on this page, Add field isn't rebuilt
     // underneath it, so this page guards the draft itself whenever it's the first screen of the stack. Only one of them asks at a time.
@@ -191,7 +204,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
 
     useSearchBackPress({
         onClearSelection: clearTableSelection,
-        onNavigationCallBack: () => Navigation.goBack(),
+        onNavigationCallBack: () => Navigation.goBack(backToRoute),
     });
 
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Close', 'Plus', 'Trashcan']);
@@ -396,7 +409,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                             turnOffMobileSelectionMode();
                             return;
                         }
-                        Navigation.goBack();
+                        Navigation.goBack(backToRoute);
                     }}
                 >
                     {!shouldDisplayButtonsInSeparateLine && headerButtons}

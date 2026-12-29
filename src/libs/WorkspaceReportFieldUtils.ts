@@ -272,18 +272,35 @@ function hasUnsavedReportFieldDraft(formDraft: OnyxEntry<Partial<WorkspaceReport
     return !!formDraft?.[INPUT_IDS.NAME] || !!formDraft?.[INPUT_IDS.TYPE] || !!formDraft?.[INPUT_IDS.INITIAL_VALUE] || !!formDraft?.[INPUT_IDS.LIST_VALUES]?.length;
 }
 
+const REPORT_FIELD_CREATE_FLOW_SCREENS = new Set<string>([
+    SCREENS.WORKSPACE.REPORT_FIELDS_CREATE,
+    SCREENS.WORKSPACE.REPORT_FIELDS_TYPE_SELECTOR,
+    SCREENS.WORKSPACE.REPORT_FIELDS_LIST_VALUES,
+    SCREENS.WORKSPACE.REPORT_FIELDS_ADD_VALUE,
+    SCREENS.WORKSPACE.REPORT_FIELDS_VALUE_SETTINGS,
+    SCREENS.WORKSPACE.REPORT_FIELDS_EDIT_VALUE,
+    SCREENS.WORKSPACE.DYNAMIC_REPORT_FIELDS_INITIAL_LIST_VALUE,
+]);
+
+const INVOICE_FIELD_CREATE_FLOW_SCREENS = new Set<string>([
+    SCREENS.WORKSPACE.INVOICE_FIELDS_CREATE,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_TYPE_SELECTOR,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_LIST_VALUES,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_ADD_VALUE,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_VALUE_SETTINGS,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_EDIT_VALUE,
+    SCREENS.WORKSPACE.DYNAMIC_INVOICE_FIELDS_INITIAL_LIST_VALUE,
+]);
+
 /**
- * Whether a route is one of the screens that hold and guard the draft of a new report or invoice field in this workspace: Add field, and
- * List values when it isn't editing an existing field. Moving between them keeps the draft.
+ * Whether a route is one of the screens in the create flow of a new report or invoice field in this workspace.
+ * Moving between them (for example via browser back/forward after a refresh) keeps the same draft.
  */
 function isReportFieldDraftRoute(route: {name: string; params?: unknown}, policyID: string, isInvoiceField: boolean): boolean {
     if (!isRecord(route.params) || route.params.policyID !== policyID || !!route.params.reportFieldID) {
         return false;
     }
-    if (isInvoiceField) {
-        return route.name === SCREENS.WORKSPACE.INVOICE_FIELDS_CREATE || route.name === SCREENS.WORKSPACE.INVOICE_FIELDS_LIST_VALUES;
-    }
-    return route.name === SCREENS.WORKSPACE.REPORT_FIELDS_CREATE || route.name === SCREENS.WORKSPACE.REPORT_FIELDS_LIST_VALUES;
+    return isInvoiceField ? INVOICE_FIELD_CREATE_FLOW_SCREENS.has(route.name) : REPORT_FIELD_CREATE_FLOW_SCREENS.has(route.name);
 }
 
 /**
