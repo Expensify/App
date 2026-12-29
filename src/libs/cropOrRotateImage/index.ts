@@ -41,7 +41,7 @@ const cropOrRotateImage: CropOrRotateImage = async (uri, actions, options) => {
         file.uri = URL.createObjectURL(file);
         return file;
     } finally {
-        // On web, release() is the only thing that revokes the full-resolution PNG blob: URL renderAsync creates, and it frees the canvases
+        // On web, release() only frees the full-resolution canvases, so their memory doesn't wait for garbage collection
         imageRef?.release();
         context.release();
     }
