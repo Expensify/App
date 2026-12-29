@@ -69,7 +69,7 @@ describe('canIOUBePaid pay-at-end expenses', () => {
         const transactions = [createTransaction('1')];
 
         // When Pay eligibility is checked with that transaction
-        // Then Pay is offered
+        // Then Pay is offered, because the expense isn't paid later
         expect(canPay(transactions)).toBe(true);
     });
 
