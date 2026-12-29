@@ -137,6 +137,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         setIsHeldForFirstLoad(shouldHoldForFirstLoad);
     }
     const wasHeldForFirstLoad = usePrevious(isHeldForFirstLoad);
+    // False when newer pages were already missing on opening, for example from a link to an older comment. Then only reaching the end reads the report.
+    const [wasOpenedAtNewest] = useState(!hasNewerActions);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
 
     // Set when the report is opened from an "X Replies" link, which should land on the latest message
@@ -236,7 +238,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         sortedVisibleReportActions: visibleReportActionsNewestFirst,
         sortedReportActions: reportActions,
         // A read held back for the first load is done once the newest comments are in, as it would have been on opening, even when the report is longer than the panel
-        isScrolledToEnd: !hasScrolledOverThreshold || wasHeldForFirstLoad,
+        isScrolledToEnd: !hasScrolledOverThreshold || (wasOpenedAtNewest && wasHeldForFirstLoad),
         // A read before the first load would also cover the comments that load brings, which the user has not seen
         hasNewerActions: hasNewerActions || shouldWaitForFirstLoad,
         scopeKey: 'moneyRequestReport',
