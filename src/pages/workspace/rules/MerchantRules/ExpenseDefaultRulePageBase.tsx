@@ -318,7 +318,7 @@ function ExpenseDefaultRulePageBase({
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isVendorFeatureEnabled = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
     const unavailableLabel = translate('workspace.rules.merchantRules.vendorUnavailable');
-    const vendorDisplayName = form?.vendorID ? getVendorRuleDisplayValue(policy, form.vendorID, unavailableLabel) : undefined;
+    const vendorDisplayName = form?.vendorID ? getVendorRuleDisplayValue(policy, form.vendorID, unavailableLabel, translate('common.none')) : undefined;
 
     // A rule matches on every condition it carries, so all three rows are offered together.
     const categoriesToMatch = form?.categoriesToMatch ?? [];

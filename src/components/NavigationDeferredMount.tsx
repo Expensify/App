@@ -1,3 +1,4 @@
+import useIsInPreloadedTab from '@hooks/useIsInPreloadedTab';
 import useRunAfterTransitionsOnMount from '@hooks/useRunAfterTransitionsOnMount';
 
 import type {ReactNode} from 'react';
@@ -22,6 +23,9 @@ type NavigationDeferredMountProps = {
      * unresponsive) for up to `MAX_TRANSITION_START_WAIT_MS`.
      */
     waitForUpcomingTransition?: boolean;
+
+    /** If true, `children` mount right away in a preloaded tab, which can freeze before the deferred swap commits. Default: false. */
+    shouldMountInPreloadedTab?: boolean;
 };
 
 /**
@@ -33,8 +37,9 @@ type NavigationDeferredMountProps = {
  * actions, dropdowns rendered on a freshly navigated screen) where the hydrate risks competing with the
  * nav animation frame budget.
  */
-function NavigationDeferredMount({placeholder = null, children, waitForUpcomingTransition = true}: NavigationDeferredMountProps): ReactNode {
-    const [isReady, setIsReady] = useState(false);
+function NavigationDeferredMount({placeholder = null, children, waitForUpcomingTransition = true, shouldMountInPreloadedTab = false}: NavigationDeferredMountProps): ReactNode {
+    const isInPreloadedTab = useIsInPreloadedTab();
+    const [isReady, setIsReady] = useState(shouldMountInPreloadedTab && isInPreloadedTab);
     useRunAfterTransitionsOnMount(() => startTransition(() => setIsReady(true)), {waitForUpcomingTransition});
 
     return isReady ? children : placeholder;
