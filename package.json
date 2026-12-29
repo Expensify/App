@@ -349,7 +349,7 @@
     "jest-circus": "30.5.2",
     "jest-cli": "30.5.2",
     "jest-environment-jsdom": "30.5.2",
-    "jest-expo": "58.0.11",
+    "jest-expo": "58.0.12",
     "jest-transformer-svg": "^2.0.1",
     "knip": "^6.34.0",
     "lefthook": "2.1.9",
