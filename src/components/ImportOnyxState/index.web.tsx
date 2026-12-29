@@ -1,6 +1,5 @@
 import useDecisionModal from '@hooks/useDecisionModal';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 
 import {setIsUsingImportedState, setPreservedAccount, setPreservedUserSession} from '@libs/actions/App';
 import {setShouldForceOffline} from '@libs/actions/Network';
@@ -13,6 +12,7 @@ import ROUTES from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import type ImportOnyxStateProps from './types';
 
@@ -21,8 +21,6 @@ import BaseImportOnyxState from './BaseImportOnyxState';
 export default function ImportOnyxState({setIsLoading}: ImportOnyxStateProps) {
     const {translate} = useLocalize();
     const {showDecisionModal} = useDecisionModal();
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
 
     const showInvalidFileModal = () => {
         showDecisionModal({
@@ -49,12 +47,13 @@ export default function ImportOnyxState({setIsLoading}: ImportOnyxStateProps) {
 
         response
             .text()
-            .then((text) => {
+            .then(async (text) => {
                 rollbackOngoingRequest();
                 const fileContent = text;
 
                 const transformedState = cleanAndTransformState(fileContent);
 
+                const [session, account] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.ACCOUNT]);
                 const currentUserSessionCopy = {...session};
                 setPreservedUserSession(currentUserSessionCopy);
 

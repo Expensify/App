@@ -12,7 +12,6 @@ function AttachmentViewPdf({
     onScaleChanged,
     onToggleKeyboard,
     onLoadComplete,
-    style,
     isUsedInAttachmentModal,
     isUsedAsChatAttachment,
     onLoadError,
@@ -24,7 +23,6 @@ function AttachmentViewPdf({
             isFocused={isFocused}
             sourceURL={encryptedSourceUrl}
             fileName={file?.name}
-            style={style}
             onScaleChanged={onScaleChanged}
             onToggleKeyboard={onToggleKeyboard}
             onLoadComplete={onLoadComplete}

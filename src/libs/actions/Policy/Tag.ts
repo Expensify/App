@@ -27,11 +27,12 @@ import fileDownload from '@libs/fileDownload';
 import {readFileAsync} from '@libs/fileDownload/FileUtils';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import * as PolicyUtils from '@libs/PolicyUtils';
 import {goBackWhenEnableFeature} from '@libs/PolicyUtils';
-import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
+import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {PolicyTagList} from '@pages/workspace/tags/types';
 
@@ -156,13 +157,15 @@ function createPolicyTag({
 }: CreatePolicyTagParams) {
     const {policy, tags: policyTags} = policyData;
     const policyID = policy?.id;
-    const policyTag = PolicyUtils.getTagLists(policyTags)?.at(0) ?? ({} as PolicyTagList);
+    const policyTag = PolicyUtils.getTagLists(policyTags)?.at(0);
+    // With no tag list yet, the tag is still written under the key "undefined", as before
+    const policyTagListName = String(policyTag?.name);
     const newTagName = PolicyUtils.escapeTagName(tagName);
     // Restore the required toggle only for the first tag created after the switch-level cleanup.
-    const shouldRestoreRequiresTag = !!policyID && pendingRequiresTagRestore === true && getEnabledPolicyTagsCount(policyTag) === 0;
+    const shouldRestoreRequiresTag = !!policyID && pendingRequiresTagRestore === true && (!policyTag || getEnabledPolicyTagsCount(policyTag) === 0);
     const policyRequiresTagOptimisticData: Partial<Policy> = shouldRestoreRequiresTag ? {requiresTag: true} : {};
     const tagListsOptimisticData = {
-        [policyTag.name]: {
+        [policyTagListName]: {
             ...(shouldRestoreRequiresTag ? {required: true} : {}),
             tags: {
                 [newTagName]: {
@@ -188,7 +191,7 @@ function createPolicyTag({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
-                    [policyTag.name]: {
+                    [policyTagListName]: {
                         ...(shouldRestoreRequiresTag ? {required: true} : {}),
                         tags: {
                             [newTagName]: {
@@ -205,8 +208,8 @@ function createPolicyTag({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
                 value: {
-                    [policyTag.name]: {
-                        ...(shouldRestoreRequiresTag ? {required: policyTag.required} : {}),
+                    [policyTagListName]: {
+                        ...(shouldRestoreRequiresTag ? {required: policyTag?.required} : {}),
                         tags: {
                             [newTagName]: {
                                 errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.tags.genericFailureMessage'),
@@ -1521,10 +1524,7 @@ function downloadTagsCSV(policyID: string, onDownloadFailed: () => void, transla
     });
     const fileName = 'Tags.csv';
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_TAGS_CSV}), finalParameters);
 
     fileDownload(translate, ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_TAGS_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }
@@ -1537,10 +1537,7 @@ function downloadMultiLevelTagsCSV(policyID: string, onDownloadFailed: () => voi
     });
     const fileName = 'MultiLevelTags.csv';
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command}), finalParameters);
 
     fileDownload(translate, ApiUtils.getCommandURL({command}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }

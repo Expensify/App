@@ -4,12 +4,9 @@
  */
 import getTableScroller from '@components/Search/primitives/getTableScroller';
 
-import type {ComponentRef, RefObject} from 'react';
-import type {View} from 'react-native';
-
 import {useLayoutEffect} from 'react';
 
-import type HorizontalScrollOffsetStore from './types';
+import type {UseTableScrollOffset} from './types';
 
 type ReactNativeWebScrollToOptions = {x?: number; y?: number; animated?: boolean};
 
@@ -20,7 +17,7 @@ type ReactNativeWebScrollResponder = {scrollResponderScrollTo: (options?: ReactN
 type ReactNativeWebScrollNode = {getScrollResponder?: () => ReactNativeWebScrollResponder | undefined};
 
 /** @param restoreKey Restores the kept offset whenever it changes (typically the list data). */
-function useTableScrollOffset(containerRef: RefObject<ComponentRef<typeof View> | null>, isListScrollingBothAxes: boolean, scrollOffset: HorizontalScrollOffsetStore, restoreKey: unknown) {
+const useTableScrollOffset: UseTableScrollOffset = (containerRef, isListScrollingBothAxes, scrollOffset, restoreKey) => {
     useLayoutEffect(() => {
         const scroller = getTableScroller(containerRef, isListScrollingBothAxes)?.scroller;
         if (!scroller) {
@@ -50,6 +47,6 @@ function useTableScrollOffset(containerRef: RefObject<ComponentRef<typeof View> 
             }
         };
     }, [containerRef, isListScrollingBothAxes, scrollOffset, restoreKey]);
-}
+};
 
 export default useTableScrollOffset;

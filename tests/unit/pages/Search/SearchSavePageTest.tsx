@@ -1,6 +1,7 @@
 import {render, screen} from '@testing-library/react-native';
 
 import FormProvider from '@components/Form/FormProvider';
+import InputWrapper from '@components/Form/InputWrapper';
 import useFilterFeedValue from '@components/Search/hooks/useFilterFeedValue';
 import useFilterTaxRateValue from '@components/Search/hooks/useFilterTaxRateValue';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
@@ -8,6 +9,7 @@ import {useSearchQueryContext, useSearchResultsContext} from '@components/Search
 import useActiveSavedSearch from '@hooks/useActiveSavedSearch';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 
 import {saveSearch, saveSearchFilters} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
@@ -46,7 +48,8 @@ jest.mock('@libs/Navigation/Navigation', () => ({dismissModal: jest.fn(), setPar
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: jest.fn(() => ({convertToDisplayStringWithoutCurrency: jest.fn()}))}));
 jest.mock('@hooks/useLocalize');
 jest.mock('@hooks/useOnyx');
-jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({})));
+jest.mock('@hooks/usePersonalAndWorkspaceCardList');
+jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({textInputMultilineContainer: {paddingTop: 15}})));
 const cards = createMock<CardList>({});
 cards[12] = createMock<Card>({cardID: 12, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD, state: CONST.EXPENSIFY_CARD.STATE.OPEN, nameValuePairs: {cardTitle: 'Selected Alpha'}});
 cards[23] = createMock<Card>({cardID: 23, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD, state: CONST.EXPENSIFY_CARD.STATE.OPEN, nameValuePairs: {cardTitle: 'Selected Beta'}});
@@ -59,14 +62,13 @@ jest.mocked(useOnyx).mockImplementation((key) => {
     switch (key) {
         case ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM:
             return [form, {status: 'loaded'}];
-        case ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST:
-            return [cards, {status: 'loaded'}];
         default:
             return [undefined, {status: 'loaded'}];
     }
 });
 // Without a loaded locale, translate returns key paths and translated filter values never show the user's text.
 beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+jest.mocked(usePersonalAndWorkspaceCardList).mockImplementation((selector) => selector(cards));
 beforeEach(() => jest.clearAllMocks());
 it.each([[['12']], [['12', '23']], [['123']]])('renders canonical card selection %j exactly', (cardID) => {
     // Given a saved search form with cards, feeds, tax rates and a Merchant filter that uses the default "contains" match
@@ -112,6 +114,17 @@ it('lists no footer rows for a search that keeps the footer defaults', () => {
 
     // Then no footer choice is listed
     expect(['Count', 'Reimbursable', 'Currency'].some((text) => output.includes(text))).toBe(false);
+});
+
+it('centers the text of the growing name input, which has no label', () => {
+    // Given the Save view form
+    form = {};
+
+    // When it renders
+    render(<SearchSavePage />);
+
+    // Then the name input grows and uses the top padding for inputs without a label
+    expect(jest.mocked(InputWrapper).mock.lastCall?.[0]).toEqual(expect.objectContaining({autoGrowSingleLine: true, textInputContainerStyles: [{paddingTop: 15}]}));
 });
 
 it('shows the reason when the current search is rejected while Save view is open', () => {

@@ -3,6 +3,8 @@ import {act, render} from '@testing-library/react-native';
 import type * as OnyxListItemProviderModule from '@components/OnyxListItemProvider';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
+import {requestValidateCodeAction} from '@libs/actions/User';
+
 import IssueNewCardConfirmValidateCodePage from '@pages/workspace/expensifyCard/issueNew/IssueNewCardConfirmValidateCodePage';
 
 import {issueExpensifyCard} from '@userActions/Card';
@@ -13,6 +15,7 @@ import type {IssueNewCardData} from '@src/types/onyx/Card';
 
 import type {PropsWithChildren} from 'react';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 
 const POLICY_ID = 'policy1';
@@ -20,6 +23,8 @@ const DEFAULT_FUND_ID = 123;
 const VALIDATE_CODE = '123456';
 
 let mockIssueNewCard: {data?: Partial<IssueNewCardData>; isLoading?: boolean} | undefined;
+let mockPrimaryLogin: string | undefined;
+let mockSessionEmail: string | undefined;
 
 jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(({children}: PropsWithChildren) => children));
@@ -33,7 +38,13 @@ jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
 jest.mock('@hooks/useOnyx', () => {
     const onyxKeys = jest.requireActual<typeof OnyxKeysModule>('@src/ONYXKEYS').default;
-    return jest.fn((key: string) => {
+    return jest.fn((key: string, options?: {selector?: (session: {email: string | undefined}) => unknown}) => {
+        if (key === onyxKeys.ACCOUNT) {
+            return [{primaryLogin: mockPrimaryLogin}];
+        }
+        if (key === onyxKeys.SESSION) {
+            return [options?.selector?.({email: mockSessionEmail})];
+        }
         if (typeof key === 'string' && key.startsWith(onyxKeys.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD)) {
             return [mockIssueNewCard];
         }
@@ -64,6 +75,25 @@ function renderPage() {
 describe('IssueNewCardConfirmValidateCodePage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockPrimaryLogin = undefined;
+        mockSessionEmail = undefined;
+    });
+
+    it.each([
+        {primaryLogin: 'admin@example.com', email: 'admin@example.com'},
+        {primaryLogin: '', email: 'session@example.com'},
+    ])('requests the card-issuance code at $email', ({primaryLogin, email}) => {
+        // Given an admin issuing a card to someone else. The admin can lack a primary contact.
+        mockPrimaryLogin = primaryLogin;
+        mockSessionEmail = 'session@example.com';
+        mockIssueNewCard = {data: {assigneeEmail: 'assignee@example.com', cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL}};
+        renderPage();
+
+        // When the confirmation screen requests a code.
+        act(() => jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].sendValidateCode());
+
+        // Then the request goes to the admin and keeps the card-issuance reason.
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.ISSUE_CARD});
     });
 
     it('lets the backend resolve the feed country when issuing a physical card without any beta', () => {

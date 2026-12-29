@@ -74,9 +74,9 @@ type ReportPreviewActions = {
     onPaymentOptionsShow?: () => void;
     onPaymentOptionsHide?: () => void;
     stopAnimation: () => void;
-    startAnimation: () => void;
+    startPaidAnimation: () => void;
     startApprovedAnimation: () => void;
-    startSubmittingAnimation: () => void;
+    startSubmittedAnimation: () => void;
     goToPrevious: () => void;
     goToNext: () => void;
 };

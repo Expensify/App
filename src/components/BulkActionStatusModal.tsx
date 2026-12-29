@@ -26,6 +26,7 @@ import {View} from 'react-native';
 
 import ActivityIndicator from './ActivityIndicator';
 import Button from './Button';
+import HeaderTitle from './HeaderTitle';
 import Modal from './Modal';
 import Text from './Text';
 
@@ -97,9 +98,12 @@ function BulkActionRunning({action, isBankPayment, onSendFromConcierge}: BulkAct
     return (
         <>
             <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.mb2]}>
-                <Text style={[styles.exportDownloadTitle, styles.flexShrink1]}>
+                <HeaderTitle.Text
+                    style={styles.flexShrink1}
+                    numberOfLines={0}
+                >
                     {translate(isBankPayment ? 'bulkAction.payingWithBankTitle' : RUNNING_TITLES[action ?? CONST.SEARCH.BULK_ACTION_TYPES.PAY])}
-                </Text>
+                </HeaderTitle.Text>
                 <ActivityIndicator size="small" />
             </View>
             <Text style={styles.mb5}>{translate('bulkAction.runningBody')}</Text>
@@ -126,7 +130,12 @@ function BulkActionConcierge({onClose}: BulkActionConciergeProps) {
 
     return (
         <>
-            <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('bulkAction.conciergeTitle')}</Text>
+            <HeaderTitle.Text
+                style={styles.mb2}
+                numberOfLines={0}
+            >
+                {translate('bulkAction.conciergeTitle')}
+            </HeaderTitle.Text>
             <Text style={styles.mb5}>{translate('bulkAction.conciergeBody')}</Text>
             <Button
                 sentryLabel={CONST.SENTRY_LABEL.BULK_ACTION_STATUS_MODAL.GO_TO_CONCIERGE}
@@ -208,7 +217,12 @@ function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBan
 
     return (
         <>
-            <Text style={[styles.exportDownloadTitle, total === 0 || unpaidReportIDs.length > 0 ? styles.mb2 : styles.mb5]}>{doneTitle}</Text>
+            <HeaderTitle.Text
+                style={total === 0 || unpaidReportIDs.length > 0 ? styles.mb2 : styles.mb5}
+                numberOfLines={0}
+            >
+                {doneTitle}
+            </HeaderTitle.Text>
             {total === 0 && <Text style={styles.mb5}>{translate('bulkAction.noReportsBody')}</Text>}
             {unpaidReportIDs.length > 0 && (
                 <>
@@ -264,7 +278,12 @@ function BulkActionFailed({onClose}: BulkActionFailedProps) {
 
     return (
         <>
-            <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('bulkAction.failedTitle')}</Text>
+            <HeaderTitle.Text
+                style={styles.mb2}
+                numberOfLines={0}
+            >
+                {translate('bulkAction.failedTitle')}
+            </HeaderTitle.Text>
             <Text style={styles.mb5}>{translate('bulkAction.failedBody')}</Text>
             <Button
                 sentryLabel={CONST.SENTRY_LABEL.BULK_ACTION_STATUS_MODAL.CLOSE}
