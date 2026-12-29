@@ -18,6 +18,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {ActionListContextProvider} from '@pages/inbox/ActionListContext';
 import type * as ReportActionIndexContexts from '@pages/inbox/report/ReportActionIndexContext';
 import type ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
+import {GLASS_FOOTER_HEIGHT} from '@pages/inbox/report/useGlassComposerOverlap';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -382,7 +383,7 @@ describe('MoneyRequestReportActionsList - Reject Educational Modal', () => {
             firstCommit?.();
             firstCommit?.();
         });
-        expect(mockScrollToIndex).toHaveBeenCalledWith({index: MOCK_UNIFIED_LAST_ITEM_INDEX, animated: false, viewPosition: 1});
+        expect(mockScrollToIndex).toHaveBeenCalledWith({index: MOCK_UNIFIED_LAST_ITEM_INDEX, animated: false, viewPosition: 1, viewOffset: GLASS_FOOTER_HEIGHT});
         expect(mockScrollToIndex).toHaveBeenCalledTimes(1);
         expect(mockScrollToEnd).not.toHaveBeenCalled();
 

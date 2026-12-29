@@ -139,3 +139,31 @@ describe('FlashList - scroll events before the first layout', () => {
         expect(onViewableItemsChanged).toHaveBeenCalledWith(expect.objectContaining({viewableItems: expect.arrayContaining([expect.objectContaining({index: 0, isViewable: true})])}));
     });
 });
+
+describe('FlashList - scroll limit of scrollToIndex', () => {
+    const ITEM_HEIGHT = 50;
+    const WINDOW_HEIGHT = 500;
+    const getMaxScrollOffset = (itemCount: number, props: Partial<RecyclerViewProps<number>>) => {
+        const data = Array.from({length: itemCount}, (_, index) => index);
+        const manager = new RecyclerViewManager<number>(createMock<RecyclerViewProps<number>>({data, ...props}));
+        manager.updateLayoutParams({width: 100, height: WINDOW_HEIGHT}, 0);
+        manager.modifyChildrenLayout(
+            data.map((index) => ({index, dimensions: {width: 100, height: ITEM_HEIGHT}})),
+            data.length,
+        );
+        return manager.getMaxScrollOffset();
+    };
+
+    it.each([
+        ['bottom padding', 20, {contentContainerStyle: {paddingTop: 30, paddingBottom: 80}}, 580],
+        ['both paddings of an inverted list', 20, {inverted: true, contentContainerStyle: {paddingTop: 30, paddingBottom: 80}}, 610],
+        ['nothing when the padded content is shorter than the window', 4, {contentContainerStyle: {paddingBottom: 80}}, 0],
+    ])('adds %s', (_, itemCount, props, expectedOffset) => {
+        // Given a list whose padding keeps its last items clear of something that floats over it, such as the glass composer
+        // When scrollToIndex asks how far it may scroll
+        const maxScrollOffset = getMaxScrollOffset(itemCount, props);
+
+        // Then it can reach the real end of the content, because stopping at the last item leaves that item covered
+        expect(maxScrollOffset).toBe(expectedOffset);
+    });
+});

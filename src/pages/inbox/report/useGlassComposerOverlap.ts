@@ -16,12 +16,13 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import {isBlockedFromChatSelector} from '@selectors/BlockedFromChat';
 import {policyRoleSelector} from '@selectors/Policy';
+import {getStableReportSelector} from '@selectors/Report';
 
 const GLASS_FOOTER_HEIGHT = variables.glassComposerHeight + CONST.CHAT_FOOTER_SECONDARY_ROW_HEIGHT + 2 * CONST.CHAT_FOOTER_SECONDARY_ROW_PADDING;
 
 function useShouldHideComposer(reportID: string | undefined) {
     const {isOffline} = useNetwork();
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getStableReportSelector});
     const isReportArchived = useReportIsArchived(reportID);
     const [isBlockedFromChat] = useOnyx(ONYXKEYS.NVP_BLOCKED_FROM_CHAT, {selector: isBlockedFromChatSelector});
     const [policyRole] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`, {selector: policyRoleSelector});

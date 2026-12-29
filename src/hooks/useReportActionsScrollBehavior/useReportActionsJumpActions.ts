@@ -24,6 +24,9 @@ type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorPara
         /** Whether the composer is expanded over the list */
         isComposerFullSize: boolean;
 
+        /** Height of the list covered by the glass composer */
+        glassComposerOverlap: number;
+
         /** Opens the report at its newest page when the loaded actions don't reach it */
         openReportAtLiveTail: () => Promise<void>;
 
@@ -43,6 +46,7 @@ function useReportActionsJumpActions({
     reportScrollManager,
     hasNewestReportAction,
     isComposerFullSize,
+    glassComposerOverlap,
     openReportAtLiveTail,
     setIsFloatingMessageCounterVisible,
     setIsActionBadgeAboveViewport,
@@ -82,7 +86,7 @@ function useReportActionsJumpActions({
             setIsFloatingMessageCounterVisible(false);
         }
         // `animated` is explicit because native defaults to an instant jump, which would teleport the list and lose the user's place.
-        reportScrollManager.scrollToIndex(actionBadgeTargetIndex, {animated: true, viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
+        reportScrollManager.scrollToIndex(actionBadgeTargetIndex, {animated: true, viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET + glassComposerOverlap});
     };
 
     return {scrollToBottomAndMarkReportAsRead, scrollToActionBadgeTarget};

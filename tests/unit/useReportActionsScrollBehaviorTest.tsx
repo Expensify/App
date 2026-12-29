@@ -32,6 +32,8 @@ jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback: FrameR
     return 0;
 });
 
+const GLASS_COMPOSER_OVERLAP = 81;
+
 // --- useReportScrollManager ---
 const mockScrollToBottom = jest.fn();
 const mockScrollToIndex = jest.fn();
@@ -205,6 +207,7 @@ function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
         sortedAllReportActionsForPagination: [],
         treatAsNoPaginationAnchor: false,
         setTreatAsNoPaginationAnchor: mockSetTreatAsNoPaginationAnchor,
+        glassComposerOverlap: GLASS_COMPOSER_OVERLAP,
         ...overrides,
     };
 }
@@ -352,7 +355,7 @@ describe('useReportActionsScrollBehavior', () => {
             expect(result.current.initialScrollKey).toBe(LINKED_ACTION_ID);
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
             expect(result.current.initialScrollIndex).toBe(0);
-            expect(result.current.initialScrollIndexParams).toEqual({viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
+            expect(result.current.initialScrollIndexParams).toEqual({viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET + GLASS_COMPOSER_OVERLAP});
         });
 
         it('falls back to the unread marker action as the initial scroll key', async () => {
@@ -471,7 +474,7 @@ describe('useReportActionsScrollBehavior', () => {
                 result.current.scrollToActionBadgeTarget();
             });
 
-            expect(mockScrollToIndex).toHaveBeenCalledWith(5, {animated: true, viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
+            expect(mockScrollToIndex).toHaveBeenCalledWith(5, {animated: true, viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET + GLASS_COMPOSER_OVERLAP});
         });
 
         it('leaves the pills to viewability tracking when the composer is not expanded', async () => {
@@ -503,7 +506,7 @@ describe('useReportActionsScrollBehavior', () => {
             expect(mockSetIsActionBadgeAboveViewport).toHaveBeenCalledWith(false);
             expect(mockSetIsActionBadgeBelowViewport).toHaveBeenCalledWith(false);
             expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
-            expect(mockScrollToIndex).toHaveBeenCalledWith(5, {animated: true, viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
+            expect(mockScrollToIndex).toHaveBeenCalledWith(5, {animated: true, viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET + GLASS_COMPOSER_OVERLAP});
         });
     });
 

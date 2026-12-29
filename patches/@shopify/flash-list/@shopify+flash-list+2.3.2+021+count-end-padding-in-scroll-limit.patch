@@ -1,0 +1,29 @@
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerViewManager.js b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerViewManager.js
+index e1cefc1..cf11e58 100644
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerViewManager.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerViewManager.js
+@@ -1,3 +1,4 @@
++import { StyleSheet } from "react-native";
+ import { ErrorMessages } from "../errors/ErrorMessages";
+ import { WarningMessages } from "../errors/WarningMessages";
+ import ViewabilityManager from "./viewability/ViewabilityManager";
+@@ -130,13 +131,18 @@ export class RecyclerViewManager {
+         return this.engagedIndicesTracker.scrollOffset;
+     }
+     getMaxScrollOffset() {
++        const { horizontal, inverted, contentContainerStyle } = this.propsRef;
++        const { paddingTop, paddingBottom } = (!horizontal && StyleSheet.flatten(contentContainerStyle)) || {};
++        // Padding can be scrolled into view too. firstItemOffset covers the top padding, except in inverted lists
++        const padding = (Number(paddingBottom) || 0) + (inverted ? Number(paddingTop) || 0 : 0);
+         return Math.max(0, (this.propsRef.horizontal
+             ? this.getChildContainerDimensions().width
+             : this.getChildContainerDimensions().height) -
+             (this.propsRef.horizontal
+                 ? this.getWindowSize().width
+                 : this.getWindowSize().height) +
+-            this.firstItemOffset);
++            this.firstItemOffset +
++            padding);
+     }
+     // Doesn't include first item offset correction
+     getAbsoluteLastScrollOffset() {

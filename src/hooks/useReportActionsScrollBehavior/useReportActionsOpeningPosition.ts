@@ -38,6 +38,9 @@ type UseReportActionsOpeningPositionParams = Pick<
 > &
     Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'shouldScrollToLatest'> & {
         linkedReportActionID: string | undefined;
+
+        /** Height of the list covered by the glass composer */
+        glassComposerOverlap: number;
     };
 
 type UseReportActionsOpeningPositionResult = Pick<
@@ -59,6 +62,7 @@ function useReportActionsOpeningPosition({
     hasNewerActions,
     shouldScrollToLatest,
     linkedReportActionID,
+    glassComposerOverlap,
 }: UseReportActionsOpeningPositionParams): UseReportActionsOpeningPositionResult {
     const {windowHeight} = useWindowDimensions();
     const isMobileWebLandscape = useIsMobileWebLandscape();
@@ -178,7 +182,7 @@ function useReportActionsOpeningPosition({
     let initialScrollIndexParams: {viewPosition?: number; viewOffset?: number} | undefined;
     if (targetIndex >= 0) {
         initialScrollIndex = targetIndex;
-        initialScrollIndexParams = {viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET};
+        initialScrollIndexParams = {viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET + glassComposerOverlap};
     } else if (shouldFocusToTopOnMount) {
         initialScrollIndex = renderedVisibleReportActions.length - 1;
         initialScrollIndexParams = isMobileWebLandscape ? {viewPosition: 1, viewOffset: windowHeight} : {viewOffset: windowHeight};

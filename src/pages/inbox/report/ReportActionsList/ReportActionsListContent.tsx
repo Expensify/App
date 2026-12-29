@@ -146,6 +146,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
             unreadMarkerReportActionID,
             unreadMarkerReportActionIndex: unreadMarkerListIndex,
             draftAutoScrollKey,
+            glassComposerOverlap,
             focusRequestedReportActionID,
             actionBadgeTargetID: reportAttributes?.actionTargetReportActionID,
             linkedReportActionID,

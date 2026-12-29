@@ -29,6 +29,7 @@ const THRESHOLD = CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD;
 const LIST_LAYOUT_HEIGHT = 800;
 const LIST_CONTENT_HEIGHT = 1200;
 const BOTTOM_OFFSET_AT_TOP = LIST_CONTENT_HEIGHT - LIST_LAYOUT_HEIGHT;
+const GLASS_COMPOSER_OVERLAP = 81;
 const LAST_ITEM_INDEX = 4;
 
 const mockScrollToIndex = jest.fn();
@@ -155,6 +156,7 @@ function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
         hasNewestReportAction: true,
         hasNewerActions: false,
         unreadMarkerReportActionIndex: -1,
+        glassComposerOverlap: GLASS_COMPOSER_OVERLAP,
         onScrolledOverThresholdChange: mockOnScrolledOverThresholdChange,
         markNewestActionAsRead: mockMarkNewestActionAsRead,
         completeSkippedMarkAsRead: mockCompleteSkippedMarkAsRead,
@@ -288,7 +290,7 @@ describe('useMoneyRequestReportScroll', () => {
 
             // Then it jumps to the last item rather than calling scrollToEnd, because scrollToIndex renders its own
             // landing region and the jump never lands on a blank bottom
-            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1});
+            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1, viewOffset: GLASS_COMPOSER_OVERLAP});
         });
     });
 
@@ -305,7 +307,7 @@ describe('useMoneyRequestReportScroll', () => {
 
             // Then the jump targets the last item and the pill hides, but nothing is marked read yet because the
             // jump still has to land
-            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1});
+            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1, viewOffset: GLASS_COMPOSER_OVERLAP});
             expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
             expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
             expect(mockOpenReport).not.toHaveBeenCalled();
@@ -408,7 +410,7 @@ describe('useMoneyRequestReportScroll', () => {
             });
 
             // Then the list is pinned back to the last item, so the user ends up at the newest message
-            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1});
+            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1, viewOffset: GLASS_COMPOSER_OVERLAP});
         });
 
         it('should stop re-pinning the list once the stick-to-bottom window expires', async () => {
@@ -493,7 +495,7 @@ describe('useMoneyRequestReportScroll', () => {
 
             // Then the list follows the user's own message, the delay giving the item time to land in the data, and the
             // pill is dismissed because the list is heading to the newest message
-            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1});
+            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1, viewOffset: GLASS_COMPOSER_OVERLAP});
             expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
         });
 
@@ -549,7 +551,7 @@ describe('useMoneyRequestReportScroll', () => {
             });
 
             // Then the deferred jump fires for the action the first pass could not find
-            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1});
+            expect(mockScrollToIndex).toHaveBeenCalledWith(LAST_ITEM_INDEX, {animated: false, viewPosition: 1, viewOffset: GLASS_COMPOSER_OVERLAP});
         });
     });
 

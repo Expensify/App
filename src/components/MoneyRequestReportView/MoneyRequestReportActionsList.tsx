@@ -251,6 +251,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         hasNewestReportAction,
         hasNewerActions,
         unreadMarkerReportActionIndex,
+        glassComposerOverlap,
         onScrolledOverThresholdChange: setHasScrolledOverThreshold,
         markNewestActionAsRead,
         completeSkippedMarkAsRead,
