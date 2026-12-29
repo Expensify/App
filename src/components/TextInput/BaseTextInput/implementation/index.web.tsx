@@ -4,13 +4,13 @@ import Checkbox from '@components/Checkbox';
 import FormHelpMessage from '@components/FormHelpMessage';
 import Icon from '@components/Icon';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
-import type {AnimatedMarkdownTextInputRef} from '@components/RNMarkdownTextInput';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import RNTextInput from '@components/RNTextInput';
 import SwipeInterceptPanResponder from '@components/SwipeInterceptPanResponder';
 import Text from '@components/Text';
 import HtmlPasteHandler from '@components/TextInput/BaseTextInput/HtmlPasteHandler';
 import InputComponentMap from '@components/TextInput/BaseTextInput/implementations';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputProps, BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import {ACTIVE_LABEL_SCALE, ACTIVE_LABEL_TRANSLATE_Y, INACTIVE_LABEL_SCALE, INACTIVE_LABEL_TRANSLATE_Y} from '@components/TextInput/styleConst';
 import TextInputClearButton from '@components/TextInput/TextInputClearButton';
@@ -36,8 +36,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {ComponentRef, RefObject} from 'react';
-import type {BlurEvent, FocusEvent, GestureResponderEvent, LayoutChangeEvent, StyleProp, TextInput, ViewStyle} from 'react-native';
+import type {BlurEvent, FocusEvent, GestureResponderEvent, LayoutChangeEvent, StyleProp, ViewStyle} from 'react-native';
 
 import {Str} from 'expensify-common';
 import React, {useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore} from 'react';
@@ -143,7 +142,7 @@ function BaseTextInput({
     const labelScale = useSharedValue<number>(initialActiveLabel ? ACTIVE_LABEL_SCALE : INACTIVE_LABEL_SCALE);
     const labelTranslateY = useSharedValue<number>(initialActiveLabel ? ACTIVE_LABEL_TRANSLATE_Y : INACTIVE_LABEL_TRANSLATE_Y);
 
-    const input = useRef<HTMLInputElement | null>(null);
+    const input = useRef<AnimatedTextInputRef | null>(null);
     const isLabelActive = useRef(initialActiveLabel);
     const didScrollToEndRef = useRef(false);
 
@@ -366,7 +365,7 @@ function BaseTextInput({
             {/* Scoped to markdown inputs so plain text fields never subscribe to reports. */}
             {isMarkdownEnabled && (
                 <HtmlPasteHandler
-                    inputRef={input as RefObject<ComponentRef<typeof TextInput> | null>}
+                    inputRef={input}
                     maxLength={maxLength}
                 />
             )}
@@ -477,16 +476,15 @@ function BaseTextInput({
                                     </View>
                                 )}
                                 <InputComponent
-                                    ref={(element: HTMLFormElement | AnimatedTextInputRef | AnimatedMarkdownTextInputRef | null): void => {
-                                        const baseTextInputRef = element as BaseTextInputRef | null;
+                                    ref={(element: BaseTextInputRef | null): void => {
                                         if (typeof ref === 'function') {
-                                            ref(baseTextInputRef);
+                                            ref(element);
                                         } else if (ref && 'current' in ref) {
                                             // eslint-disable-next-line no-param-reassign
-                                            ref.current = baseTextInputRef;
+                                            ref.current = element;
                                         }
 
-                                        input.current = element as HTMLInputElement | null;
+                                        input.current = isTextInputRef(element) ? element : null;
                                     }}
                                     {...inputProps}
                                     // React Native Web filters raw data-* props, but emits dataSet entries on the HTML input.
