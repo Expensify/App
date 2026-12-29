@@ -1,4 +1,4 @@
-/** Keeps submission-block dialogs consistent without loading their UI in the transaction utility barrel. */
+/** Shows the dialog that explains why a report can't be submitted. Kept separate so TransactionUtils doesn't import UI components. */
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import PendingCardSubmitBlockPrompt from '@components/PendingCardSubmitBlockPrompt';
 
