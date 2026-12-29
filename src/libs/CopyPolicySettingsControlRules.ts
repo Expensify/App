@@ -201,7 +201,7 @@ function hasTagManagingConnection(policy: Policy): boolean {
 /** A linked withdrawal account stops the currency part from changing the target's currency. */
 function hasLinkedWithdrawalAccount(target: Policy): boolean {
     const bankAccountID = getValueAtPath(target, ['achAccount', 'bankAccountID']);
-    const australianBankAccountID = getValueAtPath(target, ['reimbursement', 'countries', 'AU', 'bankAccountID']);
+    const australianBankAccountID = getValueAtPath(target, ['reimbursement', 'countries', CONST.COUNTRY.AU, 'bankAccountID']);
     return (
         isPositiveNumber(bankAccountID) ||
         (isNonEmptyString(getValueAtPath(target, ['achAccount', 'routingNumber'])) && isNonEmptyString(getValueAtPath(target, ['achAccount', 'accountNumber']))) ||

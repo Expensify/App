@@ -277,6 +277,21 @@ describe('auto-pay', () => {
         // Then auto-pay is reported, because one target receives it
         expect(reasons).toContain('workflows.autoPay');
     });
+
+    it('upgrades only the Collect target in the source currency', () => {
+        // Given a USD auto-pay source copied to a USD and a GBP Collect target, without copying the currency
+        const usdPolicy = {...createRandomPolicy(6, CONST.POLICY.TYPE.TEAM), outputCurrency: CONST.CURRENCY.USD, owner: 'target-owner@test.com'};
+        const gbpPolicy = {...createRandomPolicy(7, CONST.POLICY.TYPE.TEAM), outputCurrency: 'GBP', owner: 'target-owner@test.com'};
+        const source = {...makeSource(autoPaySource), collectTargets: [getCollectTarget(gbpPolicy, CONST.CURRENCY.USD, false), getCollectTarget(usdPolicy, CONST.CURRENCY.USD, false)]};
+
+        // When the reasons are collected and the targets to upgrade are chosen
+        const reasons = getControlOnlyCopyReasons(source, ['workflows']);
+        const targets = getCollectTargetsToUpgrade([gbpPolicy, usdPolicy], ['workflows'], undefined, reasons);
+
+        // Then only the USD target, which receives auto-pay, is upgraded
+        expect(reasons.map(({policyIDs}) => policyIDs)).toEqual([[usdPolicy.id]]);
+        expect(targets).toEqual([usdPolicy]);
+    });
 });
 
 describe('Control-only reasons in the upgrade gate', () => {

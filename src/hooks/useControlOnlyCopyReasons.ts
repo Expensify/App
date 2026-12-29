@@ -28,8 +28,8 @@ function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: read
         return getControlOnlyCopyReasons(
             {
                 policy: sourcePolicy,
-                categories: buildCopyPolicySettingsCategories(state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`]),
-                tagLists: buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`]),
+                categories: parts.includes('categories') ? buildCopyPolicySettingsCategories(state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`]) : undefined,
+                tagLists: parts.includes('tags') ? buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`]) : undefined,
                 collectTargets,
                 ruleBotEmail,
             },
