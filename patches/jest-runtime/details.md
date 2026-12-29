@@ -12,7 +12,7 @@
 
 - Upstream PR/issue: https://github.com/jestjs/jest/pull/16477
 - E/App issue: https://github.com/Expensify/App/issues/111421
-- PR introducing patch: To be added
+- PR introducing patch: https://github.com/Expensify/App/pull/111425
 
 ### [jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch](jest-runtime+30.5.2+002+reuse-compiled-code-between-test-files.patch)
 
@@ -31,4 +31,4 @@
 
 - Upstream PR/issue: https://github.com/jestjs/jest/pull/16816 (only covers Jest's own files)
 - E/App issue: https://github.com/Expensify/App/issues/111421
-- PR introducing patch: To be added
+- PR introducing patch: https://github.com/Expensify/App/pull/111425
