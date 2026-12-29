@@ -54,7 +54,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
     const [errorMessage, setErrorMessage] = useState<string>('');
     const [offset, setOffset] = useState(0);
     const {isOffline} = useNetwork();
-    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
     const {reportID, backToReport} = route.params;
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [reportToConfirm] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.reportID ?? CONST.REPORT.UNREPORTED_REPORT_ID}`);
@@ -109,7 +109,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
             addBottomSafeAreaPadding
         >
             <AddExistingExpenseFooter
-                selectedIds={selectedIds}
+                selectedIds={Array.from(selectedIds)}
                 report={report}
                 reportToConfirm={reportToConfirm}
                 policy={policy}
@@ -122,7 +122,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
 
     // Must not read errorMessage. The Table re-runs its clear-selection effects when this callback's identity changes,
     // so setting the error would immediately clear it again.
-    const onRowSelectionChange = (selectedRowKeys: string[]) => {
+    const updateSelectedExpenses = (selectedRowKeys: ReadonlySet<string>) => {
         setSelectedIds(selectedRowKeys);
         setErrorMessage('');
     };
@@ -216,7 +216,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
                 <AddExistingExpenseTable
                     data={unreportedExpenses}
                     selectedKeys={selectedIds}
-                    onRowSelectionChange={onRowSelectionChange}
+                    onRowSelectionChange={updateSelectedExpenses}
                     onEndReached={fetchMoreUnreportedTransactions}
                     onEndReachedThreshold={0.75}
                     ListFooterComponent={

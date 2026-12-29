@@ -293,7 +293,7 @@ describe('WorkspaceCategories', () => {
                             <WorkspaceCategoriesTable
                                 ref={tableRef}
                                 categories={categories}
-                                selectedKeys={[]}
+                                selectedKeys={new Set()}
                                 selectionEnabled={false}
                                 shouldShowGLCodeColumn={false}
                                 shouldShowPayrollCodeColumn={shouldShowPayrollCodeColumn}

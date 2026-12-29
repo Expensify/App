@@ -31,8 +31,8 @@ type CategoryRulesTableItem = TableData & {
 type WorkspaceCategoryRulesTableProps<TItem extends CategoryRulesTableItem> = {
     rulesData: TItem[];
     selectionEnabled: boolean;
-    selectedKeys: string[];
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    selectedKeys: ReadonlySet<string>;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     headerComponent?: React.ReactElement;
 
     /** The actions the selected rules support, offered in the floating bar the wide layout shows while rows are selected. */

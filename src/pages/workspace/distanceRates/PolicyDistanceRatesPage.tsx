@@ -22,6 +22,7 @@ import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useSearchBackPress from '@hooks/useSearchBackPress';
+import useSelectedKeysArray from '@hooks/useSelectedKeysArray';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -145,17 +146,17 @@ function PolicyDistanceRatesPage({
     const filterRateSelection = (rate?: Rate) =>
         !!rate && !!customUnitRates?.[rate.customUnitRateID] && customUnitRates?.[rate.customUnitRateID]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
-    const [selectedDistanceRates, setSelectedDistanceRates] = useFilteredSelection(selectableRates, filterRateSelection);
+    const [selectedDistanceRateIDs, setSelectedDistanceRates] = useFilteredSelection(selectableRates, filterRateSelection);
+    const selectedDistanceRates = useSelectedKeysArray(selectedDistanceRateIDs);
 
     const clearTableSelection = () => {
-        setSelectedDistanceRates((prev) => (prev.length > 0 ? [] : prev));
+        setSelectedDistanceRates((prev) => (prev.size > 0 ? new Set() : prev));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
 
     const isSelectionModeActive = selectedDistanceRates.length > 0 || isMobileSelectionModeEnabled;
 
-    const selectedDistanceRateIDs = new Set(selectedDistanceRates);
     const canDisableOrDeleteSelectedRates = Object.keys(selectableRates)
         .filter((rateID) => !selectedDistanceRateIDs.has(rateID))
         .some((rateID) => selectableRates[rateID].enabled);
@@ -172,7 +173,7 @@ function PolicyDistanceRatesPage({
     }, []);
 
     useSearchBackPress({
-        onClearSelection: () => setSelectedDistanceRates([]),
+        onClearSelection: clearTableSelection,
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
@@ -232,7 +233,7 @@ function PolicyDistanceRatesPage({
                 .map((rate) => ({...rate, enabled: false})),
             getReviewWorkspaceSettingsTaskCompletion(),
         );
-        setSelectedDistanceRates([]);
+        clearTableSelection();
     };
 
     const enableRates = () => {
@@ -249,7 +250,7 @@ function PolicyDistanceRatesPage({
                 .map((rate) => ({...rate, enabled: true})),
             getReviewWorkspaceSettingsTaskCompletion(),
         );
-        setSelectedDistanceRates([]);
+        clearTableSelection();
     };
 
     const deleteRates = () => {
@@ -260,7 +261,7 @@ function PolicyDistanceRatesPage({
         const transactionIDsAffected = selectedDistanceRates.flatMap((rateID) => eligibleTransactionsData?.rateIDToTransactionIDsMap?.[rateID] ?? []);
 
         deletePolicyDistanceRates(policyID, customUnit, selectedDistanceRates, transactionIDsAffected, transactionViolations, policy, getReviewWorkspaceSettingsTaskCompletion());
-        setSelectedDistanceRates([]);
+        clearTableSelection();
     };
 
     const dismissErrorByID = (rateID: string) => {
@@ -472,7 +473,7 @@ function PolicyDistanceRatesPage({
                     isHeadline={!selectionModeHeader}
                     onBackButtonPress={() => {
                         if (isMobileSelectionModeEnabled) {
-                            setSelectedDistanceRates([]);
+                            clearTableSelection();
                             turnOffMobileSelectionMode();
                             return;
                         }
@@ -493,7 +494,7 @@ function PolicyDistanceRatesPage({
                         policyID={policyID}
                         ratesData={ratesData}
                         unit={currentUnit}
-                        selectedKeys={selectedDistanceRates}
+                        selectedKeys={selectedDistanceRateIDs}
                         selectionEnabled={canWriteDistanceRates}
                         onRowSelectionChange={setSelectedDistanceRates}
                         canWriteDistanceRates={canWriteDistanceRates}

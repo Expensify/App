@@ -25,10 +25,10 @@ type DomainMembersTableGroupHeaderRowProps = {
     selectionEnabled?: boolean;
 
     /** The keys of the rows the selection currently covers */
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
     /** Updates the table's selection */
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
 };
 
 export default function DomainMembersTableGroupHeaderRow({item, rowIndex, selectionEnabled, selectedKeys, onRowSelectionChange}: DomainMembersTableGroupHeaderRowProps) {
@@ -42,18 +42,20 @@ export default function DomainMembersTableGroupHeaderRow({item, rowIndex, select
     const groupSelectableKeys = processedData
         .filter((row) => row.rowType !== CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER && row.groupOrder === item.groupOrder && !row.disabled && !row.isSelectionDisabled)
         .map((row) => row.keyForList);
-    const selectedKeySet = new Set(selectedKeys);
-    const selectedInGroupCount = groupSelectableKeys.filter((key) => selectedKeySet.has(key)).length;
+    const selectedInGroupCount = groupSelectableKeys.filter((key) => selectedKeys.has(key)).length;
     const isGroupSelected = groupSelectableKeys.length > 0 && selectedInGroupCount === groupSelectableKeys.length;
     const isGroupIndeterminate = selectedInGroupCount > 0 && !isGroupSelected;
 
     const onToggleGroupSelection = () => {
-        if (isGroupSelected) {
-            const groupKeySet = new Set(groupSelectableKeys);
-            onRowSelectionChange(selectedKeys.filter((key) => !groupKeySet.has(key)));
-            return;
+        const nextSelectedKeys = new Set(selectedKeys);
+        for (const key of groupSelectableKeys) {
+            if (isGroupSelected) {
+                nextSelectedKeys.delete(key);
+            } else {
+                nextSelectedKeys.add(key);
+            }
         }
-        onRowSelectionChange([...selectedKeys, ...groupSelectableKeys.filter((key) => !selectedKeySet.has(key))]);
+        onRowSelectionChange(nextSelectedKeys);
     };
 
     const groupCheckbox = selectionEnabled ? (

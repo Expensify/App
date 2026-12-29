@@ -98,7 +98,8 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
 
     const filterFunction = (tag: PolicyTag | undefined) => !!tag && tag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
-    const [selectedTags, setSelectedTags] = useFilteredSelection(currentPolicyTag?.tags, filterFunction);
+    const [selectedTagKeys, setSelectedTags] = useFilteredSelection(currentPolicyTag?.tags, filterFunction);
+    const selectedTags = Array.from(selectedTagKeys);
 
     const {isOffline} = useNetwork({onReconnect: fetchTags});
 
@@ -114,7 +115,7 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
 
     useSearchBackPress({
         onClearSelection: () => {
-            setSelectedTags([]);
+            setSelectedTags(new Set());
         },
         onNavigationCallBack: () => Navigation.goBack(backPath),
     });
@@ -217,7 +218,7 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
                     });
                     if (action === ModalActions.CONFIRM) {
                         deletePolicyTags(policyData, selectedTags, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
-                        setSelectedTags([]);
+                        setSelectedTags(new Set());
                     }
                 },
             });
@@ -261,7 +262,7 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
                         });
                         return;
                     }
-                    setSelectedTags([]);
+                    setSelectedTags(new Set());
                     setWorkspaceTagEnabled(policyData, tagsToDisable, orderWeight, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
                 },
             });
@@ -274,7 +275,7 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
                 value: CONST.POLICY.BULK_ACTION_TYPES.ENABLE,
                 sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.TAGS.VIEW_TAGS_BULK_ACTIONS.ENABLE,
                 onSelected: () => {
-                    setSelectedTags([]);
+                    setSelectedTags(new Set());
                     setWorkspaceTagEnabled(policyData, tagsToEnable, orderWeight, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
                 },
             });
@@ -360,7 +361,7 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
                     title={selectionModeHeader ? translate('common.selectMultiple') : currentTagListName}
                     onBackButtonPress={() => {
                         if (isMobileSelectionModeEnabled) {
-                            setSelectedTags([]);
+                            setSelectedTags(new Set());
                             turnOffMobileSelectionMode();
                             return;
                         }
@@ -381,7 +382,7 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
                         tags={tagRows}
                         hasDependentTags={hasDependentTags}
                         selectionEnabled={canWriteTags && !hasDependentTags}
-                        selectedKeys={selectedTags}
+                        selectedKeys={selectedTagKeys}
                         headerComponent={tableHeaderComponent}
                         onRowSelectionChange={setSelectedTags}
                     />

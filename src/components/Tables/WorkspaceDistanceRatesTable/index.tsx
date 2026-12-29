@@ -46,7 +46,7 @@ type WorkspaceDistanceRatesTableProps = {
     policyID: string;
     unit?: Unit;
     selectionEnabled: boolean;
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
     canWriteDistanceRates: boolean;
 
     /** Whether the workspace tracks tax and distance rates track tax. The tax reclaimable column also needs a rate with an amount. */
@@ -54,7 +54,7 @@ type WorkspaceDistanceRatesTableProps = {
 
     /** Unmodified government rates only show the auto-generated icon while this is on. */
     isGovernmentRateAutoUpdateEnabled: boolean;
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     headerComponent?: React.ReactElement;
 
     /** The actions the selected rates support, offered in the floating bar the wide layout shows while rows are selected. */

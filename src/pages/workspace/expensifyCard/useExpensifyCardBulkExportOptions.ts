@@ -17,7 +17,7 @@ type UseExpensifyCardBulkExportOptionsParams = {
     cardRows: WorkspaceExpensifyCardTableRowData[];
 
     /** The keys of the rows the export applies to */
-    selectedCardKeys: string[];
+    selectedCardKeys: ReadonlySet<string>;
 
     personalDetails: PersonalDetailsList | undefined;
 
@@ -54,8 +54,7 @@ function useExpensifyCardBulkExportOptions({
             value: CONST.EXPENSIFY_CARD.BULK_ACTIONS.EXPORT_CSV,
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.BULK_ACTIONS_EXPORT_CSV,
             onSelected: () => {
-                const selectedCardKeySet = new Set(selectedCardKeys);
-                const selectedCards = cardRows.filter((row) => selectedCardKeySet.has(row.keyForList)).map((row) => row.card);
+                const selectedCards = cardRows.filter((row) => selectedCardKeys.has(row.keyForList)).map((row) => row.card);
                 exportExpensifyCardListToCSV({
                     policyID,
                     cards: selectedCards,

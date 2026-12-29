@@ -98,8 +98,8 @@ function WorkspacesListPage() {
     const [activeFlow, setActiveFlow] = useState<ActiveWorkspaceFlow>();
     const [policyIDsToLeave, setPolicyIDsToLeave] = useState<string[]>();
     const [policyIDsToArchive, setPolicyIDsToArchive] = useState<string[]>();
-    const [selectedPolicyIDs, setSelectedPolicyIDs] = useState<string[]>([]);
-    const clearSelection = () => setSelectedPolicyIDs([]);
+    const [selectedPolicyIDs, setSelectedPolicyIDs] = useState<ReadonlySet<string>>(() => new Set());
+    const clearSelection = () => setSelectedPolicyIDs(new Set());
     const [duplicateWorkspacePolicyID] = useOnyx(ONYXKEYS.DUPLICATE_WORKSPACE, {selector: (duplicateWorkspace) => duplicateWorkspace?.policyID});
     const {workspaceRows, selectedRows} = useWorkspaceRows(selectedPolicyIDs, duplicateWorkspacePolicyID);
 

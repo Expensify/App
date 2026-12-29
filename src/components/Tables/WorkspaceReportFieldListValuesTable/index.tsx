@@ -34,10 +34,10 @@ type ReportFieldListValueRowData = TableData & {
 type WorkspaceReportFieldListValuesTableProps = {
     listValues: ReportFieldListValueRowData[];
     selectionEnabled: boolean;
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
     /** Content rendered above the table header inside the scrollable list */
     headerComponent?: React.ReactElement;
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     isInvoicePage: boolean;
 };
 

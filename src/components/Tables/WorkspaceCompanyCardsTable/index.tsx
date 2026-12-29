@@ -26,6 +26,7 @@ import {renameCompanyCardInline} from '@libs/actions/Policy/InlineEdit';
 import {formatMaskedCardName, getCardLastUpdated, getDefaultCardName} from '@libs/CardUtils';
 import DateUtils from '@libs/DateUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
+import intersectSets from '@libs/intersectSets';
 import {getConnectedIntegration} from '@libs/PolicyUtils';
 import showInlineEditError from '@libs/showInlineEditError';
 import tokenizedSearch from '@libs/tokenizedSearch';
@@ -88,6 +89,8 @@ type WorkspaceCompanyCardsTableProps = {
     onReloadFeed: () => void;
 };
 
+const emptySelectedCardKeys: ReadonlySet<string> = new Set();
+
 function WorkspaceCompanyCardsTable({
     ref,
     policyID,
@@ -124,8 +127,8 @@ function WorkspaceCompanyCardsTable({
     const policy = usePolicy(policyID);
     const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
-    const [selectedCardKeys, setSelectedCardKeys] = useState<string[]>([]);
-    const clearCardSelection = () => setSelectedCardKeys([]);
+    const [selectedCardKeys, setSelectedCardKeys] = useState<ReadonlySet<string>>(() => new Set());
+    const clearCardSelection = () => setSelectedCardKeys(new Set());
     useImperativeHandle(ref, () => ({clearSelection: clearCardSelection}));
     // Only the people the cards are assigned to are shown, so writes to anyone else's profile skip this table
     const [personalDetails] = usePersonalDetailsByIDs((companyCardEntries ?? []).map(({assignedCard}) => assignedCard?.accountID));
@@ -196,7 +199,7 @@ function WorkspaceCompanyCardsTable({
     const isGB = countryByIp === CONST.COUNTRY.GB;
     const shouldShowGBDisclaimer = isGB && (isNoFeed || hasNoAssignedCard);
     const shouldUseNarrowTableLayout = shouldUseNarrowLayout || isMediumScreenWidth;
-    const isSelectionModeActive = selectedCardKeys.length > 0 || isSelectionModeEnabled;
+    const isSelectionModeActive = selectedCardKeys.size > 0 || isSelectionModeEnabled;
 
     // Drives the actions column's dynamic sizing below. Mirrors the row's own Assign button condition rather than
     // isAssigningCardDisabled, since a disabled Assign button still renders and needs the same space as an enabled one.
@@ -370,16 +373,14 @@ function WorkspaceCompanyCardsTable({
     const [selectedCardsFeedName, setSelectedCardsFeedName] = useState(feedName);
     const isSelectedCardsFeedCurrent = selectedCardsFeedName === feedName;
     const selectableCardKeySet = new Set(cardsData.filter((card) => !card.disabled).map((card) => card.keyForList));
-    const selectedCardKeysForCurrentData = isSelectedCardsFeedCurrent ? selectedCardKeys.filter((key) => selectableCardKeySet.has(key)) : [];
-    const areSelectedCardKeysPruned =
-        selectedCardKeys.length === selectedCardKeysForCurrentData.length && selectedCardKeys.every((key, index) => key === selectedCardKeysForCurrentData.at(index));
+    const selectedCardKeysForCurrentData = isSelectedCardsFeedCurrent ? intersectSets(selectedCardKeys, selectableCardKeySet) : emptySelectedCardKeys;
 
     if (!isSelectedCardsFeedCurrent) {
         setSelectedCardsFeedName(feedName);
-        if (selectedCardKeys.length > 0) {
-            setSelectedCardKeys([]);
+        if (selectedCardKeys.size > 0) {
+            setSelectedCardKeys(selectedCardKeysForCurrentData);
         }
-    } else if (!areSelectedCardKeysPruned) {
+    } else if (selectedCardKeys !== selectedCardKeysForCurrentData) {
         setSelectedCardKeys(selectedCardKeysForCurrentData);
     }
 
@@ -553,8 +554,7 @@ function WorkspaceCompanyCardsTable({
         ) : undefined;
     // Derived here rather than from the table's own rows, so the floating bar and the narrow layout's dropdown are
     // built from one selection.
-    const validSelectedCardKeySet = new Set(validSelectedCardKeys);
-    const selectedCards = cardsData.filter((card) => !card.disabled && validSelectedCardKeySet.has(keyExtractor(card)));
+    const selectedCards = cardsData.filter((card) => !card.disabled && validSelectedCardKeys.has(keyExtractor(card)));
     const bulkActionOptions = useWorkspaceCompanyCardsBulkActions({
         policyID,
         domainOrWorkspaceAccountID,

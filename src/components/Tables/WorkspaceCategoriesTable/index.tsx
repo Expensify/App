@@ -51,10 +51,10 @@ type WorkspaceCategoriesTableProps = {
     shouldShowGLCodeColumn: boolean;
     shouldShowPayrollCodeColumn: boolean;
     shouldShowApproverColumn: boolean;
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
     emptyStateSubtitleText: React.ReactNode;
     emptyStateButtons: EmptyStateButton[] | undefined;
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     headerComponent?: React.ReactElement;
 
     /** The actions the selected categories support, offered in the floating bar the wide layout shows while rows are selected. */

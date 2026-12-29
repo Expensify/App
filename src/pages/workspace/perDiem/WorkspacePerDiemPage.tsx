@@ -92,7 +92,7 @@ function WorkspacePerDiemPage({route}: WorkspacePerDiemPageProps) {
     const [selectedSubRateKeys, setSelectedSubRateKeys] = useFilteredSelection(selectableSubRatesByKey, filterSelectableSubRate);
 
     const clearTableSelection = () => {
-        setSelectedSubRateKeys((prev) => (prev.length > 0 ? [] : prev));
+        setSelectedSubRateKeys((prev) => (prev.size > 0 ? new Set() : prev));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
@@ -113,9 +113,9 @@ function WorkspacePerDiemPage({route}: WorkspacePerDiemPageProps) {
     };
 
     const handleDeletePerDiemRates = () => {
-        const subRatesToDelete = selectedSubRateKeys.map((rowKey) => selectableSubRatesByKey[rowKey]).filter((subRate): subRate is SubRateData => !!subRate);
+        const subRatesToDelete = Array.from(selectedSubRateKeys, (rowKey) => selectableSubRatesByKey[rowKey]).filter((subRate): subRate is SubRateData => !!subRate);
         deleteWorkspacePerDiemRates(policyID, customUnit, subRatesToDelete);
-        setSelectedSubRateKeys([]);
+        setSelectedSubRateKeys(new Set());
         turnOffMobileSelectionMode();
     };
 
@@ -169,14 +169,14 @@ function WorkspacePerDiemPage({route}: WorkspacePerDiemPageProps) {
     const bulkActionOptions: Array<DropdownOption<DeepValueOf<typeof CONST.POLICY.BULK_ACTION_TYPES>>> = [
         {
             icon: expensifyIcons.Trashcan,
-            text: translate('workspace.perDiem.deleteRates', {count: selectedSubRateKeys.length}),
+            text: translate('workspace.perDiem.deleteRates', {count: selectedSubRateKeys.size}),
             value: CONST.POLICY.BULK_ACTION_TYPES.DELETE,
             sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.PER_DIEM.BULK_ACTIONS_DELETE,
             shouldSkipFocusRestore: true,
             onSelected: async () => {
                 const {action} = await showConfirmModal({
                     title: translate('workspace.perDiem.deletePerDiemRate'),
-                    prompt: translate('workspace.perDiem.areYouSureDelete', {count: selectedSubRateKeys.length}),
+                    prompt: translate('workspace.perDiem.areYouSureDelete', {count: selectedSubRateKeys.size}),
                     confirmText: translate('common.delete'),
                     cancelText: translate('common.cancel'),
                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,
@@ -198,11 +198,11 @@ function WorkspacePerDiemPage({route}: WorkspacePerDiemPageProps) {
                     onPress={() => null}
                     shouldAlwaysShowDropdownMenu
                     size={CONST.BUTTON_SIZE.MEDIUM}
-                    customText={translate('workspace.common.selected', {count: selectedSubRateKeys.length})}
+                    customText={translate('workspace.common.selected', {count: selectedSubRateKeys.size})}
                     options={bulkActionOptions}
                     isSplitButton={false}
                     style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
-                    isDisabled={!selectedSubRateKeys.length}
+                    isDisabled={!selectedSubRateKeys.size}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.PER_DIEM.BULK_ACTIONS_DROPDOWN}
                 />
             );
@@ -232,7 +232,7 @@ function WorkspacePerDiemPage({route}: WorkspacePerDiemPageProps) {
             return;
         }
 
-        setSelectedSubRateKeys([]);
+        setSelectedSubRateKeys(new Set());
     }, [setSelectedSubRateKeys, isMobileSelectionModeEnabled]);
 
     useSearchBackPress({

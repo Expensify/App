@@ -56,8 +56,8 @@ type WorkspaceTagTableRowData = TableData & {
 type WorkspaceTagsTableProps = {
     tags: WorkspaceTagTableRowData[];
     selectionEnabled: boolean;
-    selectedKeys: string[];
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    selectedKeys: ReadonlySet<string>;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     isMultiLevelTags: boolean;
     hasDependentTags: boolean;
     shouldShowGLCodeColumn: boolean;

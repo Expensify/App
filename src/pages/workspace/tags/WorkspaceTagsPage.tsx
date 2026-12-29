@@ -30,6 +30,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useSearchBackPress from '@hooks/useSearchBackPress';
+import useSelectedKeysArray from '@hooks/useSelectedKeysArray';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
@@ -135,7 +136,8 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
         openPolicyTagsPage(policyID);
     };
 
-    const [selectedTagKeys, setSelectedTagKeys] = useState<string[]>([]);
+    const [selectedTags, setSelectedTagKeys] = useState<ReadonlySet<string>>(() => new Set());
+    const selectedTagKeys = useSelectedKeysArray(selectedTags);
 
     const {isOffline} = useNetwork({onReconnect: fetchTags});
 
@@ -146,7 +148,7 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
     }, []);
 
     const clearTableSelection = () => {
-        setSelectedTagKeys((prevSelectedTagKeys) => (prevSelectedTagKeys.length > 0 ? [] : prevSelectedTagKeys));
+        setSelectedTagKeys((prevSelectedTagKeys) => (prevSelectedTagKeys.size > 0 ? new Set() : prevSelectedTagKeys));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
@@ -198,7 +200,7 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
         }
 
         setSelectedTagKeys((prevSelectedTags) => {
-            const newSelectedTags = [];
+            const newSelectedTags = new Set<string>();
 
             // After a bulk delete every selected tag can be missing, so index renamed tags by their previous name once.
             // The first tag with a previous name wins, the same one Array.find would return.
@@ -214,13 +216,13 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
                 if (!tagExists) {
                     const renamedTagName = renamedTagNameByPreviousName.get(tagName);
                     if (renamedTagName !== undefined) {
-                        newSelectedTags.push(renamedTagName);
+                        newSelectedTags.add(renamedTagName);
                         continue;
                     }
                 }
 
                 if (tagExists && tagExists.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-                    newSelectedTags.push(tagName);
+                    newSelectedTags.add(tagName);
                 }
             }
 
@@ -825,7 +827,7 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
                     <WorkspaceTagsTable
                         tags={tagRows}
                         selectionEnabled={isSelectionEnabled}
-                        selectedKeys={selectedTagKeys}
+                        selectedKeys={selectedTags}
                         isMultiLevelTags={isMultiLevelTags}
                         hasDependentTags={hasDependentTags}
                         shouldShowApproverColumn={shouldShowApproverColumn}

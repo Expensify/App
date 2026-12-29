@@ -1,3 +1,5 @@
+import filterSet from '@libs/filterSet';
+
 import {useState} from 'react';
 
 /**
@@ -6,11 +8,11 @@ import {useState} from 'react';
  *
  * @param options - Option data
  * @param filter - Filter function
- * @returns A tuple containing the array of selected keys and a function to update the selected keys.
+ * @returns The filtered selection and its setter.
  */
 function useFilteredSelection<TKey extends string | number, TValue>(options: Record<TKey, TValue> | undefined, filter: (option: TValue | undefined) => boolean) {
-    const [selectedKeys, setSelectedKeys] = useState<TKey[]>([]);
-    const selectedOptions = selectedKeys.filter((key) => filter(options?.[key]));
+    const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<TKey>>(() => new Set());
+    const selectedOptions = filterSet(selectedKeys, (key) => filter(options?.[key]));
     return [selectedOptions, setSelectedKeys] as const;
 }
 

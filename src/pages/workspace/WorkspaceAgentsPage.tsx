@@ -108,7 +108,7 @@ function WorkspaceAgentsPage({route}: WorkspaceAgentsPageProps) {
 
     const bulkActionsButtonOptions: Array<DropdownOption<DeepValueOf<typeof CONST.AGENTS.BULK_ACTION_TYPES>>> = [
         {
-            text: translate('agentsPage.deleteAgentsTitle', {count: selectedAgentKeys.length}),
+            text: translate('agentsPage.deleteAgentsTitle', {count: selectedAgentKeys.size}),
             value: CONST.AGENTS.BULK_ACTION_TYPES.DELETE,
             icon: icons.Trashcan,
             shouldSkipFocusRestore: true,
@@ -122,12 +122,12 @@ function WorkspaceAgentsPage({route}: WorkspaceAgentsPageProps) {
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.AGENTS.BULK_ACTIONS_DROPDOWN}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             shouldAlwaysShowDropdownMenu
-            customText={translate('workspace.common.selected', {count: selectedAgentKeys.length})}
+            customText={translate('workspace.common.selected', {count: selectedAgentKeys.size})}
             size={CONST.BUTTON_SIZE.MEDIUM}
             onPress={() => null}
             options={bulkActionsButtonOptions}
             isSplitButton={false}
-            isDisabled={!selectedAgentKeys.length}
+            isDisabled={!selectedAgentKeys.size}
         />
     ) : (
         newAgentButton

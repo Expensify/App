@@ -122,7 +122,7 @@ function renderTable(cards: WorkspaceExpensifyCardTableRowData[], shouldShowExpo
                 policy={undefined}
                 cards={cards}
                 selectionEnabled={false}
-                selectedKeys={[]}
+                selectedKeys={new Set()}
                 onRowSelectionChange={jest.fn()}
                 shouldShowExportAccountColumn={shouldShowExportAccountColumn}
             />

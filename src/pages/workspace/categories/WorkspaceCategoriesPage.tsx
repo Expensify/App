@@ -34,6 +34,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useSearchBackPress from '@hooks/useSearchBackPress';
+import useSelectedKeysArray from '@hooks/useSelectedKeysArray';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
@@ -102,11 +103,12 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
     const {canWrite: canWriteCategories, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.CATEGORIES);
     const buildDynamicRoute = useScreenBoundDynamicRoute();
 
-    const [selectedCategoryKeys, setSelectedCategoryKeys] = useState<string[]>([]);
+    const [selectedCategories, setSelectedCategoryKeys] = useState<ReadonlySet<string>>(() => new Set());
+    const selectedCategoryKeys = useSelectedKeysArray(selectedCategories);
     const [categoriesSelectedForBulkEditCount = 0] = useOnyx(ONYXKEYS.RAM_ONLY_WORKSPACE_CATEGORIES_SELECTED_FOR_BULK_EDIT, {
         selector: (selection) => selection?.categoryNames.length,
     });
-    useEndSelectionWhenBulkEditCleared(categoriesSelectedForBulkEditCount, () => setSelectedCategoryKeys([]));
+    useEndSelectionWhenBulkEditCleared(categoriesSelectedForBulkEditCount, () => setSelectedCategoryKeys(new Set()));
 
     const canSelectMultiple = canWriteCategories && (isSmallScreenWidth ? isMobileSelectionModeEnabled : true);
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Close', 'Download', 'Eye', 'Gear', 'Plus', 'Table', 'Trashcan']);
@@ -143,7 +145,7 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
     }, []);
 
     const clearTableSelection = () => {
-        setSelectedCategoryKeys((prevSelectedCategoryKeys) => (prevSelectedCategoryKeys.length > 0 ? [] : prevSelectedCategoryKeys));
+        setSelectedCategoryKeys((prevSelectedCategoryKeys) => (prevSelectedCategoryKeys.size > 0 ? new Set() : prevSelectedCategoryKeys));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
@@ -154,7 +156,7 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
         }
 
         setSelectedCategoryKeys((prevSelectedCategories) => {
-            const newSelectedCategories = [];
+            const newSelectedCategories = new Set<string>();
 
             // After a bulk delete every selected category can be missing, so index renamed categories by their previous name once.
             // The first category with a previous name wins, the same one Array.find would return.
@@ -170,13 +172,13 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
                 if (!categoryExists) {
                     const renamedCategoryName = renamedCategoryNameByPreviousName.get(categoryName);
                     if (renamedCategoryName !== undefined) {
-                        newSelectedCategories.push(renamedCategoryName);
+                        newSelectedCategories.add(renamedCategoryName);
                         continue;
                     }
                 }
 
                 if (categoryExists && categoryExists.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-                    newSelectedCategories.push(categoryName);
+                    newSelectedCategories.add(categoryName);
                 }
             }
 
@@ -759,7 +761,7 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
                     <WorkspaceCategoriesTable
                         categories={categoryRows}
                         selectionEnabled={canWriteCategories}
-                        selectedKeys={selectedCategoryKeys}
+                        selectedKeys={selectedCategories}
                         emptyStateSubtitleText={subtitleText}
                         emptyStateButtons={emptyStateButtons}
                         shouldShowGLCodeColumn={shouldShowGLCodeColumn}

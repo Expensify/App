@@ -24,7 +24,7 @@ import ROUTES from '@src/ROUTES';
 import {createDisplayDetailsByAccountIDsSelector} from '@src/selectors/PersonalDetails';
 import {workspaceListDataSelector} from '@src/selectors/Policy';
 
-function useWorkspaceRows(selectedPolicyIDs: string[], duplicateWorkspacePolicyID: string | undefined) {
+function useWorkspaceRows(selectedPolicyIDs: ReadonlySet<string>, duplicateWorkspacePolicyID: string | undefined) {
     const {translate, formatPhoneNumber} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isBetaEnabled} = usePermissions();
@@ -141,7 +141,7 @@ function useWorkspaceRows(selectedPolicyIDs: string[], duplicateWorkspacePolicyI
         }
     }
 
-    const selectedRows = workspaceRows.filter((row) => selectedPolicyIDs.includes(row.policyID));
+    const selectedRows = workspaceRows.filter((row) => selectedPolicyIDs.has(row.policyID));
 
     return {workspaceRows, selectedRows};
 }

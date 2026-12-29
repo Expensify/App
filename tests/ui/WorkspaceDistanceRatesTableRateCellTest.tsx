@@ -74,7 +74,7 @@ function buildTable({canWriteDistanceRates, canEditRate}: RenderOptions) {
                                 policyID="policy-1"
                                 unit={CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES}
                                 selectionEnabled={false}
-                                selectedKeys={[]}
+                                selectedKeys={new Set()}
                                 canWriteDistanceRates={canWriteDistanceRates}
                                 isDistanceRateTaxEnabled={false}
                                 isGovernmentRateAutoUpdateEnabled

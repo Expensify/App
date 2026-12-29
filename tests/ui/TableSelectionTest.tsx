@@ -121,7 +121,7 @@ function renderSelectableTable(shouldEnableSelectionInNarrowPaneModal: boolean) 
             renderItem={renderItem}
             keyExtractor={(item) => item.keyForList}
             selectionEnabled
-            selectedKeys={[]}
+            selectedKeys={new Set()}
             onRowSelectionChange={jest.fn()}
             shouldEnableSelectionInNarrowPaneModal={shouldEnableSelectionInNarrowPaneModal}
         >

@@ -24,6 +24,7 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import {useReportName} from '@hooks/useReportNames';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchBackPress from '@hooks/useSearchBackPress';
+import useSelectedKeysArray from '@hooks/useSelectedKeysArray';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
@@ -113,14 +114,15 @@ function DynamicReportParticipantsPage({report}: DynamicReportParticipantsPagePr
         return !!participantsForDisplayMap[participant.accountID] && !participantsForDisplayMap[participant.accountID].isPendingDelete;
     };
 
-    const [selectedMembers, setSelectedMembers] = useFilteredSelection(personalDetailsParticipants, filterParticipants);
+    const [selectedAccountIDs, setSelectedMembers] = useFilteredSelection(personalDetailsParticipants, filterParticipants);
+    const selectedMembers = useSelectedKeysArray(selectedAccountIDs);
     // Bulk member actions (remove, change role) only exist for group chats, so expense reports always render the invite button instead.
     const shouldShowBulkActionsButton = isGroupChat && (isSmallScreenWidth ? canSelectMultiple : selectedMembers.length > 0);
     const firstSelectedMember = selectedMembers?.at(0);
     const [firstSelectedMemberDetails] = usePersonalDetail(firstSelectedMember);
 
     // The Table stores selection as string keys, while this page tracks accountIDs as numbers.
-    const onRowSelectionChange = (keys: string[]) => setSelectedMembers(keys.map(Number));
+    const updateSelectedParticipants = (keys: ReadonlySet<string>) => setSelectedMembers(new Set(Array.from(keys, Number)));
 
     // Get the active chat members by filtering out the pending members with delete action
     const activeParticipants = participantsForDisplay.filter((participant) => isOffline || !participant.isPendingDelete);
@@ -135,7 +137,7 @@ function DynamicReportParticipantsPage({report}: DynamicReportParticipantsPagePr
     }, []);
 
     useSearchBackPress({
-        onClearSelection: () => setSelectedMembers([]),
+        onClearSelection: () => setSelectedMembers(new Set()),
         onNavigationCallBack: () => {
             if (!report) {
                 return;
@@ -148,7 +150,7 @@ function DynamicReportParticipantsPage({report}: DynamicReportParticipantsPagePr
     const removeUsers = () => {
         const accountIDsToRemove = selectedMembers.filter((id) => id !== currentUserAccountID);
         removeFromGroupChat(report, accountIDsToRemove);
-        setSelectedMembers([]);
+        setSelectedMembers(new Set());
     };
 
     const showRemoveMembersModal = async () => {
@@ -171,7 +173,7 @@ function DynamicReportParticipantsPage({report}: DynamicReportParticipantsPagePr
     const changeUserRole = (role: ValueOf<typeof CONST.REPORT.ROLE>) => {
         const accountIDsToUpdate = selectedMembers.filter((id) => report.participants?.[id].role !== role);
         updateGroupChatMemberRoles(report.reportID, accountIDsToUpdate, role);
-        setSelectedMembers([]);
+        setSelectedMembers(new Set());
     };
 
     const openMemberDetails = (accountID: number) => {
@@ -200,7 +202,7 @@ function DynamicReportParticipantsPage({report}: DynamicReportParticipantsPagePr
         };
     });
 
-    const selectedKeys = selectedMembers.map(String);
+    const selectedKeys = new Set(Array.from(selectedAccountIDs, String));
 
     const isAtLeastOneAdminSelected = selectedMembers.some((accountId) => participantsForDisplayMap[accountId]?.role === CONST.REPORT.ROLE.ADMIN);
     const isAtLeastOneMemberSelected = selectedMembers.some((accountId) => participantsForDisplayMap[accountId]?.role === CONST.REPORT.ROLE.MEMBER);
@@ -285,7 +287,7 @@ function DynamicReportParticipantsPage({report}: DynamicReportParticipantsPagePr
                     title={selectionModeHeader ? translate('common.selectMultiple') : headerTitle}
                     onBackButtonPress={() => {
                         if (isMobileSelectionModeEnabled) {
-                            setSelectedMembers([]);
+                            setSelectedMembers(new Set());
                             turnOffMobileSelectionMode();
                             return;
                         }
@@ -305,7 +307,7 @@ function DynamicReportParticipantsPage({report}: DynamicReportParticipantsPagePr
                         isGroupChat={isGroupChat}
                         selectionEnabled={isCurrentUserGroupChatAdmin}
                         selectedKeys={selectedKeys}
-                        onRowSelectionChange={onRowSelectionChange}
+                        onRowSelectionChange={updateSelectedParticipants}
                     />
                 </View>
             </FullPageNotFoundView>
