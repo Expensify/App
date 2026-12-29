@@ -1,6 +1,8 @@
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getAdaptedStateFromPath from '@libs/Navigation/helpers/getAdaptedStateFromPath';
 
 import NAVIGATORS from '@src/NAVIGATORS';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import {findFocusedRoute} from '@react-navigation/native';
@@ -16,6 +18,17 @@ describe('dynamic settings RHP screens on a fresh load', () => {
         const state = getAdaptedStateFromPath(path, undefined);
 
         // Then the security code screen opens above the agent builder
+        expect(state && findFocusedRoute(state)?.name).toBe(SCREENS.SETTINGS.DYNAMIC_VERIFY_ACCOUNT);
+    });
+
+    it('opens account verification from Gmail setup', () => {
+        // Given an owner verifying their primary login before connecting Gmail
+        const path = createDynamicRoute(DYNAMIC_ROUTES.VERIFY_ACCOUNT.path, ROUTES.SETTINGS_CONNECTIONS_CONNECT_GMAIL);
+
+        // When the router resolves the verification URL
+        const state = getAdaptedStateFromPath(path, undefined);
+
+        // Then the security code screen opens above Gmail setup
         expect(state && findFocusedRoute(state)?.name).toBe(SCREENS.SETTINGS.DYNAMIC_VERIFY_ACCOUNT);
     });
 
