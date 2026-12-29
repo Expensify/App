@@ -2,7 +2,7 @@ import {isAnonymousUser} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Account, AnyRequest, Credentials, IntroSelected, Onboarding, Policy, Report, Session as SessionOnyx} from '@src/types/onyx';
+import type {Account, AnyRequest, CardList, Credentials, IntroSelected, Onboarding, Policy, Report, Session as SessionOnyx} from '@src/types/onyx';
 
 import type {Connection} from 'react-native-onyx';
 
@@ -22,6 +22,7 @@ const state: {
     onboardingAdminsChatReportID?: string;
     activePolicyID?: string;
     policies?: Record<string, Policy | undefined>;
+    cardList?: CardList;
 } = {};
 
 Onyx.connectWithoutView({key: ONYXKEYS.SESSION, callback: (value) => (state.session = value)});
@@ -34,6 +35,7 @@ Onyx.connectWithoutView({key: ONYXKEYS.ONBOARDING_POLICY_ID, callback: (value) =
 Onyx.connectWithoutView({key: ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID, callback: (value) => (state.onboardingAdminsChatReportID = value)});
 Onyx.connectWithoutView({key: ONYXKEYS.NVP_ACTIVE_POLICY_ID, callback: (value) => (state.activePolicyID = value)});
 Onyx.connectWithoutView({key: ONYXKEYS.COLLECTION.POLICY, callback: (policies) => (state.policies = policies)});
+Onyx.connectWithoutView({key: ONYXKEYS.CARD_LIST, callback: (value) => (state.cardList = value)});
 
 function getPendingCommandNames(value: AnyRequest | AnyRequest[] | null | undefined): Set<string> {
     const requests = Array.isArray(value) ? value : [value];

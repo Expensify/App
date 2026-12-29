@@ -1,10 +1,12 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
+import importTransactionsFromCSV from '@libs/actions/ImportTransactions';
 import {isEmpty as isQueuedOnyxUpdatesEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {getOnboardingMessages} from '@libs/actions/Welcome/OnboardingFlow';
 import {waitForWrites} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import parseCSVDate from '@libs/CSVDateUtils';
 import getIsSmallScreenWidth from '@libs/getIsSmallScreenWidth';
 import {formatPhoneNumber} from '@libs/LocalePhoneNumber';
 import {translate} from '@libs/Localize';
@@ -26,7 +28,7 @@ import {
 import {generateAccountID} from '@libs/UserUtils';
 
 import {addMembersToWorkspace} from '@userActions/Policy/Member';
-import {createWorkspace, openPolicyInitialPage, openWorkspace} from '@userActions/Policy/Policy';
+import {createWorkspace, openPolicyInitialPage, openWorkspace, upgradeToCorporate} from '@userActions/Policy/Policy';
 import {generateDefaultWorkspaceName, generatePolicyID} from '@userActions/Policy/PolicyDraft';
 import {completeOnboarding} from '@userActions/Report';
 import {beginSignIn, isAnonymousUser, signUpUser} from '@userActions/Session';
@@ -40,6 +42,7 @@ import type PolicyEmployee from '@src/types/onyx/PolicyEmployee';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {hasActiveAdminPoliciesSelector, lastWorkspaceNumberSelector, ownerPoliciesSelector} from '@selectors/Policy';
+import {format} from 'date-fns';
 import {Str} from 'expensify-common';
 
 import {getCurrentAccountID, getOnboardingCompletedFlag, getPolicy, getSessionLogin, isRequestPending, isSignedIn, markSignInAttemptLoading, state} from './appductState';
@@ -83,6 +86,9 @@ const READ_GRACE_MS = 3_000;
 // Shared by each handler's serial waits, so they cannot sum past the 180s timeoutMs the tools declare.
 const TOOL_DEADLINE_MS = 165_000;
 const MAX_INVITEES = 20;
+const UPGRADE_START_BUDGET_MS = 3_000;
+const CARD_IMPORT_BUDGET_MS = 90_000;
+const MAX_CARD_EXPENSES = 20;
 
 const stringInputSchema = (...fields: string[]) => ({
     type: 'object',
@@ -727,6 +733,163 @@ const inviteMembers: AppductTool = {
     },
 };
 
-const tools: AppductTool[] = [getState, signIn, completeOnboardingTool, createWorkspaceTool, inviteMembers];
+const upgradeWorkspace: AppductTool = {
+    name: 'upgrade_workspace',
+    description:
+        'Upgrade a workspace the signed-in user administers from the Collect plan to the Control plan, through the same action the upgrade page performs. ' +
+        'ok:true means the server accepted the upgrade and the workspace is on Control; already:true when it was before the call. ' +
+        'Returns ok:false with a reason instead of throwing.',
+    inputSchema: stringInputSchema('policyID'),
+    outputSchema: OUTPUT_SCHEMA,
+    timeoutMs: 180_000,
+    handler: async (input) => {
+        const policyID = text(input.policyID);
+        if (!policyID) {
+            return fail('policyID is required and must be a string');
+        }
+        const {until, remaining} = createDeadline(TOOL_DEADLINE_MS);
+
+        if (!(await until(() => isSignedIn() && state.isLoadingApp === false, POLICY_BUDGET_MS))) {
+            return fail(`upgrade preconditions never held: signedIn=${isSignedIn()}, isLoadingApp=${String(state.isLoadingApp)}`);
+        }
+        if (!getPolicy(policyID)?.id) {
+            openPolicyInitialPage(policyID);
+        }
+        const isSettled = () => {
+            const loaded = getPolicy(policyID);
+            return !!loaded?.id && loaded.pendingAction == null && !loaded.isPendingUpgrade;
+        };
+        if (!(await until(isSettled, POLICY_BUDGET_MS))) {
+            return fail(`workspace ${policyID} never loaded, or is still being created or upgraded`);
+        }
+
+        const policy = getPolicy(policyID);
+        const result = {ok: true, state: {policyID, type: CONST.POLICY.TYPE.CORPORATE}};
+        if (policy?.type === CONST.POLICY.TYPE.CORPORATE) {
+            return {...result, already: true};
+        }
+        if (policy?.type !== CONST.POLICY.TYPE.TEAM) {
+            return fail(`only a Collect workspace can be upgraded; ${policyID} has type ${String(policy?.type)}`);
+        }
+        const login = getPersonalDetail(getCurrentAccountID())?.login ?? getSessionLogin() ?? '';
+        if (!isPolicyAdmin(policy, login)) {
+            return fail(`the signed-in user is not an admin of ${policyID}`);
+        }
+
+        upgradeToCorporate(policy);
+        // The optimistic type is already Control, so only the pending flag clearing shows the server answered.
+        if (!(await until(() => getPolicy(policyID)?.type === CONST.POLICY.TYPE.CORPORATE, UPGRADE_START_BUDGET_MS))) {
+            return fail('the upgrade never started');
+        }
+        if (!(await until(() => !getPolicy(policyID)?.isPendingUpgrade, POLICY_BUDGET_MS))) {
+            return fail(queueStuckReason('UpgradeToCorporate', remaining()));
+        }
+        const type = getPolicy(policyID)?.type;
+        return type === CONST.POLICY.TYPE.CORPORATE ? result : fail(`the server rejected the upgrade; ${policyID} is back on type ${String(type)}`);
+    },
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+function parseCardExpenses(value: unknown): {rows: string[][]} | {error: string} {
+    const today = format(new Date(), CONST.DATE.FNS_FORMAT_STRING);
+    if (value === undefined) {
+        return {rows: [[today, 'Test merchant', '10.00']]};
+    }
+    if (!Array.isArray(value) || value.length === 0 || value.length > MAX_CARD_EXPENSES) {
+        return {error: `expenses must be an array of 1 to ${MAX_CARD_EXPENSES} items`};
+    }
+    const rows: string[][] = [];
+    for (const expense of value as unknown[]) {
+        const {merchant, amount, date} = isRecord(expense) ? expense : {};
+        const merchantName = text(merchant);
+        const parsedAmount = Number(amount);
+        const parsedDate = date === undefined ? today : parseCSVDate(text(date));
+        if (!merchantName || !Number.isFinite(parsedAmount) || parsedAmount === 0 || !parsedDate) {
+            return {error: `each expense needs a merchant, a non-zero amount such as 25.00, and optionally a yyyy-MM-dd date; got ${JSON.stringify(expense)}`};
+        }
+        rows.push([parsedDate, merchantName, parsedAmount.toFixed(2)]);
+    }
+    return {rows};
+}
+
+const addPersonalCard: AppductTool = {
+    name: 'add_personal_card',
+    description:
+        'Add a personal card with posted expenses to the signed-in user, through the same spreadsheet import the Wallet page performs. ' +
+        'A positive amount is a charge and a negative one a credit; without expenses the card gets one 10.00 charge dated today. ' +
+        'ok:true means the server accepted the import and the card is in the Wallet; its unreported expenses can take a little longer to finish syncing. ' +
+        'already:true when a card with this name was imported before, in which case no expenses are added. ' +
+        'The card has no bank connection, so it cannot stand in for a bank-linked, broken, company or Expensify card, or for pending expenses. ' +
+        'Returns ok:false with a reason instead of throwing.',
+    inputSchema: {
+        type: 'object',
+        properties: {
+            name: {type: 'string'},
+            currency: {type: 'string'},
+            expenses: {
+                type: 'array',
+                items: {type: 'object', properties: {merchant: {type: 'string'}, amount: {type: 'number'}, date: {type: 'string'}}, required: ['merchant', 'amount']},
+            },
+        },
+        required: ['name'],
+    },
+    outputSchema: OUTPUT_SCHEMA,
+    timeoutMs: 180_000,
+    handler: async (input) => {
+        const name = text(input.name);
+        if (!name) {
+            return fail('name is required and must be a string');
+        }
+        const expenses = parseCardExpenses(input.expenses);
+        if ('error' in expenses) {
+            return fail(expenses.error);
+        }
+        const {until} = createDeadline(TOOL_DEADLINE_MS);
+
+        if (!(await until(() => isSignedIn() && state.isLoadingApp === false, POLICY_BUDGET_MS))) {
+            return fail(`card preconditions never held: signedIn=${isSignedIn()}, isLoadingApp=${String(state.isLoadingApp)}`);
+        }
+        const accountID = getCurrentAccountID();
+        if (!accountID) {
+            return fail('the signed-in user has no accountID yet');
+        }
+        if (isRequestPending(WRITE_COMMANDS.IMPORT_CSV_TRANSACTIONS)) {
+            return fail('a card import is already queued; retry after it settles');
+        }
+
+        const findCard = () =>
+            Object.values(state.cardList ?? {}).find((card) => card?.bank === CONST.PERSONAL_CARDS.BANK_NAME.CSV && (card.nameValuePairs?.cardTitle ?? card.cardName) === name);
+        const existing = findCard();
+        if (existing) {
+            return {ok: true, already: true, state: {cardID: existing.cardID, name}};
+        }
+
+        let titleKey: string | undefined;
+        importTransactionsFromCSV(
+            {
+                data: [0, 1, 2].map((column) => expenses.rows.map((row) => row.at(column) ?? '')),
+                columns: [CONST.CSV_IMPORT_COLUMNS.DATE, CONST.CSV_IMPORT_COLUMNS.MERCHANT, CONST.CSV_IMPORT_COLUMNS.AMOUNT],
+                containsHeader: false,
+                isImportingMultiLevelTags: false,
+                isImportingIndependentMultiLevelTags: false,
+                isGLAdjacent: false,
+                // Card feeds store charges as negative amounts.
+                importTransactionSettings: {cardDisplayName: name, currency: text(input.currency) || CONST.CURRENCY.USD, isReimbursable: true, flipAmountSign: true},
+            },
+            accountID,
+        ).then((outcome) => (titleKey = outcome.titleKey));
+        if (!(await until(() => titleKey !== undefined, CARD_IMPORT_BUDGET_MS))) {
+            return fail(`ImportCSVTransactions got no response within ${CARD_IMPORT_BUDGET_MS}ms (offline?)`);
+        }
+        if (titleKey !== 'spreadsheet.importSuccessfulTitle') {
+            return fail('the server rejected the card import');
+        }
+        const card = findCard();
+        return card ? {ok: true, state: {cardID: card.cardID, name, expenses: expenses.rows.length}} : fail(`the import succeeded but no card named "${name}" is in the Wallet`);
+    },
+};
+
+const tools: AppductTool[] = [getState, signIn, completeOnboardingTool, createWorkspaceTool, inviteMembers, upgradeWorkspace, addPersonalCard];
 
 export default tools;
