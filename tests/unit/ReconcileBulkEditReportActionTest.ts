@@ -190,6 +190,7 @@ describe('ReconcileBulkEditReportAction', () => {
         {field: 'failureData', key: LOCAL_ACTIONS_KEY},
         {field: 'finallyData', key: LOCAL_REPORT_KEY},
         {field: 'queueFlushedData', key: LOCAL_REPORT_KEY},
+        {field: 'responseStoredData', key: LOCAL_REPORT_KEY},
     ] as const)('keeps a local thread needed by a non-bulk edit with $field updates', async ({field, key}) => {
         // Given a normal vendor edit queued after Bulk Edit, with no bulk-edit context to identify its local thread
         const request = makeRequest(true);

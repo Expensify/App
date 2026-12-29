@@ -31,9 +31,9 @@ function WhisperBanner({whisperedTo}: WhisperBannerProps) {
 
     const isMultipleParticipant = whisperedTo.length > 1;
     const isWhisperOnlyVisibleByUser = isCurrentUserTheOnlyParticipant(whisperedTo);
-    const whisperedToPersonalDetails = Object.values(personalDetails ?? {}).filter((details) =>
-        whisperedTo.includes(details?.accountID ?? CONST.DEFAULT_NUMBER_ID),
-    ) as OnyxTypes.PersonalDetails[];
+    const whisperedToPersonalDetails = Object.values(personalDetails ?? {}).filter(
+        (details): details is OnyxTypes.PersonalDetails => !!details && whisperedTo.includes(details.accountID ?? CONST.DEFAULT_NUMBER_ID),
+    );
     const displayNamesWithTooltips = getDisplayNamesWithTooltips(whisperedToPersonalDetails, isMultipleParticipant, localeCompare, formatPhoneNumber, translate);
 
     return (
