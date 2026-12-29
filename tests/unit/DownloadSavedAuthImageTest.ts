@@ -10,6 +10,7 @@ import {translateLocal} from '../utils/TestHelper';
 const mockFetch = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
 const mockMatch = jest.fn<Promise<Response | undefined>, [string, {cacheName: string}]>();
 const mockCreateDownloadLink = jest.fn<void, [string, string]>();
+const mockCreateObjectURL = jest.fn<string, [Blob]>();
 
 jest.mock('@libs/openExternalLink', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/fileDownload/createDownloadLink', () => ({__esModule: true, default: (href: string, fileName: string) => mockCreateDownloadLink(href, fileName)}));
@@ -19,15 +20,18 @@ const IMAGE_URL = `${getApiRoot()}chat-attachments/1/w_photo.jpg`;
 const DOWNLOAD_URL = `${IMAGE_URL}?encryptedAuthToken=token%3D`;
 // jsdom has no createObjectURL, so the test adds one and puts the original state back afterwards
 const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
-const createResponse = (contentType: string) => createMock<Response>({ok: true, status: 200, headers: {get: () => contentType}, blob: () => Promise.resolve(new Blob(['photo']))});
+const createResponse = (contentType: string, content = 'photo') =>
+    createMock<Response>({ok: true, status: 200, headers: {get: () => contentType}, blob: () => Promise.resolve(new Blob([content]))});
+const unreadableResponse = createMock<Response>({ok: true, status: 200, headers: {get: () => 'image/jpeg'}, blob: () => Promise.reject(new Error('unreadable'))});
 
 beforeEach(() => {
     mockFetch.mockReset().mockResolvedValue(createResponse('image/jpeg'));
     mockMatch.mockReset().mockResolvedValue(undefined);
     mockCreateDownloadLink.mockReset();
+    mockCreateObjectURL.mockReset().mockReturnValue('blob:photo');
     global.fetch = mockFetch;
     Object.defineProperty(window, 'caches', {configurable: true, value: {match: mockMatch}});
-    Object.defineProperty(URL, 'createObjectURL', {configurable: true, writable: true, value: () => 'blob:photo'});
+    Object.defineProperty(URL, 'createObjectURL', {configurable: true, writable: true, value: mockCreateObjectURL});
 });
 
 afterEach(() => {
@@ -42,7 +46,8 @@ afterEach(() => {
 describe('download of an image that the app already saved', () => {
     it('takes the saved image and does not ask the server', async () => {
         // Given a photo that the app saved under its address without the token when it was shown
-        mockMatch.mockImplementation((url) => Promise.resolve(url === IMAGE_URL ? createResponse('image/jpeg') : undefined));
+        const savedContent = 'the saved photo';
+        mockMatch.mockImplementation((url) => Promise.resolve(url === IMAGE_URL ? createResponse('image/jpeg', savedContent) : undefined));
 
         // When it is downloaded
         await fetchFileDownload(translateLocal, DOWNLOAD_URL, 'photo.jpg');
@@ -50,12 +55,15 @@ describe('download of an image that the app already saved', () => {
         // Then the saved copy is used, and no request is sent
         expect(mockMatch).toHaveBeenCalledWith(IMAGE_URL, {cacheName: CONST.CACHE_NAME.AUTH_IMAGES});
         expect(mockFetch).not.toHaveBeenCalled();
+        expect(mockCreateObjectURL.mock.calls.at(0)?.[0].size).toBe(savedContent.length);
         expect(mockCreateDownloadLink).toHaveBeenCalledTimes(1);
     });
 
     it.each([
         ['nothing is saved', () => mockMatch.mockResolvedValue(undefined)],
         ['the saved copy is an error page', () => mockMatch.mockResolvedValue(createResponse('text/html'))],
+        ['the saved copy is empty', () => mockMatch.mockResolvedValue(createResponse('image/jpeg', ''))],
+        ['the saved copy cannot be read', () => mockMatch.mockResolvedValue(unreadableResponse)],
         ['the cache cannot be read', () => mockMatch.mockRejectedValue(new Error('unavailable'))],
         ['the browser has no Cache API', () => Reflect.deleteProperty(window, 'caches')],
     ])('asks the server when %s', async (_reason, prepare) => {

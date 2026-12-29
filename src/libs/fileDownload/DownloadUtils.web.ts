@@ -1,6 +1,7 @@
 import alert from '@components/Alert';
 
 import * as ApiUtils from '@libs/ApiUtils';
+import getSavedAuthImage from '@libs/getSavedAuthImage';
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 import {getAuthToken} from '@libs/Network/NetworkStore';
 import openExternalLink from '@libs/openExternalLink';
@@ -12,7 +13,6 @@ import type {FileDownload} from './types';
 
 import createDownloadLink from './createDownloadLink';
 import {appendTimeToFileName, getFileName, isErrorResponseForFileDownload} from './FileUtils';
-import getSavedAuthImage from './getSavedAuthImage';
 
 /**
  * The function downloads an attachment on web platforms.
@@ -56,17 +56,22 @@ const fetchFileDownload: FileDownload = (
         headers: authorizationHeader,
     };
 
-    // An image that the app already showed is saved in the browser, so it doesn't have to come from the server again
-    const getResponse = async () => (requestType === 'get' && !formData ? await getSavedAuthImage(url) : undefined) ?? fetch(url, fetchOptions);
+    const getFile = async () => {
+        // An image that the app already showed is saved in the browser, so it doesn't have to come from the server again
+        const savedImage = requestType === 'get' && !formData ? await getSavedAuthImage(url) : undefined;
+        if (savedImage) {
+            return savedImage;
+        }
 
-    return getResponse()
-        .then((response) => {
-            const contentType = response.headers.get('content-type');
-            if (!response.ok || isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
-            }
-            return response.blob();
-        })
+        const response = await fetch(url, fetchOptions);
+        const contentType = response.headers.get('content-type');
+        if (!response.ok || isErrorResponseForFileDownload(contentType, fileName)) {
+            throw new Error();
+        }
+        return response.blob();
+    };
+
+    return getFile()
         .then((blob) => {
             // Create blob link to download
             const href = URL.createObjectURL(new Blob([blob]));
