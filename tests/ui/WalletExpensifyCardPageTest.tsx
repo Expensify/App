@@ -73,7 +73,7 @@ const userCardID = '1234';
 const virtualCardID = '5678';
 
 // Renders the ExpensifyCardPage inside a navigation container with necessary providers.
-const renderPage = (initialRouteName: typeof SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD, initialParams: SettingsNavigatorParamList[typeof SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD]) => {
+const renderPage = (initialRouteName: typeof SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD, initialParams?: SettingsNavigatorParamList[typeof SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD]) => {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, CurrencyListContextProvider, MultifactorAuthenticationContextProviders]}>
             <PortalProvider>
@@ -121,6 +121,23 @@ describe('ExpensifyCardPage', () => {
             clearRevealedVirtualCardDetails();
         });
         jest.clearAllMocks();
+    });
+
+    it.each([undefined, {cardID: ''}])('shows Not Found when card parameters are missing: %j', async (params) => {
+        // Given a loaded app without a card identifier, including a route with no params object.
+        await TestHelper.signInWithTestUser();
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+        });
+
+        // When the card page mounts from that route.
+        const {unmount} = renderPage(SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD, params);
+
+        // Then the normal missing-card fallback renders instead of a render exception.
+        expect(await screen.findByText(TestHelper.translateLocal('notFound.notHere'))).toBeOnTheScreen();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
     });
 
     it('should show the Report Fraud and Reveal options on screen', async () => {
