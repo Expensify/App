@@ -29,6 +29,9 @@ type DeleteTaskOptions = {
     shouldNavigateBack?: boolean;
     /** Fallback report ID when the deleted task has no parent report. */
     lastAccessedReportID?: string;
+
+    /** Names of the rooms the parent report's messages mention, so its restored last message doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 /**
@@ -77,7 +80,7 @@ function deleteTask(
     conciergeReportID: string | undefined,
     delegateAccountID: number | undefined,
     reportActions: OnyxEntry<OnyxTypes.ReportActions>,
-    {ancestors = [], shouldNavigateBack = true, lastAccessedReportID}: DeleteTaskOptions = {},
+    {ancestors = [], shouldNavigateBack = true, lastAccessedReportID, reportIDToName}: DeleteTaskOptions = {},
 ) {
     if (!report) {
         return;
@@ -112,6 +115,8 @@ function deleteTask(
         currentUserAccountID,
         optimisticReportActions,
         canUserPerformWriteAction,
+        undefined,
+        reportIDToName,
     );
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
         {

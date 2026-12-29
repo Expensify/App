@@ -14,6 +14,7 @@ import useGetIOUReportFromReportAction from '@hooks/useGetIOUReportFromReportAct
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
@@ -91,6 +92,8 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
     });
 
     const [originalReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${originalReportID}`);
+    // Names of the rooms the chat's last messages mention, which deleting a comment writes back as its optimistic last message; nothing is read until an action is being deleted
+    const reportIDToName = useReportIDToNameMapForRecentMessages(reportAction ? [reportID, originalReportID] : [], currentUserAccountID);
     const ancestors = useAncestors(originalReport);
     const {transactions: reportTransactions} = useTransactionsAndViolationsForReport(originalReport?.iouReportID);
 
@@ -161,6 +164,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                     isOffline,
                     currentUserAccountID,
                     visibleReportActionsData,
+                    reportIDToName,
                 });
             });
         }

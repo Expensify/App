@@ -3325,11 +3325,12 @@ function getMemberChangeMessageFragment(
     };
 }
 
-function getUpdateRoomDescriptionFragment(translate: LocalizedTranslate, reportAction: ReportAction, accountIDToName?: Record<string, string>): Message {
+function getUpdateRoomDescriptionFragment(translate: LocalizedTranslate, reportAction: ReportAction): Message {
     const html = getUpdateRoomDescriptionMessage(translate, reportAction);
     return {
         html: `<muted-text>${html}</muted-text>`,
-        text: getReportActionMessage(reportAction) ? getReportActionText(reportAction, undefined, accountIDToName) : '',
+        // TextCommentFragment derives its text from the HTML, so converting the message here would only look up its room mentions for nothing
+        text: '',
         type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
     };
 }

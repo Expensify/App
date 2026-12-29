@@ -3,6 +3,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useOnyx from '@hooks/useOnyx';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 
@@ -49,6 +50,7 @@ function useComposerSubmit(reportID: string) {
     const {report, effectiveTransactionThreadReportID} = useComposerReportData(reportID);
     const [targetReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${effectiveTransactionThreadReportID ?? reportID}`);
     const isReportArchived = useReportIsArchived(reportID);
+    const targetReportIDToName = useReportIDToNameMapForRecentMessages([effectiveTransactionThreadReportID ?? reportID], currentUserPersonalDetails.accountID);
 
     const reportAncestors = useAncestors(report);
     const targetReportAncestors = useAncestors(targetReport);
@@ -100,6 +102,7 @@ function useComposerSubmit(reportID: string) {
                 conciergeReportID,
                 conciergeThreadReportID,
                 openInSidePanel: openThreadInSidePanel,
+                reportIDToName: targetReportIDToName,
             });
             attachmentFileRef.current = null;
             return;
@@ -145,6 +148,7 @@ function useComposerSubmit(reportID: string) {
             conciergeReportID,
             conciergeThreadReportID,
             openInSidePanel: openThreadInSidePanel,
+            reportIDToName: targetReportIDToName,
         });
     };
 

@@ -1,6 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import useReportIDToNameMap, {useMentionedReportIDToNameMap, useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
+import useReportIDToNameMap, {useMentionedReportIDToNameMap, useReportIDToNameMapForRecentMessages, useReportIDToNameMapForReportIDs} from '@hooks/useReportIDToNameMap';
 
 import {
     buildMentionedReportIDToNameMapFromReportNames,
@@ -301,6 +301,81 @@ describe('useReportIDToNameMapForReportIDs', () => {
 
         // Then the header shows the new name, and the report that isn't mentioned is still left out
         expect(result.current).toEqual({[adminsRoomID]: '#renamed'});
+    });
+});
+
+describe('useReportIDToNameMapForRecentMessages', () => {
+    const REPORT_ID = '100';
+    const CURRENT_USER_ACCOUNT_ID = 1;
+    const [oldestRoomID, previousRoomID, lastRoomID] = ['1', '2', '3'];
+    const buildComment = (reportActionID: string, created: string, roomID: string): ReportAction =>
+        createMock<ReportAction>({
+            reportActionID,
+            reportID: REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            created,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: `see <mention-report reportID="${roomID}"></mention-report>`, text: 'see'}],
+        });
+    const oldestComment = buildComment('1001', '2026-12-01 09:00:00.000', oldestRoomID);
+    const previousComment = buildComment('1002', '2026-12-01 10:00:00.000', previousRoomID);
+    const lastComment = buildComment('1003', '2026-12-01 11:00:00.000', lastRoomID);
+
+    const renderRecentMessagesMap = async (reportIDs: Array<string | undefined>) => {
+        const hook = renderHook(() => useReportIDToNameMapForRecentMessages(reportIDs, CURRENT_USER_ACCOUNT_ID));
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+        return hook;
+    };
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${oldestRoomID}`, createReport(oldestRoomID, {reportName: '#oldest'}));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${previousRoomID}`, createReport(previousRoomID, {reportName: '#previous'}));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${lastRoomID}`, createReport(lastRoomID, {reportName: '#last'}));
+        await waitForBatchedUpdates();
+    });
+
+    it('maps the rooms of the last visible action and of the one that replaces it', async () => {
+        // Given a report whose three comments each mention a different room
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            [oldestComment.reportActionID]: oldestComment,
+            [previousComment.reportActionID]: previousComment,
+            [lastComment.reportActionID]: lastComment,
+        });
+
+        // When a handler maps the rooms of the report's recent messages
+        const {result} = await renderRecentMessagesMap([REPORT_ID]);
+
+        // Then the last comment's room is named for a message updated in place, and the previous comment's room for a deleted last message,
+        // while the oldest comment, which no single change can make the last message, is left out
+        expect(result.current).toEqual({[previousRoomID]: '#previous', [lastRoomID]: '#last'});
+    });
+
+    it('follows the recent messages when a newer comment arrives', async () => {
+        // Given a report with two comments
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[oldestComment.reportActionID]: oldestComment, [previousComment.reportActionID]: previousComment});
+        const {result} = await renderRecentMessagesMap([REPORT_ID]);
+        expect(result.current).toEqual({[oldestRoomID]: '#oldest', [previousRoomID]: '#previous'});
+
+        // When a newer comment mentioning another room is added to the report
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[lastComment.reportActionID]: lastComment});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the map moves to the two newest comments, so the next rollback restores the right preview
+        expect(result.current).toEqual({[previousRoomID]: '#previous', [lastRoomID]: '#last'});
+    });
+
+    it('returns an empty map when no report is passed', async () => {
+        // Given a row that can't need the names yet, so it passes no report, or a report that isn't known yet
+        // When mapping the rooms of its recent messages
+        const {result} = await renderRecentMessagesMap([undefined]);
+
+        // Then nothing is looked up
+        expect(result.current).toEqual({});
     });
 });
 
