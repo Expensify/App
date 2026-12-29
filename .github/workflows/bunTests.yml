@@ -8,6 +8,8 @@ on:
       - 'server/**'
       - 'src/**'
       - 'tests/tooling/**'
+      # tests/tooling covers the web build's route lists
+      - 'config/rsbuild/**'
       - '.claude/skills/**'
       - 'tests/utils/**'
       - '.github/actions/javascript/**'

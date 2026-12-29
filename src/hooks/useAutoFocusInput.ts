@@ -38,7 +38,7 @@ type TransitionNavigation = Pick<PlatformStackNavigationProp<RootNavigatorParamL
 export default function useAutoFocusInput(isMultiline = false, shouldFocusOnce = false, transitionNavigation?: TransitionNavigation): UseAutoFocusInput {
     const [isInputInitialized, setIsInputInitialized] = useState(false);
     const [isScreenTransitionEnded, setIsScreenTransitionEnded] = useState(false);
-    const [modal] = useOnyx(ONYXKEYS.MODAL);
+    const [modal] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL);
     const isPopoverVisible = modal?.willAlertModalBecomeVisible && modal?.isPopover;
     const isInLandscapeMode = useIsInLandscapeMode();
     const isScreenReaderEnabled = Accessibility.useScreenReaderStatus();
