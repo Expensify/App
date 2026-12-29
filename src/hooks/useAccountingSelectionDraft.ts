@@ -7,15 +7,22 @@ import {useRef, useState} from 'react';
 
 import useLocalize from './useLocalize';
 
-/** Return false from onSave when validation or an upgrade prevents completing the save. */
-function useAccountingSelectionDraft<T extends ListItem>(data: T[], onSave: (row: T) => void | boolean, allData: T[] = data) {
+/**
+ * Return false from onSave when validation or an upgrade prevents completing the save.
+ * isSelectionChanged can compare persisted semantics when identical row keys have different meanings.
+ */
+function useAccountingSelectionDraft<T extends ListItem>(data: T[], onSave: (row: T) => void | boolean, allData: T[] = data, isSelectionChanged?: (row: T) => boolean) {
     const {translate} = useLocalize();
     const [draftKey, setDraftKey] = useState<string>();
     const didSubmit = useRef(false);
     const savedKey = allData.find((row) => row.isSelected)?.keyForList;
     const selectedKey = draftKey ?? savedKey;
     const selectedRow = selectedKey === undefined ? undefined : allData.find((row) => row.keyForList === selectedKey);
-    const hasChanges = !!selectedRow && !selectedRow.isDisabled && selectedRow.isInteractive !== false && selectedKey !== savedKey;
+    const hasChanges =
+        !!selectedRow &&
+        !selectedRow.isDisabled &&
+        selectedRow.isInteractive !== false &&
+        (isSelectionChanged ? draftKey !== undefined && isSelectionChanged(selectedRow) : selectedKey !== savedKey);
 
     const selectRow = (row: ListItem) => {
         setDraftKey(row.keyForList);
