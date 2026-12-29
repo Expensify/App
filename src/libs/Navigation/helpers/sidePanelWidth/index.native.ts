@@ -2,7 +2,7 @@ import type LiveSizeVariable from '@src/types/utils/LiveSizeVariable';
 
 import type {GetSidePanelInsetStyleValue, SubscribeToLiveSidePanelWidth, WriteSidePanelDockProgress} from './types';
 
-/** The side panel is full-screen on native and never docks, so nothing drags its width or insets the page. */
+/** The side panel is only drawn on web, so nothing drags its width or insets the page. */
 const sidePanelWidthVariable: LiveSizeVariable = {
     write: () => {},
     clear: () => {},
