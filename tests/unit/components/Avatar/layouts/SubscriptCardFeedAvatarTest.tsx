@@ -4,6 +4,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import SubscriptCardFeedAvatar from '@components/Avatar/layouts/SubscriptCardFeedAvatar';
 import Icon from '@components/Icon';
 import Image from '@components/Image';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {useCompanyCardBankIcons, useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
@@ -43,7 +44,7 @@ describe('SubscriptCardFeedAvatar', () => {
         expect(screen.getByTestId('Avatar-Subscript-CardIcon', {includeHiddenElements: true})).toBeOnTheScreen();
         expect(screen.queryByTestId('Avatar-Subscript-SecondaryAvatar')).not.toBeOnTheScreen();
         expect(screen.UNSAFE_queryByType(Image)).toBeNull();
-        expect(screen.UNSAFE_getByType(Icon).props.src).toBe(result.current.VisaCompanyCardDetailLarge);
+        expect(screen.UNSAFE_getByType(Icon).props.src).toEqual(result.current.VisaCompanyCardDetailLarge);
     });
 
     it.each([
@@ -59,6 +60,7 @@ describe('SubscriptCardFeedAvatar', () => {
                 cardFeedIconSize={{width, height}}
                 size={CONST.AVATAR_SIZE.DEFAULT}
             />,
+            {wrapper: OnyxListItemProvider},
         );
         const badge = within(screen.getByTestId('Avatar-Subscript-CardIcon'));
         const image = badge.UNSAFE_getByType(Image);
@@ -71,7 +73,7 @@ describe('SubscriptCardFeedAvatar', () => {
 
         // Then the bank logo stays inset on the existing card frame without a spinner
         const frame = badge.UNSAFE_getByType(Icon);
-        expect(frame.props.src).toBe(result.current.PlaidCompanyCardDetail);
+        expect(frame.props.src).toEqual(result.current.PlaidCompanyCardDetail);
         expect(frame.props.width).toBe(width);
         expect(frame.props.height).toBe(height);
         expect(badge.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
@@ -88,6 +90,7 @@ describe('SubscriptCardFeedAvatar', () => {
                 cardFeedIconSize={{width: 14, height: 9}}
                 size={CONST.AVATAR_SIZE.DEFAULT}
             />,
+            {wrapper: OnyxListItemProvider},
         );
         const badge = within(screen.getByTestId('Avatar-Subscript-CardIcon'));
 
@@ -98,7 +101,7 @@ describe('SubscriptCardFeedAvatar', () => {
         expect(badge.UNSAFE_queryByType(Image)).toBeNull();
         expect(badge.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
         const fallback = badge.UNSAFE_getByType(Icon);
-        expect(fallback.props.src).toBe(result.current.GenericCompanyCardLarge);
+        expect(fallback.props.src).toEqual(result.current.GenericCompanyCardLarge);
         expect(fallback.props.width).toBe(14);
         expect(fallback.props.height).toBe(9);
     });

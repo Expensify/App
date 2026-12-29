@@ -21,9 +21,9 @@ type PlaidCardFeedIconProps = {
     isLarge?: boolean;
     isSmall?: boolean;
     useSkeleton?: boolean;
-    /** Width in px, defaulting to the isLarge / isSmall preset. */
+    /** Width in px for isSmall badges; standalone icons keep their preset. */
     width?: number;
-    /** Height in px, defaulting to the isLarge / isSmall preset. */
+    /** Height in px for isSmall badges; standalone icons keep their preset. */
     height?: number;
     testID?: string;
 };
@@ -42,8 +42,8 @@ function PlaidCardFeedIcon({plaidUrl, style, isLarge, isSmall, useSkeleton = fal
     const presetHeight = isLarge ? variables.cardPreviewHeight : variables.cardIconHeight;
 
     const plaidImageStyle = isLarge ? styles.plaidIcon : styles.plaidIconSmall;
-    const iconWidth = width ?? (isSmall ? variables.cardMiniatureWidth : presetWidth);
-    const iconHeight = height ?? (isSmall ? variables.cardMiniatureHeight : presetHeight);
+    const iconWidth = isSmall ? (width ?? variables.cardMiniatureWidth) : presetWidth;
+    const iconHeight = isSmall ? (height ?? variables.cardMiniatureHeight) : presetHeight;
     const smallLogoSize = Math.round(iconHeight * (variables.iconSizeXSmall / variables.cardMiniatureHeight));
     const plaidLoadedStyle = isSmall ? [styles.plaidIconExtraSmall, StyleUtils.getWidthAndHeightStyle(smallLogoSize)] : plaidImageStyle;
 
