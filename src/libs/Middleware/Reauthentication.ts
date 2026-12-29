@@ -1,6 +1,7 @@
 import {reconnect} from '@libs/actions/Reconnect';
 import redirectToSignIn from '@libs/actions/SignInRedirect';
 import HttpsError from '@libs/Errors/HttpsError';
+import HttpUtils from '@libs/HttpUtils';
 import Log from '@libs/Log';
 import {replay as replayMainQueue} from '@libs/Network/MainQueue';
 import {getAuthToken, getAuthTokenType, isAuthenticating as isAuthenticatingNetworkStore, setIsAuthenticating} from '@libs/Network/NetworkStore';
@@ -182,8 +183,9 @@ function retryWithCurrentSession<TKey extends OnyxKey>(
 ): Promise<Response<TKey> | void> {
     if (isFromSequentialQueue || apiRequestType) {
         if (apiRequestType === CONST.API_REQUEST_TYPE.READ) {
-            // ReconnectApp brings the account changes the app missed, but not the data of the page that sent this request
+            // ReconnectApp brings the account changes the app missed, which may not include the data this page asked for
             reconnect();
+            requestsReplayedAfterReauth.add(request);
         }
         return resend();
     }
@@ -289,7 +291,7 @@ function handleExpiredSession<TKey extends OnyxKey>(
                 return resolveRequestForChangedAccount(request, isFromSequentialQueue, data);
             }
 
-            if (isFromSequentialQueue || apiRequestType) {
+            if (isFromSequentialQueue || apiRequestType === CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS) {
                 requestsReplayedAfterReauth.add(request);
             }
             return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType, resend);
@@ -306,7 +308,14 @@ function handleExpiredSession<TKey extends OnyxKey>(
 }
 
 const Reauthentication: Middleware = (response, request, isFromSequentialQueue) => {
-    const resend = () => resendFromMiddleware(request, isFromSequentialQueue, Reauthentication);
+    const abortSignal = isFromSequentialQueue ? undefined : HttpUtils.getAbortSignal(request.command, request.data);
+    const resend = () => {
+        // Cancelled while the session was being renewed, for example by a newer search whose results it would replace
+        if (abortSignal?.aborted) {
+            return Promise.resolve();
+        }
+        return resendFromMiddleware(request, isFromSequentialQueue, Reauthentication);
+    };
 
     return response
         .then((data) => {

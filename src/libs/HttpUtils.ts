@@ -359,6 +359,14 @@ function processJSONResponse<TKey extends OnyxKey>(response: Response<TKey>): Re
     return response;
 }
 
+/** The signal that `cancelPendingRequests` aborts for a request sent now, or undefined when the request can't be cancelled. */
+function getAbortSignal(command: string, data: Record<string, unknown> | undefined): AbortSignal | undefined {
+    if (!data?.canCancel) {
+        return undefined;
+    }
+    return ((hasOwnKey(ABORT_COMMANDS, command) ? abortControllerMap.get(command) : undefined) ?? abortControllerMap.get(ABORT_COMMANDS.All))?.signal;
+}
+
 /**
  * Makes XHR request
  * @param command the name of the API command
@@ -378,11 +386,7 @@ function xhr<TKey extends OnyxKey>(
     // The header carries the authToken parameter itself, which callers can override (e.g. for LogOut or 2FA)
     const {payloadData, authorizationHeaders} = moveJWTAuthTokenToHeader(url, data);
     return prepareRequestPayload(command, payloadData, initiatedOffline).then((formData) => {
-        const abortSignalController = data.canCancel
-            ? ((hasOwnKey(ABORT_COMMANDS, command) ? abortControllerMap.get(command) : undefined) ?? abortControllerMap.get(ABORT_COMMANDS.All))
-            : undefined;
-
-        return processHTTPRequest(url, type, formData, abortSignalController?.signal, false, authorizationHeaders);
+        return processHTTPRequest(url, type, formData, getAbortSignal(command, data), false, authorizationHeaders);
     });
 }
 
@@ -398,6 +402,7 @@ function cancelPendingRequests(command: AbortCommand = ABORT_COMMANDS.All) {
 
 export default {
     xhr,
+    getAbortSignal,
     cancelPendingRequests,
     processHTTPRequest,
 };

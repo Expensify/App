@@ -1,5 +1,6 @@
 import * as Reconnect from '@libs/actions/Reconnect';
 import redirectToSignIn from '@libs/actions/SignInRedirect';
+import {READ_COMMANDS} from '@libs/API/types';
 import Reauthentication, {resetReauthentication} from '@libs/Middleware/Reauthentication';
 import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
 import reauthenticate, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
@@ -1019,6 +1020,61 @@ describe('Reauthentication middleware', () => {
                 expect(reauthenticate).not.toHaveBeenCalled();
                 expect(xhr).toHaveBeenCalledTimes(2);
                 expect(xhr.mock.calls.at(1)?.at(1)).toEqual(expect.objectContaining({authToken: 'newToken'}));
+            });
+
+            test('stops after one more try when the 407 came late and the new token is rejected too', async () => {
+                // Given a read whose 407 arrives after another request already renewed the session, and a server that keeps rejecting it
+                await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'expiredToken'});
+                await waitForBatchedUpdates();
+                const xhr = jest
+                    .spyOn(HttpUtils, 'xhr')
+                    .mockImplementationOnce(() => {
+                        NetworkStore.setAuthToken('newToken');
+                        return Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+                    })
+                    .mockResolvedValue({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+
+                // When the request is sent
+                await Request.processWithMiddleware(getPageRead());
+                await waitForBatchedUpdates();
+
+                // Then the page shows its failure right away, because the token that was just renewed is not the problem
+                expect(xhr).toHaveBeenCalledTimes(2);
+                expect(reauthenticate).not.toHaveBeenCalled();
+                expect(await Onyx.get(ONYXKEYS.NETWORK)).toEqual({shouldFailAllRequests: true});
+            });
+
+            test('does not send a search again that a newer search cancelled while the session was renewed', async () => {
+                // Given two searches with an expired session, where typing on cancels the first one while the session is being renewed
+                let finishRenewal: (result: {wasSuccessful: boolean}) => void = () => {};
+                jest.mocked(reauthenticate).mockReturnValueOnce(
+                    new Promise((resolve) => {
+                        finishRenewal = resolve;
+                    }),
+                );
+                const xhr = jest
+                    .spyOn(HttpUtils, 'xhr')
+                    .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})
+                    .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED})
+                    .mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS});
+                const search = (searchInput: string) => {
+                    HttpUtils.cancelPendingRequests(READ_COMMANDS.SEARCH_FOR_REPORTS);
+                    return Request.processWithMiddleware({
+                        command: READ_COMMANDS.SEARCH_FOR_REPORTS,
+                        data: {apiRequestType: CONST.API_REQUEST_TYPE.READ, canCancel: true, searchInput},
+                    });
+                };
+                const oldSearch = search('travel');
+                await waitForBatchedUpdates();
+                const newSearch = search('hotel');
+                await waitForBatchedUpdates();
+
+                // When the session is renewed
+                finishRenewal({wasSuccessful: true});
+                await Promise.all([oldSearch, newSearch]);
+
+                // Then only the new search is sent again, because the results of the old one could replace its results
+                expect(xhr.mock.calls.map(([, data]) => data.searchInput)).toEqual(['travel', 'hotel', 'hotel']);
             });
 
             test('runs its failure data when the server rejects it again', async () => {
