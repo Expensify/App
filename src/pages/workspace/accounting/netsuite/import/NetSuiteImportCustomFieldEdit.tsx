@@ -73,7 +73,7 @@ function NetSuiteImportCustomFieldEdit({
         const formFieldValues: CustomFieldValues = formValues;
         const newValue = formFieldValues[fieldName];
 
-        if (customField) {
+        if (customField && newValue !== fieldValue) {
             const update = getNetSuiteCustomFieldUpdate(fieldName, newValue);
             if (importCustomField === CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_SEGMENTS) {
                 const customSegments = config?.syncOptions?.customSegments ?? [];
@@ -137,6 +137,7 @@ function NetSuiteImportCustomFieldEdit({
                 role={CONST.ROLE.PRESENTATION}
                 spellCheck={false}
                 defaultValue={fieldValue ?? ''}
+                shouldFollowStoredValue
                 ref={inputCallbackRef}
             />
         </FormProvider>

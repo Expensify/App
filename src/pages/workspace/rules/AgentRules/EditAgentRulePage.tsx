@@ -161,6 +161,7 @@ function EditAgentRulePage({
                                 onKeyPress={submitFormOnModEnter}
                                 onValueChange={resetCheck}
                                 defaultValue={agentRule.prompt}
+                                shouldFollowStoredValue
                                 multiline
                                 shouldLabelStayOnSingleLine
                                 containerStyles={[styles.h100]}

@@ -37,7 +37,7 @@ type RulesRequireReceiptsPageProps = PlatformStackScreenProps<
     typeof SCREENS.WORKSPACE.RULES_REQUIRE_RECEIPTS | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_REQUIRE_RECEIPTS
 >;
 
-function RulesRequireReceiptsPage({
+function RulesRequireReceiptsPageContent({
     route: {
         params: {policyID},
     },
@@ -64,8 +64,11 @@ function RulesRequireReceiptsPage({
 
     // The two amounts share one constraint, so neither field is individually wrong when it breaks. Following the
     // two-fields-one-constraint pattern in IOURequestStepDistanceOdometer, the violation is shown as a single message
-    // below the pair rather than as an error on either input, raised on a save attempt and cleared on the next edit.
-    const [amountConflictError, setAmountConflictError] = useState('');
+    // below the pair rather than as an error on either input, raised on a save attempt and cleared on the next edit
+    // or when a stored amount changes.
+    const storedAmounts = `${initialReceiptAmount}/${initialItemizedAmount}`;
+    const [amountsWithConflict, setAmountsWithConflict] = useState<string>();
+    const hasAmountConflict = amountsWithConflict === storedAmounts;
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM> => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM> = {};
@@ -87,7 +90,7 @@ function RulesRequireReceiptsPage({
         return errors;
     };
 
-    const clearAmountConflictError = () => setAmountConflictError('');
+    const clearAmountConflictError = () => setAmountsWithConflict(undefined);
 
     const handleSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM>) => {
         // Checked here rather than in `validate` because this runs only on a real save. The message is shown once
@@ -97,7 +100,7 @@ function RulesRequireReceiptsPage({
             itemizedEnabled &&
             convertToBackendAmount(Number(values.maxExpenseAmountNoReceipt) || 0) > convertToBackendAmount(Number(values.maxExpenseAmountNoItemizedReceipt) || 0)
         ) {
-            setAmountConflictError(translate('workspace.rules.requireReceipts.receiptAmountGreaterThanItemizedError'));
+            setAmountsWithConflict(storedAmounts);
             return;
         }
 
@@ -206,7 +209,11 @@ function RulesRequireReceiptsPage({
                                 defaultValue={initialReceiptAmount}
                                 shouldFollowStoredValue
                                 label={translate('workspace.rules.requireReceipts.requireAboveAmount')}
-                                onValueChange={clearAmountConflictError}
+                                onValueChange={() => {
+                                    // Otherwise a stored change that turns the switch off would discard the amount
+                                    setEditedReceiptEnabled(true);
+                                    clearAmountConflictError();
+                                }}
                             />
                         </View>
                     )}
@@ -240,20 +247,34 @@ function RulesRequireReceiptsPage({
                                 defaultValue={initialItemizedAmount}
                                 shouldFollowStoredValue
                                 label={translate('workspace.rules.requireReceipts.requireAboveAmount')}
-                                onValueChange={clearAmountConflictError}
+                                onValueChange={() => {
+                                    setEditedItemizedEnabled(true);
+                                    clearAmountConflictError();
+                                }}
                             />
                         </View>
                     )}
 
-                    {!!amountConflictError && (
+                    {hasAmountConflict && (
                         <FormHelpMessage
                             style={styles.mt2}
-                            message={amountConflictError}
+                            message={translate('workspace.rules.requireReceipts.receiptAmountGreaterThanItemizedError')}
                         />
                     )}
                 </FormProvider>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
+    );
+}
+
+function RulesRequireReceiptsPage(props: RulesRequireReceiptsPageProps) {
+    // Unsaved edits belong to one workspace
+    return (
+        <RulesRequireReceiptsPageContent
+            key={props.route.params.policyID}
+            // eslint-disable-next-line react/jsx-props-no-spreading
+            {...props}
+        />
     );
 }
 

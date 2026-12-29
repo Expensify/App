@@ -41,7 +41,8 @@ function WorkspaceInvoicingDetailsWebsite({route}: WorkspaceInvoicingDetailsWebs
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_INVOICES_COMPANY_WEBSITE_FORM>) => {
         const companyWebsite = Str.sanitizeURL(values[INPUT_IDS.COMPANY_WEBSITE], CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
-        if (companyWebsite !== policy?.invoice?.companyWebsite) {
+        // The stored website can have another format than the one the form saves
+        if (values[INPUT_IDS.COMPANY_WEBSITE] !== policy?.invoice?.companyWebsite && companyWebsite !== policy?.invoice?.companyWebsite) {
             updateInvoiceCompanyWebsite(policyID, companyWebsite, policy?.invoice?.companyWebsite);
         }
         Navigation.goBack();

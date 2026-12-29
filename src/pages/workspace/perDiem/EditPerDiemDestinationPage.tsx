@@ -108,6 +108,7 @@ function EditPerDiemDestinationPage({route}: EditPerDiemDestinationPageProps) {
                                 ref={inputCallbackRef}
                                 InputComponent={TextInput}
                                 defaultValue={selectedRate?.name}
+                                shouldFollowStoredValue
                                 label={translate('common.destination')}
                                 accessibilityLabel={translate('common.destination')}
                                 inputID={INPUT_IDS.DESTINATION}

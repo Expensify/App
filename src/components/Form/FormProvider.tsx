@@ -453,6 +453,9 @@ function FormProvider({
             }
             setInputValues((prevState) => ({...prevState, [inputID]: newValue}));
             setErrors((prevErrors) => {
+                if (!(inputID in prevErrors)) {
+                    return prevErrors;
+                }
                 const newErrors = {...prevErrors};
                 delete newErrors[inputID];
                 return newErrors;

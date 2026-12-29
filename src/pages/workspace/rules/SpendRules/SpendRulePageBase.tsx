@@ -58,6 +58,7 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 import type {ValueOf} from 'type-fest';
 
 import {authTokenTypeSelector} from '@selectors/Session';
+import {deepEqual} from 'fast-equals';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
@@ -243,6 +244,11 @@ function SpendRulePageBase({policyID, ruleID, testID, upgradeBackTo}: SpendRuleP
             merchantNames: !isRestrictMerchantsOff ? spendRuleForm.merchantNames : [],
             merchantMatchTypes: !isRestrictMerchantsOff ? spendRuleForm.merchantMatchTypes : [],
         };
+
+        if (existingFormValues && deepEqual({...existingFormValues, ...updatedSpendRuleForm}, existingFormValues)) {
+            Navigation.goBack();
+            return;
+        }
 
         startWithLoading(() => {
             clearError();

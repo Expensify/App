@@ -42,7 +42,7 @@ type RulesRequireFieldsPageProps = PlatformStackScreenProps<
     typeof SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_REQUIRE_FIELDS
 >;
 
-function RulesRequireFieldsPage({
+function RulesRequireFieldsPageContent({
     route: {
         params: {policyID},
     },
@@ -376,6 +376,17 @@ function RulesRequireFieldsPage({
                 </FixedFooter>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
+    );
+}
+
+function RulesRequireFieldsPage(props: RulesRequireFieldsPageProps) {
+    // Unsaved edits belong to one workspace
+    return (
+        <RulesRequireFieldsPageContent
+            key={props.route.params.policyID}
+            // eslint-disable-next-line react/jsx-props-no-spreading
+            {...props}
+        />
     );
 }
 

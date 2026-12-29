@@ -101,6 +101,7 @@ function EditBankAccountNicknamePage({route}: EditBankAccountNicknamePageProps) 
                             aria-label={translate('walletPage.nickname')}
                             role={CONST.ROLE.PRESENTATION}
                             defaultValue={defaultValue}
+                            shouldFollowStoredValue
                             ref={inputCallbackRef}
                             maxAutoGrowHeight={maxAutoGrowHeight}
                             autoGrowSingleLine

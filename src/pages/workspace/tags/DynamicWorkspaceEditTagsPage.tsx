@@ -68,7 +68,7 @@ function DynamicWorkspaceEditTagsPage({route}: DynamicWorkspaceEditTagsPageProps
     };
 
     const updateTagListName = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.POLICY_TAG_NAME_FORM>) => {
-        if (values[INPUT_IDS.POLICY_TAGS_NAME] !== tagListName) {
+        if (values[INPUT_IDS.POLICY_TAGS_NAME] !== getCleanedTagName(tagListName)) {
             renamePolicyTagList(
                 route.params.policyID,
                 {oldName: tagListName, newName: values[INPUT_IDS.POLICY_TAGS_NAME]},

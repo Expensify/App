@@ -53,7 +53,10 @@ function PersonalCardEditNamePage({route}: PersonalCardEditNamePageProps) {
     const styles = useThemeStyles();
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_PERSONAL_CARD_NAME_FORM>) => {
-        updateAssignedCardName(cardID, StringUtils.sanitizeName(values[INPUT_IDS.NAME]), defaultValue);
+        const name = StringUtils.sanitizeName(values[INPUT_IDS.NAME]);
+        if (name !== defaultValue) {
+            updateAssignedCardName(cardID, name, defaultValue);
+        }
         Navigation.goBack(backPath);
     };
 
@@ -99,6 +102,7 @@ function PersonalCardEditNamePage({route}: PersonalCardEditNamePageProps) {
                             aria-label={translate('workspace.moreFeatures.companyCards.cardName')}
                             role={CONST.ROLE.PRESENTATION}
                             defaultValue={defaultValue}
+                            shouldFollowStoredValue
                             ref={inputCallbackRef}
                             maxAutoGrowHeight={maxAutoGrowHeight}
                             autoGrowSingleLine

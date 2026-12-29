@@ -103,6 +103,7 @@ function EditPerDiemSubratePage({route}: EditPerDiemSubratePageProps) {
                                 ref={inputCallbackRef}
                                 InputComponent={TextInput}
                                 defaultValue={selectedSubrate?.name}
+                                shouldFollowStoredValue
                                 label={translate('common.subrate')}
                                 accessibilityLabel={translate('common.subrate')}
                                 inputID={INPUT_IDS.SUBRATE}

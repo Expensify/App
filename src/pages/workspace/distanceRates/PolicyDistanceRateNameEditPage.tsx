@@ -112,6 +112,7 @@ function PolicyDistanceRateNameEditPage({route}: PolicyDistanceRateNameEditPageP
                                 ref={inputCallbackRef}
                                 InputComponent={TextInput}
                                 defaultValue={DistanceRequestUtils.getRateDisplayName(rate)}
+                                shouldFollowStoredValue
                                 label={translate('common.name')}
                                 accessibilityLabel={translate('common.name')}
                                 inputID={INPUT_IDS.RATE_NAME}

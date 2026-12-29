@@ -57,7 +57,7 @@ function buildProhibitedExpensesToSave(draftProhibitedExpenses: Record<Prohibite
     return prohibitedExpensesToSave;
 }
 
-function RulesProhibitedDefaultPage({
+function RulesProhibitedDefaultPageContent({
     route: {
         params: {policyID},
     },
@@ -158,6 +158,17 @@ function RulesProhibitedDefaultPage({
                 </FixedFooter>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
+    );
+}
+
+function RulesProhibitedDefaultPage(props: ProhibitedExpensesProps) {
+    // Unsaved edits belong to one workspace
+    return (
+        <RulesProhibitedDefaultPageContent
+            key={props.route.params.policyID}
+            // eslint-disable-next-line react/jsx-props-no-spreading
+            {...props}
+        />
     );
 }
 

@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
@@ -9,7 +9,9 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 
 import * as API from '@libs/API';
+import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
+import {buildSpendRuleAST} from '@libs/SpendRulesUtils';
 
 import DynamicEditNamePage from '@pages/settings/Agents/Fields/DynamicEditNamePage';
 import DynamicEditPromptPage from '@pages/settings/Agents/Fields/DynamicEditPromptPage';
@@ -24,6 +26,8 @@ import CompanyCardTransactionStartDatePage from '@pages/workspace/companyCards/W
 import WorkspaceCompanyCardsSettingsFeedNamePage from '@pages/workspace/companyCards/WorkspaceCompanyCardsSettingsFeedNamePage';
 import WorkspaceCompanyCardStatementCloseDatePage from '@pages/workspace/companyCards/WorkspaceCompanyCardStatementCloseDatePage';
 import PolicyCommuterExclusionsPage from '@pages/workspace/distanceRates/PolicyCommuterExclusionsPage';
+import PolicyDistanceRateEditPage from '@pages/workspace/distanceRates/PolicyDistanceRateEditPage';
+import PolicyDistanceRateNameEditPage from '@pages/workspace/distanceRates/PolicyDistanceRateNameEditPage';
 import PolicyDistanceRateTaxReclaimableEditPage from '@pages/workspace/distanceRates/PolicyDistanceRateTaxReclaimableEditPage';
 import DynamicExpensifyCardLimitPage from '@pages/workspace/expensifyCard/DynamicExpensifyCardLimitPage';
 import DynamicExpensifyCardLimitTypePage from '@pages/workspace/expensifyCard/DynamicExpensifyCardLimitTypePage';
@@ -34,19 +38,26 @@ import WorkspaceMemberCustomFieldPage from '@pages/workspace/members/WorkspaceMe
 import ReportFieldsInitialValuePage from '@pages/workspace/reports/ReportFieldsInitialValuePage';
 import ReportsDefaultTitle from '@pages/workspace/reports/ReportsDefaultTitle';
 import EditMerchantTypeRulePage from '@pages/workspace/rules/MerchantTypeRules/EditMerchantTypeRulePage';
+import RulesAutoApproveReportsUnderPage from '@pages/workspace/rules/RulesAutoApproveReportsUnderPage';
+import RulesAutoPayReportsUnderPage from '@pages/workspace/rules/RulesAutoPayReportsUnderPage';
 import RulesCustomPage from '@pages/workspace/rules/RulesCustomPage';
 import RulesItemizedReceiptRequiredAmountPage from '@pages/workspace/rules/RulesItemizedReceiptRequiredAmountPage';
 import RulesMaxExpenseAgePage from '@pages/workspace/rules/RulesMaxExpenseAgePage';
 import RulesMaxExpenseAmountPage from '@pages/workspace/rules/RulesMaxExpenseAmountPage';
 import RulesProhibitedDefaultPage from '@pages/workspace/rules/RulesProhibitedDefaultPage';
+import RulesRandomReportAuditPage from '@pages/workspace/rules/RulesRandomReportAuditPage';
 import RulesReceiptRequiredAmountPage from '@pages/workspace/rules/RulesReceiptRequiredAmountPage';
 import RulesRequireFieldsPage from '@pages/workspace/rules/RulesRequireFieldsPage';
 import RulesRequireReceiptsPage from '@pages/workspace/rules/RulesRequireReceiptsPage';
+import EditSpendRulePage from '@pages/workspace/rules/SpendRules/EditSpendRulePage';
 import DynamicTagGLCodePage from '@pages/workspace/tags/DynamicTagGLCodePage';
+import DynamicWorkspaceEditTagsPage from '@pages/workspace/tags/DynamicWorkspaceEditTagsPage';
 import NamePage from '@pages/workspace/taxes/NamePage';
 import WorkspaceTaxesSettingsCustomTaxName from '@pages/workspace/taxes/WorkspaceTaxesSettingsCustomTaxName';
 import WorkspaceTimeTrackingDefaultRatePage from '@pages/workspace/timeTracking/WorkspaceTimeTrackingDefaultRatePage';
 import WorkspaceTravelBillingMonthlyLimitPage from '@pages/workspace/travel/WorkspaceTravelBillingMonthlyLimitPage';
+import WorkspaceNamePage from '@pages/workspace/WorkspaceNamePage';
+import WorkspaceOfficeLocationEditPage from '@pages/workspace/WorkspaceOfficeLocationEditPage';
 import WorkspaceOverviewAddressPage from '@pages/workspace/WorkspaceOverviewAddressPage';
 import WorkspaceOverviewClientIDPage from '@pages/workspace/WorkspaceOverviewClientIDPage';
 import WorkspaceOverviewDescriptionPage from '@pages/workspace/WorkspaceOverviewDescriptionPage';
@@ -59,7 +70,7 @@ import type {Policy} from '@src/types/onyx';
 import type {ComponentType} from 'react';
 
 import {PortalProvider} from '@gorhom/portal';
-import {NavigationContainer} from '@react-navigation/native';
+import {createNavigationContainerRef, NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -80,6 +91,9 @@ jest.mock('@components/RenderHTML', () => () => null);
 
 TestHelper.setupGlobalFetchMock();
 
+const closeForm = jest.fn();
+jest.spyOn(Navigation, 'goBack').mockImplementation(closeForm);
+jest.spyOn(Navigation, 'dismissModal').mockImplementation(closeForm);
 const writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
 
 const POLICY_ID = 'ABC123';
@@ -154,14 +168,14 @@ const title = (defaultValue: string) => ({
 const tag = (fields: StoredData) => ({
     [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`]: {Region: {name: 'Region', orderWeight: 0, required: false, tags: {North: {name: 'North', enabled: true, ...fields}}}},
 });
-const distanceRate = (attributes: StoredData) =>
+const distanceRate = (attributes: StoredData, rate: StoredData = {}) =>
     policy({
         customUnits: {
             UNIT1: {
                 customUnitID: 'UNIT1',
                 name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
                 attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                rates: {RATE1: {customUnitRateID: 'RATE1', name: 'Default', rate: 100, currency: CONST.CURRENCY.USD, attributes}},
+                rates: {RATE1: {customUnitRateID: 'RATE1', name: 'Default', rate: 100, currency: CONST.CURRENCY.USD, attributes, ...rate}},
             },
         },
     });
@@ -180,6 +194,21 @@ const cardFeed = (settings: StoredData, nickname?: string) => ({
 });
 const travelLimit = (fields: StoredData) => ({
     [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${FUND_ID}`]: {[CONST.TRAVEL.PROGRAM_TRAVEL_US]: {linkedPolicyIDs: [POLICY_ID], ...fields}},
+});
+const spendRule = (maxAmount: string) => ({
+    [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${FUND_ID}`]: {
+        cardRules: {
+            RULE1: buildSpendRuleAST({
+                cardIDs: [CARD_ID],
+                restrictionAction: CONST.SPEND_RULES.ACTION.ALLOW,
+                merchantNames: [],
+                merchantMatchTypes: [],
+                categories: [],
+                currencies: [],
+                maxAmount,
+            }),
+        },
+    },
 });
 const dimension = (mapping: string) => policy({connections: {intacct: {config: {mappings: {dimensions: [{dimension: 'Region', mapping}]}}}}});
 
@@ -232,7 +261,7 @@ const forms: FormCase[] = [
         Page: PolicyDistanceRateTaxReclaimableEditPage,
         params: {rateID: 'RATE1'},
         before: distanceRate({}),
-        after: distanceRate({taxClaimablePercentage: 40}),
+        after: distanceRate({taxClaimablePercentage: 0.4}),
     },
     {name: 'merchant type rule', Page: EditMerchantTypeRulePage, params: {groupID: 'airlines'}, after: policy({mccGroup: {airlines: {groupID: 'airlines', category: 'Flights'}}})},
     {
@@ -417,6 +446,22 @@ const forms: FormCase[] = [
         params: {cardID: CARD_ID},
         after: card({cardTitle: 'Travel card'}),
     },
+    {name: 'auto-approve limit', Page: RulesAutoApproveReportsUnderPage, after: policy({autoApproval: {limit: 50000, auditRate: 0.2}})},
+    {name: 'auto-pay limit', Page: RulesAutoPayReportsUnderPage, after: policy({autoReimbursement: {limit: 50000}})},
+    {name: 'auto-pay limit stored in the old field', Page: RulesAutoPayReportsUnderPage, after: policy({autoReimbursementLimit: 50000})},
+    {name: 'random report audit', Page: RulesRandomReportAuditPage, after: policy({autoApproval: {limit: 50000, auditRate: 0.2}})},
+    {name: 'workspace name', Page: WorkspaceNamePage, after: policy({name: 'Renamed workspace'})},
+    {name: 'distance rate', Page: PolicyDistanceRateEditPage, params: {rateID: 'RATE1'}, before: distanceRate({}), after: distanceRate({}, {rate: 72.5})},
+    {name: 'distance rate name', Page: PolicyDistanceRateNameEditPage, params: {rateID: 'RATE1'}, before: distanceRate({}), after: distanceRate({}, {name: 'Client visits'})},
+    {name: 'invoice website stored in another format', Page: WorkspaceInvoicingDetailsWebsite, after: policy({invoice: {companyWebsite: 'www.acme.com'}})},
+    {name: 'spend rule', Page: EditSpendRulePage, params: {ruleID: 'RULE1'}, before: spendRule('100.00'), after: spendRule('250.00')},
+    {
+        name: 'tag list name with special characters',
+        Page: DynamicWorkspaceEditTagsPage,
+        params: {orderWeight: '0'},
+        before: {[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`]: {Region: {name: 'Region', orderWeight: 0, required: false, tags: {}}}},
+        after: {[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`]: {Region: {name: 'Research &amp; Development', orderWeight: 0}}},
+    },
     {
         name: 'Expensify Card limit type',
         Page: DynamicExpensifyCardLimitTypePage,
@@ -428,6 +473,7 @@ const forms: FormCase[] = [
     },
 ];
 
+const navigationRef = createNavigationContainerRef<Record<string, Record<string, unknown>>>();
 const Stack = createPlatformStackNavigator<Record<string, Record<string, unknown>>>();
 
 const store = async (data: StoredData = {}) => {
@@ -442,13 +488,13 @@ const store = async (data: StoredData = {}) => {
 
 const openForm = async ({Page, params, before}: Pick<FormCase, 'Page' | 'params' | 'before'>) => {
     await TestHelper.signInWithTestUser(MEMBER_ACCOUNT_ID, MEMBER_LOGIN);
-    const {name, owner, outputCurrency} = createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE);
+    const {name, owner} = createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE);
     await store({
         // The light copy of a workspace has its name and features, but not its settings
         [POLICY_KEY]: {
             name,
             owner,
-            outputCurrency,
+            outputCurrency: CONST.CURRENCY.USD,
             id: POLICY_ID,
             type: CONST.POLICY.TYPE.CORPORATE,
             role: CONST.POLICY.ROLE.ADMIN,
@@ -464,7 +510,7 @@ const openForm = async ({Page, params, before}: Pick<FormCase, 'Page' | 'params'
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, CurrencyListContextProvider]}>
             <PortalProvider>
                 <ModalProvider>
-                    <NavigationContainer>
+                    <NavigationContainer ref={navigationRef}>
                         <Stack.Navigator>
                             <Stack.Screen
                                 name={SCREENS.WORKSPACE.RULES_CUSTOM}
@@ -512,7 +558,8 @@ describe('settings forms opened before their stored value has arrived', () => {
         await store(after);
         await save();
 
-        // Then nothing is sent, because the first value would overwrite a setting that nobody changed
+        // Then the form closes and nothing is sent, because the first value would overwrite a setting that nobody changed
+        await waitFor(() => expect(closeForm).toHaveBeenCalled());
         expect(writeSpy).not.toHaveBeenCalled();
     });
 
@@ -599,5 +646,128 @@ describe('settings forms opened before their stored value has arrived', () => {
         expect(screen.getByDisplayValue('2 Main Street')).toBeOnTheScreen();
         expect(screen.getByDisplayValue('Boston')).toBeOnTheScreen();
         expect(screen.getByDisplayValue('02101')).toBeOnTheScreen();
+    });
+
+    it('company address: keeps the country and state that the user chose', async () => {
+        // Given a user who fills in the address before the stored one has arrived
+        await openForm({Page: WorkspaceOverviewAddressPage, before: policy({address: {country: 'CA'}})});
+        fireEvent.changeText(screen.getByLabelText('State / Province'), 'Ontario');
+        await waitForBatchedUpdatesWithAct();
+
+        // When the stored address arrives with another state
+        await store(policy({address: {addressStreet: '1 Main Street', city: 'Montreal', state: 'Quebec', zipCode: 'H1A 0A1', country: 'CA'}}));
+
+        // Then the user's state stays, and the city and zip of the other state are not combined with it
+        expect(screen.getByDisplayValue('Ontario')).toBeOnTheScreen();
+        expect(screen.queryByDisplayValue('Montreal')).not.toBeOnTheScreen();
+        expect(screen.queryByDisplayValue('H1A 0A1')).not.toBeOnTheScreen();
+    });
+
+    it('company address: a zip that was removed on another device is not saved again', async () => {
+        // Given the address page with a zip that another admin removes
+        await openForm({Page: WorkspaceOverviewAddressPage, before: address});
+        await store(policy({address: {zipCode: ''}}));
+
+        // Then the page doesn't show it any more, because Save would bring it back
+        expect(screen.getByDisplayValue('Boston')).toBeOnTheScreen();
+        expect(screen.queryByDisplayValue('02101')).not.toBeOnTheScreen();
+    });
+
+    it('category flag amount: changing only the type keeps the stored amount', async () => {
+        // Given a category with a limit of 0, which the page shows as an empty amount, and a user who picked another type
+        await openForm({
+            Page: DynamicCategoryFlagAmountsOverPage,
+            params: {categoryName: 'Travel'},
+            before: category({maxExpenseAmount: 0, expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE}),
+        });
+        await store({[ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FLAG_AMOUNTS_OVER_FORM_DRAFT]: {expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.DAILY}});
+
+        // When the user saves
+        await save();
+
+        // Then the limit of 0 is sent with the new type, because an empty amount would remove the limit
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+        expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({maxExpenseAmount: 0, expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.DAILY}));
+    });
+
+    it('category flag amount: changing only the type before the amount has arrived does not remove the limit', async () => {
+        // Given a category whose limit is not on this device yet, and a user who picked another type
+        await openForm({Page: DynamicCategoryFlagAmountsOverPage, params: {categoryName: 'Travel'}, before: category({})});
+        await store({[ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FLAG_AMOUNTS_OVER_FORM_DRAFT]: {expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.DAILY}});
+
+        // When the user saves
+        await save();
+
+        // Then nothing is sent, because the server would take the empty amount as "remove the limit"
+        expect(writeSpy).not.toHaveBeenCalled();
+    });
+
+    it('require receipts: an edited amount is saved when the switch is turned off on another device', async () => {
+        // Given an admin who changes the amount, and another admin who then turns the requirement off
+        await openForm({Page: RulesRequireReceiptsPage, before: policy({maxExpenseAmountNoReceipt: 2500, maxExpenseAmountNoItemizedReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE})});
+        fireEvent.changeText(screen.getByDisplayValue('25.00'), '50.00');
+        await waitForBatchedUpdatesWithAct();
+        await store(policy({maxExpenseAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE}));
+
+        // When the first admin saves
+        await save();
+
+        // Then their amount is sent, because it would otherwise disappear together with the switch
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+        expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({maxExpenseAmountNoReceipt: 5000}));
+    });
+
+    it('require receipts: the conflict message goes away when a stored amount resolves the conflict', async () => {
+        // Given an admin whose receipt amount is higher than the itemized one
+        await openForm({Page: RulesRequireReceiptsPage, before: policy({maxExpenseAmountNoReceipt: 2500, maxExpenseAmountNoItemizedReceipt: 5000})});
+        fireEvent.changeText(screen.getByDisplayValue('25.00'), '75.00');
+        await waitForBatchedUpdatesWithAct();
+        await save();
+        const message = TestHelper.translateLocal('workspace.rules.requireReceipts.receiptAmountGreaterThanItemizedError');
+        expect(screen.getByText(message)).toBeOnTheScreen();
+
+        // When another admin raises the itemized amount above it
+        await store(policy({maxExpenseAmountNoItemizedReceipt: 10000}));
+
+        // Then the message is gone, because the two amounts no longer conflict
+        expect(screen.queryByText(message)).not.toBeOnTheScreen();
+    });
+
+    it('flag receipt line items: an edit is not carried over to another workspace', async () => {
+        // Given an admin who switched an item on without saving
+        await openForm({Page: RulesProhibitedDefaultPage});
+        const getFirstSwitch = () => screen.getAllByRole(CONST.ROLE.SWITCH).at(0);
+        const firstSwitch = getFirstSwitch();
+        if (!firstSwitch) {
+            throw new Error('Expected the page to have switches');
+        }
+        fireEvent.press(firstSwitch);
+        await waitForBatchedUpdatesWithAct();
+        expect(getFirstSwitch()).toBeChecked();
+
+        // When the same page shows another workspace
+        act(() => navigationRef.setParams({policyID: 'DEF456'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the item is off, because Save would change a workspace that the admin didn't edit
+        expect(getFirstSwitch()).not.toBeChecked();
+    });
+
+    it('office location: Save without an edit sends nothing after the office has moved', async () => {
+        // Given the edit page of an office that another admin renames and moves
+        const office = (name: string, officeAddress: StoredData) => policy({officeLocations: {OFFICE1: {name, address: {country: 'US', ...officeAddress}}}});
+        await openForm({
+            Page: WorkspaceOfficeLocationEditPage,
+            params: {officeID: 'OFFICE1'},
+            before: office('Main office', {addressStreet: '1 Main Street', city: 'Boston', state: 'MA', zipCode: '02101'}),
+        });
+        await store(office('South office', {addressStreet: '9 River Avenue', city: 'Austin', state: 'TX', zipCode: '73301'}));
+
+        // When the user saves without an edit
+        await save();
+
+        // Then nothing is sent, because the address would be a mix of the old and the new one
+        await waitFor(() => expect(closeForm).toHaveBeenCalled());
+        expect(writeSpy).not.toHaveBeenCalled();
     });
 });

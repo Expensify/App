@@ -64,10 +64,11 @@ function DynamicCategoryFlagAmountsOverPage({
 
     const policyCategoryMaxExpenseAmount = policyCategories?.[categoryName]?.maxExpenseAmount;
 
-    const defaultValue =
-        policyCategoryMaxExpenseAmount === CONST.DISABLED_MAX_EXPENSE_VALUE || !policyCategoryMaxExpenseAmount
+    const storedAmount =
+        policyCategoryMaxExpenseAmount === CONST.DISABLED_MAX_EXPENSE_VALUE || typeof policyCategoryMaxExpenseAmount !== 'number'
             ? ''
             : convertToFrontendAmountAsString(policyCategoryMaxExpenseAmount, getCurrencyDecimals(policy?.outputCurrency));
+    const defaultValue = policyCategoryMaxExpenseAmount ? storedAmount : '';
 
     return (
         <AccessOrNotFoundWrapper
@@ -89,8 +90,11 @@ function DynamicCategoryFlagAmountsOverPage({
                     style={[styles.flexGrow1]}
                     formID={ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FLAG_AMOUNTS_OVER_FORM}
                     onSubmit={({maxExpenseAmount}) => {
-                        if (maxExpenseAmount !== defaultValue || expenseLimitType !== storedExpenseLimitType) {
+                        if (maxExpenseAmount !== defaultValue) {
                             setPolicyCategoryMaxAmount(policyID, categoryName, maxExpenseAmount, expenseLimitType, policyCategories);
+                        } else if (expenseLimitType !== storedExpenseLimitType && storedAmount !== '') {
+                            // An empty amount removes the limit, and the input is also empty for a limit of 0
+                            setPolicyCategoryMaxAmount(policyID, categoryName, storedAmount, expenseLimitType, policyCategories);
                         }
                         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack(categorySettingsBackPath));
                     }}
