@@ -403,5 +403,5 @@ function getControlOnlyCopyReasons(source: ControlRuleSource | undefined, parts:
     });
 }
 
-export {getControlOnlyCopyReasons, getCollectTarget};
+export {getControlOnlyCopyReasons, getCollectTarget, areCategoriesEnabled, areTagsEnabled};
 export type {ControlOnlyCopyReason, ControlRuleSource};

@@ -1,7 +1,7 @@
 import type {Part} from '@libs/actions/Policy/CopyPolicySettings';
 import {buildCopyPolicySettingsCategories, buildCopyPolicySettingsTagLists} from '@libs/buildCopyPolicySettingsSource';
 import type {ControlOnlyCopyReason} from '@libs/CopyPolicySettingsControlRules';
-import {getCollectTarget, getControlOnlyCopyReasons} from '@libs/CopyPolicySettingsControlRules';
+import {areCategoriesEnabled, areTagsEnabled, getCollectTarget, getControlOnlyCopyReasons} from '@libs/CopyPolicySettingsControlRules';
 import {isCollectPolicy} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
@@ -32,8 +32,11 @@ function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: read
         return getControlOnlyCopyReasons(
             {
                 policy: sourcePolicy,
-                categories: parts.includes('categories') ? buildCopyPolicySettingsCategories(state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`]) : undefined,
-                tagLists: parts.includes('tags') ? buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`]) : undefined,
+                categories:
+                    parts.includes('categories') && areCategoriesEnabled(sourcePolicy)
+                        ? buildCopyPolicySettingsCategories(state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`])
+                        : undefined,
+                tagLists: parts.includes('tags') && areTagsEnabled(sourcePolicy) ? buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`]) : undefined,
                 collectTargets,
                 ruleBotEmail,
             },

@@ -69,7 +69,7 @@ describe('getControlOnlyCopyReasons', () => {
 
     it.each<[string, ControlRuleSource]>([
         ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}})],
-        ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: 'integrationAdmin'}}})],
+        ['members.customRoles', makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.INTEGRATION_ADMIN}}})],
         [
             'members.customRoles',
             {
@@ -270,6 +270,24 @@ describe('auto-pay', () => {
 
         // Then auto-pay is not reported, because the target keeps its own currency
         expect(reasons).toEqual([]);
+    });
+
+    it.each([
+        ['routing and account numbers', {achAccount: {bankAccountID: 0, accountNumber: '1234', routingNumber: '5678', addressName: '', bankName: '', reimburser: ''}}],
+        ['an Australian withdrawal account', {reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 7}}}}],
+    ])('keeps the target currency and needs no upgrade when it is linked through %s', (_description, linkedAccount) => {
+        // Given a GBP Collect target with a linked withdrawal account, copied with the currency and workflows from a USD auto-pay source
+        const linkedPolicy = {...createRandomPolicy(8), type: CONST.POLICY.TYPE.TEAM, outputCurrency: CONST.CURRENCY.GBP, owner: 'target-owner@test.com', ...linkedAccount};
+        const target = getCollectTarget(linkedPolicy, CONST.CURRENCY.USD, true);
+
+        // When the reasons are collected and the targets to upgrade are chosen
+        const reasons = getControlOnlyCopyReasons({...makeSource(autoPaySource), collectTargets: [target]}, ['currency', 'workflows']);
+        const targets = getCollectTargetsToUpgrade([linkedPolicy], ['currency', 'workflows'], undefined, reasons);
+
+        // Then the target keeps its currency, so auto-pay is not copied and nothing is upgraded
+        expect(target.currency).toBe(CONST.CURRENCY.GBP);
+        expect(reasons).toEqual([]);
+        expect(targets).toEqual([]);
     });
 
     it('is reported when a Collect target shares the source currency', () => {
