@@ -10,9 +10,14 @@ import {PortalHost, PortalProvider, usePortal} from '@gorhom/portal';
 import React, {useMemo} from 'react';
 import {View} from 'react-native';
 
+// The menu keeps the message it first rendered for in state, like a focused button keeps its DOM focus, so a test can tell a new menu from a reused one
 jest.mock('@pages/inbox/report/ContextMenu/BaseReportActionContextMenu', () => {
     const {Text: MockText} = jest.requireActual<typeof ReactNative>('react-native');
-    return () => <MockText>menu</MockText>;
+    const {useState: mockUseState} = jest.requireActual<typeof React>('react');
+    return ({reportActionID}: {reportActionID: string}) => {
+        const [firstReportActionID] = mockUseState(reportActionID);
+        return <MockText testID={`menu-first-rendered-for-${firstReportActionID}`}>menu</MockText>;
+    };
 });
 
 // The native Hoverable never reports hover, so a press stands in for the pointer entering and leaving the menu
@@ -41,6 +46,7 @@ type ChatListProps = {
     isMenuShown?: boolean;
     onHoverChange?: (isHovered: boolean) => void;
     onSecondaryInteraction?: (event: MouseEvent) => void;
+    hoveredReportActionID?: string;
 };
 
 /** A chat row with its menu, plus the list's host when the list has one */
@@ -52,23 +58,30 @@ function ChatList(props: ChatListProps) {
     );
 }
 
-function ChatListContent({hasHost, isMenuShown = true, onHoverChange, onSecondaryInteraction}: ChatListProps) {
+function ChatListContent({hasHost, isMenuShown = true, onHoverChange, onSecondaryInteraction, hoveredReportActionID = '1'}: ChatListProps) {
     const {addPortal, removePortal} = usePortal(HOST_NAME);
     const hostState = useMemo(() => ({hostElement, portal: {addPortal, removePortal}}), [addPortal, removePortal]);
     const row = (
-        <View testID="row">
-            {isMenuShown && (
-                <MiniReportActionContextMenu
-                    reportID="1"
-                    originalReportID="1"
-                    reportActionID="1"
-                    anchor={anchor}
-                    isVisible
-                    onHoverChange={onHoverChange}
-                    onSecondaryInteraction={onSecondaryInteraction}
-                />
-            )}
-        </View>
+        <>
+            {['1', '2'].map((reportActionID) => (
+                <View
+                    key={reportActionID}
+                    testID={reportActionID === '1' ? 'row' : `row-${reportActionID}`}
+                >
+                    {isMenuShown && reportActionID === hoveredReportActionID && (
+                        <MiniReportActionContextMenu
+                            reportID="1"
+                            originalReportID="1"
+                            reportActionID={reportActionID}
+                            anchor={anchor}
+                            isVisible
+                            onHoverChange={onHoverChange}
+                            onSecondaryInteraction={onSecondaryInteraction}
+                        />
+                    )}
+                </View>
+            ))}
+        </>
     );
 
     return (
@@ -149,6 +162,24 @@ describe('MiniReportActionContextMenu host', () => {
         // Then the row's context menu opens at the pointer instead of the browser's own menu, as when the menu rendered inside the row
         expect(onSecondaryInteraction).toHaveBeenCalledWith(nativeEvent);
         expect(preventDefault).toHaveBeenCalled();
+    });
+
+    it('gives the next hovered row a menu of its own', () => {
+        // Given the menu of the first row in the host, where a button of it may have keyboard focus
+        const {rerender} = render(<ChatList hasHost />);
+        expect(screen.getByTestId('menu-first-rendered-for-1')).toBeOnTheScreen();
+
+        // When the pointer moves to the next row, which unmounts the first row's menu and mounts its own in the same commit
+        rerender(
+            <ChatList
+                hasHost
+                hoveredReportActionID="2"
+            />,
+        );
+
+        // Then the host renders a new menu instead of handing the first row's menu, with its focus, to the next row, so a key press can't act on the wrong message
+        expect(screen.getByTestId('menu-first-rendered-for-2')).toBeOnTheScreen();
+        expect(screen.queryByTestId('menu-first-rendered-for-1')).toBeNull();
     });
 
     it('stops following the row every frame once the menu hides', () => {

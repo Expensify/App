@@ -7,7 +7,7 @@
 import type {usePortal} from '@gorhom/portal';
 import type {ReactNode} from 'react';
 
-import {useId, useLayoutEffect} from 'react';
+import React, {useId, useLayoutEffect} from 'react';
 
 /** The methods `usePortal` returns for the host to render into */
 type LayoutPortalTarget = Pick<ReturnType<typeof usePortal>, 'addPortal' | 'removePortal'>;
@@ -23,7 +23,8 @@ type LayoutPortalProps = {
 function LayoutPortal({portal: {addPortal, removePortal}, children}: LayoutPortalProps) {
     const name = useId();
     useLayoutEffect(() => {
-        addPortal(name, children);
+        // The host renders its portals as a list without keys. A key per portal keeps a new portal from taking over the instances, and the focus, of one removed in the same commit.
+        addPortal(name, <React.Fragment key={name}>{children}</React.Fragment>);
     });
     useLayoutEffect(() => () => removePortal(name), [name, removePortal]);
     return null;
