@@ -23,13 +23,20 @@ import {getTextContent} from './TableRowLink';
 const ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO = 0.55;
 
 /**
- * Extra width estimated for each capital letter and currency symbol, which are wider than digits. Without it the
- * estimate cuts off merchant names in capitals (e.g. `HOME DEPOT`) and short amounts (e.g. `$600` or `MX$600`).
+ * How much wider a wide character is estimated than the others, and how much narrower a narrow one. Without it the
+ * estimate cuts off merchant names in capitals (e.g. `HOME DEPOT`) and short amounts (e.g. `$600` or `MX$600`), and
+ * leaves so much room for longer amounts (e.g. `$1,234.56`) that a table which fits a phone scrolls.
  */
-const ESTIMATED_WIDE_CHARACTER_EXTRA_WIDTH_TO_FONT_SIZE_RATIO = 0.3;
+const ESTIMATED_WIDTH_DIFFERENCE_TO_FONT_SIZE_RATIO = 0.3;
 
 /** Matches capital letters and currency symbols. */
 const WIDE_CHARACTER_PATTERN = /[\p{Lu}\p{Sc}]/gu;
+
+/**
+ * Matches the thousands separators of an amount with decimals. Those in an amount without decimals are left out, since
+ * counting them as narrow cuts off amounts in currencies with a wider symbol (e.g. `₩60,000`).
+ */
+const NARROW_CHARACTER_PATTERN = /,(?=[\d,]*\.\d)/g;
 
 /**
  * Matches a word of four or more letters, in any script. Dates and amounts have none, even with a currency code or a
@@ -47,7 +54,8 @@ type TableColumnWidths = {
 
 function estimateTextWidth(text: string, fontSize: number): number {
     const wideCharacterCount = text.match(WIDE_CHARACTER_PATTERN)?.length ?? 0;
-    return (text.length * ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO + wideCharacterCount * ESTIMATED_WIDE_CHARACTER_EXTRA_WIDTH_TO_FONT_SIZE_RATIO) * fontSize;
+    const narrowCharacterCount = text.match(NARROW_CHARACTER_PATTERN)?.length ?? 0;
+    return (text.length * ESTIMATED_CHARACTER_WIDTH_TO_FONT_SIZE_RATIO + (wideCharacterCount - narrowCharacterCount) * ESTIMATED_WIDTH_DIFFERENCE_TO_FONT_SIZE_RATIO) * fontSize;
 }
 
 function measureColumn(cells: TNode[]) {

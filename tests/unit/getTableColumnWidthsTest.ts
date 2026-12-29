@@ -293,6 +293,7 @@ describe('getTableColumnWidths', () => {
         const amounts = [
             {value: '$600', widthToFontSizeRatio: 2.4},
             {value: 'MX$600', widthToFontSizeRatio: 3.88},
+            {value: '₩60,000', widthToFontSizeRatio: 4.12},
         ];
 
         for (const amount of amounts) {
@@ -317,5 +318,21 @@ describe('getTableColumnWidths', () => {
         // Then the merchant column is at least as wide as the name, so it isn't truncated, and the table doesn't scroll
         expect(columnWidths.at(0)).toBeGreaterThanOrEqual(merchant.widthToFontSizeRatio * variables.fontSizeNormal + variables.htmlTableCellSpacing);
         expect(contentWidth).toBe(NATIVE_VIEWPORT_WIDTH);
+    });
+
+    it('fits a four-figure amount next to a merchant name in capitals on native', () => {
+        // Given a platform that can't measure text (native), and an amount whose thousands separator is much narrower
+        // than its digits, with the width it renders at relative to the font size
+        mockCanMeasure = false;
+        const amount = {value: '$1,234.56', widthToFontSizeRatio: 4.14};
+        const expenseTable = table(EXPENSE_HEADERS, [['HOME DEPOT', '2026-11-19', amount.value]]);
+
+        // When it is laid out in a message with just enough room once the merchant name is squeezed
+        const viewportWidth = 360;
+        const {columnWidths, contentWidth} = getTableColumnWidths(expenseTable, viewportWidth, CHEVRON_WIDTH);
+
+        // Then the table doesn't scroll, since the separator isn't given a digit's width, and the amount stays whole
+        expect(contentWidth).toBe(viewportWidth);
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(amount.widthToFontSizeRatio * variables.fontSizeNormal + variables.htmlTableCellSpacing);
     });
 });
