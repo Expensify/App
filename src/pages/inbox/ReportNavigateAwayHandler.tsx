@@ -157,7 +157,8 @@ function ReportNavigateAwayHandler() {
         }
         if (prevParentReportID) {
             // Prevent navigation to the IOU/Expense Report if it is pending deletion.
-            if (isMoneyRequestReportPendingDeletion(parentReport)) {
+            const isParentPendingDeletion = parentReport?.reportID === prevParentReportID && isMoneyRequestReportPendingDeletion(parentReport);
+            if (isParentPendingDeletion) {
                 return;
             }
             Navigation.isNavigationReady().then(() => {
