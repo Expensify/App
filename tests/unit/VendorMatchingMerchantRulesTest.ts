@@ -167,6 +167,17 @@ describe('Vendor matching on merchant rules', () => {
             expect(buildTableData(policy, 'v-1').at(0)?.ruleDescription).toContain('Update vendor to "Acme Co"');
         });
 
+        it('shows "None" for a rule that clears the vendor', () => {
+            // Given a loaded vendor list and a rule whose vendor is None, which is no vendor in the list
+            const policy = buildQBOPolicy([{id: 'v-1', name: 'Acme Co', currency: 'USD'}]);
+
+            // When the rule summary is built
+            const description = buildTableData(policy, CONST.RULES.VENDOR_ID_NONE).at(0)?.ruleDescription;
+
+            // Then it reads None, not "Vendor unavailable" or the stored value
+            expect(description).toContain('Update vendor to "None"');
+        });
+
         it('shows "Vendor unavailable" when the list is loaded but the vendor is missing', () => {
             expect(buildTableData(buildQBOPolicy([]), 'v-1').at(0)?.ruleDescription).toContain('Update vendor to "Vendor unavailable"');
         });
