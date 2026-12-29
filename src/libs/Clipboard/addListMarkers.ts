@@ -20,6 +20,9 @@ const CODE_BLOCK = /(<pre\b[\s\S]*?<\/pre>)/gi;
 // The space in front keeps attributes that only end in "start", such as `data-start`, from setting the first number.
 const START_ATTRIBUTE = /\sstart\s*=\s*["']?(\d+)/i;
 
+// An item can set its own number, and the items after it continue from there.
+const VALUE_ATTRIBUTE = /\svalue\s*=\s*["']?(-?\d+)/i;
+
 type OpenList = {isOrdered: boolean; nextNumber: number};
 
 function addListMarkers(html: string): string {
@@ -54,9 +57,9 @@ function addListMarkers(html: string): string {
             return `<div>${wrappers}${CONST.DOT_SEPARATOR} `;
         }
 
-        const marker = `${list.nextNumber}.`;
-        list.nextNumber += 1;
-        return `<div>${wrappers}${marker} `;
+        const itemNumber = Number(VALUE_ATTRIBUTE.exec(attributes)?.[1] ?? list.nextNumber);
+        list.nextNumber = itemNumber + 1;
+        return `<div>${wrappers}${itemNumber}. `;
     };
 
     // Splitting on a pattern with one capture group puts every code block at an odd index.

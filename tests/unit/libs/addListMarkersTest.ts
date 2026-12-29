@@ -34,6 +34,28 @@ describe('addListMarkers', () => {
         expect(result).toBe('<div>3. c</div><div>4. d</div><div>1. e</div>');
     });
 
+    it('numbers an item from its value attribute and continues from there', () => {
+        // Given a list that skips ahead at its second item, and one whose data attribute only ends in "value"
+        const html = '<ol><li>a</li><li value="5">b</li><li>c</li></ol><ol><li data-value="9">d</li></ol>';
+
+        // When the markers are written out, so a skipped number has to come from the item
+        const result = addListMarkers(html);
+
+        // Then the numbers match what the reader saw, and the unrelated attribute does not change the second list
+        expect(result).toBe('<div>1. a</div><div>5. b</div><div>6. c</div><div>1. d</div>');
+    });
+
+    it('keeps the outer numbering when a nested item sets its own number', () => {
+        // Given an outer list that skips ahead, holding a nested list that skips somewhere else
+        const html = '<ol><li value="3">a<ol><li value="8">a1</li><li>a2</li></ol></li><li>b</li></ol>';
+
+        // When the markers are written out
+        const result = addListMarkers(html);
+
+        // Then each list continues from its own number, because the lists are counted separately
+        expect(result).toBe('<div>3. a<div>8. a1</div><div>9. a2</div></div><div>4. b</div>');
+    });
+
     it('puts the marker inside a paragraph that wraps the item text', () => {
         // Given list HTML from a web page, where each item wraps its text in a paragraph
         const html = '<ul><li><p>a</p></li></ul>';
