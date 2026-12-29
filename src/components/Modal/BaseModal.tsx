@@ -70,6 +70,7 @@ function BaseModal({
     animationOut,
     animationInTiming,
     animationOutTiming,
+    accessibilityLabel,
     avoidKeyboard = false,
     children,
     shouldUseCustomBackdrop = false,
@@ -421,6 +422,7 @@ function BaseModal({
                         animationOutTiming={animationOutTiming}
                         statusBarTranslucent
                         navigationBarTranslucent
+                        accessibilityLabel={accessibilityLabel}
                         avoidKeyboard={avoidKeyboard}
                         customBackdrop={shouldUseCustomBackdrop ? <Overlay onPress={handleBackdropPress} /> : undefined}
                         type={type}

@@ -138,7 +138,11 @@ async function validateAttachmentFile(file: FileObject, item?: WebDataTransferIt
         updatedFile.uri = inputSource;
 
         try {
-            await validateImageForCorruption(updatedFile);
+            const dimensions = await validateImageForCorruption(updatedFile);
+            if (dimensions) {
+                // Reuse this decode rather than loading the same image again to size its optimistic thumbnail.
+                Object.assign(updatedFile, dimensions);
+            }
         } catch (error) {
             Log.warn('[validateAttachmentFile] Image failed to decode', {type: updatedFile.type, size: updatedFile.size, error: getErrorMessage(error)});
             if (inputSource.startsWith('blob:')) {
