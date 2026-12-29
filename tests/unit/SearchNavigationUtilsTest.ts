@@ -337,7 +337,7 @@ describe('SearchNavigationUtils', () => {
                 [
                     {
                         type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
-                        payload: {params: {q: LAST_REPORTS_QUERY, name: undefined, rawQuery: undefined, searchKey: SEARCH_KEYS.REPORTS, scrollResetKey: expect.any(Number) as unknown}},
+                        payload: {params: {q: LAST_REPORTS_QUERY, name: undefined, rawQuery: undefined, searchKey: SEARCH_KEYS.REPORTS}},
                         target: 'search-state-key',
                     },
                 ],
@@ -365,30 +365,12 @@ describe('SearchNavigationUtils', () => {
                     type: 'RESET',
                     payload: expect.objectContaining({
                         key: 'search-state-key',
-                        routes: [
-                            {
-                                ...searchRootRoute,
-                                params: {q: EXPENSES_QUERY, name: undefined, rawQuery: undefined, searchKey: SEARCH_KEYS.EXPENSES, scrollResetKey: expect.any(Number) as unknown},
-                            },
-                        ],
+                        routes: [{...searchRootRoute, params: {q: EXPENSES_QUERY, name: undefined, rawQuery: undefined, searchKey: SEARCH_KEYS.EXPENSES}}],
                     }),
                     target: 'search-state-key',
                 }),
             );
             expect(jumpTo).toEqual(expect.objectContaining({type: 'JUMP_TO', payload: expect.objectContaining({name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR}), target: 'tab-state-key'}));
-        });
-
-        it('requests a distinct scroll reset when returning to the same tab', () => {
-            // Given a tab selection whose results could still be retained during another selection
-            showSpendTabSearchOnMountedSearchPage(getSpendTabSearch(SEARCH_KEYS.EXPENSES), undefined, jest.fn(), searchNavigatorState, undefined);
-            const firstSelection = mockNavigationRefDispatch.mock.calls.at(-1);
-
-            // When the same destination is selected again, even within the same clock tick
-            showSpendTabSearchOnMountedSearchPage(getSpendTabSearch(SEARCH_KEYS.EXPENSES), undefined, jest.fn(), searchNavigatorState, undefined);
-            const nextSelection = mockNavigationRefDispatch.mock.calls.at(-1);
-
-            // Then the retained destination sees a new reset intent rather than preserving its position
-            expect(nextSelection).not.toEqual(firstSelection);
         });
     });
 });

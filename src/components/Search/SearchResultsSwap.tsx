@@ -43,9 +43,6 @@ type SearchResultsSwapProps = {
     /** Identity of the mounted results. Defaults to the query hash. */
     resultsKey?: number;
 
-    /** A selection that should open these results at the top, including when reusing a held list. */
-    scrollResetKey?: number;
-
     /** Whether the results of `hash` report through `useMarkSearchResultsReady` once they lay out. Otherwise the previous results are dropped at once. */
     shouldWaitForResults?: boolean;
 
@@ -54,9 +51,7 @@ type SearchResultsSwapProps = {
 };
 
 type Layer = {
-    hash: number;
     resultsKey: number;
-    scrollResetKey?: number;
     children: ReactNode;
     queryContext: ReturnType<typeof useSearchQueryContext>;
     queryActions: ReturnType<typeof useSearchQueryActions>;
@@ -79,12 +74,7 @@ const MarkSearchResultsReadyContext = createContext(() => {});
 
 const IsCoveredByPreviousResultsContext = createContext(false);
 
-const SearchResultsScrollContext = createContext<{isActive: boolean; hash?: number; scrollResetKey?: number}>({isActive: true});
-
-/** Scroll positioning belongs to the selected results, not the route shared with a held list. */
-function useSearchResultsScrollState() {
-    return useContext(SearchResultsScrollContext);
-}
+const AreResultsActiveContext = createContext(true);
 
 /** Returns the callback that tells the enclosing `SearchResultsSwap` that the mounted results have laid out. */
 function useMarkSearchResultsReady() {
@@ -94,6 +84,15 @@ function useMarkSearchResultsReady() {
 /** Whether the results render hidden under the results of the previous search, which stay on screen until these lay out. */
 function useIsCoveredByPreviousSearchResults() {
     return useContext(IsCoveredByPreviousResultsContext);
+}
+
+/**
+ * Whether the results are the ones the user is on. While one search replaces another, neither the previous results still on
+ * screen nor the new ones hidden under them are. It turns true once the new results are shown, or once a quick return takes
+ * the previous ones back.
+ */
+function useAreSearchResultsActive() {
+    return useContext(AreResultsActiveContext);
 }
 
 /** Search contexts provided above the results area. Held results keep the values they were rendered with, so a change made for the new search does not render them again. */
@@ -186,7 +185,7 @@ function SearchResultsLayer({layer, markReady, style, isCovered, isInteractive}:
             <SearchQueryActionsContext value={layer.queryActions}>
                 <MarkSearchResultsReadyContext value={markLayerReady}>
                     <IsCoveredByPreviousResultsContext value={isCovered}>
-                        <SearchResultsScrollContext value={{isActive: isInteractive, hash: layer.hash, scrollResetKey: layer.scrollResetKey}}>
+                        <AreResultsActiveContext value={isInteractive}>
                             <View
                                 style={style}
                                 pointerEvents={isInteractive ? 'box-none' : 'none'}
@@ -196,7 +195,7 @@ function SearchResultsLayer({layer, markReady, style, isCovered, isInteractive}:
                             >
                                 {provideSearchContexts(layer.searchContextValues, layer.children)}
                             </View>
-                        </SearchResultsScrollContext>
+                        </AreResultsActiveContext>
                     </IsCoveredByPreviousResultsContext>
                 </MarkSearchResultsReadyContext>
             </SearchQueryActionsContext>
@@ -204,17 +203,16 @@ function SearchResultsLayer({layer, markReady, style, isCovered, isInteractive}:
     );
 }
 
-function SearchResultsSwap({hash, resultsKey = hash, scrollResetKey, shouldWaitForResults = false, children}: SearchResultsSwapProps) {
+function SearchResultsSwap({hash, resultsKey = hash, shouldWaitForResults = false, children}: SearchResultsSwapProps) {
     const styles = useThemeStyles();
     const queryContext = useSearchQueryContext();
     const queryActions = useSearchQueryActions();
     const searchContextValues = useSearchContextValues();
-    const layer: Layer = {hash, resultsKey, scrollResetKey, children, queryContext, queryActions, searchContextValues};
+    const layer: Layer = {resultsKey, children, queryContext, queryActions, searchContextValues};
     const [{current, held}, dispatch] = useReducer(swapReducer, {current: layer});
 
     const hasLayerChanged =
         current.resultsKey !== resultsKey ||
-        current.scrollResetKey !== scrollResetKey ||
         current.children !== children ||
         current.queryContext !== queryContext ||
         current.queryActions !== queryActions ||
@@ -251,4 +249,4 @@ function SearchResultsSwap({hash, resultsKey = hash, scrollResetKey, shouldWaitF
 }
 
 export default SearchResultsSwap;
-export {useIsCoveredByPreviousSearchResults, useMarkSearchResultsReady, useSearchResultsScrollState};
+export {useAreSearchResultsActive, useIsCoveredByPreviousSearchResults, useMarkSearchResultsReady};
