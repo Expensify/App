@@ -18,6 +18,9 @@ const RANGE_SEPARATOR = ' – ';
  */
 const UTC_TIME_ZONES = new Set(['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT']);
 
+/** The options that make a format show a time or a time zone. */
+const TIME_OPTIONS = ['dayPeriod', 'hour', 'minute', 'second', 'fractionalSecondDigits', 'timeStyle', 'timeZoneName'] as const;
+
 /**
  * Loads formatjs data for a language the first time one of its ranges is formatted, rather than at launch. Keyed by
  * the base language, since formatjs data is keyed by the base CLDR tag (pt covers pt-BR, zh covers zh-hans).
@@ -72,6 +75,13 @@ function getFormatjsFormatter(dateTimeFormat: Intl.DateTimeFormat): FormatjsForm
     // calendar and numbering system are left to the locale's defaults.
     const {locale, calendar, numberingSystem, ...options} = dateTimeFormat.resolvedOptions();
 
+    // The native build removes the time formats from the formatjs data (config/repack/formatjs-locale-data-loader.mjs), so
+    // formatjs would leave the time or time zone out.
+    if (TIME_OPTIONS.some((option) => options[option] !== undefined)) {
+        formatjsFormatters.set(dateTimeFormat, null);
+        return null;
+    }
+
     LOCALE_DATA_LOADERS[locale.split('-').at(0) ?? '']?.();
 
     // formatjs would fall back to English for a language it has no data for, so the range is joined from the engine's
@@ -102,11 +112,16 @@ export default function polyfillDateTimeFormatRange() {
 
     Object.defineProperty(Intl.DateTimeFormat.prototype, 'formatRange', {
         value: function formatRange(this: Intl.DateTimeFormat, startDate: Date | number, endDate: Date | number): string {
-            const formatjsFormatter = getFormatjsFormatter(this);
-            if (!formatjsFormatter) {
-                return `${this.format(startDate)}${RANGE_SEPARATOR}${this.format(endDate)}`;
+            const start = this.format(startDate);
+            const end = this.format(endDate);
+
+            // Web shows a single date when both ends read the same. formatjs has its own pattern for that case, which
+            // writes a two-digit year in English as `Dec 28, ’25` instead of `Dec 28, 25`.
+            if (start === end) {
+                return start;
             }
-            return formatjsFormatter.formatRange(startDate, endDate);
+
+            return getFormatjsFormatter(this)?.formatRange(startDate, endDate) ?? `${start}${RANGE_SEPARATOR}${end}`;
         },
         writable: true,
         configurable: true,

@@ -95,6 +95,39 @@ describe('polyfillDateTimeFormatRange', () => {
         expect(label).toBe(nativeRange);
     });
 
+    it('shows a one-day range as a single date, as web does', () => {
+        // Given the label web shows for a week that the date filter trimmed to one day. English with a two-digit year is
+        // the case where formatjs has its own pattern and would write the year as ’25.
+        const day = new Date(Date.UTC(2025, 11, 28));
+        const nativeRange = new Intl.DateTimeFormat('en-US', {...MONTH_DAY_IN_UTC, year: '2-digit'}).formatRange(day, day);
+        installPolyfillWithoutNativeFormatRange();
+
+        // When Search builds the compact label for that day
+        const label = DateUtils.getShortFormattedDateRangeForSearch('2025-12-28', '2025-12-28', enUS);
+
+        // Then the label is the engine's own date, so native apps and web show the same text
+        expect(label).toBe('Dec 28, 25');
+        expect(label).toBe(nativeRange);
+    });
+
+    it.each<[string, Intl.DateTimeFormatOptions]>([
+        ['hour and minute', {...MONTH_DAY_IN_UTC, hour: 'numeric', minute: '2-digit'}],
+        ['timeStyle', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'}],
+        ['timeZoneName', {...MONTH_DAY_IN_UTC, timeZoneName: 'short'}],
+    ])('joins the two dates when the format has a time or time zone set through %s', (_, options) => {
+        // Given an engine without `formatRange` and a format that shows a time or a time zone
+        installPolyfillWithoutNativeFormatRange();
+        const formatter = new Intl.DateTimeFormat('en-US', options);
+        const start = new Date(Date.UTC(2026, 5, 20, 9, 0));
+        const end = new Date(Date.UTC(2026, 5, 21, 17, 30));
+
+        // When a range is formatted
+        const range = formatter.formatRange(start, end);
+
+        // Then the engine formats both ends, so nothing depends on formatjs having time formats or zone names in its data
+        expect(range).toBe(`${formatter.format(start)} – ${formatter.format(end)}`);
+    });
+
     it('loads the language data the first time a range is formatted', () => {
         // Given an engine without `formatRange` and a language whose formatjs data hasn't been loaded, as at launch
         installPolyfillWithoutNativeFormatRange();
