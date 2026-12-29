@@ -69,6 +69,8 @@ import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {deepEqual} from 'fast-equals';
 import {useEffect, useEffectEvent, useRef} from 'react';
 
+import {useActionListContext} from './ActionListContext';
+
 type ReportScreenRoute =
     | PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>
     | PlatformStackRouteProp<RightModalNavigatorParamList, typeof SCREENS.RIGHT_MODAL.SEARCH_REPORT>;
@@ -333,6 +335,15 @@ function ReportFetchHandler() {
         }
         clearReportNavigatedAway(reportIDFromRoute);
     }, [prevIsHiddenPreMount, isHiddenPreMount, reportIDFromRoute]);
+
+    // A jump to the newest messages clears the link only once it stored the newest page, so the route fetch for that cleared link is skipped once.
+    const {linkClearedWithNewestPageRef} = useActionListContext();
+    const prevReportActionIDFromRoute = usePrevious(reportActionIDFromRoute);
+    const shouldSkipClearedLinkRouteFetch = useEffectEvent(() => {
+        const clearedReportActionID = linkClearedWithNewestPageRef.current;
+        linkClearedWithNewestPageRef.current = undefined;
+        return !!clearedReportActionID && clearedReportActionID === prevReportActionIDFromRoute && !reportActionIDFromRoute;
+    });
 
     // The reveal rebuilds the route with the same key and params, which re-runs the route fetch. Skip it once, or it
     // would jump to the last unread page instead of the newest one with the new expense.
@@ -603,7 +614,7 @@ function ReportFetchHandler() {
         // For each link click, we retrieve the report data again, even though it may already be cached.
         // Usually this triggers one openReport execution per page start or navigation. If guided setup is deferred while app data loads,
         // rerun once the defer signal clears so openReport includes the loaded onboarding data.
-        if (isInPreloadedTab || shouldSkipRevealRouteFetch()) {
+        if (isInPreloadedTab || shouldSkipRevealRouteFetch() || shouldSkipClearedLinkRouteFetch()) {
             return;
         }
         fetchReport();

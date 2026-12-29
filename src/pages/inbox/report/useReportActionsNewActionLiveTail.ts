@@ -16,6 +16,8 @@ import {rand64} from '@libs/NumberUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
+import {useActionListContext} from '@pages/inbox/ActionListContext';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
@@ -74,6 +76,7 @@ function useReportActionsNewActionLiveTail({
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
     const network = useNetwork();
+    const {linkClearedWithNewestPageRef} = useActionListContext();
     const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
     const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
     const isReportLoadPending = useIsReportLoadPending(reportID);
@@ -229,6 +232,8 @@ function useReportActionsNewActionLiveTail({
         if (isInSidePanel) {
             return;
         }
+        // The newest page is already stored, so the route fetch for the cleared link would only request it again.
+        linkClearedWithNewestPageRef.current = linkedReportActionID;
         navigation.setParams({reportActionID: ''});
     });
 

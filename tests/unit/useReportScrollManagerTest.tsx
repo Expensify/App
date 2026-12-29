@@ -43,6 +43,7 @@ function buildContextValue() {
             held = ref;
         },
         getListRef: () => held,
+        linkClearedWithNewestPageRef: {current: undefined},
     };
 }
 

@@ -77,6 +77,7 @@ function buildActionListContextValue() {
         getScrollOffset: () => 0,
         registerListRef: () => {},
         getListRef: () => null,
+        linkClearedWithNewestPageRef: {current: undefined},
     };
 }
 const actionListContextValue = buildActionListContextValue();

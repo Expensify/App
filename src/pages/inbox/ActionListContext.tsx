@@ -46,6 +46,9 @@ type ActionListContextType = {
 
     /** Reads the currently registered list ref. Call from handlers only, never during render. */
     getListRef: () => ActionListRefType;
+
+    /** The linked action whose link a jump to the newest messages cleared once that page was stored, so the screen does not fetch it again. */
+    linkClearedWithNewestPageRef: RefObject<string | undefined>;
 };
 
 const ActionListContext = createContext<ActionListContextType>({
@@ -56,6 +59,7 @@ const ActionListContext = createContext<ActionListContextType>({
     getScrollOffset: () => 0,
     registerListRef: () => {},
     getListRef: () => null,
+    linkClearedWithNewestPageRef: {current: undefined},
 });
 
 function useActionListContext() {
@@ -84,6 +88,7 @@ function ActionListContextProvider({children}: {children: ReactNode}) {
     // callbacks live in context, so attaching `ref={}` stays local to each list.
     const listRefHolder = useRef<ActionListRefType>(null);
     const scrollOffsetRef = useRef(0);
+    const linkClearedWithNewestPageRef = useRef<string | undefined>(undefined);
     const scrollMetricsSV = useSharedValue(INITIAL_SCROLL_METRICS);
     const collapsedHeaderHeightSV = useSharedValue(0);
 
@@ -102,6 +107,7 @@ function ActionListContextProvider({children}: {children: ReactNode}) {
             listRefHolder.current = ref;
         },
         getListRef: () => listRefHolder.current,
+        linkClearedWithNewestPageRef,
     };
 
     // The value is only stable refs, shared values and their accessors — none of it triggers re-renders — so a
