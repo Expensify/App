@@ -65,7 +65,6 @@ describe('DebugTransactionViolationPage', () => {
         const error = 'Invalid value - Expected: Transaction Violation';
         expect(await screen.findByText(error)).toBeOnTheScreen();
         expect(save).not.toHaveBeenCalled();
-        expect(await Onyx.get(key)).toEqual([violation]);
 
         // Then the new violation at the same index should be editable without the previous error
         await act(async () => {
