@@ -1114,7 +1114,7 @@ function completeSplitBill({
     // Built on first use so a split with many participants doesn't scan every report for each of them
     let oneOnOneChatsByParticipantsKey: Map<string, OnyxTypes.Report> | undefined;
     const getExistingOneOnOneChat = (accountIDs: number[]) => {
-        oneOnOneChatsByParticipantsKey ??= getChatsByParticipantsKey();
+        oneOnOneChatsByParticipantsKey ??= getChatsByParticipantsKey(allReports);
         return oneOnOneChatsByParticipantsKey.get(getParticipantsChatKey(accountIDs));
     };
     for (const participant of splitParticipants) {

@@ -1565,6 +1565,61 @@ describe('split expense', () => {
         });
     });
 
+    it('reuses the existing 1:1 chat from the passed reports when completing a split with an individual participant', async () => {
+        // Given Carlos has real personal details, so completeSplitBill looks for an existing 1:1 chat with him
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, mockPersonalDetails);
+        await waitForBatchedUpdates();
+
+        // And a 1:1 chat with Carlos that is only in the passed reports and not in Onyx, so a lookup that ignores the param can't find it
+        const oneOnOneChatReportID = rand64();
+        const oneOnOneChatReport: Report = {
+            reportID: oneOnOneChatReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            participants: {
+                [RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [CARLOS_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            },
+        };
+
+        // And a scanned split with Carlos whose amount was filled in by hand
+        const splitTransaction: Transaction = {
+            ...createRandomTransaction(1),
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            modifiedAmount: 100,
+            modifiedCurrency: CONST.CURRENCY.USD,
+            comment: {splits: [{email: RORY_EMAIL}, {email: CARLOS_EMAIL, accountID: CARLOS_ACCOUNT_ID}]},
+        };
+        const splitAction = createMock<ReportAction>({reportActionID: rand64(), actionName: CONST.REPORT.ACTIONS.TYPE.IOU});
+
+        // When the split is completed with that chat in the passed reports
+        completeSplitBill({
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReportID}`]: oneOnOneChatReport},
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            chatReportID: rand64(),
+            reportAction: splitAction,
+            updatedTransaction: splitTransaction,
+            unmodifiedTransaction: undefined,
+            sessionAccountID: RORY_ACCOUNT_ID,
+            isASAPSubmitBetaEnabled: false,
+            quickAction: undefined,
+            transactionViolations: {},
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            sessionEmail: RORY_EMAIL,
+            formatPhoneNumber,
+            rules: undefined,
+            policyDraft: undefined,
+        });
+        await waitForBatchedUpdates();
+
+        // Then Carlos's expense goes into that existing chat instead of a new optimistic one, which links it to the new IOU report
+        const updatedOneOnOneChat = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReportID}`);
+        expect(updatedOneOnOneChat?.iouReportID).toBeTruthy();
+    });
+
     it('should calculate proportional convertedAmount for split transactions with foreign currency', async () => {
         jest.setTimeout(10 * 1000);
 
