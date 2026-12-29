@@ -20,6 +20,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@hooks/useLazyAsset', () => ({
@@ -106,6 +107,7 @@ const mockSuggestionPrompt = 'Hold any expense over $75 without a receipt';
 
 // The prompt that the mocked Write tab saves. A test sets it to the suggestion's prompt to save the suggestion unchanged.
 let mockSavedPrompt = 'Hold gift card expenses';
+let mockSavedTitle = '';
 let mockWriteTabMountCount = 0;
 
 jest.mock('@pages/workspace/rules/AgentRules/AddAgentRuleSuggestionsTab', () => {
@@ -123,13 +125,13 @@ jest.mock('@pages/workspace/rules/AgentRules/AddAgentRuleWriteTab', () => {
         Pressable: React.ComponentType<{accessibilityLabel?: string; onPress?: () => void; children?: React.ReactNode}>;
         Text: React.ComponentType<{children?: React.ReactNode}>;
     }>('react-native');
-    return ({onSave, checkedPrompt, isTabActive}: {onSave: (values: {prompt: string}) => void; checkedPrompt?: string; isTabActive: boolean}) => {
+    return ({onSave, checkedPrompt, isTabActive}: {onSave: (values: {prompt: string; title: string}) => void; checkedPrompt?: string; isTabActive: boolean}) => {
         ReactModule.useEffect(() => {
             mockWriteTabMountCount += 1;
         }, []);
         return ReactModule.createElement(
             Pressable,
-            {accessibilityLabel: 'WriteTab', onPress: () => onSave({prompt: mockSavedPrompt})},
+            {accessibilityLabel: 'WriteTab', onPress: () => onSave({prompt: mockSavedPrompt, title: mockSavedTitle})},
             ReactModule.createElement(Text, null, 'WriteTab'),
             ReactModule.createElement(Text, null, `CheckedPrompt: ${checkedPrompt ?? 'none'}`),
             ReactModule.createElement(Text, null, `IsTabActive: ${String(isTabActive)}`),
@@ -172,6 +174,7 @@ describe('AddAgentRulePage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockSavedPrompt = PROMPT;
+        mockSavedTitle = '';
         mockWriteTabMountCount = 0;
         mockedUsePolicy.mockReturnValue({
             ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
@@ -501,37 +504,52 @@ describe('AddAgentRulePage', () => {
 
         // Then the log joins the saved rule to the offer on the generationID
         const agentRuleID = jest.mocked(addPolicyAgentRule).mock.calls.at(0)?.at(1);
-        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, undefined);
+        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, '');
         expect(logSpy).toHaveBeenCalledWith('[GenerateRule] Saved agent rule from fallback', false, {policyID: POLICY_ID, generationID: GENERATION_ID, agentRuleID});
         logSpy.mockRestore();
     });
 
-    it('saves the title of a suggestion that the admin saves unchanged', async () => {
-        // Given the admin picked a suggestion and did not edit its prompt
-        mockSavedPrompt = mockSuggestionPrompt;
+    it('fills the Write tab with the title and the prompt of a picked suggestion', async () => {
+        // Given an admin on the Suggestions tab
+        renderAddAgentRulePage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin picks a suggestion
+        fireEvent.press(screen.getByLabelText('PickSuggestion'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the form draft holds both values, so the admin can edit the title before saving
+        expect(await getOnyxValue(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toMatchObject({prompt: mockSuggestionPrompt, title: mockSuggestionTitle});
+    });
+
+    it('saves the title in the form, not the title of the picked suggestion', async () => {
+        // Given an admin who picked a suggestion and then changed its title
         renderAddAgentRulePage();
         await waitForBatchedUpdatesWithAct();
         fireEvent.press(screen.getByLabelText('PickSuggestion'));
         await waitForBatchedUpdatesWithAct();
+        mockSavedPrompt = mockSuggestionPrompt;
+        mockSavedTitle = 'Receipts over $75';
 
         // When the admin saves the rule
         fireEvent.press(screen.getByLabelText('WriteTab'));
 
-        // Then the rule gets the suggestion's title, so the Agents list shows the title right away instead of the prompt
-        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), mockSuggestionPrompt, mockSuggestionTitle);
+        // Then the rule saves with the title that the admin wrote
+        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), mockSuggestionPrompt, 'Receipts over $75');
     });
 
-    it('saves the title of a suggestion whose prompt the admin edited', async () => {
-        // Given the admin picked a suggestion and then edited its prompt
+    it('shows and protects a draft that has only a title', async () => {
+        // Given an admin who wrote a title and no prompt
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT, {prompt: '', title: 'Receipts'});
+        });
+
+        // When the page renders
         renderAddAgentRulePage();
         await waitForBatchedUpdatesWithAct();
-        fireEvent.press(screen.getByLabelText('PickSuggestion'));
-        await waitForBatchedUpdatesWithAct();
 
-        // When the admin saves the edited rule
-        fireEvent.press(screen.getByLabelText('WriteTab'));
-
-        // Then the rule keeps the suggestion's title as a temporary default until the server generates a new title
-        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, mockSuggestionTitle);
+        // Then the admin sees the title, and leaving the page asks first, because the title is unsaved work
+        expect(screen.getByText('WriteTab')).toBeVisible();
+        expect(jest.mocked(useDiscardChangesConfirmation).mock.lastCall?.[0].getHasUnsavedChanges()).toBe(true);
     });
 });

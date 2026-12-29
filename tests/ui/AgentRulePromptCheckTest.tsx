@@ -30,6 +30,7 @@ import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 let mockPrompt = '';
+let mockTitle = '';
 let mockOnPromptChange: ((value: string) => void) | undefined;
 let mockIsOffline = false;
 
@@ -113,14 +114,15 @@ jest.mock('@components/Form/FormProvider', () => {
         ref,
     }: {
         children: React.ReactNode;
-        onSubmit: (values: {prompt: string}) => void;
+        onSubmit: (values: {prompt: string; title: string}) => void;
         submitButtonText: string;
         footerContent?: React.ReactNode;
-        ref?: React.Ref<{resetForm: (values: {prompt: string}) => void}>;
+        ref?: React.Ref<{resetForm: (values: {prompt: string; title: string}) => void}>;
     }) => {
         ReactModule.useImperativeHandle(ref, () => ({
-            resetForm: (values: {prompt: string}) => {
+            resetForm: (values: {prompt: string; title: string}) => {
                 mockPrompt = values.prompt;
+                mockTitle = values.title;
                 mockOnPromptChange?.(values.prompt);
             },
         }));
@@ -130,7 +132,7 @@ jest.mock('@components/Form/FormProvider', () => {
             children,
             ReactModule.createElement(
                 Pressable,
-                {accessibilityLabel: submitButtonText, onPress: () => onSubmit({prompt: mockPrompt})},
+                {accessibilityLabel: submitButtonText, onPress: () => onSubmit({prompt: mockPrompt, title: mockTitle})},
                 ReactModule.createElement(Text, null, submitButtonText),
             ),
             footerContent,
@@ -234,6 +236,7 @@ describe('Agent rule prompt check', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockPrompt = '';
+        mockTitle = '';
         mockIsOffline = false;
         writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
     });
@@ -262,7 +265,7 @@ describe('Agent rule prompt check', () => {
         await answerCheck({generationID: getLastGenerationID(writeSpy), state: CONST.GENERATED_RULE.STATE.AGENT_RULE});
 
         // Then the rule saves with the text the admin typed, because only an impossible answer stops the save
-        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT, title: ''});
     });
 
     it('warns about an impossible rule and saves it when the admin taps Create anyway', async () => {
@@ -284,7 +287,7 @@ describe('Agent rule prompt check', () => {
         await submit(TYPED_PROMPT, CREATE_ANYWAY);
 
         // Then the rule saves without another check, because the check only warns
-        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT, title: ''});
         expect(getGenerateRuleRequests(writeSpy)).toHaveLength(1);
     });
 
@@ -306,7 +309,7 @@ describe('Agent rule prompt check', () => {
         await submit(STANDARD_PROMPT, CREATE_ANYWAY);
 
         // Then the agent rule saves without another check, because the offer only suggests the standard rule
-        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT, title: ''});
         expect(getGenerateRuleRequests(writeSpy)).toHaveLength(1);
     });
 
@@ -335,7 +338,7 @@ describe('Agent rule prompt check', () => {
         await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy), 'unknownRuleType'));
 
         // Then the agent rule saves, because the app cannot open that standard rule
-        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT, title: ''});
         expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
     });
 
@@ -349,7 +352,7 @@ describe('Agent rule prompt check', () => {
         await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
 
         // Then the agent rule saves, because the editor would open the standard rule without its category
-        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT, title: ''});
         expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
     });
 
@@ -366,7 +369,7 @@ describe('Agent rule prompt check', () => {
         await answerCheck({...buildStandardRuleAnswer(getLastGenerationID(writeSpy), CONST.GENERATED_RULE.RULE_TYPE.REQUIRE_FIELDS), rule: {category: 'Fees'}});
 
         // Then the agent rule saves, because the editor of a new require fields rule cannot use a category that has one
-        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT, title: ''});
         expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
     });
 
@@ -413,7 +416,25 @@ describe('Agent rule prompt check', () => {
 
         // Then the suggested rule is checked and saved in place of the typed rule
         expect(getGenerateRuleRequests(writeSpy).at(-1)?.prompt).toBe(SUGGESTED_PROMPT);
-        expect(onSave).toHaveBeenCalledWith({prompt: SUGGESTED_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: SUGGESTED_PROMPT, title: ''});
+    });
+
+    it('keeps the title of the admin when the admin taps Use suggestion', async () => {
+        // Given an admin who wrote a title, and Concierge refused the typed rule
+        const onSave = jest.fn();
+        await renderWriteTab(onSave);
+        mockTitle = 'Approver texts';
+        await submit(TYPED_PROMPT);
+        await answerCheck(buildImpossibleAnswer(getLastGenerationID(writeSpy)));
+
+        // When the admin taps Use suggestion, and Concierge answers that RuleBot can do the suggestion
+        fireEvent.press(screen.getByText(USE_SUGGESTION));
+        await waitForBatchedUpdatesWithAct();
+        await answerCheck({generationID: getLastGenerationID(writeSpy), state: CONST.GENERATED_RULE.STATE.AGENT_RULE});
+
+        // Then the form and the save keep the title, because the suggestion replaces only the prompt
+        expect(mockTitle).toBe('Approver texts');
+        expect(onSave).toHaveBeenCalledWith({prompt: SUGGESTED_PROMPT, title: 'Approver texts'});
     });
 
     it('saves an unchanged suggestion without a check', async () => {
@@ -425,7 +446,7 @@ describe('Agent rule prompt check', () => {
         await submit(SUGGESTED_PROMPT);
 
         // Then the rule saves at once, because Concierge already wrote the suggestion
-        expect(onSave).toHaveBeenCalledWith({prompt: SUGGESTED_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: SUGGESTED_PROMPT, title: ''});
         expect(getGenerateRuleRequests(writeSpy)).toHaveLength(0);
     });
 
@@ -439,7 +460,7 @@ describe('Agent rule prompt check', () => {
         await submit(TYPED_PROMPT);
 
         // Then the rule saves at once, because the check cannot run offline
-        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT, title: ''});
         expect(getGenerateRuleRequests(writeSpy)).toHaveLength(0);
     });
 
@@ -472,7 +493,7 @@ describe('Agent rule prompt check', () => {
         await answerCheck({generationID: getLastGenerationID(writeSpy), state: CONST.GENERATED_RULE.STATE.FAILED});
 
         // Then the rule saves, because a failed check must not block the admin
-        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT, title: ''});
     });
 
     it('saves the rule when the answer does not arrive in time', async () => {
@@ -510,7 +531,7 @@ describe('Agent rule prompt check', () => {
         });
 
         // Then the rule saves, because a slow check must not block the admin
-        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT});
+        expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT, title: ''});
     });
 
     it('stops the loading state when the admin leaves during a check', async () => {
@@ -555,20 +576,26 @@ describe('Agent rule prompt check', () => {
 
     describe('EditAgentRulePage', () => {
         const SAVED_PROMPT = 'Hold any expense over $75 without a receipt';
+        const SAVED_TITLE = 'Receipts';
+        const SAVED_RULE = {ruleID: RULE_ID, prompt: SAVED_PROMPT, title: SAVED_TITLE, created: '2026-10-01 00:00:00'};
 
+        /** Renders the page with the saved rule. Returns a function that renders it again with another stored rule. */
         async function renderEditPage() {
-            jest.mocked(usePolicy).mockReturnValue({
-                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
-                id: POLICY_ID,
-                rules: {agentRules: {[RULE_ID]: {ruleID: RULE_ID, prompt: SAVED_PROMPT, title: 'Receipts', created: '2026-10-01 00:00:00'}}},
-            });
+            const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID};
+            jest.mocked(usePolicy).mockReturnValue({...policy, rules: {agentRules: {[RULE_ID]: SAVED_RULE}}});
             // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only screen props. The page reads only route.params.
             const props = {
                 route: {key: 'Rules_Agent_Edit', name: SCREENS.WORKSPACE.RULES_AGENT_EDIT, params: {policyID: POLICY_ID, ruleID: RULE_ID}},
                 navigation: {},
             } as unknown as EditAgentRulePageProps;
-            render(<EditAgentRulePage {...props} />);
+            const {rerender} = render(<EditAgentRulePage {...props} />);
             await waitForBatchedUpdatesWithAct();
+            mockTitle = SAVED_TITLE;
+            return async (storedRule: typeof SAVED_RULE) => {
+                jest.mocked(usePolicy).mockReturnValue({...policy, rules: {agentRules: {[RULE_ID]: storedRule}}});
+                rerender(<EditAgentRulePage {...props} />);
+                await waitForBatchedUpdatesWithAct();
+            };
         }
 
         it('saves an unchanged rule without a check', async () => {
@@ -595,7 +622,45 @@ describe('Agent rule prompt check', () => {
             // Then the rule does not update until the admin taps Save anyway
             expect(updatePolicyAgentRule).not.toHaveBeenCalled();
             await submit(TYPED_PROMPT, 'workspace.rules.agentRules.saveAnyway');
-            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, TYPED_PROMPT, SAVED_PROMPT, 'Receipts');
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, TYPED_PROMPT, SAVED_RULE, undefined);
+        });
+
+        it('saves a changed title without a check', async () => {
+            // Given an admin who opened a saved agent rule
+            await renderEditPage();
+
+            // When the admin changes only the title
+            mockTitle = ' Missing receipts ';
+            await submit(SAVED_PROMPT, 'common.save');
+
+            // Then the rule updates with the trimmed title at once, because Concierge checks only a changed prompt
+            expect(getGenerateRuleRequests(writeSpy)).toHaveLength(0);
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, SAVED_PROMPT, SAVED_RULE, 'Missing receipts');
+            expect(Navigation.goBack).toHaveBeenCalled();
+        });
+
+        it('sends an empty title when the admin clears it', async () => {
+            // Given an admin who opened a saved agent rule
+            await renderEditPage();
+
+            // When the admin clears the title and keeps the prompt
+            mockTitle = '';
+            await submit(SAVED_PROMPT, 'common.save');
+
+            // Then the rule updates with an empty title, which asks the server to generate a new one
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, SAVED_PROMPT, SAVED_RULE, '');
+        });
+
+        it('does not send an untouched title after the stored title changes', async () => {
+            // Given an admin who opened a saved agent rule, and a new title that reached Onyx after the page opened
+            const renderWithStoredRule = await renderEditPage();
+            await renderWithStoredRule({...SAVED_RULE, title: 'Approvals'});
+
+            // When the admin saves without a change to the title field
+            await submit(SAVED_PROMPT, 'common.save');
+
+            // Then the rule does not update, because the field still holds the title that the admin saw
+            expect(updatePolicyAgentRule).not.toHaveBeenCalled();
         });
 
         it('saves an edit that a standard rule can do, because the page does not replace a saved agent rule', async () => {
@@ -607,7 +672,7 @@ describe('Agent rule prompt check', () => {
             await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
 
             // Then the agent rule updates with the text the admin typed
-            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, STANDARD_PROMPT, SAVED_PROMPT, 'Receipts');
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, STANDARD_PROMPT, SAVED_RULE, undefined);
         });
 
         it('hides the delete button during the check', async () => {

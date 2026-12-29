@@ -63,6 +63,13 @@ async function getRules(): Promise<OnyxCollection<Rule>> {
     return collection;
 }
 
+/** Returns the parameters that a request sent, as strings */
+function getRequestParams(commandName: typeof WRITE_COMMANDS.ADD_POLICY_AGENT_RULE | typeof WRITE_COMMANDS.UPDATE_POLICY_AGENT_RULE, callIndex: number) {
+    const body = TestHelper.getFetchMockCalls(commandName).at(callIndex)?.[1]?.body;
+    expect(body).toBeInstanceOf(FormData);
+    return body instanceof FormData ? Object.fromEntries(body) : {};
+}
+
 /** A minimal merchant rule as stored in the rules collection. */
 function buildExpenseDefaultRuleForPolicy(policyID: string): Rule {
     return {
@@ -117,8 +124,8 @@ describe('actions/PolicyRules', () => {
             expect(finalRule?.errors).toBeFalsy();
         });
 
-        it('optimistically adds the title of the agent rule when it is known', async () => {
-            // Given a rule title that is known before the server generates one, for example from a suggestion
+        it('adds the title that the admin wrote and sends it to the server', async () => {
+            // Given an admin who wrote a title for a new rule
             const fakePolicy = createRandomPolicy(0);
             const agentRuleID = 'agentRuleWithTitle';
             const prompt = 'Hold any expense over $75 without a receipt';
@@ -127,14 +134,35 @@ describe('actions/PolicyRules', () => {
             mockFetch?.pause?.();
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            // When the rule is added with the title
-            addPolicyAgentRule(fakePolicy.id, agentRuleID, prompt, title);
+            // When the rule is added with the title and surrounding spaces
+            addPolicyAgentRule(fakePolicy.id, agentRuleID, prompt, `  ${title} `);
             await waitForBatchedUpdates();
 
-            // Then the optimistic rule has the title, so the list shows it instead of the prompt before the server responds
-            const policy = await getPolicy(fakePolicy.id);
-            expect(policy?.rules?.agentRules?.[agentRuleID]?.title).toBe(title);
+            // Then the optimistic rule has the trimmed title as the admin's own title, so the list shows it before the server responds
+            const rule = (await getPolicy(fakePolicy.id))?.rules?.agentRules?.[agentRuleID];
+            expect(rule?.title).toBe(title);
+            expect(rule?.hasCustomTitle).toBe(true);
+
+            // And the request carries the title, so the server stores it in place of a generated title
             await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, 0, {policyID: fakePolicy.id, agentRuleID, prompt, title});
+        });
+
+        it('does not send a title when the admin left it empty', async () => {
+            // Given an admin who left the title empty
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRuleWithoutTitle';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When the rule is added with a title of only spaces
+            addPolicyAgentRule(fakePolicy.id, agentRuleID, 'Flag any expense over $1000', '  ');
+            await waitForBatchedUpdates();
+
+            // Then the request has no title, so the server generates one from the prompt
+            const request = getRequestParams(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, 0);
+            expect(request).not.toHaveProperty('title');
+            expect((await getPolicy(fakePolicy.id))?.rules?.agentRules?.[agentRuleID]?.hasCustomTitle).toBeFalsy();
         });
 
         it('sets an error on the agent rule when the request fails', async () => {
@@ -285,7 +313,7 @@ describe('actions/PolicyRules', () => {
             });
 
             mockFetch?.pause?.();
-            updatePolicyAgentRule(fakePolicy.id, agentRuleID, newPrompt, previousPrompt, seededRule.title);
+            updatePolicyAgentRule(fakePolicy.id, agentRuleID, newPrompt, seededRule);
             await waitForBatchedUpdates();
 
             let policy = await getPolicy(fakePolicy.id);
@@ -315,6 +343,7 @@ describe('actions/PolicyRules', () => {
                 ruleID: agentRuleID,
                 prompt: previousPrompt,
                 title: previousTitle,
+                hasCustomTitle: true,
                 created: '2026-06-08T00:00:00.000Z',
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, {
@@ -323,15 +352,82 @@ describe('actions/PolicyRules', () => {
             });
 
             mockFetch?.fail?.();
-            updatePolicyAgentRule(fakePolicy.id, agentRuleID, newPrompt, previousPrompt, previousTitle);
+            updatePolicyAgentRule(fakePolicy.id, agentRuleID, newPrompt, seededRule, 'Attempted title');
             await waitForBatchedUpdates();
 
             const policy = await getPolicy(fakePolicy.id);
             const rule = policy?.rules?.agentRules?.[agentRuleID];
             expect(rule?.prompt).toBe(previousPrompt);
             expect(rule?.title).toBe(previousTitle);
+            expect(rule?.hasCustomTitle).toBe(true);
             expect(rule?.pendingAction).toBeFalsy();
             expect(Object.keys(rule?.errors ?? {}).length).toBeGreaterThan(0);
+        });
+
+        it('keeps the title that the admin wrote when only the prompt changes', async () => {
+            // Given a rule with a title that the admin wrote
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRuleCustomTitle';
+            const seededRule: AgentRule = {ruleID: agentRuleID, prompt: 'Old prompt', title: 'Employees A to D', hasCustomTitle: true, created: '2026-06-08T00:00:00.000Z'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, {...fakePolicy, rules: {agentRules: {[agentRuleID]: seededRule}}});
+
+            // When the admin changes only the prompt
+            mockFetch?.pause?.();
+            updatePolicyAgentRule(fakePolicy.id, agentRuleID, 'New prompt', seededRule);
+            await waitForBatchedUpdates();
+
+            // Then the list keeps the admin's title, because the server does not replace it
+            const rule = (await getPolicy(fakePolicy.id))?.rules?.agentRules?.[agentRuleID];
+            expect(rule?.title).toBe('Employees A to D');
+            expect(rule?.hasCustomTitle).toBe(true);
+
+            // And the request has no title, so the server keeps the stored title
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            expect(getRequestParams(WRITE_COMMANDS.UPDATE_POLICY_AGENT_RULE, 0)).not.toHaveProperty('title');
+        });
+
+        it('sends a title that the admin changed and marks it as the admin title', async () => {
+            // Given a rule with a generated title
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRuleRename';
+            const prompt = 'Approve reports under $50';
+            const seededRule: AgentRule = {ruleID: agentRuleID, prompt, title: 'Approve small reports', created: '2026-06-08T00:00:00.000Z'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, {...fakePolicy, rules: {agentRules: {[agentRuleID]: seededRule}}});
+
+            // When the admin renames the rule and keeps the prompt
+            updatePolicyAgentRule(fakePolicy.id, agentRuleID, prompt, seededRule, 'Small reports');
+            await waitForBatchedUpdates();
+
+            // Then the rule shows the new title, and the request carries it
+            const rule = (await getPolicy(fakePolicy.id))?.rules?.agentRules?.[agentRuleID];
+            expect(rule?.title).toBe('Small reports');
+            expect(rule?.hasCustomTitle).toBe(true);
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_POLICY_AGENT_RULE, 0, {policyID: fakePolicy.id, agentRuleID, prompt, title: 'Small reports'});
+        });
+
+        it('sends an empty title when the admin clears it, so that the server generates a new one', async () => {
+            // Given a rule with a title that the admin wrote
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRuleClearTitle';
+            const prompt = 'Approve reports under $50';
+            const seededRule: AgentRule = {ruleID: agentRuleID, prompt, title: 'Small reports', hasCustomTitle: true, created: '2026-06-08T00:00:00.000Z'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, {...fakePolicy, rules: {agentRules: {[agentRuleID]: seededRule}}});
+
+            // When the admin clears the title
+            mockFetch?.pause?.();
+            updatePolicyAgentRule(fakePolicy.id, agentRuleID, prompt, seededRule, '');
+            await waitForBatchedUpdates();
+
+            // Then the list shows the prompt until the server returns the generated title
+            const rule = (await getPolicy(fakePolicy.id))?.rules?.agentRules?.[agentRuleID];
+            expect(rule?.title).toBeFalsy();
+            expect(rule?.hasCustomTitle).toBeFalsy();
+
+            // And the request carries the empty title
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            expect(getRequestParams(WRITE_COMMANDS.UPDATE_POLICY_AGENT_RULE, 0)).toHaveProperty('title', '');
         });
 
         it('is a no-op when required params are missing', async () => {
@@ -347,7 +443,7 @@ describe('actions/PolicyRules', () => {
                 rules: {agentRules: {[agentRuleID]: seededRule}},
             });
 
-            updatePolicyAgentRule(fakePolicy.id, agentRuleID, '', 'Original');
+            updatePolicyAgentRule(fakePolicy.id, agentRuleID, '', seededRule);
             await waitForBatchedUpdates();
 
             const policy = await getPolicy(fakePolicy.id);

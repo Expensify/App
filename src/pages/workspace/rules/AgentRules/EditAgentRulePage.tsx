@@ -32,8 +32,10 @@ import INPUT_IDS from '@src/types/form/EditAgentRuleForm';
 import type {KeyboardEvent} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+
+import type {AgentRuleValues} from './useAgentRulePromptCheck';
 
 import useAgentPromptInputStyles from './useAgentPromptInputStyles';
 import useAgentRulePromptCheck from './useAgentRulePromptCheck';
@@ -52,8 +54,16 @@ function EditAgentRulePage({
     const shouldUseExpandedRevampFormLayout = useShouldUseExpandedRevampFormLayout();
     const policy = usePolicy(policyID);
     const agentRule = policy?.rules?.agentRules?.[ruleID];
+
+    // The title input reads its default value one time, when it mounts. Onyx can change the title of the rule after
+    // that. Therefore compare the new title with the title at mount.
+    const [initialTitle, setInitialTitle] = useState<string>();
+    if (agentRule && initialTitle === undefined) {
+        setInitialTitle(agentRule.title ?? '');
+    }
     const formRef = useRef<FormRef>(null);
     const describeRuleLabel = translate('workspace.rules.agentRules.describeRuleForConcierge');
+    const titleLabel = translate('common.title');
 
     const submitFormOnModEnter = (event: TextInputKeyPressEvent | KeyboardEvent) => {
         if (!('key' in event)) {
@@ -71,23 +81,32 @@ function EditAgentRulePage({
         if (!values[INPUT_IDS.PROMPT].trim()) {
             errors[INPUT_IDS.PROMPT] = translate('common.error.fieldRequired');
         }
+        const titleLength = [...values[INPUT_IDS.TITLE].trim()].length;
+        if (titleLength > CONST.TITLE_CHARACTER_LIMIT) {
+            errors[INPUT_IDS.TITLE] = translate('common.error.characterLimitExceedCounter', titleLength, CONST.TITLE_CHARACTER_LIMIT);
+        }
         return errors;
     };
 
-    const saveRule = (newPrompt: string): void => {
-        const previousPrompt = agentRule?.prompt ?? '';
-        if (newPrompt !== previousPrompt) {
-            updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, agentRule?.title);
+    const saveRule = (values: AgentRuleValues): void => {
+        const newPrompt = values[INPUT_IDS.PROMPT];
+        const newTitle = values[INPUT_IDS.TITLE].trim();
+
+        // Send the title only when the admin changed it. A sent title becomes the admin's own title, and a later prompt
+        // change does not replace it.
+        const hasTitleChanged = newTitle !== (initialTitle ?? '');
+        if (agentRule && (newPrompt !== agentRule.prompt || hasTitleChanged)) {
+            updatePolicyAgentRule(policyID, ruleID, newPrompt, agentRule, hasTitleChanged ? newTitle : undefined);
         }
         Navigation.goBack();
     };
 
-    const {refusal, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
+    const {refusal, isChecking, checkThenSaveRule, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
         policyID,
         formID: ONYXKEYS.FORMS.EDIT_AGENT_RULE_FORM,
         formRef,
         checkedPrompt: agentRule?.prompt,
-        savePrompt: saveRule,
+        saveRule,
     });
     const suggestionButtonRow = useSuggestionButtonRow(refusal?.suggestedPrompt, trySuggestedPrompt);
 
@@ -133,7 +152,7 @@ function EditAgentRulePage({
                     ref={formRef}
                     formID={ONYXKEYS.FORMS.EDIT_AGENT_RULE_FORM}
                     validate={validate}
-                    onSubmit={(values) => checkThenSavePrompt(values[INPUT_IDS.PROMPT])}
+                    onSubmit={checkThenSaveRule}
                     submitButtonText={translate(refusal ? 'workspace.rules.agentRules.saveAnyway' : 'common.save')}
                     style={[styles.flex1, styles.ph5]}
                     shouldUseScrollView={false}
@@ -149,6 +168,16 @@ function EditAgentRulePage({
                     keyboardSubmitBehavior={CONST.KEYBOARD_SUBMIT_BEHAVIOR.SUBMIT_ONLY}
                 >
                     <View style={styles.flexGrow1}>
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.TITLE}
+                            label={titleLabel}
+                            accessibilityLabel={titleLabel}
+                            role={CONST.ROLE.PRESENTATION}
+                            onValueChange={resetCheck}
+                            defaultValue={agentRule.title}
+                            containerStyles={[styles.mb4]}
+                        />
                         <View style={inputWrapperStyles}>
                             <InputWrapper
                                 InputComponent={TextInput}

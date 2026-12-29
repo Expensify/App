@@ -79,6 +79,7 @@ function AddAgentRulePage({
     const icons = useMemoizedLazyExpensifyIcons(['Feed', 'Pencil', 'Info']);
 
     const hasDraftPrompt = !!draftValues?.[INPUT_IDS.PROMPT]?.trim();
+    const hasDraftTitle = !!draftValues?.[INPUT_IDS.TITLE]?.trim();
     const [selectedSuggestion, setSelectedSuggestion] = useState<SuggestedAgentRule>();
 
     // A new Write tab stops the check of the previous tab. That check then cannot save its text. The page mounts a new
@@ -98,7 +99,7 @@ function AddAgentRulePage({
     // The draft can load after the first render. Open Write one time only, because the admin must still be able to go
     // to Suggestions.
     const [didOpenTabForDraft, setDidOpenTabForDraft] = useState(false);
-    if (!didOpenTabForDraft && hasDraftPrompt) {
+    if (!didOpenTabForDraft && (hasDraftPrompt || hasDraftTitle)) {
         setDidOpenTabForDraft(true);
         setActiveTab(CONST.TAB.AGENT_RULE.WRITE);
     }
@@ -122,7 +123,7 @@ function AddAgentRulePage({
     }, [policyID, isOffline]);
 
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
-        getHasUnsavedChanges: () => hasDraftPrompt,
+        getHasUnsavedChanges: () => hasDraftPrompt || hasDraftTitle,
         onVisibilityChange: (isVisible) => {
             if (!isVisible || !isCheckingRule) {
                 return;
@@ -151,7 +152,7 @@ function AddAgentRulePage({
         if (!suggestion.prompt?.trim()) {
             return;
         }
-        setDraftValues(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM, {[INPUT_IDS.PROMPT]: suggestion.prompt});
+        setDraftValues(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM, {[INPUT_IDS.PROMPT]: suggestion.prompt, [INPUT_IDS.TITLE]: suggestion.title});
         setSelectedSuggestion(suggestion);
         setWriteTabKey((key) => key + 1);
         setActiveTab(CONST.TAB.AGENT_RULE.WRITE);
@@ -182,10 +183,8 @@ function AddAgentRulePage({
         // an admin. Surface a one-time modal explaining this side effect before navigating back.
         const isFirstRule = isEmptyObject(policy?.rules?.agentRules);
         const agentRuleID = rand64();
-        const prompt = values[INPUT_IDS.PROMPT];
-        const title = selectedSuggestion?.title;
         suppressDiscardPrompt();
-        addPolicyAgentRule(policyID, agentRuleID, prompt, title);
+        addPolicyAgentRule(policyID, agentRuleID, values[INPUT_IDS.PROMPT], values[INPUT_IDS.TITLE]);
         if (isDraftFromFallback) {
             Log.info('[GenerateRule] Saved agent rule from fallback', false, {policyID, generationID, agentRuleID});
         }
