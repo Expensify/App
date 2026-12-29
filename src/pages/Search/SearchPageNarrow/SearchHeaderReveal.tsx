@@ -2,7 +2,7 @@
  * Keeps the narrow Search header in step with the results on screen while one search replaces another. It renders inside
  * `SearchResultsSwap`, so it mounts with each search and sees when the previous results stop covering the new ones.
  */
-import {useIsCoveredByPreviousSearchResults} from '@components/Search/SearchResultsSwap';
+import {useIsCoveredByPreviousSearchResults, useSearchResultsScrollState} from '@components/Search/SearchResultsSwap';
 
 import useStyleUtils from '@hooks/useStyleUtils';
 
@@ -28,6 +28,8 @@ type SearchHeaderRevealProps = {
 function SearchHeaderReveal({topBarOffset, scrollOffset, isPreviousListShown, animationDuration}: SearchHeaderRevealProps) {
     const StyleUtils = useStyleUtils();
     const isCoveredByPreviousResults = useIsCoveredByPreviousSearchResults();
+    const {isActive, scrollResetKey} = useSearchResultsScrollState();
+    const activeScrollResetKey = isActive ? scrollResetKey : undefined;
 
     // The previous list keeps sending scroll events from a fling while it covers these results, and these results open
     // at their top without a scroll event, so the header comes back only once they are on screen.
@@ -36,9 +38,12 @@ function SearchHeaderReveal({topBarOffset, scrollOffset, isPreviousListShown, an
             isPreviousListShown.set(true);
             return () => isPreviousListShown.set(false);
         }
+        if (scrollResetKey !== undefined && activeScrollResetKey === undefined) {
+            return;
+        }
         scrollOffset.set(0);
         topBarOffset.set(withTiming(StyleUtils.searchHeaderDefaultOffset, {duration: animationDuration}));
-    }, [isCoveredByPreviousResults, isPreviousListShown, scrollOffset, topBarOffset, StyleUtils.searchHeaderDefaultOffset, animationDuration]);
+    }, [isCoveredByPreviousResults, activeScrollResetKey, scrollResetKey, isPreviousListShown, scrollOffset, topBarOffset, StyleUtils.searchHeaderDefaultOffset, animationDuration]);
 
     return null;
 }

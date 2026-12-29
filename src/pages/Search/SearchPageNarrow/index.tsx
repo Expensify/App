@@ -139,6 +139,7 @@ function SearchPageNarrow({
     // Hides the tooltip when the user is scrolling and displays it once scrolling stops.
     const triggerScrollEvent = useScrollEventEmitter();
     const route = useRoute<PlatformStackRouteProp<SearchFullscreenNavigatorParamList, typeof SCREENS.SEARCH.ROOT>>();
+    const scrollResetKey = contentQueryJSON?.hash === buildSearchQueryJSON(route.params.q)?.hash ? route.params.scrollResetKey : undefined;
     const {saveScrollOffset} = useContext(ScrollOffsetContext);
     const receiptDropTargetRef = useRef<ComponentRef<typeof View>>(null);
 
@@ -448,6 +449,7 @@ function SearchPageNarrow({
                                     <>
                                         <SearchResultsSwap
                                             hash={contentQueryJSON.hash}
+                                            scrollResetKey={scrollResetKey}
                                             shouldWaitForResults={isInteractive && !shouldShowStaticLoadingSkeleton}
                                         >
                                             {searchHeaderReveal}
@@ -491,6 +493,7 @@ function SearchPageNarrow({
                                     <>
                                         <SearchResultsSwap
                                             hash={contentQueryJSON.hash}
+                                            scrollResetKey={scrollResetKey}
                                             shouldWaitForResults={!shouldShowLoadingSkeleton}
                                         >
                                             <Animated.View

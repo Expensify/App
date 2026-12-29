@@ -1585,6 +1585,8 @@ type SearchFullscreenNavigatorParamList = {
         groupBy?: string;
         searchKey?: SearchKey;
         resolveCardFeed?: 'true';
+        /** One-shot scroll reset requested by a native Spend tab selection. */
+        scrollResetKey?: number;
     };
     [SCREENS.SEARCH.SAVED_EMPTY]: undefined;
 };

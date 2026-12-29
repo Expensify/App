@@ -26,10 +26,11 @@ function Results({hash}: {hash: number}) {
 const isPreviousListShown = makeMutable(false);
 const scrollOffset = makeMutable(0);
 
-function Page({hash, topBarOffset, shouldWaitForResults = true}: {hash: number; topBarOffset: SharedValue<number>; shouldWaitForResults?: boolean}) {
+function Page({hash, topBarOffset, shouldWaitForResults = true, scrollResetKey}: {hash: number; topBarOffset: SharedValue<number>; shouldWaitForResults?: boolean; scrollResetKey?: number}) {
     return (
         <SearchResultsSwap
             hash={hash}
+            scrollResetKey={scrollResetKey}
             shouldWaitForResults={shouldWaitForResults}
         >
             <SearchHeaderReveal
@@ -145,6 +146,43 @@ describe('SearchHeaderReveal', () => {
 
         // Then the header stays where the still scrolled first list left it, and scrolling that list counts again
         expect(topBarOffset.get()).toBe(HEADER_HIDDEN_OFFSET);
+        expect(isPreviousListShown.get()).toBe(false);
+    });
+
+    it('reveals the header when a native tab selection reactivates retained results', () => {
+        // Given a scrolled native tab whose results stay mounted while the other tab loads
+        const topBarOffset = makeMutable(HEADER_DEFAULT_OFFSET);
+        const {rerender} = render(
+            <Page
+                hash={1}
+                topBarOffset={topBarOffset}
+                scrollResetKey={1}
+            />,
+        );
+        layOut(1);
+        topBarOffset.set(HEADER_HIDDEN_OFFSET);
+        scrollOffset.set(500);
+        rerender(
+            <Page
+                hash={2}
+                topBarOffset={topBarOffset}
+                scrollResetKey={2}
+            />,
+        );
+        expect(topBarOffset.get()).toBe(HEADER_HIDDEN_OFFSET);
+
+        // When a new selection returns to the retained tab before the replacement lays out
+        rerender(
+            <Page
+                hash={1}
+                topBarOffset={topBarOffset}
+                scrollResetKey={3}
+            />,
+        );
+
+        // Then header bookkeeping resets along with the requested native list reset
+        expect(topBarOffset.get()).toBe(HEADER_DEFAULT_OFFSET);
+        expect(scrollOffset.get()).toBe(0);
         expect(isPreviousListShown.get()).toBe(false);
     });
 });

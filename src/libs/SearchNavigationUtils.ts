@@ -33,6 +33,8 @@ import {getLastSearchQuery} from './SearchUIUtils';
 /** The Spend searches that have a tab of their own on narrow layouts. Every user has both. */
 type SpendTabSearchKey = typeof CONST.SEARCH.SEARCH_KEYS.EXPENSES | typeof CONST.SEARCH.SEARCH_KEYS.REPORTS;
 
+let spendTabScrollResetKey = Date.now();
+
 function isAccountingCardSearch(searchKey: SearchKey | undefined) {
     return searchKey === CONST.SEARCH.SEARCH_KEYS.STATEMENTS || searchKey === CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD;
 }
@@ -112,7 +114,13 @@ function showSpendTabSearchOnMountedSearchPage(
     clearSelectedTransactions();
     turnOffMobileSelectionMode();
     setSearchContext(false);
-    const params = {q: normalizeDatePresetsInQuery(getValidLastQuery(lastSearchQuery, searchQuery, searchKey)), name: undefined, rawQuery: undefined, searchKey};
+    const params = {
+        q: normalizeDatePresetsInQuery(getValidLastQuery(lastSearchQuery, searchQuery, searchKey)),
+        name: undefined,
+        rawQuery: undefined,
+        searchKey,
+        scrollResetKey: ++spendTabScrollResetKey,
+    };
     if (!tabNavigatorStateKeyToFocusSearchIn) {
         navigationRef.dispatch({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params}, target: searchNavigatorState.key});
         return;
