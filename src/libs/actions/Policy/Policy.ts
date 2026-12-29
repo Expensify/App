@@ -6608,15 +6608,15 @@ function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string, cur
  * `policyIDList` instead of `policyID`. Used by the copy-settings flow when Control-only settings are
  * being copied onto Collect (Team) targets.
  */
-function bulkUpgradeToCorporate(policies: Policy[], currentSubscriptionType?: SubscriptionType) {
+function bulkUpgradeToCorporate(policies: Policy[]) {
     const policiesToUpgrade = policies.filter((policy): policy is Policy => !!policy);
     if (policiesToUpgrade.length === 0) {
         return;
     }
 
-    const optimisticData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [];
-    const successData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [];
-    const failureData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [];
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
 
     for (const policy of policiesToUpgrade) {
         const policyID = policy.id;
@@ -6652,13 +6652,6 @@ function bulkUpgradeToCorporate(policies: Policy[], currentSubscriptionType?: Su
         });
     }
 
-    const subscriptionUpdates = getPayPerUseToAnnualSubscriptionUpdates(currentSubscriptionType);
-    if (subscriptionUpdates) {
-        optimisticData.push(subscriptionUpdates.optimistic);
-        successData.push(subscriptionUpdates.success);
-        failureData.push(subscriptionUpdates.failure);
-    }
-
     const parameters: UpgradeToCorporateParams = {policyIDList: policiesToUpgrade.map((policy) => policy.id).join(',')};
 
     API.write(WRITE_COMMANDS.UPGRADE_TO_CORPORATE, parameters, {optimisticData, successData, failureData});
@@ -6682,17 +6675,12 @@ function upgradeSubmit(
     priorFirstDayFreeTrial: string | undefined,
     priorLastDayFreeTrial: string | undefined,
     reportID?: string | undefined,
-    currentSubscriptionType?: SubscriptionType,
 ) {
     if (!policy) {
         return;
     }
 
-    type UpgradeSubmitOnyxKey =
-        | typeof ONYXKEYS.COLLECTION.POLICY
-        | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL
-        | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL
-        | typeof ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION;
+    type UpgradeSubmitOnyxKey = typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL;
 
     const now = new Date();
     // Match the backend's UTC DB timestamp format for optimistic trial dates.
@@ -6822,15 +6810,6 @@ function upgradeSubmit(
             },
         },
     ];
-
-    if (isCorporateControlUpgrade) {
-        const subscriptionUpdates = getPayPerUseToAnnualSubscriptionUpdates(currentSubscriptionType);
-        if (subscriptionUpdates) {
-            optimisticData.push(subscriptionUpdates.optimistic);
-            successData.push(subscriptionUpdates.success);
-            failureData.push(subscriptionUpdates.failure);
-        }
-    }
 
     API.write(WRITE_COMMANDS.UPGRADE_SUBMIT, {policyID, targetType, reportID}, {optimisticData, successData, failureData});
 }

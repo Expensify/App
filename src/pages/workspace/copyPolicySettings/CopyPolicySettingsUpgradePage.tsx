@@ -6,7 +6,6 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import usePrivateSubscription from '@hooks/usePrivateSubscription';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {bulkUpgradeToCorporate} from '@libs/actions/Policy/Policy';
@@ -35,7 +34,6 @@ function CopyPolicySettingsUpgradePage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
-    const privateSubscription = usePrivateSubscription();
     const illustrations = useMemoizedLazyIllustrations(['ShieldYellow']);
 
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
@@ -96,7 +94,7 @@ function CopyPolicySettingsUpgradePage() {
         }
         setUpgradedWorkspacesName(formatList(policiesToUpgrade.map((policy) => policy.name)));
         setPendingControlOnlyFeatures(controlOnlyFeatures);
-        bulkUpgradeToCorporate(policiesToUpgrade, privateSubscription?.type);
+        bulkUpgradeToCorporate(policiesToUpgrade);
         setHasRequestedUpgrade(true);
     };
 

@@ -4141,6 +4141,26 @@ describe('actions/Policy', () => {
 
             apiWriteSpy.mockRestore();
         });
+
+        it('upgradeToCorporate does not touch the subscription when no subscription type is passed', async () => {
+            // Given a Collect policy on a pay-per-use subscription, as when an admin upgrades a workspace from the workspace upgrade page
+            const fakePolicy: PolicyType = createRandomPolicy(0, CONST.POLICY.TYPE.TEAM);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            // When the workspace is upgraded to Control without the acting user's subscription type
+            Policy.upgradeToCorporate(fakePolicy);
+            await waitForBatchedUpdates();
+
+            const writeOptions = requireRecord(requireCallArgument(apiWriteSpy.mock.calls.at(-1), 2));
+
+            // Then the unrelated subscription is not changed in any phase
+            for (const phase of ['optimisticData', 'successData', 'failureData']) {
+                expect(requireRecordArrayProperty(writeOptions, phase).some((update) => requireStringProperty(update, 'key') === ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION)).toBe(false);
+            }
+
+            apiWriteSpy.mockRestore();
+        });
     });
 
     describe('upgradeSubmit', () => {
