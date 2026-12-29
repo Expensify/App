@@ -14,7 +14,7 @@ import Onyx from 'react-native-onyx';
 import createRandomPolicy from '../utils/collections/policies';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-type ConfirmModalOptions = {onModalHide?: () => void; shouldPreventDismissWhileLoading?: boolean};
+type ConfirmModalOptions = {onModalHide?: () => void};
 
 const mockShowConfirmModal = jest.fn<Promise<{action: string}>, [ConfirmModalOptions]>();
 const mockCloseModalByID = jest.fn();
@@ -82,15 +82,6 @@ describe('useRemoveMembersConfirmation', () => {
         });
     });
 
-    it("keeps the Remove modal open until the server responds, so the admin can't leave before it does", async () => {
-        // Given a workspace with Expensify Cards, where the server's response decides whether to ask to submit and remove
-        // When the admin confirms removing a member
-        const {removeModalOptions} = await confirmRemoval([BLOCKED_EMAIL]);
-
-        // Then the Remove modal can't be dismissed while it waits
-        expect(removeModalOptions?.shouldPreventDismissWhileLoading).toBe(true);
-    });
-
     it('asks to submit and remove when the server blocks the removal', async () => {
         // Given the admin confirmed removing a member on a workspace with Expensify Cards
         await confirmRemoval([BLOCKED_EMAIL]);
@@ -99,6 +90,7 @@ describe('useRemoveMembersConfirmation', () => {
         await respondWithBlockedMember();
 
         // Then the Remove modal is closed and the admin is asked to submit the expenses and remove the member
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({id: REMOVE_MEMBERS_MODAL_ID, shouldPreventDismissWhileLoading: true}));
         expect(mockCloseModalByID).toHaveBeenCalledWith(REMOVE_MEMBERS_MODAL_ID);
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(2);
     });
