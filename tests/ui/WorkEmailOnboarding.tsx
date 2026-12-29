@@ -5,6 +5,7 @@ import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ValidateCodeForm from '@components/ValidateCodeActionModal/ValidateCodeForm';
+import ValidateCodeCountdown from '@components/ValidateCodeCountdown';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import * as useOnyxModule from '@hooks/useOnyx';
@@ -30,6 +31,7 @@ import OnboardingWorkEmailValidation from '@pages/OnboardingWorkEmailValidation'
 
 import * as PolicyActions from '@userActions/Policy/Policy';
 import {completeOnboarding} from '@userActions/Report';
+import * as UserActions from '@userActions/User';
 import * as WelcomeActions from '@userActions/Welcome';
 import {isAccountMergeHandlingOnboardingExitPending} from '@userActions/Welcome/OnboardingFlow';
 
@@ -42,6 +44,7 @@ import type {Report, ReportAction, Response as OnyxResponse} from '@src/types/on
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -1511,6 +1514,82 @@ describe('OnboardingWorkEmailValidation Page', () => {
             expect(screen.getByText(TestHelper.translateLocal('onboarding.workEmailValidation.securityCodeSent', workEmail))).toBeOnTheScreen();
         });
 
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should resend the magic code to the stored credentials login when the resend link is pressed', async () => {
+        const resendValidateCode = jest.spyOn(UserActions, 'resendValidateCode').mockImplementation(() => {});
+
+        // Given a user validating a work email whose stored credentials login differs from the work email, so the resend
+        // can only reach the right inbox if it uses the credentials login
+        const credentialsLogin = 'resend-credentials-login@privateEmail.com';
+        await TestHelper.signInWithTestUser();
+
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
+                hasCompletedGuidedSetupFlow: false,
+                shouldValidate: true,
+            });
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {
+                onboardingWorkEmail: workEmail,
+            });
+            await Onyx.merge(ONYXKEYS.CREDENTIALS, {login: credentialsLogin});
+        });
+
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, undefined);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the resend countdown runs out and the user presses the link because no code arrived
+        fireEvent(screen.UNSAFE_getByType(ValidateCodeCountdown), 'countdownFinish');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('validateCodeForm.securityCodeNotReceived')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored credentials login reaches resendValidateCode with the merge_account reason code, so a new merge code goes to that login
+        expect(resendValidateCode).toHaveBeenCalledWith({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.MERGE_ACCOUNT}, credentialsLogin);
+
+        resendValidateCode.mockRestore();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([
+        {title: 'no credentials login is stored', credentials: null, account: {}},
+        {
+            title: 'the validate code form is submitting',
+            credentials: {login: 'resend-credentials-login@privateEmail.com'},
+            account: {isLoading: true, loadingForm: CONST.FORMS.VALIDATE_CODE_FORM},
+        },
+    ])('should not resend the magic code when $title', async ({credentials, account}) => {
+        const resendValidateCode = jest.spyOn(UserActions, 'resendValidateCode').mockImplementation(() => {});
+
+        // Given a user validating a work email who cannot request a code right now
+        await TestHelper.signInWithTestUser();
+
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
+                hasCompletedGuidedSetupFlow: false,
+                shouldValidate: true,
+            });
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {
+                onboardingWorkEmail: workEmail,
+            });
+            await Onyx.set(ONYXKEYS.CREDENTIALS, credentials);
+            await Onyx.merge(ONYXKEYS.ACCOUNT, account);
+        });
+
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, undefined);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the resend countdown runs out and the user presses the link
+        fireEvent(screen.UNSAFE_getByType(ValidateCodeCountdown), 'countdownFinish');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('validateCodeForm.securityCodeNotReceived')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no code is requested, either because there is no login to send it to or because a submit in flight would be interrupted
+        expect(resendValidateCode).not.toHaveBeenCalled();
+
+        resendValidateCode.mockRestore();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

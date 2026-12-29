@@ -1,7 +1,5 @@
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {ForwardedRef} from 'react';
-
 import {useIsFocused} from '@react-navigation/native';
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -25,7 +23,7 @@ function WebCamera({itemRef, ref, ...props}: NavigationAwareCameraProps) {
             <Webcam
                 {...props}
                 onUserMedia={() => setIsInitialized(true)}
-                ref={ref as unknown as ForwardedRef<Webcam>}
+                ref={ref}
             />
         </View>
     );

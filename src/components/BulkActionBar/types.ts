@@ -1,8 +1,10 @@
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
+
 import type {ComponentRef, Ref} from 'react';
-import type {GestureResponderEvent, StyleProp, View, ViewStyle} from 'react-native';
+import type {StyleProp, View, ViewStyle} from 'react-native';
 
 type BulkActionBarProps<TValueType> = {
     /** How many rows the selection covers. Rendered as the bar's leading "N selected" label, unless `customText` overrides it. */
@@ -35,7 +37,7 @@ type BulkActionBarProps<TValueType> = {
      * Called when an item inside an action's sub-menu, or inside the "More" menu, is selected. Mirrors the callback of
      * the same name on `ButtonWithDropdownMenu`, which callers such as Search's bulk pay flow already rely on.
      */
-    onSubItemSelected?: (item: PopoverMenuItem, index: number, event?: GestureResponderEvent | KeyboardEvent) => void;
+    onSubItemSelected?: (item: PopoverMenuItem, index: number, event?: PressEvent) => void;
 
     /**
      * Anchor for popovers a caller opens against the bar, such as the KYC wall Search puts behind its pay action.

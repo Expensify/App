@@ -81,6 +81,7 @@ import {
     isBrokenConnectionPastDismissThreshold,
     isCardAlreadyAssigned,
     isCardConnectionBroken,
+    isCardDetailsLoadingError,
     isCardFrozen,
     isLastScrapePastDismissThreshold,
     isCSVFeedOrExpensifyCard,
@@ -92,6 +93,7 @@ import {
     isCardPendingDigitalWalletApproval,
     isExpensifyCard,
     isExpensifyCardFullySetUp,
+    isExpensifyCardLimitType,
     isExpensifyCardPending,
     isExpiredCard,
     isMatchingCard,
@@ -2257,6 +2259,24 @@ describe('CardUtils', () => {
     });
 
     describe('getAllCardsForWorkspace', () => {
+        it.each([0, 9999])('includes only the matching linked domain feed at workspace account ID %s', (workspaceAccountID) => {
+            // Given a linked domain feed and unrelated card lists with overlapping identifiers
+            const feed = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+            const card = createMock<Card>({cardID: 1, state: CONST.EXPENSIFY_CARD.STATE.OPEN});
+            const cardFeeds = {[getCardFeedWithDomainID(feed, 123)]: {domainID: 123, feed}};
+            const cardLists: OnyxCollection<WorkspaceCardsList> = {
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}`]: {'1': card},
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}1234_${feed}`]: {'2': {...card, cardID: 2}},
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}2`]: {'3': {...card, cardID: 3}},
+            };
+
+            // When collecting the workspace's assigned cards
+            const result = getAllCardsForWorkspace(workspaceAccountID, cardLists, cardFeeds);
+
+            // Then combined feed keys resolve to the exact domain card collection
+            expect(result).toEqual({'1': card});
+        });
+
         it('should return all cards for a given workspace', () => {
             const workspaceAccountID = 11111111;
             expect(getAllCardsForWorkspace(workspaceAccountID, allCardsList)).toEqual({
@@ -2438,6 +2458,26 @@ describe('CardUtils', () => {
 
             // Then Monthly is shown, rather than the Smart limit that getTranslationKeyForLimitType falls back to for a missing type
             expect(displayedLimitType).toBe(CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY);
+        });
+    });
+
+    describe('isExpensifyCardLimitType', () => {
+        it.each(Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES))('accepts the limit type %s', (limitType) => {
+            // Given a limit type that a row of the card limit type picker can hold
+            // When the limit type pages check the picked value before storing it
+            const isLimitType = isExpensifyCardLimitType(limitType);
+
+            // Then the value is accepted, so the page stores the picked limit type
+            expect(isLimitType).toBe(true);
+        });
+
+        it.each(['annual', '', 1, undefined])('rejects %p, which is not a limit type', (value) => {
+            // Given a value that no row of the card limit type picker holds
+            // When the limit type pages check the picked value before storing it
+            const isLimitType = isExpensifyCardLimitType(value);
+
+            // Then the value is rejected, so the page keeps the limit type it already shows
+            expect(isLimitType).toBe(false);
         });
     });
 
@@ -3548,8 +3588,7 @@ describe('CardUtils', () => {
         function makePersonalPlaidCard(cardID: number): Card {
             return createMock<Card>({
                 accountID: 1,
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime bank names that Card cannot represent.
-                bank: 'plaid.ins_109508' as Card['bank'],
+                bank: 'plaid.ins_109508',
                 cardID,
                 cardName: 'Chase Checking',
                 domainName: '',
@@ -4078,8 +4117,7 @@ describe('CardUtils', () => {
         });
 
         it('should handle plaid feed with domain ID', () => {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const result = splitCardFeedWithDomainID('plaid.ins_129663#12345' as Parameters<typeof splitCardFeedWithDomainID>[0]);
+            const result = splitCardFeedWithDomainID('plaid.ins_129663#12345');
             expect(result).toEqual({feedName: 'plaid.ins_129663', domainID: 12345});
         });
     });
@@ -4087,15 +4125,13 @@ describe('CardUtils', () => {
     describe('getPlaidInstitutionId', () => {
         it('should return institution ID from plaid feed name without domain ID', () => {
             const feedName = 'plaid.ins_123456';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const institutionId = getPlaidInstitutionId(feedName as Parameters<typeof getPlaidInstitutionId>[0]);
+            const institutionId = getPlaidInstitutionId(feedName);
             expect(institutionId).toBe('ins_123456');
         });
 
         it('should return institution ID from plaid feed name with domain ID', () => {
             const feedName = 'plaid.ins_129663#12345';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const institutionId = getPlaidInstitutionId(feedName as Parameters<typeof getPlaidInstitutionId>[0]);
+            const institutionId = getPlaidInstitutionId(feedName);
             expect(institutionId).toBe('ins_129663');
         });
 
@@ -4109,15 +4145,13 @@ describe('CardUtils', () => {
     describe('getPlaidInstitutionIconUrl', () => {
         it('should return correct icon URL for plaid feed without domain ID', () => {
             const feedName = 'plaid.ins_123456';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const iconUrl = getPlaidInstitutionIconUrl(feedName as Parameters<typeof getPlaidInstitutionIconUrl>[0]);
+            const iconUrl = getPlaidInstitutionIconUrl(feedName);
             expect(iconUrl).toBe(`${CONST.COMPANY_CARD_PLAID}ins_123456.png`);
         });
 
         it('should return correct icon URL for plaid feed with domain ID', () => {
             const feedName = 'plaid.ins_129663#12345';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const iconUrl = getPlaidInstitutionIconUrl(feedName as Parameters<typeof getPlaidInstitutionIconUrl>[0]);
+            const iconUrl = getPlaidInstitutionIconUrl(feedName);
             expect(iconUrl).toBe(`${CONST.COMPANY_CARD_PLAID}ins_129663.png`);
         });
     });
@@ -6080,5 +6114,17 @@ describe('canResolveTransactionCard', () => {
 
         // Then it cannot, since a move the backend refuses costs the whole batch
         expect(canResolve).toBe(false);
+    });
+});
+
+describe('isCardDetailsLoadingError', () => {
+    it.each([
+        ['cardPage.cardDetailsLoadingFailure', true],
+        ['cardPage.unexpectedError', true],
+        ['validateCodeForm.error.incorrectSecurityCode', false],
+        ['validateCodeForm.error.tooManyAttempts', false],
+    ] as const)('%s returns %s', (error, expected) => {
+        // Given the error a card reveal failed with, then only a card loading error lets the same code be sent again
+        expect(isCardDetailsLoadingError(error)).toBe(expected);
     });
 });

@@ -105,6 +105,7 @@ describe('useMerchantRuleSuggestion', () => {
             transactionID: TRANSACTION_ID,
             reportIDs: {[TRANSACTION_ID]: THREAD_REPORT_ID},
             editedFields: {[TRANSACTION_ID]: {[CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY]: true}},
+            editedFieldLocations: {[TRANSACTION_ID]: {[CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY]: POLICY_ID}},
         });
         await waitForBatchedUpdatesWithAct();
     });

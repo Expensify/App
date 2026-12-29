@@ -1,4 +1,4 @@
-import type {SearchQueryString} from '@components/Search/types';
+import type {SearchQueryString, SortOrder} from '@components/Search/types';
 
 import {makeRequestWithSideEffects, waitForWrites} from '@libs/API';
 import {READ_COMMANDS} from '@libs/API/types';
@@ -9,7 +9,14 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsExclusionsSearchKey, InsightsSearchKey, InsightsViolationStageSearchKey} from '@src/types/onyx';
+import type {
+    InsightsBiggestChangesGroupBy,
+    InsightsDashboardID,
+    InsightsExclusionsSearchKey,
+    InsightsSearchKey,
+    InsightsSortOrderSearchKey,
+    InsightsViolationStageSearchKey,
+} from '@src/types/onyx';
 import type {InsightsTagLevel} from '@src/types/onyx/InsightsDashboard';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -232,8 +239,11 @@ function getInsightsBiggestChanges(hash: number, jsonQuery: string, groupBy: Ins
 }
 
 /** Saves what Biggest changes groups by, which the next Details request fetches and sends to the backend */
-function setInsightsBiggestChangesGroupBy(groupBy: InsightsBiggestChangesGroupBy) {
-    Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, groupBy);
+function setInsightsBiggestChangesGroupBy(
+    key: typeof ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY | typeof ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY,
+    groupBy: InsightsBiggestChangesGroupBy,
+) {
+    Onyx.set(key, groupBy);
 }
 
 function setInsightsFilters(searchKey: InsightsSearchKey, query: SearchQueryString) {
@@ -250,4 +260,18 @@ function saveInsightsViolationStage(searchKey: InsightsViolationStageSearchKey, 
     saveSearchFilters(searchKey, stage);
 }
 
-export {getInsights, getInsightsBiggestChanges, getInsightsDetails, saveInsightsExclusions, saveInsightsViolationStage, setInsightsBiggestChangesGroupBy, setInsightsFilters};
+/** Saves the sort order the user picked on one chart. The default is saved too, since the server needs a query to save. */
+function saveInsightsSortOrder(searchKey: InsightsSortOrderSearchKey, sortOrder: SortOrder) {
+    saveSearchFilters(searchKey, sortOrder);
+}
+
+export {
+    getInsights,
+    getInsightsBiggestChanges,
+    getInsightsDetails,
+    saveInsightsExclusions,
+    saveInsightsSortOrder,
+    saveInsightsViolationStage,
+    setInsightsBiggestChangesGroupBy,
+    setInsightsFilters,
+};

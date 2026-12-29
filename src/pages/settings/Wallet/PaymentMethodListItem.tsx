@@ -37,9 +37,10 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentProps} from 'react';
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React, {useRef} from 'react';
@@ -68,7 +69,7 @@ type PaymentMethodItem = PaymentMethod & {
     key?: string;
     title?: string;
     description: string;
-    onPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onPress?: (e: PressEvent | undefined) => void;
 
     /** Renders the row as a link to this route on web, so it can be opened in a new tab */
     linkRoute?: Route;
@@ -86,7 +87,7 @@ type PaymentMethodItem = PaymentMethod & {
     isInactive?: boolean;
     cardID?: number;
     plaidUrl?: string;
-    onThreeDotsMenuPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onThreeDotsMenuPress?: (e: PressEvent | undefined) => void;
     isCardFrozen?: boolean;
     /** Whether the personal bank account is missing required personal info (name, address, phone) */
     isMissingPersonalInfo?: boolean;
@@ -128,7 +129,7 @@ type PaymentMethodListItemProps = {
     shouldShowDefaultBadge: boolean;
 
     threeDotsMenuItems?: PopoverMenuItem[];
-    onThreeDotsMenuPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onThreeDotsMenuPress?: (e: PressEvent | undefined) => void;
     listItemStyle?: StyleProp<ViewStyle>;
 };
 
@@ -195,7 +196,7 @@ function PaymentMethodListItem({item, shouldShowDefaultBadge, threeDotsMenuItems
         item.accountData?.additionalData?.bankName?.toLowerCase() === CONST.BANK_NAMES.CHASE &&
         !!(item.accountData?.additionalData?.plaidAccountID ?? item.accountData?.plaidAccountID);
 
-    const handleRowPress = (e: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handleRowPress = (e: PressEvent | undefined) => {
         if (isInLockedState) {
             if (item.onThreeDotsMenuPress) {
                 item.onThreeDotsMenuPress(e);

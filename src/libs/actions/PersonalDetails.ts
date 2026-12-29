@@ -35,7 +35,7 @@ import type {ExpensifyCardDetails} from '@src/types/onyx/Card';
 import type {CurrentUserPersonalDetails, SelectedTimezone, Timezone} from '@src/types/onyx/PersonalDetails';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -391,11 +391,11 @@ function updateAvatar(
         PersonalDetailsUtils.buildPersonalDetailsUpdate({
             [currentUserPersonalDetails.accountID]: {
                 avatar: currentUserPersonalDetails?.avatar,
-                avatarThumbnail: currentUserPersonalDetails?.avatarThumbnail ?? currentUserPersonalDetails?.avatar,
+                avatarThumbnail: currentUserPersonalDetails?.avatarThumbnail ?? (typeof currentUserPersonalDetails?.avatar === 'string' ? currentUserPersonalDetails.avatar : undefined),
                 pendingFields: {
                     avatar: null,
                 },
-            } as OnyxEntry<Partial<PersonalDetails>>,
+            },
         }),
     ];
 
