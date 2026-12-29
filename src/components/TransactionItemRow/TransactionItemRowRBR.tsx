@@ -2,32 +2,23 @@ import Icon from '@components/Icon';
 import RenderHTML from '@components/RenderHTML';
 import TextWithTooltip from '@components/TextWithTooltip';
 
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useEnvironment from '@hooks/useEnvironment';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
-import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useTransactionRBRMessages from '@hooks/useTransactionRBRMessages';
 
-import {getIOUActionForTransactionID, wasActionTakenByCurrentUser} from '@libs/ReportActionsUtils';
-import {isMarkAsCashActionForTransaction} from '@libs/ReportPrimaryActionUtils';
-import {isSettled} from '@libs/ReportUtils';
-import ViolationsUtils from '@libs/Violations/ViolationsUtils';
+import hasTransactionRowErrorText from '@libs/hasTransactionRowErrorText';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type {Report, TransactionViolation} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import {accountIDSelector} from '@selectors/Session';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -53,41 +44,9 @@ type TransactionItemRowRBRProps = TransactionItemRowRBRInnerProps & {
 
 function TransactionItemRowRBRInner({transaction, violations, report, containerStyles, missingFieldError, shouldUseNarrowLayout}: TransactionItemRowRBRInnerProps) {
     const styles = useThemeStyles();
-    const {translate, dateFnsLocale} = useLocalize();
-    const {convertToDisplayString} = useCurrencyListActions();
     const theme = useTheme();
-    const {environmentURL} = useEnvironment();
-    const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction.reportID}`);
-    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`);
-    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
-    const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${report?.policyID}`);
-    const companyCardPageURL = `${environmentURL}/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(report?.policyID)}`;
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const icons = useMemoizedLazyExpensifyIcons(['DotIndicator']);
-    const iouAction = reportActions ? getIOUActionForTransactionID(Object.values(reportActions ?? {}), transaction.transactionID) : undefined;
-    const transactionThreadId = iouAction?.childReportID;
-    const [transactionThreadActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadId}`);
-    const {login: currentUserLogin} = useCurrentUserPersonalDetails();
-    const [currentUserAccountID = CONST.DEFAULT_NUMBER_ID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const isMarkAsCash = parentReport && currentUserLogin && violations ? isMarkAsCashActionForTransaction(currentUserLogin, currentUserAccountID, parentReport, violations, policy) : false;
-
-    const canEdit = wasActionTakenByCurrentUser(iouAction, currentUserAccountID);
-    const RBRMessages = ViolationsUtils.getRBRMessages({
-        dateFnsLocale,
-        transaction,
-        transactionViolations: isSettled(report) ? [] : (violations ?? []),
-        translate,
-        convertToDisplayString,
-        missingFieldError,
-        transactionThreadActions: Object.values(transactionThreadActions ?? {}),
-        tags: policyTags,
-        companyCardPageURL,
-        cardList,
-        isMarkAsCash: isMarkAsCash || undefined,
-        canEdit,
-        policyVendors,
-    });
+    const RBRMessages = useTransactionRBRMessages({transaction, violations, report, missingFieldError});
     const hasHTMLTags = CONST.HTML_TAG_REGEX.test(RBRMessages);
 
     return (
@@ -122,11 +81,9 @@ function TransactionItemRowRBRInner({transaction, violations, report, containerS
 function TransactionItemRowRBR({transaction, violations, report, containerStyles, missingFieldError, transactionThreadReportID, shouldUseNarrowLayout}: TransactionItemRowRBRProps) {
     const [transactionThreadActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`);
 
-    const hasThreadErrors = transactionThreadActions ? Object.values(transactionThreadActions).some((action) => !isEmptyObject(action.errors)) : false;
-
     // When transactionThreadReportID is not provided (e.g. MoneyRequestReportView), we can't reliably detect thread errors,
     // so we skip the early-return and always mount the inner component to avoid suppressing RBR messages.
-    if (transactionThreadReportID !== undefined && !violations?.length && !missingFieldError && isEmptyObject(transaction.errors) && !hasThreadErrors) {
+    if (transactionThreadReportID !== undefined && !hasTransactionRowErrorText(transaction, violations, missingFieldError, transactionThreadActions)) {
         return null;
     }
 
