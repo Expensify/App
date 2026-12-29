@@ -3,14 +3,14 @@
  * `@jest-environment-options {"timezone": "America/Los_Angeles"}`. Jest gives each test a copy of process.env, so
  * setting process.env.TZ inside a test does not change how Date reads local time.
  */
-import {TestEnvironment} from 'jest-environment-jsdom';
+import AppTestEnvironment from './environment';
 
-class TimezoneEnvironment extends TestEnvironment {
+class TimezoneEnvironment extends AppTestEnvironment {
     private readonly timezone: unknown;
 
     private originalTimezone: string | undefined;
 
-    constructor(...args: ConstructorParameters<typeof TestEnvironment>) {
+    constructor(...args: ConstructorParameters<typeof AppTestEnvironment>) {
         super(...args);
         this.timezone = args[0].projectConfig.testEnvironmentOptions.timezone;
     }

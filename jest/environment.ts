@@ -1,5 +1,5 @@
 /**
- * Jest's jsdom environment with one addition: a global `setDocumentURL`, which tests call to run under a given URL, such as
+ * This custom Jest environment adds `setDocumentURL`, which tests call to run under a given URL, such as
  * another hostname or a callback path.
  *
  * jsdom 26 makes `window.location` non-configurable, so tests can no longer swap it for a plain object, and assigning a
@@ -15,6 +15,11 @@ class AppTestEnvironment extends JSDOMEnvironment {
             this.dom?.reconfigure({url});
         };
         Object.assign(this.global, {setDocumentURL});
+
+        // Expose Node's structuredClone to tests because jsdom doesn't provide it.
+        if (!('structuredClone' in this.global)) {
+            Object.assign(this.global, {structuredClone});
+        }
     }
 }
 
