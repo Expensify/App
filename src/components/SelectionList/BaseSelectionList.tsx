@@ -40,11 +40,7 @@ const ANIMATED_HIGHLIGHT_DURATION =
     CONST.ANIMATED_HIGHLIGHT_END_DELAY +
     CONST.ANIMATED_HIGHLIGHT_END_DURATION;
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function BaseSelectionListImpl({
+function BaseSelectionList<TItem extends ListItem>({
     data,
     ref,
     ListItem,
@@ -101,7 +97,7 @@ function BaseSelectionListImpl({
     selectionButtonPosition,
     setShouldDisableHoverStyle = () => {},
     shouldUseOptionRole = true,
-}: SelectionListProps<ListItem>) {
+}: SelectionListProps<TItem>) {
     const styles = useThemeStyles();
     const isFocused = useIsFocused();
     const scrollEnabled = useScrollEnabled();
@@ -113,7 +109,7 @@ function BaseSelectionListImpl({
     // Kept out of the destructuring default so the `!!` doesn't bail the component out of React Compiler.
     const shouldShowTextInput = shouldShowTextInputProp ?? !!textInputOptions?.label;
 
-    const listRef = useRef<FlashListRef<ListItem> | null>(null);
+    const listRef = useRef<FlashListRef<TItem> | null>(null);
     const containerRef = useRef<ComponentRef<typeof View>>(null);
     const {scrollToIndex, debouncedScrollToIndex} = useSelectionListScroll(listRef, data);
     const itemFocusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -122,7 +118,7 @@ function BaseSelectionListImpl({
     const initialFocusedIndex = data.findIndex((i) => i.keyForList === initiallyFocusedItemKey);
     const [itemsToHighlight, setItemsToHighlight] = useState<Set<string> | null>(null);
 
-    const isItemSelected = (item: ListItem) => item.isSelected ?? ((isSelected?.(item) ?? selectedItems.includes(item.keyForList)) && canSelectMultiple);
+    const isItemSelected = (item: TItem) => item.isSelected ?? ((isSelected?.(item) ?? selectedItems.includes(item.keyForList)) && canSelectMultiple);
 
     const paddingBottomStyle = !isKeyboardShown && safeAreaPaddingBottomStyle;
 
@@ -133,10 +129,10 @@ function BaseSelectionListImpl({
             acc: {
                 disabledIndexes: number[];
                 disabledArrowKeyIndexes: number[];
-                selectedOptions: ListItem[];
+                selectedOptions: TItem[];
                 disabledSelectedIndexes: number[];
             },
-            item: ListItem,
+            item: TItem,
             idx: number,
         ) => {
             const itemIsSelected = isItemSelected(item);
@@ -172,7 +168,7 @@ function BaseSelectionListImpl({
     const selectableSelectedCount = selectedOptions.length - disabledSelectedIndexes.length;
     const allSelected = selectableSelectedCount > 0 && selectableSelectedCount === totalSelectable;
     const someSelected = selectableSelectedCount > 0 && selectableSelectedCount < totalSelectable;
-    const dataDetails: DataDetailsType<ListItem> = {
+    const dataDetails: DataDetailsType<TItem> = {
         data,
         allSelected,
         someSelected,
@@ -204,7 +200,7 @@ function BaseSelectionListImpl({
     const extraData = [data.length];
     const syncedSearchValue = searchValueForFocusSync ?? textInputOptions?.value;
 
-    const selectRow = (item: ListItem, indexToFocus?: number) => {
+    const selectRow = (item: TItem, indexToFocus?: number) => {
         if (!isFocused) {
             return;
         }
@@ -295,7 +291,7 @@ function BaseSelectionListImpl({
         );
     };
 
-    const renderItem: ListRenderItem<ListItem> = ({item, index}: ListRenderItemInfo<ListItem>) => {
+    const renderItem: ListRenderItem<TItem> = ({item, index}: ListRenderItemInfo<TItem>) => {
         const selected = isItemSelected(item);
         const isItemDisabled = isDisabled || (!!item.isDisabled && !selected);
         const isItemFocused = (!isDisabled || selected) && focusedIndex === index;
@@ -303,7 +299,7 @@ function BaseSelectionListImpl({
         const isItemHighlighted = !!itemsToHighlight?.has(item.keyForList);
 
         return (
-            <ListItemRenderer
+            <ListItemRenderer<TItem>
                 ListItem={ListItem}
                 selectRow={selectRow}
                 showTooltip={shouldShowTooltips}
@@ -354,7 +350,7 @@ function BaseSelectionListImpl({
     // The function scrolls to the focused input to prevent keyboard occlusion.
     // It ensures the entire list item is visible, not just the input field.
     // Added specifically for SplitExpensePage
-    const scrollToFocusedInput = (item: ListItem) => {
+    const scrollToFocusedInput = (item: TItem) => {
         if (!listRef.current) {
             return;
         }
@@ -490,7 +486,7 @@ function BaseSelectionListImpl({
     );
 
     const footer = (
-        <Footer<ListItem>
+        <Footer<TItem>
             footerContent={footerContent}
             confirmButtonOptions={confirmButtonOptions}
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
@@ -564,10 +560,6 @@ function BaseSelectionListImpl({
             {!isFooterInsideList && footer}
         </View>
     );
-}
-
-function BaseSelectionList<TItem extends ListItem>(props: SelectionListProps<TItem>) {
-    return <BaseSelectionListImpl {...(props as unknown as SelectionListProps<ListItem>)} />;
 }
 
 export default BaseSelectionList;
