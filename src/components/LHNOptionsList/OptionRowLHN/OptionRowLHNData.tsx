@@ -95,6 +95,10 @@ function getActionAccountIDs(action: OnyxEntry<ReportAction>): Array<number | un
     if (isActionableMentionWhisper(action)) {
         accountIDs.push(...(getOriginalMessage(action)?.inviteeAccountIDs ?? []));
     }
+    // The takeover names the rep it was taken from, who loses access to the ticket and so isn't among its participants
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER)) {
+        accountIDs.push(getOriginalMessage(action)?.previousAssigneeAccountID);
+    }
     return accountIDs;
 }
 
