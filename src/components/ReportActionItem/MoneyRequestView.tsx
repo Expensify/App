@@ -47,8 +47,8 @@ import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import {useReportNames} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useReportNames} from '@hooks/useReportNames';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRestrictedActionPolicyID from '@hooks/useRestrictedActionPolicyID';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
@@ -609,7 +609,8 @@ function MoneyRequestView({
     } else if (transactionVendor?.externalID) {
         transactionVendorName = transactionVendor.externalID;
     }
-    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice;
+    const shouldShowVendor =
+        hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice && !isTrackExpense;
 
     const transactionTripID = transaction?.comment?.tripID;
     const [tripRoomReportID] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
@@ -1893,6 +1894,9 @@ function MoneyRequestView({
                     policyCategories={policyCategories}
                     policyTags={reportPolicyTags}
                     visibleAttendeeCount={shouldShowAttendees ? transactionAttendees.length : 0}
+                    shouldShowCategory={!!shouldShowCategory}
+                    shouldShowTag={!!shouldShowTag}
+                    shouldShowTax={shouldShowTax}
                     isVendorColumnAvailable={hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING))}
                 />
             )}

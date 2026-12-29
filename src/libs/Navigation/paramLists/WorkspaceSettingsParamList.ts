@@ -8,8 +8,8 @@ import type {CardFeedWithDomainID, CompanyCardFeedWithDomainID} from '@src/types
 import type {
     BusinessCentralBankAccountSettingName,
     ConnectionName,
-    DualEntrySettlementStreamAccountSetting,
-    DualEntrySettlementStreamCurrency,
+    SettlementStreamAccountSetting,
+    SettlementStreamCurrency,
     PolicyReportFieldType,
     RilletSettlementStreamCurrency,
     SageIntacctMappingName,
@@ -559,6 +559,11 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.CONNECTIONS_RECRUITING]: {
         policyID: string;
+    };
+    [SCREENS.WORKSPACE.CONNECTIONS_MERGE_EXISTING]: {
+        policyID: string;
+        connectionName: string;
+        providerSlug: string;
     };
     [SCREENS.WORKSPACE.CONNECTIONS_RECEIPT_PARTNERS]: {
         policyID: string;
@@ -1273,8 +1278,8 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_SETTLEMENT_STREAM_ACCOUNT]: {
         policyID: string;
-        currency: DualEntrySettlementStreamCurrency;
-        setting: DualEntrySettlementStreamAccountSetting;
+        currency: SettlementStreamCurrency;
+        setting: SettlementStreamAccountSetting;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {
         policyID: string;
@@ -1340,6 +1345,11 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT]: {
         policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_SETTLEMENT_STREAM_ACCOUNT]: {
+        policyID: string;
+        currency: SettlementStreamCurrency;
+        setting: SettlementStreamAccountSetting;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {
         policyID: string;
@@ -1430,6 +1440,24 @@ type WorkspaceSettingsParamList = {
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_COMPANY_CARD_ACCOUNT]: {
         policyID: string;
     };
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_ADVANCED]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPORT_METHOD]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_BILL_PAYMENT_JOURNAL]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXPENSIFY_CARD_SETTLEMENT_JOURNAL]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_TRAVEL_BILLING_SETTLEMENT_JOURNAL]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_TRAVEL_BILLING_PAYABLE_ACCOUNT]: {
+        policyID: string;
+    };
     [SCREENS.WORKSPACE.ACCOUNTING.COUNT_OAUTH]: {
         policyID: string;
     };
@@ -1452,6 +1480,24 @@ type WorkspaceSettingsParamList = {
         policyID: string;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.COUNT_COMPANY_CARD_ACCOUNT]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_ADVANCED]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXPORT_METHOD]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_BILL_PAYMENT_ACCOUNT]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.COUNT_TRAVEL_BILLING_PAYABLE_ACCOUNT]: {
         policyID: string;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_COMPANY_SELECTOR]: {

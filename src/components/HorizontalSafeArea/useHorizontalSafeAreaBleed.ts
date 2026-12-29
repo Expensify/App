@@ -35,9 +35,6 @@ type HorizontalSafeAreaBleed = ScrollViewStyles & {
 
     /** How far the scroll view reaches into the horizontal safe area on each side, where its content isn't visible at rest. */
     reach: HorizontalSafeAreaReach;
-
-    /** How far its scroll indicators have to be inset on each side to end at the safe area, as they would without the bleed. */
-    scrollIndicatorInsets: HorizontalSafeAreaReach;
 };
 
 type HorizontalSafeAreaBleedProps = ScrollViewStyles & Pick<ScrollViewProps, 'horizontal'>;
@@ -50,13 +47,11 @@ function useHorizontalSafeAreaBleed({style, contentContainerStyle, horizontal}: 
     const isScreenScrollView = placement === HORIZONTAL_SAFE_AREA_PLACEMENT.SCREEN;
     const shouldBleed = isScreenScrollView || (!!horizontal && placement === HORIZONTAL_SAFE_AREA_PLACEMENT.SCREEN_SCROLL_CONTENT);
     if (!shouldBleed || !shouldUseNarrowLayout || (!left && !right)) {
-        return {style, contentContainerStyle, contentPlacement: HORIZONTAL_SAFE_AREA_PLACEMENT.BOX, reach: NO_REACH, scrollIndicatorInsets: NO_REACH};
+        return {style, contentContainerStyle, contentPlacement: HORIZONTAL_SAFE_AREA_PLACEMENT.BOX, reach: NO_REACH};
     }
 
     const margins = StyleSheet.flatten(style) ?? {};
     const paddings = StyleSheet.flatten(contentContainerStyle) ?? {};
-    const marginLeft = getSpacing(margins, ['marginLeft', 'marginHorizontal', 'margin']);
-    const marginRight = getSpacing(margins, ['marginRight', 'marginHorizontal', 'margin']);
 
     return {
         style: [
@@ -66,8 +61,8 @@ function useHorizontalSafeAreaBleed({style, contentContainerStyle, horizontal}: 
             styles.wAuto,
             styles.alignSelfStretch,
             {
-                marginLeft: marginLeft - left,
-                marginRight: marginRight - right,
+                marginLeft: getSpacing(margins, ['marginLeft', 'marginHorizontal', 'margin']) - left,
+                marginRight: getSpacing(margins, ['marginRight', 'marginHorizontal', 'margin']) - right,
             },
         ],
         contentContainerStyle: [
@@ -79,8 +74,6 @@ function useHorizontalSafeAreaBleed({style, contentContainerStyle, horizontal}: 
         ],
         contentPlacement: isScreenScrollView && !horizontal ? HORIZONTAL_SAFE_AREA_PLACEMENT.SCREEN_SCROLL_CONTENT : HORIZONTAL_SAFE_AREA_PLACEMENT.BOX,
         reach: {left, right},
-        // The scroll view goes past the safe area by the insets less its own margins.
-        scrollIndicatorInsets: {left: Math.max(left - marginLeft, 0), right: Math.max(right - marginRight, 0)},
     };
 }
 

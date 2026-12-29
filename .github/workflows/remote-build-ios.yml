@@ -118,4 +118,5 @@ jobs:
           destination: simulator
           scheme: ${{ matrix.scheme }}
           configuration: ${{ matrix.configuration }}
+          rock-build-extra-params: '--extra-params ARCHS=arm64'
           comment-bot: false

@@ -127,7 +127,9 @@ function NetSuiteImportAddCustomSegmentContent({policy, policyIDParam, draftValu
         );
     }
 
-    const headerTitle = `workspace.netsuite.import.importCustomFields.customSegments.${customSegmentType ? `addForm.${customSegmentType}AddTitle` : 'addText'}` as TranslationPaths;
+    const headerTitle: TranslationPaths = customSegmentType
+        ? `workspace.netsuite.import.importCustomFields.customSegments.addForm.${customSegmentType}AddTitle`
+        : 'workspace.netsuite.import.importCustomFields.customSegments.addText';
 
     return (
         <ConnectionLayout

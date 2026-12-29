@@ -4,9 +4,8 @@ import Hoverable from '@components/Hoverable';
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 
+import useIsInlineEditLayout from '@hooks/useIsInlineEditLayout';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import {useIsDisplayedInWideRHP} from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -62,6 +61,9 @@ type EditableCellProps = {
      * and the box would add height to it. Edit mode still draws the box around its input.
      */
     shouldRenderDisplayChrome?: boolean;
+
+    /** Names the cell for its edit button, e.g. the column and the value, so each row's button reads differently */
+    accessibilityLabel?: string;
 };
 
 /**
@@ -86,15 +88,13 @@ function EditableCell({
     anchorRef,
     editIconPosition = 'right',
     shouldRenderDisplayChrome = true,
+    accessibilityLabel,
 }: EditableCellProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
-    const responsiveLayout = useResponsiveLayout();
-    const {isLargeScreenWidth, shouldUseNarrowLayout} = responsiveLayout;
-    const isDisplayedInWideRHP = useIsDisplayedInWideRHP(responsiveLayout);
     const [isEditIconFocused, setIsEditIconFocused] = useState(false);
-    const isEditable = isLargeScreenWidth && (!shouldUseNarrowLayout || isDisplayedInWideRHP);
+    const isEditable = useIsInlineEditLayout();
     const cellId = useId();
     const {setIsEditingCell, setFocusedCellId, getShouldPreserveEditorFocus} = useEditingCellActions();
     const isInteractive = useDeferredValue(true, false);
@@ -180,7 +180,7 @@ function EditableCell({
                         >
                             <PressableWithFeedback
                                 accessibilityRole={CONST.ROLE.BUTTON}
-                                accessibilityLabel={translate('common.edit')}
+                                accessibilityLabel={accessibilityLabel ? `${translate('common.edit')}, ${accessibilityLabel}` : translate('common.edit')}
                                 accessible={shouldShowEditIcon}
                                 tabIndex={0}
                                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}

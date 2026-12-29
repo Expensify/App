@@ -1,4 +1,5 @@
 import {getImageCacheFileExtension} from '@libs/AttachmentUtils';
+import ensureDirectory from '@libs/ensureDirectory';
 import fileURIToPath from '@libs/fileURIToPath';
 import Log from '@libs/Log';
 
@@ -6,14 +7,18 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import RNFetchBlob from 'react-native-blob-util';
-import RNFS from 'react-native-fs';
 import Onyx from 'react-native-onyx';
 
 import type {CacheAttachmentProps, GetCachedAttachmentProps, RemoveCachedAttachmentProps} from './types';
 
-// Cached attachments are re-downloadable, so they live in Caches, which the OS may purge
-// and which is never exposed to the user via the iOS Files app (unlike Documents)
-const ATTACHMENT_DIR = `${RNFS.CachesDirectoryPath}/attachments`;
+/**
+ * Cached attachments are re-downloadable, so they live in Caches, which the OS may purge
+ * and which is never exposed to the user via the iOS Files app (unlike Documents).
+ * It is built on use rather than at import, so loading this module doesn't reach into native for the directory.
+ */
+function getAttachmentDir() {
+    return `${RNFetchBlob.fs.dirs.CacheDir}/attachments`;
+}
 
 async function cacheAttachment({attachmentID, uri, mimeType}: CacheAttachmentProps) {
     const isLocalFile = uri.startsWith('file://');
@@ -21,15 +26,16 @@ async function cacheAttachment({attachmentID, uri, mimeType}: CacheAttachmentPro
 
     // For local file uploads and the file type is supported for caching, then copy instead of re-downloading the file
     if (isLocalFile && fileExtension) {
+        const attachmentDir = getAttachmentDir();
         const fileName = `${attachmentID}.${fileExtension}`;
-        const destPath = `${ATTACHMENT_DIR}/${fileName}`;
+        const destPath = `${attachmentDir}/${fileName}`;
 
         try {
             // The OS can purge Caches wholesale, so the directory may need recreating
-            await RNFS.mkdir(ATTACHMENT_DIR);
+            await ensureDirectory(attachmentDir);
             const decodedPath = fileURIToPath(uri);
-            const sourcePath = (await RNFS.exists(decodedPath)) ? decodedPath : uri.slice('file://'.length);
-            await RNFS.copyFile(sourcePath, destPath);
+            const sourcePath = (await RNFetchBlob.fs.exists(decodedPath)) ? decodedPath : uri.slice('file://'.length);
+            await RNFetchBlob.fs.cp(sourcePath, destPath);
             await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}${attachmentID}`, {
                 attachmentID,
                 source: destPath,
@@ -61,10 +67,11 @@ async function cacheAttachment({attachmentID, uri, mimeType}: CacheAttachmentPro
             return;
         }
 
+        const attachmentDir = getAttachmentDir();
         const fileName = `${attachmentID}.${attachmentFileExtension}`;
-        const filePath = `${ATTACHMENT_DIR}/${fileName}`;
+        const filePath = `${attachmentDir}/${fileName}`;
         // The OS can purge Caches wholesale, so the directory may need recreating
-        await RNFS.mkdir(ATTACHMENT_DIR);
+        await ensureDirectory(attachmentDir);
         await RNFetchBlob.config({path: filePath}).fetch('GET', uri);
 
         await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}${attachmentID}`, {
@@ -89,9 +96,9 @@ async function getCachedAttachment({attachmentID, attachment, currentSource}: Ge
     if (localSource) {
         // The OS can purge Caches while the Onyx record survives, so verify the file still
         // exists. If it was purged, fall back to the current source and re-cache it.
-        const localFileExists = await RNFS.exists(localSource);
+        const localFileExists = await RNFetchBlob.fs.exists(localSource);
         if (localFileExists) {
-            // The path is stored without a scheme so RNFS file operations (exists/unlink) accept it, but
+            // The path is stored without a scheme so file operations (exists/unlink) accept it, but
             // React Native's <Image> on Android only loads a local file when it carries a `file://`
             // scheme (a bare path renders as a broken thumbnail), so add the scheme before the path
             // reaches the image renderer.
@@ -109,9 +116,9 @@ async function removeCachedAttachment({attachmentID, localSource}: RemoveCachedA
     }
 
     try {
-        const exists = await RNFS.exists(localSource);
+        const exists = await RNFetchBlob.fs.exists(localSource);
         if (exists) {
-            await RNFS.unlink(localSource);
+            await RNFetchBlob.fs.unlink(localSource);
         }
         await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}${attachmentID}`, null);
     } catch (error) {
@@ -121,9 +128,10 @@ async function removeCachedAttachment({attachmentID, localSource}: RemoveCachedA
 
 async function clearCachedAttachments(): Promise<void> {
     try {
-        const exists = await RNFS.exists(ATTACHMENT_DIR);
+        const attachmentDir = getAttachmentDir();
+        const exists = await RNFetchBlob.fs.exists(attachmentDir);
         if (exists) {
-            await RNFS.unlink(ATTACHMENT_DIR);
+            await RNFetchBlob.fs.unlink(attachmentDir);
         }
         await Onyx.setCollection(ONYXKEYS.COLLECTION.ATTACHMENT, {});
     } catch (error) {

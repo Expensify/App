@@ -196,6 +196,33 @@ describe('MoneyRequestAttendeeSelector', () => {
         expect(config?.initialExtraOptions).toEqual([{...guest, isSelected: true}]);
     });
 
+    it.each([
+        {description: 'typing, while the options still match the old search', searchTerm: 'Jordan', debouncedSearchTerm: '', expectedTitles: ['common.contacts']},
+        {description: 'clearing, while the options still match the old search', searchTerm: '', debouncedSearchTerm: 'Jordan', expectedTitles: ['common.contacts', 'common.external']},
+    ])('builds the sections from the debounced search term while $description', async ({searchTerm, debouncedSearchTerm, expectedTitles}) => {
+        // Given the input and the debounced term disagree, as they do for a moment after every keystroke
+        const defaults = mockSelector.getMockImplementation()?.({selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI});
+        if (!defaults) {
+            throw new Error('Missing selector mock');
+        }
+        const typedGuest = createNameOnlyAttendeeOption('Jordan');
+        mockSelector.mockReturnValue({
+            ...defaults,
+            searchTerm,
+            debouncedSearchTerm,
+            availableOptions: {...defaults.availableOptions, personalDetails: [member], userToInvite: typedGuest},
+        });
+
+        // When the picker builds its sections
+        renderSelector();
+        await waitForBatchedUpdatesWithAct();
+        const sections = mockList.mock.calls.at(-1)?.[0]?.sections ?? [];
+
+        // Then the sections follow the options (the debounced term), so nothing regroups early and the list is never empty
+        expect(sections.map((section) => section.title)).toEqual(expectedTitles);
+        expect(sections.length).toBeGreaterThan(0);
+    });
+
     it.each([true, false])('shows the guest name in the avatar tooltip only when row tooltips are enabled (showTooltip: %s)', async (showTooltip) => {
         // Given a name-only guest row, which has no personal details to look the name up from
         const typedGuest = createNameOnlyAttendeeOption('Zed Guest');

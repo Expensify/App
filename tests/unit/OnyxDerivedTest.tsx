@@ -1,5 +1,4 @@
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
-import {isReportActionVisible} from '@libs/ReportActionsUtils';
 import * as ActiveSpans from '@libs/telemetry/activeSpans';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
@@ -15,7 +14,6 @@ import type {OnyxUpdate} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
-import {createRandomCompanyCard, createRandomExpensifyCard} from '../utils/collections/card';
 import {createRandomReport} from '../utils/collections/reports';
 import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
@@ -39,188 +37,20 @@ describe('OnyxDerived', () => {
         await Onyx.clear();
     });
 
-    describe('visibleReportActions', () => {
-        it.each([
-            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
-            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_CANCELED,
-            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_BOUNCE,
-            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_REFUNDED,
-            CONST.REPORT.ACTIONS.TYPE.RETRACTED,
-            CONST.REPORT.ACTIONS.TYPE.REOPENED,
-            CONST.REPORT.ACTIONS.TYPE.UNAPPROVED,
-        ])('keeps a later reimbursement visible after %s even when the earlier PAY was cached', async (actionName) => {
-            const reportID = `reportWithHistoricalPay-${actionName}`;
-            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
-            const markedReimbursed = getFakeReportAction(1, {
-                reportID,
-                actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
-                created: '2025-01-01 00:00:00.000',
-                originalMessage: {},
-            });
-            const pay = getFakeReportAction(2, {
-                reportID,
-                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                created: '2025-01-01 00:00:01.000',
-                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUReportID: reportID, amount: 100, currency: CONST.CURRENCY.USD},
-            });
-            await Onyx.set(reportActionsKey, {[markedReimbursed.reportActionID]: markedReimbursed, [pay.reportActionID]: pay});
-            await waitForBatchedUpdates();
-
-            const initialVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-            expect(isReportActionVisible(markedReimbursed, reportID, true, initialVisibility)).toBe(false);
-
-            const cancellation = getFakeReportAction(3, {reportID, actionName, created: '2025-01-02 00:00:00.000'});
-            const laterReimbursement = {...markedReimbursed, reportActionID: '4', created: '2025-01-03 00:00:00.000'};
-            // History can arrive out of order: initially the earlier payment appears to cover this action too.
-            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {[reportActionsKey]: {[laterReimbursement.reportActionID]: laterReimbursement}});
-            await waitForBatchedUpdates();
-            const incompleteVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-            expect(isReportActionVisible(laterReimbursement, reportID, true, incompleteVisibility)).toBe(false);
-
-            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
-                [reportActionsKey]: {[cancellation.reportActionID]: cancellation},
-            });
-            await waitForBatchedUpdates();
-
-            const updatedVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-            expect(isReportActionVisible(laterReimbursement, reportID, true, updatedVisibility)).toBe(true);
-            expect(isReportActionVisible(markedReimbursed, reportID, true, updatedVisibility)).toBe(false);
-
-            // A PAY belonging to the new payment attempt should still hide its duplicate when it arrives later.
-            const laterPay = {...pay, reportActionID: '5', created: '2025-01-03 00:00:01.000'};
-            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {[reportActionsKey]: {[laterPay.reportActionID]: laterPay}});
-            await waitForBatchedUpdates();
-
-            const finalVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-            expect(isReportActionVisible(laterReimbursement, reportID, true, finalVisibility)).toBe(false);
-        });
-
-        it.each([CONST.REPORT.ACTIONS.TYPE.RETRACTED, CONST.REPORT.ACTIONS.TYPE.REOPENED, CONST.REPORT.ACTIONS.TYPE.UNAPPROVED])(
-            'does not retroactively hide a standalone reimbursement when PAY arrives after %s',
-            async (actionName) => {
-                const reportID = `reportWithFuturePay-${actionName}`;
-                const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
-                const markedReimbursed = getFakeReportAction(1, {
-                    actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
-                    created: '2025-01-01 00:00:00.000',
-                    originalMessage: {},
-                });
-                await Onyx.set(reportActionsKey, {[markedReimbursed.reportActionID]: markedReimbursed});
-                await waitForBatchedUpdates();
-                const initialVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-                expect(isReportActionVisible(markedReimbursed, reportID, true, initialVisibility)).toBe(true);
-
-                const boundary = getFakeReportAction(2, {actionName, created: '2025-02-01 00:00:00.000'});
-                const pay = getFakeReportAction(3, {
-                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                    created: '2025-06-01 00:00:00.000',
-                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUReportID: reportID, amount: 100, currency: CONST.CURRENCY.USD},
-                });
-                const laterReimbursement = {...markedReimbursed, reportActionID: '4', created: '2025-06-01 00:00:01.000'};
-                await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
-                    [reportActionsKey]: {[boundary.reportActionID]: boundary, [pay.reportActionID]: pay, [laterReimbursement.reportActionID]: laterReimbursement},
-                });
-                await waitForBatchedUpdates();
-
-                const updatedVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-                expect(isReportActionVisible(markedReimbursed, reportID, true, updatedVisibility)).toBe(true);
-                expect(isReportActionVisible(laterReimbursement, reportID, true, updatedVisibility)).toBe(false);
-            },
-        );
-
-        it('uses the collection reportID to hide MARKED_REIMBURSED when its sibling PAY arrives later', async () => {
-            const reportID = 'reportWithLatePaySibling';
-            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
-            const markedReimbursedAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED> = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
-                reportActionID: '1',
-                created: '2025-01-01 00:00:00',
-                message: [{type: 'TEXT', style: 'normal', text: 'Marked as reimbursed'}],
-                originalMessage: {},
-            };
-            const payAction = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                reportActionID: '2',
-                created: '2025-01-01 00:00:01',
-                message: [{type: 'TEXT', style: 'normal', text: 'paid'}],
-                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, IOUReportID: reportID, amount: 100, currency: CONST.CURRENCY.USD},
-            } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>;
-
-            await Onyx.set(reportActionsKey, {[markedReimbursedAction.reportActionID]: markedReimbursedAction});
-            await waitForBatchedUpdates();
-
-            const initialVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-            expect(initialVisibility?.[reportID]).toBeDefined();
-            expect(isReportActionVisible(markedReimbursedAction, reportID, true, initialVisibility)).toBe(true);
-
-            // Only PAY is included in this update, so derived visibility must not retain a stale result for its sibling.
-            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {[reportActionsKey]: {[payAction.reportActionID]: payAction}});
-            await waitForBatchedUpdates();
-
-            const updatedVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-            expect(updatedVisibility?.[reportID]?.[payAction.reportActionID]).toBe(true);
-            expect(isReportActionVisible(markedReimbursedAction, reportID, true, updatedVisibility)).toBe(false);
-            expect(isReportActionVisible(markedReimbursedAction, reportID, true)).toBe(false);
-            expect(isReportActionVisible(markedReimbursedAction, reportID, true, {})).toBe(false);
-            expect(isReportActionVisible({...markedReimbursedAction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}, reportID, true, updatedVisibility)).toBe(false);
-        });
-
-        it('hides a Wise REIMBURSED action once the update with the Wise details sets shouldShow true, even when it has no reportID of its own', async () => {
-            // Given a Wise payment as the paying admin sees it: PAY without the Wise details, and REIMBURSED hidden by shouldShow false.
-            // Neither action carries its own reportID, so only the collection key ties them to the report.
-            const reportID = 'reportWithWisePayment';
-            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
-            const reimbursedAction = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
-                reportActionID: '1',
-                created: '2025-01-01 00:00:00',
-                shouldShow: false,
-                message: [{type: 'TEXT', style: 'normal', text: 'reimbursed this report'}],
-                originalMessage: {entryID: 30631842, method: 'ACH'},
-            } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED>;
-            const payAction = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                reportActionID: '2',
-                created: '2025-01-01 00:00:01',
-                message: [{type: 'TEXT', style: 'normal', text: 'paid'}],
-                originalMessage: {
-                    type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
-                    IOUReportID: reportID,
-                    amount: 100000,
-                    currency: CONST.CURRENCY.USD,
-                    paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
-                    entryID: 30631842,
-                },
-            } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>;
-            await Onyx.set(reportActionsKey, {[reimbursedAction.reportActionID]: reimbursedAction, [payAction.reportActionID]: payAction});
-            await waitForBatchedUpdates();
-
-            // When the update with the Wise details arrives, adding them to PAY and setting shouldShow true on REIMBURSED
-            const wiseDetails = {creditedAmount: 90711, creditedCurrency: 'EUR', debitBankAccountLast4: '1111', creditBankAccountLast4: '3000'};
-            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
-                [reportActionsKey]: {
-                    [reimbursedAction.reportActionID]: {shouldShow: true, originalMessage: wiseDetails},
-                    [payAction.reportActionID]: {originalMessage: wiseDetails},
-                },
-            });
-            await waitForBatchedUpdates();
-
-            // Then REIMBURSED stays hidden through the derived visibility the report view uses, because the PAY action already shows the same payment
-            const updatedVisibility = await OnyxUtils.get(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
-            const updatedReimbursedAction = {...reimbursedAction, shouldShow: true, originalMessage: {...reimbursedAction.originalMessage, ...wiseDetails}};
-            expect(isReportActionVisible(updatedReimbursedAction, reportID, true, updatedVisibility)).toBe(false);
-            expect(isReportActionVisible(payAction, reportID, true, updatedVisibility)).toBe(true);
-        });
-    });
-
     describe('coalescing', () => {
         // Each flush writes the derived value exactly once via setDerivedValue, so counting its calls for a key
         // counts how many times that value was recomputed.
         const countRecomputes = (spy: jest.SpyInstance, derivedKey: string) => spy.mock.calls.filter(([calledKey]) => calledKey === derivedKey).length;
 
+        const FIRST_ACCOUNT_ID = 1;
+        const SECOND_ACCOUNT_ID = 2;
+        const INVOICE_REPORT_KEY = `${ONYXKEYS.COLLECTION.REPORT}200` as const;
+        // An invoice sent by the second account, so the flag is true only when both the report and the new session are seen.
+        const INVOICE_REPORT = {...createRandomReport(200), type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: SECOND_ACCOUNT_ID};
+
         it('coalesces the dependency changes from a single Onyx.update batch (without dropping any)', async () => {
             // Given the derived value is populated and its connections are warm
-            await Onyx.set(ONYXKEYS.CARD_LIST, {'1': createRandomExpensifyCard(1, {fundID: '123'})});
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: FIRST_ACCOUNT_ID});
             await waitForBatchedUpdates();
             const setDerivedValueSpy = jest.spyOn(OnyxDerivedUtils, 'setDerivedValue');
 
@@ -228,38 +58,36 @@ describe('OnyxDerived', () => {
             await Onyx.update([
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
-                    key: ONYXKEYS.CARD_LIST,
-                    value: {'2': createRandomExpensifyCard(2, {fundID: '456'})},
+                    key: ONYXKEYS.SESSION,
+                    value: {accountID: SECOND_ACCOUNT_ID},
                 },
                 {
                     onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
-                    key: ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
-                    value: {[`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`]: {'3': createRandomCompanyCard(3, {bank: 'vcf'})}},
+                    key: ONYXKEYS.COLLECTION.REPORT,
+                    value: {[INVOICE_REPORT_KEY]: INVOICE_REPORT},
                 },
             ]);
             await waitForBatchedUpdates();
 
             // Then it recomputes fewer times than once per changed dependency, without dropping either change.
             // Onyx.update can span a couple of microtask turns, so the count is bounded rather than exact.
-            expect(countRecomputes(setDerivedValueSpy, ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST)).toBeLessThan(2);
-            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-            expect(Object.keys(derived ?? {}).sort()).toEqual(['1', '2', '3']);
+            expect(countRecomputes(setDerivedValueSpy, ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBeLessThan(2);
+            expect(await getOnyxValue(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBe(true);
             setDerivedValueSpy.mockRestore();
         });
 
         it('applies every change from separate merges in the same tick without dropping any', async () => {
             // Given the derived value is populated
-            await Onyx.set(ONYXKEYS.CARD_LIST, {'1': createRandomExpensifyCard(1, {fundID: '123'})});
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: FIRST_ACCOUNT_ID});
             await waitForBatchedUpdates();
 
             // When separate merges to both dependencies fire in the same tick, without awaiting in between
-            Onyx.merge(ONYXKEYS.CARD_LIST, {'2': createRandomExpensifyCard(2, {fundID: '456'})});
-            Onyx.merge(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`, {'3': createRandomCompanyCard(3, {bank: 'vcf'})});
+            Onyx.merge(ONYXKEYS.SESSION, {accountID: SECOND_ACCOUNT_ID});
+            Onyx.merge(INVOICE_REPORT_KEY, INVOICE_REPORT);
             await waitForBatchedUpdates();
 
             // Then the final value reflects both, even if they took separate recomputes
-            const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-            expect(Object.keys(derived ?? {}).sort()).toEqual(['1', '2', '3']);
+            expect(await getOnyxValue(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBe(true);
         });
     });
 
@@ -478,83 +306,6 @@ describe('OnyxDerived', () => {
             // Then that change rebuilds offline, so there is no one transaction thread
             const derived = await OnyxUtils.get(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS);
             expect(derived?.transactionThreadIDs?.[expenseReportID]).toBeUndefined();
-        });
-    });
-
-    describe('personalAndWorkspaceCardList', () => {
-        it('merges cardList and workspaceCardFeeds when dependencies are set', async () => {
-            // Non-personal cards (fundID !== '0') from cardList are kept, workspace cards are always included
-            const nonPersonalCard1 = createRandomExpensifyCard(1, {fundID: '123'});
-            const nonPersonalCard2 = createRandomExpensifyCard(2, {fundID: '456'});
-            const personalCard = createRandomExpensifyCard(3, {fundID: '0'});
-            const workspaceCard3 = createRandomCompanyCard(4, {bank: 'vcf'});
-
-            await Onyx.set(ONYXKEYS.CARD_LIST, {
-                '1': nonPersonalCard1,
-                '2': nonPersonalCard2,
-                '3': personalCard,
-            });
-            await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`, {
-                '4': workspaceCard3,
-            });
-            await waitForBatchedUpdates();
-            const derivedCardList = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-
-            expect(derivedCardList).toMatchObject({
-                '1': expect.objectContaining({cardID: 1}),
-                '2': expect.objectContaining({cardID: 2}),
-                '3': expect.objectContaining({cardID: 3}),
-                '4': expect.objectContaining({cardID: 4}),
-            });
-        });
-
-        it('handles empty cardList when workspaceCardFeeds are set', async () => {
-            const workspaceCard = createRandomCompanyCard(1, {bank: 'vcf'});
-
-            await Onyx.set(ONYXKEYS.CARD_LIST, {});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`, {
-                '1': workspaceCard,
-            });
-            await waitForBatchedUpdates();
-            const derivedCardList = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-
-            expect(derivedCardList).toMatchObject({
-                '1': expect.objectContaining({cardID: 1}),
-            });
-        });
-
-        it('handles empty workspaceCardFeeds when cardList is set', async () => {
-            const nonPersonalCard = createRandomExpensifyCard(1, {fundID: '123'});
-
-            await Onyx.set(ONYXKEYS.CARD_LIST, {
-                '1': nonPersonalCard,
-            });
-            await waitForBatchedUpdates();
-            const derivedCardList = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-
-            expect(derivedCardList).toMatchObject({
-                '1': expect.objectContaining({cardID: 1}),
-            });
-        });
-
-        it('includes cards from multiple workspace feeds when dependencies are set', async () => {
-            const card1 = createRandomCompanyCard(1, {bank: 'vcf'});
-            const card2 = createRandomCompanyCard(2, {bank: 'stripe'});
-
-            await Onyx.set(ONYXKEYS.CARD_LIST, {});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`, {
-                '1': card1,
-            });
-            await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_456`, {
-                '2': card2,
-            });
-            await waitForBatchedUpdates();
-            const derivedCardList = await OnyxUtils.get(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
-
-            expect(derivedCardList).toMatchObject({
-                '1': expect.objectContaining({cardID: 1}),
-                '2': expect.objectContaining({cardID: 2}),
-            });
         });
     });
 

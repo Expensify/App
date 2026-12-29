@@ -17,12 +17,12 @@ function checkIfWalletIsAvailable(): Promise<boolean> {
 }
 
 async function handleAddCardToWallet(card: Card, cardHolderName: string, cardDescription: string, {authentication, signal}: AddCardToWalletOptions = {}): Promise<TokenizationStatus> {
-    const data = {
+    const data: IOSCardData = {
         network: CONST.COMPANY_CARDS.CARD_TYPE.VISA,
-        lastDigits: card.lastFourPAN,
+        lastDigits: card.lastFourPAN ?? '',
         cardDescription,
         cardHolderName,
-    } as IOSCardData;
+    };
 
     if (!authentication) {
         const result = await addCardToAppleWallet(data, (nonce, nonceSignature, certificates) => issuerEncryptPayloadCallback(nonce, nonceSignature, certificates, card.cardID));

@@ -1,5 +1,6 @@
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {SearchQueryContext} from '@components/Search/SearchContext';
@@ -19,7 +20,7 @@ import EmptySearchView from '@pages/Search/EmptySearchView';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {defaultTheme} from '@src/styles/theme';
-import type {Beta, Policy, Rule} from '@src/types/onyx';
+import type {Beta, Policy, Rule, SearchResults} from '@src/types/onyx';
 
 import React, {Profiler, useContext, useMemo} from 'react';
 import Onyx from 'react-native-onyx';
@@ -192,6 +193,9 @@ describe('EmptySearchView', () => {
             ['Missing receipt', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, true, 'search.searchResults.emptyMissingReceiptResults'],
             ['Missing receipt', 'edited filters', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, ['expenseType:card', 'expenseType:cash'], true, 'search.searchResults.emptyResults'],
             ['Missing receipt', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, undefined, false, 'search.searchResults.emptyResults'],
+            ['Missing coding', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.MISSING_CODING, undefined, true, 'search.searchResults.emptyMissingCodingResults'],
+            ['Missing coding', 'edited filters', CONST.SEARCH.SEARCH_KEYS.MISSING_CODING, ['category:none', 'category:Travel'], true, 'search.searchResults.emptyResults'],
+            ['Missing coding', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.MISSING_CODING, undefined, false, 'search.searchResults.emptyResults'],
             ['Out of policy', 'unchanged filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, true, 'search.searchResults.emptyOutOfPolicyResults'],
             ['Out of policy', 'edited filters', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, ['anyApproval:last-30-days', 'anyApproval:last-month'], true, 'search.searchResults.emptyResults'],
             ['Out of policy', 'unchanged filters without the betas', CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY, undefined, false, 'search.searchResults.emptyResults'],
@@ -203,8 +207,13 @@ describe('EmptySearchView', () => {
             const defaultQueryJSON = search.searchQueryJSON;
             const queryJSON = buildSearchQueryJSON(edit ? search.searchQuery.replace(edit[0], edit[1]) : search.searchQuery);
             expect(queryJSON?.similarSearchHash).toBe(defaultQueryJSON?.similarSearchHash);
-            const emptyStatePath =
-                searchKey === CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT ? 'search.searchResults.emptyMissingReceiptResults' : 'search.searchResults.emptyOutOfPolicyResults';
+            const emptyStatePath = (
+                {
+                    [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: 'search.searchResults.emptyMissingReceiptResults',
+                    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: 'search.searchResults.emptyMissingCodingResults',
+                    [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: 'search.searchResults.emptyOutOfPolicyResults',
+                } as const
+            )[searchKey];
             const menuSections = jest.spyOn(SearchTypeMenuSections, 'default').mockReturnValue([
                 {
                     translationPath: 'search.tabs.accounting',
@@ -641,6 +650,99 @@ describe('EmptySearchView', () => {
 
             // Then the report is created with the onboarding choice and rules useCreateReport read at the press
             await waitFor(() => expect(createNewReportSpy).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[ruleKey]: storedRule}})));
+        });
+    });
+
+    describe('own searches', () => {
+        const OTHER_ACCOUNT_ID = 2;
+
+        // Search reads these from the snapshot of the current search, which the test context keys with its default hash.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only: the rows only carry the fields the empty state reads, not the full report and transaction shapes
+        const seedSnapshot = (data: Record<string, unknown>) => Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${CONST.DEFAULT_NUMBER_ID - 1}`, {data: data as SearchResults['data']});
+        const renderOwnSearch = async (type: typeof CONST.SEARCH.DATA_TYPES.EXPENSE | typeof CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) => {
+            const queryJSON = buildSearchQueryJSON(buildQueryStringFromFilterFormValues({type, from: [`${CURRENT_USER_ACCOUNT_ID}`]}));
+            render(
+                <Wrapper>
+                    <CurrentUserPersonalDetailsProvider>
+                        <EmptySearchView
+                            similarSearchHash={queryJSON?.similarSearchHash ?? 1}
+                            type={type}
+                            hasResults
+                            queryJSON={queryJSON}
+                        />
+                    </CurrentUserPersonalDetailsProvider>
+                </Wrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        beforeEach(async () => {
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, SESSION);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, createPolicy());
+            });
+        });
+
+        it('should show "emptyReportResults" on My reports when the user deleted their last report', async () => {
+            // Given the only report left in the My reports results is being deleted
+            await act(async () => {
+                await seedSnapshot({
+                    [`${ONYXKEYS.COLLECTION.REPORT}1`]: {
+                        reportID: '1',
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    },
+                });
+            });
+
+            // When rendering My reports
+            await renderOwnSearch(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
+
+            // Then the onboarding empty state is shown instead of "Nothing to show"
+            expect(screen.getByText(translateLocal('search.searchResults.emptyReportResults.title'))).toBeVisible();
+        });
+
+        it('should keep "Nothing to show" on My reports when the user still has a report', async () => {
+            // Given the user owns an expense report
+            await act(async () => {
+                await seedSnapshot({[`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: CURRENT_USER_ACCOUNT_ID}});
+            });
+
+            // When rendering My reports with results that are all filtered out
+            await renderOwnSearch(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
+
+            // Then the generic empty results are shown, because the report exists but nothing matched
+            expect(screen.getByText(translateLocal('search.searchResults.emptyResults.title'))).toBeVisible();
+        });
+
+        it('should show "emptyExpenseResults" on My expenses when the user deleted their last expense', async () => {
+            // Given the only expense left in the My expenses results is being deleted
+            await act(async () => {
+                await seedSnapshot({[`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: {transactionID: '1', reportID: '1', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+            });
+
+            // When rendering My expenses
+            await renderOwnSearch(CONST.SEARCH.DATA_TYPES.EXPENSE);
+
+            // Then the onboarding empty state is shown
+            expect(screen.getByText(translateLocal('search.searchResults.emptyExpenseResults.title'))).toBeVisible();
+        });
+
+        it('should keep "Nothing to show" on My expenses when the user still has an expense on another member\'s report', async () => {
+            // Given the My expenses results still hold the user's expense, even though it sits on a report owned by someone else
+            await act(async () => {
+                await seedSnapshot({
+                    [`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: OTHER_ACCOUNT_ID},
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}1`]: {transactionID: '1', reportID: '1'},
+                });
+            });
+
+            // When rendering My expenses with results that are all filtered out
+            await renderOwnSearch(CONST.SEARCH.DATA_TYPES.EXPENSE);
+
+            // Then the generic empty results are shown, because the expense exists but nothing matched
+            expect(screen.getByText(translateLocal('search.searchResults.emptyResults.title'))).toBeVisible();
         });
     });
 

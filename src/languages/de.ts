@@ -44,9 +44,12 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
         createBill: 'Eingangsrechnung erstellen',
         vendorEmail: 'E-Mail des Lieferanten',
+        attachPDF: 'PDF anhängen',
+        replacePDF: 'PDF ersetzen',
         createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
     },
     common: {
+        discard: 'Verwerfen',
         durationDays: ({count}: {count: number}) => ({
             one: `1 Tag`,
             other: `${count} Tage`,
@@ -460,6 +463,7 @@ const translations: TranslationDeepObject<typeof en> = {
         submitViaPDF: 'Per PDF einreichen',
         print: 'Drucken',
         help: 'Hilfe',
+        collapse: 'Einklappen',
         collapsed: 'Eingeklappt',
         expand: 'Erweitern',
         expanded: 'Ausgeklappt',
@@ -520,6 +524,7 @@ const translations: TranslationDeepObject<typeof en> = {
         copyToClipboard: 'In Zwischenablage kopieren',
         thisIsTakingLongerThanExpected: 'Das dauert länger als erwartet ...',
         domains: 'Domains',
+        actionRequired: 'Aktion erforderlich',
         duplicate: 'Duplizieren',
         duplicated: 'Dupliziert',
         duplicateExpense: 'Doppelte Ausgabe',
@@ -838,6 +843,13 @@ const translations: TranslationDeepObject<typeof en> = {
             yourCardHasBeenFrozen: 'Ihre Karte wurde gesperrt',
             weFrozeYourCard:
                 'Wir haben Ihre Karte gesperrt, um weitere Belastungen zu verhindern. Bitte wenden Sie sich an <concierge-link>Concierge</concierge-link>, wenn Sie befürchten, dass Ihre Kartendaten in falsche Hände geraten sind.',
+            terminateCard: 'Karte kündigen',
+            ifYouDoNotReviewWeWillTerminateCard: 'Wenn Sie diese Transaktion nicht prüfen, kündigen wir Ihre Karte und Sie müssen eine Ersatzkarte anfordern.',
+            cardTerminated: 'Karte gekündigt',
+            yourCardHasBeenTerminated: 'Ihre Karte wurde gekündigt',
+            weTerminatedYourCard:
+                'Wir haben Ihre Karte gekündigt, um Ihr Konto zu schützen. Sie können jederzeit eine Ersatzkarte anfordern oder sich <concierge-link>an Concierge wenden</concierge-link>, wenn Sie einen Betrug vermuten.',
+            goToCardDetails: 'Zu den Kartendetails',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Nicht unterstütztes Gerät',
@@ -1388,9 +1400,9 @@ const translations: TranslationDeepObject<typeof en> = {
         efficiency: 'Effizienz',
         workflowEfficiency: 'Workflow-Effizienz',
         averageProcessingTime: 'Durchschnittliche Bearbeitungszeit',
-        longestToSubmit: 'Am längsten bis zur Einreichung',
-        slowestToApprove: 'Am langsamsten bei der Genehmigung',
-        mostTimeToPay: 'Längste Zahlungsfrist',
+        longestToSubmit: 'Zeit bis zur Einreichung',
+        slowestToApprove: 'Benötigte Zeit zur Genehmigung',
+        mostTimeToPay: 'Zeit bis zur Zahlung',
         share: 'Anteil',
         averageDays: 'Durchschnittliche Tage',
         summary: {
@@ -1517,7 +1529,20 @@ const translations: TranslationDeepObject<typeof en> = {
             setUp: 'Einrichten',
             create: 'Erstellen',
             lessThanHours: (formattedHours: string) => `<${formattedHours} Stunden`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} Tage`,
         },
+        sortOrder: {slowest: 'Am langsamsten', fastest: 'Am schnellsten'},
+        fullyAutomated: {
+            title: 'Vollautomatisiert',
+            submitted: 'Jeder Bericht in diesem Bereich wurde durch Regeln oder eine KI-Agentin bzw. einen KI-Agenten eingereicht.',
+            approved: 'Jeder Bericht in diesem Bereich wurde durch Regeln oder eine KI-Agentin genehmigt.',
+            paid: 'Jeder Bericht in diesem Bereich wurde automatisch bezahlt.',
+        },
+        topSubmitters: 'Top-Einreichende',
+        noViolationData: 'Keine Verstoßdaten für diesen Zeitraum.',
+        noSubmittersWithHistory: 'Keine Einreichenden mit 3 Monaten Aktivität.',
+        noApproversWithHistory: 'Keine Genehmiger mit 3 Monaten Aktivität.',
+        violationTypes: 'Verstoßarten',
         copyChartImage: 'Als Bild kopieren',
         copyChartImageError: 'Bild konnte nicht kopiert werden. Bitte versuchen Sie es erneut.',
         chartImageCopied: 'Bild kopiert',
@@ -1680,6 +1705,11 @@ const translations: TranslationDeepObject<typeof en> = {
         processingReceipt: 'Beleg wird verarbeitet...',
         receiptCaptured: 'Beleg erfasst',
         autoCaptureHoldStill: 'Stillhalten, Beleg wird aufgenommen',
+        autoCapturePointAtReceipt: 'Richte die Kamera auf einen Beleg',
+        autoCaptureMoveCloser: 'Näher heran',
+        autoCaptureMoveBack: 'Weiter weg, damit der ganze Beleg zu sehen ist',
+        autoCaptureMoveAway: 'Kamera wegbewegen, um erneut zu scannen',
+        autoCaptureHoldSteady: 'Ruhig halten',
         shutter: 'Foto aufnehmen',
         gallery: 'Galerie',
         deleteReceipt: 'Beleg löschen',
@@ -2359,7 +2389,7 @@ const translations: TranslationDeepObject<typeof en> = {
             amountTooLargeError: 'Der Gesamtbetrag ist zu hoch. Verringere die Stunden oder reduziere den Satz.',
         },
         correctRateError: 'Beheben Sie den Kursfehler und versuchen Sie es erneut.',
-        AskToExplain: `. <a href="${CONST.CONCIERGE_EXPLAIN_LINK_PATH}">Erklären<sparkles-icon/></a>`,
+        AskToExplain: '. <explain-link>Erklären<sparkles-icon/></explain-link>',
         conciergeAutoMatchedVendor: ({vendorName}: {vendorName: string}) => `Concierge hat diese Ausgabe <strong>${vendorName}</strong> zugeordnet`,
         duplicateNonDefaultWorkspacePerDiemError:
             'Sie können Per-Diem-Ausgaben nicht über mehrere Workspaces hinweg duplizieren, da sich die Sätze zwischen den Workspaces unterscheiden können.',
@@ -3319,6 +3349,9 @@ const translations: TranslationDeepObject<typeof en> = {
             plaidBrokenReconnect: 'Beheben Sie Ihre Plaid-Verbindung für ein genaueres Limit Ihrer Expensify Karte',
             plaidConnectForLimit: 'Mit Plaid verbinden, um ein genaueres Limit für Ihre Expensify Karte zu erhalten',
             connect: 'Verbinden',
+            debitBlocked: 'Ihre Bank hat Testtransaktionen auf dieses Konto blockiert',
+            insufficientFunds: 'Testtransaktionen sind aufgrund unzureichender Deckung fehlgeschlagen',
+            validationFailedFallback: 'Ihre Bank hat Testtransaktionen auf dieses Konto blockiert. <concierge-link>Kontaktieren Sie Concierge</concierge-link>',
         },
         linkPlaid: {
             title: 'Mit Plaid verbinden',
@@ -3328,6 +3361,16 @@ const translations: TranslationDeepObject<typeof en> = {
             failureDescription: '<muted-text>Bitte versuchen Sie es erneut oder <concierge-link>wenden Sie sich an Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Falsches Bankkonto',
             wrongAccountDescription: 'Bitte wählen Sie das passende Bankkonto in Plaid aus.',
+        },
+        fixBankAccount: {
+            title: 'Bankkonto beheben',
+            debitBlockedBody:
+                'Ihre Bank hat die Testtransaktionen zu diesem Konto blockiert.<br/><br/>Bitte lassen Sie die ACH-IDs von Expensify auf die Whitelist setzen:<bullet-list><bullet-item>1270239450</bullet-item><bullet-item>2270239450</bullet-item><bullet-item>4270239450</bullet-item></bullet-list>Senden Sie anschließend die Testtransaktionen unten erneut.',
+            insufficientFundsBody: 'Testtransaktionen sind aufgrund unzureichender Kontodeckung fehlgeschlagen. Sobald wieder Geld verfügbar ist, verwenden Sie die Schaltfläche unten.',
+            resendButton: 'Transaktionen erneut senden',
+            successTitle: 'Transaktionen gesendet!',
+            successBody: 'Prüfen Sie Ihr Bankkonto in den nächsten 1–2 Werktagen.',
+            successButton: 'Verstanden',
         },
         wiseOnboarding: {
             confirmationTitle: 'Lassen Sie uns prüfen, ob alles stimmt',
@@ -3627,6 +3670,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 title: 'Lastschrift einrichten',
                 subtitle: 'Unser Zahlungsanbieter benötigt Ihre Zustimmung, dieses Bankkonto zu belasten, wenn Sie globale Rückerstattungen bezahlen. Das sollte nur eine Minute dauern.',
                 authorizationFailed: 'Wir konnten die Autorisierung für dieses Bankkonto nicht bestätigen. Bitte versuchen Sie es erneut.',
+                redirectingHeading: 'Noch ein Schritt',
+                redirectingDescription: 'Als Nächstes autorisieren Sie unseren Zahlungspartner, dieses Bankkonto zu belasten, wenn Sie globale Rückerstattungen bezahlen.',
             },
         },
         wiseSetupRow: {
@@ -4204,6 +4249,7 @@ ${amount} für ${merchant} – ${date}`,
             deleteMultiplePrompt: 'Möchtest du diese Regeln wirklich löschen?',
         },
         subtitle: 'Diese Regeln gelten für deine Ausgaben.',
+        createRuleFromExpensePrompt: ({merchant}: {merchant: string}) => `um diese Änderung automatisch auf Ihre zukünftigen Ausgaben bei ${merchant} anzuwenden.`,
     },
     preferencesPage: {
         appSection: {
@@ -5882,6 +5928,7 @@ ${amount} für ${merchant} – ${date}`,
             reportTitle: 'Berichtstitel',
             reportField: 'Berichts­feld',
             taxes: 'Steuern',
+            bill: 'Eingangsrechnung',
             bills: 'Rechnungen',
             invoices: 'Rechnungen',
             perDiem: 'Tagegeld',
@@ -6086,6 +6133,9 @@ ${amount} für ${merchant} – ${date}`,
             },
             grok: {
                 title: 'Grok',
+            },
+            microsoftCopilot: {
+                title: 'Microsoft Copilot',
             },
         },
         connections: {
@@ -7630,7 +7680,6 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             assignCardFailedError: 'Kartenzuweisung fehlgeschlagen.',
             unassignCardFailedError: 'Kartenaufhebung fehlgeschlagen.',
             cardAlreadyAssignedError: 'Diese Karte ist bereits einem Nutzenden in einem anderen Workspace zugeordnet.',
-            linkFeedFailedError: 'Wir konnten diesen Kartenfeed nicht mit deinem Workspace verknüpfen. Bitte versuche es erneut.',
             importTransactions: {
                 title: 'Transaktionen aus Datei importieren',
                 description: 'Bitte passe die Einstellungen für deine Datei an, die beim Import angewendet werden.',
@@ -8564,7 +8613,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             }),
             tagVisibilityRequiredModal: {
                 title: 'Mitglieder müssen mindestens einen Tag haben',
-                description: (tagListName: string) => `Wählen Sie mindestens einen ${tagListName}-Tag aus, den dieses Mitglied verwenden kann.`,
+                description: (tagListName: string) => `Dieses Mitglied muss mindestens 1 ${tagListName} verwenden können.`,
             },
             changeOfficeLocation: 'Bürostandort ändern',
             changeWorkArrangement: 'Arbeitsvereinbarung ändern',
@@ -8945,6 +8994,14 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Steuersätze werden synchronisiert';
                         case 'odooSyncVendors':
                             return 'Anbieter werden synchronisiert';
+                        case 'odooSyncJournals':
+                            return 'Journale werden synchronisiert';
+                        case 'odooSyncPayments':
+                            return 'Lieferantenzahlungen werden synchronisiert';
+                        case 'odooSyncCardSettlements':
+                            return 'Kartenausgleiche werden synchronisiert';
+                        case 'odooSyncTravelSettlements':
+                            return 'Reiseabrechnungen werden synchronisiert';
                         case 'odooSyncConnection':
                             return 'Verbindung zu Odoo wird initialisiert';
                         case 'countSyncTitle':
@@ -9168,6 +9225,10 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             areYouSureDelete: () => ({
                 one: 'Sind Sie sicher, dass Sie diesen Satz löschen möchten?',
                 other: 'Möchten Sie diese Tarife wirklich löschen?',
+            }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Wenn Sie diesen Satz löschen, wird die automatische Aktualisierung für amtliche Sätze deaktiviert. Sind Sie sicher?',
+                other: 'Wenn Sie diese Sätze löschen, wird die automatische Aktualisierung der amtlichen Sätze deaktiviert. Sind Sie sicher?',
             }),
             errors: {
                 rateNameRequired: 'Ratenname ist erforderlich',
@@ -10275,6 +10336,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 findSuggestion: 'Regel finden',
                 emptySuggestionsTitle: 'Keine Vorschläge verfügbar',
                 emptySuggestionsSubtitle: 'Versuchen Sie, Ihre eigene Regel zu schreiben.',
+                noMatchingSuggestions: '<muted-text-label>Wir konnten keine passende Regel finden. <a>Erstellen Sie Ihre eigene</a>.</muted-text-label>',
                 revampSubtitle: 'Beschreiben Sie flexible Regeln, die bei Bedarf ausgeführt werden.',
                 describeRuleForConcierge: 'Beschreiben Sie Ihre Regel und Concierge erstellt sie',
                 gotIt: 'Verstanden',
@@ -10720,6 +10782,19 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             billPaymentAccount: {label: 'Rechnungskonto', description: 'Wählen Sie das Verrechnungskonto „Campfire-Guthaben“, wenn Expensify eine Rechnung als bezahlt markiert.'},
             syncExpensifyCardSettlements: 'Expensify Karte-Abrechnungen synchronisieren',
             settlementAccount: {label: 'Verrechnungskonto der Expensify Karte', description: 'Wählen Sie Ihr Verrechnungskonto aus, und wir erstellen die Zahlung in Campfire.'},
+            settlementStream: {
+                sync: (currency: string) => `${currency}-Abrechnungen der Expensify Karte synchronisieren`,
+                description: (currency: string) => `Wir erstellen jede ${currency}-Abrechnung in Campfire als Journalbuchung zwischen den beiden folgenden Konten.`,
+                selectAccountsFirst: 'Wählen Sie beide Konten aus, um dies zu aktivieren.',
+                bankAccount: {
+                    label: (currency: string) => `${currency}-Verrechnungskonto`,
+                    description: (currency: string) => `Wählen Sie das ${currency}-Bankkonto, von dem Ihre Expensify Karten-Abrechnungen bezahlt werden.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency}-Konto der Expensify Karte`,
+                    description: (currency: string) => `Wählen Sie das ${currency}-Konto, das den Saldo Ihrer Expensify Karte in Campfire führt.`,
+                },
+            },
             syncTravelBillingSettlements: 'Abgerechnete konsolidierte Reisekosten synchronisieren',
             travelBillingSettlementAccount: {
                 label: 'Abrechnungskonto für konsolidierte Reiseabrechnung',
@@ -10882,6 +10957,32 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             defaultCompanyCardVendor: {
                 label: 'Standardlieferant für Firmenkarten',
             },
+            noJournalsFound: 'Keine Bankjournale gefunden',
+            noJournalsFoundDescription: 'Bitte fügen Sie ein Bankjournal in Odoo hinzu und synchronisieren Sie die Verbindung erneut',
+            autoSyncDescription: 'Synchronisieren Sie Odoo und Expensify automatisch, jeden Tag. Berichte werden in Echtzeit synchronisiert.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Wählen Sie, wann Ausgaben exportiert werden sollen.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Abgrenzung',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Barzahlung',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Auslagen aus eigener Tasche werden nach der endgültigen Genehmigung exportiert',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen werden beim Bezahlen exportiert',
+                },
+            },
+            syncReimbursedReports: 'Erstattete Berichte synchronisieren',
+            syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt wird, wird in diesem Journal eine Rechnungszahlung erfasst.',
+            billPaymentJournal: {label: 'Zahlungsjournal', description: 'Wählen Sie das Bankjournal aus, in dem Odoo Rechnungszahlungen erfasst, wenn Expensify einen Bericht bezahlt.'},
+            syncExpensifyCardSettlements: 'Abstimmungen der Expensify Karte synchronisieren',
+            settlementJournal: {label: 'Abrechnungssammelbuchung der Expensify Karte', description: 'Wählen Sie Ihr Verrechnungstjournal aus, und wir erstellen die Zahlung in Odoo.'},
+            syncTravelBillingSettlements: 'Abgerechnete konsolidierte Reiseabrechnungen synchronisieren',
+            travelBillingSettlementJournal: {
+                label: 'Sammelreisekosten-Abrechnungserfassungsjournal',
+                description: 'Wählen Sie Ihr Verrechnungstjournal aus, und wir erstellen die Zahlung in Odoo.',
+            },
+            travelBillingPayableAccount: {label: 'Konsolidiertes Reisefakturierungs-Verbindlichkeitskonto'},
         },
         zohoBooks: {
             organization: 'Zoho Books-Organisation',
@@ -11154,6 +11255,36 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             noAccountsFoundDescription: 'Bitte fügen Sie Bank- oder Kreditkartenkonten in COUNT hinzu und synchronisieren Sie die Verbindung erneut.',
             cardFeedsWithBankFeed:
                 'Aktivieren Sie die Firmenkartenfeeds, die in COUNT bereits einen Bankfeed haben. Ihre Ausgaben werden als Ausgabenbelege exportiert, alle anderen als Transaktionen.',
+            autoSyncDescription: 'COUNT und Expensify jeden Tag automatisch synchronisieren. Berichte werden in Echtzeit synchronisiert.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Wählen Sie, wann Spesen exportiert werden.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Abgrenzung',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Bargeld',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Auslagen aus eigener Tasche werden nach endgültiger Genehmigung exportiert',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen aus eigener Tasche werden beim Bezahlen exportiert',
+                },
+            },
+            syncReimbursedReports: 'Erstattete Berichte synchronisieren',
+            syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt oder als bezahlt markiert wird, wird in diesem Konto eine Rechnungszahlung erstellt.',
+            billPaymentAccount: {label: 'Rechnungskonto', description: 'Wählen Sie aus, von wo Rechnungen bezahlt werden sollen, und wir erstellen die Zahlung in COUNT.'},
+            billPaymentAccountHasFeed: {
+                label: 'Hat einen Bankfeed in COUNT',
+                description: 'Aktivieren Sie dies, wenn das Rechnungskonto in COUNT bereits einen Bankfeed hat. Zahlungen kommen dann über den Feed herein, sodass wir sie nicht erstellen.',
+            },
+            syncExpensifyCardSettlements: 'Expensify-Kartenabrechnungen synchronisieren',
+            settlementAccount: {label: 'Expensify Karte Ausgleichskonto', description: 'Wählen Sie Ihr Ausgleichskonto und wir erstellen die Zahlung in COUNT.'},
+            syncTravelBillingSettlements: 'Konsolidierte Reiserechnungsabrechnungen synchronisieren',
+            travelBillingSettlementAccount: {
+                label: 'Konsolidiertes Abrechnungskonto für Reisekosten',
+                description: 'Wählen Sie Ihr Ausgleichskonto und wir erstellen die Zahlung in COUNT.',
+            },
+            travelBillingPayableAccount: {label: 'Konto für konsolidierte Reisekostenverbindlichkeiten'},
+            noBankAccountsFoundDescription: 'Bitte fügen Sie Bankkonten in COUNT hinzu und synchronisieren Sie die Verbindung erneut',
+            noPayableAccountsFoundDescription: 'Bitte fügen Sie Kreditkarten- oder kurzfristige Verbindlichkeitskonten in COUNT hinzu und synchronisieren Sie die Verbindung erneut.',
         },
     },
     getAssistancePage: {
@@ -11918,6 +12049,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             }
             return `die Workspace-Zeitzone auf „${newValue}“ aktualisiert (zuvor „${oldValue}“)`;
         },
+        addVendor: (vendorName: string) => `Lieferant*in „${vendorName}“ hinzugefügt`,
     },
     roomMembersPage: {
         memberNotFound: 'Mitglied nicht gefunden.',
@@ -12065,6 +12197,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
             emptyMissingReceiptResults: {title: 'Keine fehlenden Belege', subtitle: 'Jeder Entwurf und jede ausstehende Kartenausgabe hat eine Quittung.'},
             emptyOutOfPolicyResults: {title: 'Keine Ausgaben außerhalb der Richtlinie', subtitle: 'In den letzten 30 Tagen wurden keine Spesen mit einem Richtlinienverstoß genehmigt.'},
+            emptyMissingCodingResults: {title: 'Kein fehlender Code', subtitle: 'Jede nicht gemeldete, Entwurf- und ausstehende Ausgabe hat eine Kategorie.'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12428,6 +12561,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             missingReceipt: 'Quittung fehlt',
             audit: 'Prüfung',
             outOfPolicy: 'Außerhalb der Richtlinie',
+            missingCoding: 'Fehlende Codierung',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
@@ -12436,6 +12570,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 'Ein oder mehrere ausgewählte Berichte wurden bereits an eine Buchhaltungsintegration exportiert. Das Zusammenführen kann zu doppelten Daten führen, wenn sie erneut exportiert werden.',
             reportFieldsMismatch:
                 '<strong>Diese Berichte haben unterschiedliche Berichtsfeldwerte.</strong> Um sie zusammenzuführen, passen Sie zuerst die Berichtsfelder in jedem Bericht aneinander an.',
+            tooManyReports: `Sie können bis zu ${CONST.REPORT.MAX_REPORTS_TO_MERGE} Berichte gleichzeitig zusammenführen. Bitte wählen Sie weniger Berichte aus.`,
             listPage: {noEligibleReportsFound: 'Keine berechtigten Berichte gefunden', noEligibleReportsFoundSubtitle: 'Sie haben keine Berichte, die zusammengeführt werden können.'},
         },
         periodSoFar: ({period}: {period: string}) => `${period} bisher`,
@@ -12556,10 +12691,12 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     automaticActionTwo: 'Buchhaltungseinstellungen',
                     manual: (label: string) => `hat diesen Bericht als manuell nach ${label} exportiert markiert.`,
                     automaticActionThree: 'und erfolgreich einen Datensatz erstellt für',
+                    automaticActionThreeExistingRecord: 'und den vorhandenen Datensatz gefunden für',
                     reimburseableLink: 'Auslagen',
                     nonReimbursableLink: 'Firmenkarten-Ausgaben',
                     pending: (label: string) => `hat begonnen, diesen Bericht nach ${label} zu exportieren...`,
                     travelCardLink: 'Reisespesen mit Firmenkarte',
+                    viewBill: 'Eingangsrechnung anzeigen',
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
                     `Fehler beim Exportieren dieses Berichts nach ${label} („${errorMessage}${linkText ? `<a href="${linkURL}">${linkText}</a>` : ''}“)`,
@@ -12811,7 +12948,11 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         selectAllValues: 'Alle Werte auswählen',
         selectAllRules: 'Alle Regeln auswählen',
         openConciergeActionsMenu: 'Concierge-Aktionsmenü öffnen',
+        message: 'Nachricht',
+        editMessage: 'Nachricht bearbeiten',
+        error: 'Fehler',
         chatDetails: (chatName: string) => `${chatName}-Details`,
+        moreButtonOptions: (buttonText: string) => `Weitere Optionen für ${buttonText}`,
     },
     parentReportAction: {
         deletedReport: 'Gelöschter Bericht',
@@ -13905,6 +14046,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             completeHrSetup: 'HR-Einrichtung abschließen',
             theresAProblemWithAnHRConnection: 'Es gibt ein Problem mit einer HR-Verbindung',
             theresAProblemWithYourAgent: 'Es gibt ein Problem mit Ihrem/Ihren Agent(en)',
+            aBankAccountFailedValidation: 'Ein Bankkonto hat die Validierung nicht bestanden',
             theresAProblemWithAGmailConnection: 'Es gibt ein Problem mit einer Gmail-Verbindung',
         },
     },
@@ -13949,6 +14091,12 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         markAllAsRead: '<tooltip>Rechtsklick, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Lange drücken, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         connectionsMoved: 'Alle Ihre Verbindungen an einem Ort',
+    },
+    tableEditMode: {
+        expensesUpdated: ({count}: {count: number}) => ({
+            one: `1 Ausgabe aktualisiert`,
+            other: `${count} Ausgaben aktualisiert`,
+        }),
     },
     discardChangesConfirmation: {
         title: 'Änderungen verwerfen?',
@@ -14139,6 +14287,8 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             title: 'Admins',
             findAdmin: 'Admin finden',
             primaryContact: 'Hauptansprechperson',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `Die Hauptansprechperson ist die zentrale Kontaktstelle für ${domainName} und erhält Rechnungen, die an die Rechnungszahlungsadresse dieser Domain ${billPayAddress} gesendet werden`,
             addPrimaryContact: 'Hauptkontakt hinzufügen',
             setPrimaryContactError: 'Primären Kontakt konnte nicht festgelegt werden. Bitte versuche es später erneut.',
             consolidatedDomainBilling: 'Konsolidierte Domain-Abrechnung',
@@ -14270,6 +14420,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             preferredWorkspaceDescription: (enabled: boolean) => `Alle neuen Berichte und Ausgaben werden im ${enabled ? 'ausgewählten bevorzugten' : 'diesem'} Arbeitsbereich erstellt.`,
             preferredWorkspaceSelectDescription: 'Alle neuen Ausgaben und Berichte werden in diesem Arbeitsbereich erstellt.',
             noWorkspacesMessage: 'Es gibt keine Arbeitsbereiche in dieser Domain. Ein Arbeitsbereich ist erforderlich, um diese Einschränkung zu aktivieren.',
+            verifyDomainForPreferredWorkspaceMessage: 'Bestätigen Sie Ihre Domain, um einen bevorzugten Arbeitsbereich festzulegen.',
             restrictDefaultLoginSelection: 'Standard-Login-Auswahl einschränken',
             restrictDefaultLoginSelectionDescription:
                 'Verhindert, dass Mitglieder ihre Login-E-Mail-Adresse außerhalb der Unternehmensdomäne ändern, um Richtlinienbeschränkungen zu umgehen.',

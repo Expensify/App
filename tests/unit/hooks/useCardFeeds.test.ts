@@ -56,7 +56,10 @@ describe('useCardFeeds', () => {
             await waitForBatchedUpdates();
 
             // Then the unlinked feed is not assignable as a workspace feed
-            await waitFor(() => expect(result.current[1].status).toBe('loaded'));
+            await waitFor(() => {
+                const [, , workspaceCardFeedsStatus] = result.current;
+                expect(workspaceCardFeedsStatus).toHaveProperty(String(domainID));
+            });
             await waitFor(() => {
                 const [workspaceFeeds] = result.current;
                 const feedKeys = Object.keys(workspaceFeeds ?? {});
@@ -117,7 +120,10 @@ describe('useCardFeeds', () => {
             await waitForBatchedUpdates();
 
             // Then case-insensitive linkage does not grant ownership of sibling feeds
-            await waitFor(() => expect(result.current[1].status).toBe('loaded'));
+            await waitFor(() => {
+                const [, , workspaceCardFeedsStatus] = result.current;
+                expect(workspaceCardFeedsStatus).toHaveProperty(String(domainID));
+            });
             await waitFor(() => {
                 const [workspaceFeeds] = result.current;
                 const feedKeys = Object.keys(workspaceFeeds ?? {});
