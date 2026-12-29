@@ -1,9 +1,9 @@
-import type {deleteMoneyRequest} from '@libs/actions/IOU/DeleteMoneyRequest';
+import type * as DeleteMoneyRequestActions from '@libs/actions/IOU/DeleteMoneyRequest';
 import type {initMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
-import type {payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
+import type * as PayMoneyRequestActions from '@libs/actions/IOU/PayMoneyRequest';
 import type * as PerDiemActions from '@libs/actions/IOU/PerDiem';
 import type {rejectMoneyRequest} from '@libs/actions/IOU/RejectMoneyRequest';
-import type {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
+import type * as ReportWorkflowActions from '@libs/actions/IOU/ReportWorkflow';
 import type * as SendInvoiceActions from '@libs/actions/IOU/SendInvoice';
 import type * as SendMoneyActions from '@libs/actions/IOU/SendMoney';
 import type * as SplitActions from '@libs/actions/IOU/Split';
@@ -55,11 +55,11 @@ const NAVIGATION_IMPORT = /from ['"](@libs\/Navigation\/[^'"]+)['"]/g;
 type HasPayload<F extends (...args: never[]) => unknown> = Awaited<ReturnType<F>> extends void | undefined ? {actionNowReturnsNothing: true; deleteItsEntryFromThisList: true} : true;
 
 /**
- * Exhaustive per-module check for the action files whose navigation has already moved. It declares the complete set
- * of exports that return anything, so a newly added action is covered without anybody remembering to list it: a new
- * returning export fails with its own name, and a declared name that becomes void fails too. Modules not listed here
- * are not checked yet, and the ones that still navigate join in the later PRs in issue #84631. Adding a module here
- * also adds its file to the navigation scans below, so a migrated file always gets both checks.
+ * Exhaustive per-module check of what the action files return. It declares the complete set of exports that return
+ * anything, so a newly added action is covered without anybody remembering to list it: a new returning export fails
+ * with its own name, and a declared name that becomes void fails too. Modules not listed here are not checked yet and
+ * join in the later PRs in issue #84631. Adding a module here also adds its file to the navigation scans below, unless
+ * it is in STILL_NAVIGATING_MODULES.
  */
 type ReturningExports<M> = {
     [K in keyof M]-?: M[K] extends (...args: never[]) => unknown ? (Awaited<ReturnType<M[K]>> extends void | undefined ? never : K) : never;
@@ -85,29 +85,30 @@ const RETURNING_EXPORTS_BY_MODULE = {
     >,
     TrackExpense: true satisfies Exhaustive<
         ReturningExports<typeof TrackExpenseActions>,
-        | 'deleteTrackExpense'
-        | 'getDeleteTrackExpenseInformation'
-        | 'getNavigationUrlAfterTrackExpenseDelete'
-        | 'getTrackExpenseInformation'
-        | 'hasManualDistanceOverride'
-        | 'planRequestMoney'
-        | 'planTrackExpense'
+        'getDeleteTrackExpenseInformation' | 'getNavigationUrlAfterTrackExpenseDelete' | 'getTrackExpenseInformation' | 'hasManualDistanceOverride' | 'planRequestMoney' | 'planTrackExpense'
     >,
+    DeleteMoneyRequest: true satisfies Exhaustive<
+        ReturningExports<typeof DeleteMoneyRequestActions>,
+        'getCleanUpTransactionThreadReportOnyxData' | 'getNavigationUrlOnMoneyRequestDelete' | 'navigateAwayFromDeletedLastExpenseReport'
+    >,
+    PayMoneyRequest: true satisfies Exhaustive<ReturningExports<typeof PayMoneyRequestActions>, 'getBankAccountToSetUpBeforePaying' | 'payViaABA'>,
+    ReportWorkflow: true satisfies Exhaustive<ReturningExports<typeof ReportWorkflowActions>, 'getReportOriginalCreationTimestamp'>,
 };
 
+/** Modules whose return values are checked above but which still change routes, so the navigation scans skip them. */
+const STILL_NAVIGATING_MODULES = ['DeleteMoneyRequest', 'PayMoneyRequest', 'ReportWorkflow'] satisfies Array<keyof typeof RETURNING_EXPORTS_BY_MODULE>;
+
 /** Action files whose navigation already moved to the view layer, pinned so they cannot drift back before the ESLint ban lands. */
-const MIGRATED_ACTION_FILES = Object.keys(RETURNING_EXPORTS_BY_MODULE).map((module) => `IOU/${module}.ts`);
+const MIGRATED_ACTION_FILES = Object.keys(RETURNING_EXPORTS_BY_MODULE)
+    .filter((module) => !STILL_NAVIGATING_MODULES.some((navigatingModule) => navigatingModule === module))
+    .map((module) => `IOU/${module}.ts`);
 
 /**
  * Write-performing actions under `actions/IOU` that still hand a payload back. The list is kept by hand, so it covers only the actions named here. Each entry fails once its action returns
- * nothing, and the fix is to delete the entry. initMoneyRequest returns the draft transaction it created. The rest hand the caller a route or report ID to navigate with.
+ * nothing, and the fix is to delete the entry. initMoneyRequest returns the draft transaction it created, and rejectMoneyRequest returns the route to open next.
  */
 const PAYLOAD_RETURNING_ACTIONS = {
-    deleteMoneyRequest: true satisfies HasPayload<typeof deleteMoneyRequest>,
-    deleteTrackExpense: true satisfies HasPayload<(typeof TrackExpenseActions)['deleteTrackExpense']>,
     rejectMoneyRequest: true satisfies HasPayload<typeof rejectMoneyRequest>,
-    payMoneyRequest: true satisfies HasPayload<typeof payMoneyRequest>,
-    approveMoneyRequest: true satisfies HasPayload<typeof approveMoneyRequest>,
     initMoneyRequest: true satisfies HasPayload<typeof initMoneyRequest>,
 };
 
@@ -121,7 +122,7 @@ function collectSourceFiles(dir: string): string[] {
     });
 }
 
-function readMigratedActionFile(file: string): string {
+function readActionFile(file: string): string {
     return fs.readFileSync(path.join(ACTIONS_DIR, file), 'utf8');
 }
 
@@ -150,10 +151,21 @@ describe('action-layer navigation guard (#84631)', () => {
         expect(MIGRATED_ACTION_FILES.filter((file) => !fs.existsSync(path.join(ACTIONS_DIR, file)))).toEqual([]);
 
         // When each is scanned for a route change, whether on the Navigation module, on navigationRef, or through a helper that wraps either
-        const offenders = MIGRATED_ACTION_FILES.filter((file) => ROUTE_CHANGING_CALL.test(readMigratedActionFile(file)));
+        const offenders = MIGRATED_ACTION_FILES.filter((file) => ROUTE_CHANGING_CALL.test(readActionFile(file)));
 
         // Then none of them navigates, dismisses or pops a screen
         expect(offenders).toEqual([]);
+    });
+
+    it('modules listed as still navigating do change a route', () => {
+        // Given the modules the navigation scans skip
+        const files = STILL_NAVIGATING_MODULES.map((module) => `IOU/${module}.ts`);
+
+        // When each is scanned for a route change
+        const alreadyMoved = files.filter((file) => !ROUTE_CHANGING_CALL.test(readActionFile(file)));
+
+        // Then all of them have one, so a module whose navigation has moved can't stay on the list and escape the scans
+        expect(alreadyMoved).toEqual([]);
     });
 
     it('action files that already moved their navigation import no route-changing helper', () => {
@@ -161,9 +173,7 @@ describe('action-layer navigation guard (#84631)', () => {
         expect(MIGRATED_ACTION_FILES.filter((file) => !fs.existsSync(path.join(ACTIONS_DIR, file)))).toEqual([]);
 
         // When every @libs/Navigation import in them is collected
-        const navigationImports = MIGRATED_ACTION_FILES.flatMap((file) =>
-            Array.from(readMigratedActionFile(file).matchAll(NAVIGATION_IMPORT)).map((match) => ({file, module: match[1] ?? ''})),
-        );
+        const navigationImports = MIGRATED_ACTION_FILES.flatMap((file) => Array.from(readActionFile(file).matchAll(NAVIGATION_IMPORT)).map((match) => ({file, module: match[1] ?? ''})));
 
         // Then the only ones left are the two modules that schedule work instead of changing a route
         const offenders = navigationImports.filter(({module}) => !ALLOWED_NAVIGATION_IMPORTS.has(module)).map(({file, module}) => `${file} imports ${module}`);

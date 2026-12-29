@@ -31,7 +31,7 @@ function QuickbooksExportTravelVendorSelectPage({policy}: WithPolicyConnectionsP
         vendors?.map((vendor) => ({
             value: vendor.id,
             text: vendor.name,
-            keyForList: vendor.name,
+            keyForList: vendor.id,
             isSelected: vendor.id === qboConfig?.travelInvoicingVendorID,
         })) ?? [];
 

@@ -15,6 +15,9 @@ type DialogLabelData = {
      * JAWS's virtual buffer misses post-render setAttribute; declarative props are written at commit time.
      */
     dialogAriaLabel: string | undefined;
+
+    /** The id a modal's title takes. The modal is named by it from its first render, so it needs no `dialogAriaLabel`. */
+    titleID: string | undefined;
 };
 
 type DialogLabelActions = {
@@ -27,6 +30,7 @@ const DialogLabelDataContext = createContext<DialogLabelData>({
     containerRef: {current: null},
     isInsideDialog: false,
     dialogAriaLabel: undefined,
+    titleID: undefined,
 });
 
 const DialogLabelActionsContext = createContext<DialogLabelActions>({
@@ -113,12 +117,51 @@ function DialogLabelProvider({children, containerNode, hasDialogSemantics: hasDi
         isInsideDialog: hasDialogSemantics,
         // Only expose a name when the container is a dialog (wide RHP).
         dialogAriaLabel: hasDialogSemantics ? activeLabel : undefined,
+        titleID: undefined,
     };
 
     const actions: DialogLabelActions = {
         pushLabel,
         popLabel,
         claimInitialFocus,
+    };
+
+    return (
+        <DialogLabelDataContext.Provider value={data}>
+            <DialogLabelActionsContext.Provider value={actions}>{children}</DialogLabelActionsContext.Provider>
+        </DialogLabelDataContext.Provider>
+    );
+}
+
+type ModalLabelProviderProps = {
+    children: React.ReactNode;
+
+    /** Host node of the modal's content */
+    containerRef: DialogLabelData['containerRef'];
+
+    titleID: string;
+};
+
+/** Makes a modal the nearest dialog for the header inside it, so the header names, announces and focuses the modal and never the side pane behind it. */
+function ModalLabelProvider({children, containerRef, titleID}: ModalLabelProviderProps) {
+    // A modal over a central page keeps the focus handling of that page, as it does on narrow layouts.
+    const {isInsideDialog} = useDialogLabelData();
+    const hasUnclaimedLabelRef = useRef(false);
+
+    const data: DialogLabelData = {containerRef, isInsideDialog, dialogAriaLabel: undefined, titleID};
+
+    const actions: DialogLabelActions = {
+        pushLabel: () => {
+            hasUnclaimedLabelRef.current = true;
+            return 0;
+        },
+        popLabel: () => {},
+        // A confirmation has a title but no label. Focus must not move to its first button, because Enter would press that one instead of confirming.
+        claimInitialFocus: () => {
+            const canClaim = hasUnclaimedLabelRef.current;
+            hasUnclaimedLabelRef.current = false;
+            return canClaim;
+        },
     };
 
     return (
@@ -136,4 +179,4 @@ function useDialogLabelActions(): DialogLabelActions {
     return useContext(DialogLabelActionsContext);
 }
 
-export {DialogLabelProvider, useDialogLabelData, useDialogLabelActions};
+export {DialogLabelProvider, ModalLabelProvider, useDialogLabelData, useDialogLabelActions};
