@@ -7127,7 +7127,16 @@ describe('actions/Report', () => {
                     scheduled: true,
                     expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES,
                 },
-            ])('shows the destination next step for $name', async ({transactionCount, deleted, requiresCategory, scheduled, expected}) => {
+                {
+                    name: 'failed scan next to a complete expense with optional categories',
+                    transactionCount: undefined,
+                    deleted: false,
+                    requiresCategory: false,
+                    scheduled: false,
+                    scanFailed: true,
+                    expected: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES,
+                },
+            ])('shows the destination next step for $name', async ({transactionCount, deleted, requiresCategory, scheduled, scanFailed = false, expected}) => {
                 // Given a paid IOU without a next step and a destination workspace with its own coding and submission rules
                 const policy: OnyxTypes.Policy = {
                     ...createRandomPolicy(306),
@@ -7155,22 +7164,33 @@ describe('actions/Report', () => {
                     merchant: 'Lunch',
                     pendingAction: deleted ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : undefined,
                 };
+                // A scanned receipt whose scan failed keeps its SmartScan-failed warning through the move while its amount and merchant are still missing
+                const scanFailedTransaction: OnyxTypes.Transaction = {
+                    transactionID: 'iouNextStepFailedScan',
+                    reportID: iouReport.reportID,
+                    amount: 0,
+                    currency: CONST.CURRENCY.USD,
+                    created: '2026-12-02',
+                    merchant: '',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED, source: 'receipt.jpg'},
+                };
+                const transactions = scanFailed ? [transaction, scanFailedTransaction] : [transaction];
+                const expenseData = scanFailed
+                    ? {
+                          ...emptyMoveIOUReportExpenseData,
+                          transactionViolations: {
+                              [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${scanFailedTransaction.transactionID}`]: [
+                                  {name: CONST.VIOLATIONS.SMARTSCAN_FAILED, type: CONST.VIOLATION_TYPES.WARNING, showInReview: true},
+                              ],
+                          },
+                      }
+                    : emptyMoveIOUReportExpenseData;
                 jest.mocked(buildOptimisticNextStep).mockImplementationOnce(jest.requireActual<typeof NextStepUtils>('@libs/NextStepUtils').buildOptimisticNextStep);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
 
                 // When the paid report moves, before any server response or reopening
-                const result = Report.convertIOUReportToExpenseReport(
-                    iouReport,
-                    policy,
-                    policy.id,
-                    'expenseChat',
-                    undefined,
-                    1,
-                    'owner@example.com',
-                    undefined,
-                    emptyMoveIOUReportExpenseData,
-                    [transaction],
-                );
+                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policy.id, 'expenseChat', undefined, 1, 'owner@example.com', undefined, expenseData, transactions);
                 await Onyx.update(result.optimisticData);
 
                 // Then the immediate next step uses the active expenses and the destination violations, not the paid IOU state

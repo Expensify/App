@@ -206,6 +206,7 @@ import {
     getConvertedAmount,
     getNegatedAmountTransaction,
     getReimbursable,
+    hasSubmissionBlockingViolationInList,
     hasValidModifiedAmount,
     isOnHold,
     isManualDistanceRequest,
@@ -8983,7 +8984,10 @@ function convertIOUReportToExpenseReport(
         policy,
         currentUserAccountIDParam: currentUserAccountID,
         hasViolations: optimisticTransactionViolations.some((violation) => violation.type === CONST.VIOLATION_TYPES.VIOLATION),
-        shouldFixViolations: optimisticTransactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_CATEGORY),
+        // A failed scan or a missing route blocks submission like a missing category does, as on the expense creation and edit paths
+        shouldFixViolations:
+            optimisticTransactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.MISSING_CATEGORY) ||
+            hasSubmissionBlockingViolationInList(optimisticTransactionViolations),
         isASAPSubmitBetaEnabled: expenseData.isASAPSubmitBetaEnabled,
         isTrackIntentUser: expenseData.isTrackIntentUser,
         rules,
