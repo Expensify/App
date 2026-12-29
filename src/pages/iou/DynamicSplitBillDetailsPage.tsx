@@ -188,6 +188,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             chatReportID: reportID,
             reportAction,
             updatedTransaction: draftTransaction,
+            unmodifiedTransaction: transaction,
             sessionAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             isASAPSubmitBetaEnabled,
             quickAction,
