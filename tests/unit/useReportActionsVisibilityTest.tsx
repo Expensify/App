@@ -6,8 +6,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import useReportActionsVisibility from '@hooks/useReportActionsVisibility';
 import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportActions} from '@src/types/onyx';
@@ -86,7 +84,6 @@ const wrapper = ({children}: {children: ReactNode}) => (
 describe('useReportActionsVisibility scopes visibility per report', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

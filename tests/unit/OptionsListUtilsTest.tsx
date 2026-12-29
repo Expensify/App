@@ -51,8 +51,6 @@ import type {OptionData} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
 import sortAlphabetically from '@libs/sortAlphabetically';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -814,7 +812,6 @@ describe('OptionsListUtils', () => {
     // Set the currently logged in user, report data, and personal details
     beforeAll(async () => {
         IntlStore.load(CONST.LOCALES.EN);
-        initOnyxDerivedValues();
         Onyx.init({
             keys: ONYXKEYS,
             initialKeyStates: {

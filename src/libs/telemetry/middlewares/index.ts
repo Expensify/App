@@ -8,7 +8,6 @@ import emailDomainFilter from './emailDomainFilter';
 import httpClientCancelledFilter from './httpClientCancelledFilter';
 import maxDurationFilter from './maxDurationFilter';
 import metricUserFilter from './metricUserFilter';
-import onyxDerivedComputeDurationFilter from './onyxDerivedComputeDurationFilter';
 import onyxLogFilter from './onyxLogFilter';
 import redactSpanURLCredentials from './redactSpanURLCredentials';
 
@@ -17,15 +16,7 @@ type TelemetryBeforeSendLog = (log: Log) => Log | null;
 type TelemetryBeforeSendSpan = (span: SpanJSON) => SpanJSON;
 type TelemetryBeforeSendMetric = (metric: Metric) => Metric | null;
 
-const middlewares: TelemetryBeforeSend[] = [
-    emailDomainFilter,
-    canceledTabNavigationFilter,
-    maxDurationFilter,
-    httpClientCancelledFilter,
-    onyxDerivedComputeDurationFilter,
-    copyTagsToChildSpans,
-    attachGlobalSpanAttributes,
-];
+const middlewares: TelemetryBeforeSend[] = [emailDomainFilter, canceledTabNavigationFilter, maxDurationFilter, httpClientCancelledFilter, copyTagsToChildSpans, attachGlobalSpanAttributes];
 const logMiddlewares: TelemetryBeforeSendLog[] = [onyxLogFilter];
 const spanMiddlewares: TelemetryBeforeSendSpan[] = [attachInpCategory, redactSpanURLCredentials];
 const metricMiddlewares: TelemetryBeforeSendMetric[] = [metricUserFilter];

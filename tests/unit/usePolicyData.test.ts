@@ -4,8 +4,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import usePolicyData from '@hooks/usePolicyData';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
-
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyCategories, PolicyTagLists, Report, ReportActions, Transaction} from '@src/types/onyx';
 
@@ -75,7 +73,6 @@ const transactionsCollection: Record<`${typeof ONYXKEYS.COLLECTION.TRANSACTION}$
 describe('usePolicyData', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(() => {

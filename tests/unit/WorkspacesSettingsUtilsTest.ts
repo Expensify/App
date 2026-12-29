@@ -10,8 +10,6 @@ import {
 } from '@libs/WorkspacesSettingsUtils';
 import type {WorkspacesBulkActionContext, WorkspacesBulkActionRow} from '@libs/WorkspacesSettingsUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
@@ -77,7 +75,6 @@ describe('WorkspacesSettingsUtils', () => {
         Onyx.init({
             keys: ONYXKEYS,
         });
-        initOnyxDerivedValues();
     });
 
     beforeEach(() => {

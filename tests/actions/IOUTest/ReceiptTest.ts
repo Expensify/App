@@ -4,7 +4,6 @@ import {waitFor} from '@testing-library/react-native';
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import {detachReceipt, replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {addComment} from '@libs/actions/Report';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
@@ -90,7 +89,6 @@ describe('actions/IOU/Receipt', () => {
                 [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
             },
         });
-        initOnyxDerivedValues();
     });
 
     beforeEach(() => {

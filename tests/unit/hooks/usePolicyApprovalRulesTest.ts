@@ -3,8 +3,6 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Rule} from '@src/types/onyx';
@@ -24,7 +22,6 @@ const ruleForPolicy = (scopeID: string, approver: string): Rule => ({
 describe('usePolicyApprovalRules', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

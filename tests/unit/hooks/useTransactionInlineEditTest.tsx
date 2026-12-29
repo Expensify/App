@@ -9,8 +9,6 @@ import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 import {editTransactionCategoryInline} from '@libs/actions/TransactionInlineEdit';
 import type * as TransactionInlineEditActions from '@libs/actions/TransactionInlineEdit';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyCategories, Report, ReportNameValuePairs, Transaction} from '@src/types/onyx';
@@ -106,7 +104,6 @@ async function setUpExpenseReport(liveNVP: ReportNameValuePairs) {
 describe('useTransactionInlineEdit', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

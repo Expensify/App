@@ -59,8 +59,6 @@ import {
 } from '@libs/ReportUtils';
 import {isScanning} from '@libs/TransactionUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -190,7 +188,6 @@ describe('ReportAlternateTextUtils', () => {
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
         IntlStore.load(CONST.LOCALES.EN);
-        initOnyxDerivedValues();
         await waitForBatchedUpdatesWithAct();
     });
 

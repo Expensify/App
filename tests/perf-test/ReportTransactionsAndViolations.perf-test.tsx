@@ -100,8 +100,6 @@ async function editTransaction(transactionID: string, run: number) {
 describe('Report transactions and violations index', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access -- required lazily, like the other perf tests that start the derived engine
-        require('@userActions/OnyxDerived').default();
         await waitForBatchedUpdates();
     });
 

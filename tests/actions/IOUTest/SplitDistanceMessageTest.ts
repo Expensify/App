@@ -1,6 +1,5 @@
 import {getUpdateMoneyRequestParams} from '@libs/actions/IOU/UpdateMoneyRequest';
 import type {UpdateMoneyRequestDataKeys} from '@libs/actions/IOU/UpdateMoneyRequest';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -87,7 +86,6 @@ beforeAll(() => {
             [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
         },
     });
-    initOnyxDerivedValues();
     IntlStore.load(CONST.LOCALES.EN);
     return waitForBatchedUpdates();
 });

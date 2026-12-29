@@ -11,7 +11,6 @@ import Navigation from '@libs/Navigation/Navigation';
 import type * as ReportUtils from '@libs/ReportUtils';
 import {runSessionCleanupCallbacks} from '@libs/SessionCleanup';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
 import SidePanelActions from '@userActions/SidePanel';
 
 import CONST from '@src/CONST';
@@ -94,7 +93,6 @@ jest.mock('@libs/Navigation/helpers/isReportTopmostSplitNavigator', () => ({
 describe('navigateAfterOnboarding', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
         return waitForBatchedUpdates();
     });
 

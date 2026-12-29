@@ -5,7 +5,6 @@ import {clearAllRelatedReportActionErrors} from '@libs/actions/ClearReportAction
 import type {ReportHierarchyInfo} from '@libs/actions/ClearReportActionErrors';
 import {createTransaction} from '@libs/actions/IOU/MoneyRequest';
 import {commitRequestMoney, planRequestMoney, requestMoney, trackExpense} from '@libs/actions/IOU/TrackExpense';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import deleteReport from '@libs/actions/Report/DeleteReport';
 import {notifyNewAction} from '@libs/actions/Report/reportActionSubscribers';
 import {subscribeToUserEvents} from '@libs/actions/User';
@@ -191,7 +190,6 @@ describe('actions/IOU', () => {
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

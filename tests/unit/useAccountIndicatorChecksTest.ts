@@ -6,7 +6,6 @@ import useAccountIndicatorChecks from '@hooks/useAccountIndicatorChecks';
 import * as CurrentUserPersonalDetailsModule from '@hooks/useCurrentUserPersonalDetails';
 
 import CONST from '@src/CONST';
-import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 
@@ -32,7 +31,6 @@ describe('useAccountIndicatorChecks', () => {
         Onyx.init({
             keys: ONYXKEYS,
         });
-        initOnyxDerivedValues();
     });
 
     it('shows missing-name INFO on Account and clears it after saving only a first name', async () => {

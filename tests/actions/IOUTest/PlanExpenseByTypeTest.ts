@@ -4,7 +4,6 @@ import {commitDuplicateExpense, planExpenseByType} from '@libs/actions/IOU/Dupli
 import * as PerDiem from '@libs/actions/IOU/PerDiem';
 import * as Split from '@libs/actions/IOU/Split';
 import * as TrackExpense from '@libs/actions/IOU/TrackExpense';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getTransactionDetails} from '@libs/ReportUtils';
 
@@ -75,7 +74,6 @@ describe('actions/IOU/planExpenseByType', () => {
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

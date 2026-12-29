@@ -7,6 +7,8 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
+
 import useAccountIDToNameMap from './useAccountIDToNameMap';
 import useActionLoadingReportIDs from './useActionLoadingReportIDs';
 import {useCurrencyListActions} from './useCurrencyList';
@@ -40,7 +42,7 @@ function useSearchSections(): UseSearchSectionsResult {
 
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: approvalRulesByPolicyIDSelector});
     const reportAttributes = useReportAttributes();
     const accountIDToName = useAccountIDToNameMap();
     const {isBetaEnabled} = usePermissions();

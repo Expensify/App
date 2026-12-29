@@ -8,8 +8,6 @@ import ManualFooter from '@components/MoneyRequestConfirmationListFooter/variant
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction} from '@src/types/onyx';
@@ -148,7 +146,6 @@ describe('MoneyRequestConfirmationListFooter', () => {
             keys: ONYXKEYS,
         });
 
-        initOnyxDerivedValues();
         return waitForBatchedUpdatesWithAct();
     });
 
@@ -197,7 +194,6 @@ describe('MoneyRequestConfirmationListFooter', () => {
                 },
             });
         });
-        initOnyxDerivedValues();
 
         await renderMoneyRequestConfirmationListFooter(mockTransactionReport);
 
@@ -229,7 +225,6 @@ describe('MoneyRequestConfirmationListFooter', () => {
                 },
             });
         });
-        initOnyxDerivedValues();
 
         // When the confirmation footer renders the report field
         await renderMoneyRequestConfirmationListFooter(mockTransactionReport);
@@ -254,7 +249,6 @@ describe('MoneyRequestConfirmationListFooter', () => {
                 [`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}` as const]: createRandomPolicy(Number(FAKE_POLICY_ID), CONST.POLICY.TYPE.TEAM),
             });
         });
-        initOnyxDerivedValues();
 
         // When the confirmation footer renders the report field
         await renderMoneyRequestConfirmationListFooter(mockTransactionReport);
@@ -288,7 +282,6 @@ describe('MoneyRequestConfirmationListFooter', () => {
                 },
             });
         });
-        initOnyxDerivedValues();
 
         // When the confirmation footer renders the report field
         await renderMoneyRequestConfirmationListFooter(mockTransactionReport);
@@ -321,7 +314,6 @@ describe('MoneyRequestConfirmationListFooter', () => {
                 },
             });
         });
-        initOnyxDerivedValues();
 
         await renderMoneyRequestConfirmationListFooter(mockTransactionReport);
 

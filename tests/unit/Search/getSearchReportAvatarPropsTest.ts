@@ -2,8 +2,6 @@ import {getDefaultWorkspaceAvatar} from '@libs/ReportUtils';
 import {getSearchReportAvatarProps} from '@libs/SearchUIUtils';
 import type {AvatarSource} from '@libs/UserUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
@@ -158,7 +156,6 @@ describe('getSearchReportAvatarProps', () => {
             keys: ONYXKEYS,
             initialKeyStates: onyxState,
         });
-        initOnyxDerivedValues();
         return waitForBatchedUpdates();
     });
 

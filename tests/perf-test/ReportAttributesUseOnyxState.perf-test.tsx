@@ -72,8 +72,6 @@ describe.each([500, 5000])('Report attributes in the LHN with %i reports', (repo
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access -- required lazily so LHNTestUtils registers its @react-navigation/native mock before the engine's imports load it
-        require('@userActions/OnyxDerived').default();
         await IntlStore.load(CONST.LOCALES.EN);
     });
 

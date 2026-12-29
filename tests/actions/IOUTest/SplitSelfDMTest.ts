@@ -1,4 +1,3 @@
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import Navigation from '@libs/Navigation/Navigation';
 import {isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
@@ -78,7 +77,6 @@ beforeAll(() => {
             [ONYXKEYS.SESSION]: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
         },
     });
-    initOnyxDerivedValues();
     return waitForBatchedUpdates();
 });
 

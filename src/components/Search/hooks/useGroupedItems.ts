@@ -14,6 +14,8 @@ import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
+
 // getSections turns an expense-report query into a list of reports and ignores its group-by,
 // so charts, which always plot groups, build their rows as if the query were for expenses
 const CHART_ROW_TYPE = CONST.SEARCH.DATA_TYPES.EXPENSE;
@@ -33,7 +35,7 @@ function useGroupedItems(searchResults: OnyxEntry<SearchResults>, queryJSON: Rea
     const {convertToDisplayString} = useCurrencyListActions();
     const {accountID, login} = useCurrentUserPersonalDetails();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: approvalRulesByPolicyIDSelector});
     const groupBy = queryJSON?.groupBy;
     const shouldLoadGroupPersonalDetails = groupBy === CONST.SEARCH.GROUP_BY.FROM || groupBy === CONST.SEARCH.GROUP_BY.APPROVER || groupBy === CONST.SEARCH.GROUP_BY.PAID_BY;
     const [onyxPersonalDetailsList] = usePersonalDetailsByIDs(shouldLoadGroupPersonalDetails ? getGroupedAccountIDs(searchResults?.data) : undefined);

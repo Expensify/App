@@ -19,7 +19,6 @@ import {
     setMoneyRequestParticipantsSyncedAccountIDs,
     setMoneyRequestTag,
 } from '@libs/actions/IOU/MoneyRequest';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import Log from '@libs/Log';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 
@@ -126,7 +125,6 @@ describe('actions/IOU', () => {
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

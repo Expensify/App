@@ -5,8 +5,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useMerchantRuleSuggestion from '@hooks/useMerchantRuleSuggestion';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction} from '@src/types/onyx';
@@ -81,7 +79,6 @@ async function renderForReport(reportID: string) {
 describe('useMerchantRuleSuggestion', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

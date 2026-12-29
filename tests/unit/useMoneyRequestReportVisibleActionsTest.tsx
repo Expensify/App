@@ -4,8 +4,6 @@ import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersona
 import useMoneyRequestReportVisibleActions from '@components/MoneyRequestReportView/useMoneyRequestReportVisibleActions';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, ReportActions} from '@src/types/onyx';
@@ -93,7 +91,6 @@ function getVisibleIDs(actions: ReportAction[]) {
 describe('useMoneyRequestReportVisibleActions', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

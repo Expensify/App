@@ -47,6 +47,7 @@ import type {ListRenderItemInfo, StyleProp, ViewStyle} from 'react-native';
  *    Do NOT add new subscriptions unless absolutely necessary for correctness.
  */
 import {useFocusEffect} from '@react-navigation/native';
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
 import React, {useCallback, useRef, useState} from 'react';
 import {FlatList, View} from 'react-native';
 
@@ -93,7 +94,7 @@ function SearchStaticList({
     const [hasCompletedGuidedSetupFlow] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasCompletedGuidedSetupFlowSelector});
     const delegateAccountID = useDelegateAccountID();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: approvalRulesByPolicyIDSelector});
     const [fullPolicySnapshotLastModifiedByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT, {selector: fullPolicySnapshotLastModifiedByPolicyIDSelector});
 
     const [showPendingExpensePlaceholder, setShowPendingExpensePlaceholder] = useState(() => hasPendingSearchWrite() || Navigation.getIsFullscreenPreInsertedUnderRHP());

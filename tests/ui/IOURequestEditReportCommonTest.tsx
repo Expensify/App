@@ -7,8 +7,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import IOURequestEditReportCommon from '@pages/iou/request/step/IOURequestEditReportCommon';
 import useReportPickerActions from '@pages/iou/request/step/IOURequestStepReport/hooks/useReportPickerActions';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import type {IOUAction} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -127,7 +125,6 @@ describe('IOURequestEditReportCommon', () => {
                     [ONYXKEYS.SESSION]: {accountID: FAKE_ACCOUNT_ID, email: FAKE_EMAIL},
                 },
             });
-            initOnyxDerivedValues();
             return waitForBatchedUpdatesWithAct();
         });
 

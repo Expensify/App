@@ -1,4 +1,3 @@
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
@@ -110,7 +109,6 @@ describe('actions/IOU', () => {
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

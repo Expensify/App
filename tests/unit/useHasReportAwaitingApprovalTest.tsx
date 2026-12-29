@@ -175,18 +175,23 @@ describe('useHasReportAwaitingApproval', () => {
         it('returns false and does not re-render on report or transaction writes while not watching', async () => {
             // Given a report awaiting approval and a hook that is mounted idle (not watching, opted in)
             await seedReportAwaitingCurrentUserApproval('approve_idle');
-            // And approval rules that are already loaded, as they are once the app has started, so a later write is a change and not a first load
-            await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {});
             const {result, getRenderCount} = await renderIdleApprovalWatch(false);
             const renderCountAfterMount = getRenderCount();
 
-            // When more reports and transactions are written, and the approval rules the hook reads are recomputed
+            // When more reports and transactions are written, and an approval rule the hook reads changes
             await act(async () => {
                 await seedApproveReport('approve_idle_2');
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}approve_idle`, {
                     reportName: 'Renamed',
                 });
-                await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {[POLICY_ID]: {}});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, {
+                    scope: CONST.RULES.SCOPE.POLICY,
+                    scopeID: POLICY_ID,
+                    // eslint-disable-next-line @typescript-eslint/naming-convention -- rule triggers are keyed by their numeric position
+                    triggers: {1: CONST.RULES.TRIGGERS.REPORT_SUBMIT},
+                    // eslint-disable-next-line @typescript-eslint/naming-convention -- rule actions are keyed by their numeric position
+                    actions: {1: {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'approver@example.com'}},
+                });
                 await waitForBatchedUpdates();
             });
 

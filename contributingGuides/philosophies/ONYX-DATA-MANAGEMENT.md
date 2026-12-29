@@ -7,7 +7,6 @@ This is how the application manages all the data stored in Onyx.
 
 #### Terminology
 - **Actions** - The files stored in `/src/libs/actions`
-- **Derived Values** - Special Onyx keys containing values computed from other Onyx values
 - **Collections** - Multiple related data objects stored as individual keys with IDs
 
 ## Rules
@@ -75,12 +74,12 @@ A migration in `src/libs/migrations` runs once after `Onyx.init()` and before th
 Read live data only when the read replaces a subscription that never went through the `useOnyx` redirection, such as a module-level `Onyx.connect()` used only from handlers. In that case, disable `rulesdir/no-onyx-get-snapshot-key` on that line with a reason after `--`. For `Onyx.multiGet()`, disable it on the line of the call, which covers every key in the list. For example: `// eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot`. Disable one line at a time, always with a reason. Reviewers judge the reason. A read of the Concierge chat always needs the live report, in any Search scope. `Onyx.get()` may read `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}` without a disable when `conciergeReportID` is a same-file `const` bound to a read of `ONYXKEYS.CONCIERGE_REPORT_ID`.
 
 ### - `useOnyxState` MUST be imported from `@hooks/useOnyxState`
-`@hooks/useOnyxState` wraps the Onyx hook the same way `@hooks/useOnyx` wraps `useOnyx`. Inside a `SearchScopeProvider`, a selector that reads a key in `CONST.SEARCH.SNAPSHOT_ONYX_KEYS` gets the value from the current Search snapshot, and the hook subscribes to that snapshot instead of the live key. Every other key is read live. The Onyx hook always reads live keys, so importing it directly makes a component show live data on Search. Lint bans that import. A value that must be the same on every screen, such as one that replaces an Onyx derived value, passes `shouldUseLiveData: true` to read every key live inside Search too.
+`@hooks/useOnyxState` wraps the Onyx hook the same way `@hooks/useOnyx` wraps `useOnyx`. Inside a `SearchScopeProvider`, a selector that reads a key in `CONST.SEARCH.SNAPSHOT_ONYX_KEYS` gets the value from the current Search snapshot, and the hook subscribes to that snapshot instead of the live key. Every other key is read live. The Onyx hook always reads live keys, so importing it directly makes a component show live data on Search. Lint bans that import. A value that must be the same on every screen passes `shouldUseLiveData: true` to read every key live inside Search too.
 
 A selector that keeps a module-level cache MUST key it by the value it read, for example a `WeakMap` from the collection to the result. The same selector can run with snapshot data in one component and live data in another, so a cache that holds only the last input is evicted on every switch between the two.
 
 ### - Reads MUST come before a merge, mergeCollection, setCollection, update or clear in the same tick, or after it is awaited
-`Onyx.get()` reads the cache when it is called. `Onyx.set()` and `Onyx.multiSet()` update the cache before they return, but `Onyx.merge()`, `Onyx.mergeCollection()`, `Onyx.setCollection()`, `Onyx.clear()` and every `Onyx.update()` operation, including SET, land after at least one microtask. A read queued behind one of those returns the old value. A derived key (`ONYXKEYS.DERIVED.*`) lags its sources, so read it only before writing them.
+`Onyx.get()` reads the cache when it is called. `Onyx.set()` and `Onyx.multiSet()` update the cache before they return, but `Onyx.merge()`, `Onyx.mergeCollection()`, `Onyx.setCollection()`, `Onyx.clear()` and every `Onyx.update()` operation, including SET, land after at least one microtask. A read queued behind one of those returns the old value.
 
 ### - A subscription that triggers work MUST stay on `useOnyx`
 If the value re-runs an effect, directly or through a callback in a dependency array, a one-shot read stops that effect from re-running.
@@ -130,71 +129,11 @@ Return the value the component needs, not the records it was computed from: a bo
 
 Build member keys from IDs you already have instead of reading a collection root and filtering it. Reading `state[ONYXKEYS.COLLECTION.TRANSACTION]` subscribes to every transaction and re-runs the scan on every transaction write, in every mounted instance.
 
-## Onyx Derived Values
+## Values shared across the app
 
-Derived values are special Onyx keys (`ONYXKEYS.DERIVED.*`) whose values are computed from other Onyx keys and stored like any other Onyx value. They are being replaced by `useOnyxState` ([#107492](https://github.com/Expensify/App/issues/107492)).
+The app has no stored derived Onyx keys. A value built from several keys belongs in a `useOnyxState` selector, see [Choosing between `useOnyx` and `useOnyxState`](#choosing-between-useonyx-and-useonyxstate). When the value must be the same on every screen, pass `shouldUseLiveData: true`.
 
-### - New derived values SHOULD NOT be added
-In a component, a value built from several keys belongs in a `useOnyxState` selector. See [Choosing between `useOnyx` and `useOnyxState`](#choosing-between-useonyx-and-useonyxstate). When the value must be the same on every screen, as a derived value is, pass `shouldUseLiveData: true`. Don't extend an existing derived value to serve a new caller either.
-
-Two cases don't fit `useOnyxState`: a value needed outside React, where the hook can't run, and an expensive computation used by many mounted components, since `useOnyxState` runs its selector once per mounted component while a derived value is computed once. Raise those in [#107492](https://github.com/Expensify/App/issues/107492) before adding a derived value.
-
-The rules below apply to the derived values that still exist, until they are migrated.
-
-### - Derived value configs MUST follow this structure
-Each derived value has a key in the `ONYXKEYS.DERIVED` object and a type in the `OnyxDerivedValuesMapping` type in `ONYXKEYS.ts`, and a config in `ONYX_DERIVED_VALUES` in `src/libs/actions/OnyxDerived/ONYX_DERIVED_VALUES.ts`.
-
-A derived value config MUST include:
-1. The Onyx key for the derived value
-2. An array of Onyx key dependencies (which can be any keys, including other derived values)
-3. A `compute` function that takes an array of Onyx values for the dependencies and returns a derived value matching the declared type
-
-### - Derived value computations MUST be pure and predictable
-```typescript
-// GOOD ✅
-compute: ([reports, personalDetails]) => {
-  // Pure function, only depends on input
-  return reports.map(report => ({
-    ...report,
-    authorName: personalDetails[report.authorID]?.displayName
-  }));
-}
-
-// BAD ❌
-compute: ([reports]) => {
-  // Don't use external state or cause side effects
-  const currentUser = getCurrentUser(); // External dependency!
-  sendAnalytics('computation-done'); // Side effect!
-  return reports;
-}
-```
-
-### - Derived value computations SHOULD handle edge cases properly
-```typescript
-// GOOD ✅
-compute: ([reports, personalDetails]: [Report[], PersonalDetails]): DerivedType => {
-  if (!reports?.length || !personalDetails) {
-    return { items: [], count: 0 };
-  }
-  // Rest of computation...
-}
-
-// BAD ❌
-compute: ([reports, personalDetails]) => {
-  // Missing type safety and edge cases
-  return reports.map(report => personalDetails[report.id]);
-}
-```
-
-### - Derived values SHOULD be well-documented
-- Explain the purpose and dependencies
-- Document any special cases or performance considerations
-- Include type annotations for better developer experience
-
-### - Recompute rate is monitored in production
-Every derived value flush passes through `detectOnyxDerivedLoop` (`src/libs/telemetry/detectOnyxDerivedLoop.ts`). If one derived key recomputes more than `RECOMPUTE_THRESHOLD` times inside `WINDOW_MS`, it reports `[OnyxDerived] recompute loop detected for <key>` once per key per session to Sentry (fingerprinted `['onyx-derived-loop', <key>]`) and to the server log, with a per-dependency count showing which dependency is driving the churn. Recomputes during app startup are ignored, since dependencies legitimately hydrate in bursts.
-
-If your derived value trips it, look at the dependency counts to find which dependency recomputed the most. There are two common causes: the derived value depends on a key that updates much more often than it needs, or it depends on another derived value that in turn depends back on it.
+Two cases don't fit `useOnyxState`: a value needed outside React, where the hook can't run, and an expensive computation used by many mounted components, since `useOnyxState` runs its selector once per mounted component. Raise those in [#107492](https://github.com/Expensify/App/issues/107492) before building a shared cache.
 
 ## Onyx State Export
 

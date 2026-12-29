@@ -5,8 +5,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useDeleteTransactions from '@hooks/useDeleteTransactions';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
@@ -37,7 +35,6 @@ const wrapper = ({children}: {children: React.ReactNode}) => (
 describe('useDeleteTransactions - offline invoice delete', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
-        initOnyxDerivedValues();
         return waitForBatchedUpdatesWithAct();
     });
 

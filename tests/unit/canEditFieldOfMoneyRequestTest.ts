@@ -4,8 +4,6 @@ import {navigationRef} from '@libs/Navigation/Navigation';
 import {canEditFieldOfMoneyRequest} from '@libs/ReportUtils';
 import type {EditRequestField} from '@libs/ReportUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction} from '@src/types/onyx';
@@ -50,7 +48,6 @@ describe('canEditFieldOfMoneyRequest', () => {
                 [ONYXKEYS.SESSION]: {email: currentUserEmail, accountID: currentUserAccountID},
                 ...policyCollectionDataSet,
             });
-            initOnyxDerivedValues();
 
             return waitForBatchedUpdates();
         });
@@ -1533,7 +1530,6 @@ describe('canEditFieldOfMoneyRequest', () => {
             Onyx.multiSet({
                 [ONYXKEYS.SESSION]: {email: currentUserEmail, accountID: currentUserAccountID},
             });
-            initOnyxDerivedValues();
 
             return waitForBatchedUpdates();
         });

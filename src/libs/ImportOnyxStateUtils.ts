@@ -24,7 +24,6 @@ const keysToOmit = [
     ONYXKEYS.PRESERVED_USER_SESSION,
     ONYXKEYS.PRESERVED_ACCOUNT,
     ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
-    ...Object.values(ONYXKEYS.DERIVED),
 ];
 
 function transformNumericKeysToArray<T>(data: T): T | Record<string, unknown> | unknown[] {

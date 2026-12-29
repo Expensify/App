@@ -19,7 +19,6 @@ import Navigation from '@libs/Navigation/Navigation';
 
 import SearchEditMultiplePage from '@pages/Search/SearchEditMultiple/SearchEditMultiplePage';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
 import {getPolicyCategories} from '@userActions/Policy/Category';
 import {openPolicyTagsPage} from '@userActions/Policy/Tag';
 
@@ -192,7 +191,6 @@ async function selectTransactions(selectedTransactionIDs: string[], draftChanges
 describe('SearchEditMultiplePage', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
         await IntlStore.load(CONST.LOCALES.EN);
         await waitForBatchedUpdatesWithAct();
     });

@@ -1,5 +1,4 @@
 import {sendMoneyElsewhere} from '@libs/actions/IOU/SendMoney';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {isMoneyRequestAction} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
@@ -66,7 +65,6 @@ describe('actions/IOU/SendMoney', () => {
                 },
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

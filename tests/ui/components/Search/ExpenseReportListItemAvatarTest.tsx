@@ -10,8 +10,6 @@ import {getDefaultWorkspaceAvatar, getIcons} from '@libs/ReportUtils';
 import {getSearchReportAvatarProps} from '@libs/SearchUIUtils';
 import type {AvatarSource} from '@libs/UserUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
@@ -276,7 +274,6 @@ describe('ExpenseReportListItemAvatar', () => {
             keys: ONYXKEYS,
             initialKeyStates: onyxState,
         });
-        initOnyxDerivedValues();
         return waitForBatchedUpdates();
     });
 

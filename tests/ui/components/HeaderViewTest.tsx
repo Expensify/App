@@ -11,7 +11,6 @@ import useIsPaidPolicyAdmin from '@hooks/useIsPaidPolicyAdmin';
 import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import type Navigation from '@libs/Navigation/Navigation';
 import NavigationActions from '@libs/Navigation/Navigation';
 import {buildOptimisticCreatedReportForUnapprovedAction} from '@libs/ReportUtils';
@@ -86,7 +85,6 @@ describe('HeaderView', () => {
 
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
-        initOnyxDerivedValues();
         return waitForBatchedUpdates();
     });
 

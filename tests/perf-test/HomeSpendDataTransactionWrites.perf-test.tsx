@@ -117,8 +117,6 @@ describe('Home spend data on transaction writes', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
         // Required lazily so the mocks above are registered before the engine's imports load the modules they replace
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-        require('@userActions/OnyxDerived').default();
     });
 
     beforeEach(async () => {

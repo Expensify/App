@@ -11,8 +11,6 @@ import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigati
 
 import DynamicConfirmationPage from '@pages/TransactionDuplicate/DynamicConfirmationPage';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -98,7 +96,6 @@ const renderPageAs = async (accountID: number) => {
 describe('Confirming the details kept from duplicate expenses', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

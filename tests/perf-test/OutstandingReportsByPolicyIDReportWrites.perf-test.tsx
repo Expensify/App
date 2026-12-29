@@ -3,8 +3,6 @@ import {render, screen} from '@testing-library/react-native';
 import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
@@ -86,7 +84,6 @@ async function writeReport(key: `${typeof ONYXKEYS.COLLECTION.REPORT}${string}` 
 describe('Outstanding reports consumers on report writes', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

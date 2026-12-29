@@ -6,7 +6,6 @@ import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginPr
 
 import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
 
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import * as MoneyRequestReportUtils from '@libs/MoneyRequestReportUtils';
 
 import CONST from '@src/CONST';
@@ -69,8 +68,6 @@ describe('useReportPreviewSenderID', () => {
                 [ONYXKEYS.SESSION]: {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL},
             },
         });
-
-        initOnyxDerivedValues();
     });
 
     beforeEach(() => {

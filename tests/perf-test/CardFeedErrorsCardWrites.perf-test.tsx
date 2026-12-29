@@ -245,8 +245,6 @@ describe('Card feed errors consumers on card writes', () => {
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access -- OnyxDerived is required lazily after Onyx.init, so its default export is untyped
-        require('@userActions/OnyxDerived').default();
     });
 
     beforeEach(async () => {

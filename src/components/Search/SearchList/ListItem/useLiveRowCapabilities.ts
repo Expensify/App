@@ -11,6 +11,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, SearchResults} from '@src/types/onyx';
 import type {SearchTransactionAction} from '@src/types/onyx/SearchResults';
 
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
@@ -51,8 +52,11 @@ function useLiveRowCapabilities<T extends LiveRowItem>(params: UseLiveRowCapabil
     const {currentSearchKey} = useSearchQueryContext();
     const {currentSearchTransactionsByReportID, currentSearchViolations} = useSearchResultsContext();
     const policyID = snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`]?.policyID;
-    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {
-        selector: (allRulesByPolicyID) => (policyID && allRulesByPolicyID?.[policyID] ? {[policyID]: allRulesByPolicyID[policyID]} : undefined),
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
+        selector: (rules) => {
+            const allRulesByPolicyID = approvalRulesByPolicyIDSelector(rules);
+            return policyID && allRulesByPolicyID[policyID] ? {[policyID]: allRulesByPolicyID[policyID]} : undefined;
+        },
     });
     const currentUserDetails = useCurrentUserPersonalDetails();
     const [liveReportActions] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`);

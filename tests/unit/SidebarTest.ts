@@ -3,8 +3,6 @@ import {act, screen} from '@testing-library/react-native';
 import DateUtils from '@libs/DateUtils';
 import {setHasRadio} from '@libs/NetworkState';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
@@ -33,8 +31,6 @@ describe('Sidebar', () => {
             keys: ONYXKEYS,
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
-
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

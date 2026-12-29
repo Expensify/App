@@ -23,8 +23,6 @@ import type {getAllReportActionsErrorsAndReportActionThatRequiresAttention, isUn
 import SidebarUtils, {_buildSortKey, _categorizeReportsForLHN, _combineReportCategories, _sortCategorizedReports} from '@libs/SidebarUtils';
 import StringUtils from '@libs/StringUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -71,7 +69,6 @@ describe('SidebarUtils', () => {
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
         IntlStore.load(CONST.LOCALES.EN);
-        initOnyxDerivedValues();
         await waitForBatchedUpdatesWithAct();
     });
 

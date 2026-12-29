@@ -13,8 +13,6 @@ import {
 import type {OptionsResult} from '@libs/OptionsListUtils/types';
 import {getExpensifyTeamExclusions} from '@libs/PolicyUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import Navigation from '@src/libs/Navigation/Navigation';
@@ -589,7 +587,6 @@ describe('OptionsListUtils search parity (golden master)', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
         await IntlStore.load(CONST.LOCALES.EN);
-        initOnyxDerivedValues();
         await waitForBatchedUpdates();
 
         // The fixture starts without derived values. Writing to Onyx derives them for subsequent reads.

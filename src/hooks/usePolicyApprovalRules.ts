@@ -1,10 +1,12 @@
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
+
 import useOnyx from './useOnyx';
 
 function usePolicyApprovalRules(policyID: string | undefined) {
-    const [policyApprovalRules] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {
-        selector: (approvalRulesByPolicyID) => (policyID ? approvalRulesByPolicyID?.[policyID] : undefined),
+    const [policyApprovalRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
+        selector: (rules) => (policyID ? approvalRulesByPolicyIDSelector(rules)[policyID] : undefined),
     });
     return policyApprovalRules;
 }

@@ -9,7 +9,6 @@ import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransact
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import {addReportApprover, approveMoneyRequest, getReportOriginalCreationTimestamp, retractReport, submitReport, unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, deleteWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
 import {submitMoneyRequestOnSearch} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
@@ -146,7 +145,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 [ONYXKEYS.SESSION]: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
             },
         });
-        initOnyxDerivedValues();
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
     });

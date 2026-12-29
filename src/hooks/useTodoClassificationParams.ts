@@ -7,6 +7,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {areTransactionsLoadedSelector} from '@selectors/ReportTransactionsAndViolations';
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
 // We need direct access to useOnyx from react-native-onyx to avoid reading search snapshots instead of live to-do data
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx} from 'react-native-onyx';
@@ -25,7 +26,7 @@ function useTodoClassificationParams(): CreateTodosReportsAndTransactionsParams 
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [personalDetailsList] = useAllPersonalDetailsWithoutSnapshots();
-    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: approvalRulesByPolicyIDSelector});
 
     const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
 

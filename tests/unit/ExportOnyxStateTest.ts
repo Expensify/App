@@ -881,13 +881,6 @@ describe('Onyx key export coverage', () => {
         }
     });
 
-    it('DERIVED keys should all be in onyxKeysToRemove', () => {
-        const derivedValues = Object.values(ONYXKEYS.DERIVED);
-        for (const derivedKey of derivedValues) {
-            expect(onyxKeysToRemove.has(derivedKey)).toBe(true);
-        }
-    });
-
     it('known-sensitive keys must never be classified as safe', () => {
         // Anything in safeOnyxKeys is exported with no masking at all. Every key below carries
         // credentials, tokens, banking data or personal details, so none of them may ever end up

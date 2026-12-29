@@ -29,8 +29,6 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getReportName} from '@libs/ReportNameUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -55,7 +53,6 @@ jest.mock('@libs/Navigation/Navigation');
 jest.mock('@libs/Sound');
 jest.mock('@libs/ErrorUtils');
 jest.mock('@libs/actions/Welcome');
-// Keep OnyxDerived real initialization below
 jest.mock('@components/LocaleContextProvider');
 
 const mockWrite = jest.mocked(API.write);
@@ -134,7 +131,6 @@ describe('actions/Task', () => {
         Onyx.init({
             keys: ONYXKEYS,
         });
-        initOnyxDerivedValues();
         await waitForBatchedUpdatesWithAct();
     });
 
@@ -176,7 +172,6 @@ describe('actions/Task', () => {
             Onyx.init({
                 keys: ONYXKEYS,
             });
-            initOnyxDerivedValues();
 
             // Store all the necessary data in Onyx
             await act(async () => {

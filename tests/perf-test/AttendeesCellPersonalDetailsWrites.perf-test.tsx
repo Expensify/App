@@ -5,8 +5,6 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import AttendeesCell from '@components/Search/SearchList/ListItem/AttendeesCell';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
@@ -97,7 +95,6 @@ async function renameUnrelatedUser(label: string) {
 describe('AttendeesCell on personal details writes', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

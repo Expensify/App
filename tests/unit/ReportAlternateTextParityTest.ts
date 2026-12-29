@@ -3,8 +3,6 @@ import {act} from '@testing-library/react-native';
 
 import SidebarUtils from '@libs/SidebarUtils';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -252,7 +250,6 @@ describe('getOptionData alternateText parity snapshots', () => {
             evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
         });
         IntlStore.load(CONST.LOCALES.EN);
-        initOnyxDerivedValues();
         await waitForBatchedUpdatesWithAct();
     });
 

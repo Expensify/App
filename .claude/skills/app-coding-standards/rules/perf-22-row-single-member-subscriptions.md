@@ -38,7 +38,7 @@ function ReportRow({reportID}: ReportRowProps) {
 **Flag when ALL of these are true:**
 
 - The code is a list row component, or code that `renderItem` calls.
-- The row subscribes to a whole collection (`ONYXKEYS.COLLECTION.*` without a member ID), or to a derived map with an entry per record, such as `REPORT_ATTRIBUTES`. This includes a `useOnyxState` selector that reads the collection root, such as `state[ONYXKEYS.COLLECTION.REPORT]`.
+- The row subscribes to a whole collection (`ONYXKEYS.COLLECTION.*` without a member ID), or to a shared map with an entry per record, such as the report attributes from `useReportAttributes`. This includes a `useOnyxState` selector that reads the collection root, such as `state[ONYXKEYS.COLLECTION.REPORT]`.
 - The row uses only a few members of it, and their IDs come from the row's props or its own data.
 
 **DO NOT flag if:**

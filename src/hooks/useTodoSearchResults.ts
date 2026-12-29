@@ -7,10 +7,10 @@ import {getTodoReportsForSearchKey, peekTodosReportsAndTransactions} from '@libs
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Policy, Report, ReportActions, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {approvalRulesByPolicyIDSelector} from '@selectors/Rule';
 import {useState} from 'react';
 // We need direct access to useOnyx from react-native-onyx to avoid reading search snapshots instead of live to-do data
 // eslint-disable-next-line no-restricted-imports
@@ -200,8 +200,7 @@ function useTodoSearchResults(
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [personalDetailsList] = useAllPersonalDetailsWithoutSnapshots();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: approvalRulesByPolicyIDSelector});
     const [seenReportIDsBySearchKey, setSeenReportIDsBySearchKey] = useState<SeenReportIDsBySearchKey>({});
 
     if (!searchKey) {
@@ -210,8 +209,7 @@ function useTodoSearchResults(
 
     const userAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
-    // The grouped approval rules are computed after the rules, and never when there are none, so wait for them only when there are rules.
-    const isLoaded = approvalRulesByPolicyID !== undefined || isEmptyObject(rules);
+    const isLoaded = approvalRulesByPolicyID !== undefined;
 
     const todoParams = {
         allReports,

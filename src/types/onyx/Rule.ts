@@ -1,5 +1,6 @@
 import type CONST from '@src/CONST';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type {ApprovalWorkflowRule} from './ApprovalWorkflowRules';
@@ -37,5 +38,9 @@ type Rule = OnyxValueWithOfflineFeedback<
     }
 >;
 
+/** The workspace approval workflow rules, grouped by the policy ID they belong to. */
+type ApprovalRulesByPolicyID = Record<string, NonNullable<OnyxCollection<Rule>>>;
+
 export default Rule;
+export type {ApprovalRulesByPolicyID};
 export type {RuleBody};

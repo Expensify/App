@@ -8,7 +8,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
-import type {OnyxKey} from '@src/ONYXKEYS';
+import type {OnyxCollectionKey, OnyxCollectionValuesMapping, OnyxKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     CardList,
@@ -30,9 +30,6 @@ import type {OnyxCollection, OnyxEntry, OnyxValue} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
-import type {DerivedSourceValues} from './actions/OnyxDerived/types';
-
-import {hasKeyTriggeredCompute} from './actions/OnyxDerived/utils';
 import {isBillPayHistoryActionType} from './BillPayReportActionUtils';
 import computeReportName from './computeReportName';
 import {convertToDisplayStringForLocale, convertToDisplayStringWithoutCurrencyForLocale} from './CurrencyUtils';
@@ -327,12 +324,29 @@ type DependencyValues<Dependencies extends readonly OnyxKey[]> = {
 
 type ReportAttributesDependencyValues = DependencyValues<ReportAttributesDependencies>;
 
+type CollectionSourceValue<Key extends OnyxKey> = Key extends OnyxCollectionKey
+    ? Key extends keyof OnyxCollectionValuesMapping
+        ? OnyxCollection<OnyxCollectionValuesMapping[Key]>
+        : never
+    : never;
+
+/** The changed members of each collection dependency, keyed by the collection key. */
+type ReportAttributesSourceValues = Partial<{
+    [Key in ReportAttributesDependencies[number]]: CollectionSourceValue<Key>;
+}>;
+
 /** What changed since the previous compute: the changed collection members, and every dependency that changed. */
 type ReportAttributesComputeContext = {
     currentValue?: ReportAttributesDerivedValue;
-    sourceValues?: DerivedSourceValues<ReportAttributesDependencies>;
+    sourceValues?: ReportAttributesSourceValues;
     triggeredKeys?: Set<OnyxKey>;
 };
+
+/**
+ * Whether a dependency changed since the previous compute. Reads `triggeredKeys` rather than `sourceValues`, which only
+ * holds non-empty deltas, so a dependency cleared to `undefined` still counts.
+ */
+const hasKeyTriggeredCompute = (key: OnyxKey, triggeredKeys: Set<OnyxKey> | undefined): boolean => triggeredKeys?.has(key) ?? false;
 
 // The errors are rebuilt on every compute, but their values are the messages stored on the report and its actions.
 const areReportErrorsEqual = (previous: Errors, next: Errors): boolean => {

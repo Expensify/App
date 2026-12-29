@@ -1,7 +1,6 @@
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import {markRejectViolationAsResolved, rejectExpenseReport, rejectMoneyRequest} from '@libs/actions/IOU/RejectMoneyRequest';
-import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {clearError} from '@libs/actions/Transaction';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getParsedComment} from '@libs/ReportUtils';
@@ -71,7 +70,6 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
             },
         });
-        initOnyxDerivedValues();
     });
 
     beforeEach(() => {
