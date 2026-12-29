@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -75,15 +76,13 @@ function RilletDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsProps
     );
 
     const selectDefaultVendor = (item: VendorListItem) => {
-        const isAlreadySelected = item.value === defaultCompanyCardVendorID || (!item.value && !defaultCompanyCardVendorID);
-        if (isAlreadySelected) {
-            return;
-        }
         if (policyID) {
             updateRilletDefaultVendor(policyID, item.value, defaultCompanyCardVendorID);
         }
         Navigation.goBack(backPath);
     };
+
+    const draft = useAccountingSelectionDraft(data, selectDefaultVendor, searchableOptions);
 
     return (
         <SelectionScreen
@@ -92,13 +91,13 @@ function RilletDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsProps
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="RilletDefaultCompanyCardVendorPage"
             title="workspace.rillet.defaultCompanyCardVendor.label"
-            data={data}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
             shouldShowListEmptyContent={!textInputOptions.value}
-            onSelectRow={selectDefaultVendor}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={defaultCompanyCardVendorID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.RILLET}
