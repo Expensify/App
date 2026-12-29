@@ -4,7 +4,7 @@ import useIsCompactPopover from '@components/MenuItem/hooks/useIsCompactPopover'
 import useRemoveNonInteractiveClickHandler from '@components/MenuItem/hooks/useRemoveNonInteractiveClickHandler';
 import isKeyboardActivatedClick from '@components/MenuItem/isKeyboardActivatedClick';
 import MenuItemAccessibilityContext, {useMenuItemAccessibility} from '@components/MenuItem/MenuItemAccessibilityContext';
-import {MenuItemCardContext, MenuItemConfigContext, MenuItemGroupContext, MenuItemInteractionContext} from '@components/MenuItem/MenuItemContext';
+import {MenuItemConfigContext, MenuItemGroupContext, MenuItemInteractionContext} from '@components/MenuItem/MenuItemContext';
 import MenuItemSecondaryInteractionContext, {useMenuItemSecondaryInteractionRegistry} from '@components/MenuItem/MenuItemSecondaryInteractionContext';
 import PressableWithSecondaryInteraction from '@components/PressableWithSecondaryInteraction';
 import type Text from '@components/Text';
@@ -125,7 +125,6 @@ function MenuItemRoot({
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isInteractive = !!onPress;
     const group = useContext(MenuItemGroupContext);
-    const isOnCard = useContext(MenuItemCardContext);
     const rowLinkRoute = isInteractive ? linkRoute : undefined;
     const rowRole = rowLinkRoute && !isDisabled && role === CONST.ROLE.BUTTON ? CONST.ROLE.LINK : role;
     const shouldEnableTextSelection = shouldAllowTextSelection && getPlatform() === CONST.PLATFORM.WEB;
@@ -222,10 +221,8 @@ function MenuItemRoot({
                             {...pressProps}
                             activeOpacity={!isInteractive ? 1 : variables.pressDimValue}
                             opacityAnimationDuration={variables.instantAnimationDuration}
-                            style={({pressed}) => {
-                                // On a card the pressed color matches the card, so the row keeps its background and the press dims it instead
-                                const isPressedBackground = pressed && !isOnCard;
-                                return [
+                            style={({pressed}) =>
+                                [
                                     styles.popoverMenuItem,
                                     !isInteractive && styles.cursorDefault,
                                     isCompact && styles.alignItemsCenter,
@@ -234,13 +231,11 @@ function MenuItemRoot({
                                     style,
                                     // Inside a group the group paints the background, so the row and the content next to it match
                                     !group &&
-                                        StyleUtils.getButtonBackgroundColorStyle(
-                                            getButtonState({isActive: isFocused || isHovered, isPressed: isPressedBackground, isDisabled, isInteractive}),
-                                            true,
-                                        ),
+                                        StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: isFocused || isHovered, isPressed: pressed, isDisabled, isInteractive}), true),
                                     isDisabled && styles.buttonOpacityDisabled,
-                                ] as StyleProp<ViewStyle>;
-                            }}
+                                    !group && isHovered && isInteractive && !isFocused && !pressed && styles.hoveredComponentBG,
+                                ] as StyleProp<ViewStyle>
+                            }
                             disabled={isDisabled}
                             ref={mergeRefs<WebElement<HTMLDivElement> | ComponentRef<typeof View> | ComponentRef<typeof Text> | undefined>(pressableRef, ref)}
                             role={isInteractive ? rowRole : undefined}

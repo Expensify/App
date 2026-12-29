@@ -1,6 +1,5 @@
 import MenuItemRoot from '@components/MenuItem/layout/MenuItemRoot';
 import type {MenuItemRootProps} from '@components/MenuItem/layout/MenuItemRoot';
-import {MenuItemCardContext} from '@components/MenuItem/MenuItemContext';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -27,20 +26,18 @@ function MenuItemSectionRoot({children, onPress, linkRoute, isDisabled = false, 
             ref={ref}
             style={cardMenuItemBleed}
         >
-            <MenuItemCardContext.Provider value>
-                <MenuItemRoot
-                    {...pressProps}
-                    linkRoute={linkRoute}
-                    isDisabled={isDisabled}
-                    testID={testID}
-                    accessibilityLabel={accessibilityLabel}
-                    shouldBeAccessible={shouldBeAccessible}
-                    // The bleed stops short of the card edge and the padding keeps the content aligned with the section title, so the hover background is a rounded inset pill
-                    style={[cardMenuItemPadding, styles.br2, style]}
-                >
-                    {children}
-                </MenuItemRoot>
-            </MenuItemCardContext.Provider>
+            <MenuItemRoot
+                {...pressProps}
+                linkRoute={linkRoute}
+                isDisabled={isDisabled}
+                testID={testID}
+                accessibilityLabel={accessibilityLabel}
+                shouldBeAccessible={shouldBeAccessible}
+                // The bleed stops short of the card edge and the padding keeps the content aligned with the section title, so the hover background is a rounded inset pill
+                style={[cardMenuItemPadding, styles.br2, style]}
+            >
+                {children}
+            </MenuItemRoot>
         </View>
     );
 }

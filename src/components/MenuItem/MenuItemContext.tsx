@@ -55,9 +55,6 @@ const MenuItemInteractionContext = createContext<MenuItemInteraction | undefined
 // Unlike the other contexts this one is optional: a row outside a group paints its own background
 const MenuItemGroupContext = createContext<MenuItemGroup | undefined>(undefined);
 
-// Whether the row sits on a card, whose background is the same color as a pressed row, so a pressed row there only dims
-const MenuItemCardContext = createContext(false);
-
 function warnMissingProvider() {
     if (!__DEV__) {
         return;
@@ -83,4 +80,4 @@ function useMenuItemInteraction(): MenuItemInteraction {
     return state;
 }
 
-export {MenuItemCardContext, MenuItemConfigContext, MenuItemGroupContext, MenuItemInteractionContext, useMenuItemConfig, useMenuItemInteraction};
+export {MenuItemConfigContext, MenuItemGroupContext, MenuItemInteractionContext, useMenuItemConfig, useMenuItemInteraction};
