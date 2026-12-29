@@ -373,6 +373,46 @@ describe('replaceOptimisticReportWithActualReport', () => {
 
         // Other data from the optimistic report should be merged
         expect(updatedReport?.reportName).toBe(optimisticReport.reportName);
+
+        // A new chat counts as read when it is made, so its newer times stay
+        expect(updatedReport?.lastReadTime).toBe(optimisticReport.lastReadTime);
+        expect(updatedReport?.lastVisibleActionCreated).toBe(optimisticReport.lastVisibleActionCreated);
+    });
+
+    it.each([
+        ['keeps the unread state of the real expense thread', undefined, '2026-01-10 10:00:00.000', '2026-01-20 10:00:00.000', '2026-01-21 10:00:00.000'],
+        ['takes the times of a comment written in the optimistic expense thread', '2026-01-22 10:00:00.000', '2026-01-22 10:00:00.000', '2026-01-22 10:00:00.000', '2026-01-22 10:00:00.000'],
+    ])('%s', async (_name, optimisticReadTime, optimisticActionTime, expectedReadTime, expectedActionTime) => {
+        // Given the real thread of an expense with a comment that came after the user last read it, and the thread the app made for the same expense
+        const existingReport = {
+            ...createRandomReport(2, undefined),
+            reportID: '2',
+            type: CONST.REPORT.TYPE.CHAT,
+            lastReadTime: '2026-01-20 10:00:00.000',
+            lastVisibleActionCreated: '2026-01-21 10:00:00.000',
+        };
+        const optimisticReport = {
+            ...createRandomReport(1, undefined),
+            reportID: '1',
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: '3',
+            parentReportActionID: '4',
+            lastReadTime: optimisticReadTime,
+            lastVisibleActionCreated: optimisticActionTime,
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}2`, existingReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, optimisticReport);
+        await waitForBatchedUpdates();
+
+        // When the server answers with the number of the real thread
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {preexistingReportID: '2'});
+        await waitForBatchedUpdates();
+
+        // Then the real thread is unread as before, unless the user did something newer in the optimistic one
+        const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}2`);
+        expect(updatedReport?.parentReportActionID).toBe('4');
+        expect(updatedReport?.lastReadTime).toBe(expectedReadTime);
+        expect(updatedReport?.lastVisibleActionCreated).toBe(expectedActionTime);
     });
 
     it('should handle preexistingReportID for one-transaction report', async () => {

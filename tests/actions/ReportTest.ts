@@ -10172,6 +10172,56 @@ describe('actions/Report', () => {
         });
     });
 
+    describe('createTransactionThreadReport', () => {
+        const expenseCreated = '2026-12-20 10:00:00.000';
+
+        it.each([
+            ['has no read time when the server knows the expense', undefined, true, false, expenseCreated],
+            ['uses the time the expense was added when its action is not stored', undefined, false, false, '2026-12-19 10:00:00.000'],
+            ['is read when the expense was just added on this device', CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, true, true, undefined],
+        ])('%s', async (_name, pendingAction, isActionStored, hasReadTime, expectedActionTime) => {
+            // Given an expense whose thread number is not on this device
+            const iouReport = {...createRandomReport(1, undefined), reportID: '1', type: CONST.REPORT.TYPE.EXPENSE};
+            const iouReportAction = createMock<OnyxTypes.ReportAction>({
+                reportActionID: '56',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: expenseCreated,
+                pendingAction,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'transaction1'},
+            });
+            const transaction = createMock<OnyxTypes.Transaction>({
+                transactionID: 'transaction1',
+                reportID: '1',
+                amount: 100,
+                currency: 'USD',
+                inserted: '2026-12-19 10:00:00.000',
+                pendingAction,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, iouReport);
+
+            // When the user opens it
+            const thread = Report.createTransactionThreadReport({
+                introSelected: undefined,
+                conciergeChat: undefined,
+                isSelfTourViewed: undefined,
+                hasCompletedGuidedSetupFlow: undefined,
+                currentUserLogin: 'test@expensify.com',
+                currentUserAccountID: 1,
+                iouReport,
+                iouReportAction: isActionStored ? iouReportAction : undefined,
+                transaction,
+                personalDetails: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then only an expense made on this device counts as read, because the server can have unread comments for any other
+            const storedThread = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${thread?.reportID}`);
+            expect(storedThread?.reportID).toBe(thread?.reportID);
+            expect(!!storedThread?.lastReadTime).toBe(hasReadTime);
+            expect(storedThread?.lastVisibleActionCreated).toBe(expectedActionTime ?? storedThread?.lastReadTime);
+        });
+    });
+
     describe('setOptimisticTransactionThread', () => {
         it('should set optimistic transaction thread data with the provided parameters', async () => {
             const reportID = 'report12';

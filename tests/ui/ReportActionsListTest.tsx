@@ -1978,7 +1978,10 @@ describe('ReportActionsList (body)', () => {
         const lastUnreadMarkerParams = () => jest.requireMock<jest.MockedFunction<typeof useUnreadMarker>>('@hooks/useUnreadMarker').mock.lastCall?.at(0);
         const lastMarkAsReadParams = () => jest.requireMock<jest.MockedFunction<typeof useMarkAsRead>>('@hooks/useMarkAsRead').mock.lastCall?.at(0);
 
-        const renderOneExpenseReport = async (threadReport: OnyxTypes.Report | undefined, {hasOnceLoadedReportActions = false, isOffline = false} = {}) => {
+        const renderOneExpenseReport = async (
+            threadReport: OnyxTypes.Report | undefined,
+            {hasOnceLoadedReportActions = false, isOffline = false, preexistingReportID}: {hasOnceLoadedReportActions?: boolean; isOffline?: boolean; preexistingReportID?: string} = {},
+        ) => {
             // The list tells an expense report from a chat through the store itself, not through useOnyx
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
             await waitForBatchedUpdatesWithAct();
@@ -1988,7 +1991,7 @@ describe('ReportActionsList (body)', () => {
             });
             mockUseOnyx.mockImplementation((key, options) => {
                 if (key === `${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`) {
-                    return [expenseReport, {status: 'loaded'}];
+                    return [{...expenseReport, preexistingReportID}, {status: 'loaded'}];
                 }
                 if (key === `${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`) {
                     return [threadReport, {status: 'loaded'}];
@@ -2025,6 +2028,17 @@ describe('ReportActionsList (body)', () => {
 
             // Then the "New" line and the read wait for the read time, because without it every comment of the thread would count as unread
             expect(lastUnreadMarkerParams()).toEqual(expect.objectContaining({shouldWaitForFirstLoad: true, isMissingUnreadState: true}));
+            expect(lastMarkAsReadParams()?.shouldWaitForFirstLoad).toBe(true);
+        });
+
+        it('holds the read back while the page still shows the optimistic report after the server named the real one', async () => {
+            // Given an answer that came while the page was still sliding in, so the real report is not on the page yet
+            mockUseIsReportLoadPending.mockReturnValue(false);
+
+            // When the list renders
+            await renderOneExpenseReport(undefined, {hasOnceLoadedReportActions: true, preexistingReportID: 'real-report'});
+
+            // Then nothing is marked as read, because the comments of the real report are not loaded
             expect(lastMarkAsReadParams()?.shouldWaitForFirstLoad).toBe(true);
         });
 

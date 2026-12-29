@@ -2954,8 +2954,12 @@ function createTransactionThreadReport(params: CreateTransactionThreadReportPara
     }
 
     const optimisticTransactionThreadReportID = generateReportID();
-    const optimisticTransactionThread = buildTransactionThread(iouReportAction, reportToUse, currentUserAccountID, undefined, optimisticTransactionThreadReportID);
     const shouldAddPendingFields = transaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD || iouReportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+    const optimisticTransactionThread: OptimisticChatReport = {
+        ...buildTransactionThread(iouReportAction, reportToUse, currentUserAccountID, undefined, optimisticTransactionThreadReportID),
+        // The server can already have a thread with unread comments for an expense it knows, so this one must not claim to be read now
+        ...(!shouldAddPendingFields && {lastReadTime: undefined, lastVisibleActionCreated: iouReportAction?.created ?? transaction?.inserted}),
+    };
     const participantAccountIDsForDetails = [currentUserAccountID];
     if (iouReportAction?.actorAccountID && iouReportAction.actorAccountID !== currentUserAccountID) {
         participantAccountIDsForDetails.push(iouReportAction.actorAccountID);

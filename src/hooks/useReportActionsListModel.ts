@@ -115,7 +115,9 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
 
     // Expense pages open from stored data before the first load, which can bring comments this device doesn't know about. The loading
     // state is read directly, because a failed load and the actions cached offline don't bring them.
-    const shouldWaitForFirstLoad = (isReportTransactionThread || !shouldWaitForUnreadAnchor) && !reportLoadingState?.hasOnceLoadedReportActions && !isLocallyCreatedReport;
+    // An optimistic thread is loaded once the server names the real thread, but its comments come only with the load of the real one.
+    const isFirstLoadDone = !!reportLoadingState?.hasOnceLoadedReportActions && !report?.preexistingReportID;
+    const shouldWaitForFirstLoad = (isReportTransactionThread || !shouldWaitForUnreadAnchor) && !isFirstLoadDone && !isLocallyCreatedReport;
 
     // Readiness signals for the skeleton decision (some also read by the guard's effect hooks). Off the
     // context so their churn (loading, app-load, navigation) never re-renders the list.
