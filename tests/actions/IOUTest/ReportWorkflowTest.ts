@@ -992,326 +992,324 @@ describe('actions/IOU/ReportWorkflow', () => {
             let chatReport: OnyxEntry<Report>;
             let policy: OnyxEntry<Policy>;
 
-            return (
-                waitForBatchedUpdates()
-                    .then(() => {
-                        createWorkspace({
+            return waitForBatchedUpdates()
+                .then(() => {
+                    createWorkspace({
+                        conciergeChat: undefined,
+                        policyOwner: {
+                            email: CARLOS_EMAIL,
+                            accountID: CARLOS_ACCOUNT_ID,
+                        },
+                        makeMeAdmin: true,
+                        policyName: "Carlos's Workspace",
+                        policyID: undefined,
+                        engagementChoice: CONST.ONBOARDING_CHOICES.CHAT_SPLIT,
+                        introSelected: {choice: CONST.ONBOARDING_CHOICES.CHAT_SPLIT},
+                        currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
+                        currentUserEmailParam: CARLOS_EMAIL,
+                        currency: undefined,
+                        isSelfTourViewed: false,
+                        hasActiveAdminPolicies: false,
+                        hasOwnedPaidPolicy: false,
+                        activePolicy: undefined,
+                        delegateAccountID: undefined,
+                    });
+                    return waitForBatchedUpdates();
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                .then(() => {
+                    if (chatReport) {
+                        requestMoney({
+                            personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                            isVendorMatchingBetaEnabled: false,
+                            getCurrencyDecimals: getCurrencyDecimalsLocal,
                             conciergeChat: undefined,
-                            policyOwner: {
-                                email: CARLOS_EMAIL,
-                                accountID: CARLOS_ACCOUNT_ID,
+                            report: chatReport,
+                            participantParams: {
+                                payeeEmail: RORY_EMAIL,
+                                payeeAccountID: RORY_ACCOUNT_ID,
+                                participant: {
+                                    login: CARLOS_EMAIL,
+                                    accountID: CARLOS_ACCOUNT_ID,
+                                    isPolicyExpenseChat: true,
+                                    reportID: chatReport.reportID,
+                                },
                             },
-                            makeMeAdmin: true,
-                            policyName: "Carlos's Workspace",
-                            policyID: undefined,
-                            engagementChoice: CONST.ONBOARDING_CHOICES.CHAT_SPLIT,
-                            introSelected: {choice: CONST.ONBOARDING_CHOICES.CHAT_SPLIT},
+                            transactionParams: {
+                                amount,
+                                attendees: [],
+                                currency: CONST.CURRENCY.USD,
+                                created: '',
+                                merchant,
+                                comment,
+                                reimbursable: true,
+                            },
+                            shouldGenerateTransactionThreadReport: true,
+                            isASAPSubmitBetaEnabled: false,
+                            currentUserAccountIDParam: 123,
+                            currentUserEmailParam: 'existing@example.com',
+                            transactionViolations: {},
+                            policyRecentlyUsedCurrencies: [],
+                            isSelfTourViewed: false,
+                            quickAction: undefined,
+                            existingTransactionDraft: undefined,
+                            personalDetails: {},
+                            delegateAccountID: undefined,
+                            isTrackIntentUser: false,
+                            formatPhoneNumber,
+                            rules: undefined,
+                        });
+                    }
+                    return waitForBatchedUpdates();
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                .then(() => {
+                    if (chatReport) {
+                        requestMoney({
+                            personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                            isVendorMatchingBetaEnabled: false,
+                            getCurrencyDecimals: getCurrencyDecimalsLocal,
+                            conciergeChat: undefined,
+                            report: chatReport,
+                            participantParams: {
+                                payeeEmail: RORY_EMAIL,
+                                payeeAccountID: RORY_ACCOUNT_ID,
+                                participant: {
+                                    login: CARLOS_EMAIL,
+                                    accountID: CARLOS_ACCOUNT_ID,
+                                    isPolicyExpenseChat: true,
+                                    reportID: chatReport.reportID,
+                                },
+                            },
+                            transactionParams: {
+                                amount,
+                                attendees: [],
+                                currency: CONST.CURRENCY.USD,
+                                created: '',
+                                merchant,
+                                comment,
+                                reimbursable: true,
+                            },
+                            shouldGenerateTransactionThreadReport: true,
+                            isASAPSubmitBetaEnabled: false,
+                            currentUserAccountIDParam: 123,
+                            currentUserEmailParam: 'existing@example.com',
+                            transactionViolations: {},
+                            policyRecentlyUsedCurrencies: [],
+                            isSelfTourViewed: false,
+                            quickAction: undefined,
+                            existingTransactionDraft: undefined,
+                            personalDetails: {},
+                            delegateAccountID: undefined,
+                            isTrackIntentUser: false,
+                            formatPhoneNumber,
+                            rules: undefined,
+                        });
+                    }
+                    return waitForBatchedUpdates();
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.POLICY,
+                                callback: (allPolicies) => {
+                                    connection.unsubscribe();
+                                    policy = Object.values(allPolicies ?? {}).find((p): p is OnyxEntry<Policy> => p?.name === "Carlos's Workspace");
+                                    expect(policy).toBeTruthy();
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
+
+                                    Onyx.merge(`report_${expenseReport?.reportID}`, {
+                                        statusNum: 0,
+                                        stateNum: 0,
+                                    });
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                // Switch session to Carlos (admin) to test canIOUBePaid from the payer's perspective
+                .then(() =>
+                    Onyx.merge(ONYXKEYS.SESSION, {
+                        accountID: CARLOS_ACCOUNT_ID,
+                        email: CARLOS_EMAIL,
+                    }),
+                )
+                .then(() => waitForBatchedUpdates())
+                .then(() => {
+                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(true);
+                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(true);
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
+
+                                    resolve();
+                                    // Verify report is a draft
+                                    expect(expenseReport?.stateNum).toBe(0);
+                                    expect(expenseReport?.statusNum).toBe(0);
+
+                                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(false);
+                                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(false);
+                                },
+                            });
+                        }),
+                )
+                .then(async () => {
+                    if (expenseReport) {
+                        const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
+                        submitReport({
+                            rules: undefined,
+                            getCurrencyDecimals: getCurrencyDecimalsLocal,
+                            submitterLogin: undefined,
+                            personalDetailsByLogins: {},
+                            expenseReport,
+                            expenseReportTransactions,
+                            policy,
                             currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
                             currentUserEmailParam: CARLOS_EMAIL,
-                            currency: undefined,
-                            isSelfTourViewed: false,
-                            hasActiveAdminPolicies: false,
-                            hasOwnedPaidPolicy: false,
-                            activePolicy: undefined,
+                            hasViolations: true,
+                            isASAPSubmitBetaEnabled: true,
+                            userBillingGracePeriodEnds: undefined,
+                            amountOwed: 0,
+                            ownerBillingGracePeriodEnd: undefined,
                             delegateAccountID: undefined,
+                            isTrackIntentUser: false,
                         });
-                        return waitForBatchedUpdates();
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    .then(() => {
-                        if (chatReport) {
-                            requestMoney({
-                                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
-                                isVendorMatchingBetaEnabled: false,
-                                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                                conciergeChat: undefined,
-                                report: chatReport,
-                                participantParams: {
-                                    payeeEmail: RORY_EMAIL,
-                                    payeeAccountID: RORY_ACCOUNT_ID,
-                                    participant: {
-                                        login: CARLOS_EMAIL,
-                                        accountID: CARLOS_ACCOUNT_ID,
-                                        isPolicyExpenseChat: true,
-                                        reportID: chatReport.reportID,
-                                    },
-                                },
-                                transactionParams: {
-                                    amount,
-                                    attendees: [],
-                                    currency: CONST.CURRENCY.USD,
-                                    created: '',
-                                    merchant,
-                                    comment,
-                                    reimbursable: true,
-                                },
-                                shouldGenerateTransactionThreadReport: true,
-                                isASAPSubmitBetaEnabled: false,
-                                currentUserAccountIDParam: 123,
-                                currentUserEmailParam: 'existing@example.com',
-                                transactionViolations: {},
-                                policyRecentlyUsedCurrencies: [],
-                                isSelfTourViewed: false,
-                                quickAction: undefined,
-                                existingTransactionDraft: undefined,
-                                personalDetails: {},
-                                delegateAccountID: undefined,
-                                isTrackIntentUser: false,
-                                formatPhoneNumber,
-                                rules: undefined,
-                            });
-                        }
-                        return waitForBatchedUpdates();
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    .then(() => {
-                        if (chatReport) {
-                            requestMoney({
-                                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
-                                isVendorMatchingBetaEnabled: false,
-                                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                                conciergeChat: undefined,
-                                report: chatReport,
-                                participantParams: {
-                                    payeeEmail: RORY_EMAIL,
-                                    payeeAccountID: RORY_ACCOUNT_ID,
-                                    participant: {
-                                        login: CARLOS_EMAIL,
-                                        accountID: CARLOS_ACCOUNT_ID,
-                                        isPolicyExpenseChat: true,
-                                        reportID: chatReport.reportID,
-                                    },
-                                },
-                                transactionParams: {
-                                    amount,
-                                    attendees: [],
-                                    currency: CONST.CURRENCY.USD,
-                                    created: '',
-                                    merchant,
-                                    comment,
-                                    reimbursable: true,
-                                },
-                                shouldGenerateTransactionThreadReport: true,
-                                isASAPSubmitBetaEnabled: false,
-                                currentUserAccountIDParam: 123,
-                                currentUserEmailParam: 'existing@example.com',
-                                transactionViolations: {},
-                                policyRecentlyUsedCurrencies: [],
-                                isSelfTourViewed: false,
-                                quickAction: undefined,
-                                existingTransactionDraft: undefined,
-                                personalDetails: {},
-                                delegateAccountID: undefined,
-                                isTrackIntentUser: false,
-                                formatPhoneNumber,
-                                rules: undefined,
-                            });
-                        }
-                        return waitForBatchedUpdates();
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.POLICY,
-                                    callback: (allPolicies) => {
-                                        connection.unsubscribe();
-                                        policy = Object.values(allPolicies ?? {}).find((p): p is OnyxEntry<Policy> => p?.name === "Carlos's Workspace");
-                                        expect(policy).toBeTruthy();
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
+                    }
+                    return waitForBatchedUpdates();
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
 
-                                        Onyx.merge(`report_${expenseReport?.reportID}`, {
-                                            statusNum: 0,
-                                            stateNum: 0,
-                                        });
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    // Switch session to Carlos (admin) to test canIOUBePaid from the payer's perspective
-                    .then(() =>
-                        Onyx.merge(ONYXKEYS.SESSION, {
-                            accountID: CARLOS_ACCOUNT_ID,
-                            email: CARLOS_EMAIL,
+                                    resolve();
+                                    // Report is closed since the default policy settings is Submit and Close
+                                    expect(expenseReport?.stateNum).toBe(2);
+                                    expect(expenseReport?.statusNum).toBe(2);
+
+                                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(true);
+                                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(true);
+                                },
+                            });
                         }),
-                    )
-                    .then(() => waitForBatchedUpdates())
-                    .then(() => {
-                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(true);
-                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(true);
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
-
-                                        resolve();
-                                        // Verify report is a draft
-                                        expect(expenseReport?.stateNum).toBe(0);
-                                        expect(expenseReport?.statusNum).toBe(0);
-
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(false);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(false);
-                                    },
-                                });
-                            }),
-                    )
-                    .then(async () => {
+                )
+                .then(() => {
+                    if (policy) {
+                        const reportToArchive = [];
                         if (expenseReport) {
-                            const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
-                            submitReport({
-                                rules: undefined,
-                                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                                submitterLogin: undefined,
-                                personalDetailsByLogins: {},
-                                expenseReport,
-                                expenseReportTransactions,
-                                policy,
-                                currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
-                                currentUserEmailParam: CARLOS_EMAIL,
-                                hasViolations: true,
-                                isASAPSubmitBetaEnabled: true,
-                                userBillingGracePeriodEnds: undefined,
-                                amountOwed: 0,
-                                ownerBillingGracePeriodEnd: undefined,
-                                delegateAccountID: undefined,
-                                isTrackIntentUser: false,
-                            });
+                            reportToArchive.push(expenseReport);
                         }
-                        return waitForBatchedUpdates();
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
-
-                                        resolve();
-                                        // Report is closed since the default policy settings is Submit and Close
-                                        expect(expenseReport?.stateNum).toBe(2);
-                                        expect(expenseReport?.statusNum).toBe(2);
-
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(true);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(true);
-                                    },
-                                });
-                            }),
-                    )
-                    .then(() => {
-                        if (policy) {
-                            const reportToArchive = [];
-                            if (expenseReport) {
-                                reportToArchive.push(expenseReport);
-                            }
-                            if (chatReport) {
-                                reportToArchive.push(chatReport);
-                            }
-
-                            deleteWorkspace({
-                                policies: {
-                                    [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
-                                },
-                                policyID: policy.id,
-                                personalPolicyID: undefined,
-                                activePolicyID: undefined,
-                                policyName: policy.name,
-                                lastAccessedWorkspacePolicyID: undefined,
-                                policyCardFeeds: undefined,
-                                lastSelectedFeed: undefined,
-                                lastSelectedExpensifyCardFeed: undefined,
-                                reportsToArchive: reportToArchive,
-                                transactionViolations: undefined,
-                                reimbursementAccountError: undefined,
-                                lastUsedPaymentMethods: undefined,
-                                localeCompare,
-                                currentUserAccountID: CARLOS_ACCOUNT_ID,
-                                currentUserLogin: CARLOS_EMAIL,
-                                accountIDToLogin: {},
-                            });
+                        if (chatReport) {
+                            reportToArchive.push(chatReport);
                         }
-                        return waitForBatchedUpdates();
-                    })
-                    .then(() => {
-                        // Delete workspace action will be replaced with archive workspace.
-                        // Simulate archive workspace response with merging archivedDate to the policy.
-                        return Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`, {
-                            archivedDate: DateUtils.getDBTime(),
+
+                        deleteWorkspace({
+                            policies: {
+                                [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
+                            },
+                            policyID: policy.id,
+                            personalPolicyID: undefined,
+                            activePolicyID: undefined,
+                            policyName: policy.name,
+                            lastAccessedWorkspacePolicyID: undefined,
+                            policyCardFeeds: undefined,
+                            lastSelectedFeed: undefined,
+                            lastSelectedExpensifyCardFeed: undefined,
+                            reportsToArchive: reportToArchive,
+                            transactionViolations: undefined,
+                            reimbursementAccountError: undefined,
+                            lastUsedPaymentMethods: undefined,
+                            localeCompare,
+                            currentUserAccountID: CARLOS_ACCOUNT_ID,
+                            currentUserLogin: CARLOS_EMAIL,
+                            accountIDToLogin: {},
                         });
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.POLICY,
-                                    callback: (allPolicies) => {
-                                        connection.unsubscribe();
-                                        policy = Object.values(allPolicies ?? {}).find((p): p is OnyxEntry<Policy> => p?.id === policy?.id);
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
+                    }
+                    return waitForBatchedUpdates();
+                })
+                .then(() => {
+                    // Delete workspace action will be replaced with archive workspace.
+                    // Simulate archive workspace response with merging archivedDate to the policy.
+                    return Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`, {
+                        archivedDate: DateUtils.getDBTime(),
+                    });
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.POLICY,
+                                callback: (allPolicies) => {
+                                    connection.unsubscribe();
+                                    policy = Object.values(allPolicies ?? {}).find((p): p is OnyxEntry<Policy> => p?.id === policy?.id);
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
 
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(false);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(false);
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-            );
+                                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(false);
+                                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(false);
+                                    resolve();
+                                },
+                            });
+                        }),
+                );
         });
         it('correctly implements error handling', () => {
             const amount = 10000;
@@ -1321,253 +1319,251 @@ describe('actions/IOU/ReportWorkflow', () => {
             let chatReport: OnyxEntry<Report>;
             let policy: OnyxEntry<Policy>;
 
-            return (
-                waitForBatchedUpdates()
-                    .then(() => {
-                        createWorkspace({
+            return waitForBatchedUpdates()
+                .then(() => {
+                    createWorkspace({
+                        conciergeChat: undefined,
+                        policyOwner: {
+                            email: CARLOS_EMAIL,
+                            accountID: CARLOS_ACCOUNT_ID,
+                        },
+                        makeMeAdmin: true,
+                        policyName: "Carlos's Workspace",
+                        policyID: undefined,
+                        engagementChoice: CONST.ONBOARDING_CHOICES.CHAT_SPLIT,
+                        introSelected: {choice: CONST.ONBOARDING_CHOICES.CHAT_SPLIT},
+                        currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
+                        currentUserEmailParam: CARLOS_EMAIL,
+                        currency: undefined,
+                        isSelfTourViewed: false,
+                        hasActiveAdminPolicies: false,
+                        hasOwnedPaidPolicy: false,
+                        activePolicy: undefined,
+                        delegateAccountID: undefined,
+                    });
+                    return waitForBatchedUpdates();
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                .then(() => {
+                    if (chatReport) {
+                        requestMoney({
+                            personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                            isVendorMatchingBetaEnabled: false,
+                            getCurrencyDecimals: getCurrencyDecimalsLocal,
                             conciergeChat: undefined,
-                            policyOwner: {
-                                email: CARLOS_EMAIL,
-                                accountID: CARLOS_ACCOUNT_ID,
+                            report: chatReport,
+                            participantParams: {
+                                payeeEmail: RORY_EMAIL,
+                                payeeAccountID: RORY_ACCOUNT_ID,
+                                participant: {
+                                    login: CARLOS_EMAIL,
+                                    accountID: CARLOS_ACCOUNT_ID,
+                                    isPolicyExpenseChat: true,
+                                    reportID: chatReport.reportID,
+                                },
                             },
-                            makeMeAdmin: true,
-                            policyName: "Carlos's Workspace",
-                            policyID: undefined,
-                            engagementChoice: CONST.ONBOARDING_CHOICES.CHAT_SPLIT,
-                            introSelected: {choice: CONST.ONBOARDING_CHOICES.CHAT_SPLIT},
+                            transactionParams: {
+                                amount,
+                                attendees: [],
+                                currency: CONST.CURRENCY.USD,
+                                created: '',
+                                merchant,
+                                comment,
+                                reimbursable: true,
+                            },
+                            shouldGenerateTransactionThreadReport: true,
+                            isASAPSubmitBetaEnabled: false,
+                            currentUserAccountIDParam: 123,
+                            currentUserEmailParam: 'existing@example.com',
+                            transactionViolations: {},
+                            policyRecentlyUsedCurrencies: [],
+                            isSelfTourViewed: false,
+                            quickAction: undefined,
+                            existingTransactionDraft: undefined,
+                            personalDetails: {},
+                            delegateAccountID: undefined,
+                            isTrackIntentUser: false,
+                            formatPhoneNumber,
+                            rules: undefined,
+                        });
+                    }
+                    return waitForBatchedUpdates();
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                .then(() => {
+                    if (chatReport) {
+                        requestMoney({
+                            personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                            isVendorMatchingBetaEnabled: false,
+                            getCurrencyDecimals: getCurrencyDecimalsLocal,
+                            conciergeChat: undefined,
+                            report: chatReport,
+                            participantParams: {
+                                payeeEmail: RORY_EMAIL,
+                                payeeAccountID: RORY_ACCOUNT_ID,
+                                participant: {
+                                    login: CARLOS_EMAIL,
+                                    accountID: CARLOS_ACCOUNT_ID,
+                                    isPolicyExpenseChat: true,
+                                    reportID: chatReport.reportID,
+                                },
+                            },
+                            transactionParams: {
+                                amount,
+                                attendees: [],
+                                currency: CONST.CURRENCY.USD,
+                                created: '',
+                                merchant,
+                                comment,
+                                reimbursable: true,
+                            },
+                            shouldGenerateTransactionThreadReport: true,
+                            isASAPSubmitBetaEnabled: false,
+                            currentUserAccountIDParam: 123,
+                            currentUserEmailParam: 'existing@example.com',
+                            transactionViolations: {},
+                            policyRecentlyUsedCurrencies: [],
+                            isSelfTourViewed: false,
+                            quickAction: undefined,
+                            existingTransactionDraft: undefined,
+                            personalDetails: {},
+                            delegateAccountID: undefined,
+                            isTrackIntentUser: false,
+                            formatPhoneNumber,
+                            rules: undefined,
+                        });
+                    }
+                    return waitForBatchedUpdates();
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.POLICY,
+                                callback: (allPolicies) => {
+                                    connection.unsubscribe();
+                                    policy = Object.values(allPolicies ?? {}).find((p): p is OnyxEntry<Policy> => p?.name === "Carlos's Workspace");
+                                    expect(policy).toBeTruthy();
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
+
+                                    Onyx.merge(`report_${expenseReport?.reportID}`, {
+                                        statusNum: 0,
+                                        stateNum: 0,
+                                    });
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                // Switch session to Carlos (admin) to test canIOUBePaid from the payer's perspective
+                .then(() =>
+                    Onyx.merge(ONYXKEYS.SESSION, {
+                        accountID: CARLOS_ACCOUNT_ID,
+                        email: CARLOS_EMAIL,
+                    }),
+                )
+                .then(() => waitForBatchedUpdates())
+                .then(() => {
+                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(true);
+                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(true);
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
+
+                                    // Verify report is a draft
+                                    expect(expenseReport?.stateNum).toBe(0);
+                                    expect(expenseReport?.statusNum).toBe(0);
+                                    resolve();
+                                },
+                            });
+                        }),
+                )
+                .then(async () => {
+                    mockFetch?.fail?.();
+                    if (expenseReport) {
+                        const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
+                        submitReport({
+                            rules: undefined,
+                            getCurrencyDecimals: getCurrencyDecimalsLocal,
+                            submitterLogin: undefined,
+                            personalDetailsByLogins: {},
+                            expenseReport,
+                            expenseReportTransactions,
+                            policy: undefined,
                             currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
                             currentUserEmailParam: CARLOS_EMAIL,
-                            currency: undefined,
-                            isSelfTourViewed: false,
-                            hasActiveAdminPolicies: false,
-                            hasOwnedPaidPolicy: false,
-                            activePolicy: undefined,
+                            hasViolations: true,
+                            isASAPSubmitBetaEnabled: true,
+                            userBillingGracePeriodEnds: undefined,
+                            amountOwed: 0,
+                            ownerBillingGracePeriodEnd: undefined,
                             delegateAccountID: undefined,
+                            isTrackIntentUser: false,
                         });
-                        return waitForBatchedUpdates();
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    .then(() => {
-                        if (chatReport) {
-                            requestMoney({
-                                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
-                                isVendorMatchingBetaEnabled: false,
-                                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                                conciergeChat: undefined,
-                                report: chatReport,
-                                participantParams: {
-                                    payeeEmail: RORY_EMAIL,
-                                    payeeAccountID: RORY_ACCOUNT_ID,
-                                    participant: {
-                                        login: CARLOS_EMAIL,
-                                        accountID: CARLOS_ACCOUNT_ID,
-                                        isPolicyExpenseChat: true,
-                                        reportID: chatReport.reportID,
-                                    },
-                                },
-                                transactionParams: {
-                                    amount,
-                                    attendees: [],
-                                    currency: CONST.CURRENCY.USD,
-                                    created: '',
-                                    merchant,
-                                    comment,
-                                    reimbursable: true,
-                                },
-                                shouldGenerateTransactionThreadReport: true,
-                                isASAPSubmitBetaEnabled: false,
-                                currentUserAccountIDParam: 123,
-                                currentUserEmailParam: 'existing@example.com',
-                                transactionViolations: {},
-                                policyRecentlyUsedCurrencies: [],
-                                isSelfTourViewed: false,
-                                quickAction: undefined,
-                                existingTransactionDraft: undefined,
-                                personalDetails: {},
-                                delegateAccountID: undefined,
-                                isTrackIntentUser: false,
-                                formatPhoneNumber,
-                                rules: undefined,
-                            });
-                        }
-                        return waitForBatchedUpdates();
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    .then(() => {
-                        if (chatReport) {
-                            requestMoney({
-                                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
-                                isVendorMatchingBetaEnabled: false,
-                                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                                conciergeChat: undefined,
-                                report: chatReport,
-                                participantParams: {
-                                    payeeEmail: RORY_EMAIL,
-                                    payeeAccountID: RORY_ACCOUNT_ID,
-                                    participant: {
-                                        login: CARLOS_EMAIL,
-                                        accountID: CARLOS_ACCOUNT_ID,
-                                        isPolicyExpenseChat: true,
-                                        reportID: chatReport.reportID,
-                                    },
-                                },
-                                transactionParams: {
-                                    amount,
-                                    attendees: [],
-                                    currency: CONST.CURRENCY.USD,
-                                    created: '',
-                                    merchant,
-                                    comment,
-                                    reimbursable: true,
-                                },
-                                shouldGenerateTransactionThreadReport: true,
-                                isASAPSubmitBetaEnabled: false,
-                                currentUserAccountIDParam: 123,
-                                currentUserEmailParam: 'existing@example.com',
-                                transactionViolations: {},
-                                policyRecentlyUsedCurrencies: [],
-                                isSelfTourViewed: false,
-                                quickAction: undefined,
-                                existingTransactionDraft: undefined,
-                                personalDetails: {},
-                                delegateAccountID: undefined,
-                                isTrackIntentUser: false,
-                                formatPhoneNumber,
-                                rules: undefined,
-                            });
-                        }
-                        return waitForBatchedUpdates();
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.POLICY,
-                                    callback: (allPolicies) => {
-                                        connection.unsubscribe();
-                                        policy = Object.values(allPolicies ?? {}).find((p): p is OnyxEntry<Policy> => p?.name === "Carlos's Workspace");
-                                        expect(policy).toBeTruthy();
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
+                    }
+                    return waitForBatchedUpdates();
+                })
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            const connection = Onyx.connect({
+                                key: ONYXKEYS.COLLECTION.REPORT,
+                                callback: (allReports) => {
+                                    connection.unsubscribe();
+                                    expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
 
-                                        Onyx.merge(`report_${expenseReport?.reportID}`, {
-                                            statusNum: 0,
-                                            stateNum: 0,
-                                        });
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    // Switch session to Carlos (admin) to test canIOUBePaid from the payer's perspective
-                    .then(() =>
-                        Onyx.merge(ONYXKEYS.SESSION, {
-                            accountID: CARLOS_ACCOUNT_ID,
-                            email: CARLOS_EMAIL,
+                                    // Report was submitted with some fail
+                                    expect(expenseReport?.stateNum).toBe(0);
+                                    expect(expenseReport?.statusNum).toBe(0);
+                                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(false);
+                                    expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(false);
+                                    resolve();
+                                },
+                            });
                         }),
-                    )
-                    .then(() => waitForBatchedUpdates())
-                    .then(() => {
-                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(true);
-                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(true);
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
-
-                                        // Verify report is a draft
-                                        expect(expenseReport?.stateNum).toBe(0);
-                                        expect(expenseReport?.statusNum).toBe(0);
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-                    .then(async () => {
-                        mockFetch?.fail?.();
-                        if (expenseReport) {
-                            const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
-                            submitReport({
-                                rules: undefined,
-                                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                                submitterLogin: undefined,
-                                personalDetailsByLogins: {},
-                                expenseReport,
-                                expenseReportTransactions,
-                                policy: undefined,
-                                currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
-                                currentUserEmailParam: CARLOS_EMAIL,
-                                hasViolations: true,
-                                isASAPSubmitBetaEnabled: true,
-                                userBillingGracePeriodEnds: undefined,
-                                amountOwed: 0,
-                                ownerBillingGracePeriodEnd: undefined,
-                                delegateAccountID: undefined,
-                                isTrackIntentUser: false,
-                            });
-                        }
-                        return waitForBatchedUpdates();
-                    })
-                    .then(
-                        () =>
-                            new Promise<void>((resolve) => {
-                                const connection = Onyx.connect({
-                                    key: ONYXKEYS.COLLECTION.REPORT,
-                                    callback: (allReports) => {
-                                        connection.unsubscribe();
-                                        expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
-
-                                        // Report was submitted with some fail
-                                        expect(expenseReport?.stateNum).toBe(0);
-                                        expect(expenseReport?.statusNum).toBe(0);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(false);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(false);
-                                        resolve();
-                                    },
-                                });
-                            }),
-                    )
-            );
+                );
         });
 
         it('should not set stateNum, statusNum, or nextStep optimistically when submitting with Dynamic External Workflow policy', () => {
@@ -6075,13 +6071,20 @@ describe('actions/IOU/ReportWorkflow', () => {
             await Onyx.clear();
         });
 
+        const getNewExpenseReport = async () => {
+            const allReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+            return Object.values(allReports ?? {}).find((report) => report?.chatReportID === expenseReport.chatReportID && report?.reportID !== expenseReport.reportID);
+        };
+
         it('the new expense report should be an outstanding report when approving partially', async () => {
+            // Given a submitted expense report on a workspace that requires approval
             await Onyx.set(ONYXKEYS.SESSION, {
                 email: adminEmail,
                 accountID: adminAccountID,
             });
 
-            const newExpenseReportID = approveMoneyRequest({
+            // When only part of the report is approved, which moves the rest to a new report
+            approveMoneyRequest({
                 personalDetailsByLogins: {},
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -6104,7 +6107,8 @@ describe('actions/IOU/ReportWorkflow', () => {
             });
             await waitForBatchedUpdates();
 
-            const newExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${newExpenseReportID}`);
+            // Then the new report is outstanding, because it still has to be approved
+            const newExpenseReport = await getNewExpenseReport();
             expect(newExpenseReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
             expect(newExpenseReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
         });
@@ -6157,7 +6161,7 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // When only the unheld expenses are approved
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReportWithHeldAmount.reportID);
-            const newExpenseReportID = approveMoneyRequest({
+            approveMoneyRequest({
                 expenseReportTransactions,
                 personalDetailsByLogins: {},
                 rules: undefined,
@@ -6185,7 +6189,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(approvedReport?.total).toBe(-600);
             expect(approvedReport?.reimbursableTotal).toBe(-600);
 
-            const heldReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${newExpenseReportID}`);
+            const heldReport = await getNewExpenseReport();
             expect(heldReport?.type).toBe(CONST.REPORT.TYPE.EXPENSE);
             expect(heldReport?.total).toBe(-400);
             expect(heldReport?.chatReportID).toBe(expenseReport.chatReportID);

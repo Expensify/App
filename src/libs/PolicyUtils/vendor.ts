@@ -578,7 +578,12 @@ function getVendorDisplayName(policy: OnyxEntry<Policy>, vendor: TransactionComm
  * the stored ID only while an active source is still hydrating. This keeps every merchant-rule
  * surface consistent after an accounting connection is disconnected.
  */
-function getVendorRuleDisplayValue(policy: OnyxEntry<Policy>, vendorID: string, unavailableLabel: string): string {
+function getVendorRuleDisplayValue(policy: OnyxEntry<Policy>, vendorID: string, unavailableLabel: string, noneLabel: string): string {
+    // "None" is no vendor in any integration, so it never resolves to a name or reads as unavailable
+    if (vendorID === CONST.RULES.VENDOR_ID_NONE) {
+        return noneLabel;
+    }
+
     const activeVendorName = getMatchingVendorByID(policy, vendorID)?.name;
     if (activeVendorName) {
         return activeVendorName;

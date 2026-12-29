@@ -2948,18 +2948,22 @@ describe('ReportAlternateTextUtils', () => {
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION,
                 {officeID: 'OFFICE1', name: 'Headquarters', address: {addressStreet: '88 Kearny St', city: 'San Francisco', state: 'CA', zipCode: '94108', country: 'US'}},
-                getAddedOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getAddedOfficeLocationMessage(t, action),
             ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION,
                 {officeID: 'OFFICE1', name: 'HQ', updatedField: CONST.POLICY.OFFICE_LOCATION_FIELD.NAME, newValue: 'HQ', oldValue: 'Headquarters'},
-                getUpdatedOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedOfficeLocationMessage(t, action),
             ],
-            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION, {officeID: 'OFFICE1', name: 'Headquarters'}, getDeletedOfficeLocationMessage],
+            [
+                CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION,
+                {officeID: 'OFFICE1', name: 'Headquarters'},
+                (t: typeof translateLocal, action: ReportAction) => getDeletedOfficeLocationMessage(t, action),
+            ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION,
                 {accountID: 1, email: 'member@test.com', name: 'Member One', officeID: 'OFFICE2', officeName: 'New Jersey Office', oldOfficeID: '', oldOfficeName: ''},
-                getUpdatedEmployeeOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedEmployeeOfficeLocationMessage(t, formatPhoneNumber, action),
             ],
         ] as const)('%s action', async (actionName, originalMessage, getMessage) => {
             // Given an office location change log, whose stored text is Auth's English message
@@ -4075,7 +4079,7 @@ describe('ReportAlternateTextUtils', () => {
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
                 });
-                expect(lastMessage).toBe(getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString));
+                expect(lastMessage).toBe(getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString));
             });
         });
 
@@ -4113,7 +4117,7 @@ describe('ReportAlternateTextUtils', () => {
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
                 });
-                expect(lastMessage).toBe(getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString));
+                expect(lastMessage).toBe(getApprovalLimitUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString));
             });
         });
     });
@@ -4299,33 +4303,31 @@ describe('ReportAlternateTextUtils', () => {
                 {accountID: 2, avatar: 'https://example.com/two.png', pronouns: 'she/her', login: 'two@example.com'},
             ];
 
-            return (
-                waitForBatchedUpdates()
-                    // When Onyx is updated to contain that report
-                    .then(() =>
-                        act(async () => {
-                            await Onyx.multiSet({
-                                [ONYXKEYS.PERSONAL_DETAILS_LIST]: LHNTestUtils.fakePersonalDetails,
-                            });
-                        }),
-                    )
-                    .then(() => {
-                        const result = getWelcomeMessage({
-                            report: MOCK_REPORT,
-                            policy: undefined,
-                            invoiceReceiverPolicy: undefined,
-                            participantPersonalDetailList,
-                            translate: translateLocal,
-                            localeCompare,
-                            conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
-                            formatPhoneNumber,
+            return waitForBatchedUpdates()
+                // When Onyx is updated to contain that report
+                .then(() =>
+                    act(async () => {
+                        await Onyx.multiSet({
+                            [ONYXKEYS.PERSONAL_DETAILS_LIST]: LHNTestUtils.fakePersonalDetails,
                         });
-                        expect(result.messageHtml).toContain('This chat is with');
-                        expect(result.messageHtml).toContain('<user-details accountid="1">');
-                        expect(result.messageHtml).toContain('<user-details accountid="2">');
-                        expect(result.messageHtml).toContain('</user-details> and');
-                    })
-            );
+                    }),
+                )
+                .then(() => {
+                    const result = getWelcomeMessage({
+                        report: MOCK_REPORT,
+                        policy: undefined,
+                        invoiceReceiverPolicy: undefined,
+                        participantPersonalDetailList,
+                        translate: translateLocal,
+                        localeCompare,
+                        conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                        formatPhoneNumber,
+                    });
+                    expect(result.messageHtml).toContain('This chat is with');
+                    expect(result.messageHtml).toContain('<user-details accountid="1">');
+                    expect(result.messageHtml).toContain('<user-details accountid="2">');
+                    expect(result.messageHtml).toContain('</user-details> and');
+                });
         });
 
         it('returns correct messageText for a single user DM chat', async () => {
@@ -4433,43 +4435,41 @@ describe('ReportAlternateTextUtils', () => {
                 {accountID: 1, displayName: 'One', avatar: 'https://example.com/one.png', pronouns: 'they/them', login: 'One'},
                 {accountID: 2, displayName: 'Two', avatar: 'https://example.com/two.png', pronouns: 'she/her', login: 'Two'},
             ];
-            return (
-                waitForBatchedUpdates()
-                    // Given a "chat room" report (ie. a policy announce room) is stored in Onyx
-                    .then(() =>
-                        act(async () => {
-                            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${MOCK_REPORT.reportID}`, MOCK_REPORT);
-                        }),
-                    )
+            return waitForBatchedUpdates()
+                // Given a "chat room" report (ie. a policy announce room) is stored in Onyx
+                .then(() =>
+                    act(async () => {
+                        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${MOCK_REPORT.reportID}`, MOCK_REPORT);
+                    }),
+                )
 
-                    // And that report is archived
-                    .then(() =>
-                        act(async () => {
-                            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${MOCK_REPORT.reportID}`, {private_isArchived: new Date().toString()});
-                        }),
-                    )
+                // And that report is archived
+                .then(() =>
+                    act(async () => {
+                        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${MOCK_REPORT.reportID}`, {private_isArchived: new Date().toString()});
+                    }),
+                )
 
-                    // When the welcome message is retrieved
-                    .then(() => {
-                        // Simulate how components call getWelcomeMessage() by using the hook useReportIsArchived() to see if the report is archived
-                        const {result: isReportArchived} = renderHook(() => useReportIsArchived(MOCK_REPORT?.reportID));
-                        return getWelcomeMessage({
-                            report: MOCK_REPORT,
-                            policy: undefined,
-                            invoiceReceiverPolicy: undefined,
-                            participantPersonalDetailList,
-                            translate: translateLocal,
-                            localeCompare,
-                            conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
-                            derivedReportName: 'Report (archived)',
-                            isReportArchived: isReportArchived.current,
-                            formatPhoneNumber,
-                        });
-                    })
+                // When the welcome message is retrieved
+                .then(() => {
+                    // Simulate how components call getWelcomeMessage() by using the hook useReportIsArchived() to see if the report is archived
+                    const {result: isReportArchived} = renderHook(() => useReportIsArchived(MOCK_REPORT?.reportID));
+                    return getWelcomeMessage({
+                        report: MOCK_REPORT,
+                        policy: undefined,
+                        invoiceReceiverPolicy: undefined,
+                        participantPersonalDetailList,
+                        translate: translateLocal,
+                        localeCompare,
+                        conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                        derivedReportName: 'Report (archived)',
+                        isReportArchived: isReportArchived.current,
+                        formatPhoneNumber,
+                    });
+                })
 
-                    // Then the welcome message should indicate the report is archived
-                    .then((result) => expect(result.messageText).toBe("You missed the party in Report (archived), there's nothing to see here."))
-            );
+                // Then the welcome message should indicate the report is archived
+                .then((result) => expect(result.messageText).toBe("You missed the party in Report (archived), there's nothing to see here."));
         });
 
         it('returns a welcome message for a non-archived chat room', () => {
@@ -4481,35 +4481,33 @@ describe('ReportAlternateTextUtils', () => {
                 {accountID: 1, displayName: 'One', avatar: 'https://example.com/one.png', pronouns: 'they/them', login: 'one@example.com'},
                 {accountID: 2, displayName: 'Two', avatar: 'https://example.com/two.png', pronouns: 'she/her', login: 'two@example.com'},
             ];
-            return (
-                waitForBatchedUpdates()
-                    // Given a "chat room" report (ie. a policy announce room) is stored in Onyx
-                    .then(() =>
-                        act(async () => {
-                            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${MOCK_REPORT.reportID}`, MOCK_REPORT);
-                        }),
-                    )
+            return waitForBatchedUpdates()
+                // Given a "chat room" report (ie. a policy announce room) is stored in Onyx
+                .then(() =>
+                    act(async () => {
+                        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${MOCK_REPORT.reportID}`, MOCK_REPORT);
+                    }),
+                )
 
-                    // When the welcome message is retrieved
-                    .then(() => {
-                        // Simulate how components call getWelcomeMessage() by using the hook useReportIsArchived() to see if the report is archived
-                        const {result: isReportArchived} = renderHook(() => useReportIsArchived(MOCK_REPORT?.reportID));
-                        return getWelcomeMessage({
-                            report: MOCK_REPORT,
-                            policy: undefined,
-                            invoiceReceiverPolicy: undefined,
-                            participantPersonalDetailList,
-                            translate: translateLocal,
-                            localeCompare,
-                            conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
-                            isReportArchived: isReportArchived.current,
-                            formatPhoneNumber,
-                        });
-                    })
+                // When the welcome message is retrieved
+                .then(() => {
+                    // Simulate how components call getWelcomeMessage() by using the hook useReportIsArchived() to see if the report is archived
+                    const {result: isReportArchived} = renderHook(() => useReportIsArchived(MOCK_REPORT?.reportID));
+                    return getWelcomeMessage({
+                        report: MOCK_REPORT,
+                        policy: undefined,
+                        invoiceReceiverPolicy: undefined,
+                        participantPersonalDetailList,
+                        translate: translateLocal,
+                        localeCompare,
+                        conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                        isReportArchived: isReportArchived.current,
+                        formatPhoneNumber,
+                    });
+                })
 
-                    // Then the welcome message should explain the purpose of the room
-                    .then((result) => expect(result.messageText).toBe('This chat is with everyone in Unavailable workspace. Use it for the most important announcements.'))
-            );
+                // Then the welcome message should explain the purpose of the room
+                .then((result) => expect(result.messageText).toBe('This chat is with everyone in Unavailable workspace. Use it for the most important announcements.'));
         });
 
         it('should return correct welcome message for invoice room with business receiver', () => {

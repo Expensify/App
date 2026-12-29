@@ -47,6 +47,18 @@ const SENSITIVE_KEYS = new Set([
     'intacctPassword',
     'netSuiteTokenID',
     'netSuiteTokenSecret',
+    // UpdatePrivatePersonalDetails sends the user's legal name, date of birth, phone number and address under these names.
+    'legalFirstName',
+    'legalLastName',
+    'dob',
+    'phoneNumber',
+    'addressStreet',
+    'addressStreet2',
+    'addressCity',
+    'addressState',
+    'addressProvince',
+    'addressZip',
+    'addressCountry',
     // These are sent as JSON strings, so key matching can't see the SSN and bank fields inside them.
     'inputs',
     'beneficialOwners',
@@ -92,13 +104,11 @@ function sanitizeLogParams<T>(params: T, depth = 0): T | Record<string, unknown>
  * and strips query parameters that may contain tokens.
  */
 function sanitizeUrlForLogging(url: string): string {
-    return (
-        url
-            // Redact validateCode in /v/:accountID/:validateCode and /u/:accountID/:validateCode
-            .replace(/\/([vu])\/(\d+)\/[^/?#]+/, '/$1/$2/<redacted>')
-            // Strip query string (may contain authToken, token, etc.)
-            .replace(/\?.*$/, '?<redacted>')
-    );
+    return url
+        // Redact validateCode in /v/:accountID/:validateCode and /u/:accountID/:validateCode
+        .replace(/\/([vu])\/(\d+)\/[^/?#]+/, '/$1/$2/<redacted>')
+        // Strip query string (may contain authToken, token, etc.)
+        .replace(/\?.*$/, '?<redacted>');
 }
 
 export default sanitizeLogParams;

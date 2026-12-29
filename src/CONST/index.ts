@@ -43,7 +43,8 @@ const EMOJIS_REGEX =
 
 // Creating a default array and object this way because objects ({}) and arrays ([]) are not stable types.
 // Freezing the array ensures that it cannot be unintentionally modified.
-const EMPTY_ARRAY = Object.freeze([]);
+const EMPTY_ARRAY: never[] = [];
+Object.freeze(EMPTY_ARRAY);
 const EMPTY_OBJECT = Object.freeze({});
 // Shared immutable map used in hot paths that only read from the instance.
 const EMPTY_MAP = new Map<string, string>();
@@ -271,6 +272,7 @@ const EMAIL = {
     SVFG: 'svfg@expensify.com',
     EXPENSIFY_EMAIL_DOMAIN: '@expensify.com',
     EXPENSIFY_TEAM_EMAIL_DOMAIN: '@team.expensify.com',
+    EXPENSIFY_CASH_EMAIL_DOMAIN: '@expensify.cash',
     TEAM: 'team@expensify.com',
     QA_GUIDE: 'qa.guide@team.expensify.com',
 };
@@ -1046,6 +1048,7 @@ const CONST = {
             OPEN: 'OPEN',
             DELETED: 'DELETED',
             LOCKED: 'LOCKED',
+            VALIDATION_FAILED: 'VALIDATION_FAILED',
         },
         MAX_LENGTH: {
             FULL_SSN: 9,
@@ -1082,6 +1085,10 @@ const CONST = {
                 'resultcode.no.dob.available',
                 'resultcode.ssn.issued.prior.to.dob',
             ],
+        },
+        NOC_CODE: {
+            INSUFFICIENT_FUNDS: ['R01', 'R09'] as string[],
+            DEBIT_BLOCKED: ['R05', 'R06', 'R07', 'R08', 'R10', 'R11', 'R16', 'R23', 'R29'] as string[],
         },
     },
     CORPAY_DOCUMENT: {
@@ -1641,6 +1648,7 @@ const CONST = {
             OPEN: 'OPEN',
             DELETED: 'DELETED',
             LOCKED: 'LOCKED',
+            VALIDATION_FAILED: 'VALIDATION_FAILED',
         },
     },
     ENABLE_GLOBAL_REIMBURSEMENTS: {
@@ -2281,6 +2289,8 @@ const CONST = {
         // The backend rejects moving an expense into a report that already holds this many transactions, so the App
         // blocks the move up front with a warning instead of letting it fail silently.
         MAX_TRANSACTIONS: 500,
+        // The server accepts up to 50 source reports per merge, plus the report that is kept.
+        MAX_REPORTS_TO_MERGE: 51,
         UNREPORTED_REPORT_ID: '0',
         TRASH_REPORT_ID: '-1',
         SPLIT_REPORT_ID: '-2',
@@ -3431,6 +3441,9 @@ const CONST = {
         ATTRIBUTE_TONES_DURATION_MS: 'tones_duration_ms',
         ATTRIBUTE_TONES_OUTCOME: 'tones_outcome',
         ATTRIBUTE_CAPTURED_RECEIPT_PREVIEW_MS: 'captured_receipt_preview_ms',
+        ATTRIBUTE_BEFORE_RENDER_MS: 'before_render_ms',
+        ATTRIBUTE_RENDER_MS: 'render_ms',
+        ATTRIBUTE_AFTER_COMMIT_MS: 'after_commit_ms',
         ATTRIBUTE_PHOTO_WIDTH: 'photo_width',
         ATTRIBUTE_PHOTO_HEIGHT: 'photo_height',
         ATTRIBUTE_CAPTURE_DURATION_MS: 'capture_duration_ms',
@@ -4978,19 +4991,20 @@ const CONST = {
         TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID: 'travelInvoicingSettlementsBankAccountID',
         FIELD_MAPPING_PREFIX: 'fieldMapping_',
         CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
-        SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
     },
 
     /**
      * The UK/EU Expensify Card program settles in GBP or EUR. The backend keeps the settings of each
      * currency under a key made of the card program and the currency.
      */
-    DUALENTRY_SETTLEMENT_STREAM: {
+    ACCOUNTING_SETTLEMENT_STREAM: {
         GBP: 'GB:GBP',
         EUR: 'GB:EUR',
     },
 
-    DUALENTRY_SETTLEMENT_STREAM_SETTING: {
+    ACCOUNTING_SETTLEMENT_STREAM_PREFIX: 'settlementStream_',
+
+    ACCOUNTING_SETTLEMENT_STREAM_SETTING: {
         ENABLED: 'enabled',
         BANK_ACCOUNT_ID: 'bankAccountID',
         CARD_ACCOUNT_ID: 'cardAccountID',
@@ -8695,14 +8709,8 @@ const CONST = {
         },
     },
 
-    /**
-     * native IDs for close buttons in Overlay component
-     */
-    OVERLAY: {
-        TOP_BUTTON_NATIVE_ID: 'overLayTopButton',
-        BOTTOM_BUTTON_NATIVE_ID: 'overLayBottomButton',
-    },
-
+    /** The form does not validate a field that loses focus to this button, so that no error flashes while a pane closes. */
+    OVERLAY_BUTTON_NATIVE_ID: 'overlayButton',
     BACK_BUTTON_NATIVE_ID: 'backButton',
     EMOJI_PICKER_BUTTON_NATIVE_ID: 'emojiPickerButton',
 
@@ -9156,6 +9164,10 @@ const CONST = {
         MAX_CACHED_PINNED_SNAPSHOTS: 25,
         // Keep in sync with FilterUtils::MAX_KEYWORD_TOKENS in Auth.
         MAX_KEYWORD_TOKENS: 50,
+        // Matches Auth's FilterUtils::isShortReportIDKeyword. Keep in sync with SHORT_REPORT_REFERENCE_REGEX in searchParser.peggy.
+        SHORT_REPORT_REFERENCE_REGEX: /^R00[0-9A-Za-z]{9}$/,
+        // Decodes to reportID 0, which means unreported expenses, so the parser keeps it a keyword. Keep in sync with searchParser.peggy.
+        UNREPORTED_SHORT_REPORT_REFERENCE: 'R00000000000',
         QUERY_ERROR_UUID: {
             TOO_MANY_KEYWORDS: '0e6765b2-f874-4750-b437-0a9b02ecf1d7',
             INVALID_REPORT_ID: '4a98efa5-a7f8-4413-9b52-8dbee6aaa651',
@@ -10350,6 +10362,7 @@ const CONST = {
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
             MISSING_RECEIPT: 'missingReceipt',
+            MISSING_CODING: 'missingCoding',
             OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
@@ -10845,15 +10858,10 @@ const CONST = {
             UPDATE: 'update',
             REMOVE: 'remove',
         },
-        /** Which reports a step's approver gets */
+        /** Which reports an approver after the first one gets */
         APPROVER_CONDITION: {
             ALWAYS: 'always',
             OVER_AMOUNT: 'overAmount',
-        },
-        /** How the workflow editor shows the steps: Simple hides the report amount conditions, Advanced shows them */
-        EDITOR_MODE: {
-            SIMPLE: 'simple',
-            ADVANCED: 'advanced',
         },
     },
 
@@ -10868,6 +10876,11 @@ const CONST = {
             FAILED: 'failed',
         },
         TRIGGERS: RULE_TRIGGERS,
+        /**
+         * The vendorID a rule saves for "None". An empty vendorID means the rule doesn't set a vendor, so clearing it needs
+         * its own value. The server saves it as an empty vendor, which keeps vendor auto-matching off the expense.
+         */
+        VENDOR_ID_NONE: '__none__',
         /** Every action a rule can perform, across all rule kinds. */
         ACTIONS: {
             FORWARD_TO: 'ForwardTo',
@@ -11040,6 +11053,7 @@ const CONST = {
         HAS_HR_CONNECTION_ERROR: 'hasHRConnectionError',
         HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER: 'hasApprovalWorkflowNonMemberApprover',
         HAS_AGENT_ERRORS: 'hasAgentErrors',
+        HAS_VALIDATION_FAILED_BANK_ACCOUNT: 'hasValidationFailedBankAccount',
         HAS_GMAIL_CONNECTION_ERRORS: 'hasGmailConnectionErrors',
     },
 

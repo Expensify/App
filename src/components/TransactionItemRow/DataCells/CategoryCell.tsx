@@ -6,6 +6,7 @@ import TextWithTooltip from '@components/TextWithTooltip';
 import type {TransactionItemRowProps} from '@components/TransactionItemRow/types';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDecodedLeafCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
@@ -31,6 +32,7 @@ type CategoryCellProps = TransactionDataCellProps &
     };
 
 function CategoryCell({shouldUseNarrowLayout, shouldShowTooltip, transactionItem, canEdit, onSave, policyID, ownerAccountID, submitterAccountID}: CategoryCellProps) {
+    const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Folder']);
     const styles = useThemeStyles();
 
@@ -70,6 +72,7 @@ function CategoryCell({shouldUseNarrowLayout, shouldShowTooltip, transactionItem
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('common.category')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             anchorRef={anchorRef}
