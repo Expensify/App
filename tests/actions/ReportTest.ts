@@ -10198,12 +10198,17 @@ describe('actions/Report', () => {
         it('sends no read time to the server for a thread that was never loaded', async () => {
             // Given a thread stored before its first load, whose read time only the server knows
             const reportID = 'report13';
+            const expenseCreated = '2026-12-20 10:00:00.000';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}parentReport34`, {
+                parentAction56: createMock<OnyxTypes.ReportAction>({reportActionID: 'parentAction56', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, created: expenseCreated}),
+            });
             Report.setOptimisticTransactionThread(reportID, 'parentReport34', 'parentAction56', 'policy78');
             await waitForBatchedUpdates();
             const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
             expect(report?.reportID).toBe(reportID);
             expect(report?.lastReadTime).toBeUndefined();
-            expect(report?.lastVisibleActionCreated).toBeUndefined();
+            // The time of the expense keeps the thread in order in the Inbox without looking like a new comment
+            expect(report?.lastVisibleActionCreated).toBe(expenseCreated);
 
             // When the page opens it
             Report.openReport({
@@ -11291,10 +11296,12 @@ describe('actions/Report', () => {
         ] as const)('%s', async (_name, actionName, hasReadTime) => {
             // Given a message with replies whose thread exists on the server but not on this device
             const threadReportID = '4321';
+            const expenseCreated = '2026-12-20 10:00:00.000';
             const PARENT_REPORT = createRandomReport(1, undefined);
             const PARENT_REPORT_ACTION = createMock<OnyxTypes.ReportAction>({
                 reportActionID: '1',
                 actionName,
+                created: expenseCreated,
                 actorAccountID: TEST_USER_ACCOUNT_ID,
                 childReportID: threadReportID,
                 message: [{type: 'COMMENT', html: 'Test', text: 'Test'}],
@@ -11303,15 +11310,19 @@ describe('actions/Report', () => {
             await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
 
+            // This file mocks the new chat without its times, which are what this test is about
+            const {buildOptimisticChatReport} = jest.requireActual<typeof ReportUtils>('@libs/ReportUtils');
+            jest.mocked(ReportUtils.buildOptimisticChatReport).mockImplementationOnce(buildOptimisticChatReport);
+
             // When the user opens the thread from its reply link
             Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, INTRO_SELECTED, undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
-            // Then only a comment thread gets a read time, because an expense page opens before OpenReport and would send a made-up one to the server
+            // Then only a comment thread gets the current time, because an expense page opens before OpenReport and would send a made-up read time to the server
             const thread = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`);
             expect(thread?.parentReportActionID).toBe(PARENT_REPORT_ACTION.reportActionID);
             expect(!!thread?.lastReadTime).toBe(hasReadTime);
-            expect(!!thread?.lastVisibleActionCreated).toBe(hasReadTime);
+            expect(thread?.lastVisibleActionCreated === expenseCreated).toBe(!hasReadTime);
         });
 
         it('opens a new thread in the side panel instead of navigating the main pane', async () => {
