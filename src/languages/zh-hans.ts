@@ -6864,7 +6864,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             toggleImportTitle: (mappingTitle: string) => `选择在 Expensify 中如何处理 Sage Intacct <strong>${mappingTitle}</strong>。`,
             tasksDescription: '您的 Sage Intacct 项目和任务将作为一个合并的标签列表导入到 Expensify，而不是作为单独的项目列表导入。',
             tasksRequireProjects: '要导入任务，请先将项目作为标签导入。',
-            costTypesDescription: '您的 Sage Intacct 项目、任务和成本类型将作为一个合并的标签列表导入 Expensify，而不是分别作为项目和任务列表导入。',
+            costTypesDescription: '您的 Sage Intacct 项目、任务和成本类型将作为一个合并的标签列表导入 Expensify，而不是作为项目和任务列表导入。',
             costTypesRequireTasks: '要导入成本类型，请先导入任务。',
             expenseTypes: '报销类型',
             expenseTypesDescription: '您的 Sage Intacct 费用类型将作为类别导入到 Expensify 中。',

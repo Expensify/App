@@ -7207,7 +7207,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             tasksDescription: 'Twoje projekty i zadania Sage Intacct zostaną zaimportowane do Expensify jako jedna połączona lista tagów, zamiast listy projektów.',
             tasksRequireProjects: 'Aby zaimportować zadania, najpierw zaimportuj projekty jako tagi.',
             costTypesDescription:
-                'Twoje projekty, zadania i typy kosztów z Sage Intacct zostaną zaimportowane do Expensify jako jedna połączona lista tagów, zamiast osobnych list projektów i zadań.',
+                'Twoje projekty, zadania i typy kosztów z Sage Intacct zostaną zaimportowane do Expensify jako jedna połączona lista tagów, zamiast listy projektów i zadań.',
             costTypesRequireTasks: 'Aby zaimportować typy kosztów, najpierw zaimportuj zadania.',
             expenseTypes: 'Typy wydatków',
             expenseTypesDescription: 'Typy wydatków z Sage Intacct zostaną zaimportowane do Expensify jako kategorie.',
