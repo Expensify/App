@@ -21,6 +21,8 @@ import {
     isMoneyRequestReport,
     isReportOutstanding,
 } from '@libs/ReportUtils';
+import {getVisibleTransactionViolations, hasDuplicateTransactions, hasWarningTypeViolation, isDuplicate, shouldShowViolation} from '@libs/TransactionUtils';
+import getReportApproveViolationSummary from '@libs/Violations/getReportApproveViolationSummary';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -94,7 +96,7 @@ function createIOUAction(report: Report): ReportAction<typeof CONST.REPORT.ACTIO
     });
 }
 
-function getPrimaryAction(report: Report, reportPolicy: Policy = policy, currentUserLogin: string = email) {
+function getPrimaryAction(report: Report, reportPolicy: Policy = policy, currentUserLogin: string = email, violations: OnyxCollection<TransactionViolation[]> = {}) {
     return getReportPrimaryAction({
         report,
         currentUserAccountID: accountID,
@@ -102,7 +104,7 @@ function getPrimaryAction(report: Report, reportPolicy: Policy = policy, current
         policy: reportPolicy,
         ownerLogin: email,
         reportTransactions: [createTransaction(report)],
-        violations: {},
+        violations,
         bankAccountList: {},
         chatReport: undefined,
         isChatReportArchived: false,
@@ -741,5 +743,44 @@ describe('Bill Pay', () => {
             expect(billExpenseActions).not.toContain(action);
         }
         expect(canHoldUnholdReportAction(bill, createIOUAction(bill), undefined, billTransaction, policy, accountID, undefined, email, undefined).canHoldRequest).toBe(false);
+    });
+
+    it('hides duplicate warnings on a bill so the header status bar, violations, and Approve button stay consistent', () => {
+        // Given a submitted bill and a submitted expense report, each with a duplicatedTransaction warning from Auth
+        const billTransaction = createTransaction(bill);
+        const expenseTransaction = createTransaction(expenseReport);
+        const duplicateViolation: TransactionViolation = {
+            name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION,
+            type: CONST.VIOLATION_TYPES.WARNING,
+            showInReview: true,
+            data: {
+                duplicates: ['999'],
+            },
+        };
+        const billViolations: OnyxCollection<TransactionViolation[]> = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${billTransaction.transactionID}`]: [duplicateViolation],
+        };
+        const expenseViolations: OnyxCollection<TransactionViolation[]> = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${expenseTransaction.transactionID}`]: [duplicateViolation],
+        };
+
+        // When the policy owner, who is an admin and approver, checks duplicate state, visible violations, and primary actions
+        // Then the bill hides the duplicate warning and keeps Approve as its primary action, while the expense report still flags the duplicate
+        expect(shouldShowViolation(bill, policy, CONST.VIOLATIONS.DUPLICATED_TRANSACTION, email, accountID, true, billTransaction)).toBe(false);
+        expect(shouldShowViolation(expenseReport, policy, CONST.VIOLATIONS.DUPLICATED_TRANSACTION, email, accountID, true, expenseTransaction)).toBe(true);
+        expect(getVisibleTransactionViolations(billTransaction, [duplicateViolation], email, accountID, bill, email, policy)).toEqual([]);
+        expect(getVisibleTransactionViolations(expenseTransaction, [duplicateViolation], email, accountID, expenseReport, email, policy)).toEqual([duplicateViolation]);
+        expect(isDuplicate(billTransaction, email, accountID, bill, email, policy, [duplicateViolation])).toBe(false);
+        expect(isDuplicate(expenseTransaction, email, accountID, expenseReport, email, policy, [duplicateViolation])).toBe(true);
+        expect(hasDuplicateTransactions(email, accountID, bill, email, policy, billViolations, [billTransaction])).toBe(false);
+        expect(hasDuplicateTransactions(email, accountID, expenseReport, email, policy, expenseViolations, [expenseTransaction])).toBe(true);
+        expect(hasWarningTypeViolation(billTransaction, billViolations, email, accountID, bill, email, policy, true)).toBe(false);
+        expect(hasWarningTypeViolation(expenseTransaction, expenseViolations, email, accountID, expenseReport, email, policy, true)).toBe(true);
+        expect(getReportApproveViolationSummary([billTransaction], billViolations, bill, policy, email, accountID).otherViolations.size).toBe(0);
+        expect(
+            getReportApproveViolationSummary([expenseTransaction], expenseViolations, expenseReport, policy, email, accountID).otherViolations.has(CONST.VIOLATIONS.DUPLICATED_TRANSACTION),
+        ).toBe(true);
+        expect(getPrimaryAction(bill, policy, email, billViolations)).toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
+        expect(getPrimaryAction(expenseReport, policy, email, expenseViolations)).toBe(CONST.REPORT.PRIMARY_ACTIONS.REVIEW_DUPLICATES);
     });
 });

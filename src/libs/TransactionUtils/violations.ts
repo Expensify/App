@@ -2,6 +2,7 @@
  * Helpers that read, filter, and check transaction violations (RTER, broken connection, duplicates,
  * notice/warning types, and submission-blocking violations).
  */
+import {isBillReport} from '@libs/BillUtils';
 import {isPersonalCard} from '@libs/CardUtils';
 import DateUtils from '@libs/DateUtils';
 import {isAttendeeTrackingEnabled as isAttendeeTrackingEnabledForPolicy, isInstantSubmitEnabled, isPolicyAdmin, isPolicyMember as isPolicyMemberPolicyUtils} from '@libs/PolicyUtils';
@@ -284,7 +285,8 @@ function shouldShowViolation(
         return false;
     }
 
-    if (violationName === CONST.VIOLATIONS.DUPLICATED_TRANSACTION && isIOUReport(iouReport)) {
+    // Users cannot resolve duplicates on IOU reports or bills, so hide duplicate warnings on them.
+    if (violationName === CONST.VIOLATIONS.DUPLICATED_TRANSACTION && (isIOUReport(iouReport) || isBillReport(iouReport))) {
         return false;
     }
 
@@ -535,15 +537,13 @@ function hasWarningTypeViolation(
     }
     const violations = Array.isArray(transactionViolations) ? transactionViolations : transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction?.transactionID}`];
 
-    const warningTypeViolations =
-        violations?.filter(
-            (violation: TransactionViolation) =>
-                violation.type === CONST.VIOLATION_TYPES.WARNING &&
-                (showInReview === undefined || showInReview === (violation.showInReview ?? false)) &&
-                !isViolationDismissed(transaction, violation, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy),
-        ) ?? [];
-
-    return warningTypeViolations.length > 0;
+    return !!violations?.some(
+        (violation: TransactionViolation) =>
+            violation.type === CONST.VIOLATION_TYPES.WARNING &&
+            (showInReview === undefined || showInReview === (violation.showInReview ?? false)) &&
+            !isViolationDismissed(transaction, violation, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy) &&
+            shouldShowViolation(iouReport, policy, violation.name, currentUserEmail, currentUserAccountID, true, transaction),
+    );
 }
 
 /**
