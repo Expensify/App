@@ -3,9 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
-import useRemoveMembersConfirmation from '@hooks/useRemoveMembersConfirmation';
-
-import {close as closeVisibleModal} from '@libs/actions/Modal';
+import useRemoveMembersConfirmation, {REMOVE_MEMBERS_MODAL_ID} from '@hooks/useRemoveMembersConfirmation';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
@@ -16,21 +14,18 @@ import Onyx from 'react-native-onyx';
 import createRandomPolicy from '../utils/collections/policies';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-type ConfirmModalOptions = {onModalHide?: () => void};
+type ConfirmModalOptions = {onModalHide?: () => void; shouldPreventDismissWhileLoading?: boolean};
 
 const mockShowConfirmModal = jest.fn<Promise<{action: string}>, [ConfirmModalOptions]>();
+const mockCloseModalByID = jest.fn();
 
 jest.mock('@hooks/useConfirmModal', () =>
     jest.fn().mockImplementation(() => ({
         showConfirmModal: mockShowConfirmModal,
         closeModal: jest.fn(),
-        closeModalByID: jest.fn(),
+        closeModalByID: mockCloseModalByID,
     })),
 );
-
-jest.mock('@libs/actions/Modal', () => ({
-    close: jest.fn().mockImplementation((callback?: () => void) => callback?.()),
-}));
 
 jest.mock('@libs/actions/Policy/Member', () => ({
     clearBlockedMemberRemoval: jest.fn(),
@@ -87,6 +82,15 @@ describe('useRemoveMembersConfirmation', () => {
         });
     });
 
+    it("keeps the Remove modal open until the server responds, so the admin can't leave before it does", async () => {
+        // Given a workspace with Expensify Cards, where the server's response decides whether to ask to submit and remove
+        // When the admin confirms removing a member
+        const {removeModalOptions} = await confirmRemoval([BLOCKED_EMAIL]);
+
+        // Then the Remove modal can't be dismissed while it waits
+        expect(removeModalOptions?.shouldPreventDismissWhileLoading).toBe(true);
+    });
+
     it('asks to submit and remove when the server blocks the removal', async () => {
         // Given the admin confirmed removing a member on a workspace with Expensify Cards
         await confirmRemoval([BLOCKED_EMAIL]);
@@ -95,7 +99,7 @@ describe('useRemoveMembersConfirmation', () => {
         await respondWithBlockedMember();
 
         // Then the Remove modal is closed and the admin is asked to submit the expenses and remove the member
-        expect(closeVisibleModal).toHaveBeenCalledTimes(1);
+        expect(mockCloseModalByID).toHaveBeenCalledWith(REMOVE_MEMBERS_MODAL_ID);
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(2);
     });
 
@@ -108,7 +112,7 @@ describe('useRemoveMembersConfirmation', () => {
         await respondWithBlockedMember();
 
         // Then no other modal is closed and the admin isn't asked anything else, because they backed out
-        expect(closeVisibleModal).not.toHaveBeenCalled();
+        expect(mockCloseModalByID).not.toHaveBeenCalled();
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
     });
 

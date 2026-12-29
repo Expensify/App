@@ -5,7 +5,6 @@
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import RenderHTML from '@components/RenderHTML';
 
-import {close as closeVisibleModal} from '@libs/actions/Modal';
 import {clearBlockedMemberRemoval, removeMembers} from '@libs/actions/Policy/Member';
 import Navigation from '@libs/Navigation/Navigation';
 import {getDisplayNameForParticipant} from '@libs/ReportUtils';
@@ -33,7 +32,7 @@ const REMOVE_MEMBERS_MODAL_ID = 'removeWorkspaceMembers';
 
 type RemoveMembersConfirmationOptions = Omit<
     Parameters<ReturnType<typeof useConfirmModal>['showConfirmModal']>[0],
-    'id' | 'isConfirmLoading' | 'shouldDisableConfirmButtonWhenOffline' | 'onModalHide'
+    'id' | 'isConfirmLoading' | 'shouldPreventDismissWhileLoading' | 'shouldDisableConfirmButtonWhenOffline' | 'onModalHide'
 >;
 
 type RemoveMembersConfirmationCallbacks = {
@@ -123,14 +122,11 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
         }
         isWaitingForRemovalRef.current = false;
 
+        closeModalByID(REMOVE_MEMBERS_MODAL_ID);
         const blockedEmails = blockedMemberRemoval?.policyID === policy?.id ? (blockedMemberRemoval?.emails ?? []) : [];
-        if (blockedEmails.length === 0) {
-            closeModalByID(REMOVE_MEMBERS_MODAL_ID);
-            return;
+        if (blockedEmails.length > 0) {
+            showSubmitAndRemoveConfirmation(blockedEmails);
         }
-
-        // The Remove modal is still open, so close it before showing "Submit and remove?"
-        closeVisibleModal(() => showSubmitAndRemoveConfirmation(blockedEmails), false);
     }, [
         isRemovingMembers,
         wasRemovingMembers,
@@ -150,8 +146,9 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
             ...options,
             id: REMOVE_MEMBERS_MODAL_ID,
             shouldDisableConfirmButtonWhenOffline: true,
-            // Keeps the Remove modal open with a spinner after it's confirmed
+            // Keeps the Remove modal open with a spinner after it's confirmed, until the server responds
             isConfirmLoading: canRemovalBeBlocked ? false : undefined,
+            shouldPreventDismissWhileLoading: true,
             // If the admin closes the modal while it's waiting, don't follow up with "Submit and remove"
             onModalHide: () => {
                 isWaitingForRemovalRef.current = false;
@@ -176,3 +173,4 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
 }
 
 export default useRemoveMembersConfirmation;
+export {REMOVE_MEMBERS_MODAL_ID};
