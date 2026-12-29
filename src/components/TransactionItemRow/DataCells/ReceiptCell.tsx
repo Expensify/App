@@ -6,10 +6,14 @@ import type {AnchorPosition} from '@components/TransactionItemRow/types';
 import useHover from '@hooks/useHover';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalReceiptThumbnail from '@hooks/useLocalReceiptThumbnail';
+import useOnyxState from '@hooks/useOnyxState';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isReceiptError} from '@libs/ErrorUtils';
+import {isLocalFile} from '@libs/fileDownload/FileUtils';
+import ReceiptStorage from '@libs/ReceiptStorage';
 import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
 import {hasReceiptSource, isPerDiemRequest} from '@libs/TransactionUtils';
@@ -18,12 +22,14 @@ import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction} from '@src/types/onyx';
 
 import type {ComponentRef} from 'react';
 import type {ViewStyle} from 'react-native';
 
 import {Str} from 'expensify-common';
+import findLast from 'lodash/findLast';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -56,6 +62,9 @@ function ReceiptCell({
     // The preview is a document.body portal, so it needs the hovered cell's window position to
     // anchor itself beside the row instead of sitting fixed in the upper-left corner.
     const [previewAnchor, setPreviewAnchor] = useState<AnchorPosition>();
+    const [failedLocalPreview, setFailedLocalPreview] = useState<{transactionID: string; localUri: string; thumbnail: string}>();
+    // Search snapshots do not contain this device-only field, even after a receipt has uploaded.
+    const liveLocalSource = useOnyxState((state) => state[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionItem.transactionID}`]?.receipt?.localSource, {shouldUseLiveData: true});
 
     const handleMouseEnter = () => {
         if (!shouldMountPreview) {
@@ -74,9 +83,29 @@ function ReceiptCell({
     // Use 320px thumbnail for the receipt cell image
     const serverThumbnail = receiptURIs.thumbnail320 ?? receiptURIs.thumbnail;
     const localImageUri = typeof receiptURIs.image === 'string' ? receiptURIs.image : undefined;
-    const isLocalReceipt = !!(receiptURIs.isLocalFile && localImageUri && !serverThumbnail && Str.isImage(filename));
-    const {thumbnailUri: localThumbnail} = useLocalReceiptThumbnail(isLocalReceipt ? localImageUri : undefined, isLocalReceipt);
-    const source = isLocalReceipt ? (localThumbnail ?? '') : tryResolveUrlFromApiRoot(serverThumbnail ?? receiptURIs.image ?? '');
+    const preservedLocalUri = !isMissingReceiptSource && !isReceiptError(findLast(transactionItem.errors)) ? ReceiptStorage.resolve(liveLocalSource) : undefined;
+    let localPreviewUri = receiptURIs.isLocalFile ? localImageUri : undefined;
+    if (preservedLocalUri && isLocalFile(preservedLocalUri)) {
+        localPreviewUri = preservedLocalUri;
+    }
+    const isLocalReceipt = !!(localPreviewUri && Str.isImage(filename));
+    const {thumbnailUri: localThumbnail, isGenerating} = useLocalReceiptThumbnail(isLocalReceipt ? localPreviewUri : undefined, isLocalReceipt);
+    const hasLocalPreviewFailed =
+        failedLocalPreview?.transactionID === transactionItem.transactionID && failedLocalPreview?.localUri === localPreviewUri && failedLocalPreview?.thumbnail === localThumbnail;
+    const shouldUseLocalThumbnail = isLocalReceipt && !!localThumbnail && !hasLocalPreviewFailed;
+    let source = tryResolveUrlFromApiRoot(serverThumbnail ?? receiptURIs.image ?? '');
+    if (shouldUseLocalThumbnail) {
+        source = localThumbnail;
+    } else if (isLocalReceipt && isGenerating) {
+        source = '';
+    }
+
+    const handleLoadFailure = () => {
+        if (!shouldUseLocalThumbnail || !localPreviewUri || !localThumbnail) {
+            return;
+        }
+        setFailedLocalPreview({transactionID: transactionItem.transactionID, localUri: localPreviewUri, thumbnail: localThumbnail});
+    };
 
     // The hovered preview is 380px wide, so the 1024px thumbnail is enough unless the receipt is long. A receipt that hasn't been uploaded yet only has its local file.
     const previewImageURI = receiptURIs.isLocalFile && Str.isImage(filename) ? receiptURIs.image : receiptURIs.thumbnail;
@@ -116,6 +145,7 @@ function ReceiptCell({
                     transactionItem={transactionItem}
                     shouldUseInitialObjectPosition
                     isPerDiemRequest={isPerDiem}
+                    onLoadFailure={handleLoadFailure}
                 />
             </ImageLoadEventContext.Provider>
             {shouldMountPreview && (

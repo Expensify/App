@@ -1,23 +1,34 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
+import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import ReceiptCell from '@components/TransactionItemRow/DataCells/ReceiptCell';
 
 import useCachedAuthImageWeb from '@hooks/useCachedAuthImage/index.web';
 import type UseCachedAuthImage from '@hooks/useCachedAuthImage/types';
+import useLocalReceiptThumbnail from '@hooks/useLocalReceiptThumbnail';
+
+import ReceiptStorage from '@libs/ReceiptStorage';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction} from '@src/types/onyx';
+import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 import type * as ReactDOMModule from 'react-dom';
 import type ReactNative from 'react-native';
 
-import React from 'react';
+import React, {use, useMemo} from 'react';
 import {PixelRatio} from 'react-native';
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const RECEIPT_URL = 'https://www.expensify.com/receipts/w_receipt';
 const OTHER_RECEIPT_URL = 'https://www.expensify.com/receipts/w_other';
 const LOCAL_RECEIPT_URI = 'blob:https://new.expensify.com/receipt';
 const mockLocalThumbnailURI = 'blob:https://new.expensify.com/thumbnail';
+const TRANSACTION_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION}1` as const;
 
 // Jest resolves the native preview, which renders nothing, so the web one is loaded by its file name.
 jest.mock('@components/TransactionItemRow/ReceiptPreview', () => jest.requireActual<Record<string, unknown>>('@components/TransactionItemRow/ReceiptPreview/index.web.tsx'));
@@ -45,7 +56,7 @@ jest.mock('@hooks/useHover', () => {
     };
 });
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
-jest.mock('@hooks/useLocalReceiptThumbnail', () => () => ({thumbnailUri: mockLocalThumbnailURI}));
+jest.mock('@hooks/useLocalReceiptThumbnail', () => jest.fn(() => ({thumbnailUri: mockLocalThumbnailURI, isGenerating: false})));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({isSmallScreenWidth: false}));
 jest.mock('@hooks/useStyleUtils', () => () => new Proxy({}, {get: () => () => ({})}));
 jest.mock('@hooks/useThemeStyles', () => () => new Proxy({}, {get: () => ({})}));
@@ -80,6 +91,16 @@ function buildTransaction(overrides: Partial<Transaction>): Transaction {
 
 function buildReceipt(source: string, filename: string): Transaction['receipt'] {
     return {source, filename, state: CONST.IOU.RECEIPT_STATE.OPEN};
+}
+
+function SearchScreen({children}: ChildrenProps) {
+    const queryContext = use(SearchQueryContext);
+    const value = useMemo(() => ({...queryContext, currentSearchHash: 42}), [queryContext]);
+    return (
+        <SearchScopeProvider>
+            <SearchQueryContext.Provider value={value}>{children}</SearchQueryContext.Provider>
+        </SearchScopeProvider>
+    );
 }
 
 /** Renders the cell and keeps the pointer on it until the preview opens. */
@@ -130,11 +151,18 @@ function fireLargeImageEvent(eventName: string, data?: unknown) {
 }
 
 describe('ReceiptCell hover preview', () => {
-    beforeEach(() => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        await waitForBatchedUpdates();
         jest.useFakeTimers();
         // A 2x screen, like most laptop screens, so the preview needs 760px of image across.
         jest.spyOn(PixelRatio, 'get').mockReturnValue(2);
         mockUseCachedAuthImage.mockReturnValue({cachedUri: undefined, isChecking: false});
+        jest.mocked(useLocalReceiptThumbnail).mockReturnValue({thumbnailUri: mockLocalThumbnailURI, isGenerating: false});
     });
 
     afterEach(() => {
@@ -282,6 +310,136 @@ describe('ReceiptCell hover preview', () => {
 
         // Then the preview loads the local photo, because the server has no thumbnail of it
         expectPreviewImages([mockLocalThumbnailURI, LOCAL_RECEIPT_URI]);
+    });
+
+    it('keeps the live local thumbnail when Search refreshes without localSource', async () => {
+        // Given a Search snapshot without the device-local source, while the live transaction preserves it
+        const transaction = buildTransaction({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg')});
+        ReceiptStorage.retain(LOCAL_RECEIPT_URI);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}42`, {data: {[TRANSACTION_KEY]: transaction}});
+        });
+
+        // When the row renders and Search replaces its snapshot with a server result
+        const {rerender} = render(
+            <ReceiptCell
+                transactionItem={transaction}
+                isSelected={false}
+            />,
+            {wrapper: SearchScreen},
+        );
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}42`, {data: {[TRANSACTION_KEY]: {...transaction, merchant: 'Scanned merchant'}}});
+        });
+        rerender(
+            <ReceiptCell
+                transactionItem={{...transaction, merchant: 'Scanned merchant'}}
+                isSelected={false}
+            />,
+        );
+
+        // Then the row keeps the generated thumbnail, not the potentially unavailable server thumbnail
+        expect(screen.getByTestId('row-image')).toHaveProp('source', mockLocalThumbnailURI);
+        expect(useLocalReceiptThumbnail).toHaveBeenLastCalledWith(LOCAL_RECEIPT_URI, true);
+    });
+
+    it('follows live-only localSource updates and respects a cleared source instead of the stale snapshot', async () => {
+        // Given a snapshot with a stale localSource that must not be restored after live data clears it
+        const transaction = buildTransaction({receipt: {...buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), localSource: LOCAL_RECEIPT_URI}});
+        ReceiptStorage.retain(LOCAL_RECEIPT_URI);
+        render(
+            <ReceiptCell
+                transactionItem={transaction}
+                isSelected={false}
+            />,
+            {wrapper: SearchScreen},
+        );
+        expect(screen.getByTestId('row-image')).toHaveProp('source', `${RECEIPT_URL}.jpg.320.jpg`);
+
+        // When only the live local source arrives, without any snapshot or prop update
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, transaction);
+        });
+
+        // Then the row shows the local thumbnail
+        expect(screen.getByTestId('row-image')).toHaveProp('source', mockLocalThumbnailURI);
+
+        // When upload cleanup clears the live local source
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {receipt: {localSource: null}});
+        });
+
+        // Then the stale localSource in the row is ignored
+        expect(screen.getByTestId('row-image')).toHaveProp('source', `${RECEIPT_URL}.jpg.320.jpg`);
+    });
+
+    it.each([true, false])('falls back to the server when local generation fails or the local image cannot load (generation: %s)', async (doesGenerationFail) => {
+        // Given a remote receipt with a preserved local source
+        const transaction = buildTransaction({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg')});
+        ReceiptStorage.retain(LOCAL_RECEIPT_URI);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
+        });
+        if (doesGenerationFail) {
+            jest.mocked(useLocalReceiptThumbnail).mockReturnValue({thumbnailUri: undefined, isGenerating: true});
+        }
+        const {rerender} = render(
+            <ReceiptCell
+                transactionItem={transaction}
+                isSelected={false}
+            />,
+        );
+
+        // When generation settles without an image, or the generated image fails to load
+        if (doesGenerationFail) {
+            expect(screen.getByTestId('row-image')).toHaveProp('source', '');
+            jest.mocked(useLocalReceiptThumbnail).mockReturnValue({thumbnailUri: undefined, isGenerating: false});
+            rerender(
+                <ReceiptCell
+                    transactionItem={transaction}
+                    isSelected={false}
+                />,
+            );
+        } else {
+            fireEvent(screen.getByTestId('row-image'), 'loadFailure');
+        }
+
+        // Then the existing server path is used rather than leaving the local placeholder indefinitely
+        expect(screen.getByTestId('row-image')).toHaveProp('source', `${RECEIPT_URL}.jpg.320.jpg`);
+    });
+
+    it('does not use a preserved photo over a receipt error or a PDF', async () => {
+        // Given a live local photo from a previous receipt
+        ReceiptStorage.retain(LOCAL_RECEIPT_URI);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, buildTransaction({receipt: {...buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), localSource: LOCAL_RECEIPT_URI}}));
+        });
+
+        // When the row shows a failed replacement receipt
+        const {rerender} = render(
+            <ReceiptCell
+                transactionItem={buildTransaction({
+                    receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'),
+                    errors: {receiptUpload: {error: CONST.IOU.RECEIPT_ERROR, source: `${OTHER_RECEIPT_URL}.jpg`, filename: 'other.jpg'}},
+                })}
+                isSelected={false}
+            />,
+        );
+
+        // Then the error source wins over the preserved photo
+        expect(screen.getByTestId('row-image')).toHaveProp('source', `${OTHER_RECEIPT_URL}.jpg.320.jpg`);
+
+        // When a PDF replaces the receipt
+        rerender(
+            <ReceiptCell
+                transactionItem={buildTransaction({receipt: buildReceipt(`${RECEIPT_URL}.pdf`, 'receipt.pdf')})}
+                isSelected={false}
+            />,
+        );
+
+        // Then PDF preview behavior is unchanged
+        expect(screen.getByTestId('row-image')).toHaveProp('source', `${RECEIPT_URL}.jpg.320.jpg`);
     });
 
     it('shows the small image until the large one has loaded', () => {
