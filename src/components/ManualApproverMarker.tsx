@@ -30,7 +30,7 @@ function ManualApproverMarker({accessibilityLabel}: ManualApproverMarkerProps) {
             <Icon
                 src={icons.UserPencil}
                 fill={theme.icon}
-                size={CONST.ICON_SIZE.SMALL}
+                size={CONST.ICON_SIZE.EXTRA_SMALL}
             />
         </View>
     );
