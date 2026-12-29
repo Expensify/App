@@ -106,7 +106,6 @@ function DatePickerModal({
             shouldSwitchPositionIfOverflow={shouldSwitchPositionIfOverflow}
             shouldReturnFocus={false}
             shouldMeasureAnchorPositionFromTop={shouldPositionFromTop}
-            shouldSkipRemeasurement
             forwardedFSClass={forwardedFSClass}
             shouldDisplayBelowModals
             enableEdgeToEdgeBottomSafeAreaPadding

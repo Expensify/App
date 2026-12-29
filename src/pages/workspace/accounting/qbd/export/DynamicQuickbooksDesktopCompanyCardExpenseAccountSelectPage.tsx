@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -47,7 +48,7 @@ function DynamicQuickbooksDesktopCompanyCardExpenseAccountSelectPage({policy}: W
     const data: CardListItem[] = accounts.map((card) => ({
         value: card,
         text: card.name,
-        keyForList: card.name,
+        keyForList: card.id,
         isSelected: card.id === nonReimbursableAccount,
     }));
 
@@ -61,6 +62,8 @@ function DynamicQuickbooksDesktopCompanyCardExpenseAccountSelectPage({policy}: W
         }
         goBack();
     };
+
+    const draft = useAccountingSelectionDraft(data, selectExportAccount);
 
     const listEmptyContent = (
         <BlockingView
@@ -80,9 +83,9 @@ function DynamicQuickbooksDesktopCompanyCardExpenseAccountSelectPage({policy}: W
             displayName="DynamicQuickbooksDesktopCompanyCardExpenseAccountSelectPage"
             headerTitleAlreadyTranslated={getQBDNonReimbursableExportAccountType(translate, nonReimbursable)}
             headerContent={nonReimbursable ? <Text style={[styles.ph5, styles.pb5]}>{translate(`workspace.qbd.accounts.${nonReimbursable}AccountDescription`)}</Text> : null}
-            data={data}
-            onSelectRow={selectExportAccount}
-            shouldSingleExecuteRowSelect
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBD}

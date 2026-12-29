@@ -9,7 +9,8 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {getKeywordQueryForSearchInput, getKeywordQueryWithCurrentSearchContext, getQueryWithUpdatedValues} from '@libs/SearchQueryUtils';
+import {getKeywordQueryWithCurrentSearchContext, getQueryWithUpdatedValues} from '@libs/SearchQueryUtils';
+import {getKeywordQueryForSearchInput, getSearchBoxReportReferences} from '@libs/SearchQueryValueUtils';
 
 import variables from '@styles/variables';
 
@@ -39,7 +40,15 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
     const [textInputValue, setTextInputValue] = useState('');
 
     const keywordFilters = queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)?.filters ?? [];
-    const keywordQuery = getKeywordQueryForSearchInput(keywordFilters.map((keyword) => keyword.value.toString()));
+    const keywordQuery = [
+        getKeywordQueryForSearchInput(
+            keywordFilters.map((keyword) => keyword.value.toString()),
+            queryJSON.type,
+        ),
+        ...getSearchBoxReportReferences(queryJSON),
+    ]
+        .filter(Boolean)
+        .join(' ');
     const [prevKeywordQuery, setPrevKeywordQuery] = useState('');
 
     if (keywordQuery !== prevKeywordQuery) {
