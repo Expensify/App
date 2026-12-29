@@ -29,6 +29,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'No pudimos pagar esta factura. Inténtalo de nuevo.',
         createBill: 'Crear factura por pagar',
         vendorEmail: 'Correo del proveedor',
+        attachPDF: 'Adjuntar PDF',
+        replacePDF: 'Reemplazar PDF',
         createFailed: 'No pudimos crear esta factura. Inténtalo de nuevo.',
     },
     common: {

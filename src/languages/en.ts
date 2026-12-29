@@ -52,6 +52,8 @@ const translations = {
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
+        attachPDF: 'Attach PDF',
+        replacePDF: 'Replace PDF',
         createFailed: 'We couldn’t create this bill. Please try again.',
     },
     bulkActionBar: {
