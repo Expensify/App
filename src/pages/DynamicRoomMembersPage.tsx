@@ -122,17 +122,18 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
         return isInParticipants && !isPendingDelete;
     };
 
-    const [selectedMembers, setSelectedMembers] = useFilteredSelection(personalDetailsParticipants, shouldIncludeMember);
+    const [selectedAccountIDs, setSelectedMembers] = useFilteredSelection(personalDetailsParticipants, shouldIncludeMember);
+    const selectedMembers = Array.from(selectedAccountIDs);
     const firstSelectedMember = selectedMembers?.at(0);
     const [firstSelectedMemberDetails] = usePersonalDetail(firstSelectedMember);
 
     const clearTableSelection = () => {
-        setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.length > 0 ? [] : prevSelectedMembers));
+        setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.size > 0 ? new Set() : prevSelectedMembers));
     };
 
     // The Table stores selection as string keys, while this page tracks accountIDs as numbers.
-    const onRowSelectionChange = (keys: string[]) => {
-        setSelectedMembers(keys.map(Number));
+    const updateSelectedRoomMembers = (keys: ReadonlySet<string>) => {
+        setSelectedMembers(new Set(Array.from(keys, Number)));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
@@ -277,7 +278,7 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
         }
     }, [isFocusedScreen, members.length]);
 
-    const selectedKeys = selectedMembers.map(String);
+    const selectedKeys = new Set(Array.from(selectedAccountIDs, String));
 
     const isPolicyEmployee = isPolicyEmployeeUtils(report.policyID, policy);
 
@@ -372,7 +373,7 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
                             members={members}
                             selectionEnabled
                             selectedKeys={selectedKeys}
-                            onRowSelectionChange={onRowSelectionChange}
+                            onRowSelectionChange={updateSelectedRoomMembers}
                             onSearchStringChange={updateUserSearchPhrase}
                         />
                     </View>

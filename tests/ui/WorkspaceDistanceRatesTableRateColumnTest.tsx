@@ -60,7 +60,7 @@ async function renderTable(ratesData: DistanceRateTableItemData[], {canWriteDist
                 ratesData={ratesData}
                 policyID="policy-1"
                 selectionEnabled={false}
-                selectedKeys={[]}
+                selectedKeys={new Set()}
                 canWriteDistanceRates={canWriteDistanceRates}
                 isDistanceRateTaxEnabled={false}
                 isGovernmentRateAutoUpdateEnabled

@@ -58,7 +58,7 @@ function renderTable(
                             members={members}
                             policy={undefined}
                             canSelectMembers={false}
-                            selectedKeys={[]}
+                            selectedKeys={new Set()}
                             shouldShowCustomField1Column={false}
                             shouldShowCustomField2Column={false}
                             shouldShowApproverColumn

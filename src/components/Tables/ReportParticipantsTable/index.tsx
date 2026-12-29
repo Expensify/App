@@ -58,9 +58,9 @@ type ReportParticipantsTableProps = {
     selectionEnabled: boolean;
 
     /** The list of selected row keys */
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
 };
 
 export default function ReportParticipantsTable({ref, headerComponent, members, isGroupChat, selectionEnabled, selectedKeys, onRowSelectionChange}: ReportParticipantsTableProps) {

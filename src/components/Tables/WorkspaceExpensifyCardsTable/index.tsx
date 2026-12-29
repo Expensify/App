@@ -85,9 +85,9 @@ type WorkspaceExpensifyCardsTableProps = {
     selectionEnabled: boolean;
 
     /** The list of selected keys for the table */
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
 
     /** Card settings used to display labels and top-level errors */
     cardSettings?: ExpensifyCardSettings;

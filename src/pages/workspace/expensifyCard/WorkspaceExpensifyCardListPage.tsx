@@ -54,6 +54,7 @@ import {
     shouldConfirmExpensifyCardLimitTypeChange,
 } from '@libs/CardUtils';
 import {getExpensifyCardFeedDescription} from '@libs/ExpensifyCardFeedSelectorUtils';
+import filterSet from '@libs/filterSet';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
@@ -162,14 +163,14 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     }, [cardsList]);
 
     const isCardListEmpty = allCards.length === 0;
-    const [selectedCardKeys, setSelectedCardKeys] = useState<string[]>([]);
+    const [selectedCardKeys, setSelectedCardKeys] = useState<ReadonlySet<string>>(() => new Set());
     const selectableCardKeySet = new Set(allCards.map((card) => String(card.cardID)));
-    const validatedSelectedCardKeys = selectedCardKeys.filter((key) => selectableCardKeySet.has(key));
-    const selectedCardIDs = validatedSelectedCardKeys.map((key) => Number(key));
-    const isSelectionModeActive = selectedCardKeys.length > 0 || isMobileSelectionModeEnabled;
+    const validatedSelectedCardKeys = filterSet(selectedCardKeys, (key) => selectableCardKeySet.has(key));
+    const selectedCardIDs = Array.from(validatedSelectedCardKeys, Number);
+    const isSelectionModeActive = selectedCardKeys.size > 0 || isMobileSelectionModeEnabled;
 
     const clearTableSelection = () => {
-        setSelectedCardKeys((prevSelectedCardKeys) => (prevSelectedCardKeys.length > 0 ? [] : prevSelectedCardKeys));
+        setSelectedCardKeys((prevSelectedCardKeys) => (prevSelectedCardKeys.size > 0 ? new Set() : prevSelectedCardKeys));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
@@ -286,7 +287,7 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     const bulkExportOptions = useExpensifyCardBulkExportOptions({
         policyID,
         cardRows,
-        selectedCardKeys: validatedSelectedCardKeys,
+        selectedCardKeys: Array.from(validatedSelectedCardKeys),
         personalDetails,
         settlementCurrency,
         defaultLimitType,

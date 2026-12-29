@@ -73,7 +73,7 @@ type WorkspaceMembersTableProps = {
     policy: OnyxEntry<Policy>;
     rulesCollection?: OnyxCollection<Rule>;
     canSelectMembers: boolean;
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
     shouldShowCustomField1Column: boolean;
     shouldShowCustomField2Column: boolean;
     shouldShowApproverColumn: boolean;
@@ -81,7 +81,7 @@ type WorkspaceMembersTableProps = {
     shouldShowOfficeLocationColumn: boolean;
     shouldShowBankAccountColumn: boolean;
     shouldShowTravelColumn: boolean;
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     headerComponent?: React.ReactElement;
 
     /** The actions the selected members support, offered in the floating bar the wide layout shows while rows are selected. */

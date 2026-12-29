@@ -28,10 +28,10 @@ type BaseDomainMembersPageProps = {
     /** Content to display in the header (e.g., Add/Settings buttons) */
     headerContent?: React.ReactNode;
 
-    selectedMembers?: string[];
+    selectedMembers?: ReadonlySet<string>;
 
     /** Setter for a list of selected members */
-    setSelectedMembers?: React.Dispatch<React.SetStateAction<string[]>>;
+    setSelectedMembers?: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>;
 
     /** Whether the selection mode header should be shown (changes title and hides icon) */
     useSelectionModeHeader?: boolean;
@@ -59,7 +59,7 @@ function BaseDomainMembersPage({
     mergeRequests,
     headerTitle,
     headerContent,
-    selectedMembers = [],
+    selectedMembers,
     setSelectedMembers,
     useSelectionModeHeader,
     onBackButtonPress,
@@ -94,7 +94,7 @@ function BaseDomainMembersPage({
                     members={members}
                     mergeRequests={mergeRequests}
                     selectionEnabled
-                    selectedKeys={selectedMembers}
+                    selectedKeys={selectedMembers ?? new Set<string>()}
                     onRowSelectionChange={setSelectedMembers ?? (() => undefined)}
                     shouldShowGroupColumn={shouldShowGroupColumn}
                     filterConfig={shouldShowGroupFilter ? filterConfig : undefined}

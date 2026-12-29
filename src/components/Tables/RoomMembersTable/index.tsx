@@ -44,9 +44,9 @@ type RoomMembersTableProps = {
     selectionEnabled: boolean;
 
     /** The list of selected row keys */
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
 
     /** Callback when the active search string changes */
     onSearchStringChange?: (searchString: string) => void;

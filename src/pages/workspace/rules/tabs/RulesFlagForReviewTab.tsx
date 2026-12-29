@@ -27,8 +27,8 @@ import React from 'react';
 type RulesFlagForReviewTabProps = {
     policyID: string;
     canWriteRules: boolean;
-    selectedKeys: string[];
-    onSelectionChange: (selectedRowKeys: string[]) => void;
+    selectedKeys: ReadonlySet<string>;
+    onSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     showReadOnlyModal: () => void;
     headerComponent?: React.ReactElement;
 

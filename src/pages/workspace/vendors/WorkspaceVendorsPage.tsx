@@ -51,7 +51,7 @@ import {View} from 'react-native';
 
 type UseVendorBulkActionOptionsParams = {
     policyID: string;
-    selectedVendorKeys: string[];
+    selectedVendorKeys: ReadonlySet<string>;
     policyVendors?: OnyxEntry<PolicyVendors>;
     defaultVendorID?: string;
     onClearSelection: () => void;
@@ -65,7 +65,8 @@ function useVendorBulkActionOptions({policyID, selectedVendorKeys, policyVendors
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
 
     const options: Array<DropdownOption<DeepValueOf<typeof CONST.POLICY.BULK_ACTION_TYPES>>> = [];
-    const disabledVendors = selectedVendorKeys.filter((id) => !policyVendors?.[id]?.enabled);
+    const selectedVendorIDs = Array.from(selectedVendorKeys);
+    const disabledVendors = selectedVendorIDs.filter((id) => !policyVendors?.[id]?.enabled);
     if (disabledVendors.length > 0) {
         options.push({
             icon: icons.Checkmark,
@@ -86,7 +87,7 @@ function useVendorBulkActionOptions({policyID, selectedVendorKeys, policyVendors
         });
     }
 
-    const vendorsToDisable = selectedVendorKeys.filter((id) => policyVendors?.[id]?.enabled && id !== defaultVendorID);
+    const vendorsToDisable = selectedVendorIDs.filter((id) => policyVendors?.[id]?.enabled && id !== defaultVendorID);
     if (vendorsToDisable.length > 0) {
         options.push({
             icon: icons.Close,
@@ -189,7 +190,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     const defaultVendorID = getDefaultVendorID(policy, connectedIntegration);
 
     const clearTableSelection = () => {
-        setSelectedVendorKeys((prev) => (prev.length > 0 ? [] : prev));
+        setSelectedVendorKeys((prev) => (prev.size > 0 ? new Set() : prev));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
@@ -318,7 +319,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
                         {!shouldDisplayButtonsInSeparateLine && canShowBulkActions && (
                             <VendorBulkActions
                                 options={vendorBulkActionOptions}
-                                selectedVendorsCount={selectedVendorKeys.length}
+                                selectedVendorsCount={selectedVendorKeys.size}
                             />
                         )}
                         {!shouldDisplayButtonsInSeparateLine && !canShowBulkActions && addVendorButton}
@@ -327,7 +328,7 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
                         <View style={[styles.pl5, styles.pr5]}>
                             <VendorBulkActions
                                 options={vendorBulkActionOptions}
-                                selectedVendorsCount={selectedVendorKeys.length}
+                                selectedVendorsCount={selectedVendorKeys.size}
                             />
                         </View>
                     )}

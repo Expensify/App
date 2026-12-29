@@ -36,10 +36,10 @@ type WorkspaceVendorsTableProps = {
     selectionEnabled?: boolean;
 
     /** Currently selected vendor keys */
-    selectedKeys?: string[];
+    selectedKeys?: ReadonlySet<string>;
 
     /** Callback fired when row selection changes */
-    onRowSelectionChange?: (selectedKeys: string[]) => void;
+    onRowSelectionChange?: (selectedKeys: ReadonlySet<string>) => void;
 
     /** Reports the rendered tooltip root element on web so the parent screen can register it with a focus trap. */
     onTooltipElementChange?: (element: HTMLElement | null) => void;
@@ -56,7 +56,7 @@ function WorkspaceVendorsTable({
     connectedIntegration,
     vendors,
     selectionEnabled = false,
-    selectedKeys = [],
+    selectedKeys,
     onRowSelectionChange,
     onTooltipElementChange,
     headerComponent,

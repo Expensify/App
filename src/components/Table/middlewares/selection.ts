@@ -13,7 +13,7 @@ import type {MiddlewareHookResult} from './types';
 type UseSelectionProps<DataType extends TableData> = {
     data: DataType[];
 
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
     /** The list of actively applied filters */
     currentFilters: Record<string, unknown>;
@@ -22,7 +22,7 @@ type UseSelectionProps<DataType extends TableData> = {
     activeSearchString: string;
 
     /** Callback that is fired when the selection of rows in the table changes */
-    onRowSelectionChange?: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange?: (selectedRowKeys: ReadonlySet<string>) => void;
 
     /** Whether the mobile selection mode is currently on */
     isSelectionModeEnabled: boolean;
@@ -58,10 +58,9 @@ type UseSelectionResult<DataType extends TableData> = MiddlewareHookResult<DataT
 
 type SelectionState<DataType extends TableData> = {
     /** The keys of the rows that can be selected, in table order */
-    selectableKeys: string[];
+    selectableKeys: ReadonlySet<string>;
 
-    selectedKeys: string[];
-    selectedKeySet: Set<string>;
+    selectedKeys: ReadonlySet<string>;
 
     /** The data with each row's selected flag applied */
     rows: Array<TableRow<DataType>>;
@@ -77,17 +76,15 @@ type SelectionState<DataType extends TableData> = {
 // While the data is unchanged, only the rows whose selected flag flipped are replaced.
 const selectionStateCache = new WeakMap<WeakKey, SelectionState<TableData>>();
 
-function getSelectionState<DataType extends TableData>(data: DataType[], selectedKeys: string[]): SelectionState<DataType> {
+function getSelectionState<DataType extends TableData>(data: DataType[], selectedKeys: ReadonlySet<string>): SelectionState<DataType> {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the entry was stored for this exact data array, so its rows were built from the same item type
     const cachedState = selectionStateCache.get(data) as SelectionState<DataType> | undefined;
     if (cachedState?.selectedKeys === selectedKeys) {
         return cachedState;
     }
 
-    const selectedKeySet = new Set(selectedKeys);
-
     if (!cachedState || cachedState.hasDuplicateKeys) {
-        const selectableKeys: string[] = [];
+        const selectableKeys = new Set<string>();
         const indexByKey = new Map<string, number>();
         let hasDuplicateKeys = false;
         const rows = data.map((item, index) => {
@@ -97,12 +94,12 @@ function getSelectionState<DataType extends TableData>(data: DataType[], selecte
                 indexByKey.set(item.keyForList, index);
             }
             if (!item.disabled && !item.isSelectionDisabled) {
-                selectableKeys.push(item.keyForList);
+                selectableKeys.add(item.keyForList);
             }
-            return {...item, selected: selectedKeySet.has(item.keyForList)};
+            return {...item, selected: selectedKeys.has(item.keyForList)};
         });
 
-        const state = {selectableKeys, selectedKeys, selectedKeySet, rows, indexByKey, hasDuplicateKeys};
+        const state = {selectableKeys, selectedKeys, rows, indexByKey, hasDuplicateKeys};
         selectionStateCache.set(data, state);
         return state;
     }
@@ -111,22 +108,22 @@ function getSelectionState<DataType extends TableData>(data: DataType[], selecte
     const updateRowSelection = (key: string) => {
         const index = cachedState.indexByKey.get(key);
         if (index !== undefined) {
-            rows[index] = {...rows[index], selected: selectedKeySet.has(key)};
+            rows[index] = {...rows[index], selected: selectedKeys.has(key)};
         }
     };
 
-    for (const key of selectedKeySet) {
-        if (!cachedState.selectedKeySet.has(key)) {
+    for (const key of selectedKeys) {
+        if (!cachedState.selectedKeys.has(key)) {
             updateRowSelection(key);
         }
     }
-    for (const key of cachedState.selectedKeySet) {
-        if (!selectedKeySet.has(key)) {
+    for (const key of cachedState.selectedKeys) {
+        if (!selectedKeys.has(key)) {
             updateRowSelection(key);
         }
     }
 
-    const state = {...cachedState, selectedKeys, selectedKeySet, rows};
+    const state = {...cachedState, selectedKeys, rows};
     selectionStateCache.set(data, state);
     return state;
 }
@@ -142,7 +139,7 @@ export default function useSelection<DataType extends TableData>({
     shouldPreserveSelectionOnSearchAndFilter,
     shouldAlwaysEnableSelection,
 }: UseSelectionProps<DataType>): UseSelectionResult<DataType> {
-    const {selectableKeys, selectedKeySet, rows: tableRowData, indexByKey} = getSelectionState(data, selectedKeys);
+    const {selectableKeys, rows: tableRowData, indexByKey} = getSelectionState(data, selectedKeys);
 
     const findRow = (keyForList: string) => {
         const index = indexByKey.get(keyForList);
@@ -153,14 +150,14 @@ export default function useSelection<DataType extends TableData>({
         items: data,
         getItemKey: (item) => item.keyForList,
         keyIndex: indexByKey,
-        isItemSelected: (item) => selectedKeySet.has(item.keyForList),
+        isItemSelected: (item) => selectedKeys.has(item.keyForList),
         isDisabledItem: (item) => !!item.disabled || !!item.isSelectionDisabled,
         onApplyRange: (batch) => onRowSelectionChange?.(applyShiftRangeBatchToKeySet(batch, selectedKeys, (item) => item.keyForList)),
     });
 
     // The shift anchor deliberately survives clears — a vanished anchor re-resolves and stale deselects are no-ops, so the next shift+click still ranges from the last click.
     const clearSelection = () => {
-        onRowSelectionChange?.([]);
+        onRowSelectionChange?.(new Set());
     };
 
     // Disable selection mode when the Android hardware back button is pressed. A table that is always in selection mode
@@ -185,12 +182,12 @@ export default function useSelection<DataType extends TableData>({
         }
 
         clearSelection();
-    }, [isSelectionModeEnabled, selectedKeys.length, clearSelection, wasSelectionModeEnabled]);
+    }, [isSelectionModeEnabled, selectedKeys.size, clearSelection, wasSelectionModeEnabled]);
 
     // An effect event, so the effect below reads the latest selection without re-running (and clearing) when the selection itself changes.
     const clearSelectionIfAny = useEffectEvent(() => {
-        // Clearing an empty selection still hands the page a new empty array, which renders the whole table again on every keystroke.
-        if (!selectedKeys.length) {
+        // Clearing an empty selection would render the table again on every keystroke.
+        if (!selectedKeys.size) {
             return;
         }
 
@@ -216,8 +213,8 @@ export default function useSelection<DataType extends TableData>({
      */
     const handleSelectAll = () => {
         // A partial selection is cleared too, so the header checkbox acts as a clear while it is indeterminate.
-        if (selectedKeys.length > 0) {
-            onRowSelectionChange?.([]);
+        if (selectedKeys.size > 0) {
+            clearSelection();
             return;
         }
 
@@ -237,12 +234,12 @@ export default function useSelection<DataType extends TableData>({
 
         rangeApi.notifyAnchor(item);
 
-        if (selectedKeySet.has(keyForList)) {
-            onRowSelectionChange?.(selectedKeys.filter((key) => key !== keyForList));
-            return;
+        const nextSelectedKeys = new Set(selectedKeys);
+        if (!nextSelectedKeys.delete(keyForList)) {
+            nextSelectedKeys.add(keyForList);
         }
 
-        onRowSelectionChange?.([...selectedKeys, keyForList]);
+        onRowSelectionChange?.(nextSelectedKeys);
     };
 
     // The hook rejects disabled targets itself.
@@ -260,7 +257,7 @@ export default function useSelection<DataType extends TableData>({
 
     return {
         middleware,
-        selectableCount: selectableKeys.length,
+        selectableCount: selectableKeys.size,
         methods: {
             handleSelectAll,
             handleMultipleRowSelection,

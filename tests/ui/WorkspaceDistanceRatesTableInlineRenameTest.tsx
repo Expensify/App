@@ -120,7 +120,7 @@ function renderTable() {
                                 policyID={POLICY_ID}
                                 unit={CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES}
                                 selectionEnabled={false}
-                                selectedKeys={[]}
+                                selectedKeys={new Set()}
                                 canWriteDistanceRates
                                 isDistanceRateTaxEnabled={false}
                                 isGovernmentRateAutoUpdateEnabled

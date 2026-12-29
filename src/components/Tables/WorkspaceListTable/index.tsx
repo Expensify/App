@@ -66,10 +66,10 @@ type WorkspaceListTableProps = {
     headerComponent?: React.ReactElement;
 
     /** IDs of the selected workspaces */
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
     /** Receives the full list of selected IDs, not only the row that changed */
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
 
     /** The actions offered in the floating bar for the selected workspaces */
     bulkActionOptions: Array<DropdownOption<WorkspacesBulkActionType>>;

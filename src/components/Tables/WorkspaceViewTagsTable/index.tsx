@@ -28,13 +28,13 @@ type WorkspaceViewTagsTableProps = {
     selectionEnabled: boolean;
 
     /** The selected row keys */
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
     /** Page-level content rendered above the table header inside the scrollable list */
     headerComponent?: React.ReactElement;
 
     /** Callback when the selected rows change */
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
 };
 
 export default function WorkspaceViewTagsTable({tags, hasDependentTags, selectionEnabled, selectedKeys, headerComponent, onRowSelectionChange}: WorkspaceViewTagsTableProps) {

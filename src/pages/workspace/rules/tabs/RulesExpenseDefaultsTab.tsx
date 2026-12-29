@@ -20,8 +20,8 @@ import React from 'react';
 type RulesExpenseDefaultsTabProps = {
     policyID: string;
     canWriteRules: boolean;
-    selectedKeys: string[];
-    onSelectionChange: (selectedRowKeys: string[]) => void;
+    selectedKeys: ReadonlySet<string>;
+    onSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     headerComponent?: React.ReactElement;
 
     /** The actions the selected rules support, offered in the floating bar the wide layout shows while rows are selected. */

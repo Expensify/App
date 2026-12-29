@@ -69,8 +69,13 @@ function isRulesTab(key: string): key is RulesTab {
     return RULES_TAB_VALUES.has(key);
 }
 
-function updateSelectionKeysIfChanged(previousKeys: string[], nextKeys: string[]) {
-    if (previousKeys.length === nextKeys.length && previousKeys.every((key, index) => key === nextKeys.at(index))) {
+function updateSelectionKeysIfChanged(previousKeys: ReadonlySet<string> | undefined, nextKeys: ReadonlySet<string>) {
+    if (!previousKeys) {
+        return nextKeys.size ? nextKeys : previousKeys;
+    }
+
+    const nextKeyIterator = nextKeys.values();
+    if (previousKeys.size === nextKeys.size && Array.from(previousKeys).every((key) => key === nextKeyIterator.next().value)) {
         return previousKeys;
     }
 
@@ -111,7 +116,7 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     const lastSelectedTabStr = lastSelectedTab as string | undefined;
     const resolvedTab: RulesTab = lastSelectedTabStr && isRulesTab(lastSelectedTabStr) ? lastSelectedTabStr : RULES_TAB.GENERAL;
     const activeTab = resolvedTab;
-    const [selectedRuleKeysByTab, setSelectedRuleKeysByTab] = useState<Partial<Record<TableSelectionTab, string[]>>>({});
+    const [selectedRuleKeysByTab, setSelectedRuleKeysByTab] = useState<Partial<Record<TableSelectionTab, ReadonlySet<string>>>>({});
 
     const {showConfirmModal} = useConfirmModal();
 
@@ -167,18 +172,18 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
         }
 
         setSelectedRuleKeysByTab((prev) => {
-            if (!prev[activeTab]?.length) {
+            if (!prev[activeTab]?.size) {
                 return prev;
             }
 
-            return {...prev, [activeTab]: []};
+            return {...prev, [activeTab]: new Set<string>()};
         });
         turnOffMobileSelectionMode();
     };
 
-    const updateTabSelectionKeys = (tab: TableSelectionTab, selectedRowKeys: string[]) => {
+    const updateTabSelectionKeys = (tab: TableSelectionTab, selectedRowKeys: ReadonlySet<string>) => {
         setSelectedRuleKeysByTab((prev) => {
-            const nextKeys = updateSelectionKeysIfChanged(prev[tab] ?? [], selectedRowKeys);
+            const nextKeys = updateSelectionKeysIfChanged(prev[tab], selectedRowKeys);
             if (prev[tab] === nextKeys) {
                 return prev;
             }
@@ -187,10 +192,10 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
         });
     };
 
-    const handleSpendRuleSelectionChange = (selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.CARD_RESTRICTIONS, selectedRowKeys);
-    const handleExpenseDefaultSelectionChange = (selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.EXPENSE_DEFAULTS, selectedRowKeys);
-    const handleRequireFieldsRuleSelectionChange = (selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.REQUIRE_FIELDS, selectedRowKeys);
-    const handleFlagForReviewRuleSelectionChange = (selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.FLAG_FOR_REVIEW, selectedRowKeys);
+    const handleSpendRuleSelectionChange = (selectedRowKeys: ReadonlySet<string>) => updateTabSelectionKeys(RULES_TAB.CARD_RESTRICTIONS, selectedRowKeys);
+    const handleExpenseDefaultSelectionChange = (selectedRowKeys: ReadonlySet<string>) => updateTabSelectionKeys(RULES_TAB.EXPENSE_DEFAULTS, selectedRowKeys);
+    const handleRequireFieldsRuleSelectionChange = (selectedRowKeys: ReadonlySet<string>) => updateTabSelectionKeys(RULES_TAB.REQUIRE_FIELDS, selectedRowKeys);
+    const handleFlagForReviewRuleSelectionChange = (selectedRowKeys: ReadonlySet<string>) => updateTabSelectionKeys(RULES_TAB.FLAG_FOR_REVIEW, selectedRowKeys);
 
     const {selectedRuleKeys, getFilteredSelectedKeys, deleteSelectedForActiveTab} = useRulesTableBulkActions({
         policyID,
@@ -225,7 +230,7 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
             {
                 icon: icons.Trashcan,
                 text: translate('workspace.rules.bulkActions.deleteMultiple', {
-                    count: selectedRuleKeys.length,
+                    count: selectedRuleKeys.size,
                 }),
                 value: CONST.POLICY.BULK_ACTION_TYPES.DELETE,
                 sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.BULK_ACTIONS_DELETE,
@@ -233,7 +238,7 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
                 onSelected: async () => {
                     const {action} = await showConfirmModal({
                         title: translate('workspace.rules.merchantRules.deleteRule'),
-                        prompt: translate('workspace.rules.bulkActions.deleteMultipleConfirmation', {count: selectedRuleKeys.length}),
+                        prompt: translate('workspace.rules.bulkActions.deleteMultipleConfirmation', {count: selectedRuleKeys.size}),
                         confirmText: translate('common.delete'),
                         cancelText: translate('common.cancel'),
                         buttonVariant: CONST.BUTTON_VARIANT.DANGER,
@@ -333,11 +338,11 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
                     onPress={() => null}
                     shouldAlwaysShowDropdownMenu
                     size={CONST.BUTTON_SIZE.MEDIUM}
-                    customText={translate('workspace.common.selected', {count: selectedRuleKeys.length})}
+                    customText={translate('workspace.common.selected', {count: selectedRuleKeys.size})}
                     options={getBulkActionsButtonOptions()}
                     isSplitButton={false}
                     style={[shouldDisplayButtonsInSeparateLine && styles.w100, shouldDisplayButtonsInSeparateLine && styles.mb3]}
-                    isDisabled={!selectedRuleKeys.length}
+                    isDisabled={!selectedRuleKeys.size}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.BULK_ACTIONS_DROPDOWN}
                 />
             );

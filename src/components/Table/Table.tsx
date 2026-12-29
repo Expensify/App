@@ -121,13 +121,15 @@ function useTableListMetadata<DataType extends TableData>({
     return getTableListMetadata({listHeaderElement, listHeaderComponent, hasColumnHeaderElement, hasRows, isColumnHeaderHiddenInNarrowLayout, canStickColumnHeaderInScroller});
 }
 
+const emptySelectedKeys: ReadonlySet<string> = new Set();
+
 function TableContent<DataType extends TableData, ColumnKey extends string = string, FilterKey extends string = string>({
     ref,
     title,
     columns,
     filters,
     data = [],
-    selectedKeys = [],
+    selectedKeys = emptySelectedKeys,
     compareItems,
     isItemInFilter,
     isItemInSearch,
@@ -324,7 +326,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     // it is on screen is decided here rather than in the bar, because the list has to reserve the space it floats over
     // and the two must not disagree about when that is.
     const hasBulkActionBarChild = childrenArray.some((child) => React.isValidElement(child) && child.type === TableBulkActionBar);
-    const isBulkActionBarVisible = hasBulkActionBarChild && !shouldUseNarrowLayout && selectedKeys.length > 0;
+    const isBulkActionBarVisible = hasBulkActionBarChild && !shouldUseNarrowLayout && selectedKeys.size > 0;
 
     const tableListMetadata = useTableListMetadata({
         listHeaderElement,
@@ -418,7 +420,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
                 shouldEnableSelectionInNarrowPaneModal={shouldEnableSelectionInNarrowPaneModal}
                 isSelectionModeEnabled={isMobileSelectionEnabled}
                 setSelectionModeEnabled={setMobileSelectionModeEnabled}
-                selectedCount={selectedKeys.length}
+                selectedCount={selectedKeys.size}
                 selectableCount={selectableCount}
                 originalSelectableCount={originalSelectableCount}
             />
