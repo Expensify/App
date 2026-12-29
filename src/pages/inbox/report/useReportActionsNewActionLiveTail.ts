@@ -233,6 +233,23 @@ function useReportActionsNewActionLiveTail({
     // An effect event so `navigation` stays out of the caller's dependency list.
     const showCachedNewestMessagesAfterFailedJump = useEffectEvent(showCachedNewestMessages);
 
+    const cancelLiveTailJump = useEffectEvent(() => {
+        if (liveTailJumpRef.current.stage !== 'open_report') {
+            setTreatAsNoPaginationAnchor(false);
+            setIsScrollToBottomEnabled(false);
+        }
+        liveTailJumpRef.current = {stage: 'idle'};
+    });
+
+    // Declared before the effects that advance the jump, so a link opened in the same commit as a result wins.
+    useEffect(() => {
+        // The jump only clears its link. Another link opened on this screen gives the jump up, or it would clear that link or scroll away from it.
+        if (!linkedReportActionID || liveTailJumpRef.current.stage === 'idle') {
+            return;
+        }
+        cancelLiveTailJump();
+    }, [linkedReportActionID]);
+
     useEffect(() => {
         if (liveTailJumpRef.current.stage !== 'open_report' || !newestPageResult) {
             return;

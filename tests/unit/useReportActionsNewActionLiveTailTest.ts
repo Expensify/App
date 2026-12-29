@@ -298,6 +298,68 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockPruneReportActionPages).not.toHaveBeenCalled();
     });
 
+    it.each([
+        {description: 'loads', hasFailed: false},
+        {description: 'fails', hasFailed: true},
+    ])('stays on an old message opened while the "Latest messages" pill of another one waits, when its request $description', async ({hasFailed}) => {
+        // Given the pill pressed on old message A, whose request is still pending
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        act(() => result.current.requestLiveTailJump());
+        await act(waitForBatchedUpdates);
+
+        // When the reader opens old message B on the same screen, and A's request ends
+        rerender({...params, linkedReportActionID: '3'});
+        await act(waitForBatchedUpdates);
+        await act(() => finishOpenReport(hasFailed));
+
+        // Then the chat stays on B, because A's result belongs to a link the reader has left
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+        expect(params.setTreatAsNoPaginationAnchor).not.toHaveBeenCalled();
+    });
+
+    it('lets the "Latest messages" pill of a newly opened old message request the newest page while the request of another one is queued', async () => {
+        // Given the pill pressed on old message A, whose request is still in the queue
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        act(() => result.current.requestLiveTailJump());
+        await act(waitForBatchedUpdates);
+        await act(() => setIsOpenReportQueued(params.reportID, true));
+
+        // When the reader opens old message B on the same screen and presses the pill there
+        rerender({...params, linkedReportActionID: '3'});
+        await act(waitForBatchedUpdates);
+        act(() => result.current.requestLiveTailJump());
+        await act(waitForBatchedUpdates);
+
+        // Then B waits for a request of its own, because A's jump was given up, and leaves B once that one is stored
+        expect(mockOpenReport).toHaveBeenCalledTimes(2);
+        await act(() => finishOpenReport());
+        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
+    });
+
+    it('does not move a newly opened old message to the newest messages after the jump from an earlier one has loaded', async () => {
+        // Given a jump from old message A whose newest page was stored, which left the link and made the list ignore links until it lays out
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        act(() => result.current.requestLiveTailJump());
+        await act(waitForBatchedUpdates);
+        await act(() => finishOpenReport());
+        rerender({...params, linkedReportActionID: undefined, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
+        await act(waitForBatchedUpdates);
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(true);
+
+        // When the reader opens old message B before the list lays out
+        rerender({...params, linkedReportActionID: '3', treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
+        await act(waitForBatchedUpdates);
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then the list follows B again and does not scroll away from it or prune its page
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
+        expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
+    });
+
     it('keeps the linked page in the side panel, where the link cannot be cleared', async () => {
         // Given the side panel open at an old message
         mockIsInSidePanel = true;
