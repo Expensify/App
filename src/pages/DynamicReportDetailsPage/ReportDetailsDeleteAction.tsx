@@ -6,6 +6,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useOnyx from '@hooks/useOnyx';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils';
 
@@ -37,6 +38,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
     const {getCurrencyDecimals} = useCurrencyListActions();
     const showDeleteModal = useReportDetailsDeleteModal(reportID, caseID);
     const {shouldShowEditSplitOnDeleteAction, deleteMenuItemTitle} = requestData;
+    const [iouReportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(requestData.iouReport?.reportID)}`);
 
     const deleteTransaction = () => {
         const {
@@ -90,6 +92,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 currentUserEmail: currentUserEmail ?? '',
                 policy: iouPolicy,
                 getCurrencyDecimals,
+                iouReportNameValuePairs,
             });
         } else if (iouTransactionID) {
             const deleteResult = deleteTransactions([iouTransactionID], duplicateTransactions, duplicateTransactionViolations, undefined, isSingleTransactionView);

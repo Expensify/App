@@ -4,6 +4,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useDeleteTransactions from '@hooks/useDeleteTransactions';
 
+import type * as DeleteMoneyRequestModule from '@libs/actions/IOU/DeleteMoneyRequest';
 import {updateSplitTransactions} from '@libs/actions/IOU/SplitTransactionUpdate';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
@@ -11,7 +12,7 @@ import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportActions} from '@src/types/onyx';
+import type {ReportActions, ReportNameValuePairs} from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type Transaction from '@src/types/onyx/Transaction';
 
@@ -192,6 +193,57 @@ describe('useDeleteTransactions', () => {
 
         // Then DeleteMoneyRequest is sent with the IOU action found in the collection, so its optimistic cleanup runs
         expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0, {transactionID, reportActionID: iouAction.reportActionID});
+    });
+
+    it("passes the expense report's RNVP to deleteMoneyRequest so a formula title can be recalculated", async () => {
+        // Given an expense report with a formula title stored in its RNVP
+        const expenseReport = createExpenseReport(1);
+        const transactionID = 'transaction';
+        const transaction: Transaction = {
+            transactionID,
+            amount: -10000,
+            currency: 'USD',
+            merchant: 'Test Merchant',
+            comment: {comment: 'Test comment'},
+            created: DateUtils.getDBTime(),
+            reportID: expenseReport.reportID,
+        };
+        const reportNameValuePairs: ReportNameValuePairs = {
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            expensify_text_title: {
+                fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                name: 'Title',
+                type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                defaultValue: 'Total {report:total}',
+                deletable: false,
+                target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                values: [],
+                keys: [],
+                externalIDs: [],
+                disabledOptions: [],
+                orderWeight: 1,
+                isTax: false,
+            },
+        };
+
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}`, reportNameValuePairs);
+        await waitForBatchedUpdates();
+
+        const deleteMoneyRequestSpy = jest.spyOn(require<typeof DeleteMoneyRequestModule>('@libs/actions/IOU/DeleteMoneyRequest'), 'deleteMoneyRequest');
+        const {result} = renderHook(() => useDeleteTransactions({report: expenseReport, reportActions: []}), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdates();
+
+        // When the expense is deleted
+        act(() => {
+            result.current.deleteTransactions([transactionID], {}, {});
+        });
+        await waitForBatchedUpdates();
+
+        // Then deleteMoneyRequest gets the report's RNVP, so it doesn't have to read it from the Onyx cache
+        expect(deleteMoneyRequestSpy).toHaveBeenCalledWith(expect.objectContaining({transactionID, iouReportNameValuePairs: reportNameValuePairs}));
+        deleteMoneyRequestSpy.mockRestore();
     });
 
     it('finds the IOU action of an unreported expense under the self-DM report when the passed report actions miss it', async () => {

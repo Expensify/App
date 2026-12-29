@@ -256,6 +256,9 @@ type DeleteTrackExpenseParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
 
+    /** RNVP of `iouReport`, needed to recalculate its title when the title is a formula. Omitted for self-DM expenses, which have no expense report */
+    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+
     /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
     writeBarrier?: WriteReadyBarrier;
 };
@@ -3257,6 +3260,7 @@ function deleteTrackExpense({
     currentUserEmail,
     policy,
     getCurrencyDecimals,
+    iouReportNameValuePairs,
     writeBarrier,
 }: DeleteTrackExpenseParams) {
     if (!chatReportID || !transactionID) {
@@ -3298,6 +3302,7 @@ function deleteTrackExpense({
             currentUserEmail,
             policy,
             getCurrencyDecimals,
+            iouReportNameValuePairs,
             writeBarrier,
         });
         return urlToNavigateBack;

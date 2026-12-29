@@ -57,6 +57,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
     const isOriginalReportArchived = useReportIsArchived(originalReportID);
     const {iouReport, chatReport, isChatIOUReportArchived} = useGetIOUReportFromReportAction(reportAction);
     const isArchivedIOUReport = useReportIsArchived(iouReport?.reportID);
+    const [iouReportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(iouReport?.reportID)}`);
     const {email, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -122,6 +123,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                     currentUserEmail: email ?? '',
                     policy: iouPolicy,
                     getCurrencyDecimals,
+                    iouReportNameValuePairs,
                 });
             } else if (originalMessage?.IOUTransactionID) {
                 const deleteResult = deleteTransactions([originalMessage.IOUTransactionID], duplicateTransactions, duplicateTransactionViolations, undefined);
