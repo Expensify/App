@@ -2847,7 +2847,7 @@ function canWriteInReport(report: OnyxEntry<Report>): boolean {
 /**
  * Checks if the current user is allowed to comment on the given report.
  */
-function isAllowedToComment(report: OnyxEntry<Report>, isReportPolicyAdmin?: boolean): boolean {
+function isAllowedToComment(report: OnyxEntry<Report>): boolean {
     if (!canWriteInReport(report)) {
         return false;
     }
@@ -2859,10 +2859,15 @@ function isAllowedToComment(report: OnyxEntry<Report>, isReportPolicyAdmin?: boo
         return true;
     }
 
+    // If unauthenticated user opens public chat room using deeplink, they do not have policies available and they cannot comment
+    if (!allPolicies) {
+        return false;
+    }
+
     // If we've made it here, commenting on this report is restricted.
     // If the user is an admin, allow them to post.
-    // An unauthenticated user who opens a public chat room using a deeplink has no policies available, so they cannot comment.
-    return isReportPolicyAdmin ?? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`]?.role === CONST.POLICY.ROLE.ADMIN;
+    const policy = allPolicies[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
+    return policy?.role === CONST.POLICY.ROLE.ADMIN;
 }
 
 /**
@@ -13126,13 +13131,14 @@ function getCreationReportErrors(report: OnyxEntry<Report>): Errors | null | und
 /**
  * Return true if the expense report is marked for deletion.
  */
-function isMoneyRequestReportPendingDeletion(reportOrID: OnyxEntry<Report> | string, isParentActionPendingDeletion?: boolean): boolean {
+function isMoneyRequestReportPendingDeletion(reportOrID: OnyxEntry<Report> | string): boolean {
     const report = typeof reportOrID === 'string' ? getReport(reportOrID, deprecatedAllReports) : reportOrID;
     if (!isMoneyRequestReport(report)) {
         return false;
     }
 
-    return isParentActionPendingDeletion ?? getReportAction(report?.parentReportID, report?.parentReportActionID)?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+    const parentReportAction = getReportAction(report?.parentReportID, report?.parentReportActionID);
+    return parentReportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 }
 
 /**
@@ -13223,25 +13229,19 @@ function navigateToLinkedReportAction(
  * not on its way out, it did not fail to be created, and the person looking is signed in. Permission to write is left
  * out on purpose, so this also covers read-only actions such as opening an attachment.
  */
-function canUserInteractWithReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined, isAnonymousUser = deprecatedIsAnonymousUser, isParentActionPendingDeletion?: boolean) {
+function canUserInteractWithReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined) {
     const reportErrors = getCreationReportErrors(report);
 
     // If the expense report is marked for deletion, let us prevent any further interaction.
-    if (isMoneyRequestReportPendingDeletion(report, isParentActionPendingDeletion)) {
+    if (isMoneyRequestReportPendingDeletion(report)) {
         return false;
     }
 
-    return !isArchivedNonExpenseReport(report, isReportArchived) && isEmptyObject(reportErrors) && report && !isAnonymousUser;
+    return !isArchivedNonExpenseReport(report, isReportArchived) && isEmptyObject(reportErrors) && report && !deprecatedIsAnonymousUser;
 }
 
-function canUserPerformWriteAction(
-    report: OnyxEntry<Report>,
-    isReportArchived: boolean | undefined,
-    isReportPolicyAdmin?: boolean,
-    isAnonymousUser?: boolean,
-    isParentActionPendingDeletion?: boolean,
-) {
-    return canUserInteractWithReport(report, isReportArchived, isAnonymousUser, isParentActionPendingDeletion) && isAllowedToComment(report, isReportPolicyAdmin) && canWriteInReport(report);
+function canUserPerformWriteAction(report: OnyxEntry<Report>, isReportArchived: boolean | undefined) {
+    return canUserInteractWithReport(report, isReportArchived) && isAllowedToComment(report) && canWriteInReport(report);
 }
 
 /**

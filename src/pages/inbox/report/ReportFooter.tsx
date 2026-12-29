@@ -10,6 +10,7 @@ import Text from '@components/Text';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import useIsReportReadyToDisplay from '@hooks/useIsReportReadyToDisplay';
@@ -23,10 +24,13 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {
+    canUserPerformWriteAction,
     canWriteInReport as canWriteInReportUtil,
     isAdminsOnlyPostingRoom as isAdminsOnlyPostingRoomUtil,
     isArchivedNonExpenseReport,
+    isPublicRoom,
     isResolvedSupportTicket,
+    isSupportTicket,
     isSystemChat as isSystemChatUtil,
 } from '@libs/ReportUtils';
 
@@ -48,7 +52,6 @@ import SystemChatReportFooterMessage from './SystemChatReportFooterMessage';
 import useCollapseComposerBehindKeyboard from './useCollapseComposerBehindKeyboard';
 import useGlassComposerOverlap from './useGlassComposerOverlap';
 import useReportFooterBottomSafeArea from './useReportFooterBottomSafeArea';
-import useShouldHideComposer from './useShouldHideComposer';
 import useShouldShowComposerForActiveEditDraft from './useShouldShowComposerForActiveEditDraft';
 import useShouldShowEnableNotificationsBanner from './useShouldShowEnableNotificationsBanner';
 
@@ -94,12 +97,15 @@ function ReportFooter() {
     });
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportIDFromRoute}`);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportIDFromRoute}`);
+    const isLoadingInitialReportActions = useIsReportLoadPending(reportIDFromRoute);
 
     const isUserPolicyAdmin = policyRole === CONST.POLICY.ROLE.ADMIN;
     const isArchivedRoom = isArchivedNonExpenseReport(report, isReportArchived);
     const shouldShowEnableNotificationsBanner = useShouldShowEnableNotificationsBanner(report, currentUserAccountID);
 
-    const shouldHideComposer = useShouldHideComposer(reportIDFromRoute);
+    const shouldShowComposerOptimistically = !isAnonymousUser && isPublicRoom(report) && !!isLoadingInitialReportActions;
+    const canPerformWriteAction = canUserPerformWriteAction(report, isReportArchived) ?? shouldShowComposerOptimistically;
+    const shouldHideComposer = !canPerformWriteAction || (isBlockedFromChat ?? false) || isResolvedSupportTicket(report) || (isOffline && isSupportTicket(report));
     const canWriteInReport = canWriteInReportUtil(report);
     const isSystemChat = isSystemChatUtil(report);
     const isAdminsOnlyPostingRoom = isAdminsOnlyPostingRoomUtil(report);

@@ -2,17 +2,30 @@
 import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
+
+import {canUserPerformWriteAction, isResolvedSupportTicket, isSupportTicket} from '@libs/ReportUtils';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import useShouldHideComposer from './useShouldHideComposer';
+import {isBlockedFromChatSelector} from '@selectors/BlockedFromChat';
 
 const GLASS_FOOTER_HEIGHT = variables.glassComposerHeight + CONST.CHAT_FOOTER_SECONDARY_ROW_HEIGHT + 2 * CONST.CHAT_FOOTER_SECONDARY_ROW_PADDING;
+
+function useShouldHideComposer(reportID: string | undefined) {
+    const {isOffline} = useNetwork();
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    const isReportArchived = useReportIsArchived(reportID);
+    const [isBlockedFromChat] = useOnyx(ONYXKEYS.NVP_BLOCKED_FROM_CHAT, {selector: isBlockedFromChatSelector});
+
+    return !canUserPerformWriteAction(report, isReportArchived) || !!isBlockedFromChat || isResolvedSupportTicket(report) || (isOffline && isSupportTicket(report));
+}
 
 function useGlassComposerOverlap(reportID: string | undefined) {
     const shouldHideComposer = useShouldHideComposer(reportID);
