@@ -96,23 +96,24 @@ const DotLottieAnimations = {
         w: 120,
         h: 120,
     },
+    // Production redirects every path that starts with /concierge to a login page, so these files can't be named after Concierge
     ConciergeThinkingScanGradient: {
-        file: require<LottieViewProps['source']>('@assets/animations/ConciergeThinkingScanGradient.lottie'),
+        file: require<LottieViewProps['source']>('@assets/animations/ThinkingScanGradient.lottie'),
         w: 550,
         h: 550,
     },
     ConciergeThinkingScanOuterGlow: {
-        file: require<LottieViewProps['source']>('@assets/animations/ConciergeThinkingScanOuterGlow.lottie'),
+        file: require<LottieViewProps['source']>('@assets/animations/ThinkingScanOuterGlow.lottie'),
         w: 550,
         h: 550,
     },
     ConciergeThinkingInceptionTriangle: {
-        file: require<LottieViewProps['source']>('@assets/animations/ConciergeThinkingInceptionTriangle.lottie'),
+        file: require<LottieViewProps['source']>('@assets/animations/ThinkingInceptionTriangle.lottie'),
         w: 550,
         h: 550,
     },
     ConciergeThinkingHypnotized: {
-        file: require<LottieViewProps['source']>('@assets/animations/ConciergeThinkingHypnotized.lottie'),
+        file: require<LottieViewProps['source']>('@assets/animations/ThinkingHypnotized.lottie'),
         w: 550,
         h: 550,
     },

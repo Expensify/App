@@ -45,3 +45,14 @@ test('emits small Lottie animations as resource files', async () => {
         await rm(outputPath, {recursive: true, force: true});
     }
 });
+
+test('names no animation after a path that production redirects', async () => {
+    // Given production redirects every path that starts with /concierge to a login page, and the web app serves animations from the root under their own names
+    const animationsPath = path.resolve(import.meta.dir, '../../assets/animations');
+
+    // When the animations are listed
+    const animations = await readdir(animationsPath);
+
+    // Then none of them starts with "concierge", because the service worker can't be installed when one of its files can't be downloaded
+    expect(animations.filter((animation) => animation.toLowerCase().startsWith('concierge'))).toEqual([]);
+});

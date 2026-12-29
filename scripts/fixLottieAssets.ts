@@ -305,9 +305,9 @@ const REMOVE_FULL_SIZE_CIRCLE_MATTES: LottieFix = {description: 'removed the mat
 
 // The fixes of each animation, keyed by the name of its .lottie file and listed in the order they are applied
 const ASSET_FIXES: Record<string, LottieFix[]> = {
-    ConciergeThinkingScanGradient: [REMOVE_FULL_SIZE_CIRCLE_MATTES],
-    ConciergeThinkingScanOuterGlow: [REMOVE_FULL_SIZE_CIRCLE_MATTES],
-    ConciergeThinkingHypnotized: [REMOVE_FULL_SIZE_CIRCLE_MATTES],
+    ThinkingScanGradient: [REMOVE_FULL_SIZE_CIRCLE_MATTES],
+    ThinkingScanOuterGlow: [REMOVE_FULL_SIZE_CIRCLE_MATTES],
+    ThinkingHypnotized: [REMOVE_FULL_SIZE_CIRCLE_MATTES],
     Desk: [
         {description: 'removed the explicit "hd": false of the matte layers', apply: removeVisibleFlagFromMattes},
         {description: `changed the frame rate to ${DESK_FRAME_RATE} fps`, apply: (animation) => changeFrameRate(animation, DESK_FRAME_RATE)},
