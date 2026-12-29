@@ -62,7 +62,7 @@ import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {CustomCardFeedData} from '@src/types/onyx/CardFeeds';
 import type {Connections} from '@src/types/onyx/Policy';
-import type {SearchTask, SearchTrip} from '@src/types/onyx/SearchResults';
+import type {SearchReport, SearchTask, SearchTrip} from '@src/types/onyx/SearchResults';
 import type {WorkspaceTravelSettings} from '@src/types/onyx/TravelSettings';
 
 /* eslint-disable @typescript-eslint/naming-convention */
@@ -16963,6 +16963,26 @@ describe('SearchUIUtils', () => {
 
             expect(transactionListItem.report).toBeDefined();
             expect(parentReport).toMatchObject(transactionListItem.report ?? {});
+
+            // And a report that isn't waiting on a bank account gets no waiting entry in its name value pairs
+            const reportNameValuePairs = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionListItem.reportID}`);
+            expect(reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount).toBeUndefined();
+        });
+
+        it('Should mark the optimistic parent report as waiting on a bank account when its snapshot report is waiting', async () => {
+            const transactionListItem = getTransactionListItem(0);
+            const waitingReport: SearchReport = {...report1, isWaitingOnBankAccount: true};
+            setOptimisticDataForTransactionThreadPreview(
+                {...transactionListItem, report: waitingReport},
+                {...transactionPreviewData, hasParentReport: false},
+                getCurrencyDecimalsLocal,
+                undefined,
+            );
+
+            await waitForBatchedUpdates();
+
+            const reportNameValuePairs = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionListItem.reportID}`);
+            expect(reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount).toBe(true);
         });
 
         it('Should create an optimistic parent report action if the hasParentReportAction is false', async () => {
