@@ -128,19 +128,71 @@ describe('Policy vendor creation', () => {
             expect(canCreatePolicyVendor(disabledNetSuitePolicy)).toBe(false);
         });
 
-        it('writes UpdateNetSuiteCanCreateVendors when toggling NetSuite vendor creation', () => {
+        it('writes UpdateNetSuiteCanCreateVendors with optimistic, success, and failure Onyx payloads', () => {
             // Given a NetSuite policy ID
             // When the admin enables Create NetSuite vendors
             updateNetSuiteCanCreateVendors('policy2', true);
 
-            // Then API.write is called with UpdateNetSuiteCanCreateVendors and enabled: true
+            // Then API.write is called with UpdateNetSuiteCanCreateVendors and the expected optimistic/success/failure payloads
             expect(writeSpy).toHaveBeenCalledTimes(1);
             const [command, params, onyxData] = writeSpy.mock.calls.at(0) ?? [];
             expect(command).toBe(WRITE_COMMANDS.UPDATE_NETSUITE_CAN_CREATE_VENDORS);
             expect(params).toEqual({policyID: 'policy2', enabled: true});
-            expect(Array.isArray(onyxData?.optimisticData)).toBe(true);
-            expect(Array.isArray(onyxData?.successData)).toBe(true);
-            expect(Array.isArray(onyxData?.failureData)).toBe(true);
+
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}policy2`;
+            expect(onyxData?.optimisticData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            netsuite: {
+                                options: {
+                                    config: {
+                                        canCreateVendors: true,
+                                        pendingFields: {canCreateVendors: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                        errorFields: {canCreateVendors: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.successData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            netsuite: {
+                                options: {
+                                    config: {
+                                        pendingFields: {canCreateVendors: null},
+                                        errorFields: {canCreateVendors: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.failureData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            netsuite: {
+                                options: {
+                                    config: {
+                                        canCreateVendors: false,
+                                        pendingFields: {canCreateVendors: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(JSON.stringify(onyxData?.failureData)).toContain('"errorFields":{"canCreateVendors":{');
         });
     });
 
