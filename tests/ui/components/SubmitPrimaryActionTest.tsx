@@ -36,12 +36,15 @@ const report = {
 const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), id: POLICY_ID};
 
 const mockSubmitButtonProps: {current?: {onPress: () => Promise<void>}} = {};
-jest.mock('@components/AnimatedSubmitButton', () => ({
+jest.mock('@components/Button', () => ({
     __esModule: true,
-    default: (props: {onPress: () => Promise<void>}) => {
-        mockSubmitButtonProps.current = props;
-        return null;
-    },
+    default: Object.assign(
+        (props: {onPress: () => Promise<void>}) => {
+            mockSubmitButtonProps.current = props;
+            return null;
+        },
+        {Text: () => null},
+    ),
 }));
 const mockDropdownOptions: {current?: Array<DropdownOption<string>>} = {};
 jest.mock('@components/ButtonWithDropdownMenu', () => ({
@@ -58,7 +61,7 @@ jest.mock('@components/ReportSubmitToPopoverAnchor', () => ({
     useOpenReportSubmitToPopover: () => mockOpenReportSubmitToPopover,
 }));
 jest.mock('@components/PaymentAnimationsContext', () => ({
-    usePaymentAnimationsContext: () => ({isSubmittingAnimationRunning: false, stopAnimation: jest.fn(), startSubmittingAnimation: jest.fn()}),
+    usePaymentAnimationsContext: () => ({startSubmittedAnimation: jest.fn()}),
 }));
 jest.mock('@components/MoneyReportHeaderModalsContext', () => ({
     useMoneyReportHeaderModals: () => ({openPDFDownload: jest.fn(() => Promise.resolve()), showOfflineModal: jest.fn()}),

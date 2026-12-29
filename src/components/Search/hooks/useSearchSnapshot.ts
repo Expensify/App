@@ -11,6 +11,7 @@ import useMultipleSnapshots from '@hooks/useMultipleSnapshots';
 import useNetwork from '@hooks/useNetwork';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
@@ -194,6 +195,8 @@ function areReportIDSetsEqual(previous: Set<string>, next: Set<string>): boolean
 function useSearchSnapshot({queryJSON, searchResults, transactions, reportActions, visibleRowLimit, selectedTransactions}: UseSearchSnapshotParams): SearchSnapshotResult {
     const {type, sortOrder, hash, groupBy} = queryJSON;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
+    const {isBetaEnabled} = usePermissions();
+    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
 
     const {isOffline} = useNetwork();
     const {translate, localeCompare, formatPhoneNumber, dateFnsLocale} = useLocalize();
@@ -308,6 +311,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   reportAttributes: reportAttributesForSections,
                   optimisticTransactionID,
                   shouldReturnTripRooms,
+                  isBillPayBetaEnabled,
                   accountIDToName: isTask || isExpenseReportType ? accountIDToName : undefined,
               }
             : undefined,

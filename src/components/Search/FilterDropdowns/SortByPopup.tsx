@@ -5,7 +5,6 @@ import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionAction
 import type {SearchGroupBy, SearchQueryJSON, SearchSortBy, SortOrder} from '@components/Search/types';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
-import type {ListItem} from '@components/SelectionList/types';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useIsVendorColumnAvailable from '@hooks/useIsVendorColumnAvailable';
@@ -105,8 +104,8 @@ function SortByPopup({
         });
     };
 
-    const updateSelectedItem = (item: ListItem) => {
-        setSelectedSortBy(item.keyForList as SearchSortBy);
+    const updateSelectedItem = (item: {keyForList: SearchSortBy}) => {
+        setSelectedSortBy(item.keyForList);
     };
 
     const applyChanges = () => {
