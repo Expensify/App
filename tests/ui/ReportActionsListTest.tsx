@@ -2024,7 +2024,7 @@ describe('ReportActionsList (body)', () => {
             });
 
             // Then the "New" line and the read wait for the read time, because without it every comment of the thread would count as unread
-            expect(lastUnreadMarkerParams()?.shouldWaitForFirstLoad).toBe(true);
+            expect(lastUnreadMarkerParams()).toEqual(expect.objectContaining({shouldWaitForFirstLoad: true, isMissingUnreadState: true}));
             expect(lastMarkAsReadParams()?.shouldWaitForFirstLoad).toBe(true);
         });
 
@@ -2070,8 +2070,8 @@ describe('ReportActionsList (body)', () => {
                 {hasOnceLoadedReportActions},
             );
 
-            // Then the "New" line does not wait, and the read waits only for the first load of this session
-            expect(lastUnreadMarkerParams()?.shouldWaitForFirstLoad).toBe(false);
+            // Then the "New" line does not have to wait, and the read waits only for the first load of this session
+            expect(lastUnreadMarkerParams()).toEqual(expect.objectContaining({shouldWaitForFirstLoad: isReadHeld, isMissingUnreadState: !lastReadTime}));
             expect(lastMarkAsReadParams()?.shouldWaitForFirstLoad).toBe(isReadHeld);
 
             // When the user presses the button that jumps to the latest message

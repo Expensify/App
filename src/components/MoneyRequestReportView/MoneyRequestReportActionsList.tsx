@@ -212,7 +212,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         // Comments that come with the first load, or with the newer pages after it, are unread history, not messages the user saw arrive
         isScrolledOverThreshold: hasScrolledOverThreshold || wasHeldForFirstLoad,
         hasOnceLoadedReportActions: !!reportLoadingState?.hasOnceLoadedReportActions,
-        shouldWaitForFirstLoad: shouldWaitForFirstLoad && isUnreadStateIncomplete(report, unfilteredReportActions),
+        shouldWaitForFirstLoad,
+        isMissingUnreadState: isUnreadStateIncomplete(report, unfilteredReportActions),
     });
 
     const {

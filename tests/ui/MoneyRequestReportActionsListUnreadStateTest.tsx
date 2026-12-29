@@ -190,7 +190,7 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
 
         // Then the read and the "New" line wait
         expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
-        expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
+        expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true, isMissingUnreadState: true}));
         mockUseUnreadMarker.mockClear();
 
         // When the first load succeeds
@@ -228,7 +228,7 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
         await openReport({lastReadTime: '2026-08-02 00:00:00.000', lastVisibleActionCreated: '2026-08-02 00:00:01.000'});
 
         // Then the "New" line is placed at once, but the read waits, because the first load can bring a comment this device doesn't know about
-        expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: false}));
+        expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true, isMissingUnreadState: false}));
         expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldWaitForFirstLoad: true}));
     });
 

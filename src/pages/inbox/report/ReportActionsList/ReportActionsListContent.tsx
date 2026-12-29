@@ -116,7 +116,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         // Comments that come with the first load are unread history, not messages the user saw arrive
         isScrolledOverThreshold: hasScrolledOverThreshold || wasWaitingForFirstLoad,
         hasOnceLoadedReportActions: !!hasOnceLoadedReportActions,
-        shouldWaitForFirstLoad: shouldWaitForFirstLoad && isMissingUnreadState,
+        shouldWaitForFirstLoad,
+        isMissingUnreadState,
     });
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({

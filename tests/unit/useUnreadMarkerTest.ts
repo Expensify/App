@@ -375,9 +375,9 @@ describe('useUnreadMarker', () => {
         // The search results hold the expenses and approvals of a report, but not its read time
         const approval = makeAction('approval', {actionName: CONST.REPORT.ACTIONS.TYPE.APPROVED, created: '2023-01-01 08:00:00.000'});
 
-        function renderShownBeforeLoad(initialProps: {actions: OnyxTypes.ReportAction[]; isLoaded: boolean}) {
+        function renderShownBeforeLoad(initialProps: {actions: OnyxTypes.ReportAction[]; isLoaded: boolean; isMissing?: boolean}, isMissingUnreadState = true) {
             return renderHook(
-                ({actions, isLoaded}: {actions: OnyxTypes.ReportAction[]; isLoaded: boolean}) =>
+                ({actions, isLoaded, isMissing = isMissingUnreadState}: {actions: OnyxTypes.ReportAction[]; isLoaded: boolean; isMissing?: boolean}) =>
                     useUnreadMarker({
                         reportID: REPORT_ID,
                         sortedVisibleReportActions: actions,
@@ -387,6 +387,7 @@ describe('useUnreadMarker', () => {
                         isScrolledOverThreshold: true,
                         hasOnceLoadedReportActions: isLoaded,
                         shouldWaitForFirstLoad: !isLoaded,
+                        isMissingUnreadState: isMissing,
                     }),
                 {initialProps},
             );
@@ -449,6 +450,68 @@ describe('useUnreadMarker', () => {
 
             // Then the line stays
             expect(result.current.unreadMarkerReportActionID).toBe('approval');
+        });
+
+        it('shows the "New" line of the stored comments at once, and keeps it when the load agrees', () => {
+            // Given an unread report whose read time and comments are stored
+            mockLastReadTime = LAST_READ_TIME;
+            const unreadComment = makeAction('unread-comment', {created: '2023-01-01 11:00:00.000'});
+            const {result, rerender} = renderShownBeforeLoad({actions: [approval, unreadComment], isLoaded: false}, false);
+
+            // Then the line does not wait for the load
+            expect(result.current.unreadMarkerReportActionID).toBe('unread-comment');
+
+            // When the load brings the same read time and the report is then marked as read
+            rerender({actions: [approval, unreadComment], isLoaded: true});
+            mockLastReadTime = '2023-01-01 12:00:00.000';
+            rerender({actions: [approval, unreadComment], isLoaded: true});
+
+            // Then the line stays where it was
+            expect(result.current.unreadMarkerReportActionID).toBe('unread-comment');
+        });
+
+        it('keeps the "New" line of the stored comments when the user replies before the load', () => {
+            // Given an unread report opened offline, with its line above the stored unread comment
+            mockLastReadTime = LAST_READ_TIME;
+            const unreadComment = makeAction('unread-comment', {created: '2023-01-01 11:00:00.000'});
+            const {result, rerender} = renderShownBeforeLoad({actions: [approval, unreadComment], isLoaded: false}, false);
+
+            // When the user's reply moves the stored read time to now
+            mockLastReadTime = '2023-01-01 12:00:00.000';
+            const reply = makeAction('reply', {created: '2023-01-01 12:00:00.000', actorAccountID: CURRENT_USER_ACCOUNT_ID});
+            rerender({actions: [approval, unreadComment, reply], isLoaded: false});
+
+            // Then the line stays, because the user is still in the report it was placed for
+            expect(result.current.unreadMarkerReportActionID).toBe('unread-comment');
+        });
+
+        it('keeps the "New" line of the stored comments when the app learns before the load that a newer comment is missing', () => {
+            // Given an unread report with its line above the stored unread comment
+            mockLastReadTime = LAST_READ_TIME;
+            const unreadComment = makeAction('unread-comment', {created: '2023-01-01 11:00:00.000'});
+            const {result, rerender} = renderShownBeforeLoad({actions: [approval, unreadComment], isLoaded: false, isMissing: false});
+
+            // When a newer last action time arrives without its comment, so the stored comments no longer look complete
+            rerender({actions: [approval, unreadComment], isLoaded: false, isMissing: true});
+
+            // Then the line stays, because it is above the first unread comment and must not blink until the load
+            expect(result.current.unreadMarkerReportActionID).toBe('unread-comment');
+        });
+
+        it('shows no "New" line above a comment the user already read on another device', () => {
+            // Given a report that is read as far as this device knows
+            mockLastReadTime = LAST_READ_TIME;
+            const {result, rerender} = renderShownBeforeLoad({actions: [approval], isLoaded: false}, false);
+
+            // When the load brings a newer comment and a read time after it
+            mockLastReadTime = '2023-01-01 12:00:00.000';
+            const readComment = makeAction('read-comment', {created: '2023-01-01 11:00:00.000'});
+            rerender({actions: [approval, readComment], isLoaded: false});
+            expect(result.current.unreadMarkerReportActionID).toBeNull();
+            rerender({actions: [approval, readComment], isLoaded: true});
+
+            // Then no line shows, because the read time of the server decides
+            expect(result.current.unreadMarkerReportActionID).toBeNull();
         });
 
         it('shows the line the user sets with "Mark as unread" before the load', () => {

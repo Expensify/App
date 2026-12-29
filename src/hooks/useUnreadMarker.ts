@@ -39,8 +39,11 @@ type UseUnreadMarkerParams = {
     /** Whether report actions have loaded at least once; once true, the pagination anchor is ignored in favor of the scan */
     hasOnceLoadedReportActions: boolean;
 
-    /** Whether the report is shown before its first load brought its read time and comments, so the marker waits for them */
+    /** Whether the report is shown before its first successful load, which can bring comments and a newer read time */
     shouldWaitForFirstLoad?: boolean;
+
+    /** Whether the read time or unread comments are not stored, so the marker can't be placed on opening and waits for the first load */
+    isMissingUnreadState?: boolean;
 };
 
 type UseUnreadMarkerResult = {
@@ -63,6 +66,7 @@ function useUnreadMarker({
     isScrolledOverThreshold,
     hasOnceLoadedReportActions,
     shouldWaitForFirstLoad = false,
+    isMissingUnreadState = false,
 }: UseUnreadMarkerParams): UseUnreadMarkerResult {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const isAnonymousUser = useIsAnonymousUser();
@@ -79,11 +83,14 @@ function useUnreadMarker({
     });
 
     const [unreadMarkerTime, setUnreadMarkerTime] = useState(reportLastReadTime);
-    const [isWaitingForFirstLoad, setIsWaitingForFirstLoad] = useState(shouldWaitForFirstLoad);
-    // Takes the read time in the render the load brings it, before the report is marked as read
-    if (isWaitingForFirstLoad && !shouldWaitForFirstLoad) {
-        setIsWaitingForFirstLoad(false);
+    // A report opened before its first load without a marker follows its read time until that load is done, because a comment the load
+    // brings can be read already, for example on another device. A marker that is there on opening stays. Undefined on the opening render.
+    const [isFollowingReadTime, setIsFollowingReadTime] = useState(shouldWaitForFirstLoad ? undefined : false);
+    if (isFollowingReadTime && unreadMarkerTime !== reportLastReadTime) {
         setUnreadMarkerTime(reportLastReadTime);
+    }
+    if (isFollowingReadTime && !shouldWaitForFirstLoad) {
+        setIsFollowingReadTime(false);
     }
     // Messages up to this time were read by "Mark all as read", so they no longer get the offline "New" line.
     const [markedAllAsReadUpToTime, setMarkedAllAsReadUpToTime] = useState('');
@@ -179,7 +186,11 @@ function useUnreadMarker({
     const unreadMarker: [string | null, number] =
         oldestUnreadReportActionMarker && (scanned[0] === null || scanned[0] === oldestUnreadReportActionMarker[0]) ? oldestUnreadReportActionMarker : scanned;
     // Without the read time every action would look unread. A line the user set with "Mark as unread" needs no read time from the server.
-    const [unreadMarkerReportActionID, unreadMarkerReportActionIndex]: [string | null, number] = isWaitingForFirstLoad && !manuallyMarkedUnreadReportActionID ? [null, -1] : unreadMarker;
+    const [unreadMarkerReportActionID, unreadMarkerReportActionIndex]: [string | null, number] =
+        isFollowingReadTime !== false && isMissingUnreadState && !manuallyMarkedUnreadReportActionID ? [null, -1] : unreadMarker;
+    if (isFollowingReadTime === undefined) {
+        setIsFollowingReadTime(!unreadMarkerReportActionID);
+    }
 
     if (prevUnreadMarkerReportActionID !== unreadMarkerReportActionID) {
         setPrevUnreadMarkerReportActionID(unreadMarkerReportActionID);
@@ -193,7 +204,7 @@ function useUnreadMarker({
     const prevNewestVisibleReportActionCreated = usePrevious(newestVisibleReportActionCreated);
     if (
         !isAnonymousUser &&
-        !isWaitingForFirstLoad &&
+        isFollowingReadTime === false &&
         !unreadMarkerReportActionID &&
         newestVisibleReportActionCreated > unreadMarkerTime &&
         newestVisibleReportActionCreated > prevNewestVisibleReportActionCreated
