@@ -50,10 +50,8 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
     const [isUnreadAnchorReleased, setIsUnreadAnchorReleased] = useState(false);
 
     const setTreatAsNoPaginationAnchor = (value: boolean) => {
-        if (value) {
-            // Dropping the anchor is followed by a prune to the newest pages, so the unread anchor is not restored afterward.
-            setIsUnreadAnchorReleased(true);
-        }
+        // Every caller jumps to the newest messages, so the unread anchor from mount is never restored, even when no prune follows.
+        setIsUnreadAnchorReleased(true);
         setTreatAsNoPaginationAnchorState(value);
     };
 

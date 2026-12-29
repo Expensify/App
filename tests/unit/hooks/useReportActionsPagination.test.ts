@@ -89,6 +89,42 @@ it('keeps the newest page after releasing an unread anchor and pruning older pag
     expect(result.current.oldestUnreadReportAction).toBeUndefined();
 });
 
+it('shows the newest cached page, not the unread page from mount, after leaving a link without pruning', async () => {
+    // Given a chat opened at an old message, whose unread anchor from mount points to a page between it and the newest one,
+    // for example because the chat was marked read after it opened
+    const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+    const actions = Object.fromEntries(
+        ['1', '2', '3', '4', '5', '6'].map((id) => [
+            id,
+            {
+                reportActionID: id,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: `2026-11-01 12:00:0${id}.000`,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: id, text: id}],
+            } satisfies ReportAction,
+        ]),
+    );
+    await Onyx.set(reportKey, {reportID, type: CONST.REPORT.TYPE.CHAT, lastReadTime: '2026-11-01 12:00:03.500'});
+    await Onyx.set(actionsKey, actions);
+    await Onyx.set(pagesKey, [
+        ['6', '5'],
+        ['4', '3'],
+        ['2', '1'],
+    ]);
+    await waitForBatchedUpdates();
+    const {result, rerender} = renderHook(({linkedReportActionID}: {linkedReportActionID: string}) => useReportActionsPagination(reportID, linkedReportActionID), {
+        initialProps: {linkedReportActionID: '1'},
+    });
+    await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['2', '1']));
+
+    // When the "Latest messages" pill leaves the link offline, which keeps every cached page and releases no anchor override
+    act(() => result.current.setTreatAsNoPaginationAnchor(false));
+    rerender({linkedReportActionID: ''});
+
+    // Then the list shows the newest cached page, which the reader asked for, instead of the stale unread page
+    await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['6', '5']));
+});
+
 it('keeps the placeholder identity through unrelated writes and newer actions', async () => {
     // Given an offline report whose CREATED action has not loaded.
     const {result} = renderHook(() => useReportActionsPagination(reportID, undefined));
