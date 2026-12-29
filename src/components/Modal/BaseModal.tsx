@@ -35,7 +35,7 @@ import suppressFocusRing from '@libs/suppressFocusRing';
 
 import variables from '@styles/variables';
 
-import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
+import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalComponentHidden, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
 
 import CONST from '@src/CONST';
 import type {PressEvent} from '@src/types/utils/PlatformTypes';
@@ -70,6 +70,7 @@ function BaseModal({
     animationOut,
     animationInTiming,
     animationOutTiming,
+    accessibilityLabel,
     avoidKeyboard = false,
     children,
     shouldUseCustomBackdrop = false,
@@ -145,8 +146,13 @@ function BaseModal({
         shouldCallHideModalOnUnmount.current = false;
         willAlertModalBecomeVisible(false);
         if (areAllModalsHidden()) {
-            if (shouldSetModalVisibility && !Navigation.isTopmostRouteModalScreen()) {
-                setModalVisibility(false);
+            if (shouldSetModalVisibility) {
+                // A focused RHP screen keeps the modal visible for the rest of the app, but this modal itself is gone.
+                if (Navigation.isTopmostRouteModalScreen()) {
+                    setModalComponentHidden();
+                } else {
+                    setModalVisibility(false);
+                }
             }
         }
         if (callHideCallback) {
@@ -335,8 +341,6 @@ function BaseModal({
             ? 0
             : rightDockedBackdropOpacity;
 
-    const dragArea = type === CONST.MODAL.MODAL_TYPE.CENTERED || type === CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE ? undefined : false;
-
     const isBottomDockedModalInLandscapeMode = type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && isInLandscapeMode;
 
     const shouldWrapChildrenInScrollView = shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode && isBottomDockedModalInLandscapeMode;
@@ -375,7 +379,6 @@ function BaseModal({
                     style={[styles.pAbsolute, {zIndex: 1}]}
                 >
                     <ReanimatedModal
-                        dataSet={{dragArea}}
                         // Prevent the parent element to capture a click. This is useful when the modal component is put inside a pressable.
                         onClick={(e) => e.stopPropagation()}
                         onBackdropPress={handleBackdropPress}
@@ -419,6 +422,7 @@ function BaseModal({
                         animationOutTiming={animationOutTiming}
                         statusBarTranslucent
                         navigationBarTranslucent
+                        accessibilityLabel={accessibilityLabel}
                         avoidKeyboard={avoidKeyboard}
                         customBackdrop={shouldUseCustomBackdrop ? <Overlay onPress={handleBackdropPress} /> : undefined}
                         type={type}

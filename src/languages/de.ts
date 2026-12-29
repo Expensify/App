@@ -44,6 +44,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
         createBill: 'Eingangsrechnung erstellen',
         vendorEmail: 'E-Mail des Lieferanten',
+        attachPDF: 'PDF anhängen',
+        replacePDF: 'PDF ersetzen',
         createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
     },
     common: {
@@ -9225,6 +9227,10 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 one: 'Sind Sie sicher, dass Sie diesen Satz löschen möchten?',
                 other: 'Möchten Sie diese Tarife wirklich löschen?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Wenn Sie diesen Satz löschen, wird die automatische Aktualisierung für amtliche Sätze deaktiviert. Sind Sie sicher?',
+                other: 'Wenn Sie diese Sätze löschen, wird die automatische Aktualisierung der amtlichen Sätze deaktiviert. Sind Sie sicher?',
+            }),
             errors: {
                 rateNameRequired: 'Ratenname ist erforderlich',
                 existingRateName: 'Ein Distanzsatz mit diesem Namen existiert bereits',
@@ -10331,6 +10337,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 findSuggestion: 'Regel finden',
                 emptySuggestionsTitle: 'Keine Vorschläge verfügbar',
                 emptySuggestionsSubtitle: 'Versuchen Sie, Ihre eigene Regel zu schreiben.',
+                noMatchingSuggestions: '<muted-text-label>Wir konnten keine passende Regel finden. <a>Erstellen Sie Ihre eigene</a>.</muted-text-label>',
                 revampSubtitle: 'Beschreiben Sie flexible Regeln, die bei Bedarf ausgeführt werden.',
                 describeRuleForConcierge: 'Beschreiben Sie Ihre Regel und Concierge erstellt sie',
                 gotIt: 'Verstanden',
@@ -12186,6 +12193,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
             emptyMissingReceiptResults: {title: 'Keine fehlenden Belege', subtitle: 'Jeder Entwurf und jede ausstehende Kartenausgabe hat eine Quittung.'},
             emptyOutOfPolicyResults: {title: 'Keine Ausgaben außerhalb der Richtlinie', subtitle: 'In den letzten 30 Tagen wurden keine Spesen mit einem Richtlinienverstoß genehmigt.'},
+            emptyMissingCodingResults: {title: 'Kein fehlender Code', subtitle: 'Jede nicht gemeldete, Entwurf- und ausstehende Ausgabe hat eine Kategorie.'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12549,6 +12557,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             missingReceipt: 'Quittung fehlt',
             audit: 'Prüfung',
             outOfPolicy: 'Außerhalb der Richtlinie',
+            missingCoding: 'Fehlende Codierung',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
