@@ -6,6 +6,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
 import {clearContactMethodErrors, requestValidateCodeAction, setContactMethodAsDefault} from '@libs/actions/User';
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -14,7 +15,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
-import {expensifyLoginsSelector, getContactMethod} from '@libs/UserUtils';
+import {expensifyLoginsSelector} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -35,7 +36,7 @@ function SetDefaultContactMethodConfirmValidateCodePage({route}: SetDefaultConta
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
-    const primaryContactMethod = getContactMethod(account?.primaryLogin, session?.email);
+    const primaryContactMethod = getPrimaryContactMethod(account?.primaryLogin, session?.email);
 
     const loginData = loginList?.[contactMethod];
     const defaultLoginError = getLatestErrorField(loginData, 'defaultLogin');
@@ -72,7 +73,7 @@ function SetDefaultContactMethodConfirmValidateCodePage({route}: SetDefaultConta
     return (
         <ValidateCodeActionContent
             title={translate('delegate.makeSureItIsYou')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CHANGE_PRIMARY_LOGIN})}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryContactMethod, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CHANGE_PRIMARY_LOGIN})}
             validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.CHANGE_PRIMARY_LOGIN}
             descriptionPrimary={translate('contacts.enterSecurityCode', primaryContactMethod)}
             validateCodeActionErrorField="defaultLogin"

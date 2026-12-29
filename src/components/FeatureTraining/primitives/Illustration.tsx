@@ -2,7 +2,6 @@ import useHasFixedWidth from '@components/FeatureTraining/hooks/useHasFixedWidth
 import ImageSVG from '@components/ImageSVG';
 import type ImageSVGProps from '@components/ImageSVG/types';
 import Lottie from '@components/Lottie';
-import type {LottieViewRef} from '@components/Lottie/LottieView/types';
 import LottieAnimations from '@components/LottieAnimations';
 import type DotLottieAnimation from '@components/LottieAnimations/types';
 import VideoPlayer from '@components/VideoPlayer';
@@ -14,7 +13,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import Accessibility from '@libs/Accessibility';
-import {isMobile} from '@libs/Browser';
 import {getIsOffline} from '@libs/NetworkState';
 
 import variables from '@styles/variables';
@@ -27,7 +25,7 @@ import type {SourceLoadEventPayload} from 'expo-video';
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {MergeExclusive} from 'type-fest';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 
@@ -56,12 +54,6 @@ type IllustrationProps = IllustrationMediaProps & {
     aspectRatio?: number;
     innerContainerStyle?: StyleProp<ViewStyle>;
     outerContainerStyle?: StyleProp<ViewStyle>;
-
-    /**
-     * Whether this illustration is the currently-focused page in a carousel. Injected by FeatureTraining.Carousel
-     * via cloneElement — consumers should not set this directly. Defaults to true (always play) for single-page use.
-     */
-    isFocused?: boolean;
 };
 
 function useVideoStatus(): VideoStatus {
@@ -83,7 +75,6 @@ function Illustration({
     aspectRatio: aspectRatioProp,
     innerContainerStyle,
     outerContainerStyle,
-    isFocused = true,
 }: IllustrationProps) {
     const styles = useThemeStyles();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
@@ -93,18 +84,6 @@ function Illustration({
     const videoStatus = useVideoStatus();
     const {windowHeight} = useWindowDimensions();
     const [measuredAspectRatio, setMeasuredAspectRatio] = useState(aspectRatioProp ?? VIDEO_ASPECT_RATIO);
-
-    const animationRef = useRef<LottieViewRef | null>(null);
-    useEffect(() => {
-        if (isMobile() || !animationRef.current || isReduceMotionEnabled) {
-            return;
-        }
-        if (isFocused) {
-            animationRef.current.play();
-        } else {
-            animationRef.current.pause();
-        }
-    }, [isFocused, isReduceMotionEnabled]);
 
     const setAspectRatio = (event: SourceLoadEventPayload) => {
         const track = event.availableVideoTracks.at(0);
@@ -156,11 +135,10 @@ function Illustration({
                             />
                         ) : (
                             <Lottie
-                                ref={animationRef}
                                 source={animation ?? LottieAnimations.Hands}
                                 style={styles.h100}
                                 webStyle={shouldUseNarrowLayout ? styles.h100 : undefined}
-                                autoPlay={isMobile() || isFocused}
+                                autoPlay
                                 loop
                             />
                         )}
@@ -174,4 +152,3 @@ function Illustration({
 Illustration.displayName = 'FeatureTraining.Illustration';
 
 export default Illustration;
-export type {IllustrationProps};
