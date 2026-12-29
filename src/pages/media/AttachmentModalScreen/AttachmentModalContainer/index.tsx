@@ -14,7 +14,6 @@ import type {AttachmentModalScreenType} from '@pages/media/AttachmentModalScreen
 
 import CONST from '@src/CONST';
 
-import {useRoute} from '@react-navigation/native';
 import React, {useContext, useEffect} from 'react';
 import {View} from 'react-native';
 
@@ -24,7 +23,6 @@ function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({con
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {key: routeKey} = useRoute();
     const attachmentsContext = useContext(AttachmentModalContext);
 
     const resetAttachmentModalAndClose = () => {
@@ -33,23 +31,13 @@ function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({con
     };
 
     const closeScreen = () => {
-        // Sending a file from Home opens the Concierge chat before the preview closes. The preview is then below the chat,
-        // so it has to be removed by its key, or Back from the chat would show the sent file again.
-        if (navigation.isFocused()) {
-            Navigation.dismissModal();
-        } else {
-            Navigation.removeScreenByKey(routeKey);
-        }
-        // The current attachment is kept until the screen unmounts, because the content stays on screen during the closing animation.
-        onClose?.();
-    };
-
-    const closeScreenFromBackdrop = () => {
-        // Escape can be pressed again while the screen is still closing. That must not close the screen below it as well.
+        // Escape or the close button can be pressed again while the screen is still closing. That must not close the screen below it as well.
         if (!navigation.isFocused()) {
             return;
         }
-        closeScreen();
+        Navigation.dismissModal();
+        // The current attachment is kept until the screen unmounts, because the content stays on screen during the closing animation.
+        onClose?.();
     };
 
     useEffect(() => {
@@ -61,7 +49,7 @@ function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({con
     }, [resetAttachmentModalAndClose, onShow]);
 
     return (
-        <DismissibleBackdrop onDismiss={closeScreenFromBackdrop}>
+        <DismissibleBackdrop onDismiss={closeScreen}>
             <View
                 role={CONST.ROLE.DIALOG}
                 aria-modal

@@ -8,8 +8,6 @@ import type AttachmentModalContainerProps from '@pages/media/AttachmentModalScre
 
 import type SCREENS from '@src/SCREENS';
 
-import type * as ReactNavigationNative from '@react-navigation/native';
-
 import React from 'react';
 // The mocks below only need a plain pressable element, without the app's feedback and hover styles.
 // eslint-disable-next-line no-restricted-imports
@@ -17,18 +15,12 @@ import {Pressable as MockPressable, View as MockView} from 'react-native';
 
 import createMock from '../utils/createMock';
 
-const ROUTE_KEY = 'ReportAttachments-1';
-
 // Jest resolves the native file by default, so the web version is loaded by its path
 const WebAttachmentModalContainer = jest.requireActual<{
     default: typeof AttachmentModalContainerModule;
 }>('@pages/media/AttachmentModalScreen/AttachmentModalContainer/index.tsx').default;
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
-jest.mock('@react-navigation/native', () => ({
-    ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
-    useRoute: () => ({key: 'ReportAttachments-1'}),
-}));
 jest.mock('@components/DismissibleBackdrop', () => ({onDismiss, children}: {onDismiss: () => void; children: React.ReactNode}) => (
     <MockView>
         <MockPressable
@@ -52,7 +44,7 @@ jest.mock('@pages/media/AttachmentModalScreen/AttachmentModalBaseContent', () =>
 ));
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
-    default: {dismissModal: jest.fn(), removeScreenByKey: jest.fn()},
+    default: {dismissModal: jest.fn()},
 }));
 
 const mockIsFocused = jest.fn(() => true);
@@ -96,37 +88,23 @@ describe('AttachmentModalContainer on web', () => {
 
         // Then only the screen has to close, because the content is part of it
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
-        expect(Navigation.removeScreenByKey).not.toHaveBeenCalled();
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps the screen below open when Escape is pressed again during the closing animation', () => {
+    it('keeps the screen below open when it is dismissed again during the closing animation', () => {
         // Given an attachment above another modal screen, for example an expense
         renderContainer();
 
-        // When it is dismissed twice, the second time while it is no longer the focused screen
+        // When it is dismissed, and then again with Escape and the close button while it is no longer the focused screen
         // (the backdrop is outside the dialog, so it is hidden from screen readers)
         const backdrop = screen.getByTestId('backdrop', {includeHiddenElements: true});
         fireEvent.press(backdrop);
         mockIsFocused.mockReturnValue(false);
         fireEvent.press(backdrop);
-
-        // Then the second dismissal does nothing, because it would close the expense
-        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
-        expect(Navigation.removeScreenByKey).not.toHaveBeenCalled();
-    });
-
-    it('removes the preview by its key when sending already opened another screen above it', () => {
-        // Given a file preview whose Send opened the Concierge chat before the preview closes
-        renderContainer();
-        mockIsFocused.mockReturnValue(false);
-
-        // When the preview closes
         fireEvent.press(screen.getByTestId('close-button'));
 
-        // Then the preview is taken out from below the chat, so Back from the chat does not show the sent file again
-        expect(Navigation.removeScreenByKey).toHaveBeenCalledWith(ROUTE_KEY);
-        expect(Navigation.dismissModal).not.toHaveBeenCalled();
+        // Then the later ones do nothing, because they would close the expense
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
     });
 
     it('reports the close when the browser removes the screen', () => {

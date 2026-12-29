@@ -146,6 +146,8 @@ const useRootNavigatorScreenOptions = () => {
                 presentation: Presentation.TRANSPARENT_MODAL,
                 // The attachment draws its own backdrop on a wide layout. On a narrow one it fills the window, so only the slide needs the dimmed page.
                 cardOverlayEnabled: shouldUseNarrowLayout,
+                // Keeps the screen as high as the window. Without it a tall attachment, for example a video, pushes the Send button below the edge.
+                cardStyle: StyleUtils.getNavigationModalCardStyle(),
                 cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: attachmentEnter}),
                 transitionSpec: getAttachmentTransitionSpec(shouldUseNarrowLayout),
             },
