@@ -16,6 +16,7 @@ import {View} from 'react-native';
 
 import UserAvatar from './Avatar/UserAvatar';
 import Text from './Text';
+import Tooltip from './Tooltip';
 import UserDetailsTooltip from './UserDetailsTooltip';
 
 type UserPillProps = {
@@ -28,9 +29,12 @@ type UserPillProps = {
 
     /** Shown inside the pill after the name, outside the user details tooltip, so hovering it shows only its own tooltip */
     children?: ReactNode;
+
+    /** Shown when hovering anywhere on the pill, in place of the user details tooltip */
+    tooltip?: string;
 };
 
-function UserPill({avatar, displayName, accountID, email, style, isSelectable = false, children}: UserPillProps) {
+function UserPill({avatar, displayName, accountID, email, style, isSelectable = false, children, tooltip}: UserPillProps) {
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {formatPhoneNumber} = useLocalize();
@@ -38,9 +42,10 @@ function UserPill({avatar, displayName, accountID, email, style, isSelectable = 
     // `displayName` is a person's name unless they never set one, in which case it is their SMS login.
     const formattedDisplayName = Str.isSMSLogin(displayName) ? formatPhoneNumber(displayName) : displayName;
 
-    return (
+    const pill = (
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStart, styles.userPill, shouldUseNarrowLayout && styles.mw100, style]}>
             <UserDetailsTooltip
+                shouldRender={!tooltip}
                 accountID={accountID ?? CONST.DEFAULT_NUMBER_ID}
                 fallbackUserDetails={{
                     avatar,
@@ -71,6 +76,15 @@ function UserPill({avatar, displayName, accountID, email, style, isSelectable = 
             </UserDetailsTooltip>
             {children}
         </View>
+    );
+
+    return (
+        <Tooltip
+            shouldRender={!!tooltip}
+            text={tooltip}
+        >
+            {pill}
+        </Tooltip>
     );
 }
 
