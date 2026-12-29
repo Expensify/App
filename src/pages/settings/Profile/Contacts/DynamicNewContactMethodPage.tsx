@@ -119,6 +119,7 @@ function DynamicNewContactMethodPage() {
         const submitDetail = (validateIfNumber || values.phoneOrEmail).trim().toLowerCase();
         if (canAddWhatsAppForExistingPhone(validateIfNumber)) {
             setContactMethodWhatsAppPreference(validateIfNumber, true);
+            clearUnvalidatedNewContactMethodAction();
             Navigation.goBack(listPath);
             return;
         }

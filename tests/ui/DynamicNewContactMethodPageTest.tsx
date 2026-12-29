@@ -18,6 +18,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -138,6 +139,7 @@ describe('DynamicNewContactMethodPage', () => {
 
         await Onyx.merge(ONYXKEYS.BETAS, [CONST.BETAS.SMS_CARD_ALERTS]);
         await Onyx.merge(ONYXKEYS.COUNTRY_CODE, 1);
+        await Onyx.merge(ONYXKEYS.PENDING_CONTACT_ACTION, {validateActionCode: '654321'});
         await Onyx.merge(ONYXKEYS.LOGINS, {
             [`1_${existingUsPhone}`]: {partnerID: 1, partnerUserID: existingUsPhone, validatedDate: '2024-01-01'},
         });
@@ -160,6 +162,9 @@ describe('DynamicNewContactMethodPage', () => {
             expect(whatsAppSpy).toHaveBeenCalledWith(existingUsPhone, true);
             expect(Navigation.goBack).toHaveBeenCalled();
             expect(addSpy).not.toHaveBeenCalled();
+
+            // And the magic code is cleared, because connecting WhatsApp doesn't use it and it would stay in storage
+            expect(await getOnyxValue(ONYXKEYS.PENDING_CONTACT_ACTION)).toBeUndefined();
         } finally {
             addSpy.mockRestore();
             whatsAppSpy.mockRestore();
