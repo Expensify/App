@@ -52,6 +52,8 @@ const translations = {
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
+        attachPDF: 'Attach PDF',
+        replacePDF: 'Replace PDF',
         createFailed: 'We couldn’t create this bill. Please try again.',
     },
     bulkActionBar: {
@@ -12534,6 +12536,7 @@ const translations = {
             monthEndClose: 'Month end close',
             exceptions: 'Exceptions',
             missingReceipt: 'Missing receipt',
+            missingCoding: 'Missing coding',
             audit: 'Audit',
             outOfPolicy: 'Out of policy',
             export: 'Awaiting export',
@@ -12619,6 +12622,10 @@ const translations = {
             emptyMissingReceiptResults: {
                 title: 'No missing receipts',
                 subtitle: 'Every draft and outstanding card expense has a receipt.',
+            },
+            emptyMissingCodingResults: {
+                title: 'No missing coding',
+                subtitle: 'Every unreported, draft and outstanding expense has a category.',
             },
             emptyOutOfPolicyResults: {
                 title: 'No out of policy expenses',

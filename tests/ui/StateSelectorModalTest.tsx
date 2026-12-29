@@ -1,10 +1,14 @@
 import {act, render} from '@testing-library/react-native';
 
+import Modal from '@components/Modal';
+import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import StateSelectorModal from '@components/StatePicker/StateSelectorModal';
 
 import searchOptions from '@libs/searchOptions';
 import StringUtils from '@libs/StringUtils';
+
+import CONST from '@src/CONST';
 
 import type * as ReactNavigation from '@react-navigation/native';
 
@@ -168,5 +172,23 @@ describe('StateSelectorModal', () => {
         );
 
         expect(searchedProps?.data.map((item) => item.keyForList)).toEqual(expectedSearchResults.map((item) => item.keyForList));
+    });
+
+    it('masks the picker in FullStory', () => {
+        // Given a saved state
+        // When the picker opens
+        render(
+            <StateSelectorModal
+                isVisible
+                currentState="NY"
+                onStateSelected={jest.fn()}
+                onClose={jest.fn()}
+                label="State"
+            />,
+        );
+
+        // Then both its modal and its screen are masked, since each defaults to unmasked and would record the list and the search
+        expect(jest.mocked(Modal).mock.lastCall?.[0].forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(jest.mocked(ScreenWrapper).mock.lastCall?.[0].forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
     });
 });
