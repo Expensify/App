@@ -748,6 +748,36 @@ describe('DistanceRequestUtils', () => {
             expect(result.customUnitRateID).toBeUndefined();
         });
 
+        it('returns the rate saved on a P2P expense when the viewer and workspace use other currencies', () => {
+            // Given a viewer whose default rate is per kilometer, and a P2P expense saved in GBP per mile
+            jest.mocked(getStoredDefaultP2PMileageRate).mockReturnValueOnce({rate: 67, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS});
+            jest.mocked(getStoredDefaultP2PMileageRate).mockReturnValueOnce({rate: 67, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS});
+            jest.mocked(getStoredDefaultP2PMileageRate).mockReturnValueOnce({rate: 67, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS});
+            jest.mocked(getStoredDefaultP2PMileageRate).mockReturnValueOnce({rate: 67, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS});
+            const transaction = {
+                ...createRandomTransaction(1),
+                currency: 'GBP',
+                modifiedCurrency: '',
+                comment: {
+                    customUnit: {customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, defaultP2PRate: 55},
+                },
+            } as Transaction;
+            const savedRate = {rate: 55, currency: 'GBP', unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES};
+
+            // When the viewer reads the rate, both as an IOU recipient and with an unrelated workspace passed in, as for tracked expenses
+            const iouRate = DistanceRequestUtils.getRate({transaction, policy: undefined, personalPolicyOutputCurrency: 'USD'});
+            const trackedRate = DistanceRequestUtils.getRate({transaction, policy: {...FAKE_POLICY, outputCurrency: 'EUR'}, personalPolicyOutputCurrency: 'USD'});
+            // And when an edit asks for the rate's own unit to recalculate the amount
+            const editRate = DistanceRequestUtils.getRate({transaction, policy: undefined, useTransactionDistanceUnit: false, personalPolicyOutputCurrency: 'USD'});
+
+            // Then the saved rate keeps its currency and unit, because that is how the server prices the expense
+            expect(iouRate).toEqual(savedRate);
+            expect(trackedRate).toEqual(savedRate);
+            expect(editRate).toEqual(savedRate);
+            // And asking for a P2P rate in a new currency still refreshes it
+            expect(DistanceRequestUtils.getRateForP2P('USD', transaction).rate).toBe(67);
+        });
+
         describe('output currency resolution', () => {
             // getRate resolves the currency as `policy.outputCurrency ?? personalPolicyOutputCurrency ?? personal policy ?? USD`.
             // Every caller that threads personalPolicyOutputCurrency relies on this precedence, and it's what lets the
