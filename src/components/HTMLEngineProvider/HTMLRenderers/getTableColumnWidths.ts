@@ -66,6 +66,7 @@ function measureColumn(cells: TNode[]) {
     for (const cell of cells) {
         const isHeaderCell = cell.tagName === 'th';
         const text = getTextContent(cell).trim();
+
         // Any cell can hold bold text, which is wider than regular text, so every cell is measured as bold.
         const {fontFamily, fontSize, fontWeight} = isHeaderCell ? textVariants.microStrong : textVariants.textStrong;
 
@@ -92,11 +93,13 @@ function getTableColumnWidths(tableNode: TNode, viewportWidth: number, chevronWi
     const rows = getElementChildren(tableNode)
         .flatMap((section) => getElementChildren(section))
         .map((row) => getElementChildren(row));
+
     // Counted across every row, header included, so a header cell beyond the body's columns still gets a width.
     const columnCount = Math.max(0, ...rows.map((cells) => cells.length));
     const columns = Array.from({length: columnCount}, (_, columnIndex) => measureColumn(rows.flatMap((cells) => cells.at(columnIndex) ?? [])));
 
     const rowChromeWidth = 2 * variables.tableRowPaddingHorizontal + chevronWidth;
+
     // Floored, since the widths are whole px and a fractional budget would leave the last column a sub-px past the row.
     const availableWidth = Math.max(0, Math.floor(viewportWidth - rowChromeWidth));
 
