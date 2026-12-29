@@ -413,6 +413,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     const rendersBodyWhenEmpty = doesBodyRenderWhenEmpty(listProps, listHeaderElement);
 
     return (
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React Context cannot be generic, so TableContent erases its invariant TableContextValue<DataType, ColumnKey, FilterKey> to the base TableContext.Provider value type
         <TableContext.Provider value={contextValue as unknown as TableContextValue<TableData, string, string>}>
             <TableSelectionModeSync
                 shouldEnableSelectionInNarrowPaneModal={shouldEnableSelectionInNarrowPaneModal}

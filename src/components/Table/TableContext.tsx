@@ -230,6 +230,7 @@ function useTableContext<DataType extends TableData, ColumnKey extends string = 
         throw new Error('useTableContext must be used within a Table provider');
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React createContext cannot carry generic type parameters, so useTableContext restores TableContextValue<DataType, ColumnKey> from the erased TableContext
     return context as unknown as TableContextValue<DataType, ColumnKey>;
 }
 

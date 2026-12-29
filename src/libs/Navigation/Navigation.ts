@@ -1445,6 +1445,7 @@ function getTopmostSearchReportRouteParams(state = navigationRef.getRootState())
     const nestedRoutes = lastRoute.state?.routes ?? [];
     const lastSearchReport = [...nestedRoutes].reverse().find((route) => route.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT);
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React Navigation route state stores nested route params as an untyped object, and matching SEARCH_REPORT does not narrow params or its stored backTo route
     return lastSearchReport?.params as RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.SEARCH_REPORT] | undefined;
 }
 

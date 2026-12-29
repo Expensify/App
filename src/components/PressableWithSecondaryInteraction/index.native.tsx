@@ -46,6 +46,7 @@ function PressableWithSecondaryInteraction({
             <Text
                 // The cast hides the press props and the label, since TypeScript can't tie a handler in `rest` to its label.
                 // At runtime `rest` still passes any onPress with its label.
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Native inline mode spreads PressableWithFeedback rest props onto Text, whose prop contract differs and pairs press handlers with sentryLabel
                 {...(rest as Omit<TextProps, 'onPress' | 'onLongPress' | 'sentryLabel'>)}
                 sentryLabel={castToSentryLabel(sentryLabel)}
                 onLongPress={onSecondaryInteraction ? executeSecondaryInteraction : undefined}
