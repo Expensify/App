@@ -1,5 +1,6 @@
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import isUnreadStateIncomplete from '@libs/isUnreadStateIncomplete';
 import {getOriginalMessage} from '@libs/ReportActionMessageUtils';
 import {getCombinedReportActions, getFilteredReportActionsForReportView, isCreatedAction, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isConciergeChatReport, isInvoiceReport, isMoneyRequestReport, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
@@ -33,6 +34,7 @@ type UseReportActionsPaginationResult = {
     hasNewerActions: boolean;
     sortedAllReportActions: ReportAction[] | undefined;
     oldestUnreadReportAction: ReportAction | undefined;
+    isMissingUnreadState: boolean;
     transactionThreadReportID: string | undefined;
     transactionThreadReport: OnyxEntry<Report>;
     parentReportActionForTransactionThread: ReportAction | undefined;
@@ -102,6 +104,11 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
     // reportID of the thread, therefore allReportActionIDs does not contain them.
     const persistedReportActionIDs = [...allReportActionIDs, ...(thread.transactionThreadReportActions ?? []).map((action) => action.reportActionID)];
 
+    const hasTransactionThread = !!thread.transactionThreadReportID && thread.transactionThreadReportID !== CONST.FAKE_REPORT_ID;
+    const isMissingUnreadState =
+        isUnreadStateIncomplete(report, unfilteredReportActions) ||
+        (hasTransactionThread && isUnreadStateIncomplete(thread.transactionThreadReport, thread.transactionThreadReportActions ?? []));
+
     return {
         reportActions,
         allReportActions,
@@ -111,6 +118,7 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,
+        isMissingUnreadState,
         transactionThreadReportID: thread.transactionThreadReportID,
         transactionThreadReport: thread.transactionThreadReport,
         parentReportActionForTransactionThread: thread.parentReportActionForTransactionThread,

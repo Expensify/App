@@ -40,7 +40,7 @@ type UseUnreadMarkerParams = {
     hasOnceLoadedReportActions: boolean;
 
     /** Whether the report is shown before its first load brought its read time and comments, so the marker waits for them */
-    shouldWaitForLastReadTime?: boolean;
+    shouldWaitForFirstLoad?: boolean;
 };
 
 type UseUnreadMarkerResult = {
@@ -62,7 +62,7 @@ function useUnreadMarker({
     oldestUnreadReportActionID,
     isScrolledOverThreshold,
     hasOnceLoadedReportActions,
-    shouldWaitForLastReadTime = false,
+    shouldWaitForFirstLoad = false,
 }: UseUnreadMarkerParams): UseUnreadMarkerResult {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const isAnonymousUser = useIsAnonymousUser();
@@ -79,10 +79,10 @@ function useUnreadMarker({
     });
 
     const [unreadMarkerTime, setUnreadMarkerTime] = useState(reportLastReadTime);
-    const [isWaitingForLastReadTime, setIsWaitingForLastReadTime] = useState(shouldWaitForLastReadTime);
+    const [isWaitingForFirstLoad, setIsWaitingForFirstLoad] = useState(shouldWaitForFirstLoad);
     // Takes the read time in the render the load brings it, before the report is marked as read
-    if (isWaitingForLastReadTime && !shouldWaitForLastReadTime) {
-        setIsWaitingForLastReadTime(false);
+    if (isWaitingForFirstLoad && !shouldWaitForFirstLoad) {
+        setIsWaitingForFirstLoad(false);
         setUnreadMarkerTime(reportLastReadTime);
     }
     // Messages up to this time were read by "Mark all as read", so they no longer get the offline "New" line.
@@ -178,8 +178,8 @@ function useUnreadMarker({
     // marks read or unread, or when messages are deleted. Prefer the scan when it does not match that stale id.
     const unreadMarker: [string | null, number] =
         oldestUnreadReportActionMarker && (scanned[0] === null || scanned[0] === oldestUnreadReportActionMarker[0]) ? oldestUnreadReportActionMarker : scanned;
-    // Without the read time every action would look unread
-    const [unreadMarkerReportActionID, unreadMarkerReportActionIndex]: [string | null, number] = isWaitingForLastReadTime ? [null, -1] : unreadMarker;
+    // Without the read time every action would look unread. A line the user set with "Mark as unread" needs no read time from the server.
+    const [unreadMarkerReportActionID, unreadMarkerReportActionIndex]: [string | null, number] = isWaitingForFirstLoad && !manuallyMarkedUnreadReportActionID ? [null, -1] : unreadMarker;
 
     if (prevUnreadMarkerReportActionID !== unreadMarkerReportActionID) {
         setPrevUnreadMarkerReportActionID(unreadMarkerReportActionID);
@@ -193,7 +193,7 @@ function useUnreadMarker({
     const prevNewestVisibleReportActionCreated = usePrevious(newestVisibleReportActionCreated);
     if (
         !isAnonymousUser &&
-        !isWaitingForLastReadTime &&
+        !isWaitingForFirstLoad &&
         !unreadMarkerReportActionID &&
         newestVisibleReportActionCreated > unreadMarkerTime &&
         newestVisibleReportActionCreated > prevNewestVisibleReportActionCreated

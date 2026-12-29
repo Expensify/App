@@ -1978,11 +1978,11 @@ describe('ReportActionsList (body)', () => {
         const lastUnreadMarkerParams = () => jest.requireMock<jest.MockedFunction<typeof useUnreadMarker>>('@hooks/useUnreadMarker').mock.lastCall?.at(0);
         const lastMarkAsReadParams = () => jest.requireMock<jest.MockedFunction<typeof useMarkAsRead>>('@hooks/useMarkAsRead').mock.lastCall?.at(0);
 
-        const renderOneExpenseReport = async (threadReport: OnyxTypes.Report, hasOnceLoadedReportActions = false) => {
+        const renderOneExpenseReport = async (threadReport: OnyxTypes.Report | undefined, {hasOnceLoadedReportActions = false, isOffline = false} = {}) => {
             // The list tells an expense report from a chat through the store itself, not through useOnyx
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
             await waitForBatchedUpdatesWithAct();
-            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUseNetwork.mockReturnValue({isOffline});
             mockUseReportTransactionsCollection.mockReturnValue({
                 [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: {transactionID, reportID: expenseReportID} as OnyxTypes.Transaction,
             });
@@ -2024,7 +2024,30 @@ describe('ReportActionsList (body)', () => {
             });
 
             // Then the "New" line and the read wait for the read time, because without it every comment of the thread would count as unread
-            expect(lastUnreadMarkerParams()?.shouldWaitForLastReadTime).toBe(true);
+            expect(lastUnreadMarkerParams()?.shouldWaitForFirstLoad).toBe(true);
+            expect(lastMarkAsReadParams()?.hasNewerActions).toBe(true);
+        });
+
+        it.each([
+            ['the thread of its expense is not stored', undefined],
+            [
+                'an unread comment of the thread is not stored',
+                {
+                    reportID: threadReportID,
+                    parentReportID: expenseReportID,
+                    parentReportActionID: expenseAction.reportActionID,
+                    lastReadTime: '2023-01-05 00:00:00.000',
+                    lastVisibleActionCreated: '2023-01-06 00:00:00.000',
+                },
+            ],
+        ] as const)('holds the read back offline when %s', async (_name, threadReport) => {
+            // Given a one-expense report opened offline, so OpenReport can't bring what is missing
+            mockUseIsReportLoadPending.mockReturnValue(true);
+
+            // When the list renders
+            await renderOneExpenseReport(threadReport, {isOffline: true});
+
+            // Then the report is not marked as read, because the user has not seen the comments of its expense
             expect(lastMarkAsReadParams()?.hasNewerActions).toBe(true);
         });
 
@@ -2044,11 +2067,11 @@ describe('ReportActionsList (body)', () => {
                     lastVisibleActionCreated: expenseCreated,
                     lastReadTime,
                 },
-                hasOnceLoadedReportActions,
+                {hasOnceLoadedReportActions},
             );
 
             // Then the "New" line and the read behave as on any read report, because there is no read time left to wait for
-            expect(lastUnreadMarkerParams()?.shouldWaitForLastReadTime).toBe(false);
+            expect(lastUnreadMarkerParams()?.shouldWaitForFirstLoad).toBe(false);
             expect(lastMarkAsReadParams()?.hasNewerActions).toBe(false);
         });
     });

@@ -386,7 +386,7 @@ describe('useUnreadMarker', () => {
                         oldestUnreadReportActionID: undefined,
                         isScrolledOverThreshold: true,
                         hasOnceLoadedReportActions: isLoaded,
-                        shouldWaitForLastReadTime: !isLoaded,
+                        shouldWaitForFirstLoad: !isLoaded,
                     }),
                 {initialProps},
             );
@@ -449,6 +449,21 @@ describe('useUnreadMarker', () => {
 
             // Then the line stays
             expect(result.current.unreadMarkerReportActionID).toBe('approval');
+        });
+
+        it('shows the line the user sets with "Mark as unread" before the load', () => {
+            // Given a report shown before its first load, with its first read time set by the user marking a message as unread
+            mockLastReadTime = LAST_READ_TIME;
+            mockUseOnyx.mockImplementation((_key, options) => {
+                const report: FakeReport = {lastReadTime: mockLastReadTime, manuallyMarkedUnreadReportActionID: 'marked'};
+                return [options?.selector ? options.selector(report) : report];
+            });
+
+            // When the list renders without an answer, for example offline
+            const {result} = renderShownBeforeLoad({actions: [approval, makeAction('marked')], isLoaded: false});
+
+            // Then the line shows at once, because the user chose its place and no read time from the server is needed
+            expect(result.current.unreadMarkerReportActionID).toBe('marked');
         });
     });
 });

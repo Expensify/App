@@ -70,7 +70,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         hasReportLoadFinished,
         hasNewerActions,
         oldestUnreadReportAction,
-        shouldWaitForLastReadTime,
+        shouldWaitForFirstLoad,
         transactionThreadReport,
         sortedReportActions,
         sortedVisibleReportActions,
@@ -105,7 +105,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
     const {getScrollOffset} = useActionListContext();
     const [hasScrolledOverThreshold, setHasScrolledOverThreshold] = useState(() => getScrollOffset() >= CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD);
 
-    const wasWaitingForLastReadTime = usePrevious(shouldWaitForLastReadTime);
+    const wasWaitingForFirstLoad = usePrevious(shouldWaitForFirstLoad);
 
     const {unreadMarkerReportActionID} = useUnreadMarker({
         reportID,
@@ -113,9 +113,9 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedReportActions,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         // Comments that come with the first load are unread history, not messages the user saw arrive
-        isScrolledOverThreshold: hasScrolledOverThreshold || wasWaitingForLastReadTime,
+        isScrolledOverThreshold: hasScrolledOverThreshold || wasWaitingForFirstLoad,
         hasOnceLoadedReportActions: !!hasOnceLoadedReportActions,
-        shouldWaitForLastReadTime,
+        shouldWaitForFirstLoad,
     });
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
@@ -124,7 +124,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         // A read before the first load would also cover the comments that load brings, which the user has not seen
-        hasNewerActions: hasNewerActions || shouldWaitForLastReadTime,
+        hasNewerActions: hasNewerActions || shouldWaitForFirstLoad,
         // An RHP left under another screen is still mounted, so don't mark it read while it's out of focus
         shouldRequireScreenFocus: isInNarrowPaneModal,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
