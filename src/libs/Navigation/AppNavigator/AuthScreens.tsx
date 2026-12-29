@@ -16,6 +16,7 @@ import {SearchContextProvider} from '@components/Search/SearchContextProvider';
 import {SearchRouterContextProvider} from '@components/Search/SearchRouter/SearchRouterContext';
 import SearchRouterModal from '@components/Search/SearchRouter/SearchRouterModal';
 import SearchRouterWarmup from '@components/Search/SearchRouter/SearchRouterWarmup';
+import SplashScreenHider from '@components/SplashScreenHider';
 import SupportalPermissionDeniedModal from '@components/SupportalPermissionDeniedModal';
 import FullScreenContextProvider from '@components/VideoPlayerContexts/FullScreenContextProvider';
 import {PlaybackContextProvider} from '@components/VideoPlayerContexts/PlaybackContext';
@@ -107,13 +108,13 @@ const RootStack = createRootStackNavigator<AuthScreensParamList>();
 // https://reactnavigation.org/docs/navigation-events/
 const modalScreenListeners = {
     focus: () => {
-        Modal.setModalVisibility(true, CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED);
+        Modal.setModalScreenVisibility(true);
     },
     blur: () => {
-        Modal.setModalVisibility(false);
+        Modal.setModalScreenVisibility(false);
     },
     beforeRemove: () => {
-        Modal.setModalVisibility(false);
+        Modal.setModalScreenVisibility(false);
         Modal.willAlertModalBecomeVisible(false);
     },
 };
@@ -428,6 +429,7 @@ function AuthScreens() {
                             listeners={modalScreenListeners}
                         />
                     </RootStack.Navigator>
+                    <SplashScreenHider />
                     <RequireTwoFactorAuthenticationOverlay />
                     <View
                         pointerEvents="box-none"

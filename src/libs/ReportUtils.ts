@@ -1084,7 +1084,7 @@ type BuildOptimisticExpenseReportParams = {
     createdTimestamp?: string;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<Rule>;
-    personalDetailsByLogins?: PersonalDetailsByLogin;
+    personalDetailsByLogins: PersonalDetailsByLogin;
     /** Keeps the optimistic report open when auto-submit is deferred for an earlier item in a batch. */
     shouldDeferAutoSubmit?: boolean;
     /** Draft of the workspace, used for the report state when the workspace itself isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
@@ -1247,18 +1247,6 @@ let cachedSelfDMReportID: OnyxEntry<string>;
 Onyx.connect({
     key: ONYXKEYS.SELF_DM_REPORT_ID,
     callback: (value) => (cachedSelfDMReportID = value),
-});
-
-let hiddenTranslation = '';
-
-Onyx.connect({
-    key: ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
-    callback: (value) => {
-        if (value ?? true) {
-            return;
-        }
-        hiddenTranslation = translateLocal('common.hidden');
-    },
 });
 
 function getCurrentUserAvatar(): AvatarSource | undefined {
@@ -4040,7 +4028,7 @@ function getDisplayNameForParticipant({
     personalDetailsData = getAllPersonalDetails(),
     shouldRemoveDomain = false,
     formatPhoneNumber,
-    hiddenTranslation: hiddenTranslationOverride,
+    hiddenTranslation,
     youTranslation,
 }: {
     accountID?: number;
@@ -4052,10 +4040,10 @@ function getDisplayNameForParticipant({
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     /**
      * Pre-resolved "Hidden" string, passed instead of a `translate` function. Callers resolve it once (e.g. `translate('common.hidden')`,
-     * hoisted out of loops) and pass the value. English-only persisted messages pass the English literal. Defaults to the cached
-     * module value when omitted. Mirrors `getPolicyName`'s `unavailableTranslation`.
+     * hoisted out of loops) and pass the value. English-only persisted messages pass the English literal. Mirrors `getPolicyName`'s
+     * `unavailableTranslation`.
      */
-    hiddenTranslation?: string;
+    hiddenTranslation: string;
     /** Pre-resolved lowercase "you" string for the `shouldAddCurrentUserPostfix` "(you)" suffix. */
     youTranslation?: string;
 }): string {
@@ -4090,15 +4078,13 @@ function getDisplayNameForParticipant({
     // For selfDM, we display the user's displayName followed by '(you)' as a postfix
     const shouldAddPostfix = shouldAddCurrentUserPostfix && accountID === deprecatedCurrentUserAccountID;
 
-    // Resolve the "Hidden" fallback once from the passed string (or the cached module value), never via a per-call `translate`.
-    const resolvedHiddenTranslation = hiddenTranslationOverride ?? hiddenTranslation;
     let longName = temporaryGetDisplayNameOrDefault({
         passedPersonalDetails: personalDetails,
         defaultValue: formattedLogin,
         shouldFallbackToHidden,
         shouldAddCurrentUserPostfix: shouldAddPostfix,
         youAfterTranslation: youTranslation,
-        hiddenAfterTranslation: resolvedHiddenTranslation,
+        hiddenAfterTranslation: hiddenTranslation,
         formatPhoneNumber,
     });
 
@@ -4107,7 +4093,7 @@ function getDisplayNameForParticipant({
     }
 
     // If the user's personal details (first name) should be hidden, make sure we return "hidden" instead of the short name
-    if (shouldFallbackToHidden && longName === resolvedHiddenTranslation) {
+    if (shouldFallbackToHidden && longName === hiddenTranslation) {
         return longName;
     }
 
@@ -10501,7 +10487,8 @@ function buildOptimisticChangedTaskAssigneeReportAction(
         message: [
             {
                 type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
-                text: `assigned to ${getDisplayNameForParticipant({accountID: assigneeAccountID, formatPhoneNumber})}`,
+                // This text is stored on the report action in English for every viewer, so the fallback is the raw English copy of `common.hidden`
+                text: `assigned to ${getDisplayNameForParticipant({accountID: assigneeAccountID, formatPhoneNumber, hiddenTranslation: 'Hidden'})}`,
                 html: `assigned to <mention-user accountID="${assigneeAccountID}"/>`,
             },
         ],
@@ -10648,11 +10635,13 @@ function buildOptimisticChangeApproverReportAction(
     isFinalApprover?: boolean,
 ): OptimisticChangedApproverReportAction {
     const created = DateUtils.getDBTime();
-    const newApproverName = getDisplayNameForParticipant({accountID: managerID, formatPhoneNumber});
+    // This text is stored on the report action in English for every viewer, so the fallback is the raw English copy of `common.hidden`
+    const hiddenTranslation = 'Hidden';
+    const newApproverName = getDisplayNameForParticipant({accountID: managerID, formatPhoneNumber, hiddenTranslation});
     let text = `changed the ${isFinalApprover ? 'final ' : ''}approver to ${newApproverName}`;
     let html = `changed the ${isFinalApprover ? 'final ' : ''}approver to <mention-user accountID="${managerID}"/>`;
     if (isReassignment && previousApproverID) {
-        text += `, skipped ${getDisplayNameForParticipant({accountID: previousApproverID, formatPhoneNumber})}`;
+        text += `, skipped ${getDisplayNameForParticipant({accountID: previousApproverID, formatPhoneNumber, hiddenTranslation})}`;
         html += `, skipped <mention-user accountID="${previousApproverID}"/>`;
     }
     const mentionedAccountIDs = [managerID];
