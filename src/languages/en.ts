@@ -9379,15 +9379,25 @@ const translations = {
                 description: ({workspaceName, features}: {workspaceName: string; features: string}) =>
                     `${workspaceName} uses ${features}, which require a Control plan.\n\nTo bring these features to your other workspaces, upgrade them to continue.\n\nThe Control plan starts at $9 per active member per month.`,
                 controlOnlySettings: {
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
                     customRoles: 'custom member roles',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
                     advancedApproval: 'advanced approval workflows',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
                     autoApproval: 'auto-approval limits',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
                     autoPay: 'auto-reimbursement',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". General ledger and payroll codes set on categories.
                     categoryCodes: 'category GL and payroll codes',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". Spend limits and required fields set on categories.
                     categoryLimits: 'category limits and requirements',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". General ledger codes set on tags; "tag" is not a verb here.
                     tagGLCodes: 'tag GL codes',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
                     multiLevelTags: 'multi-level tags',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". "renamed" is an adjective here.
                     customTaxCodes: 'renamed tax codes',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". "Control" is the plan name.
                     controlConnection: 'Control-only accounting connections',
                 },
             },
