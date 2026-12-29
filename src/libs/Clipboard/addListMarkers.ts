@@ -11,11 +11,21 @@ const TAG_ATTRIBUTES = String.raw`(?:"[^"]*"|'[^']*'|[^'">])*`;
 // A list tag, plus any paragraph or div that opens right after it. Web pages often wrap the text of an item in one,
 // and the marker has to go inside that wrapper to stay on the same line as the text. The whitespace after the tag is
 // captured for the same reason: formatted HTML puts a line break between `<li>` and its text.
-const LIST_TAG = new RegExp(String.raw`<(\/?)(ol|ul|li)\b(${TAG_ATTRIBUTES})>((?:\s*<(?:p|div)\b${TAG_ATTRIBUTES}>)*)(\s*)`, 'gi');
+const LIST_TAG = String.raw`<(\/?)(ol|ul|li)\b(${TAG_ATTRIBUTES})>((?:\s*<(?:p|div)\b${TAG_ATTRIBUTES}>)*)(\s*)`;
 const LIST_ITEM_TAG = /<li\b/i;
 
 // Code is copied as written. Some pages number the lines of a code block with list tags, and those are not list items.
-const CODE_BLOCK = /(<pre\b[\s\S]*?<\/pre>)/gi;
+const CODE_BLOCK = String.raw`<pre\b[\s\S]*?<\/pre>`;
+const CODE_BLOCK_START = /^<pre\b/i;
+
+const COMMENT_START = '<!--';
+const COMMENT = String.raw`${COMMENT_START}[\s\S]*?-->`;
+
+// Comments and other tags are matched whole, so a `<li>` written inside a comment or an attribute value is never read
+// as a list item.
+const MARKUP = new RegExp(`${CODE_BLOCK}|${COMMENT}|${LIST_TAG}|<[a-z]${TAG_ATTRIBUTES}>`, 'gi');
+
+const QUOTED_VALUE = /"[^"]*"|'[^']*'/g;
 
 // The space in front keeps attributes that only end in "start", such as `data-start`, from setting the first number.
 const START_ATTRIBUTE = /\sstart\s*=\s*["']?(\d+)/i;
@@ -25,6 +35,14 @@ const VALUE_ATTRIBUTE = /\svalue\s*=\s*["']?(-?\d+)/i;
 
 type OpenList = {isOrdered: boolean; nextNumber: number};
 
+/**
+ * The plain-text and the Markdown conversion also look for tags with patterns, so a tag written inside an attribute
+ * value has to be escaped before they run.
+ */
+function escapeAttributeValues(tags: string): string {
+    return tags.replaceAll(QUOTED_VALUE, (value) => value.replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
+}
+
 function addListMarkers(html: string): string {
     if (!LIST_ITEM_TAG.test(html)) {
         return html;
@@ -33,8 +51,22 @@ function addListMarkers(html: string): string {
     // Lists can be nested, and each ordered list keeps its own count.
     const openLists: OpenList[] = [];
 
-    const writeMarker = (match: string, closingSlash: string, name: string, attributes: string, wrappers: string, whitespace: string) => {
+    const writeMarker = (match: string, closingSlash = '', name = '', attributes = '', rawWrappers = '', whitespace = '') => {
+        if (match.startsWith(COMMENT_START)) {
+            return '';
+        }
+
+        if (CODE_BLOCK_START.test(match)) {
+            return match;
+        }
+
+        // Only a list tag fills the capture groups.
+        if (!name) {
+            return escapeAttributeValues(match);
+        }
+
         const isClosingTag = !!closingSlash;
+        const wrappers = escapeAttributeValues(rawWrappers);
 
         // The list tags themselves are removed and each item becomes a div. The Markdown conversion indents every
         // `<li>` by two spaces, and a div is the line boundary that the plain-text and the Markdown conversion share.
@@ -62,11 +94,7 @@ function addListMarkers(html: string): string {
         return `<div>${wrappers}${itemNumber}. `;
     };
 
-    // Splitting on a pattern with one capture group puts every code block at an odd index.
-    return html
-        .split(CODE_BLOCK)
-        .map((part, index) => (index % 2 === 1 ? part : part.replaceAll(LIST_TAG, writeMarker)))
-        .join('');
+    return html.replaceAll(MARKUP, writeMarker);
 }
 
 export default addListMarkers;

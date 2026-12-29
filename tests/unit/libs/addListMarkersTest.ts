@@ -1,4 +1,7 @@
 import addListMarkers from '@libs/Clipboard/addListMarkers';
+import getClipboardText from '@libs/Clipboard/getClipboardText';
+import resolveComposerPaste from '@libs/Clipboard/resolveComposerPaste';
+import Parser from '@libs/Parser';
 
 describe('addListMarkers', () => {
     it('numbers each ordered list from one and marks unordered items with a bullet', () => {
@@ -98,6 +101,43 @@ describe('addListMarkers', () => {
 
         // Then the code block is untouched and the list around it keeps counting
         expect(result).toBe('<div>1. Run this<pre><ol><li>npm install</li><li>npm test</li></ol></pre></div><div>2. Done</div>');
+    });
+
+    it('does not count a list item written inside a comment', () => {
+        // Given a list with a commented-out item between two real ones
+        const html = '<ol><li>a</li><!-- <li>hidden</li> --><li>b</li></ol>';
+
+        // When it is converted to both clipboard formats, where the reader never saw the hidden item
+        const plainText = getClipboardText(html);
+        const paste = resolveComposerPaste(html, (value) => Parser.htmlToMarkdown(value));
+
+        // Then the comment leaves no text behind and the second visible item is number two
+        expect(plainText).toBe('1. a\n2. b');
+        expect(paste).toEqual({kind: 'html', markdown: '1. a\n2. b'});
+    });
+
+    it('does not count a list tag written inside a link address', () => {
+        // Given a list item with a link whose address contains an unescaped list tag
+        const html = '<ol><li><a href="https://example.com/?q=<li>x">link</a></li><li>b</li></ol>';
+
+        // When it is converted to both clipboard formats, where splitting the address would break the link
+        const plainText = getClipboardText(html);
+        const paste = resolveComposerPaste(html, (value) => Parser.htmlToMarkdown(value));
+
+        // Then the link stays whole and the next item is number two
+        expect(plainText).toBe('1. link\n2. b');
+        expect(paste).toEqual({kind: 'html', markdown: '1. [link](https://example.com/?q=<li>x)\n2. b'});
+    });
+
+    it('escapes a list tag inside an attribute of the paragraph that wraps the item text', () => {
+        // Given an item whose paragraph has a title containing an unescaped list tag
+        const html = '<ul><li><p title="<li>">a</p></li></ul>';
+
+        // When the markers are written out, where the later conversions would read that title as a tag
+        const result = addListMarkers(html);
+
+        // Then there is one marker and the title is escaped
+        expect(result).toBe('<div><p title="&lt;li&gt;">• a</p></div>');
     });
 
     it('leaves HTML without a list unchanged', () => {
