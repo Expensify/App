@@ -342,7 +342,6 @@ describe('canEditFieldOfMoneyRequest', () => {
                         login: currentUserEmail,
                     },
                 };
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
@@ -367,7 +366,6 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
                 // The move checks each report's manager against the personal details the caller passes in
                 const outstandingReportManagersPersonalDetails = {[currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail}};
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const getCurrentRouteSpy = jest.spyOn(navigationRef, 'getCurrentRoute');
 
@@ -436,7 +434,6 @@ describe('canEditFieldOfMoneyRequest', () => {
                         login: currentUserEmail,
                     },
                 };
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
                 const pendingCreateTransaction = {...moneyRequestTransaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
@@ -594,7 +591,6 @@ describe('canEditFieldOfMoneyRequest', () => {
                         login: currentUserEmail,
                     },
                 };
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
@@ -643,7 +639,6 @@ describe('canEditFieldOfMoneyRequest', () => {
                         login: currentUserEmail,
                     },
                 };
-                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, outstandingReportManagersPersonalDetails);
                 await waitForBatchedUpdates();
                 const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
