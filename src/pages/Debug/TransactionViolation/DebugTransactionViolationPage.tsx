@@ -8,6 +8,7 @@ import useTransactionViolations from '@hooks/useTransactionViolations';
 import Debug from '@libs/actions/Debug';
 import DebugUtils from '@libs/DebugUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import type {DebugTabNavigatorRoutes} from '@libs/Navigation/DebugTabNavigator';
 import DebugTabNavigator from '@libs/Navigation/DebugTabNavigator';
 import Navigation from '@libs/Navigation/Navigation';
@@ -18,10 +19,11 @@ import DebugDetails from '@pages/Debug/DebugDetails';
 import DebugJSON from '@pages/Debug/DebugJSON';
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
+import {setErrors} from '@userActions/FormActions';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import type {TransactionViolation} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -40,9 +42,13 @@ function DebugTransactionViolationPage({
     const styles = useThemeStyles();
 
     const saveChanges = (data: Record<string, unknown>) => {
+        if (!DebugUtils.isTransactionViolation(data)) {
+            setErrors(ONYXKEYS.FORMS.DEBUG_DETAILS_FORM, getMicroSecondOnyxErrorWithMessage(translate('debug.invalidValue', {expectedValues: 'TransactionViolation'})));
+            return;
+        }
+
         const updatedTransactionViolations = [...(transactionViolations ?? [])];
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The debug form checks individual fields but allows null values in violation data. Rejecting them would change what the form saves.
-        updatedTransactionViolations.splice(Number(index), 1, data as TransactionViolation);
+        updatedTransactionViolations.splice(Number(index), 1, data);
         Debug.setDebugData(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, updatedTransactionViolations);
     };
 
