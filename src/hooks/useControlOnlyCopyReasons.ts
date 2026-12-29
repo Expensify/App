@@ -1,7 +1,7 @@
 import type {Part} from '@libs/actions/Policy/CopyPolicySettings';
 import {buildCopyPolicySettingsCategories, buildCopyPolicySettingsTagLists} from '@libs/buildCopyPolicySettingsSource';
 import type {ControlOnlyCopyReason} from '@libs/CopyPolicySettingsControlRules';
-import {areCategoriesEnabled, areTagsEnabled, getCollectTarget, getControlOnlyCopyReasons} from '@libs/CopyPolicySettingsControlRules';
+import {areCategoriesEnabled, areTagsEnabled, getCollectTarget, getControlOnlyCopyReasons, hasTagManagingConnection} from '@libs/CopyPolicySettingsControlRules';
 import {isCollectPolicy} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
@@ -34,8 +34,9 @@ function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: read
                     parts.includes(CONST.POLICY.POLICY_FEATURE.CATEGORIES) && areCategoriesEnabled(sourcePolicy)
                         ? buildCopyPolicySettingsCategories(state[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}`])
                         : undefined,
+                // No tag rule applies while an integration manages the tags, so they are not read then.
                 tagLists:
-                    parts.includes(CONST.POLICY.POLICY_FEATURE.TAGS) && areTagsEnabled(sourcePolicy)
+                    parts.includes(CONST.POLICY.POLICY_FEATURE.TAGS) && areTagsEnabled(sourcePolicy) && !hasTagManagingConnection(sourcePolicy)
                         ? buildCopyPolicySettingsTagLists(state[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}`])
                         : undefined,
                 collectTargets,
