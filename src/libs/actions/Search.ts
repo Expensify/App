@@ -157,7 +157,6 @@ import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
 import {saveLastSearchParams} from './ReportNavigation';
 import {trackSearchSnapshotAccess} from './SearchSnapshotCache';
-import {setNameValuePair} from './User';
 
 type OnyxSearchResponse = {
     data: SearchResults['data'];
@@ -437,6 +436,7 @@ function handleActionButtonPress({
                 conciergeChat,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 bankAccountList,
                 iouReportTransactions: allReportTransactions,
             });
@@ -732,6 +732,7 @@ type GetPayActionCallbackParams = {
     conciergeChat: OnyxEntry<Report>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin;
     bankAccountList: OnyxEntry<BankAccountList>;
     iouReportTransactions: Transaction[];
 };
@@ -768,6 +769,7 @@ function getPayActionCallback({
     rules,
     bankAccountList,
     iouReportTransactions,
+    personalDetailsByLogins,
 }: GetPayActionCallbackParams) {
     if (!item.reportID) {
         Log.info('[SearchPay] Dropping row pay: item has no reportID');
@@ -843,6 +845,7 @@ function getPayActionCallback({
         conciergeChat,
         getCurrencyDecimals,
         rules,
+        personalDetailsByLogins,
     });
 }
 
@@ -1153,16 +1156,6 @@ function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey | InsightsEx
     ];
 
     write(WRITE_COMMANDS.SAVE_SEARCH_FILTERS, {jsonQuery: JSON.stringify({searchKey, inputQuery: query})}, {optimisticData});
-}
-
-/** Persists visibility after the first rejected expense, including across sessions. */
-function setHasSeenRejectedSuggestedSearch() {
-    setNameValuePair(ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH, true, false);
-}
-
-/** Persists visibility after the first held expense, including across sessions. */
-function setHasSeenHeldSuggestedSearch() {
-    setNameValuePair(ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH, true, false);
 }
 
 function deleteSavedSearch(savedSearchID: string) {
@@ -2334,6 +2327,7 @@ function rejectMoneyRequestInBulk(
     delegateAccountID: number | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     rules: OnyxCollection<Rule>,
+    personalDetailsByLogins: PersonalDetailsByLogin,
     reportTransactionsCollection: Record<string, Transaction>,
     isChatReportArchived: boolean,
     allReports: OnyxCollection<Report>,
@@ -2369,6 +2363,7 @@ function rejectMoneyRequestInBulk(
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
             shouldUseBulkAction: true,
             reportTransactionsCollection,
             isChatReportArchived,
@@ -2416,6 +2411,7 @@ function rejectMoneyRequestsOnSearch({
     allReportsTransactionsAndViolations,
     allTransactions,
     rules,
+    personalDetailsByLogins,
 }: {
     hash: number;
     selectedTransactions: Record<string, TransactionReportInfo>;
@@ -2433,6 +2429,7 @@ function rejectMoneyRequestsOnSearch({
     /** Read by ID because the report index files an expense whose reject failed under its old report, even after it moves */
     allTransactions: OnyxCollection<Transaction>;
     rules: OnyxCollection<Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin;
 }) {
     const transactionIDs = Object.keys(selectedTransactions);
 
@@ -2481,6 +2478,7 @@ function rejectMoneyRequestsOnSearch({
                 delegateAccountID,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
                 reportTransactionsCollection,
                 isChatReportArchived,
                 allReports,
@@ -2507,6 +2505,7 @@ function rejectMoneyRequestsOnSearch({
                     delegateAccountID,
                     getCurrencyDecimals,
                     rules,
+                    personalDetailsByLogins,
                     options: {
                         sharedRejectedToReportID,
                         existingRejectedReport,
@@ -3347,8 +3346,6 @@ export {
     seedMyExpensesSearch,
     getMyExpensesSeedQuery,
     getMyExpensesSeedSavedSearchID,
-    setHasSeenRejectedSuggestedSearch,
-    setHasSeenHeldSuggestedSearch,
     search,
     markInFlightSearchRequestsStale,
     getFooterConvertedAmounts,
