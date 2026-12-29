@@ -60,8 +60,7 @@ jobs:
       build_targets: ${{ steps.getArtifactBuildTargets.outputs.BUILD_TARGETS }}
     steps:
       - name: Checkout
-        # v1.7.0
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056
+        uses: useblacksmith/checkout@v1.7.0
         with:
           submodules: true
           ref: ${{ github.event.before || 'main' }}
@@ -195,7 +194,7 @@ jobs:
   assertHasTargets:
     needs: [verifyPatches]
     if: github.event_name == 'workflow_dispatch' && needs.verifyPatches.outputs.build_targets == ''
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
       - name: Fail when nothing was selected to build
         run: |

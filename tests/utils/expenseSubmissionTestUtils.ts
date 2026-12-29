@@ -118,13 +118,13 @@ function PersonalDetailsByLoginWrapper({children}: {children: ReactNode}) {
 }
 
 /** Renders a submission hook and presses confirm once, the way the orchestrator would. */
-async function renderAndSubmit(useSubmission: () => SubmissionHandle, shouldHandleNavigation: boolean, betas?: Beta[]) {
+async function renderAndSubmit(useSubmission: () => SubmissionHandle, shouldHandleNavigation: boolean, betas?: Beta[], locationPermissionGranted = false) {
     const wrapper = ({children}: {children: ReactNode}) => React.createElement(BetasContext.Provider, {value: betas}, React.createElement(PersonalDetailsByLoginWrapper, null, children));
     const {result} = renderHook(useSubmission, {wrapper});
     await waitForBatchedUpdatesWithAct();
 
     await act(async () => {
-        result.current.createTransaction({locationPermissionGranted: false, shouldHandleNavigation});
+        result.current.createTransaction({locationPermissionGranted, shouldHandleNavigation});
     });
     await waitForBatchedUpdatesWithAct();
 }

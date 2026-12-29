@@ -297,7 +297,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             // Given Fees and Meals were selected on the Categories list, while every member can still use Travel
             mockFetch.pause();
             const goBack = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
-            const growlSuccess = jest.spyOn(Growl, 'success').mockImplementation(() => {});
+            const growlSuccess = jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
             await addTravelCategory();
             await selectCategoriesForBulkEdit(['Fees', 'Meals']);
             const {unmount} = renderBulkPage(policy.id);
@@ -316,9 +316,10 @@ describe('DynamicCategoryVisibleToPage', () => {
             expect(categories?.Fees?.pendingFields?.visibleTo).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             expect(categories?.Travel?.visibleTo).toBeUndefined();
 
-            // And the page goes back, clearing the selection once it's gone, and confirms how many categories and members were set
+            // And the page goes back, clearing the selection once it's gone, and confirms how many categories and members were
+            // set, with the toast staying up long enough to read both of its sentences
             expect(goBack.mock.calls.at(0)?.at(1)).toEqual({afterTransition: clearWorkspaceCategoriesSelectedForBulkEdit});
-            expect(growlSuccess).toHaveBeenCalledWith({bodyText: 'Set 2 categories for 1 member. This replaces their current category visibility.'});
+            expect(growlSuccess).toHaveBeenCalledWith({bodyText: 'Set 2 categories for 1 member. This replaces their current category visibility.', duration: CONST.GROWL.DURATION_LONG});
 
             unmount();
             await waitForBatchedUpdatesWithAct();
@@ -328,7 +329,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             // Given Fees and Meals were selected on the Categories list, and Meals is restricted to the admin and Carol
             mockFetch.pause();
             jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
-            const growlSuccess = jest.spyOn(Growl, 'success').mockImplementation(() => {});
+            const growlSuccess = jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
             await selectCategoriesForBulkEdit(['Fees', 'Meals']);
             const {unmount} = renderBulkPage(policy.id);
             await waitForBatchedUpdatesWithAct();
@@ -346,7 +347,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             const categories = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`);
             expect(categories?.Meals?.visibleTo).toBeUndefined();
             expect(categories?.Meals?.pendingFields?.visibleTo).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-            expect(growlSuccess).toHaveBeenCalledWith({bodyText: 'Set 2 categories for everyone. This replaces their current category visibility.'});
+            expect(growlSuccess).toHaveBeenCalledWith({bodyText: 'Set 2 categories for everyone. This replaces their current category visibility.', duration: CONST.GROWL.DURATION_LONG});
 
             unmount();
             await waitForBatchedUpdatesWithAct();
@@ -356,7 +357,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             // Given Meals and Travel were selected on the Categories list, while every member can still use Fees
             mockFetch.pause();
             jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
-            const growlSuccess = jest.spyOn(Growl, 'success').mockImplementation(() => {});
+            const growlSuccess = jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
             await addTravelCategory();
             await selectCategoriesForBulkEdit(['Meals', 'Travel']);
             const {unmount} = renderBulkPage(policy.id);
@@ -433,7 +434,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             // Given Fees and a disabled Meals were selected on the Categories list, while every member can still use Travel
             mockFetch.pause();
             jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
-            const growlSuccess = jest.spyOn(Growl, 'success').mockImplementation(() => {});
+            const growlSuccess = jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
             await addTravelCategory();
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`, {Meals: {enabled: false}});
@@ -452,7 +453,7 @@ describe('DynamicCategoryVisibleToPage', () => {
             const categories = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`);
             expect(categories?.Fees?.visibleTo).toEqual({[bobAccountID]: true});
             expect(categories?.Meals?.visibleTo).toEqual({[adminAccountID]: true, [carolAccountID]: true});
-            expect(growlSuccess).toHaveBeenCalledWith({bodyText: 'Set 1 category for 1 member. This replaces their current category visibility.'});
+            expect(growlSuccess).toHaveBeenCalledWith({bodyText: 'Set 1 category for 1 member. This replaces their current category visibility.', duration: CONST.GROWL.DURATION_LONG});
 
             unmount();
             await waitForBatchedUpdatesWithAct();

@@ -24,6 +24,9 @@ const BABEL_PACKAGES = [
     'shallowequal',
     // codegenNativeComponent in shipped JS:
     '@expensify/react-native-live-markdown',
+    // The package's entry point imports `spec/SignInButtonNativeComponent.ts`, the codegen spec of its native
+    // Google button. We don't render that button, but the spec is still bundled and needs the codegen plugin.
+    '@react-native-google-signin/google-signin',
     // codegenNativeCommands in shipped JS (caught by the CI guard, not by a boot failure).
     '@fullstory/react-native',
     '@rnmapbox/maps',

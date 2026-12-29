@@ -5,8 +5,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ThemeStyles} from '@styles/index';
 
+import type {TDefaultRendererProps} from '@native-html/render';
 import type {StyleProp, TextStyle} from 'react-native';
-import type {TDefaultRendererProps} from 'react-native-render-html';
 
 import React from 'react';
 import {StyleSheet} from 'react-native';

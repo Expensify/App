@@ -13,6 +13,8 @@
   let nameOperator = false;
   let expectingNestedQuote = false;
   let isColumnsContext = false;
+  let isExpenseTypeContext = false;
+  let isStatusContext = false;
 }
 
 // rules to match re-defined search syntax keys.
@@ -31,6 +33,7 @@ groupCurrency
 tag = "tag"i { return "tag"; }
 tagLevel = "tagLevel"i / "tag-level"i { return "tagLevel"; }
 tagParent = "tagParent"i / "tag-parent"i { return "tagParent"; }
+excludedViolations = ("excludedViolations"i / "excluded-violations"i) { return "excludedViolations"; }
 category = "category"i { return "category"; }
 vendor = "vendor"i { return "vendor"; }
 to = "to"i { return "to"; }
@@ -51,8 +54,10 @@ bankAccount
 from = "from"i { return "from"; }
 attendee = "attendee"i {return "attendee"}
 expenseType
-  = "expenseType"
-  / "expense-type"i { return "expenseType"; }
+  = ("expenseType" / "expense-type"i) {
+    isExpenseTypeContext = true;
+    return "expenseType";
+  }
 receiptType
   = "receiptType"
   / "receipt-type"i { return "receiptType"; }
@@ -62,6 +67,12 @@ violationName
 transactionStatus
   = "transactionStatus"
   / "transaction-status"i { return "transactionStatus"; }
+travelType
+  = "travelType"
+  / "travel-type"i { return "travelType"; }
+travelPlatform
+  = "travelPlatform"
+  / "travel-platform"i { return "travelPlatform"; }
 withdrawalType
   = "withdrawalType"
   / "withdrawal-type"i { return "withdrawalType"; }
@@ -76,10 +87,14 @@ withdrawalID
   / "withdrawal-id"i { return "withdrawalID"; }
 billable = "billable"i { return "billable"; }
 declined = "declined"i { return "declined"; }
+declinedUnresolved = "declinedUnresolved"i { return "declinedUnresolved"; }
 held = "held"i { return "held"; }
 reimbursable = "reimbursable"i { return "reimbursable"; }
 type = "type"i { return "type"; }
-status = "status"i { return "status"; }
+status = "status"i {
+  isStatusContext = true;
+  return "status";
+}
 sortBy
   = "sortBy"
   / "sort-by"i { return "sortBy"; }
@@ -99,6 +114,9 @@ anySubmission
   / "any-submission"i { return "anySubmission"; }
 paid = "paid"i { return "paid"; }
 exported = "exported"i { return "exported"; }
+exportFailed
+  = "exportFailed"i { return "exportFailed"; }
+  / "export-failed"i { return "exportFailed"; }
 posted = "posted"i { return "posted"; }
 withdrawn = "withdrawn"i { return "withdrawn"; }
 workflowStage = "workflowStage"i / "workflow-stage"i { return "workflowStage"; }
@@ -131,8 +149,8 @@ compare = "compare"i {return "compare"}
 // Value transformation rules
 values
   = &{ return isColumnsContext; } columnsValues
-  / perDiem
-  / draft
+  / &{ return isExpenseTypeContext; } perDiem
+  / &{ return isStatusContext; } draft
 
 columnsValues
   = originalAmount
@@ -140,6 +158,9 @@ columnsValues
   / taxRateValue
   / taxAmount
   / policyName
+  / taxCode
+  / categoryGLCode
+  / tagGLCode
   / withdrawalId
   / bankAccountColumn
   / reportId
@@ -157,6 +178,7 @@ columnsValues
   / groupBankAccount
   / groupWithdrawn
   / groupWithdrawalId
+  / groupWithdrawalStatus
   / groupAmountDebited
   / groupAmountReimbursed
   / amountDebitedColumn
@@ -179,13 +201,19 @@ convertedAmountColumn   = "converted-amount"i &wordBoundary         { return "co
 taxAmount               = "tax"i &wordBoundary                      { return "taxAmount"; }
 taxRateValue            = "tax-rate"i &wordBoundary                 { return "taxrate"; }
 policyName              = "policy-name"i &wordBoundary              { return "policyname"; }
+taxCode                 = "tax-code"i &wordBoundary                 { return "taxCode"; }
+categoryGLCode          = "category-gl-code"i &wordBoundary         { return "categoryGLCode"; }
+tagGLCode               = "tag-gl-code"i &wordBoundary              { return "tagGLCode"; }
 withdrawalId            = "withdrawal-id"i &wordBoundary            { return "withdrawalID"; }
 bankAccountColumn       = "bank-account"i &wordBoundary             { return "bankAccount"; }
 reportId                = "long-report-id"i &wordBoundary           { return "reportID"; }
 base62ReportId          = "report-id"i &wordBoundary                { return "base62ReportID"; }
+exportedToTemplate
+  = "exportedToTemplate"i &exportedToKeyEnd { return "exportedToTemplate"; }
+  / "exported-to-template"i &exportedToKeyEnd { return "exportedToTemplate"; }
 transactionId           = "transaction-id"i &wordBoundary           { return "transactionID"; }
 exportedToColumnValue   = "exported-to"i &wordBoundary              { return "exportedto"; }
-exportedToKeyEnd = wordBoundary / _ (":" / "=")
+exportedToKeyEnd = wordBoundary / _ (":" / "=" / "!=")
 exportedTo
   = "exportedTo"i &exportedToKeyEnd { return "exportedTo"; }
   / "exported-to"i &exportedToKeyEnd { return "exportedTo"; }
@@ -200,6 +228,7 @@ groupFeed               = "group-feed"i &wordBoundary               { return "gr
 groupBankAccount        = "group-bank-account"i &wordBoundary       { return "groupBankAccount"; }
 groupWithdrawn          = "group-withdrawn"i &wordBoundary          { return "groupWithdrawn"; }
 groupWithdrawalId       = "group-withdrawal-id"i &wordBoundary      { return "groupWithdrawalID"; }
+groupWithdrawalStatus   = "group-withdrawal-status"i &wordBoundary  { return "groupWithdrawalStatus"; }
 groupAmountDebited      = "group-amount-debited"i &wordBoundary     { return "groupAmountDebited"; }
 groupAmountReimbursed   = "group-amount-reimbursed"i &wordBoundary  { return "groupAmountReimbursed"; }
 amountDebitedColumn     = "amount-debited"i &wordBoundary           { return "amountDebited"; }
@@ -242,6 +271,8 @@ alphanumeric "word" = chars:(escapedChar / [^ ,\t\n\r\xA0])+ { return chars.join
 
 logicalAnd = _ {
   isColumnsContext = false;
+  isExpenseTypeContext = false;
+  isStatusContext = false;
   return "and";
 }
 

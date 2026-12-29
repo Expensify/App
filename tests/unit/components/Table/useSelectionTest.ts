@@ -8,15 +8,6 @@ type TestItem = TableData & {
     name: string;
 };
 
-jest.mock('@react-navigation/native', () => ({
-    useIsFocused: jest.fn(() => true),
-}));
-
-jest.mock('@hooks/useResponsiveLayout', () => ({
-    __esModule: true,
-    default: jest.fn(() => ({shouldUseNarrowLayout: false, isSmallScreenWidth: false})),
-}));
-
 function createItems(): TestItem[] {
     return [
         {keyForList: '1', name: 'One'},
@@ -39,7 +30,6 @@ function renderSelection(initialProps: RenderSelectionProps, onRowSelectionChang
         ({data, selectedKeys}: RenderSelectionProps) => {
             const props: UseSelectionProps<TestItem> = {
                 data,
-                originalSelectableCount: data.length,
                 selectedKeys,
                 currentFilters: {},
                 activeSearchString: '',
@@ -237,6 +227,54 @@ describe('useSelection middleware', () => {
 
             // Then the selection doesn't change
             expect(onRowSelectionChange).not.toHaveBeenCalled();
+        });
+
+        it('answers for the first of two rows that share a key, as a scan of the data does', () => {
+            // Given two rows that share a key, the first of them disabled, so the key lookup has to pick the same row a scan would
+            const data: TestItem[] = [
+                {keyForList: 'same', name: 'First', disabled: true},
+                {keyForList: 'same', name: 'Second'},
+            ];
+            const {result, onRowSelectionChange} = renderSelection({data, selectedKeys: []});
+
+            // When that key is toggled
+            result.current.methods.handleSingleRowSelection('same');
+
+            // Then the disabled first row decides, and the selection doesn't change
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('when the table unmounts', () => {
+        it('clears through the latest callback from the owner, and only then', () => {
+            // Given a table whose owner hands it a new selection callback after it mounted
+            const data = createItems();
+            const callbackAtMount = jest.fn<void, [string[]]>();
+            const latestCallback = jest.fn<void, [string[]]>();
+            const {rerender, unmount} = renderHook(
+                ({onRowSelectionChange}: {onRowSelectionChange: (keys: string[]) => void}) =>
+                    useSelection<TestItem>({
+                        data,
+                        selectedKeys: ['1'],
+                        currentFilters: {},
+                        activeSearchString: '',
+                        onRowSelectionChange,
+                        isSelectionModeEnabled: false,
+                        setSelectionModeEnabled: jest.fn(),
+                        shouldPreserveSelectionOnSearchAndFilter: true,
+                    }),
+                {initialProps: {onRowSelectionChange: callbackAtMount}},
+            );
+            rerender({onRowSelectionChange: latestCallback});
+            expect(latestCallback).not.toHaveBeenCalled();
+
+            // When the table unmounts
+            unmount();
+
+            // Then the selection is cleared once, through the callback the owner passed last
+            expect(latestCallback).toHaveBeenCalledTimes(1);
+            expect(latestCallback).toHaveBeenCalledWith([]);
+            expect(callbackAtMount).not.toHaveBeenCalled();
         });
     });
 });

@@ -1,5 +1,7 @@
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
 
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
+
 import CONST from '@src/CONST';
 
 import type {NativeSyntheticEvent} from 'react-native';
@@ -52,6 +54,7 @@ function TaskSearchView({
     containerStyle,
 }: TaskSearchViewProps) {
     const {type} = queryJSON;
+    const delegateAccountID = useDelegateAccountID();
 
     const {isOffline, isKeyboardShown, safeAreaPaddingBottomStyle, isLargeScreenWidth, toggleAll, selectedTransactions, listRef, onLongPressRow, handleSelectRow, scrollToListIndex} =
         useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: true});
@@ -78,6 +81,7 @@ function TaskSearchView({
                 isDisabled={isRowDeleted(item)}
                 onFocus={onFocus}
                 isLastItem={index === lastVisibleIndex && !ListFooterComponent}
+                delegateAccountID={delegateAccountID}
             />
         </AnimatedExitRow>
     );
@@ -108,6 +112,8 @@ function TaskSearchView({
             columnSizeOptions={columnSizeOptions}
             isHeaderVisible={!!searchTableHeader}
             dataKey={data}
+            // Task cells have no text to measure yet, so their columns keep their styled widths.
+            data={undefined}
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
             containerStyle={containerStyle}

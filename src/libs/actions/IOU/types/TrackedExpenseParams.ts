@@ -25,6 +25,9 @@ type TrackedExpenseReportInformation = {
     transactionThreadReportID: string | undefined;
     reportPreviewReportActionID: string | undefined;
     chatReportID: string | undefined;
+
+    /** The chat at `chatReportID` as it is in Onyx, so sharing can skip an accountant who is already in it. Only read when sharing, and undefined while the chat is still a draft. */
+    chatReport: OnyxEntry<OnyxTypes.Report>;
     isLinkedTrackedExpenseReportArchived: boolean | undefined;
 };
 
@@ -36,6 +39,7 @@ type BuildOnyxDataForTrackExpenseKeys =
     | typeof ONYXKEYS.COLLECTION.TRANSACTION
     | typeof ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE
     | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+    | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS
     | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
     | typeof ONYXKEYS.REUSABLE_DISTANCE_ROUTES;
 
@@ -59,28 +63,27 @@ type TrackedExpensePolicyParams = {
     isDraftPolicy?: boolean;
 };
 
+type TrackedExpenseOnyxKeys =
+    | BuildOnyxDataForTrackExpenseKeys
+    | BuildPolicyDataKeys
+    | typeof ONYXKEYS.NVP_RECENT_WAYPOINTS
+    | typeof ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE
+    | typeof ONYXKEYS.GPS_DRAFT_DETAILS
+    | typeof ONYXKEYS.SELF_DM_REPORT_ID
+    | typeof ONYXKEYS.ODOMETER_DRAFT;
+
 type TrackedExpenseParams = {
-    onyxData?: OnyxData<
-        | BuildOnyxDataForTrackExpenseKeys
-        | BuildPolicyDataKeys
-        | typeof ONYXKEYS.NVP_RECENT_WAYPOINTS
-        | typeof ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE
-        | typeof ONYXKEYS.GPS_DRAFT_DETAILS
-        | typeof ONYXKEYS.SELF_DM_REPORT_ID
-        | typeof ONYXKEYS.ODOMETER_DRAFT
-    >;
+    onyxData?: OnyxData<TrackedExpenseOnyxKeys>;
     reportInformation: TrackedExpenseReportInformation;
     transactionParams: TrackedExpenseTransactionParams;
     policyParams: TrackedExpensePolicyParams;
     createdWorkspaceParams?: CreateWorkspaceParams;
     accountantParams?: TrackExpenseAccountantParams;
-    /** Whether the tracked expense is a distance request. Used to decide if a created workspace's distance custom unit should be applied to the transaction. */
-    isDistanceRequest?: boolean;
     currentUser: CurrentUser;
     reportActionsList: OnyxCollection<OnyxTypes.ReportActions>;
-    personalDetailsByLogins?: PersonalDetailsByLogin;
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined;
     /** Defers instant auto-submit so earlier items in a batch do not close the report before remaining items arrive. */
     shouldDeferAutoSubmit?: boolean;
 };
 
-export type {TrackedExpenseParams, TrackedExpensePolicyParams, TrackedExpenseTransactionParams, TrackedExpenseReportInformation, BuildOnyxDataForTrackExpenseKeys};
+export type {TrackedExpenseParams, TrackedExpensePolicyParams, TrackedExpenseTransactionParams, TrackedExpenseReportInformation, BuildOnyxDataForTrackExpenseKeys, TrackedExpenseOnyxKeys};

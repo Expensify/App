@@ -10,10 +10,11 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useShouldBlockCurrencyChange from '@hooks/useShouldBlockCurrencyChange';
 
+import {getDigitsSetupLink} from '@libs/actions/connections/Digits';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
-import useStartDigitsOAuth from '@pages/workspace/accounting/digits/useStartDigitsOAuth';
+import useStartAccountingOAuth from '@pages/workspace/accounting/useStartAccountingOAuth';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -37,7 +38,7 @@ function ConnectToDigitsFlow({policyID}: ConnectToDigitsFlowProps) {
     const [connectPrerequisites] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: connectPrerequisitesSelector});
     const hasReusablePoliciesConnectedToDigits = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.DIGITS, policyID);
     const shouldBlockCurrencyChange = useShouldBlockCurrencyChange(policyID);
-    const startDigitsOAuth = useStartDigitsOAuth();
+    const startDigitsOAuth = useStartAccountingOAuth({getSetupLink: getDigitsSetupLink, getOAuthRoute: ROUTES.POLICY_ACCOUNTING_DIGITS_OAUTH.getRoute});
     const hasStartedRef = useRef(false);
 
     const promptCurrencyChange = async () => {

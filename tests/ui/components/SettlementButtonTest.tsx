@@ -132,6 +132,12 @@ jest.mock('@components/Modal/ReanimatedModal', () => {
     };
 });
 
+const mockShowConfirmModal = jest.fn();
+jest.mock('@hooks/useConfirmModal', () => ({
+    __esModule: true,
+    default: () => ({showConfirmModal: mockShowConfirmModal}),
+}));
+
 jest.mock('@userActions/PaymentMethods', () => ({
     ...jest.requireActual<Record<string, unknown>>('@userActions/PaymentMethods'),
     openPaymentMethods: jest.fn(),
@@ -240,11 +246,6 @@ function createBankAccountList(accountNumber = '1234', type: string = CONST.BANK
 
 function createPersonalBankAccount(accountNumber = '5678'): BankAccountList {
     return createBankAccountList(accountNumber, CONST.BANK_ACCOUNT.TYPE.PERSONAL);
-}
-
-// Fires the layout event the popover waits for before showing its modal, which never happens on its own in tests
-function showMeasuredPopover() {
-    fireEvent(screen.getByText(translateLocal('iou.payElsewhere', '')), 'layout', {nativeEvent: {layout: {width: 100, height: 100}}});
 }
 
 const defaultProps: SettlementButtonProps = {
@@ -430,7 +431,6 @@ describe('SettlementButton', () => {
 
             // When the payment options are opened
             fireEvent.press(screen.getByText(translateLocal('iou.settlePayment', '$100.00')));
-            showMeasuredPopover();
             await waitForBatchedUpdatesWithAct();
 
             // Then the payment methods are still loaded, since the payment options can need them for more than paying via ABA, and the caller hears that the options opened
@@ -703,9 +703,26 @@ describe('SettlementButton', () => {
                 chatReport: createChatReport(),
                 policy: createTestPolicy({
                     outputCurrency: CONST.CURRENCY.AUD,
-                    reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: BANK_ACCOUNT_ID, state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+                    reimbursement: {
+                        countries: {[CONST.COUNTRY.AU]: {bankAccountID: BANK_ACCOUNT_ID, routingNumber: '762-133', accountNumber: 'XXXX4567', state: CONST.BANK_ACCOUNT.STATE.OPEN}},
+                    },
                     ...policyOverrides,
                 }),
+                bankAccountList: {
+                    [BANK_ACCOUNT_ID]: {
+                        methodID: BANK_ACCOUNT_ID,
+                        bankCountry: CONST.COUNTRY.AU,
+                        bankCurrency: CONST.CURRENCY.AUD,
+                        accountData: {
+                            type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                            state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                            bankAccountID: BANK_ACCOUNT_ID,
+                            routingNumber: '762-133',
+                            accountNumber: 'XXXX4567',
+                            additionalData: {isForABA: true},
+                        },
+                    },
+                },
                 betas: [CONST.BETAS.PAY_VIA_ABA],
             });
 
@@ -883,39 +900,45 @@ describe('SettlementButton', () => {
             await getOnyxData({key: `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, callback: (workspace) => expect(workspace?.achAccount).toEqual(policy.achAccount)});
         });
 
-        it('resumes the admin’s partially configured business account without linking it to the workspace', async () => {
+        it.each([
+            {description: 'not linked to any workspace', policyIDs: []},
+            {description: 'linked to another workspace', policyIDs: ['another-workspace']},
+        ])('offers the admin’s partially configured business account $description as its own pay option', async ({policyIDs}) => {
             // Given an existing workspace account and another bank account that the admin has not finished setting up.
             const policy = createTestPolicy({achAccount: workspaceBankAccount});
             const bankAccountList = createBankAccountList();
-            bankAccountList[BANK_ACCOUNT_ID].accountData = {...bankAccountList[BANK_ACCOUNT_ID].accountData, state: CONST.BANK_ACCOUNT.STATE.SETUP};
+            bankAccountList[BANK_ACCOUNT_ID].accountData = {...bankAccountList[BANK_ACCOUNT_ID].accountData, state: CONST.BANK_ACCOUNT.STATE.SETUP, policyIDs};
 
             await Onyx.set(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT, {accountNumber: '5678'});
 
-            // When business-bank payment would otherwise open connect-existing setup.
-            await selectExpensePaymentOption(policy, translateLocal('iou.settleBusiness', ''), bankAccountList);
+            // When the admin selects that account in the pay menu.
+            await selectExpensePaymentOption(policy, 'Test Bank Account', bankAccountList);
 
-            // Then the admin resumes their account and the workspace keeps its existing account.
+            // Then the payment flow receives the account so it can resume its setup, without the pay menu starting a new setup that
+            // would wipe the admin's draft or replace the workspace account.
+            expect(defaultProps.onPress).toHaveBeenCalledWith({
+                paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                payAsBusiness: true,
+                methodID: BANK_ACCOUNT_ID,
+                paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
+            });
+            expect(navigateToBankAccountRoute).not.toHaveBeenCalled();
             await getOnyxData({key: ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT, callback: (draft) => expect(draft?.accountNumber).toBe('5678')});
-            expect(navigateToBankAccountRoute).toHaveBeenCalledWith({bankAccountID: BANK_ACCOUNT_ID, backTo: ''});
-            expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.BANK_ACCOUNT_CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT.getRoute(POLICY_ID));
             await getOnyxData({
                 key: `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`,
                 callback: (workspace) => expect(workspace?.achAccount).toEqual(workspaceBankAccount),
             });
         });
 
-        it.each([
-            {bankCurrency: CONST.CURRENCY.USD, policyIDs: ['another-workspace']},
-            {bankCurrency: CONST.CURRENCY.GBP, policyIDs: []},
-        ])('starts fresh instead of resuming a partial account with currency $bankCurrency and policies $policyIDs', async ({bankCurrency, policyIDs}) => {
-            // Given a partial business account that belongs to another workspace or uses a different currency.
+        it('starts fresh instead of resuming a partial account in another currency', async () => {
+            // Given a partial business account that can't fund this USD report because it uses GBP.
             const policy = createTestPolicy({achAccount: workspaceBankAccount});
             const bankAccountList = createBankAccountList();
-            bankAccountList[BANK_ACCOUNT_ID].bankCurrency = bankCurrency;
+            bankAccountList[BANK_ACCOUNT_ID].bankCurrency = CONST.CURRENCY.GBP;
             bankAccountList[BANK_ACCOUNT_ID].accountData = {
                 ...bankAccountList[BANK_ACCOUNT_ID].accountData,
                 state: CONST.BANK_ACCOUNT.STATE.SETUP,
-                policyIDs,
+                policyIDs: [],
             };
             await Onyx.set(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM_DRAFT, {
                 accountNumber: '5678',
@@ -933,17 +956,24 @@ describe('SettlementButton', () => {
             await getOnyxData({key: `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, callback: (workspace) => expect(workspace?.achAccount).toEqual(workspaceBankAccount)});
         });
 
-        it.each([CONST.BANK_ACCOUNT.STATE.SETUP, CONST.BANK_ACCOUNT.STATE.PENDING])('resumes an accessible workspace account in %s with policy context', async (state) => {
+        it.each([CONST.BANK_ACCOUNT.STATE.SETUP, CONST.BANK_ACCOUNT.STATE.PENDING])('offers an accessible workspace account in %s as its own pay option', async (state) => {
             // Given the workspace account itself is shared with the admin and still needs setup.
             const bankAccountList = createBankAccountList();
             bankAccountList[BANK_ACCOUNT_ID].accountData = {...bankAccountList[BANK_ACCOUNT_ID].accountData, state};
             const policy = createTestPolicy({achAccount: {...workspaceBankAccount, bankAccountID: BANK_ACCOUNT_ID, state}});
 
-            // When the admin chooses business-bank payment.
-            await selectExpensePaymentOption(policy, translateLocal('iou.settleBusiness', ''), bankAccountList);
+            // When the admin selects that account in the pay menu.
+            await selectExpensePaymentOption(policy, 'Test Bank Account', bankAccountList);
 
-            // Then continue this account rather than creating or connecting a replacement.
-            expect(navigateToBankAccountRoute).toHaveBeenCalledWith({policyID: POLICY_ID, backTo: ''});
+            // Then the payment flow receives this account so it can continue its setup, rather than the pay menu creating or
+            // connecting a replacement.
+            expect(defaultProps.onPress).toHaveBeenCalledWith({
+                paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                payAsBusiness: true,
+                methodID: BANK_ACCOUNT_ID,
+                paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
+            });
+            expect(navigateToBankAccountRoute).not.toHaveBeenCalled();
             expect(Navigation.navigate).not.toHaveBeenCalled();
         });
 
@@ -1101,6 +1131,74 @@ describe('SettlementButton', () => {
 
             expect(createWorkspace).not.toHaveBeenCalled();
             expect(navigateToBankAccountRoute).toHaveBeenCalledWith({policyID: POLICY_ID});
+        });
+    });
+
+    describe('bank pay on a report with nothing owed', () => {
+        const nonReimbursableReport = createExpenseReport({total: -5000, nonReimbursableTotal: -5000});
+
+        async function openPayMenu(policy: Policy) {
+            await setupOnyxState({report: nonReimbursableReport, chatReport: createChatReport(), policy, bankAccountList: createBankAccountList('5678')});
+            render(
+                <SettlementButtonWrapper>
+                    <SettlementButton
+                        {...defaultProps}
+                        iouReport={nonReimbursableReport}
+                        onlyShowPayElsewhere
+                    />
+                </SettlementButtonWrapper>,
+            );
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(translateLocal('iou.settlePayment', '$100.00')));
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        function pressMenuItem(text: string) {
+            const menuItem = screen.getByTestId(`PopoverMenuItem-${text}`);
+
+            // MenuItem only forwards the press when it receives an event, so a GestureResponderEvent-shaped one is required.
+            fireEvent.press(menuItem, {nativeEvent: {}, type: 'press', target: menuItem, currentTarget: menuItem});
+        }
+
+        it('offers the bank account and explains why it cannot pay the report', async () => {
+            // Given a report whose only expense is non-reimbursable, on a workspace that pays through a bank account
+            await openPayMenu(createTestPolicy({reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL}));
+
+            // When the admin picks the bank account from the pay menu
+            pressMenuItem('Test Bank Account');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the modal names the picked account and explains why it can't pay the report, and nothing is paid
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    title: translateLocal('walletPage.wiseGlobalReimbursementsBulkPayModal.title', '5678'),
+                    prompt: translateLocal('iou.bankPayReportSkippedDescription'),
+                }),
+            );
+            expect(defaultProps.onPress).not.toHaveBeenCalled();
+        });
+
+        it('still marks the report as paid', async () => {
+            // Given the same report with the bank account on offer
+            await openPayMenu(createTestPolicy({reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL}));
+
+            // When the admin marks it as paid instead
+            pressMenuItem(translateLocal('iou.payElsewhere', ''));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it's marked as paid as before, without the modal
+            expect(defaultProps.onPress).toHaveBeenCalledWith({paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, payAsBusiness: false});
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        });
+
+        it('keeps only Mark as paid when the workspace has reimbursements turned off', async () => {
+            // Given the same report on a workspace that never pays through a bank account
+            await openPayMenu(createTestPolicy({reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO}));
+
+            // When the pay menu is open
+            // Then the bank account isn't offered, since it's the workspace and not the spend that rules it out
+            expect(screen.queryByTestId('PopoverMenuItem-Test Bank Account')).toBeNull();
+            expect(screen.getByText(translateLocal('iou.payElsewhere', ''))).toBeTruthy();
         });
     });
 });

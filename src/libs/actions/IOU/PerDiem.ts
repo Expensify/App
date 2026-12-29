@@ -57,6 +57,7 @@ import type {OnyxCollection, OnyxEntry, OnyxInputValue} from 'react-native-onyx'
 import Onyx from 'react-native-onyx';
 
 import type {MoneyRequestInformation} from './MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type BaseTransactionParams from './types/BaseTransactionParams';
 import type RequestMoneyParticipantParams from './types/RequestMoneyParticipantParams';
@@ -144,6 +145,14 @@ function updateSubrate(transaction: OnyxEntry<OnyxTypes.Transaction>, currentInd
 
 function clearSubrates(transactionID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {comment: {customUnit: {subRates: []}}});
+}
+
+/**
+ * Points a per diem draft at another workspace's per diem unit. The destination and subrates are rates of the previous
+ * workspace, so they are cleared and the user picks them again from the new workspace's rates.
+ */
+function resetPerDiemCustomUnit(transactionID: string, customUnitID: string, customUnitPolicyID: string | undefined) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {comment: {customUnit: {customUnitID, customUnitPolicyID, customUnitRateID: null, subRates: []}}});
 }
 
 function addSubrate(transaction: OnyxEntry<OnyxTypes.Transaction>, currentIndex: string, quantity: number, id: string, name: string, rate: number) {
@@ -269,6 +278,7 @@ type PerDiemExpenseInformation = {
     shouldPlaySound?: boolean;
     optimisticReportPreviewActionID?: string;
     shouldDeferAutoSubmit?: boolean;
+    newTransactionFlagScope?: NewTransactionFlagScope;
     optimisticChatReportID?: string;
     optimisticTransactionID?: string;
     notifyReportID?: string;
@@ -276,11 +286,22 @@ type PerDiemExpenseInformation = {
     delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-    /** Readiness barrier the API write waits on, handed down by whoever triggered the navigation. */
-    writeBarrier?: WriteReadyBarrier;
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+};
+
+/** A per diem expense for another person that planPerDiemExpense built and commitPerDiemExpense writes. */
+type PerDiemExpensePlan = {
+    iouReport: OnyxTypes.Report;
+    transactionID: string;
+    parameters: CreatePerDiemRequestParams;
+    onyxData: MoneyRequestInformation['onyxData'];
+
+    /** The report whose list is told about the expense once the write starts. */
+    newActionNotification: {reportID: string; isFromCurrentUser: boolean};
+    shouldPlaySound: boolean;
+    shouldSignalExpenseAdded: boolean;
 };
 
 type PerDiemExpenseInformationParams = {
@@ -316,6 +337,7 @@ type PerDiemExpenseInformationParams = {
     personalDetailsByLogins: PersonalDetailsByLogin;
     /** Keeps a newly created optimistic expense report open when auto-submit is deferred for a batch item. */
     shouldDeferAutoSubmit?: boolean;
+    newTransactionFlagScope?: NewTransactionFlagScope;
 };
 
 type PerDiemExpenseInformationForSelfDM = {
@@ -362,7 +384,7 @@ type GetPerDiemExpensePolicyIDParams = {
  * Resolves the policyID that `getPerDiemExpenseInformation`'s iouReport will end up with, without waiting for its
  * STEP 1/STEP 2 (chatReport/iouReport resolution) to run. It is read-only and does not build any optimistic report or
  * transaction. Keep in sync with STEP 1/STEP 2 in `getPerDiemExpenseInformation` (and the chat report/moneyRequestReportID
- * resolution in `submitPerDiemExpense`) if their resolution order changes.
+ * resolution in `planPerDiemExpense`) if their resolution order changes.
  */
 function getPerDiemExpensePolicyID({
     report,
@@ -437,6 +459,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
         isVendorMatchingBetaEnabled,
         personalDetailsByLogins,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
     } = perDiemExpenseInformation;
     const {payeeAccountID = currentUserAccountIDParam, payeeEmail = currentUserEmailParam, participant} = participantParams;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
@@ -490,7 +513,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
         iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
 
         if (!iouReport && isPolicyExpenseChat) {
-            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, rules, getAllReportNameValuePairs(), allReports);
+            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, payeeEmail, rules, personalDetails, getAllReportNameValuePairs(), allReports);
         }
     }
 
@@ -517,6 +540,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
                   isASAPSubmitBetaEnabled,
                   getCurrencyDecimals,
                   rules,
+                  personalDetailsByLogins,
                   shouldDeferAutoSubmit,
               })
             : buildOptimisticIOUReport(payeeAccountID, payerAccountID, amount, chatReport.reportID, currency, getCurrencyDecimals);
@@ -695,6 +719,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
     // STEP 5: Build Onyx Data
     const {optimisticData, successData, failureData} = buildOnyxDataForMoneyRequest({
         shouldFlagNewTransactionForReportTable: true,
+        newTransactionFlagScope,
         shouldGenerateTransactionThreadReport: false,
         participant,
         isNewChatReport,
@@ -739,6 +764,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
         isTrackIntentUser,
         getCurrencyDecimals,
         rules,
+        personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
         previousIOUReportState,
     });
@@ -1076,9 +1102,10 @@ function getPerDiemExpenseInformationForSelfDM(perDiemExpenseInformation: PerDie
 }
 
 /**
- * Submit per diem expense to another user
+ * Builds a per diem expense for another person without writing anything, or returns undefined when the workspace is missing or the per diem is incomplete.
+ * The plan captures report state as it is now, so pass it to commitPerDiemExpense straight away.
  */
-function submitPerDiemExpense(submitPerDiemExpenseInformation: PerDiemExpenseInformation) {
+function planPerDiemExpense(perDiemExpenseInformation: PerDiemExpenseInformation): PerDiemExpensePlan | undefined {
     const {
         report,
         participantParams,
@@ -1102,6 +1129,7 @@ function submitPerDiemExpense(submitPerDiemExpenseInformation: PerDiemExpenseInf
         shouldPlaySound: shouldPlaySoundParam = true,
         optimisticReportPreviewActionID,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
         optimisticChatReportID,
         optimisticTransactionID,
         notifyReportID,
@@ -1109,11 +1137,10 @@ function submitPerDiemExpense(submitPerDiemExpenseInformation: PerDiemExpenseInf
         delegateAccountID,
         isTrackIntentUser,
         getCurrencyDecimals,
-        writeBarrier,
         rules,
         isVendorMatchingBetaEnabled,
         personalDetailsByLogins,
-    } = submitPerDiemExpenseInformation;
+    } = perDiemExpenseInformation;
     const {currency, comment = '', category, tag, created, customUnit, attendees, isFromGlobalCreate} = transactionParams;
 
     if (isEmptyObject(policyParams.policy) || !hasCompletePerDiemCustomUnit(customUnit)) {
@@ -1169,6 +1196,7 @@ function submitPerDiemExpense(submitPerDiemExpenseInformation: PerDiemExpenseInf
         rules,
         personalDetailsByLogins,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
     });
 
     const customUnitRate = getPerDiemRateCustomUnitRate(policyParams.policy, customUnit.customUnitRateID);
@@ -1207,23 +1235,40 @@ function submitPerDiemExpense(submitPerDiemExpenseInformation: PerDiemExpenseInf
         shouldDeferAutoSubmit,
     };
 
-    if (shouldPlaySoundParam) {
+    return {
+        iouReport,
+        transactionID: transaction.transactionID,
+        parameters,
+        onyxData,
+        newActionNotification: {reportID: notifyReportID ?? chatReport.reportID, isFromCurrentUser: participantParams.payeeAccountID === currentUserAccountIDParam},
+        shouldPlaySound: shouldPlaySoundParam,
+        shouldSignalExpenseAdded: !!isFromGlobalCreate,
+    };
+}
+
+/**
+ * Runs what planPerDiemExpense leaves out, in this order: the sound, the request, then the Expense added message.
+ *
+ * @param writeBarrier - Readiness barrier the API write waits on, handed down by whoever triggered the navigation.
+ * Without one, the request is sent right away unless Search has a write pending, in which case it waits for Search.
+ */
+function commitPerDiemExpense(plan: PerDiemExpensePlan, writeBarrier?: WriteReadyBarrier) {
+    if (plan.shouldPlaySound) {
         playSound(SOUNDS.DONE);
     }
 
+    const {newActionNotification} = plan;
     API.writeWhenReady(
         WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST,
-        parameters,
-        onyxData,
-        resolveWriteBarrier({writeBarrier, optimisticWatchKey: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`}),
-        {onWriteStarted: () => notifyNewAction(notifyReportID ?? chatReport.reportID, undefined, participantParams.payeeAccountID === currentUserAccountIDParam)},
+        plan.parameters,
+        plan.onyxData,
+        resolveWriteBarrier({writeBarrier, optimisticWatchKey: `${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`}),
+        {onWriteStarted: () => notifyNewAction(newActionNotification.reportID, undefined, newActionNotification.isFromCurrentUser)},
     );
 
-    if (isFromGlobalCreate) {
-        signalExpenseAddedGrowl(transaction.transactionID, CONST.SEARCH.DATA_TYPES.EXPENSE);
+    if (plan.shouldSignalExpenseAdded) {
+        signalExpenseAddedGrowl(plan.transactionID, CONST.SEARCH.DATA_TYPES.EXPENSE);
     }
-
-    return {iouReport, transactionID: transaction.transactionID};
 }
 
 /**
@@ -1312,13 +1357,15 @@ export {
     removeSubrate,
     updateSubrate,
     clearSubrates,
+    resetPerDiemCustomUnit,
     addSubrate,
     computePerDiemExpenseAmount,
     isValidPerDiemExpenseAmount,
     hasCompletePerDiemCustomUnit,
     getPerDiemExpensePolicyID,
     getPerDiemExpenseInformation,
-    submitPerDiemExpense,
+    planPerDiemExpense,
+    commitPerDiemExpense,
     submitPerDiemExpenseForSelfDM,
 };
 

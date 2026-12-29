@@ -3,6 +3,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MenuItem from '@components/MenuItem';
 import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -39,7 +40,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 
-jest.mock('react-native-render-html', () => {
+jest.mock('@native-html/render', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {View: MockView} = require('react-native');
     return {
@@ -56,8 +57,8 @@ jest.mock('@components/Modal/ReanimatedModal', () => {
 const mockNavigateToConciergeChat = jest.fn();
 jest.mock('@userActions/Report', () => ({
     ...jest.requireActual<typeof ReportUserActionsModule>('@userActions/Report'),
-    navigateToConciergeChat: () => {
-        mockNavigateToConciergeChat();
+    navigateToConciergeChat: (...args: unknown[]) => {
+        mockNavigateToConciergeChat(...args);
     },
 }));
 
@@ -75,6 +76,7 @@ const POLICY_ID = 'workflows-locked-bank-account-test';
 const CURRENT_USER_LOGIN = 'test@user.com';
 const OTHER_REIMBURSER_LOGIN = 'reimburser@user.com';
 const BANK_ACCOUNT_ID = 123456;
+const CONCIERGE_REPORT_ID = '987654';
 
 type TestNavigatorParamList = WorkspaceSplitNavigatorParamList;
 
@@ -188,17 +190,40 @@ describe('WorkspaceWorkflowsPageRevamp - bank account row', () => {
     });
 
     it('lets the reimburser request an unlock while offline, because the request is optimistic and queues until reconnect', async () => {
+        // Given a Concierge chat and tour progress that differ from the defaults, so a value that never reaches the chat call fails
         await setUpLockedBankAccount(CURRENT_USER_LOGIN);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true, hasCompletedGuidedSetupFlow: false});
+        });
         setForceOffline(true);
 
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
+        // Then Unlock is independently accessible, outside the bank row's press target.
+        const unlockButton = screen.getByRole('button', {name: TestHelper.translateLocal('walletPage.bankAccountStatus.unlock')});
+        const bankRow = screen.UNSAFE_getAllByType(MenuItem.Root).find((row) => row.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT);
+        expect(bankRow).toBeDefined();
+        expect(bankRow?.findAll((node) => node === unlockButton)).toHaveLength(0);
+
+        // When the reimburser presses Unlock while offline
+        fireEvent.press(unlockButton);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored Concierge chat and tour progress still reach navigateToConciergeChat
+        expect(mockNavigateToConciergeChat).toHaveBeenCalledWith(
+            expect.objectContaining({conciergeReportID: CONCIERGE_REPORT_ID, isSelfTourViewed: true, hasCompletedGuidedSetupFlow: false}),
+        );
+        await expect(getInitiatingBankAccountUnlock()).resolves.toEqual(expect.objectContaining({bankAccountIDToUnlock: BANK_ACCOUNT_ID}));
+
+        // When the reimburser presses Unlock again
         fireEvent.press(screen.getByText(TestHelper.translateLocal('walletPage.bankAccountStatus.unlock')));
         await waitForBatchedUpdatesWithAct();
 
-        expect(mockNavigateToConciergeChat).toHaveBeenCalled();
-        await expect(getInitiatingBankAccountUnlock()).resolves.toEqual(expect.objectContaining({bankAccountIDToUnlock: BANK_ACCOUNT_ID}));
+        // Then the saved request time stops a second request, so Concierge isn't opened again
+        expect(await screen.findByText(TestHelper.translateLocal('bankAccount.unlockAlreadyRequestedTitle'))).toBeOnTheScreen();
+        expect(mockNavigateToConciergeChat).toHaveBeenCalledTimes(1);
     });
 
     it('does not offer the unlock action offline to someone who is not the reimburser', async () => {

@@ -4,7 +4,15 @@ import type {ReportAction, ReportActions} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import {getLatestFeedbackActionIDByAuthorSelector, getReceiptScanFailedIOUActionDataSelector, relatedReportActionsSelector} from '@selectors/ReportAction';
+import {
+    getLatestFeedbackActionIDByAuthorSelector,
+    getReceiptScanFailedIOUActionDataSelector,
+    relatedReportActionsSelector,
+    reportPreviewActionsSelector,
+    submittedAndForwardedActionsSelector,
+} from '@selectors/ReportAction';
+
+import createRandomReportAction from '../../utils/collections/reportActions';
 
 const CURRENT_USER_ACCOUNT_ID = 123456789;
 const OTHER_USER_ACCOUNT_ID = 987654321;
@@ -244,5 +252,72 @@ describe('relatedReportActionsSelector', () => {
 
         // Then both reports in the cycle are returned once, the unloaded report is left out and the selector returns instead of hanging
         expect(Object.keys(result ?? {}).sort()).toEqual([reportActionsKey(CHAT_REPORT_ID), reportActionsKey(THREAD_REPORT_ID)].sort());
+    });
+});
+
+describe('reportPreviewActionsSelector', () => {
+    it('keeps only the report preview actions of the chat', () => {
+        // Given a chat whose report preview sits next to an IOU and a comment
+        const reportPreviewAction: ReportAction = {...createRandomReportAction(1), reportActionID: 'preview', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW};
+        const reportActions: ReportActions = {
+            preview: reportPreviewAction,
+            iou: createIOUAction('iou'),
+            comment: {...createRandomReportAction(2), reportActionID: 'comment', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT},
+        };
+
+        // When the selector narrows them
+        const result = reportPreviewActionsSelector(reportActions);
+
+        // Then only the preview getReportPreviewReportAction looks for is kept, so a new message in the chat leaves the output unchanged
+        expect(result).toEqual({preview: reportPreviewAction});
+    });
+
+    it('returns an empty object when the chat has loaded without a report preview', () => {
+        // Given a chat that only holds a comment
+        const reportActions: ReportActions = {comment: {...createRandomReportAction(1), reportActionID: 'comment', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}};
+
+        // When the selector narrows them
+        const result = reportPreviewActionsSelector(reportActions);
+
+        // Then it returns an empty object rather than undefined, because the chat is known to have no preview and the Onyx fallback must not run
+        expect(result).toEqual({});
+    });
+
+    it('returns undefined when the report actions have not loaded', () => {
+        // Given report actions that are not in Onyx yet
+        // When the selector runs on them
+        const result = reportPreviewActionsSelector(undefined);
+
+        // Then it stays undefined, so getReportPreviewReportAction still falls back to its Onyx connection
+        expect(result).toBeUndefined();
+    });
+});
+
+describe('submittedAndForwardedActionsSelector', () => {
+    it('keeps only the submit and forward actions of the report', () => {
+        // Given a report whose submit and forward sit next to an IOU and a comment
+        const submittedAction: ReportAction = {...createRandomReportAction(1), reportActionID: 'submitted', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED};
+        const forwardedAction: ReportAction = {...createRandomReportAction(2), reportActionID: 'forwarded', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED};
+        const reportActions: ReportActions = {
+            submitted: submittedAction,
+            iou: createIOUAction('iou'),
+            forwarded: forwardedAction,
+            comment: {...createRandomReportAction(3), reportActionID: 'comment', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT},
+        };
+
+        // When the selector narrows them
+        const result = submittedAndForwardedActionsSelector(reportActions);
+
+        // Then only the two types hasReportBeenForwardedSinceLastSubmit reads are kept, so a new comment leaves the output unchanged
+        expect(result).toEqual([submittedAction, forwardedAction]);
+    });
+
+    it('returns an empty list when the report actions have not loaded', () => {
+        // Given report actions that are not in Onyx yet
+        // When the selector runs on them
+        const result = submittedAndForwardedActionsSelector(undefined);
+
+        // Then it returns an empty list, which hasReportBeenForwardedSinceLastSubmit reads as never forwarded
+        expect(result).toEqual([]);
     });
 });

@@ -2,7 +2,7 @@
  * Dynamic route version of the state selection page. Reads the current state/label from the
  * dynamic route params and returns the chosen state to the previous screen via the dynamic back path.
  */
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
@@ -21,6 +21,7 @@ import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 import StringUtils from '@libs/StringUtils';
 import {appendParam} from '@libs/Url';
 
+import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
@@ -72,11 +73,11 @@ function DynamicStateSelectionPage({route}: DynamicStateSelectionPageProps) {
         <ScreenWrapper
             testID="DynamicStateSelectionPage"
             enableEdgeToEdgeBottomSafeAreaPadding
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 // Label can be an empty string
                 title={label || translate('common.state')}
-                shouldShowBackButton
                 onBackButtonPress={() => {
                     Navigation.goBack(backPath, {compareParams: false});
                 }}

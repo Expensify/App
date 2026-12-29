@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
@@ -123,19 +123,19 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
         );
     };
 
+    const editTagRoute = isQuickSettingsFlow
+        ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAG_EDIT.getRoute(orderWeight, currentPolicyTag.name))
+        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_TAG_EDIT.path);
+    const glCodeRoute = isQuickSettingsFlow
+        ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAG_GL_CODE.getRoute(orderWeight, currentPolicyTag.name))
+        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_TAG_GL_CODE.path);
+    const approverRoute = isQuickSettingsFlow ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAG_APPROVER.path) : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_TAG_APPROVER.path);
+
     const navigateToEditTag = () => {
-        Navigation.navigate(
-            isQuickSettingsFlow
-                ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAG_EDIT.getRoute(orderWeight, currentPolicyTag.name))
-                : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_TAG_EDIT.path),
-        );
+        Navigation.navigate(editTagRoute);
     };
 
     const navigateToEditGlCode = () => {
-        const glCodeRoute = isQuickSettingsFlow
-            ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAG_GL_CODE.getRoute(orderWeight, currentPolicyTag.name))
-            : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_TAG_GL_CODE.path);
-
         if (!isControlPolicy(policy)) {
             Navigation.navigate(
                 ROUTES.WORKSPACE_UPGRADE.getRoute(
@@ -152,7 +152,6 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
     };
 
     const navigateToEditTagApprover = () => {
-        const approverRoute = isQuickSettingsFlow ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAG_APPROVER.path) : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_TAG_APPROVER.path);
         // Collect sees this section but the approver page is Control-only, so upgrade instead of hitting Not Found.
         if (tryNavigateToControlPolicyUpgrade(policy, CONST.UPGRADE_FEATURE_INTRO_MAPPING.rules.alias, approverRoute)) {
             return;
@@ -179,9 +178,8 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                 style={[styles.defaultModalContainer]}
                 testID="DynamicTagSettingsPage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={getCleanedTagName(tagName)}
-                    shouldSetModalVisibility={false}
                     onBackButtonPress={() => Navigation.goBack(isQuickSettingsFlow ? backPath : undefined)}
                 />
 
@@ -219,6 +217,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.SETTINGS_NAME}
                             name={translate(`common.name`)}
                             onPress={canWriteTags && !hasDependentTags ? navigateToEditTag : undefined}
+                            linkRoute={editTagRoute}
                             value={cleanedTagName}
                         />
                     </OfflineWithFeedback>
@@ -228,6 +227,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                             name={translate(`workspace.tags.glCode`)}
                             value={currentPolicyTag?.['GL Code']}
                             onPress={canWriteTags && !hasAccountingConnections ? navigateToEditGlCode : undefined}
+                            linkRoute={isControlPolicy(policy) ? glCodeRoute : undefined}
                         >
                             {canWriteTags && hasAccountingConnections && (
                                 <Icon
@@ -250,6 +250,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                                 name={translate(`workspace.tags.approverDescription`)}
                                 value={approverText}
                                 onPress={canWriteTags ? navigateToEditTagApprover : undefined}
+                                linkRoute={isControlPolicy(policy) ? approverRoute : undefined}
                                 isDisabled={approverDisabled}
                             />
                             {approverDisabled && (
@@ -286,7 +287,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                                     if (!currentPolicyTag?.name) {
                                         return;
                                     }
-                                    deletePolicyTags(policyData, [currentPolicyTag.name], isVendorMatchingBetaEnabled);
+                                    deletePolicyTags(policyData, [currentPolicyTag.name], isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion());
                                     Navigation.goBack(isQuickSettingsFlow ? backPath : undefined);
                                 }
                             }}

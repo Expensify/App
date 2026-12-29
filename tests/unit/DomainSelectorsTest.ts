@@ -1,6 +1,6 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardFeeds, Domain, DomainErrors, DomainPendingActions, DomainSecurityGroup, DomainSettings} from '@src/types/onyx';
+import type {CardFeeds, Domain, DomainAccountMergeRequest, DomainErrors, DomainPendingActions, DomainSecurityGroup, DomainSettings} from '@src/types/onyx';
 import type {BaseVacationDelegate} from '@src/types/onyx/VacationDelegate';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -9,13 +9,17 @@ import {
     accountLockSelector,
     adminAccountIDsSelector,
     adminPendingActionSelector,
+    accountMergeRequestPendingActionSelector,
+    accountMergeRequestPendingActionsByDomainSelector,
     adminshipRequesterPendingActionSelector,
-    getPendingDomainAdminRequests,
+    getPendingAccountMergeApprovals,
     defaultSecurityGroupIDSelector,
     domainEmailSelector,
     domainSecurityGroupSettingErrorsSelector,
     domainSecurityGroupSettingPendingActionSelector,
     domainSettingsPrimaryContactSelector,
+    domainValidatedSelector,
+    getPendingDomainAdminRequests,
     groupsSelector,
     hasPendingAdminshipRequestSelector,
     isAdminSelector,
@@ -23,6 +27,7 @@ import {
     isSecurityGroupPendingDeleteSelector,
     memberAccountIDsSelector,
     pendingAdminRequesterAccountIDsSelector,
+    pendingMergeRequestByRequesterSelector,
     selectRestrictedPrimaryPolicyID,
     selectSecurityGroupForAccount,
     technicalContactSettingsSelector,
@@ -30,6 +35,57 @@ import {
 } from '@selectors/Domain';
 
 const domainDefaultSecurityGroupIDKey = 'domain_defaultSecurityGroupID' as const;
+
+describe('pendingMergeRequestByRequesterSelector', () => {
+    const requesterAccountID = 1;
+    const request: DomainAccountMergeRequest = {
+        requestID: '123',
+        requesterAccountID,
+        sourceAccountID: 2,
+        targetAccountID: 3,
+        sourceDomainAccountID: 4,
+        targetDomainAccountID: 5,
+        createdAt: '2026-11-20T00:00:00Z',
+    };
+
+    it.each([undefined, {}])('returns undefined for an absent or empty collection: %s', (collection) => {
+        // Given no stored requests to select
+        const selector = pendingMergeRequestByRequesterSelector(requesterAccountID);
+
+        // When the collection has not loaded or has been cleared
+        const result = selector(collection);
+
+        // Then the user has no pending request
+        expect(result).toBeUndefined();
+    });
+
+    it('matches the requester rather than the source or target account and skips deleted entries', () => {
+        // Given unrelated requests involving this account and a deleted collection member
+        const collection: OnyxCollection<DomainAccountMergeRequest> = {
+            [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}deleted`]: undefined,
+            [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}source`]: {...request, requesterAccountID: 2, sourceAccountID: requesterAccountID},
+            [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}target`]: {...request, requesterAccountID: 3, targetAccountID: requesterAccountID},
+            [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}${request.requestID}`]: request,
+        };
+
+        // When selecting the user's own request
+        const result = pendingMergeRequestByRequesterSelector(requesterAccountID)(collection);
+
+        // Then the original matching entry is returned, not another participant's request
+        expect(result).toBe(request);
+    });
+
+    it('returns undefined when only another user has a pending request', () => {
+        // Given a collection containing another requester's entry
+        const collection = {[`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST}${request.requestID}`]: request};
+
+        // When selecting for a different requester
+        const result = pendingMergeRequestByRequesterSelector(2)(collection);
+
+        // Then another user's request cannot trigger the pending screen
+        expect(result).toBeUndefined();
+    });
+});
 
 const domainFixture: Domain = {
     validated: true,
@@ -230,6 +286,33 @@ describe('domainSelectors', () => {
             const domain = createDomainFixture({empty: true});
 
             expect(domainEmailSelector(domain)).toBeUndefined();
+        });
+    });
+
+    describe('domainValidatedSelector', () => {
+        it('should return true for a verified domain', () => {
+            // Given a domain the admin has verified
+            const domain: Domain = {...createDomainFixture(), validated: true};
+
+            // When the selector reads it
+            // Then it reports the domain as verified, so pages show its settings rather than the verify prompt
+            expect(domainValidatedSelector(domain)).toBe(true);
+        });
+
+        it('should return false for a domain that is not verified', () => {
+            // Given a domain that has not been verified yet
+            const domain: Domain = {...createDomainFixture(), validated: false};
+
+            // When the selector reads it
+            // Then it reports the domain as not verified
+            expect(domainValidatedSelector(domain)).toBe(false);
+        });
+
+        it('should return false when the domain is not loaded', () => {
+            // Given the domain is missing from Onyx
+            // When the selector reads it
+            // Then it returns a plain boolean, so subscribers get a stable value while the domain loads
+            expect(domainValidatedSelector(undefined)).toBe(false);
         });
     });
 
@@ -1035,6 +1118,66 @@ describe('domainSelectors', () => {
         });
     });
 
+    describe('accountMergeRequestPendingActionSelector', () => {
+        it.each([
+            ['undefined', undefined, {}],
+            ['empty object', createFixture(domainPendingActionsFixture), {}],
+        ])('Should return empty object when pendingAction is %s', (_description, pendingAction, expected) => {
+            // Given a pending-actions entry with no account-merge-request denials (absent entirely or without the accountMergeRequest key)
+            // When the selector reads it
+            // Then it returns an empty object, so the row shows no pending state and the deny guard stays open
+            expect(accountMergeRequestPendingActionSelector(pendingAction)).toEqual(expected);
+        });
+
+        it('Should return the account merge request pending actions when they exist', () => {
+            // Given the pending action lives on the pending-actions key, keyed by the merge request ID, so the OpenDomainPage response cannot clear it
+            const pendingAction: OnyxEntry<DomainPendingActions> = {
+                accountMergeRequest: {
+                    merge1: {
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    },
+                },
+            };
+
+            // When the selector reads the pending actions
+            // Then it returns the merge request's pending action so the row can render greyed and the deny guard can block a resubmit
+            expect(accountMergeRequestPendingActionSelector(pendingAction)).toEqual({
+                merge1: {pendingAction: 'delete'},
+            });
+        });
+    });
+
+    describe('accountMergeRequestPendingActionsByDomainSelector', () => {
+        it.each([
+            ['undefined', undefined, {}],
+            ['empty collection', {}, {}],
+        ])('Should return an empty map when the collection is %s', (_description, collection, expected) => {
+            // Given a pending-actions collection with nothing to narrow (absent entirely or empty)
+            // When the selector narrows it for the "For you" row
+            // Then it returns an empty map, so no domain is marked as having a pending denial
+            expect(accountMergeRequestPendingActionsByDomainSelector(collection)).toEqual(expected);
+        });
+
+        it('Should keep only each domain’s account-merge-request pending actions and drop domains without any', () => {
+            // Given a pending-actions collection where only one domain has a merge-request denial in flight, while another only has an unrelated member change
+            const collection: OnyxCollection<DomainPendingActions> = {
+                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {
+                    accountMergeRequest: {merge1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                    member: {user1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
+                },
+                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}2`]: {
+                    member: {user2: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}},
+                },
+            };
+
+            // When the collection is narrowed for the "For you" row
+            // Then only the merge-request pending actions survive, so an unrelated change on either domain yields an equal result and no re-render
+            expect(accountMergeRequestPendingActionsByDomainSelector(collection)).toEqual({
+                [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {merge1: {pendingAction: 'delete'}},
+            });
+        });
+    });
+
     describe('accountLockSelector', () => {
         it('Should return lock state for the given account ID', () => {
             const accountID = 123;
@@ -1100,6 +1243,115 @@ describe('domainSelectors', () => {
                 g2: makeGroup(true, 'pB'),
             });
             expect(selectRestrictedPrimaryPolicyID('g2')(domain)).toBe('pB');
+        });
+    });
+
+    describe('getPendingAccountMergeApprovals', () => {
+        const request: DomainAccountMergeRequest = {
+            requestID: 'request1',
+            requesterAccountID: 1,
+            sourceAccountID: 2,
+            targetAccountID: 3,
+            sourceDomainAccountID: 4,
+            targetDomainAccountID: 5,
+            createdAt: '2026-11-20T00:00:00Z',
+        };
+
+        it('returns an empty result when the summary is missing', () => {
+            // Given no review collection has been hydrated yet (Onyx returns undefined before the first fetch)
+            // When the selector runs against the missing collection
+            // Then it reports zero approvable requests so the Home task stays hidden
+            expect(getPendingAccountMergeApprovals(undefined)).toEqual({count: 0, domainAccountIDs: []});
+        });
+
+        it('returns an empty result when the collection is empty', () => {
+            // Given the collection exists but holds no domain entries
+            // When the selector runs against the empty collection
+            // Then it reports zero approvable requests so the Home task stays hidden
+            expect(getPendingAccountMergeApprovals({})).toEqual({count: 0, domainAccountIDs: []});
+        });
+
+        it('sums a single domain count', () => {
+            // Given one domain has two pending merge requests the admin can approve
+            // When the selector counts that domain's requests
+            // Then the total matches the request count and the domain appears once for its GBR indicator
+            expect(
+                getPendingAccountMergeApprovals({
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                        request1: request,
+                        request2: {...request, requestID: 'request2'},
+                    },
+                }),
+            ).toEqual({count: 2, domainAccountIDs: [1]});
+        });
+
+        it('sums counts across domains and lists each affected domain once', () => {
+            // Given two domains each have pending requests the admin can approve
+            // When the selector aggregates across domains
+            // Then the total sums every request and each contributing domain is listed once for navigation
+            expect(
+                getPendingAccountMergeApprovals({
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                        request1: request,
+                        request2: {...request, requestID: 'request2'},
+                    },
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}2`]: {
+                        request3: {...request, requestID: 'request3'},
+                    },
+                }),
+            ).toEqual({count: 3, domainAccountIDs: [1, 2]});
+        });
+
+        it('skips empty or missing domain entries', () => {
+            // Given the collection mixes an empty domain, an undefined domain, and one domain with a real request
+            // When the selector filters out the empty and missing entries
+            // Then only the domain with a real request contributes to the count and the domain list
+            expect(
+                getPendingAccountMergeApprovals({
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {},
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}2`]: undefined,
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}3`]: {
+                        request1: request,
+                    },
+                }),
+            ).toEqual({count: 1, domainAccountIDs: [3]});
+        });
+
+        it('skips a request whose denial is in flight', () => {
+            // Given one request is pending denial (DELETE on the pending-actions key) and one is still reviewable
+            // When the selector counts the domain's requests against the pending actions
+            // Then only the still-reviewable request counts so Home does not show a task for the one being denied
+            expect(
+                getPendingAccountMergeApprovals(
+                    {
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                            request1: request,
+                            request2: {...request, requestID: 'request2'},
+                        },
+                    },
+                    {
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {request1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                    },
+                ),
+            ).toEqual({count: 1, domainAccountIDs: [1]});
+        });
+
+        it('still counts a request whose denial failed but is intact and retryable', () => {
+            // Given a denial failed transiently so its pending action is cleared and an error sits on the errors key, while the review entry is still present
+            // When the selector counts the domain's requests
+            // Then the request still counts because it is still reviewable and the members list still shows it for retry
+            expect(
+                getPendingAccountMergeApprovals(
+                    {
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                            request1: request,
+                        },
+                    },
+                    {
+                        [`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}1`]: {request1: {pendingAction: null}},
+                    },
+                ),
+            ).toEqual({count: 1, domainAccountIDs: [1]});
         });
     });
 });

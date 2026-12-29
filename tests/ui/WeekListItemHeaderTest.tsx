@@ -36,7 +36,6 @@ const mockSearchStateContext = {
     currentSearchResults: undefined,
     currentSearchTransactionsByReportID: new Map(),
     currentSearchViolations: {},
-    approvalWorkflowRules: undefined,
     currentSelectedTransactionReportID: undefined,
     selectedReports: [],
     selectedTransactionIDs: [],
@@ -70,6 +69,7 @@ const mockSearchActionsContext = {
     setShouldResetSearchQuery: jest.fn(),
     setSortedReportIDs: jest.fn(),
     getSearchKeyForQuery: jest.fn(),
+    getCurrentSearchKey: jest.fn(),
 } satisfies SearchActionsContextValue;
 
 const createWeekListItem = (week: string, options: Partial<TransactionWeekGroupListItemType> = {}): TransactionWeekGroupListItemType => ({

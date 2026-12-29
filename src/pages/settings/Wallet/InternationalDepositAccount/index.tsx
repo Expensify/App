@@ -1,3 +1,4 @@
+import useLoadDepositAccountSetup from '@hooks/useLoadDepositAccountSetup';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 
@@ -51,6 +52,9 @@ function CorpayDepositAccount({backTo}: CorpayDepositAccountProps) {
 function InternationalDepositAccount({route}: InternationalDepositAccountProps) {
     const backTo = route.params?.backTo;
     const {isBetaEnabled} = usePermissions();
+
+    // Load each workspace's withdrawal accounts so that both providers' flows can determine whether to show the ABA form
+    useLoadDepositAccountSetup();
 
     if (isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS)) {
         return (

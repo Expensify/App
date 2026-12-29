@@ -121,7 +121,7 @@ function getPersonalDetailForAccountID(accountID: number, personalDetails: OnyxI
         return undefined;
     }
 
-    const personalDetail: PersonalDetails = personalDetails[accountID] ?? ({} as PersonalDetails);
+    const personalDetail: PersonalDetails = personalDetails[accountID] ?? {accountID: cleanAccountID};
 
     if (cleanAccountID === CONST.ACCOUNT_ID.CONCIERGE) {
         personalDetail.avatar = CONST.CONCIERGE_ICON_URL;
@@ -277,6 +277,45 @@ function getLoginsFromOnyxUpdates(onyxData?: AnyOnyxUpdate[]): string[] {
 
 // The Onyx update produced by buildPersonalDetailsUpdate. Use it instead of naming the key in an OnyxUpdate generic.
 type PersonalDetailsOnyxUpdate = ReturnType<typeof buildPersonalDetailsUpdate>;
+
+/** Reads each accountID and value that a list of Onyx updates writes to the personal details list. */
+function getPersonalDetailsEntriesFromOnyxUpdates(onyxUpdates: ReadonlyArray<{key: unknown; value?: unknown}> | undefined): Array<[number, unknown]> {
+    const entries: Array<[number, unknown]> = [];
+    for (const onyxUpdate of onyxUpdates ?? []) {
+        const personalDetails = onyxUpdate.value;
+        if (onyxUpdate.key !== ONYXKEYS.PERSONAL_DETAILS_LIST || !isRecord(personalDetails)) {
+            continue;
+        }
+
+        for (const [accountIDKey, personalDetail] of Object.entries(personalDetails)) {
+            const accountID = Number(accountIDKey);
+            if (accountID) {
+                entries.push([accountID, personalDetail]);
+            }
+        }
+    }
+    return entries;
+}
+
+/** Reads the login of each account whose personal details a list of Onyx updates sets, such as the ones a server response sends. */
+function getLoginsByAccountIDFromOnyxUpdates(onyxUpdates: ReadonlyArray<{key: unknown; value?: unknown}> | undefined): Map<number, string> {
+    const loginsByAccountID = new Map<number, string>();
+    for (const [accountID, personalDetail] of getPersonalDetailsEntriesFromOnyxUpdates(onyxUpdates)) {
+        if (isRecord(personalDetail) && typeof personalDetail.login === 'string') {
+            loginsByAccountID.set(accountID, personalDetail.login);
+        }
+    }
+    return loginsByAccountID;
+}
+
+/** Reads the accountIDs whose personal details a list of Onyx updates removes, such as the placeholder ones an invite drops once it succeeds. */
+function getRemovedPersonalDetailsAccountIDsFromOnyxUpdates(onyxUpdates: ReadonlyArray<{key: unknown; value?: unknown}> | undefined): Set<number> {
+    return new Set(
+        getPersonalDetailsEntriesFromOnyxUpdates(onyxUpdates)
+            .filter(([, personalDetail]) => personalDetail === null)
+            .map(([accountID]) => accountID),
+    );
+}
 
 /**
  * Given a list of logins and accountIDs, return Onyx data for users with no existing personal details stored. These users might be brand new or unknown.
@@ -550,6 +589,8 @@ export {
     getAccountIDsByLogins,
     getLoginsByAccountIDs,
     getPersonalDetailsOnyxDataForOptimisticUsers,
+    getLoginsByAccountIDFromOnyxUpdates,
+    getRemovedPersonalDetailsAccountIDsFromOnyxUpdates,
     getCurrentAddress,
     getFormattedAddress,
     getFormattedStreet,

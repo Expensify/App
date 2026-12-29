@@ -59,6 +59,7 @@ const violationNameToField: Record<ViolationName, (violation: TransactionViolati
     nonDefaultReimbursable: () => 'reimbursable',
     nonDefaultTag: () => 'tag',
     nonDefaultTax: () => 'tax',
+    nonDefaultVendor: () => 'vendor',
     modifiedAmount: () => 'amount',
     modifiedDate: () => 'date',
     increasedDistance: () => 'waypoints',
@@ -74,12 +75,12 @@ const violationNameToField: Record<ViolationName, (violation: TransactionViolati
     receiptRequired: () => 'receipt',
     itemizedReceiptRequired: () => 'receipt',
     customRules: (violation) => {
-        if (!violation?.data?.field) {
+        const field = violation?.data?.field;
+        if (!field) {
             return 'receipt';
         }
 
-        const field = violation.data.field as ViolationField;
-        return validationFields.includes(field) ? field : 'receipt';
+        return validationFields.find((validationField) => validationField === field) ?? 'receipt';
     },
     ruleViolation: () => 'none',
     rter: () => 'merchant',

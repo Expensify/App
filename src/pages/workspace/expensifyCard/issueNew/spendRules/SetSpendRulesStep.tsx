@@ -19,6 +19,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setIssueNewCardData, setIssueNewCardStepAndData} from '@libs/actions/Card';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
+import DateUtils from '@libs/DateUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {isControlPolicy, isPolicyFeatureEnabled, tryNavigateToControlPolicyUpgrade} from '@libs/PolicyUtils';
 import {getSpendRuleFormValuesFromCardRule, getSpendRuleSummaryText, getTruncatedSpendRuleSummary} from '@libs/SpendRulesUtils';
@@ -35,7 +36,7 @@ import type {IssueNewCardData} from '@src/types/onyx/Card';
 
 import type {ValueOf} from 'type-fest';
 
-import {format, toZonedTime} from 'date-fns-tz';
+import {format} from 'date-fns-tz';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
@@ -88,7 +89,7 @@ function SetSpendRulesStep({policyID, stepNames, startStepIndex}: SetSpendRulesS
     const assigneePersonalDetails = Object.values(personalDetails ?? {}).find((detail) => detail?.login === issueNewCard?.data?.assigneeEmail);
     const assigneeTimeZone = assigneePersonalDetails?.timezone?.selected;
 
-    const minDate = !assigneeTimeZone ? new Date() : toZonedTime(new Date(), assigneeTimeZone);
+    const minDate = DateUtils.getCurrentDateInTimezone(assigneeTimeZone);
 
     const spendRuleTabs = [
         {
@@ -128,13 +129,13 @@ function SetSpendRulesStep({policyID, stepNames, startStepIndex}: SetSpendRulesS
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW_SPEND_RULE_SELECTION.path));
     };
 
-    const handleSpendRuleOptionSelection = (option: string) => {
+    const handleSpendRuleOptionSelection = (option: ValueOf<typeof CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION>) => {
         if (!policyID) {
             return;
         }
 
         setSpendRuleErrorMessage('');
-        setIssueNewCardData(policyID, {spendRuleOption: option as ValueOf<typeof CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION>});
+        setIssueNewCardData(policyID, {spendRuleOption: option});
     };
 
     const handleSelectRestrictionAction = (action: ValueOf<typeof CONST.SPEND_RULES.ACTION> | null) => {
@@ -264,6 +265,7 @@ function SetSpendRulesStep({policyID, stepNames, startStepIndex}: SetSpendRulesS
             headerTitle={translate('workspace.card.issueCard')}
             handleBackButtonPress={handleBackButtonPress}
             startStepIndex={startStepIndex}
+            shouldRemountSubHeaderOnStepChange
             stepNames={stepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
         >

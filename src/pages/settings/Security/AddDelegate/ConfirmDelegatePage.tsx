@@ -13,6 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import AccountUtils from '@libs/AccountUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -20,8 +21,6 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-
-import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -34,9 +33,11 @@ function ConfirmDelegatePage({route}: ConfirmDelegatePageProps) {
 
     const styles = useThemeStyles();
     const login = route.params.login;
-    const role = route.params.role as ValueOf<typeof CONST.DELEGATE_ROLE>;
+    const roleParam = route.params.role;
 
     const personalDetails = usePersonalDetailByLogin(login);
+    // Resolve the role after the last hook so React Compiler can cache the dependent JSX.
+    const role = AccountUtils.getDelegateRole(roleParam);
     const avatarIcon = personalDetails?.avatar ?? icons.FallbackAvatar;
     const formattedLogin = formatPhoneNumber(login ?? '');
     // An account that never set a name carries its login in `displayName`, which for SMS is the full
@@ -50,7 +51,7 @@ function ConfirmDelegatePage({route}: ConfirmDelegatePageProps) {
             size={CONST.BUTTON_SIZE.LARGE}
             style={styles.mt6}
             onPress={() => {
-                Navigation.navigate(ROUTES.SETTINGS_DELEGATE_CONFIRM_VALIDATE_CODE.getRoute(login, role));
+                Navigation.navigate(ROUTES.SETTINGS_DELEGATE_CONFIRM_VALIDATE_CODE.getRoute(login, roleParam));
             }}
         >
             <Button.KeyboardShortcut />
@@ -60,7 +61,7 @@ function ConfirmDelegatePage({route}: ConfirmDelegatePageProps) {
 
     return (
         <HeaderPageLayout
-            onBackButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_DELEGATE_ROLE.getRoute(login, role))}
+            onBackButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_DELEGATE_ROLE.getRoute(login, roleParam))}
             title={translate('delegate.addCopilot')}
             testID="ConfirmDelegatePage"
             footer={submitButton}
@@ -89,7 +90,8 @@ function ConfirmDelegatePage({route}: ConfirmDelegatePageProps) {
                         sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SECURITY.ADD_COPILOT_ACCESS_LEVEL}
                         name={translate('delegate.accessLevel')}
                         value={translate('delegate.role', role)}
-                        onPress={() => Navigation.navigate(ROUTES.SETTINGS_DELEGATE_ROLE.getRoute(login, role, ROUTES.SETTINGS_DELEGATE_CONFIRM.getRoute(login, role)))}
+                        onPress={() => Navigation.navigate(ROUTES.SETTINGS_DELEGATE_ROLE.getRoute(login, roleParam, ROUTES.SETTINGS_DELEGATE_CONFIRM.getRoute(login, roleParam)))}
+                        linkRoute={ROUTES.SETTINGS_DELEGATE_ROLE.getRoute(login, roleParam, ROUTES.SETTINGS_DELEGATE_CONFIRM.getRoute(login, roleParam))}
                     />
                     <FormHelpMessage
                         isError={false}

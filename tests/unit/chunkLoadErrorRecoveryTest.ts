@@ -22,6 +22,8 @@ import retryDynamicImport from '@src/utils/retryDynamicImport';
 
 import type {ComponentType} from 'react';
 
+import interceptWindowNavigation from '../utils/interceptWindowNavigation';
+
 const mockClearWorkboxRecoveryCaches = jest.fn();
 jest.mock('@libs/clearWorkboxRecoveryCaches', () => ({
     __esModule: true,
@@ -34,7 +36,7 @@ jest.mock('@libs/clearWorkboxRecoveryCaches', () => ({
 // the web-specific reload path that was changed. The web file's own imports (including
 // clearWorkboxRecoveryCaches) still go through the normal mock registry.
 // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- jest.requireActual returns an untyped module; the unsafe return is unavoidable here
-jest.mock('@hooks/usePageRefresh', () => jest.requireActual('../../src/hooks/usePageRefresh/index.ts'));
+jest.mock('@hooks/usePageRefresh', () => jest.requireActual('../../src/hooks/usePageRefresh/index.web.ts'));
 
 jest.mock('react-error-boundary', () => ({
     useErrorBoundary: () => ({resetBoundary: jest.fn()}),
@@ -58,24 +60,17 @@ describe('ChunkLoadError recovery', () => {
     let reloadMock: jest.Mock;
     // Records the order in which clear and reload are called within each test.
     const callOrder: string[] = [];
-    // Preserve the original location so the override does not leak between test files.
-    const originalLocation = window.location;
+    let restoreNavigation: () => void;
 
     beforeAll(() => {
         reloadMock = jest.fn().mockImplementation(() => {
             callOrder.push('reload');
         });
-        Object.defineProperty(window, 'location', {
-            configurable: true,
-            value: {reload: reloadMock},
-        });
+        restoreNavigation = interceptWindowNavigation({reload: reloadMock});
     });
 
     afterAll(() => {
-        Object.defineProperty(window, 'location', {
-            configurable: true,
-            value: originalLocation,
-        });
+        restoreNavigation();
     });
 
     beforeEach(() => {
@@ -120,6 +115,20 @@ describe('ChunkLoadError recovery', () => {
             await flushMicrotasks();
 
             expect(mockClearWorkboxRecoveryCaches).not.toHaveBeenCalled();
+            expect(reloadMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('reloads instead of throwing when the stored refresh timestamp is malformed', async () => {
+            // Given a corrupted non-numeric timestamp left in sessionStorage
+            sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.LAST_REFRESH_TIMESTAMP, 'not-a-timestamp');
+            const {result} = renderHook(() => usePageRefresh());
+
+            // When the user refreshes after a non-chunk error
+            result.current(false);
+            await flushMicrotasks();
+
+            // Then the corrupted key is cleared and the page reloads without throwing
+            expect(sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.LAST_REFRESH_TIMESTAMP)).toBeNull();
             expect(reloadMock).toHaveBeenCalledTimes(1);
         });
     });

@@ -2,8 +2,6 @@ import type {ReportActionsListActions, ReportActionsListState, ReportActionsRead
 
 import {isUnread} from '@libs/ReportUtils';
 
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
-
 import {createContext, useContext} from 'react';
 
 /**
@@ -39,19 +37,18 @@ function useReportActionsListActions(): ReportActionsListActions {
 
 /**
  * Pure derivation of the two skeleton states from the readiness signals: a loading skeleton and the
- * derived-value-timing skeleton. The guard uses these to decide whether to render the list.
+ * skeleton shown while the report has no actions to compute visibility from. The guard uses these to decide whether to render the list.
  * `hasDisplayedReportActions` tells whether the calling guard has already rendered this list since it mounted.
  */
 function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadinessSignals, hasDisplayedReportActions = false) {
     const {
         report,
-        reportResult,
         isOffline,
         reportActionIDFromRoute,
         transactionThreadReport,
         isReportArchived,
         isReportTransactionThread,
-        shouldBeAlignedToTop,
+        shouldWaitForUnreadAnchor,
         isReportLoadPending,
         hasOnceLoadedReportActions,
         isLoadingInitialReportActions,
@@ -60,8 +57,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
-        isConciergeHiddenHistory,
-        showConciergeSidePanelWelcome,
+        hasVisibleReportActionsData,
         derivedIsEmptyReport,
     } = readinessSignals;
 
@@ -83,7 +79,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     // for this report: after `hasOnceLoadedReportActions` is set, a later "mark as unread" must not
     // bring back this loading gate (we are not re-opening the report from a cold cache).
     const isUnreadMessagePageLoadingInitially =
-        !shouldBeAlignedToTop && !reportActionIDFromRoute && isReportUnread && !oldestUnreadReportAction && !hasOnceLoadedReportActions && shouldKeepInitialReportLoadGated;
+        shouldWaitForUnreadAnchor && !reportActionIDFromRoute && isReportUnread && !oldestUnreadReportAction && !hasOnceLoadedReportActions && shouldKeepInitialReportLoadGated;
 
     // Once all the above conditions are met, we can consider the report ready.
     const isReportLoading = isInitiallyLoadingReport || isUnreadMessagePageLoadingInitially;
@@ -98,22 +94,17 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     // because remounting the list would discard the scroll position.
     const shouldShowSkeletonForAppLoad = !!isLoadingApp && !isOffline && !hasDisplayedReportActions;
 
-    // Show skeleton for the Concierge side panel until report data has been loaded
-    // at least once. Before the first openReport response, hasOlderActions is
-    // unreliable, so we can't determine whether to show the greeting or onboarding
-    // messages. The skeleton avoids flashing wrong content.
-    const shouldShowSkeletonForConciergePanel = isConciergeHiddenHistory && !hasOnceLoadedReportActions && !isOffline;
-
     // When opening a linked message online, wait for the first load before rendering the list: the batch of
     // actions that arrives right after the initial load shifts the list and breaks the anchor to the linked action.
     const shouldShowSkeletonForLinkedMessageLoad = !!reportActionIDFromRoute && !isOffline && !hasOnceLoadedReportActions && isReportLoadPending;
 
-    const shouldShowInitialSkeleton = shouldShowSkeletonForConciergePanel || shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
+    const shouldShowInitialSkeleton = shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
 
-    const hasDerivedValueTimingIssue = reportActionsLength > 0 && isMissingReportActions;
+    // Until the report's actions are loaded, its visibility isn't computed, so an empty list may not mean the report has no visible actions.
+    const isWaitingForVisibleReportActions = isMissingReportActions && !hasVisibleReportActionsData;
 
-    const shouldShowLoadingSkeleton = isLoadingOnyxValue(reportResult) || !report || !isReportReady || shouldShowInitialSkeleton;
-    const shouldShowDerivedTimingSkeleton = (hasDerivedValueTimingIssue || (!isReportTransactionThread && isMissingReportActions)) && !showConciergeSidePanelWelcome;
+    const shouldShowLoadingSkeleton = !report || !isReportReady || shouldShowInitialSkeleton;
+    const shouldShowDerivedTimingSkeleton = !isReportTransactionThread && isWaitingForVisibleReportActions;
 
     return {
         shouldShowLoadingSkeleton,

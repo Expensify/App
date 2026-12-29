@@ -1,6 +1,7 @@
 import type {FormulaContext} from '@libs/Formula';
 import {compute, computeWithMetadata, hasCircularReferences, parse, resolveReportFieldValue} from '@libs/Formula';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
+import * as ReportTransactions from '@libs/ReportTransactions';
 import * as ReportUtils from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -13,8 +14,8 @@ jest.mock('@libs/ReportActionsUtils', () => ({
     getAllReportActions: jest.fn(),
 }));
 
-jest.mock('@libs/ReportUtils', () => ({
-    ...jest.requireActual<typeof ReportUtils>('@libs/ReportUtils'),
+jest.mock('@libs/ReportTransactions', () => ({
+    ...jest.requireActual<typeof ReportTransactions>('@libs/ReportTransactions'),
     getReportTransactions: jest.fn(),
 }));
 
@@ -23,7 +24,7 @@ jest.mock('@libs/CurrentUserStore', () => ({
 }));
 
 const mockReportActionsUtils = jest.mocked(ReportActionsUtils);
-const mockReportUtils = jest.mocked(ReportUtils);
+const mockReportTransactions = jest.mocked(ReportTransactions);
 
 describe('CustomFormula', () => {
     describe('parse()', () => {
@@ -138,7 +139,7 @@ describe('CustomFormula', () => {
             ]);
 
             mockReportActionsUtils.getAllReportActions.mockReturnValue(mockReportActions);
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
         });
 
         test('should compute basic report formula', () => {
@@ -249,7 +250,7 @@ describe('CustomFormula', () => {
             const result = compute('{report:expensescount}', contextWithAllTransactions);
             expect(result).toBe('3');
             // Verify that getReportTransactions was NOT called when allTransactions is provided
-            expect(mockReportUtils.getReportTransactions).not.toHaveBeenCalled();
+            expect(mockReportTransactions.getReportTransactions).not.toHaveBeenCalled();
         });
 
         test('should handle empty formula', () => {
@@ -342,7 +343,7 @@ describe('CustomFormula', () => {
         });
 
         test('should return 0 for expensescount when no transactions exist', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
             const result = compute('{report:expensescount}', mockContext);
             expect(result).toBe('0');
         });
@@ -642,7 +643,7 @@ describe('CustomFormula', () => {
         });
 
         test('should compute weekly frequency dates', () => {
-            const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY});
+            const policy = createMock<Policy>({autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY});
             const context = createMockContext(policy);
 
             expect(compute('{report:autoreporting:start}', context)).toBe('2025-01-13');
@@ -651,7 +652,7 @@ describe('CustomFormula', () => {
 
         test('should compute semi-monthly frequency dates', () => {
             jest.setSystemTime(new Date('2025-01-10T12:00:00Z'));
-            const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.SEMI_MONTHLY});
+            const policy = createMock<Policy>({autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.SEMI_MONTHLY});
             const context = createMockContext(policy);
 
             expect(compute('{report:autoreporting:start}', context)).toBe('2025-01-01');
@@ -670,6 +671,7 @@ describe('CustomFormula', () => {
             // Given a twice a month schedule on the 10th and 20th
             jest.setSystemTime(new Date(now));
             const policy = createMock<Policy>({
+                autoReporting: true,
                 autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.SEMI_MONTHLY,
                 autoReportingOffset: 10,
                 autoReportingOffsetSecondSemiMonthly: 20,
@@ -689,6 +691,7 @@ describe('CustomFormula', () => {
             // Given a weekly schedule submitted on Monday
             jest.setSystemTime(new Date(now));
             const policy = createMock<Policy>({
+                autoReporting: true,
                 autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY,
                 autoReportingOffset: CONST.POLICY.AUTO_REPORTING_WEEKDAYS.MONDAY,
             });
@@ -707,6 +710,7 @@ describe('CustomFormula', () => {
             // Given a twice a month schedule on the 10th and 31st during February
             jest.setSystemTime(new Date('2025-02-15T12:00:00Z'));
             const policy = createMock<Policy>({
+                autoReporting: true,
                 autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.SEMI_MONTHLY,
                 autoReportingOffset: 10,
                 autoReportingOffsetSecondSemiMonthly: 31,
@@ -720,6 +724,7 @@ describe('CustomFormula', () => {
 
         test('should compute monthly frequency with specific offset', () => {
             const policy = createMock<Policy>({
+                autoReporting: true,
                 autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY,
                 autoReportingOffset: 25,
             });
@@ -731,6 +736,7 @@ describe('CustomFormula', () => {
 
         test('should compute monthly frequency with last business day', () => {
             const policy = createMock<Policy>({
+                autoReporting: true,
                 autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.MONTHLY,
                 autoReportingOffset: CONST.POLICY.AUTO_REPORTING_OFFSET.LAST_BUSINESS_DAY_OF_MONTH,
             });
@@ -746,9 +752,9 @@ describe('CustomFormula', () => {
                 createMock<Transaction>({transactionID: 'trans2', created: '2025-01-14T16:45:00Z', merchant: 'Restaurant', amount: 3000}),
             ];
 
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
 
-            const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
+            const policy = createMock<Policy>({autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context = createMockContext(policy);
 
             expect(compute('{report:autoreporting:start}', context)).toBe('2025-01-08');
@@ -756,7 +762,7 @@ describe('CustomFormula', () => {
         });
 
         test('should use context.transaction for trip end date when adding a new expense to existing report', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([
+            mockReportTransactions.getReportTransactions.mockReturnValue([
                 createMock<Transaction>({transactionID: 'existing1', reportID: '123', created: '2025-01-08T12:00:00Z', merchant: 'Hotel', amount: 5000}),
             ]);
 
@@ -773,7 +779,7 @@ describe('CustomFormula', () => {
         });
 
         test('should use allTransactions for trip dates when Onyx is empty (new report optimistic flow)', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
 
             const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context: FormulaContext = {
@@ -790,7 +796,7 @@ describe('CustomFormula', () => {
         });
 
         test('should use allTransactions to merge Onyx + optimistic transaction for trip date range', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([
+            mockReportTransactions.getReportTransactions.mockReturnValue([
                 createMock<Transaction>({transactionID: 'existing1', reportID: '123', created: '2025-01-08T12:00:00Z', merchant: 'Hotel', amount: 5000}),
             ]);
 
@@ -809,18 +815,41 @@ describe('CustomFormula', () => {
             expect(compute('{report:autoreporting:end}', context)).toBe('2025-01-14');
         });
 
-        test('should fall back to current date for trip frequency when no transactions', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+        test('trip frequency on a report without expenses', () => {
+            // Given a trip report created before today that has no expenses yet
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
+            const policy = createMock<Policy>({autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
 
-            const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
+            // When the auto-reporting parts are computed
+            const context: FormulaContext = {...createMockContext(policy), report: createMock<Report>({reportID: '123', created: '2025-01-10 09:00:00.000'})};
+
+            // Then they use the report's created date, like the backend, rather than today
+            expect(compute('{report:autoreporting:start}', context)).toBe('2025-01-10');
+            expect(compute('{report:autoreporting:end}', context)).toBe('2025-01-10');
+        });
+
+        test.each([
+            {description: 'auto-reporting off', autoReporting: false, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY},
+            {description: 'instant submit', autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT},
+            {description: 'immediate submit', autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.IMMEDIATE},
+        ])('workspace without an auto-reporting period because of $description', ({autoReporting, autoReportingFrequency}) => {
+            // Given a report with expenses on two dates, on a workspace with no auto-reporting period
+            mockReportTransactions.getReportTransactions.mockReturnValue([
+                createMock<Transaction>({transactionID: 'trans1', created: '2025-01-08T12:00:00Z', merchant: 'Hotel', amount: 5000}),
+                createMock<Transaction>({transactionID: 'trans2', created: '2025-01-14T16:45:00Z', merchant: 'Restaurant', amount: 3000}),
+            ]);
+            const policy = createMock<Policy>({autoReporting, autoReportingFrequency});
+
+            // When the auto-reporting parts are computed
             const context = createMockContext(policy);
 
-            expect(compute('{report:autoreporting:start}', context)).toBe('2025-01-19');
-            expect(compute('{report:autoreporting:end}', context)).toBe('2025-01-19');
+            // Then they use the earliest and latest expense dates, matching the backend, so the title never shows a date unrelated to the report
+            expect(compute('{report:autoreporting:start}', context)).toBe('2025-01-08');
+            expect(compute('{report:autoreporting:end}', context)).toBe('2025-01-14');
         });
 
         test('should prefer context.transaction over context.allTransactions when transactionIDs match', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
 
             const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context: FormulaContext = {
@@ -839,7 +868,7 @@ describe('CustomFormula', () => {
 
         test('should include context.allTransactions whose reportID does not yet match (moved-transaction flows)', () => {
             // Reject/Hold pass source transactions before their reportID is rewritten to the new report.
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
 
             const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context: FormulaContext = {
@@ -856,7 +885,7 @@ describe('CustomFormula', () => {
         });
 
         test('should let context.allTransactions override existing Onyx transactions with the same transactionID', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([
+            mockReportTransactions.getReportTransactions.mockReturnValue([
                 createMock<Transaction>({transactionID: 'shared1', reportID: '123', created: '2025-01-08T12:00:00Z', merchant: 'Old Hotel', amount: 5000}),
             ]);
 
@@ -875,7 +904,7 @@ describe('CustomFormula', () => {
         });
 
         test('should pass context through to startdate/enddate via allTransactions', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
 
             const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP});
             const context: FormulaContext = {
@@ -893,7 +922,7 @@ describe('CustomFormula', () => {
         });
 
         test('should apply custom date formats', () => {
-            const policy = createMock<Policy>({autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY});
+            const policy = createMock<Policy>({autoReporting: true, autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY});
             const context = createMockContext(policy);
 
             expect(compute('{report:autoreporting:start:MMMM dd, yyyy}', context)).toBe('January 13, 2025');
@@ -902,7 +931,7 @@ describe('CustomFormula', () => {
 
         test('should return formula definition when policy or frequency is missing', () => {
             expect(compute('{report:autoreporting:start}', {getCurrencyDecimals: getCurrencyDecimalsLocal, report: mockReport, policy: undefined})).toBe('{report:autoreporting:start}');
-            expect(compute('{report:autoreporting:end}', createMockContext(createMock<Policy>({})))).toBe('{report:autoreporting:end}');
+            expect(compute('{report:autoreporting:end}', createMockContext(createMock<Policy>({autoReporting: true})))).toBe('{report:autoreporting:end}');
         });
     });
 
@@ -950,7 +979,7 @@ describe('CustomFormula', () => {
         });
 
         test('resolves TRIP autoreporting formula to today on empty-report create (Option B fallback, buildOptimisticEmptyReport path)', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
             const tripField = {...titleField, defaultValue: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}'};
             const tripPolicy = createMock<Policy>({
                 id: 'p-1',
@@ -961,6 +990,61 @@ describe('CustomFormula', () => {
             const result = ReportUtils.computeOptimisticReportName(usdReport, tripPolicy, 'p-1', {}, getCurrencyDecimalsLocal);
             expect(result).not.toBeNull();
             expect(result).toMatch(/^Trip from \w{3} \d{2} to \w{3} \d{2}, \d{4}$/);
+        });
+
+        test('returns the title field default value of a group policy', () => {
+            // Given a group policy whose title field holds plain text with no formula parts
+            const staticTitlePolicy = createMock<Policy>({
+                id: 'p-1',
+                type: CONST.POLICY.TYPE.TEAM,
+                fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...titleField, defaultValue: 'Team expenses'}},
+            });
+
+            // When the optimistic report name is computed
+            const result = ReportUtils.computeOptimisticReportName(usdReport, staticTitlePolicy, 'p-1', {}, getCurrencyDecimalsLocal);
+
+            // Then the name is the title field's default value
+            expect(result).toBe('Team expenses');
+        });
+
+        test('returns the default report name when the group policy has no field list', () => {
+            // Given a group policy with no report fields
+            const policyWithoutFields = createMock<Policy>({id: 'p-1', type: CONST.POLICY.TYPE.TEAM});
+
+            // When the optimistic report name is computed
+            const result = ReportUtils.computeOptimisticReportName(usdReport, policyWithoutFields, 'p-1', {}, getCurrencyDecimalsLocal);
+
+            // Then the name falls back to "New Report", as OldDot does
+            expect(result).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
+        });
+
+        test('returns the default report name when the group policy has no ID', () => {
+            // Given a group policy that has a title field but no ID
+            const policyWithoutID = createMock<Policy>({
+                type: CONST.POLICY.TYPE.TEAM,
+                fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...titleField, defaultValue: 'Team expenses'}},
+            });
+
+            // When the optimistic report name is computed
+            const result = ReportUtils.computeOptimisticReportName(usdReport, policyWithoutID, undefined, {}, getCurrencyDecimalsLocal);
+
+            // Then the title field is not used, so the name is "New Report"
+            expect(result).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
+        });
+
+        test('returns null for a personal policy', () => {
+            // Given a personal policy, which has no report title formula
+            const personalPolicy = createMock<Policy>({
+                id: 'p-1',
+                type: CONST.POLICY.TYPE.PERSONAL,
+                fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...titleField, defaultValue: 'Team expenses'}},
+            });
+
+            // When the optimistic report name is computed
+            const result = ReportUtils.computeOptimisticReportName(usdReport, personalPolicy, 'p-1', {}, getCurrencyDecimalsLocal);
+
+            // Then there is no optimistic name, so callers keep their own label
+            expect(result).toBeNull();
         });
     });
 
@@ -1009,7 +1093,7 @@ describe('CustomFormula', () => {
         });
 
         test('should handle missing transactions for startdate', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: '123'}),
@@ -1022,7 +1106,7 @@ describe('CustomFormula', () => {
         });
 
         test('should handle missing transactions for enddate', () => {
-            mockReportUtils.getReportTransactions.mockReturnValue([]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([]);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: '123'}),
@@ -1042,7 +1126,7 @@ describe('CustomFormula', () => {
             };
 
             compute('{report:startdate}', context);
-            expect(mockReportUtils.getReportTransactions).toHaveBeenCalledWith('test-report-123');
+            expect(mockReportTransactions.getReportTransactions).toHaveBeenCalledWith('test-report-123');
         });
 
         test('should call getAllReportActions with correct reportID for created', () => {
@@ -1078,7 +1162,7 @@ describe('CustomFormula', () => {
                 },
             ]);
 
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: 'test-report-123'}),
@@ -1105,7 +1189,7 @@ describe('CustomFormula', () => {
                 },
             ]);
 
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: 'test-report-123'}),
@@ -1141,7 +1225,7 @@ describe('CustomFormula', () => {
                 },
             ]);
 
-            mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+            mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
             const context: FormulaContext = {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 report: createMock<Report>({reportID: 'test-report-123'}),
@@ -1174,7 +1258,7 @@ describe('CustomFormula', () => {
                 amount: -5000,
                 merchant: 'Test Store',
             });
-            mockReportUtils.getReportTransactions.mockReturnValue([mockTransaction]);
+            mockReportTransactions.getReportTransactions.mockReturnValue([mockTransaction]);
 
             const mockReportAction = createMock<ReportActions[string]>({
                 created: date,
@@ -1297,7 +1381,7 @@ describe('CustomFormula', () => {
 
             // RFC 2822 format (r token)
             const rResult = compute('{report:startdate:r}', mockContextWithDate);
-            expect(rResult).toMatch(/^Wed, 08 Jan 2025 \d{2}:\d{2}:\d{2} [+-]\d{4}$/);
+            expect(rResult).toBe('Wed, 08 Jan 2025 15:30:45 +0000');
 
             // Unix timestamp (U token)
             const uResult = compute('{report:startdate:U}', mockContextWithDate);
@@ -1616,7 +1700,7 @@ describe('CustomFormula', () => {
                     },
                 ]);
 
-                mockReportUtils.getReportTransactions.mockReturnValue(mockTransactions);
+                mockReportTransactions.getReportTransactions.mockReturnValue(mockTransactions);
 
                 expect(compute('{report:startdate} to {report:submit:date}', mockContextWithSubmissionInfo)).toBe('2025-01-08 to 2025-01-15');
             });

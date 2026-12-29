@@ -67,13 +67,6 @@ jest.mock('@components/ScreenWrapper', () => {
     return MockScreenWrapper;
 });
 
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeaderWithBackButton() {
-        return null;
-    }
-    return MockHeaderWithBackButton;
-});
-
 jest.mock('@components/ScrollView', () => {
     function MockScrollView({children}: {children: React.ReactNode}) {
         return children;
@@ -118,7 +111,7 @@ jest.mock('@components/Button', () => {
     return MockButton;
 });
 
-function getDismissModalAfterTransition(): (() => void) | undefined {
+function getDismissModalAfterTransition(): (() => void | Promise<void>) | undefined {
     const options = jest.mocked(Navigation.dismissModal).mock.calls.at(0)?.at(0);
     if (typeof options !== 'object' || options === null || !('afterTransition' in options)) {
         return undefined;

@@ -339,6 +339,135 @@ InputWrapper component will automatically provide the following props to any inp
 - onInputChange: An onChange handler that saves draft values and calls validate for that input (inputA). Passing an inputID as a second param allows inputA to manipulate the input value of the provided inputID (inputB).
 - onFocus: An onFocus handler that marks the input as focused.
 
+### Dropdown rows
+
+A field answered by picking from a list can be drawn as a dropdown row: a bordered box like a text input, whose options open in a container anchored to the row (a popover on wide layouts, a bottom sheet on narrow ones). The user stays on the form the whole time.
+
+Use a dropdown row when:
+
+- The options are a plain list the user picks one or several values from (a choice, a country, a state, a currency).
+- The field sits among other inputs on a form page, and leaving the page for one answer would be disruptive.
+
+Use a push row (`PushRowWithModal`, `ValuePicker`, or a `MenuItemWithTopDescription` that navigates to its own page) when:
+
+- Picking the value needs more than a list: extra inputs, several steps, or its own validation.
+- The field already has a route of its own that other screens link to.
+
+The ready-made inputs live in `src/components` and work with `InputWrapper`:
+
+| Component | Answer |
+|---|---|
+| `DropdownChoiceAdapter` | One option from `items` |
+| `MultiChoiceDropdownAdapter` | Several options from `items`, applied together with the Apply button. Needs `valueType="stringList"` |
+| `CurrencyDropdownAdapter` | A currency code from the searchable currency list |
+
+```tsx
+import DropdownChoiceAdapter from '@components/FormDropdownField/DropdownChoiceAdapter';
+
+<InputWrapper
+    InputComponent={DropdownChoiceAdapter}
+    inputID={INPUT_IDS.ACCOUNT_TYPE}
+    label={translate('myForm.accountType')}
+    title={translate('myForm.selectAccountType')}
+    items={[
+        {value: 'CHECKING', label: translate('myForm.checking')},
+        {value: 'SAVINGS', label: translate('myForm.savings')},
+    ]}
+    sentryLabel={CONST.SENTRY_LABEL.MY_FORM.ACCOUNT_TYPE}
+    backButtonSentryLabel={CONST.SENTRY_LABEL.MY_FORM.ACCOUNT_TYPE_BACK}
+/>
+```
+
+- `label` is the name shown in the row, and `title` is the heading of the list once it opens.
+- Each form passes its own Sentry labels: `sentryLabel` for the row, `backButtonSentryLabel` for the back button in the header of the anchored list and of the full-page fallback, and `applyButtonSentryLabel` for the Apply button of `MultiChoiceDropdownAdapter`. Add them to `CONST.SENTRY_LABEL` as described in [SENTRY_LABEL.md](SENTRY_LABEL.md).
+- An option can set `searchValue` to be found by text other than its label, e.g. a country by its ISO code.
+
+#### Full-page fallback
+
+A form field has no page of its own to navigate to, so the row opens its list on a full page (`FormDropdownFullPageList`, a right-docked modal) in two cases:
+
+- There is no room for the anchored container on either side of the row.
+- The row is rendered inside a modal. The anchored container draws below every modal, so it would open hidden behind it. The row detects this through `ModalContext`, which `BaseModal` provides to its children, so no prop is needed.
+
+#### Building a dropdown row for another list
+
+For a list the ready-made inputs do not cover, use `FormDropdownField` directly. It renders the row and the full-page fallback, and takes the list twice: `renderDropdown` for the anchored container and `renderFullPageList` for the full page. `CurrencyDropdownAdapter` is a short example to copy.
+
+A new input built on it has to:
+
+- Accept the `ref` that `InputWrapper` passes and forward it as `rowRef`, so `FormProvider` can scroll to the row and focus it.
+- Pass `onBlur`, `forwardedFSClass`, `sentryLabel` and `backButtonSentryLabel` through to `FormDropdownField`. `DropdownRowInputProps` holds the props every dropdown row input takes from its form.
+- In `renderDropdown`, spread the given props (anchor position, alignment, size and `onClose`) into the list's popover, which closes through that `onClose` after a pick or Apply. Pass `forwardedFSClass` to that list as well, because its container renders outside the row and is not masked with it.
+- In `renderFullPageList`, call `onClose` after a pick or Apply. A list that keeps unapplied picks can reset them when `isVisible` changes.
+- Take its Sentry labels with `DropdownRowSentryLabelProps`.
+
+## Vertical Spacing in Forms
+
+Use `FormHeader`, `FormSection` and `FormFields` for the vertical spacing in a form instead of margin helpers like `mb4` or `mb6` on each field. The values live in `src/styles/formSpacingStyles.ts`, so every form that uses these components keeps the same rhythm and a design change happens in one file. Forms move to them one area at a time (see https://github.com/Expensify/App/issues/109125), so forms that don't use them yet keep their own margins.
+
+| Element | Spacing |
+|---|---|
+| Between fields | 16px |
+| Push row, like Country with a chevron, to the field next to it | 8px to the row's edge, its text sits 20px away |
+| Hint or error under a field | 8px |
+| Title to description | 12px |
+| Title or description to the first field | 24px |
+| Help link under the fields, like "How do we protect your data?" | 16px |
+| Section | 16px under the last field, then 12px above and below a divider line (28px from the field to the line), then 16px to the label (28px from the line), 16px from the label to the first field (8px under the label, then 8px around the field) |
+| Above the submit button | 16px when the fields push it down |
+| Step progress bar to the title | 24px |
+
+- `FormHeader` lays out a title and an optional description and leaves the gap before the first field.
+- `FormFields` puts the field gap between its children.
+- `FormSection` is a titled group of fields: `FormSection.Divider`, `FormSection.Title` and the fields in `FormFields`. Leave `FormSection.Divider` out of the first section, which has nothing above it to separate.
+- Use the `hint` prop of `TextInput` for a hint under a field. The field places the hint, so the form doesn't set any spacing for it.
+- `DatePicker` ships with its own vertical margin, so pass `wrapperStyle={styles.mv0}` to a `DatePicker` inside `FormFields`.
+- Pass `formSpacingStyles.submitButton` to `FormProvider`'s `submitButtonStyles` for the gap above the submit button.
+
+### Migrating a form
+
+- Move the title and description into `FormHeader` and drop their `mb3`/`mb5`/`mb6`. `FormHeader` draws the big title that step-by-step flows use, so only move a title that already has that style (`textHeadlineLineHeightXXL`). A form with a smaller title or only an intro sentence keeps it as it is, because design doesn't want existing title styles changed.
+- Move the fields into `FormFields`, inside a `FormSection` when the form has sections, and drop `mb4`/`mt4`/`mt5`/`mv2` on the fields and their wrapper views. Give each `DatePicker` `wrapperStyle={styles.mv0}`.
+- Give each field at most one wrapper view (`FSClassView`, `FormPushRow`). Wrap a push row in `FormPushRow`, so the row's own padding doesn't add to the field gap, and pass it `forwardedFSClass` when the row shows sensitive data. Never wrap several fields in one view, because `FormFields` only spaces its direct children. An input that renders several sibling views, like `AddressSearch`, needs its own wrapper.
+- A component that renders several fields uses `FormFields` as its root and sets no margins on its parts. Inside another `FormFields` it counts as one child, so the gap stays the same inside and around it.
+- `{condition && <Field />}` is fine, but a child component that renders an empty view adds a gap.
+- Keep FullStory masking on sensitive fields: `FSClassView`, `forwardedFSClass` or a sensitive `autoComplete`.
+- Put a help link under the fields as the last child of `FormFields` and drop its `mt4`/`mt6`, so it sits 16px under the last field like another field would.
+
+```tsx
+<FormProvider
+    submitButtonStyles={formSpacingStyles.submitButton}
+    ...
+>
+    <FormHeader>
+        <FormHeader.Title>{translate('personalInfoStep.whatsYourLegalName')}</FormHeader.Title>
+        <FormHeader.Description>{translate('personalInfoStep.legalNameSubtitle')}</FormHeader.Description>
+    </FormHeader>
+    <FormFields>
+        <InputWrapper InputComponent={TextInput} inputID={INPUT_IDS.FIRST_NAME} ... />
+        <InputWrapper InputComponent={TextInput} inputID={INPUT_IDS.LAST_NAME} ... />
+    </FormFields>
+</FormProvider>
+```
+
+A form with sections:
+
+```tsx
+<FormSection>
+    <FormSection.Title>{translate('privatePersonalDetails.basicDetails')}</FormSection.Title>
+    <FormFields>
+        <InputWrapper ... />
+    </FormFields>
+</FormSection>
+<FormSection>
+    <FormSection.Divider />
+    <FormSection.Title>{translate('privatePersonalDetails.address')}</FormSection.Title>
+    <FormFields>
+        <InputWrapper ... />
+    </FormFields>
+</FormSection>
+```
+
 ## Dynamic Form Inputs
 
 For forms whose fields are described by data rather than JSX, use the schema-driven renderer in [DYNAMIC_FORMS.md](DYNAMIC_FORMS.md).

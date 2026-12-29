@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {renderHook} from '@testing-library/react-native';
 
 import * as API from '@libs/API';
 
@@ -24,13 +24,13 @@ describe('Home tag insight', () => {
 
         // When Home builds its insight choices
         const {result} = renderHook(() => useHomeInsightConfigs());
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
-        const tags = result.current.configs.find((config) => config.key === CONST.INSIGHTS.GRAPH.TOP_TAGS);
+        await waitForBatchedUpdates();
+        const tags = result.current.configs.find((config) => config.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS);
 
         // Then the widget uses the same positional scope as Insights, not a legacy full-tag query
         expect(tags?.icon).toBe('Tag');
-        expect(tags?.searchQueryJSON).toMatchObject({groupBy: 'tag', tagLevel: 2, limit: CONST.SEARCH.TOP_SEARCH_LIMIT, view: CONST.SEARCH.VIEW.PIE});
-        expect(tags?.searchQuery).toContain('policyID:A1');
+        expect(tags?.chart).toMatchObject({groupBy: 'tag', limit: CONST.SEARCH.TOP_SEARCH_LIMIT, view: CONST.SEARCH.VIEW.PIE});
+        expect(result.current.filters).toMatchObject({tagLevel: 2, policyIDs: ['A1']});
     });
     it('keeps the saved level and saves nothing even after the Insights page loaded every tag list', async () => {
         // Given a saved level two, and tag lists the Insights page already loaded this session showing only level one
@@ -43,12 +43,10 @@ describe('Home tag insight', () => {
 
         // When Home builds its insight choices
         const {result} = renderHook(() => useHomeInsightConfigs());
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
         await waitForBatchedUpdates();
-        const tags = result.current.configs.find((config) => config.key === CONST.INSIGHTS.GRAPH.TOP_TAGS);
 
         // Then Home leaves the level to the Insights page, which owns the tag level picker, instead of correcting and saving it
-        expect(tags?.searchQueryJSON).toMatchObject({tagLevel: 2});
+        expect(result.current.filters.tagLevel).toBe(2);
         expect(writeSpy).not.toHaveBeenCalled();
         writeSpy.mockRestore();
     });

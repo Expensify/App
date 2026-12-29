@@ -106,13 +106,14 @@ function getWeekStartsOn(): WeekDay {
     return CONST.WEEK_STARTS_ON;
 }
 
+/** The last day of the week, indexed by the first day of the week: the day before it, with Sunday (0) wrapping round to Saturday (6) */
+const WEEK_ENDS_ON_BY_WEEK_STARTS_ON = [6, 0, 1, 2, 3, 4, 5] as const satisfies readonly WeekDay[];
+
 /**
  * Get the day of the week that the week ends on
  */
 function getWeekEndsOn(): WeekDay {
-    const weekStartsOn = getWeekStartsOn();
-
-    return weekStartsOn === 0 ? 6 : ((weekStartsOn - 1) as WeekDay);
+    return WEEK_ENDS_ON_BY_WEEK_STARTS_ON[getWeekStartsOn()];
 }
 
 /**
@@ -158,7 +159,7 @@ function getLocalDateFromDatetime(locale: Locale | undefined, currentSelectedTim
  * @param timeZone - The time zone to consider.
  * @returns True if the date is today; otherwise, false.
  */
-function isToday(date: Date, timeZone: SelectedTimezone): boolean {
+function isToday(date: Date, timeZone: string): boolean {
     const currentDate = new Date();
     const currentDateInTimeZone = toZonedTime(currentDate, timeZone);
     return isSameDay(date, currentDateInTimeZone);
@@ -171,7 +172,7 @@ function isToday(date: Date, timeZone: SelectedTimezone): boolean {
  * @param timeZone - The time zone to consider.
  * @returns True if the date is tomorrow; otherwise, false.
  */
-function isTomorrow(date: Date, timeZone: SelectedTimezone): boolean {
+function isTomorrow(date: Date, timeZone: string): boolean {
     const currentDate = new Date();
     const tomorrow = addDays(currentDate, 1); // Get the date for tomorrow in the current time zone
     const tomorrowInTimeZone = toZonedTime(tomorrow, timeZone);
@@ -185,7 +186,7 @@ function isTomorrow(date: Date, timeZone: SelectedTimezone): boolean {
  * @param timeZone - The time zone to consider.
  * @returns True if the date is yesterday; otherwise, false.
  */
-function isYesterday(date: Date, timeZone: SelectedTimezone): boolean {
+function isYesterday(date: Date, timeZone: string): boolean {
     const currentDate = new Date();
     const yesterday = subDays(currentDate, 1); // Get the date for yesterday in the current time zone
     const yesterdayInTimeZone = toZonedTime(yesterday, timeZone);
@@ -212,6 +213,22 @@ const fallbackToSupportedTimezone = memoize((timezoneInput: SelectedTimezone): S
 });
 
 /**
+ * Returns a timezone the platform supports, or undefined when none is given or the platform doesn't know it under any name
+ */
+function getSupportedTimezone(timeZone: SelectedTimezone | undefined): string | undefined {
+    return timeZone ? fallbackToSupportedTimezone(timeZone) : undefined;
+}
+
+/**
+ * Returns the current date in the given timezone, or the device's current date when none is given or the platform doesn't know it.
+ * Other users' timezones can be any text, so this never throws.
+ */
+function getCurrentDateInTimezone(timeZone: SelectedTimezone | undefined): Date {
+    const supportedTimezone = getSupportedTimezone(timeZone);
+    return supportedTimezone ? toZonedTime(new Date(), supportedTimezone) : new Date();
+}
+
+/**
  * Formats an ISO-formatted datetime string to local date and time string
  *
  * e.g.
@@ -221,7 +238,8 @@ const fallbackToSupportedTimezone = memoize((timezoneInput: SelectedTimezone): S
  */
 function datetimeToCalendarTime(locale: Locale | undefined, datetime: string, currentSelectedTimezone: SelectedTimezone, includeTimeZone = false, isLowercase = false): string {
     // A timezone the platform doesn't know under any name has no offset to apply, so the time is shown in UTC
-    const date = getLocalDateFromDatetime(locale, fallbackToSupportedTimezone(currentSelectedTimezone) ?? 'UTC', datetime);
+    const supportedTimezone = getSupportedTimezone(currentSelectedTimezone) ?? 'UTC';
+    const date = getLocalDateFromDatetime(locale, supportedTimezone, datetime);
     const dateFnsLocale = IntlStore.getDateFnsLocale(locale);
     const tz = includeTimeZone ? ' [UTC]Z' : '';
     let todayAt = translateLocalize(locale, 'common.todayAt');
@@ -239,13 +257,13 @@ function datetimeToCalendarTime(locale: Locale | undefined, datetime: string, cu
         yesterdayAt = yesterdayAt.toLowerCase();
     }
 
-    if (isToday(date, currentSelectedTimezone)) {
+    if (isToday(date, supportedTimezone)) {
         return `${todayAt} ${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}${tz}`;
     }
-    if (isTomorrow(date, currentSelectedTimezone)) {
+    if (isTomorrow(date, supportedTimezone)) {
         return `${tomorrowAt} ${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}${tz}`;
     }
-    if (isYesterday(date, currentSelectedTimezone)) {
+    if (isYesterday(date, supportedTimezone)) {
         return `${yesterdayAt} ${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}${tz}`;
     }
     if (date >= startOfCurrentWeek && date <= endOfCurrentWeek) {
@@ -400,6 +418,9 @@ function startCurrentDateUpdater() {
 
 function getCurrentTimezone(timezone: Timezone): Required<Timezone> {
     const automatic = timezone.automatic ?? false;
+    // The device can report any IANA name, including ones missing from TIMEZONES such as `UTC`, and today those are kept as they are.
+    // Typing them truthfully means widening `Timezone.selected`, which every timezone reader shares: `SelectedTimezone` has 65 uses in 19 source files, and 22 files read `timezone.selected`.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const currentTimezone = automatic ? formatToSupportedTimezone({selected: Intl.DateTimeFormat().resolvedOptions().timeZone as SelectedTimezone}).selected : undefined;
     return {selected: currentTimezone ?? timezone.selected ?? (CONST.DEFAULT_TIME_ZONE.selected as SelectedTimezone), automatic};
 }
@@ -1125,6 +1146,28 @@ const MAX_AVERAGE_DURATION_FRACTION_DIGITS = 1;
 /** The smallest difference between two average durations of a day or more that formatAverageDuration writes differently, in seconds */
 const AVERAGE_DURATION_PRECISION_IN_SECONDS = CONST.DATE.SECONDS_PER_DAY / 10 ** MAX_AVERAGE_DURATION_FRACTION_DIGITS;
 
+type DurationCountKey = 'common.minuteCount' | 'common.hourCount' | 'common.dayCount';
+type DurationAbbreviationKey = 'common.minuteAbbreviation' | 'common.hourAbbreviation' | 'common.dayAbbreviation';
+
+/** Converts a duration to a unit and rounds it to the written precision. A small negative difference rounds to -0, which would print as "-0 minutes", so it becomes 0. */
+function roundDuration(durationInSeconds: number, secondsPerUnit: number, fractionDigits = MAX_AVERAGE_DURATION_FRACTION_DIGITS): number {
+    return Number((durationInSeconds / secondsPerUnit).toFixed(fractionDigits)) || 0;
+}
+
+/** Writes a rounded duration count in its unit, e.g. "2.5 hours" or "2.5h" when compact. */
+function formatDurationCount(
+    count: number,
+    countKey: DurationCountKey,
+    abbreviationKey: DurationAbbreviationKey,
+    translateParam: LocaleContextProps['translate'],
+    numberFormat: LocaleContextProps['numberFormat'],
+    shouldUseCompactNotation: boolean,
+): string {
+    // Formatted here, because locales whose `one` plural category covers 0 and fractions would print a literal "1"
+    const formattedCount = numberFormat(count, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS});
+    return shouldUseCompactNotation ? `${formattedCount}${translateParam(abbreviationKey)}` : translateParam(countKey, {count, formattedCount});
+}
+
 /**
  * Picks the Y-axis tick step for a chart of average durations from the unit its largest value reads in, so ticks land on round minutes,
  * hours or days and short durations are not drawn against an axis stretched to a tenth of a day.
@@ -1133,17 +1176,12 @@ function getAverageDurationTickStep(maxDurationInSeconds: number): number {
     if (maxDurationInSeconds < CONST.DATE.SECONDS_PER_HOUR) {
         return CONST.DATE.SECONDS_PER_MINUTE;
     }
-    if (maxDurationInSeconds < CONST.DATE.SECONDS_PER_DAY) {
-        return CONST.DATE.SECONDS_PER_HOUR / 10 ** MAX_AVERAGE_DURATION_FRACTION_DIGITS;
-    }
-    return AVERAGE_DURATION_PRECISION_IN_SECONDS;
+    return getHoursOrDaysTickStep(maxDurationInSeconds);
 }
 
 /**
  * Writes an average duration in a single unit in the viewer's locale: minutes under an hour, hours under a day and days otherwise,
  * e.g. "50 minutes", "2.5 hours" or "2.5 days", or "50m", "2.5h" or "2.5d" when compact.
- * The number is rounded and formatted here rather than left to the translation, because locales whose `one` plural category also covers 0 and fractions
- * would otherwise print a literal "1" for them.
  */
 function formatAverageDuration(
     durationInSeconds: number,
@@ -1152,25 +1190,53 @@ function formatAverageDuration(
     shouldUseCompactNotation = false,
 ): string {
     // The unit is picked after rounding, so 59.8 minutes reads "1 hour" rather than "60 minutes".
-    // A small negative difference rounds to -0, which would print as "-0 minutes", so it becomes 0.
-    const roundTo = (secondsPerUnit: number, fractionDigits: number) => Number((durationInSeconds / secondsPerUnit).toFixed(fractionDigits)) || 0;
-    const minutes = roundTo(CONST.DATE.SECONDS_PER_MINUTE, 0);
-    const hours = roundTo(CONST.DATE.SECONDS_PER_HOUR, MAX_AVERAGE_DURATION_FRACTION_DIGITS);
-    const formatInUnit = (
-        count: number,
-        countKey: 'common.minuteCount' | 'common.hourCount' | 'common.dayCount',
-        abbreviationKey: 'common.minuteAbbreviation' | 'common.hourAbbreviation' | 'common.dayAbbreviation',
-    ) => {
-        const formattedCount = numberFormat(count, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS});
-        return shouldUseCompactNotation ? `${formattedCount}${translateParam(abbreviationKey)}` : translateParam(countKey, {count, formattedCount});
-    };
+    const minutes = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_MINUTE, 0);
+    const hours = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_HOUR);
     if (Math.abs(minutes) < CONST.DATE.SECONDS_PER_HOUR / CONST.DATE.SECONDS_PER_MINUTE) {
-        return formatInUnit(minutes, 'common.minuteCount', 'common.minuteAbbreviation');
+        return formatDurationCount(minutes, 'common.minuteCount', 'common.minuteAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
     }
     if (Math.abs(hours) < CONST.DATE.SECONDS_PER_DAY / CONST.DATE.SECONDS_PER_HOUR) {
-        return formatInUnit(hours, 'common.hourCount', 'common.hourAbbreviation');
+        return formatDurationCount(hours, 'common.hourCount', 'common.hourAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
     }
-    return formatInUnit(roundTo(CONST.DATE.SECONDS_PER_DAY, MAX_AVERAGE_DURATION_FRACTION_DIGITS), 'common.dayCount', 'common.dayAbbreviation');
+    const days = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_DAY);
+    return formatDurationCount(days, 'common.dayCount', 'common.dayAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
+}
+
+/** Below this many hours or days, a duration reads as "<0.1 hours" or "<0.1 days" rather than rounding to zero */
+const MIN_WRITTEN_HOURS_OR_DAYS = 0.1;
+
+/** Writes a duration in hours when the longest compared one is under a day ("2.4 hours", "<0.1 hours", "0 hours"), in days otherwise ("4.2 days", "<0.1 days"). */
+function formatDurationInHoursOrDays(
+    durationInSeconds: number,
+    maxDurationInSeconds: number,
+    translateParam: LocaleContextProps['translate'],
+    numberFormat: LocaleContextProps['numberFormat'],
+    shouldUseCompactNotation = false,
+): string {
+    const formattedMinimum = numberFormat(MIN_WRITTEN_HOURS_OR_DAYS, {maximumFractionDigits: MAX_AVERAGE_DURATION_FRACTION_DIGITS});
+    // Unlike formatAverageDuration it never switches to minutes, so the rows of a ranking or table share one unit
+    if (maxDurationInSeconds >= CONST.DATE.SECONDS_PER_DAY) {
+        const exactDays = durationInSeconds / CONST.DATE.SECONDS_PER_DAY;
+        if (exactDays > 0 && exactDays < MIN_WRITTEN_HOURS_OR_DAYS) {
+            return shouldUseCompactNotation ? `<${formattedMinimum}${translateParam('common.dayAbbreviation')}` : translateParam('insightsPage.handledBy.lessThanDays', formattedMinimum);
+        }
+        const days = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_DAY);
+        return formatDurationCount(days, 'common.dayCount', 'common.dayAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
+    }
+    const exactHours = durationInSeconds / CONST.DATE.SECONDS_PER_HOUR;
+    if (exactHours > 0 && exactHours < MIN_WRITTEN_HOURS_OR_DAYS) {
+        return shouldUseCompactNotation ? `<${formattedMinimum}${translateParam('common.hourAbbreviation')}` : translateParam('insightsPage.handledBy.lessThanHours', formattedMinimum);
+    }
+    const hours = roundDuration(durationInSeconds, CONST.DATE.SECONDS_PER_HOUR);
+    return formatDurationCount(hours, 'common.hourCount', 'common.hourAbbreviation', translateParam, numberFormat, shouldUseCompactNotation);
+}
+
+/** Picks the Y-axis tick step for a chart written by formatDurationInHoursOrDays, so every tick lands on a value its labels write differently */
+function getHoursOrDaysTickStep(maxDurationInSeconds: number): number {
+    if (maxDurationInSeconds < CONST.DATE.SECONDS_PER_DAY) {
+        return CONST.DATE.SECONDS_PER_HOUR / 10 ** MAX_AVERAGE_DURATION_FRACTION_DIGITS;
+    }
+    return AVERAGE_DURATION_PRECISION_IN_SECONDS;
 }
 
 const TIME_UNIT_PADDING = 2; // Pad time units to 2 digits (e.g., "09" instead of "9")
@@ -1348,7 +1414,14 @@ const formatInTimeZoneWithFallback: typeof formatInTimeZone = (date, timeZone, f
         // On macOs and iOS devices some platform use deprecated old timezone values which results in invalid time string error.
         // Try with backward timezone values on error.
     } catch {
-        return formatInTimeZone(date, timezoneNewToBackwardMap[timeZone as SelectedTimezone], formatStr, options);
+        const backwardTimezones: Partial<Record<string, string>> = timezoneNewToBackwardMap;
+        // Own keys only: a zone name such as `constructor` would otherwise find a built-in object member
+        const backwardTimezone = Object.hasOwn(backwardTimezones, timeZone) ? backwardTimezones[timeZone] : undefined;
+        if (backwardTimezone === undefined) {
+            // With no older name for the zone, format at UTC, so the time and its zone label (z, zzz) both say UTC
+            return formatInTimeZone(date, 'UTC', formatStr, options);
+        }
+        return formatInTimeZone(date, backwardTimezone, formatStr, options);
     }
 };
 
@@ -1447,7 +1520,7 @@ function formatDBTimeWithoutMilliseconds(timestamp: number): string {
 const normalizeDateToStartOfDay = (fromDate: string, timeZone: SelectedTimezone | undefined): string => {
     const localDate = parse(fromDate, CONST.DATE.FNS_FORMAT_STRING, new Date());
     const midnightLocal = startOfDay(localDate);
-    return formatDBTimeWithoutMilliseconds(fromZonedTime(midnightLocal, timeZone ?? 'UTC').valueOf());
+    return formatDBTimeWithoutMilliseconds(fromZonedTime(midnightLocal, getSupportedTimezone(timeZone) ?? 'UTC').valueOf());
 };
 
 /**
@@ -1456,7 +1529,7 @@ const normalizeDateToStartOfDay = (fromDate: string, timeZone: SelectedTimezone 
 const normalizeDateToEndOfDay = (thruDate: string, timeZone: SelectedTimezone | undefined): string => {
     const localDate = parse(thruDate, CONST.DATE.FNS_FORMAT_STRING, new Date());
     const endOfDayLocal = endOfDay(localDate);
-    return formatDBTimeWithoutMilliseconds(fromZonedTime(endOfDayLocal, timeZone ?? 'UTC').valueOf());
+    return formatDBTimeWithoutMilliseconds(fromZonedTime(endOfDayLocal, getSupportedTimezone(timeZone) ?? 'UTC').valueOf());
 };
 
 /**
@@ -1510,28 +1583,39 @@ function isDateStringInMonth(dateString: string, year: number, month: number): b
     return datePart >= monthRange.start && datePart <= monthRange.end;
 }
 
-/** Returns a compact date label, e.g. "Sep 15, ’26", or "Sep 15" when the year is left out. */
+/** Returns a localized compact date label, e.g. "Sep 15, 26", or "Sep 15" when the year is left out. */
 function getShortFormattedDayForSearch(day: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    return format(parse(day, 'yyyy-MM-dd', new Date()), shouldShowYear ? 'MMM d, ’yy' : 'MMM d', {locale: dateFnsLocale});
+    const date = parse(day, CONST.DATE.FNS_FORMAT_STRING, new Date());
+    // Let the locale place and punctuate the compact year rather than imposing the English apostrophe.
+    return getDateTimeFormatter(dateFnsLocale, {year: shouldShowYear ? '2-digit' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
+}
+
+/** Formats a calendar date as a full month and year in the language's order, e.g. September 2025. */
+function formatToMonthYear(date: Date, dateFnsLocale: DateFnsLocale | undefined): string {
+    return getDateTimeFormatter(dateFnsLocale, {month: 'long', year: 'numeric', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
 
 /** Returns a month label, e.g. "September 2025". */
 function getFormattedMonthForSearch(year: number, month: number, dateFnsLocale: DateFnsLocale | undefined): string {
-    return format(new Date(year, month - 1, 1), 'LLLL yyyy', {locale: dateFnsLocale});
+    return formatToMonthYear(new Date(year, month - 1, 1), dateFnsLocale);
 }
 
-/** Returns a compact month label, e.g. "Sep ’25". */
+/** Returns a localized compact month label, e.g. "Sep 25". */
 function getShortFormattedMonthForSearch(year: number, month: number, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
-    return format(new Date(year, month - 1, 1), shouldShowYear ? 'LLL ’yy' : 'LLL', {locale: dateFnsLocale});
+    const date = new Date(year, month - 1, 1);
+    if (!shouldShowYear) {
+        return format(date, 'LLL', {locale: dateFnsLocale});
+    }
+    return getDateTimeFormatter(dateFnsLocale, {month: 'short', year: '2-digit', timeZone: 'UTC'}).format(toUTCWallClockDate(date));
 }
 
 /**
  * Formats a Search date range with `Intl`'s range format, so each language orders the dates and joins them its own way,
  * and parts the two dates share (such as the month or year) are written once.
  */
-function formatSearchDateRange(start: Date, end: Date, dateFnsLocale: DateFnsLocale | undefined, shouldIncludeYear: boolean): string {
+function formatSearchDateRange(start: Date, end: Date, dateFnsLocale: DateFnsLocale | undefined, shouldIncludeYear: boolean, yearFormat: 'numeric' | '2-digit' = 'numeric'): string {
     // Hermes lacks `formatRange`, so native apps get it from polyfillDateTimeFormatRange.
-    return getDateTimeFormatter(dateFnsLocale, {year: shouldIncludeYear ? 'numeric' : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).formatRange(
+    return getDateTimeFormatter(dateFnsLocale, {year: shouldIncludeYear ? yearFormat : undefined, month: 'short', day: 'numeric', timeZone: 'UTC'}).formatRange(
         toUTCWallClockDate(start),
         toUTCWallClockDate(end),
     );
@@ -1552,16 +1636,15 @@ function getFormattedDateRangeForSearch(startDate: string, endDate: string, date
     return formatSearchDateRange(start, end, dateFnsLocale, !shouldOmitYear);
 }
 
-/** Returns a compact date range, e.g. "Sep 1 - 7, ’25". */
+/** Returns a localized date range with an optional two-digit year. */
 function getShortFormattedDateRangeForSearch(startDate: string, endDate: string, dateFnsLocale: DateFnsLocale | undefined, shouldShowYear = true): string {
     const start = parse(startDate, 'yyyy-MM-dd', new Date());
     const end = parse(endDate, 'yyyy-MM-dd', new Date());
-    if (!isSameYear(start, end)) {
-        return `${format(start, 'MMM d, ’yy', {locale: dateFnsLocale})} - ${format(end, 'MMM d, ’yy', {locale: dateFnsLocale})}`;
+    if (!isValid(start) || !isValid(end)) {
+        return '';
     }
-    const yearSuffix = shouldShowYear ? ', ’yy' : '';
-    const formattedEnd = format(end, isSameMonth(start, end) ? `d${yearSuffix}` : `MMM d${yearSuffix}`, {locale: dateFnsLocale});
-    return `${format(start, 'MMM d', {locale: dateFnsLocale})} - ${formattedEnd}`;
+    // Cross-year ranges need both years even when the caller omits years from the other chart labels.
+    return formatSearchDateRange(start, end, dateFnsLocale, shouldShowYear || !isSameYear(start, end), '2-digit');
 }
 
 /** Returns the start and end dates of a year in the format yyyy-MM-dd, or undefined when the year doesn't name a real year. */
@@ -1646,6 +1729,8 @@ const DateUtils = {
     datetimeToCalendarTime,
     startCurrentDateUpdater,
     getLocalDateFromDatetime,
+    getCurrentDateInTimezone,
+    getSupportedTimezone,
     getCurrentTimezone,
     canUpdateTimezone,
     setTimezoneUpdated,
@@ -1697,6 +1782,8 @@ const DateUtils = {
     getFormattedDurationBetweenDates,
     getFormattedDuration,
     formatAverageDuration,
+    formatDurationInHoursOrDays,
+    getHoursOrDaysTickStep,
     getAverageDurationTickStep,
     formatCountdownTimer,
     isFutureDay,
@@ -1715,6 +1802,7 @@ const DateUtils = {
     getWeekDateRange,
     isDateStringInMonth,
     getShortFormattedDayForSearch,
+    formatToMonthYear,
     getFormattedMonthForSearch,
     getShortFormattedMonthForSearch,
     getFormattedDateRangeForSearch,

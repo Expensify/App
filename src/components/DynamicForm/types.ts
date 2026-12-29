@@ -2,6 +2,8 @@ import type {FormValue} from '@components/Form/types';
 
 import type {SubPageProps, UseSubPageProps} from '@hooks/useSubPage/types';
 
+import type {FSClass} from '@libs/Fullstory/types';
+
 import type {OnyxFormKey} from '@src/ONYXKEYS';
 import type {DynamicFormField, DynamicFormFieldType, DynamicFormPage, DynamicFormSchema} from '@src/types/onyx';
 
@@ -17,6 +19,16 @@ type DynamicFormFieldOfType<TType extends DynamicFormFieldType> = DynamicFormFie
 
 /** `auto` shows a step indicator at three or more pages, `stepper` always, `pages` never */
 type DynamicFormLayout = 'auto' | 'pages' | 'stepper';
+
+type DynamicFormFieldMessage = {
+    /** Draft key of the answer the message is about */
+    inputID: string;
+
+    message: string;
+
+    /** FullStory class of the message, for one that repeats personal data. Readable by default. */
+    forwardedFSClass?: FSClass;
+};
 
 type DynamicFormFlowProps = Pick<DynamicFormFieldsProps, 'currency' | 'maxFileSize' | 'onRefreshRequirements'> & {
     /** The pages as the server groups them, or a flat list of fields the App paginates. Fields of a type this App version does not know are left out. */
@@ -66,6 +78,15 @@ type DynamicFormFlowProps = Pick<DynamicFormFieldsProps, 'currency' | 'maxFileSi
     submitError?: string;
 
     /**
+     * Shown under one answer's row instead of `submitError`, without asking to fix the form, since Confirm may send the same answers again. When no row shows
+     * that answer, the message takes the place of `submitError`. Pass `submitError` too, which keeps the sensitive answers.
+     */
+    submitFieldError?: DynamicFormFieldMessage;
+
+    /** Shown under one answer's input on its page. It is not an error, so the page saves with the answer as it is. */
+    fieldHint?: DynamicFormFieldMessage;
+
+    /**
      * Shows the confirmation page's Confirm button loading while pages saved with `onPageSubmit` are still saving. Unlike `isSubmitting`, the flow keeps the
      * sensitive answers when it turns false.
      */
@@ -74,8 +95,14 @@ type DynamicFormFlowProps = Pick<DynamicFormFieldsProps, 'currency' | 'maxFileSi
     /** Shows the Next and Confirm buttons loading while the screen asks for requirements that match a new answer, so the user does not move on with fields that are about to change */
     isRefreshingRequirements?: boolean;
 
-    /** Error from asking for new requirements, shown on every fields page, since the answer that asked for them can be on any page */
+    /** Error from asking for new requirements, shown on every fields page, since the answer that asked for them can be on any page. Next stays disabled while it is shown. */
     refreshError?: string;
+
+    /**
+     * Asks for the form again with the current answers, shown as Try again next to `refreshError`. A dropdown ignores a pick of the value it already holds,
+     * so without it the user would have to pick another value and then the right one again.
+     */
+    onRetryRefresh?: () => void;
 
     /** Pages whose `onPageSubmit` save has not gone through, so a new visit starts on the first one shown instead of where the draft leaves off */
     unsavedPageKeys?: string[];
@@ -121,9 +148,12 @@ type DynamicFormSubPageProps = SubPageProps &
         | 'children'
         | 'isSubmitting'
         | 'submitError'
+        | 'submitFieldError'
+        | 'fieldHint'
         | 'isSavingPages'
         | 'isRefreshingRequirements'
         | 'refreshError'
+        | 'onRetryRefresh'
         | 'shouldDisableNextWhenOffline'
         | 'validatePage'
     > & {
@@ -160,4 +190,4 @@ type DynamicFormSubPageProps = SubPageProps &
         markUnfinishedForm: (lastPageValues?: unknown) => boolean;
     };
 
-export type {DynamicFormFieldOfType, DynamicFormFlowProps, DynamicFormLayout, DynamicFormSubPageProps, DynamicFormValues};
+export type {DynamicFormFieldMessage, DynamicFormFieldOfType, DynamicFormFlowProps, DynamicFormLayout, DynamicFormSubPageProps, DynamicFormValues};

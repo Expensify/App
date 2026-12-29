@@ -12,6 +12,7 @@ import USDVerifiedBankAccountFlowPage from '@pages/ReimbursementAccount/USD/USDV
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {ReimbursementAccount} from '@src/types/onyx';
 
@@ -123,6 +124,19 @@ describe('USDVerifiedBankAccountFlowPage back press', () => {
     });
 
     describe('on the validation step of a pending account', () => {
+        it.each([BACK_TO, undefined])('returns to the options after max validation attempts with backTo %s', async (backTo) => {
+            // Given a pending account whose validation attempts are exhausted
+            await seedAccount({...PENDING_ACCOUNT, maxAttemptsReached: true});
+            await renderPage({policyID: POLICY_ID, page: CONST.BANK_ACCOUNT.PAGE_NAMES.VALIDATION, backTo});
+
+            // When the user presses back from the disabled validation step
+            pressStepBackButton(mockConnectBankAccount);
+
+            // Then it returns to the options, not Workflows or an earlier setup step
+            expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: POLICY_ID, backTo}));
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+        });
+
         it('leaves the flow to backTo instead of returning to the page that redirects back here', async () => {
             // Given a pending account sitting on the validation step, opened with a backTo
             await seedAccount(PENDING_ACCOUNT);

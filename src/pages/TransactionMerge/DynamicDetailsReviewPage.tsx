@@ -2,8 +2,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
 import FormHelpMessage from '@components/FormHelpMessage';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -41,7 +40,6 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -57,7 +55,7 @@ function DynamicDetailsReviewPage({route}: DynamicDetailsReviewPageProps) {
     const {transactionID, isOnSearch} = route.params;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MERGE_TRANSACTION_DETAILS.path);
 
-    const [mergeTransaction, mergeTransactionMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
+    const [mergeTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
     const {targetTransaction, sourceTransaction, targetTransactionReport, sourceTransactionReport, targetTransactionPolicy, sourceTransactionPolicy} = useMergeTransactions({
         mergeTransaction,
     });
@@ -89,7 +87,7 @@ function DynamicDetailsReviewPage({route}: DynamicDetailsReviewPageProps) {
             sourceTransactionPolicy,
         );
         setMergeTransactionKey(transactionID, mergeableData);
-        conflictFields = detectedConflictFields as MergeFieldKey[];
+        conflictFields = detectedConflictFields;
     }
 
     // Handle selection
@@ -172,10 +170,6 @@ function DynamicDetailsReviewPage({route}: DynamicDetailsReviewPageProps) {
     // If this screen has multiple "selection cards" on it and the user skips one or more, show an error above the footer button
     const shouldShowSubmitError = conflictFields.length > 1 && !isEmptyObject(hasErrors);
 
-    if (isLoadingOnyxValue(mergeTransactionMetadata)) {
-        return <FullScreenLoadingIndicator />;
-    }
-
     return (
         <ScreenWrapper
             testID="DetailsReviewPage"
@@ -183,12 +177,7 @@ function DynamicDetailsReviewPage({route}: DynamicDetailsReviewPageProps) {
             includeSafeAreaPaddingBottom
         >
             <FullPageNotFoundView shouldShow={!mergeTransaction}>
-                <HeaderWithBackButton
-                    title={translate('transactionMerge.detailsPage.header')}
-                    onBackButtonPress={() => {
-                        Navigation.goBack();
-                    }}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('transactionMerge.detailsPage.header')} />
                 <ScrollView style={[styles.flex1, styles.ph5]}>
                     <View style={[styles.mb5]}>
                         <Text>{translate('transactionMerge.detailsPage.pageTitle')}</Text>

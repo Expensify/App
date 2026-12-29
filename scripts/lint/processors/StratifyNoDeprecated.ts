@@ -8,19 +8,42 @@ import BabelASTUtils from '../../utils/BabelASTUtils';
 import Processor from '../Processor';
 
 const NO_DEPRECATED_RULE_ID = '@typescript-eslint/no-deprecated';
-const NON_CHILD_KEYS = new Set(['loc', 'start', 'end', 'extra', 'leadingComments', 'trailingComments', 'innerComments']);
+const NON_CHILD_KEYS = new Set(['loc', 'start', 'end', 'extra', 'comments', 'leadingComments', 'trailingComments', 'innerComments']);
 const MEMBER_LIKE_TYPES = new Set(['MemberExpression', 'OptionalMemberExpression', 'TSQualifiedName']);
+/**
+ * For each node type, the key that holds the names it binds, like `id` in `function old() {}`.
+ * `TSDeclareFunction` is an overload or a `declare function`.
+ */
+const DECLARED_NAME_KEYS = new Map([
+    ['ImportDeclaration', 'specifiers'],
+    ['ImportSpecifier', 'local'],
+    ['ImportDefaultSpecifier', 'local'],
+    ['ImportNamespaceSpecifier', 'local'],
+    ['ExportNamedDeclaration', 'declaration'],
+    ['ExportDefaultDeclaration', 'declaration'],
+    ['VariableDeclaration', 'declarations'],
+    ['TSParameterProperty', 'parameter'],
+    ['FunctionDeclaration', 'id'],
+    ['TSDeclareFunction', 'id'],
+    ['ClassDeclaration', 'id'],
+    ['TSEnumDeclaration', 'id'],
+    ['TSModuleDeclaration', 'id'],
+    ['TSImportEqualsDeclaration', 'id'],
+    ['VariableDeclarator', 'id'],
+    ['ArrayPattern', 'elements'],
+    ['AssignmentPattern', 'left'],
+    ['RestElement', 'argument'],
+]);
+/** Keys that hold what a node declares for the code inside it: block statements, switch cases, parameters, a catch binding and loop variables. */
+const SCOPE_KEYS = ['body', 'consequent', 'params', 'param', 'init', 'left'];
 
-function lineColumnToOffset(source: string, line: number, column: number): number {
-    let lineStart = 0;
-    for (let currentLine = 1; currentLine < line; currentLine++) {
-        const nextNewline = source.indexOf('\n', lineStart);
-        if (nextNewline < 0) {
-            return -1;
-        }
-        lineStart = nextNewline + 1;
+/** Offset where each line starts, so each finding doesn't scan the file again from the top. */
+function getLineStarts(source: string): number[] {
+    const lineStarts = [0];
+    for (let newline = source.indexOf('\n'); newline >= 0; newline = source.indexOf('\n', newline + 1)) {
+        lineStarts.push(newline + 1);
     }
-    return lineStart + column - 1;
+    return lineStarts;
 }
 
 function findASTPathAtOffset(root: ASTNode, offset: number): ASTNode[] | null {
@@ -68,14 +91,84 @@ function parseSourceOrNull(source: string): ASTNode | null {
     }
 }
 
-function getDeprecatedExpressionFromSource(source: string, ast: ASTNode, message: LintMessage): string | null {
-    const offset = lineColumnToOffset(source, message.line, message.column);
-    const path = findASTPathAtOffset(ast, offset);
-    if (!path) {
-        return null;
+function hasDeprecatedJSDoc(node: ASTNode): boolean {
+    const comments = node.leadingComments;
+    return (
+        Array.isArray(comments) &&
+        comments.some(
+            (comment) =>
+                BabelASTUtils.isRecord(comment) &&
+                comment.type === 'CommentBlock' &&
+                typeof comment.value === 'string' &&
+                comment.value.startsWith('*') &&
+                comment.value.includes('@deprecated'),
+        )
+    );
+}
+
+/** Names a declaration, parameter or destructuring pattern binds, like `old` in `function f({old = 1})`. */
+function getDeclaredNames(declaration: ASTNode): string[] {
+    if (declaration.type === 'Identifier') {
+        return typeof declaration.name === 'string' ? [declaration.name] : [];
     }
-    const top = topOfMemberChain(path);
-    return source.slice(top.start, top.end);
+    if (declaration.type === 'ObjectPattern' && Array.isArray(declaration.properties)) {
+        return declaration.properties.flatMap((property) => {
+            const target: unknown = BabelASTUtils.isRecord(property) && property.type === 'ObjectProperty' ? property.value : property;
+            return BabelASTUtils.isASTNode(target) ? getDeclaredNames(target) : [];
+        });
+    }
+    const nameKey = DECLARED_NAME_KEYS.get(declaration.type);
+    const named: unknown = nameKey ? declaration[nameKey] : null;
+    return (Array.isArray(named) ? named : [named]).flatMap((node) => (BabelASTUtils.isASTNode(node) ? getDeclaredNames(node) : []));
+}
+
+/** Imports and names declared with an `@deprecated` JSDoc, whose shorthand use like `{dep}` may read a deprecated value. */
+function getPossiblyDeprecatedNames(ast: ASTNode, source: string): Set<string> {
+    const names = new Set<string>();
+    // Imports are top-level, so only walk deeper when the file mentions `@deprecated`.
+    const shouldWalkDeep = source.includes('@deprecated');
+    const stack = [ast];
+    for (let node = stack.pop(); node; node = stack.pop()) {
+        if (node.type === 'ImportDeclaration' || hasDeprecatedJSDoc(node)) {
+            for (const name of getDeclaredNames(node)) {
+                names.add(name);
+            }
+        }
+        if (shouldWalkDeep || node.type === 'File' || node.type === 'Program') {
+            stack.push(...BabelASTUtils.children(node, NON_CHILD_KEYS));
+        }
+    }
+    return names;
+}
+
+/** Whether a scope around the end of the path declares `name`, so a shorthand `{name}` there doesn't read a global like `window.status`. */
+function isDeclaredAround(path: ASTNode[], name: string): boolean {
+    return path.some((node) =>
+        SCOPE_KEYS.some((key) => {
+            const value: unknown = node[key];
+            // Outside parameter lists a bare identifier is a read, like `status` in `status && {status}`.
+            const declaresIdentifiers = key === 'params' || key === 'param';
+            return (Array.isArray(value) ? value : [value]).some(
+                (declaration) => BabelASTUtils.isASTNode(declaration) && (declaresIdentifiers || declaration.type !== 'Identifier') && getDeclaredNames(declaration).includes(name),
+            );
+        }),
+    );
+}
+
+/**
+ * Whether the path ends on an object literal key like `{originalMessage: ...}`, which sets the property instead of reading it.
+ * A shorthand `{dep}` also reads `dep`, so it counts as a read when `dep` may be deprecated or is a global the file doesn't declare.
+ */
+function isObjectLiteralWrite(path: ASTNode[], loadPossiblyDeprecatedNames: () => ReadonlySet<string>): boolean {
+    const key = path.at(-1);
+    const property = path.at(-2);
+    if (property?.type !== 'ObjectProperty' || property.key !== key || property.computed === true || path.at(-3)?.type !== 'ObjectExpression') {
+        return false;
+    }
+    if (property.shorthand !== true || typeof key?.name !== 'string') {
+        return true;
+    }
+    return !loadPossiblyDeprecatedNames().has(key.name) && isDeclaredAround(path, key.name);
 }
 
 function getSymbolNameFromMessage(message: LintMessage): string | null {
@@ -88,25 +181,39 @@ function toRuleIDSuffix(apiName: string): string {
 }
 
 function stratifyMessages(messages: LintMessage[], source: string | null): LintMessage[] {
+    const text = source ?? '';
     const hasNoDeprecatedMessages = messages.some((message) => message.ruleID === NO_DEPRECATED_RULE_ID);
-    const ast = source && hasNoDeprecatedMessages ? parseSourceOrNull(source) : null;
+    const ast = text && hasNoDeprecatedMessages ? parseSourceOrNull(text) : null;
+    const lineStarts = ast ? getLineStarts(text) : [];
+    let possiblyDeprecatedNames: Set<string> | undefined;
+    const loadPossiblyDeprecatedNames = () => {
+        possiblyDeprecatedNames ??= ast ? getPossiblyDeprecatedNames(ast, text) : new Set<string>();
+        return possiblyDeprecatedNames;
+    };
 
-    return messages.map((message) => {
+    return messages.flatMap((message) => {
         if (message.ruleID !== NO_DEPRECATED_RULE_ID) {
-            return message;
+            return [message];
         }
-        const apiName = (source !== null && ast !== null ? getDeprecatedExpressionFromSource(source, ast, message) : null) ?? getSymbolNameFromMessage(message);
-        if (!apiName) {
-            return message;
+        // oxlint reports line 0 when a finding has no position, and `.at(-1)` would read the last line instead.
+        const lineStart = message.line > 1 ? (lineStarts.at(message.line - 1) ?? -1) : 0;
+        const offset = lineStart < 0 ? -1 : lineStart + message.column - 1;
+        const path = ast ? findASTPathAtOffset(ast, offset) : null;
+        // CLI columns count UTF-8 bytes and editor columns count UTF-16 units, so after non-ASCII text the offset can
+        // land on the wrong node. Keep those findings.
+        if (path && Buffer.byteLength(text.slice(lineStart, offset)) === offset - lineStart && isObjectLiteralWrite(path, loadPossiblyDeprecatedNames)) {
+            return [];
         }
-        return {...message, ruleID: `${NO_DEPRECATED_RULE_ID}/${toRuleIDSuffix(apiName)}`};
+        const top = path ? topOfMemberChain(path) : null;
+        const apiName = top ? text.slice(top.start, top.end) : getSymbolNameFromMessage(message);
+        return apiName ? [{...message, ruleID: `${NO_DEPRECATED_RULE_ID}/${toRuleIDSuffix(apiName)}`}] : [message];
     });
 }
 
 /**
  * Rewrite `@typescript-eslint/no-deprecated` into per-API rule IDs so the
- * ratchet can tighten each deprecated symbol independently. Only files that
- * actually carry a `no-deprecated` message are re-parsed.
+ * ratchet can tighten each deprecated symbol independently, and drop findings
+ * on object literal keys. Only files that actually carry a `no-deprecated` message are re-parsed.
  */
 class StratifyNoDeprecated extends Processor {
     readonly name = 'stratify-no-deprecated';

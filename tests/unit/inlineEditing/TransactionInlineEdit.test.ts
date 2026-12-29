@@ -11,8 +11,9 @@ import {
     getTransactionEditPermissions,
     resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
-import {applyRules} from '@libs/ReportUtils';
+import {applyRules, getParsedComment} from '@libs/ReportUtils';
 import {toIndexMap} from '@libs/RuleUtils';
+import StringUtils from '@libs/StringUtils';
 
 import {
     updateMoneyRequestAmountAndCurrency,
@@ -580,6 +581,34 @@ describe('TransactionInlineEdit', () => {
 
                 expect(permissions).toEqual(allFalsePermissions);
             });
+
+            it('should disable all editing when the expense report and its policy are archived', () => {
+                // Given a workspace admin viewing an expense on an expense report, with and without an archived report NVP
+                const reportedTransaction: Transaction = {
+                    ...baseTransaction,
+                    reportID: '100',
+                };
+                const adminParams: TransactionEditPermissionsParams = {
+                    ...baseParams,
+                    transaction: reportedTransaction,
+                    // An empty message array reads as a deleted action, which would lock the expense before the archived check
+                    parentReportAction: {...baseParentReportAction, reportID: '100', message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}]},
+                    policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN, archivedDate: '2026-04-22 10:00:00'},
+                };
+                const reportNameValuePairs: OnyxCollection<ReportNameValuePairs> = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}100`]: {private_isArchived: 'true'},
+                };
+
+                // When resolving the permissions with and without the archived NVP
+                const editable = getTransactionEditPermissions(adminParams);
+                const archived = getTransactionEditPermissions({...adminParams, reportNameValuePairs});
+                const archivedWithActivePolicy = getTransactionEditPermissions({...adminParams, policy: {...basePolicy, role: CONST.POLICY.ROLE.ADMIN}, reportNameValuePairs});
+
+                // Then only the archived NVP locks the expense
+                expect(editable.canEditDescription).toBe(true);
+                expect(archived).toEqual(allFalsePermissions);
+                expect(archivedWithActivePolicy.canEditDescription).toBe(true);
+            });
         });
 
         describe('parentReportActions', () => {
@@ -767,6 +796,7 @@ describe('TransactionInlineEdit', () => {
             return {
                 translate,
                 isVendorMatchingBetaEnabled: false,
+                parentReportNameValuePairs: undefined,
                 hash: 123456,
                 isOffline: false,
                 transactionID: TRANSACTION_ID,
@@ -821,6 +851,40 @@ describe('TransactionInlineEdit', () => {
                 expect(markInFlightSearchRequestsStale).toHaveBeenCalledWith(hash);
                 expect(jest.mocked(markInFlightSearchRequestsStale).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(getDelegate()).mock.invocationCallOrder.at(0) ?? 0);
             });
+        });
+
+        it.each([
+            ['date', (params: TransactionInlineEditParams) => editTransactionDateInline(params, '2026-01-15', undefined), () => updateMoneyRequestDate],
+            ['merchant', (params: TransactionInlineEditParams) => editTransactionMerchantInline(translate, params, 'Cafe'), () => updateMoneyRequestMerchant],
+            ['description', (params: TransactionInlineEditParams) => editTransactionDescriptionInline(translate, params, 'Lunch'), () => updateMoneyRequestDescription],
+            ['category', (params: TransactionInlineEditParams) => editTransactionCategoryInline(params, 'Benefits'), () => updateMoneyRequestCategory],
+            ['amount', (params: TransactionInlineEditParams) => editTransactionAmountInline(translate, params, 500), () => updateMoneyRequestAmountAndCurrency],
+            ['tag', (params: TransactionInlineEditParams) => editTransactionTagInline(params, 'Project1'), () => updateMoneyRequestTag],
+        ])("forwards the parent report's RNVP when editing %s", (_field, edit, getDelegate) => {
+            // Given the parent report's RNVP, which marks its title as a formula, read by the caller for this row
+            const parentReportNameValuePairs: ReportNameValuePairs = {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                expensify_text_title: {
+                    fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                    name: 'Title',
+                    type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                    defaultValue: '{report:startdate} - {report:total}',
+                    deletable: false,
+                    target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                    values: [],
+                    keys: [],
+                    externalIDs: [],
+                    disabledOptions: [],
+                    orderWeight: 1,
+                    isTax: false,
+                },
+            };
+
+            // When the field is edited inline
+            edit({...buildParams(), parentReportNameValuePairs});
+
+            // Then the write gets that RNVP entry, which it needs to recalculate the formula title without reading the whole collection
+            expect(getDelegate()).toHaveBeenCalledWith(expect.objectContaining({parentReportNameValuePairs}));
         });
 
         it('clears the merchant instead of discarding the edit', () => {
@@ -918,7 +982,7 @@ describe('TransactionInlineEdit', () => {
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
         });
 
-        it('rejects a description past the character limit without saving', () => {
+        it('rejects a description past the saved HTML limit without saving', () => {
             // Given a description longer than the description step allows
             const tooLongDescription = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
 
@@ -926,7 +990,53 @@ describe('TransactionInlineEdit', () => {
             const rejection = editTransactionDescriptionInline(translate, buildParams(), tooLongDescription);
 
             // Then the edit is dropped so the cell reverts instead of storing text the description step would refuse
-            expect(rejection).toBe(`common.error.characterLimitExceedCounter|${tooLongDescription.length}|${CONST.DESCRIPTION_LIMIT}`);
+            expect(rejection).toBe('iou.error.descriptionTooLong');
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        describe.each([
+            ['links', 'see https://example.com/x'],
+            ['line breaks', 'a\nb'],
+            ['escaped characters', 'a & b < c'],
+            ['multibyte text', 'é'.repeat(498)],
+        ])('description HTML byte boundaries with %s', (_name, prefix) => {
+            it.each([999, 1000, 1001])('validates %i bytes of parsed HTML before saving', (byteLength) => {
+                // Given formatting and encoding can make a short input exceed the saved HTML limit
+                const prefixByteLength = StringUtils.getUTF8ByteLength(getParsedComment(`${prefix} `));
+                const description = `${prefix} ${'a'.repeat(byteLength - prefixByteLength)}`;
+                expect(StringUtils.getUTF8ByteLength(getParsedComment(description))).toBe(byteLength);
+                expect(description.length).toBeLessThan(CONST.DESCRIPTION_LIMIT);
+
+                // When that description is saved from the table
+                const rejection = editTransactionDescriptionInline(translate, buildParams(), description);
+
+                // Then the inclusive byte limit, rather than the Markdown length, determines whether it is submitted
+                if (byteLength > CONST.DESCRIPTION_LIMIT) {
+                    expect(rejection).toBe('iou.error.descriptionTooLong');
+                    expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+                    expect(markInFlightSearchRequestsStale).not.toHaveBeenCalled();
+                    expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+                    return;
+                }
+                expect(rejection).toBeUndefined();
+                expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: description}));
+            });
+        });
+
+        it.each([500, 501])('validates %i accented characters by UTF-8 size', (count) => {
+            // Given each accented character occupies two UTF-8 bytes without HTML expansion
+            const description = 'é'.repeat(count);
+
+            // When the description is saved from the table
+            const rejection = editTransactionDescriptionInline(translate, buildParams(), description);
+
+            // Then 500 characters fit exactly and 501 are rejected without a request
+            if (count === 500) {
+                expect(rejection).toBeUndefined();
+                expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: description}));
+                return;
+            }
+            expect(rejection).toBe('iou.error.descriptionTooLong');
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 
@@ -943,7 +1053,7 @@ describe('TransactionInlineEdit', () => {
             expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: description}));
         });
 
-        it('counts a too-long description after trimming surrounding spaces', () => {
+        it('rejects a description still over the limit after trimming surrounding spaces', () => {
             // Given text that is still over the limit once the spaces the description step ignores are removed
             const description = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
             const paddedDescription = `  ${description}  `;
@@ -951,8 +1061,8 @@ describe('TransactionInlineEdit', () => {
             // When that description is saved from the table
             const rejection = editTransactionDescriptionInline(translate, buildParams(), paddedDescription);
 
-            // Then the toast uses the trimmed length, the same count the description step shows
-            expect(rejection).toBe(`common.error.characterLimitExceedCounter|${description.length}|${CONST.DESCRIPTION_LIMIT}`);
+            // Then the error does not misrepresent the HTML byte count as a character count
+            expect(rejection).toBe('iou.error.descriptionTooLong');
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 

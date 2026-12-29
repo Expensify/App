@@ -13,7 +13,6 @@ function createMockSearchContext(): {state: SearchStateContextValue; actions: Se
         currentSearchResults: undefined,
         currentSearchTransactionsByReportID: new Map(),
         currentSearchViolations: undefined,
-        approvalWorkflowRules: undefined,
         currentSelectedTransactionReportID: undefined,
         selectedReports: [],
         selectedTransactionIDs: [],
@@ -47,6 +46,7 @@ function createMockSearchContext(): {state: SearchStateContextValue; actions: Se
         setShouldResetSearchQuery: jest.fn(),
         setSortedReportIDs: jest.fn(),
         getSearchKeyForQuery: jest.fn(),
+        getCurrentSearchKey: jest.fn(),
     };
 
     return {state, actions};

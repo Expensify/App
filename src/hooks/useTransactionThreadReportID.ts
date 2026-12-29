@@ -1,5 +1,5 @@
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
+import {getAllNonDeletedTransactions, isSingleTransactionReport, shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -8,12 +8,14 @@ import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePaginatedReportActions from './usePaginatedReportActions';
 import useReportTransactionsCollection from './useReportTransactionsCollection';
+import useSingleExpenseReportView from './useSingleExpenseReportView';
 
 /**
  * Derives the single-transaction thread report IDs and filtered actions for a money request report.
  */
 function useTransactionThreadReportID(reportID: string | undefined) {
     const {isOffline} = useNetwork();
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
@@ -28,11 +30,14 @@ function useTransactionThreadReportID(reportID: string | undefined) {
 
     const transactionThreadReportID = getOneTransactionThreadReportID(moneyRequestReport, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
     const isSentMoneyReport = reportActions.some((action) => isSentMoneyReportAction(action));
-    const effectiveTransactionThreadReportID = isSentMoneyReport ? undefined : transactionThreadReportID;
+    const isTableView = shouldDisplayReportTableView(moneyRequestReport, visibleTransactions, shouldUseSingleExpenseTableView, reportActions);
+    const isSingleExpenseTableView = isTableView && isSingleTransactionReport(moneyRequestReport, visibleTransactions);
+    const effectiveTransactionThreadReportID = isSentMoneyReport || isTableView ? undefined : transactionThreadReportID;
 
     return {
         transactionThreadReportID,
         effectiveTransactionThreadReportID,
+        isSingleExpenseTableView,
         reportActions,
     };
 }

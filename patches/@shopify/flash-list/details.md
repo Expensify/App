@@ -214,3 +214,24 @@
 - Upstream PR/issue: https://github.com/Shopify/flash-list/issues/2334 (tracks the underlying web scrollbar oscillation addressed by patch 012; this patch releases the stale width lock after content changes).
 - E/App issue: https://github.com/Expensify/App/issues/103719
 - PR introducing patch: https://github.com/Expensify/App/pull/104066
+
+### [@shopify+flash-list+2.3.2+018+fix-inverted-mvcp-android-page-jump.patch](@shopify+flash-list+2.3.2+018+fix-inverted-mvcp-android-page-jump.patch)
+
+- Reason: Fixes inverted lists on Android jumping by about a page when newer items land after the list opened at `initialScrollIndex` (e.g. a chat opened at the unread marker or at a linked message while newer messages load). Patch `006` keeps the position for those items with a deferred `scrollTo`, and four gaps undid it:
+  1. **Skip flag left set by the initial scroll**: `scrollToOffset` sets `skipNextAndroidInvertedCorrection`, so the next data change after a caller's scroll is not corrected. `applyInitialScrollIndex` scrolls through `scrollToOffset` too, so the flag was still set when the first page landed after the initial scroll, and that page was not corrected. The initial scroll now restores the flag to its previous value.
+  2. **Stale re-scroll**: the `setTimeout(0)` re-scroll in `applyInitialScrollIndex` could fire after a page landed, cancel that page's correction and scroll back to the offset computed before it. It now does nothing when the data length changed since the offset was computed.
+  3. **Clamped scroll**: Android clamps `scrollTo` to the content that is mounted when it runs, so a correction or an initial scroll that runs before the new items are mounted stops at the end of the old content. The target is now kept until the next scroll event, and if that event stops at the end of the content short of the target, the scroll is repeated on the next frame (at most 3 times). `RecyclerView`'s scroll handler passes each event to the new `retryClampedAndroidInvertedScroll` before the `ignoreScrollEvents` check, since that window covers the correction's own scroll event.
+  4. **Anchor dropped by an overscroll**: patch `015` drops the anchor while the offset is smaller than `firstItemOffset`, which is always 0 for inverted lists. A fling that reaches the newest item overshoots to a negative offset for a moment, so the anchor was dropped there, and a page that landed before the anchor was taken again was not corrected. The check now counts a negative offset as 0.
+  Changes 1, 3 and 4 only run for inverted lists on Android. Change 2 runs on every platform, but it only skips a re-scroll whose offset no longer matches the data.
+- Files changed: `dist/recyclerview/RecyclerView.js`, `dist/recyclerview/hooks/useRecyclerViewController.js`, `dist/recyclerview/hooks/useRecyclerViewController.d.ts`
+- Upstream PR/issue: N/A, changes 1 and 3 fix the Android fallback added by patch `006`, and change 4 fixes the header check added by patch `015`
+- E/App issue: https://github.com/Expensify/App/issues/108656
+- PR introducing patch: https://github.com/Expensify/App/pull/108742
+
+### [@shopify+flash-list+2.3.2+019+drop-pending-autoscroll-without-threshold.patch](@shopify+flash-list+2.3.2+019+drop-pending-autoscroll-without-threshold.patch)
+
+- Reason: Lets a list turn `maintainVisibleContentPosition.autoscrollToBottomThreshold` off while an autoscroll is pending. `useBoundDetection` sets `pendingAutoscrollToBottom` while the list is within the threshold of its end, and scrolls to the end on the next data or size change. It only updated that flag while the threshold was `>= 0`, so a list that removed the threshold with the flag set still scrolled to the end once more, and nothing outside FlashList could clear the flag. The report list of an expense report sits at its end (the report's top, as the list is inverted) with the flag set, and has to stop the autoscroll while the keyboard opens for an input in the list: the list shrinks on every frame, its content moves up with the keyboard, and each autoscroll, which runs a frame or more later from JS, threw the content back down. `runAutoScrollToBottomCheck`, the only place that reads the flag, now clears it and returns when there is no threshold. A list that never sets a threshold never has the flag set, so nothing changes for it.
+- Files changed: `dist/recyclerview/hooks/useBoundDetection.js`
+- Upstream PR/issue: https://github.com/Shopify/flash-list/pull/2466
+- E/App issue: https://github.com/Expensify/App/issues/108934
+- PR introducing patch: https://github.com/Expensify/App/pull/109435

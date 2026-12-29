@@ -12,7 +12,7 @@ type ScrollWithKeyboardOptions = {
 
 /**
  * For a focused input only, and offsets past the end stop at the end. On native it follows the keyboard and re-applies
- * the offset for 2 s or until focus moves. On web it scrolls once the transition is over, as there are no keyboard frames.
+ * the offset for 2 s or until focus moves. On web it scrolls once the keyboard has opened, as there are no keyboard frames.
  */
 type ScrollWithKeyboard = (offset: number, options?: ScrollWithKeyboardOptions) => void;
 

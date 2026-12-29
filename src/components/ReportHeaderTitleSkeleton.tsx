@@ -5,10 +5,8 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import React from 'react';
-import {Circle} from 'react-native-svg';
 
-import SkeletonRect from './SkeletonRect';
-import SkeletonViewContentLoader from './SkeletonViewContentLoader';
+import Skeleton from './Skeleton';
 
 type ReportHeaderTitleSkeletonProps = {
     shouldAnimate?: boolean;
@@ -25,29 +23,31 @@ function ReportHeaderTitleSkeleton({shouldAnimate = true}: ReportHeaderTitleSkel
     const circleY = height / 2;
     const titleOffsetX = avatarSize + 15;
     return (
-        <SkeletonViewContentLoader
-            animate={shouldAnimate}
+        <Skeleton
+            shouldAnimate={shouldAnimate}
             width={styles.w100.width}
             height={height}
             backgroundColor={theme.skeletonLHNIn}
             foregroundColor={theme.skeletonLHNOut}
         >
-            <Circle
-                cx={radius}
-                cy={circleY}
-                r={radius}
+            <Skeleton.Circle
+                x={0}
+                y={circleY - radius}
+                diameter={avatarSize}
             />
-            <SkeletonRect
-                transform={[{translateX: titleOffsetX}, {translateY: circleY - 12}]}
+            <Skeleton.Rect
+                x={titleOffsetX}
+                y={circleY - 12}
                 width="30%"
-                height="8"
+                height={8}
             />
-            <SkeletonRect
-                transform={[{translateX: titleOffsetX}, {translateY: circleY + 8}]}
+            <Skeleton.Rect
+                x={titleOffsetX}
+                y={circleY + 8}
                 width="40%"
-                height="8"
+                height={8}
             />
-        </SkeletonViewContentLoader>
+        </Skeleton>
     );
 }
 

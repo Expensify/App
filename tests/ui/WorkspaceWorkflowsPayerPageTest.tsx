@@ -47,7 +47,6 @@ jest.mock(
         ({children}: {children: React.ReactNode}) =>
             children,
 );
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@pages/workspace/workflows/WorkspaceWorkflowsPayerSuccessPage', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/SelectionListWithSections', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/UserListItem', () => jest.fn(() => null));

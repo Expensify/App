@@ -42,6 +42,12 @@ jest.mock('@hooks/useAndroidBackButtonHandler', () => ({
     },
 }));
 
+// The hook needs a navigator to know whether the sign-in screen is focused, and these tests render the screen without one.
+jest.mock('@hooks/useShouldSignInThroughClassic', () => ({
+    __esModule: true,
+    default: () => false,
+}));
+
 // SignInPage renders a full themed layout with form children. None of it participates in navigateBack.
 jest.mock('@pages/signin/SignInPageLayout', () => 'SignInPageLayout');
 jest.mock('@pages/signin/LoginForm', () => 'LoginForm');
@@ -61,7 +67,6 @@ jest.mock('@components/CustomStatusBarAndBackground', () => 'CustomStatusBarAndB
 // Read lazily: jest hoists this factory above the constant below.
 jest.mock('@components/OnyxListItemProvider', () => ({useSession: () => ({authTokenType: mockAnonymousAuthTokenType})}));
 jest.mock('@components/ScreenWrapper', () => 'ScreenWrapper');
-jest.mock('@components/HeaderWithBackButton', () => 'HeaderWithBackButton');
 
 describe('sign-in Android hardware back handling', () => {
     beforeEach(() => {

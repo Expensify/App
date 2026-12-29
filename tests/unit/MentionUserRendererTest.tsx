@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
+import FSClassView from '@components/FSClassView';
 import MentionUserRenderer from '@components/HTMLEngineProvider/HTMLRenderers/MentionUserRenderer';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -18,8 +19,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {PersonalDetails, Report, ReportAction} from '@src/types/onyx';
 
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 import type {ComponentProps, ComponentType, ReactNode} from 'react';
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -45,8 +46,8 @@ jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({
     showContextMenu: jest.fn(),
 }));
 
-// Simplify react-native-render-html children renderer to just echo the provided data
-jest.mock('react-native-render-html', () => {
+// Simplify @native-html/render children renderer to just echo the provided data
+jest.mock('@native-html/render', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
     const {Text: TextComponent} = jest.requireActual<{Text: React.ComponentType}>('react-native');
     return {
@@ -158,13 +159,14 @@ function withProvider(children: ReactNode, overrides: ContextMenuStateOverrides 
     );
 }
 
-function renderMention(props: {tnode: ComponentProps<typeof MentionUserRenderer>['tnode']; style?: ComponentProps<typeof MentionUserRenderer>['style']}) {
+function renderMention(props: {tnode: ComponentProps<typeof MentionUserRenderer>['tnode']; style?: ComponentProps<typeof MentionUserRenderer>['style']; isMasked?: boolean}) {
     const mentionProps = createMock<ComponentProps<typeof MentionUserRenderer>>({
         tnode: props.tnode,
         TDefaultRenderer: () => null,
         style: props.style ?? {},
     });
-    return render(withProvider(<MentionUserRenderer {...mentionProps} />));
+    const mention = <MentionUserRenderer {...mentionProps} />;
+    return render(withProvider(props.isMasked ? <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{mention}</FSClassView> : mention));
 }
 
 // Helper to build a minimal tnode-like object used by the component
@@ -231,6 +233,33 @@ describe('MentionUserRenderer', () => {
         renderMention({tnode});
         expect(screen.getByText('@(201) 867-5309')).toBeVisible();
         expect(screen.queryByText('expensify.sms')).not.toBeVisible();
+    });
+
+    test('names the mention by the text it shows', () => {
+        // Given a mention of a user whose login is a phone number
+        mockPersonalDetails = {
+            104: {login: '+15005550006', displayName: 'John Doe'},
+        };
+
+        // When it renders outside a masked view
+        renderMention({tnode: buildTNode({accountID: '104'})});
+
+        // Then screen readers read the shown mention instead of the profile route behind it
+        expect(screen.getByLabelText('@+15005550006')).toBeVisible();
+    });
+
+    test('leaves the mention unlabeled inside a masked view', () => {
+        // Given the same mention
+        mockPersonalDetails = {
+            105: {login: '+15005550006', displayName: 'John Doe'},
+        };
+
+        // When it renders inside a masked view, where FullStory masks the text but records attributes as they are
+        renderMention({tnode: buildTNode({accountID: '105'}), isMasked: true});
+
+        // Then the label is empty, so the phone number stays out of the recording and screen readers read the shown text instead
+        expect(screen.queryByLabelText('@+15005550006')).toBeNull();
+        expect(screen.getByText('@+15005550006')).toBeVisible();
     });
 
     test('renders null when neither accountID nor mention data is provided', () => {

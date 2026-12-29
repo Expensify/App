@@ -256,6 +256,25 @@ describe('insightsAccess', () => {
             });
         });
 
+        it('drops the Paid stage from every chart when no workspace in scope has payments', () => {
+            // Given an administered workspace with approvals on and payments off
+            const policy = {
+                ...buildPolicy(1, CONST.POLICY.ROLE.ADMIN),
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+            };
+
+            // When the Efficiency stages to show are resolved
+            const stages = getEnabledEfficiencyStages([policy]);
+
+            // Then both charts leave out only the Paid stage, matching Most time to pay, which is hidden when payments are off
+            const expectedStages = [CONST.SEARCH.WORKFLOW_STAGES.CREATED_SUBMITTED, CONST.SEARCH.WORKFLOW_STAGES.SUBMITTED_APPROVED];
+            expect(stages).toEqual({
+                headline: expectedStages,
+                processingTime: expectedStages,
+            });
+        });
+
         it('keeps the approval stage for a mixed scope where any workspace has approvals', () => {
             // Given one administered workspace with approvals and one without
             const approvingPolicy = {

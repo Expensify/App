@@ -130,27 +130,11 @@ describe('SubmitPlanWelcomeModalGuard', () => {
         // The eligible user's domain security group forbids creating workspaces, so the modal (whose CTA
         // creates a Submit workspace) must not be shown.
         const restrictedDomain = 'restricted.example.com';
-        await Onyx.merge(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[restrictedDomain]: 'group1'});
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.SECURITY_GROUP}group1`, {enableRestrictedPolicyCreation: true});
-        await waitForBatchedUpdates();
-        // The guard reads the email from its cached session, populated via its SESSION subscription.
-        await markSessionReady({authToken: 'test-token', accountID: 123, email: `employee@${restrictedDomain}`});
-
-        const result = SubmitPlanWelcomeModalGuard.evaluate(mockState, mockAction, defaultContext);
-        expect(result.type).toBe('ALLOW');
-    });
-
-    it("should allow when the user's domain restricts workspace creation via a migrated security group", async () => {
-        // Same case as the previous test, but the membership is the migrated object form and the group lives under the
-        // sharedNVP collection instead of the legacy SECURITY_GROUP collection.
-        // Given an eligible user with an object membership for their domain
-        await setUpEligibleUser();
-        const restrictedDomain = 'restricted.example.com';
         const securityGroupID = '654321';
         const ownerAccountID = 456;
         await Onyx.merge(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[restrictedDomain]: {securityGroupID, ownerAccountID}});
 
-        // Given the group forbids creating workspaces, stored under the sharedNVP key
+        // Given the group forbids creating workspaces
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${ownerAccountID}`, {enableRestrictedPolicyCreation: true});
         await waitForBatchedUpdates();
         // The guard reads the email from its cached session, populated via its SESSION subscription.

@@ -7,14 +7,16 @@ import Tooltip from '@components/Tooltip';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useThrottledButtonState from '@hooks/useThrottledButtonState';
+import useThrottledPress from '@hooks/useThrottledPress';
 
 import getButtonState from '@libs/getButtonState';
+import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {ComponentRef} from 'react';
 import type {StyleProp, TextProps, TextStyle, ViewStyle} from 'react-native';
 import type {DistributedOmit} from 'type-fest';
 
@@ -25,8 +27,10 @@ import type PressableProps from './GenericPressable/types';
 
 import PressableWithoutFeedback from './PressableWithoutFeedback';
 
-type PressableWithDelayToggleProps = DistributedOmit<PressableProps, 'sentryLabel'> &
+type PressableWithDelayToggleProps = DistributedOmit<PressableProps, 'sentryLabel' | 'onPress'> &
     WithRequiredSentryLabel & {
+        /** False or a rejected promise leaves the control available for retry. */
+        onPress?: () => boolean | void | Promise<boolean | void>;
         text?: string;
 
         /** The text to display once the pressable is pressed */
@@ -99,17 +103,9 @@ function PressableWithDelayToggle({
 }: PressableWithDelayToggleProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const [isActive, temporarilyDisableInteractions] = useThrottledButtonState();
+    const [isActive, updatePressState] = useThrottledPress(() => onPress?.());
     const lazyIcons = useMemoizedLazyExpensifyIcons(['Checkmark']);
     const resolvedIconChecked = iconChecked ?? lazyIcons.Checkmark;
-
-    const updatePressState = () => {
-        if (!isActive) {
-            return;
-        }
-        temporarilyDisableInteractions();
-        onPress?.();
-    };
 
     const tooltipTexts = !isActive ? tooltipTextChecked : tooltipText;
     // Using || intentionally so empty string tooltip/text values fall through to the next fallback
@@ -179,15 +175,17 @@ function PressableWithDelayToggle({
         </>
     );
 
+    const setInlineRef = (node: ComponentRef<typeof Text> | null) => mergeRefs(ref)(node);
+
     return inline ? (
         // Due to limitations in RN regarding the vertical text alignment of non-Text elements,
         // for elements that are supposed to be inline, we need to use a Text element instead
         // of a Pressable
         <Text
-            // Using `ref as any` due to variable component (Text or View) based on 'inline' prop; TypeScript workaround.
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment
-            ref={ref as any}
-            onPress={updatePressState}
+            ref={ref ? setInlineRef : undefined}
+            onPress={() => {
+                updatePressState();
+            }}
             accessibilityLabel={accessibilityLabel}
             suppressHighlighting
             accessibilityRole={accessibilityRole}

@@ -34,7 +34,10 @@ type ExpenseHeaderApprovalButtonProps = {
     isDelegateAccessRestricted: boolean;
 
     /** Callback when approval is confirmed */
-    onApprove: (isFullApproval: boolean) => void;
+    onApprove: (isFullApproval: boolean, menuHidden?: Promise<void>) => void | Promise<void>;
+
+    /** Set it when onApprove reads Onyx, so the held expenses menu runs it at the press and passes menuHidden */
+    shouldPassMenuHidden?: boolean;
 
     /** The anchor alignment of the popover menu */
     anchorAlignment?: AnchorAlignment;
@@ -80,15 +83,18 @@ type ApprovalOption = {
     value: string;
     text: string;
     icon: IconAsset;
-    onSelected: () => void;
+    onSelected: (menuHidden?: Promise<void>) => void | Promise<void>;
+    shouldPassMenuHidden?: boolean;
     keyForList: string;
     sentryLabel: SentryLabel;
 };
 
 type ApprovalDropdownOptionProps = {
     moneyRequestReport: OnyxEntry<Report>;
-    onPartialApprove: () => void;
-    onFullApprove: () => void;
+    onPartialApprove: (menuHidden?: Promise<void>) => void | Promise<void>;
+    onFullApprove: (menuHidden?: Promise<void>) => void | Promise<void>;
+    /** Set it when onPartialApprove and onFullApprove read Onyx, so they run at the press and get menuHidden */
+    shouldPassMenuHidden?: boolean;
     translate: LocaleContextProps['translate'];
     illustrations: Record<'ThumbsUp' | 'DocumentCheck', IconAsset>;
     shouldShowPayButton: boolean;
@@ -103,6 +109,7 @@ type ApprovalDropdownOptionProps = {
 function getApprovalDropdownOptions({
     onPartialApprove,
     onFullApprove,
+    shouldPassMenuHidden,
     translate,
     illustrations,
     moneyRequestReport,
@@ -122,6 +129,7 @@ function getApprovalDropdownOptions({
             text: `${translate('iou.approveOnly')} ${nonHeldAmount}`,
             icon: illustrations.ThumbsUp,
             onSelected: onPartialApprove,
+            shouldPassMenuHidden,
             keyForList: APPROVE_PARTIAL,
             sentryLabel: CONST.SENTRY_LABEL.APPROVE_MENU.OPTION.PARTIAL,
         });
@@ -132,6 +140,7 @@ function getApprovalDropdownOptions({
         text: `${translate('iou.approve')} ${fullAmount}`,
         icon: illustrations.DocumentCheck,
         onSelected: onFullApprove,
+        shouldPassMenuHidden,
         keyForList: APPROVE_FULL,
         sentryLabel: CONST.SENTRY_LABEL.APPROVE_MENU.OPTION.FULL,
     });
@@ -144,6 +153,7 @@ function ExpenseHeaderApprovalButton({
     isAnyTransactionOnHold,
     isDelegateAccessRestricted,
     onApprove,
+    shouldPassMenuHidden,
     anchorAlignment,
     moneyRequestReport,
     transactions,
@@ -168,8 +178,9 @@ function ExpenseHeaderApprovalButton({
     if (shouldShowDropdown) {
         const hasOnlyHeldExpenses = hasOnlyHeldExpensesReportUtils(transactions);
         const approvalOptions = getApprovalDropdownOptions({
-            onPartialApprove: () => onApprove(false),
-            onFullApprove: () => onApprove(true),
+            onPartialApprove: (menuHidden) => onApprove(false, menuHidden),
+            onFullApprove: (menuHidden) => onApprove(true, menuHidden),
+            shouldPassMenuHidden,
             translate,
             illustrations,
             moneyRequestReport,

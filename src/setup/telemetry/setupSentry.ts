@@ -11,8 +11,9 @@ import {
     reportingObserverIntegration,
     thirdPartyErrorFilterIntegration,
     tracingIntegration,
+    urlCredentialFilterIntegration,
 } from '@libs/telemetry/integrations';
-import {processBeforeSendLogs, processBeforeSendSpan, processBeforeSendTransactions} from '@libs/telemetry/middlewares';
+import {processBeforeSendLogs, processBeforeSendMetric, processBeforeSendSpan, processBeforeSendTransactions} from '@libs/telemetry/middlewares';
 import getAppVersion from '@libs/VersionUtils';
 
 import CONFIG from '@src/CONFIG';
@@ -46,6 +47,7 @@ function setupSentry(): void {
         consoleIntegration,
         reportingObserverIntegration,
         ...THIRD_PARTY_NOISE_INTEGRATIONS,
+        urlCredentialFilterIntegration,
     ].filter((integration): integration is NonNullable<typeof integration> => integration !== undefined);
 
     Sentry.init({
@@ -88,6 +90,7 @@ function setupSentry(): void {
         beforeSendSpan: processBeforeSendSpan,
         enableLogs: true,
         beforeSendLog: processBeforeSendLogs,
+        beforeSendMetric: processBeforeSendMetric,
         // Native SDK is initialized early in Application.onCreate (Android) and AppDelegate (iOS)
         // via SentryNativeSDKManager so native code can report to Sentry before JS loads.
         autoInitializeNativeSdk: false,

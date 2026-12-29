@@ -4,6 +4,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import * as API from '@libs/API';
 import type {GetTransactionsForMergingParams, MergeTransactionParams} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {normalizeAttendeesForAPI} from '@libs/AttendeeUtils';
 import Log from '@libs/Log';
 import {
     areTransactionsEligibleForMerge,
@@ -212,7 +213,8 @@ function getTransactionsForMergingLocally(
         // Resolve admin status against the candidate’s own workspace. If the policy is absent from
         // the local cache we cannot verify access, so we exclude the candidate rather than assuming
         // admin rights.
-        const candidateReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] ?? getReportOrDraftReport({reportID: transaction.reportID});
+        // REPORT_DRAFT only ever holds the chats of a workspace being created or an optimistic chat from the share flow, so an expense report never has a draft to resolve
+        const candidateReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`] ?? getReportOrDraftReport({reportID: transaction.reportID, reportDraft: {}});
         if (!candidateReport) {
             return false;
         }
@@ -227,7 +229,13 @@ function getTransactionsForMergingLocally(
         return (
             areTransactionsEligibleForMerge(targetTransaction, transaction) &&
             !isTransactionPendingDelete(transaction) &&
-            isMoneyRequestReportEligibleForMerge(candidateReport, isCandidateAdmin, rules, getLoginByAccountID(candidateReport.ownerAccountID, personalDetails))
+            isMoneyRequestReportEligibleForMerge(
+                candidateReport,
+                isCandidateAdmin,
+                rules,
+                getLoginByAccountID(candidateReport.ownerAccountID, personalDetails),
+                getLoginByAccountID(candidateReport.managerID, personalDetails),
+            )
         );
     });
 
@@ -532,7 +540,7 @@ function mergeTransactionRequest({
             comment: mergeTransaction.description,
             customUnit: mergeTransaction.customUnit,
             waypoints: mergeTransaction.waypoints ?? null,
-            attendees: mergeTransaction.attendees,
+            attendees: mergeTransaction.attendees && normalizeAttendeesForAPI(mergeTransaction.attendees),
             originalTransactionID: mergeTransaction.originalTransactionID,
             ...(mergeTransaction.odometerStart !== undefined && {odometerStart: mergeTransaction.odometerStart}),
             ...(mergeTransaction.odometerEnd !== undefined && {odometerEnd: mergeTransaction.odometerEnd}),
@@ -596,7 +604,7 @@ function mergeTransactionRequest({
 
         const transactionToDelete = mergeTransaction.reportID === targetTransaction.reportID ? sourceTransaction : targetTransaction;
         const transactionsOfDeletableReport = Object.values(transactionsOfDeletableReportCollection);
-        const deletableReport = getReportOrDraftReport({reportID: transactionToDelete.reportID});
+        const deletableReport = getReportOrDraftReport({reportID: transactionToDelete.reportID, reportDraft: {}});
         const reportPreviewActionIDOfDeletableReport = deletableReport?.parentReportActionID;
         const optimisticReportDeletionData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> =
             transactionsOfDeletableReport.length === 1
@@ -615,7 +623,7 @@ function mergeTransactionRequest({
                       {
                           onyxMethod: Onyx.METHOD.SET,
                           key: `${ONYXKEYS.COLLECTION.REPORT}${transactionToDelete.reportID}`,
-                          value: getReportOrDraftReport({reportID: transactionToDelete.reportID}) ?? null,
+                          value: deletableReport ?? null,
                       },
                   ]
                 : [];
@@ -741,11 +749,19 @@ function mergeTransactionRequest({
     // Optimistic delete duplicated transaction violations
     const optimisticTransactionViolations: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>> = [targetTransaction.transactionID, sourceTransaction.transactionID].map(
         (id) => {
-            const violations = allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + id] ?? [];
+            const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}` as const;
+
+            // The target's violations were already recalculated for the merged values. Rebuilding them from the
+            // pre-merge violations would bring back ones that no longer apply, e.g. "Multiple attendees required".
+            const recalculatedViolations = onyxTargetTransactionData.optimisticData?.findLast(
+                (update): update is Extract<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>, {onyxMethod: typeof Onyx.METHOD.SET | typeof Onyx.METHOD.MERGE}> =>
+                    update.key === violationsKey && (update.onyxMethod === Onyx.METHOD.SET || update.onyxMethod === Onyx.METHOD.MERGE),
+            )?.value;
+            const violations = recalculatedViolations ?? allTransactionViolations?.[violationsKey] ?? [];
 
             return {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}`,
+                key: violationsKey,
                 value: violations.filter((violation) => violation.name !== CONST.VIOLATIONS.DUPLICATED_TRANSACTION),
             };
         },

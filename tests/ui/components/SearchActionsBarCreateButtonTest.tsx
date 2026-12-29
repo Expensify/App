@@ -6,6 +6,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import SearchActionsBarCreateButton from '@components/Search/SearchPageHeader/SearchActionsBarCreateButton';
 
+import {startDistanceRequest, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {createNewReport} from '@libs/actions/Report';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -14,11 +15,13 @@ import Navigation from '@libs/Navigation/Navigation';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Rule} from '@src/types/onyx';
 
 import {getUnixTime, subDays} from 'date-fns';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
@@ -37,7 +40,8 @@ jest.mock('@libs/actions/Report', () => ({
 
 jest.mock('@libs/interceptAnonymousUser', () => jest.fn((callback: () => void) => callback()));
 
-jest.mock('@libs/actions/IOU', () => ({
+jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/MoneyRequest'),
     startMoneyRequest: jest.fn(),
     startDistanceRequest: jest.fn(),
 }));
@@ -57,16 +61,11 @@ jest.mock('@hooks/useCreateEmptyReportConfirmation', () => () => ({
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => () => true);
 
-// Real usePreferredPolicy, with a switch to report the domain security group as still loading
-const mockSecurityGroupLoading = {value: false};
-jest.mock('@hooks/usePreferredPolicy', () => {
-    const {default: actualUsePreferredPolicy} = jest.requireActual<{default: () => Record<string, unknown>}>('@hooks/usePreferredPolicy');
-    return () => ({...actualUsePreferredPolicy(), ...(mockSecurityGroupLoading.value ? {isLoadingPreferredPolicy: true} : {})});
-});
-
 const mockNavigate = jest.mocked(Navigation.navigate);
 const mockCreateNewReport = jest.mocked(createNewReport);
 const mockInterceptAnonymousUser = jest.mocked(interceptAnonymousUser);
+const mockStartMoneyRequest = jest.mocked(startMoneyRequest);
+const mockStartDistanceRequest = jest.mocked(startDistanceRequest);
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const CURRENT_USER_EMAIL = 'user@test.com';
@@ -122,7 +121,6 @@ describe('SearchActionsBarCreateButton', () => {
 
     afterEach(async () => {
         jest.clearAllMocks();
-        mockSecurityGroupLoading.value = false;
         await act(async () => {
             await Onyx.clear();
         });
@@ -141,21 +139,6 @@ describe('SearchActionsBarCreateButton', () => {
 
         // Then "Create report" option is visible
         expect(screen.getByText(translateLocal('report.newReport.createReport'))).toBeOnTheScreen();
-    });
-
-    it('should hide the "Create report" menu item while the domain security group is still loading', async () => {
-        // Given the domain security group has not loaded yet, so a preferred-workspace lock would read as "not restricted"
-        mockSecurityGroupLoading.value = true;
-
-        // When component is rendered and the Create menu is opened
-        renderComponent();
-        await waitForBatchedUpdatesWithAct();
-        fireEvent.press(screen.getByText(translateLocal('common.create')));
-        await waitForBatchedUpdatesWithAct();
-
-        // Then "Create report" is not offered, so it can't create on the wrong workspace or silently do nothing
-        expect(screen.queryByText(translateLocal('report.newReport.createReport'))).not.toBeOnTheScreen();
-        expect(screen.getByText(translateLocal('iou.createExpense'))).toBeOnTheScreen();
     });
 
     it('should navigate to upgrade path when no valid policy exists', async () => {
@@ -236,8 +219,8 @@ describe('SearchActionsBarCreateButton', () => {
         expect(mockCreateNewReport).toHaveBeenCalled();
     });
 
-    it('should open the empty report confirmation when an empty report appears while the menu is closed', async () => {
-        // Given user has a single valid policy and the component is rendered with the menu closed, so the empty report check is skipped
+    it('should open the empty report confirmation when an empty report is added after the button renders', async () => {
+        // Given user has a single valid policy and the component is rendered with the menu closed
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${MOCK_POLICY_ID}`, MOCK_POLICY);
             await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, MOCK_POLICY_ID);
@@ -246,7 +229,7 @@ describe('SearchActionsBarCreateButton', () => {
         renderComponent();
         await waitForBatchedUpdatesWithAct();
 
-        // And an empty open expense report owned by the user appears while the menu is closed
+        // And an empty open expense report owned by the user is added after the button renders
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}empty-report`, {
                 reportID: 'empty-report',
@@ -266,7 +249,7 @@ describe('SearchActionsBarCreateButton', () => {
         fireEvent.press(createReportItem, createMockPressEvent(createReportItem));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the confirmation opens instead of creating a report, because the check runs as soon as the menu is visible
+        // Then the confirmation opens instead of creating a report, because the check reads the reports when "Create report" is pressed
         expect(mockOpenCreateReportConfirmation).toHaveBeenCalled();
         expect(mockCreateNewReport).not.toHaveBeenCalled();
     });
@@ -487,5 +470,75 @@ describe('SearchActionsBarCreateButton', () => {
         expect(mockCreateNewReport).toHaveBeenCalledWith(expect.objectContaining({policy: expect.objectContaining({id: preferredPolicyID})}));
         expect(mockCreateNewReport.mock.calls.at(0)?.at(0)).toHaveProperty('personalDetailsByLogins', expect.any(Object));
         expect(mockNavigate).not.toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.NEW_REPORT_WORKSPACE_SELECTION.path));
+    });
+
+    describe('values read at the press', () => {
+        const DRAFT_TRANSACTION_ID = 'draft-1';
+        const RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}rule-1` as const;
+        const STORED_RULE = createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: MOCK_POLICY_ID});
+
+        async function openCreateMenu() {
+            renderComponent();
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(translateLocal('common.create')));
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        async function pressMenuItem(text: string) {
+            const item = screen.getByText(text);
+            fireEvent.press(item, createMockPressEvent(item));
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        beforeEach(async () => {
+            // Given a signed in user with a workspace and a draft expense left over from an earlier flow
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${MOCK_POLICY_ID}`, MOCK_POLICY);
+                await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, MOCK_POLICY_ID);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${DRAFT_TRANSACTION_ID}`, {transactionID: DRAFT_TRANSACTION_ID});
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('starts an expense that clears the stored drafts, for the stored session', async () => {
+            // Given the Create menu is open
+            await openCreateMenu();
+
+            // When "Create expense" is pressed
+            await pressMenuItem(translateLocal('iou.createExpense'));
+
+            // Then the expense flow starts with the stored drafts to clear
+            expect(mockStartMoneyRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), [DRAFT_TRANSACTION_ID]);
+            // And the anonymous check got the stored session
+            expect(mockInterceptAnonymousUser).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({email: CURRENT_USER_EMAIL}));
+        });
+
+        it('starts a distance expense that clears the stored drafts, for the stored session', async () => {
+            // Given the Create menu is open
+            await openCreateMenu();
+
+            // When "Track distance" is pressed
+            await pressMenuItem(translateLocal('iou.trackDistance'));
+
+            // Then the distance flow starts with the stored drafts to clear
+            expect(mockStartDistanceRequest).toHaveBeenCalledWith(CONST.IOU.TYPE.CREATE, expect.any(String), [DRAFT_TRANSACTION_ID]);
+            // And the anonymous check got the stored session
+            expect(mockInterceptAnonymousUser).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({email: CURRENT_USER_EMAIL}));
+        });
+
+        it('creates the report with the stored onboarding choice and rules', async () => {
+            // Given a track-intent user with a rule stored, and the Create menu open
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL});
+                await Onyx.set(RULE_KEY, STORED_RULE);
+            });
+            await openCreateMenu();
+
+            // When "Create report" is pressed
+            await pressMenuItem(translateLocal('report.newReport.createReport'));
+
+            // Then the report is created with the onboarding choice and rules useCreateReport read at the press
+            expect(mockCreateNewReport).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true, rules: {[RULE_KEY]: STORED_RULE}}));
+        });
     });
 });

@@ -27,12 +27,12 @@ const ALL_COLUMNS: SearchCustomColumnIds[] = [
 const DEFAULT_COLUMNS: SearchCustomColumnIds[] = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT];
 const GROUP_COLUMNS: SearchCustomColumnIds[] = [CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL];
 
-function renderColumnsList({onSave = jest.fn(), isGrouped = false, currentColumns = DEFAULT_COLUMNS} = {}) {
+function renderColumnsList({onSave = jest.fn(), isGrouped = false, currentColumns = DEFAULT_COLUMNS, defaultSelectedColumns = DEFAULT_COLUMNS} = {}) {
     render(
         <NavigationContainer>
             <ColumnsSettingsList
                 allColumns={ALL_COLUMNS}
-                defaultSelectedColumns={DEFAULT_COLUMNS}
+                defaultSelectedColumns={defaultSelectedColumns}
                 currentColumns={currentColumns}
                 requiredColumns={new Set([CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT])}
                 onSave={onSave}
@@ -133,5 +133,31 @@ describe('ColumnsSettingsList search', () => {
 
         // Then the default expense columns the groups showed are saved with Merchant, instead of being dropped as if they were unchecked
         expect(onSave).toHaveBeenCalledWith([CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL, ...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT]);
+    });
+});
+
+describe('ColumnsSettingsList reset link', () => {
+    it('hides Reset columns while the selection matches the defaults', () => {
+        // Given the columns page showing the default columns, with unchecked columns listed between them in the full column order
+        renderColumnsList();
+
+        // Then there is nothing to reset, so the link is hidden
+        expect(screen.queryByText('Reset columns')).not.toBeOnTheScreen();
+    });
+
+    it('resets to the defaults in the order they were given', () => {
+        // Given defaults in a different order than the full column list, as the report passes the columns its table shows
+        const tableColumns: SearchCustomColumnIds[] = [CONST.SEARCH.TABLE_COLUMNS.TAG, CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT];
+        const onSave = renderColumnsList({currentColumns: tableColumns, defaultSelectedColumns: tableColumns});
+        expect(screen.queryByText('Reset columns')).not.toBeOnTheScreen();
+
+        // When the user unchecks Tag, then resets the columns and saves
+        fireEvent.press(screen.getByText('Tag'));
+        fireEvent.press(screen.getByText('Reset columns'), {preventDefault: jest.fn()});
+        fireEvent.press(screen.getByText('Save'));
+
+        // Then the reset brings back the defaults in their order and hides the link, so saving keeps the table as it was
+        expect(screen.queryByText('Reset columns')).not.toBeOnTheScreen();
+        expect(onSave).toHaveBeenCalledWith(tableColumns);
     });
 });

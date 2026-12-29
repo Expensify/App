@@ -7,7 +7,7 @@ import {isBillableEnabledOnPolicy} from '@libs/MoneyRequestReportUtils';
 import {shouldShowConfirmationDate} from '@libs/MoneyRequestUtils';
 import {canShowReimbursableToggleForPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasEnabledTags} from '@libs/TagsOptionsListUtils';
-import {getCurrency, isCardTransactionReimbursableEditable, isManagedCardTransaction, shouldShowAttendees as shouldShowAttendeesTransactionUtils} from '@libs/TransactionUtils';
+import {getCurrency, isCardTransactionReimbursableEditable, isManagedCardTransaction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import type {IOUAction, IOUType} from '@src/CONST';
@@ -80,7 +80,6 @@ function useFooterDerivedFlags({
     const isCreatingTrackExpense = action === CONST.IOU.ACTION.CREATE && iouType === CONST.IOU.TYPE.TRACK;
 
     const shouldShowTags = (isPolicyExpenseChat || isUnreported || isCreatingTrackExpense) && hasEnabledTags(policyTagLists);
-    const shouldShowAttendees = shouldShowAttendeesTransactionUtils(iouType, policy);
 
     // For distance requests, don't show the merchant as there's already another "Distance" menu item.
     const shouldShowDate = shouldShowConfirmationDate(shouldShowSmartScanFields, isDistanceRequest);
@@ -91,7 +90,7 @@ function useFooterDerivedFlags({
     const canModifyTaxFields = !isReadOnly && !isDistanceRequest && !isPerDiemRequest;
 
     // A flag for showing the billable field
-    const shouldShowBillable = isBillableEnabledOnPolicy(policy);
+    const shouldShowBillable = !isTypeInvoice && isBillableEnabledOnPolicy(policy);
     // The workspace cash expense rules don't apply to card expenses, which follow their card feed's reimbursable setting instead
     const shouldShowReimbursable =
         (isPolicyExpenseChat || isTrackExpense) &&
@@ -110,7 +109,6 @@ function useFooterDerivedFlags({
         isUnreported,
         isCreatingTrackExpense,
         shouldShowTags,
-        shouldShowAttendees,
         shouldShowDate,
         canModifyTaxFields,
         shouldShowBillable,

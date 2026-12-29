@@ -9,7 +9,6 @@ import * as PersistedRequests from '@userActions/PersistedRequests';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList} from '@src/types/onyx';
-import type Report from '@src/types/onyx/Report';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -92,7 +91,8 @@ function getRestoredPersonalDetails(
  */
 const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSequentialQueue) =>
     requestResponse.then((response) => {
-        const currentRequestReportID = request?.data?.reportID as string;
+        const reportIDParam = request?.data?.reportID;
+        const currentRequestReportID = typeof reportIDParam === 'string' ? reportIDParam : undefined;
         const isCreatingNewReport = request?.command === WRITE_COMMANDS.OPEN_REPORT && !!request?.data?.createdReportActionID && !!currentRequestReportID;
         if (isCreatingNewReport) {
             // We're opening a new report, which can be a new or preexisting report
@@ -111,16 +111,16 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
                 continue;
             }
 
-            if (!onyxData.value) {
+            const report: unknown = onyxData.value;
+            if (!isRecord(report)) {
                 continue;
             }
 
-            const report: Report = onyxData.value as Report;
             const preexistingReportID = report.preexistingReportID;
-            if (!preexistingReportID) {
+            if (typeof preexistingReportID !== 'string' || !preexistingReportID) {
                 continue;
             }
-            const oldReportID = key.split(ONYXKEYS.COLLECTION.REPORT).at(-1) ?? request.data?.reportID ?? request.data?.optimisticReportID;
+            const oldReportID = key.slice(key.lastIndexOf(ONYXKEYS.COLLECTION.REPORT) + ONYXKEYS.COLLECTION.REPORT.length);
 
             if (isCreatingNewReport && currentRequestReportID === oldReportID) {
                 // move optimistic data to preexisting reportID, so it'll be cleaned up after preexisting report is returned successfully
@@ -133,14 +133,14 @@ const handleUnusedOptimisticID: Middleware = (requestResponse, request, isFromSe
                 const ongoingRequestReportIDParam = ongoingRequest?.data?.reportID ?? ongoingRequest?.data?.optimisticReportID;
                 if (ongoingRequest && ongoingRequestReportIDParam === oldReportID) {
                     const ongoingRequestClone = clone(ongoingRequest);
-                    ongoingRequestClone.data = deepReplaceKeysAndValues(ongoingRequest.data, oldReportID as string, preexistingReportID);
+                    ongoingRequestClone.data = deepReplaceKeysAndValues(ongoingRequest.data, oldReportID, preexistingReportID);
                     PersistedRequests.updateOngoingRequest(ongoingRequestClone);
                 }
             }
 
             for (const [index, persistedRequest] of PersistedRequests.getAll().entries()) {
                 const persistedRequestClone = clone(persistedRequest);
-                persistedRequestClone.data = deepReplaceKeysAndValues(persistedRequest.data, oldReportID as string, preexistingReportID);
+                persistedRequestClone.data = deepReplaceKeysAndValues(persistedRequest.data, oldReportID, preexistingReportID);
                 PersistedRequests.update(index, persistedRequestClone);
             }
         }

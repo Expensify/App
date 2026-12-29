@@ -19,8 +19,9 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setPolicyMemberCategoryVisibility} from '@libs/actions/Policy/Category';
 import {clearWorkspaceMembersSelectedForBulkEdit} from '@libs/actions/Policy/Member';
-import {getMemberVisibleCategoryNames} from '@libs/CategoryUtils';
+import {getDecodedCategoryName, getMemberVisibleCategoryNames} from '@libs/CategoryUtils';
 import Growl from '@libs/Growl';
+import {hasSameNames} from '@libs/MemberVisibilityUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -40,7 +41,7 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
-import CategoryVisibilitySelectionList from './CategoryVisibilitySelectionList';
+import MemberVisibilitySelectionList from './MemberVisibilitySelectionList';
 
 type WorkspaceMemberCategoryVisibilityPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> &
     PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_DETAILS_CATEGORY_VISIBILITY | typeof SCREENS.WORKSPACE.MEMBERS_BULK_CATEGORY_VISIBILITY>;
@@ -102,12 +103,12 @@ function WorkspaceMemberCategoryVisibilityPage({policy, route}: WorkspaceMemberC
                     categoryCount: translate('workspace.people.categoriesCount', {count: categoriesToSave.length}),
                     memberCount: translate('workspace.categories.membersCount', {count: accountIDs.length}),
                 }),
+                duration: CONST.GROWL.DURATION_LONG,
             });
             return;
         }
 
-        const hasChanges = categoriesToSave.length !== memberVisibleCategories.length || categoriesToSave.some((categoryName) => !memberVisibleCategories.includes(categoryName));
-        if (hasChanges) {
+        if (!hasSameNames(categoriesToSave, memberVisibleCategories)) {
             if (!memberLogin) {
                 return;
             }
@@ -138,10 +139,12 @@ function WorkspaceMemberCategoryVisibilityPage({policy, route}: WorkspaceMemberC
                         <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                     </View>
                 ) : (
-                    <CategoryVisibilitySelectionList
-                        categories={categories}
-                        initialSelectedCategoryNames={memberVisibleCategories}
+                    <MemberVisibilitySelectionList
+                        options={categories.map((category) => ({value: category.name, text: getDecodedCategoryName(category.name)}))}
+                        initialSelectedValues={memberVisibleCategories}
                         onSave={saveCategoryVisibility}
+                        requiredModalTitle={translate('workspace.people.categoryVisibilityRequiredModal.title')}
+                        requiredModalDescription={translate('workspace.people.categoryVisibilityRequiredModal.description')}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.CATEGORY_VISIBILITY_SAVE}
                     />
                 )}

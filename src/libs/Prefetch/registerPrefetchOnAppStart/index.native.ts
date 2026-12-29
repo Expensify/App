@@ -75,7 +75,11 @@ function removeAppVersionFromPrefetchBody(body: RequestInit['body']): RequestIni
     return prefetchBody;
 }
 
-function registerPrefetchTokenRefresh(): void {
+/**
+ * The refreshed token goes where the saved request carries its token: the Authorization header, or the body when the header
+ * is taken by the QA server's Cloudflare Access bearer.
+ */
+function registerPrefetchTokenRefresh(isAuthTokenInHeader: boolean): void {
     const credentials = getCredentials();
 
     clearTokenRefresh(NITRO_FETCH_TARGET);
@@ -95,7 +99,9 @@ function registerPrefetchTokenRefresh(): void {
         },
         body: buildAuthenticateBody(credentials),
         responseType: 'json',
-        formDataMappings: [{jsonPath: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN, field: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN}],
+        ...(isAuthTokenInHeader
+            ? {mappings: [{jsonPath: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN, header: CONST.HTTP_HEADER_NAMES.AUTHORIZATION, valueTemplate: 'Bearer {{value}}'}]}
+            : {formDataMappings: [{jsonPath: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN, field: CONST.HTTP_HEADER_NAMES.AUTH_TOKEN}]}),
         onFailure: 'useStoredHeaders',
     });
 
@@ -107,7 +113,7 @@ const registerPrefetchOnAppStart: RegisterPrefetchOnAppStart = ({prefetchKey, fe
         return;
     }
 
-    registerPrefetchTokenRefresh();
+    registerPrefetchTokenRefresh(new Headers(fetchParams.headers).has(CONST.HTTP_HEADER_NAMES.AUTHORIZATION));
     prefetchOnAppStart(url, {...fetchParams, body: removeAppVersionFromPrefetchBody(fetchParams.body)}).catch((error) => {
         Log.warn(`[NitroFetch] prefetchOnAppStart failed for ${command}`, {error, fetchParams, url});
     });

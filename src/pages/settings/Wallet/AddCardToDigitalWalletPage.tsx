@@ -2,7 +2,7 @@ import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ImageSVG from '@components/ImageSVG';
 import LoadingIndicator from '@components/LoadingIndicator';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
@@ -149,7 +149,9 @@ function AddCardToDigitalWalletPage({
                 isLoading={requestStatus === 'submitting'}
                 title={translate('addCardToDigitalWallet.verifyTitle')}
                 descriptionPrimary={translate('addCardToDigitalWallet.enterSecurityCode', primaryLogin ?? '')}
-                sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.EXPENSIFY_CARD.APPROVE_DIGITAL_WALLET_VALIDATE_CODE_REASON, reasonCardID: card.cardID})}
+                sendValidateCode={() =>
+                    requestValidateCodeAction({email: primaryLogin, reasonCode: CONST.EXPENSIFY_CARD.APPROVE_DIGITAL_WALLET_VALIDATE_CODE_REASON, reasonCardID: card.cardID})
+                }
                 validateCodeReasonCode={CONST.EXPENSIFY_CARD.APPROVE_DIGITAL_WALLET_VALIDATE_CODE_REASON}
                 validateError={latestError}
                 clearError={() => clearCardListErrors(card.cardID)}
@@ -167,7 +169,7 @@ function AddCardToDigitalWalletPage({
                 testID="AddCardToDigitalWalletPage"
                 shouldShowOfflineIndicatorInWideScreen
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('addCardToDigitalWallet.title', {walletName})}
                     onBackButtonPress={goBackToEntryPoint}
                 />
@@ -191,7 +193,7 @@ function AddCardToDigitalWalletPage({
             testID="AddCardToDigitalWalletPage"
             shouldShowOfflineIndicatorInWideScreen
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('addCardToDigitalWallet.title', {walletName})}
                 onBackButtonPress={goBackToEntryPoint}
             />

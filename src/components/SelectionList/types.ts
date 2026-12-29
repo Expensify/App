@@ -4,9 +4,10 @@ import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type CONST from '@src/CONST';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {Ref} from 'react';
-import type {GestureResponderEvent, InputModeOptions, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {InputModeOptions, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import type {ListItem, ListItemComponent} from './ListItem/types';
@@ -97,6 +98,9 @@ type BaseSelectionListProps<TItem extends ListItem> = {
 
     /** Maximum number of title lines per row. Values above 1 enable wrapping */
     titleNumberOfLines?: number;
+
+    /** Whether rows are choices (options in a listbox). Defaults to `true`; pass `false` for rows that open an editor, so they stay buttons */
+    shouldUseOptionRole?: boolean;
 };
 
 /**
@@ -220,7 +224,7 @@ type ConfirmButtonOptions<TItem extends ListItem> = {
     showButton?: boolean;
 
     /** Confirms the current selection */
-    onConfirm?: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onConfirm?: (event?: PressEvent) => void | Promise<void>;
 
     /** Confirms one row instead of the selection, for lists where confirming acts on a single item. Falls back to `onConfirm` */
     onConfirmFocusedOption?: (option: TItem) => void;
@@ -233,6 +237,9 @@ type ConfirmButtonOptions<TItem extends ListItem> = {
 
     /** Whether the button is disabled */
     isDisabled?: boolean;
+
+    /** Whether the button shows a loading spinner */
+    isLoading?: boolean;
 
     /**
      * Visual size of the footer confirm button (SelectionList Footer only).

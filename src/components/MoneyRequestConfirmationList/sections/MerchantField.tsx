@@ -3,6 +3,7 @@ import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import TextInput from '@components/TextInput';
+import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
@@ -16,15 +17,17 @@ import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import ONYXKEYS from '@src/ONYXKEYS';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
 import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {merchantStateSelector} from './selectors';
-import useSplitDraftBaseTransaction from './useSplitDraftBaseTransaction';
+import {getSplitDraftBaseTransaction} from './useSplitDraftBaseTransaction';
 import useTransactionSelector from './useTransactionSelector';
 
 type MerchantFieldProps = {
@@ -36,14 +39,14 @@ type MerchantFieldProps = {
 };
 
 function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}: MerchantFieldProps) {
-    const {transactionID, isReadOnly, didConfirm, isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs} = useConfirmationFields();
+    const {transactionID, isReadOnly, didConfirm, isDiscardModalVisible, isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs, onActiveFieldChange} = useConfirmationFields();
     const {shouldUseDropdownRows} = useExpenseFormLayout();
+    const merchantInputRef = useRef<BaseTextInputRef | null>(null);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
 
     const merchantState = useTransactionSelector(transactionID, merchantStateSelector);
-    const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
 
     const merchantValue = merchantState?.merchant ?? '';
     const displayMerchantValue = isUntypedPlaceholderMerchant(merchantState?.isMerchantSet, merchantValue) ? '' : merchantValue;
@@ -94,7 +97,7 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
 
     const shouldDisplayMerchantError = !!merchantErrorText;
 
-    const handleMerchantInputChange = (newMerchant: string) => {
+    const saveMerchant = async (newMerchant: string) => {
         setMerchantInput(newMerchant);
 
         if (!transactionID) {
@@ -104,6 +107,12 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
         // When editing a split expense, persist directly to the split draft so that
         // SplitBillDetailsPage and completeSplitBill read the latest value.
         if (isEditingSplitBill) {
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a useOnyx read that never used the Search snapshot, since the confirmation fields mount outside SearchScopeProvider
+            const [splitDraftTransaction, savedTransaction] = await Onyx.multiGet([
+                `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
+                `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+            ]);
+            const baseTransaction = getSplitDraftBaseTransaction(splitDraftTransaction, savedTransaction);
             if (newMerchant.trim() === '') {
                 setDraftSplitTransaction(translate, transactionID, baseTransaction, {merchant: '', isMerchantSet: false}, getCurrencyDecimals, getCurrencySymbol);
                 return;
@@ -127,11 +136,13 @@ function MerchantField({isMerchantRequired, shouldDisplayFieldError, fieldError}
                 style={[styles.mh4, styles.mv2]}
             >
                 <TextInput
+                    ref={merchantInputRef}
                     value={merchantInput}
-                    readOnly={didConfirm}
-                    onChangeText={handleMerchantInputChange}
+                    readOnly={didConfirm || isDiscardModalVisible}
+                    onChangeText={saveMerchant}
                     onFocus={() => {
                         setIsMerchantInputFocused(true);
+                        onActiveFieldChange?.(merchantInputRef);
                     }}
                     onBlur={() => {
                         setIsMerchantInputFocused(false);

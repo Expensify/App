@@ -3,6 +3,7 @@ import useOnyx from '@hooks/useOnyx';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import {callIfAuthenticated} from '@userActions/Session';
@@ -92,6 +93,9 @@ type DropdownFieldRowProps = WithRequiredSentryLabel & {
     /** Whether the field can be changed at all. A non-interactive row drops its border, caret and press handler */
     isInteractive?: boolean;
 
+    /** Text a locked row offers to copy, from a button on hover or a long press on touch. Also makes its value selectable */
+    copyValue?: string;
+
     /**
      * Styles for the `Animated.View` wrapping the row, e.g. the highlight animation `useFieldRowHighlightStyle`
      * runs. It is a layer of its own because the row paints its own background over anything drawn behind it, and
@@ -150,6 +154,7 @@ function DropdownFieldRow({
     isExpanded,
     isDisabled = false,
     isInteractive = true,
+    copyValue,
     backgroundStyle,
     sentryLabel,
     testID,
@@ -162,18 +167,20 @@ function DropdownFieldRow({
     // `Required` answers "what goes here", so it goes once the field holds a value. A label that describes the value
     // itself has to stay, or a field the app filled in reads as one the user chose.
     const shouldShowRightLabel = !!rightLabel && (shouldKeepRightLabelWhenFilled || !hasValue);
-    const hasTrailing = shouldShowRightLabel || isInteractive;
+    const shouldShowCopy = !isInteractive && !!copyValue;
+    const hasTrailing = shouldShowRightLabel || isInteractive || shouldShowCopy;
 
     const row = (
         <MenuItem.Row>
-            <MenuItem.Content>
+            {/* A text input stacks its label right on its value, so the row does too and both kinds of field are 52px tall */}
+            <MenuItem.Content style={styles.gap0}>
                 {hasValue ? (
                     <>
                         <MenuItem.FieldName numberOfLines={1}>{name}</MenuItem.FieldName>
                         {valueComponent ?? (
                             <MenuItem.FieldValue
                                 numberOfLines={numberOfLinesValue}
-                                isMuted={!isInteractive}
+                                isSelectable={shouldShowCopy}
                             >
                                 {value}
                             </MenuItem.FieldValue>
@@ -199,6 +206,7 @@ function DropdownFieldRow({
                         </>
                     )}
                     {isInteractive && <MenuItem.DownCaret />}
+                    {shouldShowCopy && <MenuItem.Copy value={copyValue} />}
                 </MenuItem.Trailing>
             )}
         </MenuItem.Row>
@@ -206,12 +214,18 @@ function DropdownFieldRow({
 
     const messages = (
         <>
-            {!!errorText && <FormHelpMessage message={errorText} />}
+            {!!errorText && (
+                <FormHelpMessage
+                    message={errorText}
+                    style={formSpacingStyles.fieldMessage}
+                />
+            )}
             {!!hintText && (
                 <FormHelpMessage
                     isError={false}
                     shouldShowRedDotIndicator={false}
                     message={hintText}
+                    style={formSpacingStyles.fieldMessage}
                 />
             )}
         </>
@@ -228,6 +242,7 @@ function DropdownFieldRow({
                 // the sign-in prompt rather than the field's selector.
                 onPress={isInteractive ? callIfAuthenticated(onPress, session) : undefined}
                 isDisabled={isDisabled}
+                shouldAllowTextSelection={shouldShowCopy}
                 accessibilityLabel={accessibilityLabel}
                 accessibilityState={isExpanded === undefined ? undefined : {expanded: isExpanded}}
                 sentryLabel={sentryLabel}

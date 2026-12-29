@@ -3,7 +3,6 @@ import EmojiPickerButton from '@components/EmojiPicker/EmojiPickerButton';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import DomUtils from '@libs/DomUtils';
 
 import {hideEmojiPicker, isActive as isActiveEmojiPickerAction} from '@userActions/EmojiPickerAction';
@@ -18,7 +17,7 @@ function ComposerEmojiPicker() {
     const {reportID} = useComposerState();
     const styles = useThemeStyles();
 
-    const {isMediumScreenWidth} = useResponsiveLayout();
+    const {isInLandscapeMode} = useResponsiveLayout();
     const {composerRef} = useComposerMeta();
     const {isBlockedFromConcierge} = useComposerSendState();
 
@@ -27,7 +26,7 @@ function ComposerEmojiPicker() {
     const emojiOffsetWithComposeBox = (styles.chatItemComposeBox.minHeight - styles.chatItemEmojiButton.height) / 2;
     const emojiShiftVertical = reportActionComposeHeight - emojiOffsetWithComposeBox - CONST.MENU_POSITION_REPORT_ACTION_COMPOSE_BOTTOM;
 
-    // Hide emoji picker on unmount or when switching reports
+    // Hide emoji picker on unmount, when switching reports, or when its button goes away on rotating a phone to landscape
     useEffect(
         () => () => {
             if (!isActiveEmojiPickerAction(reportID)) {
@@ -35,10 +34,11 @@ function ComposerEmojiPicker() {
             }
             hideEmojiPicker();
         },
-        [reportID],
+        [reportID, isInLandscapeMode],
     );
 
-    if (canUseTouchScreen() && isMediumScreenWidth) {
+    // A phone in landscape leaves the picker room for about two rows of emoji, and the keyboard has its own emojis
+    if (isInLandscapeMode) {
         return null;
     }
 

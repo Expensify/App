@@ -44,6 +44,7 @@
     violation: "groupViolation",
     "paid-by": null,
     "workflow-stage": null,
+    "handled-by": null,
   };
 
   const GROUP_BY_DEFAULT_SORT_ORDER = {
@@ -78,7 +79,7 @@
 
   // List fields where you cannot prefix it with "-" to negate it
   const nonNegatableKeys = new Set([
-    "type", "keyword", "groupCurrency", "groupBy", "columns", "leftPinnedColumns", "rightPinnedColumns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare", "tagLevel", "tagParent"
+    "type", "keyword", "groupCurrency", "groupBy", "columns", "leftPinnedColumns", "rightPinnedColumns", "limit", "view", "footerCount", "footerTotal", "footerCurrency", "compare", "tagLevel", "tagParent", "excludedViolations"
   ]);
 
   function isDefaultSortValue(sortBy) {
@@ -158,8 +159,51 @@
     defaultValues[field] = value;
   }
 
+  // Matches Auth's FilterUtils::isShortReportIDKeyword. Keep in sync with CONST.SEARCH.SHORT_REPORT_REFERENCE_REGEX.
+  const SHORT_REPORT_REFERENCE_REGEX = /^R00[0-9A-Za-z]{9}$/;
+
+  // R00000000000 decodes to reportID 0, which means unreported expenses, so expense searches reject it as a report filter.
+  // Keep in sync with CONST.SEARCH.UNREPORTED_SHORT_REPORT_REFERENCE.
+  const UNREPORTED_SHORT_REPORT_REFERENCE = "R00000000000";
+
+  function isShortReportReference(word) {
+    return typeof word === "string" && SHORT_REPORT_REFERENCE_REGEX.test(word) && word !== UNREPORTED_SHORT_REPORT_REFERENCE;
+  }
+
+  // Auth finds an expense search by short report references through the report's index, while a keyword search reads
+  // every expense the user can see. So when every bare word of an expense search is a short report reference, they
+  // become one `reportID` filter that matches any of them. Quoted words and `keyword:` values stay keyword searches.
+  function convertBareReportReferences(filters) {
+    if (String(defaultValues.type).toLowerCase() !== "expense") {
+      return filters;
+    }
+
+    // A search with `in:` and no `type:` runs as a chat search (see getQueryWithUpdatedValues), where a reference is message text
+    const hasExplicitType = filters.some((filter) => filter.isDefault && filter.left === "type");
+    if (!hasExplicitType && filters.some((filter) => !filter.isDefault && filter.left === "in")) {
+      return filters;
+    }
+
+    const bareWords = filters.filter((filter) => filter.isBareWord);
+    if (!bareWords.length || !bareWords.every((filter) => isShortReportReference(filter.right))) {
+      return filters;
+    }
+
+    const reportIDs = bareWords.map((filter) => filter.right);
+    const reportIDFilter = buildFilter("eq", "reportID", reportIDs.length > 1 ? reportIDs : reportIDs[0]);
+    const firstBareWordIndex = filters.indexOf(bareWords[0]);
+    return filters
+      .map((filter, index) => (index === firstBareWordIndex ? reportIDFilter : filter))
+      .filter((filter) => !filter.isBareWord);
+  }
+
+  // Keeps an empty tag parent, since it narrows the search to tags without a parent
+  function hasRawFilterValue(filter) {
+    return !!filter.right || (filter.left === "tagParent" && filter.right === "");
+  }
+
   function createRawFilter(filter) {
-    if (!filter || !filter.right) {
+    if (!filter || !hasRawFilterValue(filter)) {
       return null;
     }
 
@@ -183,9 +227,11 @@ query = _ filters:filterList? _ { return applyDefaults(filters); }
 
 filterList
   = head:filter tail:(logicalAnd filter)* {
-      const allFilters = [head, ...tail.map(([_, filter]) => filter)]
-        .filter(Boolean)
-        .filter((filter) => filter.right);
+      const allFilters = convertBareReportReferences(
+        [head, ...tail.map(([_, filter]) => filter)]
+          .filter(Boolean)
+          .filter(hasRawFilterValue)
+      );
       rawFilterList = allFilters.map(createRawFilter).filter(Boolean);
 
       const filtersWithoutDefaults = allFilters.filter((filter) => !filter.isDefault);
@@ -213,6 +259,28 @@ filterList
       if (keywordFilter.right.length > 0) {
         nonKeywords.push(keywordFilter);
       }
+      const integrationFilters = [];
+      const templateFilters = [];
+      for (const filter of nonKeywords) {
+        if (filter.operator !== "eq") {
+          continue;
+        }
+        if (filter.left === "exportedTo") {
+          integrationFilters.push(filter);
+        } else if (filter.left === "exportedToTemplate") {
+          templateFilters.push(filter);
+        }
+      }
+
+      // Picker selections match either destination type. Repeated clauses within each type still require every clause.
+      if (integrationFilters.length > 0 && templateFilters.length > 0) {
+        const exportFilterSet = new Set([...integrationFilters, ...templateFilters]);
+        const otherFilters = nonKeywords.filter((filter) => !exportFilterSet.has(filter));
+        const integrationGroup = integrationFilters.reduce((result, filter) => buildFilter("and", result, filter));
+        const templateGroup = templateFilters.reduce((result, filter) => buildFilter("and", result, filter));
+        otherFilters.push(buildFilter("or", integrationGroup, templateGroup));
+        return otherFilters.reduce((result, filter) => buildFilter("and", result, filter));
+      }
       return nonKeywords.reduce((result, filter) =>
         buildFilter("and", result, filter)
       );
@@ -230,6 +298,10 @@ defaultFilter
       if (key === "groupBy" && !Object.hasOwn(GROUP_BY_DEFAULT_SORT, value)) {
         return null;
       }
+      // A sort needs one column, so a list such as `sortBy:total,date` keeps the default sort.
+      if (key === "sortBy" && Array.isArray(value)) {
+        return null;
+      }
       updateDefaultValues(key, value);
       return {...buildFilter(op, key, value), isDefault: true};
     }
@@ -243,7 +315,8 @@ freeTextFilter
       } else {
         word = value;
       }
-      return buildFilter("eq", "keyword", word);
+      // A quoted or escaped word is literal text, so only plain words can become report filters.
+      return {...buildFilter("eq", "keyword", word), isBareWord: Array.isArray(value) && text().trim() === word};
     }
 
 standardFilter
@@ -312,6 +385,8 @@ key "key"
       / exporter
       / expenseType
       / receiptType
+      / travelType
+      / travelPlatform
       / violationName
       / transactionStatus
       / withdrawalType
@@ -323,8 +398,10 @@ key "key"
       / anySubmission
       / approved
       / paid
+      / exportedToTemplate
       / exportedTo
       / exported
+      / exportFailed
       / posted
       / withdrawn
       / workflowStage
@@ -338,6 +415,7 @@ key "key"
       / createdBy
       / reimbursable
       / billable
+      / declinedUnresolved
       / declined
       / held
       / action
@@ -360,7 +438,7 @@ filterKey
       return k;
     }
     
-defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare / leftPinnedColumns / rightPinnedColumns / tagLevel / tagParent)
+defaultKey "default key" = @(type / sortBy / sortOrder / groupBy / columns / limit / view / compare / leftPinnedColumns / rightPinnedColumns / tagLevel / tagParent / excludedViolations)
 
 identifier
   = (","+)? parts:(values / quotedString / alphanumeric)|1.., ","+| empty:(","+)? {

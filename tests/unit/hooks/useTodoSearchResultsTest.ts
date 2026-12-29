@@ -6,21 +6,42 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {SearchResults} from '@src/types/onyx';
+import type {ReportNameValuePairs, SearchResults} from '@src/types/onyx';
 
 import createMock from '../../utils/createMock';
 
-const mockLoadingKeys = new Set<string>();
 const mockReportCollectionKey = ONYXKEYS.COLLECTION.REPORT;
+const mockRulesByPolicyIDKey = ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID;
+const mockRuleCollectionKey = ONYXKEYS.COLLECTION.RULE;
+const mockReportNameValuePairsCollectionKey = ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS;
 let mockReports: Record<string, {reportID: string}> = {};
+let mockReportNameValuePairs: Record<string, ReportNameValuePairs> = {};
+let mockHasRules = true;
+let mockAreApprovalRulesComputed = true;
+
+function mockOnyxValue(key: string) {
+    if (key === mockReportCollectionKey) {
+        return mockReports;
+    }
+    if (key === mockRuleCollectionKey) {
+        return mockHasRules ? {[`${mockRuleCollectionKey}1`]: {}} : {};
+    }
+    if (key === mockRulesByPolicyIDKey) {
+        return mockAreApprovalRulesComputed ? {} : undefined;
+    }
+    if (key === mockReportNameValuePairsCollectionKey) {
+        return mockReportNameValuePairs;
+    }
+    return undefined;
+}
 jest.mock('react-native-onyx', () => ({
     __esModule: true,
     ...jest.requireActual<Record<string, unknown>>('react-native-onyx'),
-    useOnyx: (key: string) => [key === mockReportCollectionKey ? mockReports : undefined, {status: mockLoadingKeys.has(key) ? 'loading' : 'loaded'}],
+    useOnyx: (key: string) => [mockOnyxValue(key), {status: 'loaded'}],
 }));
 
 jest.mock('@hooks/usePersonalDetails', () => ({
-    useAllPersonalDetailsWithoutSnapshots: () => [undefined, {status: mockLoadingKeys.has('personalDetailsList') ? 'loading' : 'loaded'}],
+    useAllPersonalDetailsWithoutSnapshots: () => [undefined, {status: 'loaded'}],
 }));
 
 // Every report in the collection counts as a to-do, standing in for the device's classification rules
@@ -51,7 +72,9 @@ function renderDrafts() {
 
 describe('useTodoSearchResults', () => {
     beforeEach(() => {
-        mockLoadingKeys.clear();
+        mockHasRules = true;
+        mockAreApprovalRulesComputed = true;
+        mockReportNameValuePairs = {};
         listReports([]);
     });
 
@@ -82,14 +105,14 @@ describe('useTodoSearchResults', () => {
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
     });
 
-    it('only remembers reports listed once everything has loaded', () => {
-        // Given Drafts listing A while report actions are still loading, before the rules that could hide it are known
-        mockLoadingKeys.add(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
+    it('only remembers reports listed once the grouped approval rules are computed', () => {
+        // Given Drafts listing A while the grouped approval rules are still being computed, before the rules that could hide it are known
+        mockAreApprovalRulesComputed = false;
         listReports(['A', 'B', 'C']);
         const {result, rerender} = renderDrafts();
 
-        // When everything loads and A turns out not to be a to-do here
-        mockLoadingKeys.clear();
+        // When the grouped approval rules are computed and A turns out not to be a to-do here
+        mockAreApprovalRulesComputed = true;
         listReports(['B', 'C']);
         rerender(DRAFTS);
 
@@ -116,28 +139,46 @@ describe('useTodoSearchResults', () => {
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
     });
 
-    it.each([
-        ONYXKEYS.COLLECTION.REPORT,
-        ONYXKEYS.COLLECTION.POLICY,
-        ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
-        ONYXKEYS.COLLECTION.TRANSACTION,
-        ONYXKEYS.COLLECTION.REPORT_ACTIONS,
-        ONYXKEYS.COLLECTION.REPORT_METADATA,
-        ONYXKEYS.BANK_ACCOUNT_LIST,
-        ONYXKEYS.SESSION,
-        'personalDetailsList',
-        ONYXKEYS.COLLECTION.RULE,
-    ])("keeps the server's count while %s is still loading", (loadingKey) => {
+    it("keeps the server's count while the grouped approval rules are still being computed", () => {
         // Given Drafts that listed all three counted reports
         listReports(['A', 'B', 'C']);
         const {result, rerender} = renderDrafts();
 
-        // When one of the collections that decides whether a report is a to-do is loading, and A is missing from the list meanwhile
-        mockLoadingKeys.add(loadingKey);
+        // When the grouped approval rules are being computed again, and A is missing from the list meanwhile
+        mockAreApprovalRulesComputed = false;
         listReports(['B', 'C']);
         rerender(DRAFTS);
 
-        // Then nothing comes off, because reports that still match can be missing from the list until it loads
+        // Then nothing comes off, because reports that still match can be missing from the list until they are computed
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT);
+    });
+
+    it('takes reports off when there are no rules, even though the grouped rules were never computed', () => {
+        // Given an account with no rules, where a sign-out cleared the grouped rules and nothing recomputes them
+        mockHasRules = false;
+        mockAreApprovalRulesComputed = false;
+        listReports(['A', 'B', 'C']);
+        const {result, rerender} = renderDrafts();
+
+        // When report A leaves the list
+        listReports(['B', 'C']);
+        rerender(DRAFTS);
+
+        // Then it comes off the count, because with no rules there is nothing left to wait for
+        expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
+    });
+
+    it("includes each listed report's own name value pairs, so Submit can tell a card statement report", () => {
+        // Given Drafts listing report A, which is a card statement report
+        listReports(['A']);
+        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}A` as const;
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+        mockReportNameValuePairs = {[reportNameValuePairsKey]: {expensify_statementCardID: 1}};
+
+        // When the list builds its live data
+        const {result} = renderDrafts();
+
+        // Then the data carries A's statement flag, which Submit reads to block held company card expenses
+        expect(result.current?.data[reportNameValuePairsKey]?.expensify_statementCardID).toBe(1);
     });
 });

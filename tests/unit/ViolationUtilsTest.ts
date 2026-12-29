@@ -2,6 +2,7 @@ import {beforeEach} from '@jest/globals';
 
 import Permissions from '@libs/Permissions';
 import {getTransactionViolations, hasWarningTypeViolation, isViolationDismissed} from '@libs/TransactionUtils';
+import {hasVisibleViolationsForUser} from '@libs/TransactionUtils/violations';
 import ViolationsUtils, {
     filterReceiptViolations,
     getIsViolationFixed,
@@ -154,6 +155,42 @@ function getTransactionViolationsFromResult(result: ReturnType<typeof Violations
 
     return result.value;
 }
+
+describe('getEnabledTagsByListName', () => {
+    it('treats unloaded lists and lists without tags as empty and ignores inherited tags', () => {
+        // Given lists in the partial shapes Onyx can hold while tags load, plus an enabled tag that is only inherited, because a loop over keys could count it by mistake
+        const tags = {Travel: {name: 'Travel', enabled: false}};
+        Object.setPrototypeOf(tags, {Meals: {name: 'Meals', enabled: true}});
+        const lists = createMock<PolicyTagLists>({Department: {tags}, Region: {}});
+
+        // When the lookup is built before any list has loaded and again from the partial lists
+        const lookupWithoutLists = ViolationsUtils.getEnabledTagsByListName(undefined, false);
+        const lookup = ViolationsUtils.getEnabledTagsByListName(lists, false);
+
+        // Then no list counts as having an enabled tag, because a wrong true would flag expenses for a tag nobody can select
+        expect(lookupWithoutLists.size).toBe(0);
+        expect(lookup).toEqual(
+            new Map([
+                ['Department', false],
+                ['Region', false],
+            ]),
+        );
+    });
+
+    it('skips dependent levels but still checks a single loaded list', () => {
+        // Given two levels where the second depends on the first
+        const department = {name: 'Department', orderWeight: 0, required: true, tags: {Sales: {name: 'Sales', enabled: true}}};
+        const region = {name: 'Region', orderWeight: 1, required: true, tags: {EU: {name: 'EU', enabled: true, parentTagsFilter: '^Sales$'}}};
+
+        // When the lookup is built for both levels and for one level alone
+        const dependentLookup = ViolationsUtils.getEnabledTagsByListName({Department: department, Region: region}, true);
+        const singleListLookup = ViolationsUtils.getEnabledTagsByListName({Region: region}, true);
+
+        // Then dependent levels are left out because they are validated by their own path, while a single list still uses the lookup
+        expect(dependentLookup.size).toBe(0);
+        expect(singleListLookup.get('Region')).toBe(true);
+    });
+});
 
 describe('getViolationsOnyxData', () => {
     let transaction: Transaction;
@@ -2774,6 +2811,129 @@ describe('getViolationsOnyxData', () => {
             });
             expect(result.value).toEqual(expect.arrayContaining([missingDepartmentTag, missingRegionTag, missingProjectTag]));
         });
+
+        it('produces identical violations with and without precomputed enabledTagsByListName across randomized single-level, multi-level, dependent-tag, and category fixtures', () => {
+            // Given many generated tag, category and violation combinations, because hand-picked cases could miss one where the shared lookup changes the result.
+            // The generator is seeded so a failure can be reproduced.
+            let seed = 0x51a7c0de;
+            const nextRand = () => {
+                seed = (seed * 1664525 + 1013904223) % 0x100000000;
+                return seed / 0x100000000;
+            };
+            const pick = <T>(items: T[]): T => items[Math.floor(nextRand() * items.length)];
+
+            const modes = ['single', 'multiIndependent', 'dependent'] as const;
+            for (let i = 0; i < 120; i++) {
+                const mode = modes[i % modes.length];
+                const requiresTag = nextRand() < 0.7;
+                const requiresCategory = nextRand() < 0.6;
+                const categoriesFixture: PolicyCategories = {
+                    Travel: {name: 'Travel', enabled: nextRand() < 0.6},
+                    Meals: {name: 'Meals', enabled: nextRand() < 0.6},
+                };
+
+                let tagListFixture: PolicyTagLists;
+                let txTag: string | undefined;
+                if (mode === 'single') {
+                    const t1Enabled = nextRand() < 0.5;
+                    const t2Enabled = nextRand() < 0.5;
+                    tagListFixture = {
+                        Tag: {
+                            name: 'Tag',
+                            orderWeight: 0,
+                            required: requiresTag,
+                            tags: {
+                                Alpha: {name: 'Alpha', enabled: t1Enabled},
+                                Beta: {name: 'Beta', enabled: t2Enabled},
+                            },
+                        },
+                    };
+                    txTag = pick([undefined, '', 'Alpha', 'Beta', 'DeletedTag']);
+                } else {
+                    tagListFixture = {
+                        Region: {
+                            name: 'Region',
+                            orderWeight: 0,
+                            required: nextRand() < 0.7,
+                            tags: {
+                                US: {name: 'US', enabled: nextRand() < 0.5},
+                                EU: {name: 'EU', enabled: nextRand() < 0.5},
+                            },
+                        },
+                        Department: {
+                            name: 'Department',
+                            orderWeight: 1,
+                            required: nextRand() < 0.7,
+                            tags: {
+                                Eng: {name: 'Eng', enabled: nextRand() < 0.5},
+                                Sales: {name: 'Sales', enabled: nextRand() < 0.5},
+                            },
+                        },
+                        Project: {
+                            name: 'Project',
+                            orderWeight: 2,
+                            required: nextRand() < 0.5,
+                            tags: {
+                                Core: {name: 'Core', enabled: nextRand() < 0.5},
+                            },
+                        },
+                    };
+                    txTag = pick([undefined, '', 'US', 'US:Eng', 'US::Core', 'US:Eng:Core', 'EU:Sales:Core', 'Stale:Eng:Core', ':Eng:']);
+                }
+
+                // Verify hasEnabledTags matches naive Object.values().some() on every tag list
+                for (const list of Object.values(tagListFixture)) {
+                    const expected = Object.values(list.tags).some((tag) => !!tag.enabled);
+                    expect(ViolationsUtils.hasEnabledTags(list.tags)).toBe(expected);
+                }
+
+                const existingViolationsFixture: TransactionViolation[] = [];
+                if (nextRand() < 0.35) {
+                    existingViolationsFixture.push({name: CONST.VIOLATIONS.MISSING_TAG, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true});
+                }
+                if (nextRand() < 0.35) {
+                    existingViolationsFixture.push({name: CONST.VIOLATIONS.TAG_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true});
+                }
+                if (nextRand() < 0.35) {
+                    existingViolationsFixture.push({name: CONST.VIOLATIONS.CATEGORY_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true});
+                }
+                if (nextRand() < 0.35) {
+                    existingViolationsFixture.push({name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true});
+                }
+
+                const txFixture: Transaction = {
+                    ...transaction,
+                    transactionID: `rand-${i}`,
+                    category: pick(['', 'Travel', 'Meals', 'OldCategory']),
+                    tag: txTag,
+                };
+                const policyFixture: Policy = {
+                    ...policy,
+                    requiresTag,
+                    requiresCategory,
+                    hasMultipleTagLists: mode !== 'single',
+                };
+                const baseParams = {
+                    updatedTransaction: txFixture,
+                    transactionViolations: existingViolationsFixture,
+                    policy: policyFixture,
+                    policyTagList: tagListFixture,
+                    policyCategories: categoriesFixture,
+                    hasDependentTags: mode === 'dependent',
+                    isInvoiceTransaction: false,
+                    ownerLogin: undefined,
+                    isVendorMatchingBetaEnabled: false,
+                };
+
+                // When violations are calculated with and without the shared lookup
+                const withoutPrecomputed = ViolationsUtils.getViolationsOnyxData(baseParams);
+                const enabledTagsByListName = ViolationsUtils.getEnabledTagsByListName(tagListFixture, baseParams.hasDependentTags);
+                const withPrecomputed = ViolationsUtils.getViolationsOnyxData({...baseParams, enabledTagsByListName});
+
+                // Then both results match, because the lookup is only an optimization and must never change what the user sees
+                expect(withPrecomputed).toEqual(withoutPrecomputed);
+            }
+        });
     });
 
     describe('missingAttendees violation', () => {
@@ -4198,17 +4358,19 @@ describe('getViolationsOnyxData', () => {
 
     // ViolationsUtils takes the resolved beta as a boolean from its caller. These tests go through
     // the real Permissions.isBetaEnabled so the override precedence that produces that boolean stays
-    // covered. Business Central is used because it is still gated behind the beta, unlike QBO which
-    // is generally available.
+    // covered. QuickBooks Desktop still requires the vendor matching beta.
     describe('vendorMatching beta overrides', () => {
-        const policyWithBusinessCentralVendorFeature = () =>
+        const policyWithQBDVendorFeature = () =>
             createMock<Policy>({
                 requiresTag: false,
                 requiresCategory: false,
                 connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {
-                        config: {isConfigured: true},
-                        data: {vendors: [{id: 'bcActive', name: 'Contoso Supplies'}]},
+                    [CONST.POLICY.CONNECTIONS.NAME.QBD]: {
+                        config: createMock({
+                            apiProvider: CONST.QUICKBOOKS_DESKTOP_CONFIG.API_PROVIDER.CODAT,
+                            export: {nonReimbursable: CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
+                        }),
+                        data: {vendors: [{id: 'qbdActive', name: 'Contoso Supplies', currency: 'USD', email: ''}]},
                     },
                 },
             });
@@ -4220,9 +4382,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations,
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
@@ -4233,9 +4395,9 @@ describe('getViolationsOnyxData', () => {
             ViolationsUtils.getViolationsOnyxData({
                 isVendorMatchingBetaEnabled,
                 ownerLogin: undefined,
-                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'bcMissing', wasManuallySet: true}}},
+                updatedTransaction: {...transaction, comment: {...transaction.comment, vendor: {externalID: 'qbdMissing', wasManuallySet: true}}},
                 transactionViolations: [inactiveVendorViolation],
-                policy: policyWithBusinessCentralVendorFeature(),
+                policy: policyWithQBDVendorFeature(),
                 policyTagList: policyTags,
                 policyCategories,
                 hasDependentTags: false,
@@ -5148,6 +5310,29 @@ describe('getRBRMessages', () => {
         // Then both the receipt failure message and the failed thread comment message are returned.
         expect(result).toBe(`${translateLocal('iou.error.receiptFailureMessageShort')} ${commentError}`);
     });
+
+    it('should prefer the latest error for a shared key and show numeric keys in order', () => {
+        // Given thread actions replace an expense error and the later action also adds a lower numeric key.
+        const sharedErrorKey = '10';
+        const receiptErrorKey = '20';
+        const attachmentErrorKey = '2';
+        const transaction: Transaction = {...mockTransaction, errors: {[sharedErrorKey]: 'Expense update failed.', [receiptErrorKey]: 'Receipt update failed.'}};
+        const firstAction = createMock<ReportAction>({errors: {[sharedErrorKey]: 'First comment failed.'}});
+        const laterAction = createMock<ReportAction>({errors: {[attachmentErrorKey]: 'Attachment failed.', [sharedErrorKey]: 'Latest comment failed.'}});
+
+        // When the report table builds its message from the expense and thread errors.
+        const result = ViolationsUtils.getRBRMessages({
+            dateFnsLocale: undefined,
+            transaction,
+            transactionViolations: [],
+            translate: translateLocal,
+            convertToDisplayString,
+            transactionThreadActions: [firstAction, laterAction],
+        });
+
+        // Then users see the latest error for the shared key, with the lower key first even though it arrived later.
+        expect(result).toBe('Attachment failed. Latest comment failed. Receipt update failed.');
+    });
 });
 
 describe('hasVisibleViolationsForUser', () => {
@@ -5188,12 +5373,12 @@ describe('hasVisibleViolationsForUser', () => {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [missingCategoryViolation],
         };
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(undefined, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        const result = hasVisibleViolationsForUser(undefined, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
         expect(result).toBe(false);
     });
 
     it('should return false when violations is null', () => {
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, undefined, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        const result = hasVisibleViolationsForUser(mockReport, undefined, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
         expect(result).toBe(false);
     });
 
@@ -5202,30 +5387,32 @@ describe('hasVisibleViolationsForUser', () => {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [missingCategoryViolation],
         };
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, []);
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, []);
         expect(result).toBe(false);
     });
 
     it('should return false when no violations exist for transactions', () => {
         const violations = {};
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
         expect(result).toBe(false);
     });
 
     it('should return true when violations are visible to submitter', () => {
+        // Given a missing category violation, which shouldShowViolation shows to everyone while the category isn't being analyzed
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [missingCategoryViolation],
         };
 
-        // Mock shouldShowViolation to return true for missing category
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockReturnValue(true);
+        // When checking visibility for the current user
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        // Then it is visible
         expect(result).toBe(true);
     });
 
     it('should return false when violations are hidden from submitter', () => {
+        // Given only a RECEIPT_NOT_SMART_SCANNED notice, which shouldShowViolation shows to policy members only (the current user isn't in mockPolicy)
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [
                 {
@@ -5235,19 +5422,15 @@ describe('hasVisibleViolationsForUser', () => {
             ],
         };
 
-        // Mock shouldShowViolation to return false for RECEIPT_NOT_SMART_SCANNED (hidden from submitter)
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockImplementation((report, policy, violationName) => {
-            if (violationName === CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED) {
-                return false; // Hidden from submitter
-            }
-            return true;
-        });
+        // When checking visibility for the current user
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        // Then nothing is visible
         expect(result).toBe(false);
     });
 
     it('should return true when at least one violation is visible', () => {
+        // Given a transaction with a hidden RECEIPT_NOT_SMART_SCANNED notice and a visible missing category violation
         const violations = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${testTransactionID}`]: [
                 {
@@ -5258,21 +5441,15 @@ describe('hasVisibleViolationsForUser', () => {
             ],
         };
 
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockImplementation((report, policy, violationName) => {
-            if (violationName === CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED) {
-                return false;
-            }
-            if (violationName === CONST.VIOLATIONS.MISSING_CATEGORY) {
-                return true;
-            }
-            return true;
-        });
+        // When checking visibility for the current user
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction]);
+        // Then the missing category violation makes the result true
         expect(result).toBe(true);
     });
 
     it('should handle multiple transactions correctly', () => {
+        // Given a hidden RECEIPT_NOT_SMART_SCANNED notice on the first transaction and a visible missing category violation on the second
         const secondTransactionID = 'test-transaction-456';
         const secondTransaction = createMock<Transaction>({
             transactionID: secondTransactionID,
@@ -5293,17 +5470,10 @@ describe('hasVisibleViolationsForUser', () => {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${secondTransactionID}`]: [missingCategoryViolation],
         };
 
-        jest.spyOn(require('@src/libs/TransactionUtils/violations'), 'shouldShowViolation').mockImplementation((report, policy, violationName) => {
-            if (violationName === CONST.VIOLATIONS.RECEIPT_NOT_SMART_SCANNED) {
-                return false;
-            }
-            if (violationName === CONST.VIOLATIONS.MISSING_CATEGORY) {
-                return true;
-            }
-            return true;
-        });
+        // When checking both transactions
+        const result = hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction, secondTransaction]);
 
-        const result = ViolationsUtils.hasVisibleViolationsForUser(mockReport, violations, '', CONST.DEFAULT_NUMBER_ID, mockPolicy, [mockTransaction, secondTransaction]);
+        // Then the second transaction's violation makes the result true
         expect(result).toBe(true);
     });
 });
@@ -5316,9 +5486,7 @@ describe('getIsViolationFixed', () => {
         policyCategories: undefined,
         policyTagLists: undefined,
         policyTaxRates: undefined,
-        iouAttendees: undefined,
-        ownerLogin: 'user@example.com',
-        isAttendeeTrackingEnabled: false,
+        isMissingAttendees: false,
     };
 
     const createPolicyTagList = (tagName: string, enabled: boolean) => ({
@@ -5328,12 +5496,6 @@ describe('getIsViolationFixed', () => {
             orderWeight: 1,
             tags: {[tagName]: {name: tagName, enabled}},
         },
-    });
-
-    const createAttendee = (email: string) => ({
-        email,
-        displayName: email.split('@')?.at(0) ?? '',
-        avatarUrl: '',
     });
 
     describe('violations.categoryOutOfPolicy', () => {
@@ -5507,73 +5669,25 @@ describe('getIsViolationFixed', () => {
     });
 
     describe('violations.missingAttendees', () => {
-        it('should return true when attendee tracking is disabled', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: false,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-            });
-            expect(result).toBe(true);
-        });
+        it('should return false while the expense still needs attendees', () => {
+            // Given an expense whose category still needs attendees it doesn't have
+            const params = {...defaultParams, isMissingAttendees: true};
 
-        it('should return true when category does not require attendees', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: false}},
-            });
-            expect(result).toBe(true);
-        });
+            // When checking whether the missing-attendees violation is fixed
+            const result = getIsViolationFixed('violations.missingAttendees', params);
 
-        it('should return false when no attendees are present and category requires them', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [],
-            });
+            // Then it stays, so the confirmation keeps saying why it is blocked
             expect(result).toBe(false);
         });
 
-        it('should return false when only the creator is an attendee', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [createAttendee('user@example.com')],
-            });
-            expect(result).toBe(false);
-        });
+        it('should return true once the expense no longer needs attendees', () => {
+            // Given an expense whose attendees were added or whose category no longer needs them
+            const params = {...defaultParams, isMissingAttendees: false};
 
-        it('should return true when there is a non-creator attendee', () => {
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: true,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [createAttendee('user@example.com'), createAttendee('other@example.com')],
-            });
-            expect(result).toBe(true);
-        });
+            // When checking whether the missing-attendees violation is fixed
+            const result = getIsViolationFixed('violations.missingAttendees', params);
 
-        it('should return true (violation fixed) when policy is not Control type, even if category requires attendees', () => {
-            // This covers the downgrade scenario: after downgrading from Control to Collect,
-            // the category may still have areAttendeesRequired: true but we should not enforce it
-            const result = getIsViolationFixed('violations.missingAttendees', {
-                ...defaultParams,
-                isAttendeeTrackingEnabled: true,
-                isControlPolicy: false,
-                category: 'Meals',
-                policyCategories: {Meals: {name: 'Meals', enabled: true, areAttendeesRequired: true}},
-                iouAttendees: [],
-            });
+            // Then it is fixed, so the confirmation clears the error
             expect(result).toBe(true);
         });
     });

@@ -47,7 +47,7 @@ const mockReportPreviewData = {iouReportID: TEST_IOU_REPORT_ID, chatReportID: TE
 const mockReportPreviewAnimationState = {isPaidAnimationRunning: false, isApprovedAnimationRunning: false, isSubmittingAnimationRunning: false};
 const mockReportPreviewActions = {
     stopAnimation: jest.fn(),
-    startAnimation: jest.fn(),
+    startPaidAnimation: jest.fn(),
     startApprovedAnimation: jest.fn(),
     onPaymentOptionsShow: jest.fn(),
     onPaymentOptionsHide: jest.fn(),
@@ -59,6 +59,7 @@ const mockReportPreviewActionState = {
     onlyShowPayElsewhere: false,
     shouldShowPayButton: true,
     connectedIntegration: undefined,
+    isChatReportArchived: false,
 };
 
 function createOnyxResult<T>(value: NonNullable<T> | undefined): UseOnyxResult<T> {
@@ -71,12 +72,15 @@ const mockOnPressHolder: {current?: (params: PaymentActionParams) => void} = {cu
 const mockLoadingState = {isLoading: false, isActionLoading: false};
 // Also capture confirmApproval so the approval path (the only consumer of hasViolations here) can be triggered.
 const mockConfirmApprovalHolder: {current?: () => void} = {current: undefined};
+// Captures the color style PayActionButton passes to the settlement button.
+const mockIsSecondaryHolder: {current?: boolean} = {current: undefined};
 jest.mock('@components/SettlementButton/AnimatedSettlementButton', () => ({
     __esModule: true,
-    default: (props: {onPress?: (params: PaymentActionParams) => void; confirmApproval?: () => void; isLoading: boolean}) => {
+    default: (props: {onPress?: (params: PaymentActionParams) => void; confirmApproval?: () => void; isLoading: boolean; isSecondary?: boolean}) => {
         mockOnPressHolder.current = props.onPress;
         mockConfirmApprovalHolder.current = props.confirmApproval;
         mockLoadingState.isLoading = props.isLoading;
+        mockIsSecondaryHolder.current = props.isSecondary;
         return null;
     },
 }));
@@ -171,10 +175,16 @@ describe('PayActionButton', () => {
         jest.clearAllMocks();
         mockOnPressHolder.current = undefined;
         mockConfirmApprovalHolder.current = undefined;
+        mockIsSecondaryHolder.current = undefined;
         mockTransactionViolations = {};
         mockLoadingState.isActionLoading = false;
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
-        jest.mocked(usePayViaABA).mockReturnValue({payReportsViaABA: mockPayReportsViaABA, isDownloadingABAFile: false});
+        jest.mocked(usePayViaABA).mockReturnValue({
+            payReportsViaABA: mockPayReportsViaABA,
+            payAllMatchingReportsViaABA: jest.fn(),
+            showDifferentWorkspacesError: jest.fn(),
+            isDownloadingABAFile: false,
+        });
         mockedHasHeldExpenses.mockReturnValue(false);
         mockedHasViolations.mockReturnValue(false);
         mockedUseOnyx.mockImplementation((key) => {
@@ -189,6 +199,20 @@ describe('PayActionButton', () => {
             }
             return createOnyxResult(undefined);
         });
+    });
+
+    it('keeps the settlement button green unless it is told to be secondary', () => {
+        // Given the report preview's Pay button rendered without a style override
+        const rendered = renderPayActionButton();
+
+        // Then the settlement button is not secondary, because Pay is the green action by default
+        expect(mockIsSecondaryHolder.current).toBe(false);
+
+        // When the preview asks for the secondary style, because Approve was grey before its animation started
+        rendered.rerender(<PayActionButton isSecondary />);
+
+        // Then the settlement button receives it, so the "Approved" animation stays grey
+        expect(mockIsSecondaryHolder.current).toBe(true);
     });
 
     it('stops showing queued payment loading offline and restores protection on reconnect', () => {
@@ -211,7 +235,12 @@ describe('PayActionButton', () => {
     it('keeps ABA download loading visible even offline', () => {
         // Given an ABA file download that has not completed
         jest.mocked(useNetwork).mockReturnValue({isOffline: true});
-        jest.mocked(usePayViaABA).mockReturnValue({payReportsViaABA: mockPayReportsViaABA, isDownloadingABAFile: true});
+        jest.mocked(usePayViaABA).mockReturnValue({
+            payReportsViaABA: mockPayReportsViaABA,
+            payAllMatchingReportsViaABA: jest.fn(),
+            showDifferentWorkspacesError: jest.fn(),
+            isDownloadingABAFile: true,
+        });
 
         // When the payable report preview renders offline
         renderPayActionButton();
@@ -255,7 +284,7 @@ describe('PayActionButton', () => {
         await waitForBatchedUpdates();
 
         // Then the report's ABA file is downloaded, which marks it as paid, instead of only marking it as "paid elsewhere" instantly, and the paid animation plays once it has
-        expect(mockPayReportsViaABA).toHaveBeenCalledWith([expect.objectContaining({reportID: TEST_IOU_REPORT_ID})], undefined, {onPaid: mockReportPreviewActions.startAnimation});
+        expect(mockPayReportsViaABA).toHaveBeenCalledWith([expect.objectContaining({reportID: TEST_IOU_REPORT_ID})], undefined, {onPaid: mockReportPreviewActions.startPaidAnimation});
         expect(mockedPayMoneyRequest).not.toHaveBeenCalled();
     });
 
@@ -301,7 +330,7 @@ describe('PayActionButton', () => {
                 paymentMethod: CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT,
                 methodID: SELECTED_BANK_ACCOUNT_ID,
                 transactionCount: 0,
-                onConfirm: mockReportPreviewActions.startAnimation,
+                onConfirm: mockReportPreviewActions.startPaidAnimation,
             }),
         );
         expect(mockedPayMoneyRequest).not.toHaveBeenCalled();

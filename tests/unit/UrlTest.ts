@@ -96,6 +96,33 @@ describe('Url', () => {
             });
         });
     });
+    describe('isURLOnOrigin()', () => {
+        it.each(['https://expensify.com/r/123', 'https://expensify.com', 'https://expensify.com:443/r/123?tab=1#top'])('finds %s on its origin', (url) => {
+            // Given a URL on the origin, with or without a path or the default port
+            // When it is compared with that origin
+            const isOnOrigin = Url.isURLOnOrigin(url, 'https://expensify.com');
+
+            // Then it is on the origin
+            expect(isOnOrigin).toBe(true);
+        });
+
+        it.each([
+            'https://expensify.com.au/r/123',
+            'https://expensify.community/r/123',
+            'https://expensify.com@example.com/r/123',
+            'https://expensify.com:8443/r/123',
+            'https://www.expensify.com/r/123',
+            'http://expensify.com/r/123',
+            'r/123',
+        ])('does not find %s on another origin', (url) => {
+            // Given a URL that only starts like the origin, differs from it by port, subdomain or scheme, or isn't absolute
+            // When it is compared with that origin
+            const isOnOrigin = Url.isURLOnOrigin(url, 'https://expensify.com');
+
+            // Then it isn't on the origin, because the whole parsed origin has to match
+            expect(isOnOrigin).toBe(false);
+        });
+    });
     describe('getUrlWithParams', () => {
         it.each([
             ['adds params to URL without existing query', '/search', {q: 'hello world', page: 2}, '/search?q=hello+world&page=2'],
@@ -159,6 +186,29 @@ describe('Url', () => {
 
             // Then the raw value is returned instead of an exception
             expect(decoded).toBe(value);
+        });
+    });
+
+    describe('hasSecureLinkKey', () => {
+        it.each([
+            '/r/123?secureKey=abc',
+            'r/123?x=1&secureKey=abc',
+            'https://new.expensify.com/r/123?secureKey=abc#top',
+            '/r/123?secureKe%79=abc',
+            '/r/123?x=1&secure%4Bey=abc',
+            '/r/123?x=1#&secureKe%79=abc',
+        ])('finds the key in %s', (url) => {
+            // Given a link whose query has the secure key param, with its name written literally or with percent-encoding
+            // When the link is checked
+            // Then the key is found, since navigation decodes the name either way
+            expect(Url.hasSecureLinkKey(url)).toBe(true);
+        });
+
+        it.each(['/r/123', '/r/123?x=1', '/r/123?key=secureKey', '/r/123?secureKe%2579=abc', '', null, undefined])('finds no key in %s', (url) => {
+            // Given a link without the param, or one whose name only decodes to it when decoded twice
+            // When the link is checked
+            // Then no key is found
+            expect(Url.hasSecureLinkKey(url)).toBe(false);
         });
     });
 });

@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -65,7 +65,7 @@ function DomainGroupDetailsPage({route}: DomainGroupDetailsPageProps) {
                 shouldEnableMaxHeight
                 testID="DomainGroupDetailsPage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={group?.name}
                     onBackButtonPress={() => Navigation.goBack(ROUTES.DOMAIN_GROUPS.getRoute(domainAccountID))}
                 />
@@ -80,6 +80,7 @@ function DomainGroupDetailsPage({route}: DomainGroupDetailsPageProps) {
                             sentryLabel={CONST.SENTRY_LABEL.DOMAIN.GROUPS.NAME}
                             name={translate('common.name')}
                             onPress={() => Navigation.navigate(ROUTES.DOMAIN_GROUP_EDIT_NAME.getRoute(domainAccountID, groupID))}
+                            linkRoute={ROUTES.DOMAIN_GROUP_EDIT_NAME.getRoute(domainAccountID, groupID)}
                             value={group?.name}
                         />
                     </OfflineWithFeedback>

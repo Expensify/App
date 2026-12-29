@@ -77,12 +77,12 @@ describe('getActiveGroupSearchHashes', () => {
             translate: translateLocal,
             formatPhoneNumber,
             bankAccountList: {},
-            rules: undefined,
+            approvalRulesByPolicyID: undefined,
             groupBy,
             queryJSON,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributesDerivedValue: {},
+            reportAttributes: {},
         });
         const section = sections.at(0);
         const sectionHash = section && 'transactionsQueryJSON' in section ? section.transactionsQueryJSON?.hash : undefined;
@@ -118,12 +118,12 @@ describe('getActiveGroupSearchHashes', () => {
             translate: translateLocal,
             formatPhoneNumber,
             bankAccountList: {},
-            rules: undefined,
+            approvalRulesByPolicyID: undefined,
             groupBy,
             queryJSON,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributesDerivedValue: {},
+            reportAttributes: {},
         });
         const section = sections.at(0);
         const sectionHash = section && 'transactionsQueryJSON' in section ? section.transactionsQueryJSON?.hash : undefined;
@@ -152,12 +152,12 @@ describe('getActiveGroupSearchHashes', () => {
             translate: translateLocal,
             formatPhoneNumber,
             bankAccountList: {},
-            rules: undefined,
+            approvalRulesByPolicyID: undefined,
             groupBy,
             queryJSON,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributesDerivedValue: {},
+            reportAttributes: {},
         });
         const section = sections.at(0);
 
@@ -185,12 +185,12 @@ describe('getActiveGroupSearchHashes', () => {
             translate: translateLocal,
             formatPhoneNumber,
             bankAccountList: {},
-            rules: undefined,
+            approvalRulesByPolicyID: undefined,
             groupBy: CONST.SEARCH.GROUP_BY.PAID_BY,
             queryJSON,
             conciergeReportID: undefined,
             convertToDisplayString,
-            reportAttributesDerivedValue: {},
+            reportAttributes: {},
         });
         const section = sections.at(0);
 

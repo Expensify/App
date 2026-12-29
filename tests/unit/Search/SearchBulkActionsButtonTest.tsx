@@ -1,17 +1,29 @@
 import {render} from '@testing-library/react-native';
 
+import type {PopoverMenuItem} from '@components/PopoverMenu';
+import {getSharedGroupUnion} from '@components/Search/hooks/useSharedGroupUnion';
 import SearchBulkActionsButton from '@components/Search/SearchBulkActionsButton';
-import type {SelectedTransactions} from '@components/Search/types';
+import type {SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
+import {getFooterConvertedAmounts, handleBulkPayItemSelected} from '@libs/actions/Search';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import type {SearchGroupKey} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {BankAccountList} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
+import type {ViolationName} from '@src/types/onyx/TransactionViolation';
 
 import React from 'react';
+
+import {buildTransactionRow} from '../../utils/collections/searchListItems';
+import createMock from '../../utils/createMock';
 
 type MockBulkActionBarProps = {
     selectedCount: number;
     isSelectedCountLoading: boolean;
+    onSubItemSelected?: (subItem: PopoverMenuItem) => void;
 };
 
 type MockButtonProps = {
@@ -23,6 +35,7 @@ const mockBulkActionBar = jest.fn<null, [MockBulkActionBarProps]>(() => null);
 const mockButtonWithDropdownMenu = jest.fn<null, [MockButtonProps]>(() => null);
 let mockExcludedTransactions: SelectedTransactions = {};
 let mockSearchData: Record<string, unknown> = {};
+let mockSearchQueryJSON: SearchQueryJSON | undefined;
 let mockSearchCount: number | undefined;
 let mockSearchReportCount: number | undefined;
 let mockSearchIsLoading = false;
@@ -30,6 +43,10 @@ let mockIsOffline = false;
 let mockSelectedTransactions: SelectedTransactions = {tx1: makeTransaction()};
 let mockAreAllMatchingItemsSelected = true;
 let mockShouldUseNarrowLayout = false;
+// The converted figures the server answered, which the shared groups' union count is read from
+let mockFooterConversion: unknown;
+let mockSearchCurrency: string | undefined = 'USD';
+let mockBulkPayData: Record<string, unknown> = {};
 
 jest.mock('@components/BulkActionBar', () => ({
     __esModule: true,
@@ -63,7 +80,16 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
     default: () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout, isSmallScreenWidth: mockShouldUseNarrowLayout}),
 }));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({__esModule: true, default: () => ({accountID: 1})}));
-jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [undefined]}));
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: (key: string, options?: {selector?: (value: unknown) => unknown}) =>
+        key === 'searchFooterConversion' && options?.selector ? [options.selector(mockFooterConversion)] : [undefined],
+}));
+jest.mock('@libs/actions/Search', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'),
+    getFooterConvertedAmounts: jest.fn(),
+    handleBulkPayItemSelected: jest.fn(),
+}));
 jest.mock('@hooks/usePolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useSortedActiveAdminPolicies', () => ({__esModule: true, default: () => []}));
 jest.mock('@hooks/useSearchBulkActions', () => ({
@@ -80,6 +106,7 @@ jest.mock('@hooks/useSearchBulkActions', () => ({
         allTransactions: {},
         allReports: {},
         searchData: mockSearchData,
+        ...mockBulkPayData,
     }),
 }));
 jest.mock('@components/Search/SearchContext', () => ({
@@ -93,8 +120,12 @@ jest.mock('@components/Search/SearchContext', () => ({
         clearSelectedTransactions: jest.fn(),
     }),
     useSearchResultsContext: () => ({
-        currentSearchResults: {search: {count: mockSearchCount, reportCount: mockSearchReportCount, isLoading: mockSearchIsLoading}},
+        currentSearchResults: {
+            search: {count: mockSearchCount, reportCount: mockSearchReportCount, isLoading: mockSearchIsLoading, currency: mockSearchCurrency},
+            data: mockSearchData,
+        },
     }),
+    useSearchQueryContext: () => ({currentSearchKey: undefined, currentSearchQueryJSON: mockSearchQueryJSON}),
 }));
 jest.mock('@libs/ReportUtils', () => {
     const reportUtils: unknown = jest.requireActual('@libs/ReportUtils');
@@ -107,7 +138,8 @@ jest.mock('@libs/shouldPopoverUseScrollView', () => ({__esModule: true, default:
 
 const queryJSON = buildSearchQueryJSON('type:expense');
 const reportQueryJSON = buildSearchQueryJSON('type:expense-report');
-if (!queryJSON || !reportQueryJSON) {
+const billQueryJSON = buildSearchQueryJSON('type:bill');
+if (!queryJSON || !reportQueryJSON || !billQueryJSON) {
     throw new Error('Expected the search queries to be valid');
 }
 
@@ -118,7 +150,6 @@ function makeTransaction(reportID = 'report1'): SelectedTransactions[string] {
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         isFromOneTransactionReport: false,
@@ -299,6 +330,18 @@ describe('SearchBulkActionsButton all-matching count', () => {
         expect(getBarProps()).toEqual({selectedCount: 50, isSelectedCountLoading: false});
     });
 
+    it('labels bill reports with the server report count, not the expense count', () => {
+        // Given a bill search with more line items than bills
+        mockSearchCount = 12;
+        mockSearchReportCount = 4;
+
+        // When every matching bill is selected
+        render(<SearchBulkActionsButton queryJSON={billQueryJSON} />);
+
+        // Then the bar labels the selection with the report count
+        expect(getBarProps()).toEqual({selectedCount: 4, isSelectedCountLoading: false});
+    });
+
     it('subtracts excluded reports from the server report count', () => {
         mockSearchCount = 320;
         mockSearchReportCount = 50;
@@ -348,6 +391,18 @@ describe('SearchBulkActionsButton group selection label', () => {
         expect(getBarProps().selectedCount).toBe(12);
     });
 
+    it('leaves out the expenses unchecked out of a group checked while collapsed', () => {
+        // Given a group of 12 expenses checked while collapsed, two of which were then unchecked under other groups
+        mockSearchData = {[`${CONST.SEARCH.GROUP_PREFIX}cleared`]: {count: 12}};
+        mockSelectedTransactions = {[`${CONST.SEARCH.GROUP_PREFIX}cleared`]: {...makeTransaction(), uncheckedRows: {X: makeTransaction(), Y: makeTransaction()}}};
+
+        // When the selection count renders
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // Then the count is the group's expenses still checked
+        expect(getBarProps().selectedCount).toBe(10);
+    });
+
     it('counts a selected cash back group as one item even though it holds no expenses', () => {
         // Given a selected cash back row, which holds no expenses
         mockSearchData = {[`${CONST.SEARCH.GROUP_PREFIX}cashBack`]: {count: 0, isCashBack: true}};
@@ -387,5 +442,168 @@ describe('SearchBulkActionsButton group selection label', () => {
 
         // Then the cash back row adds one to the settlement's expenses
         expect(getBarProps().selectedCount).toBe(13);
+    });
+});
+
+describe('SearchBulkActionsButton with violation groups that share an expense', () => {
+    const missingCategoryKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.MISSING_CATEGORY}`;
+    const receiptRequiredKey: SearchGroupKey = `${CONST.SEARCH.GROUP_PREFIX}${CONST.VIOLATIONS.RECEIPT_REQUIRED}`;
+    const violationQueryJSON = buildSearchQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION}`);
+    if (!violationQueryJSON) {
+        throw new Error('Expected the violation query to be valid');
+    }
+
+    const renderButton = () => render(<SearchBulkActionsButton queryJSON={violationQueryJSON} />);
+
+    /** The search data the bar reads, typed so the test can build the same union the footer asks for. */
+    let unionSearchData: SearchResultDataType = {};
+
+    /** The hash the footer asks the union under, which the bar reads the answer by. */
+    const getUnionHash = () => {
+        const union = getSharedGroupUnion(violationQueryJSON, mockSelectedTransactions, unionSearchData, false);
+        if (!union) {
+            throw new Error('Expected a union for the selected groups');
+        }
+        return union.unionQueryJSON.hash;
+    };
+
+    /** An expense checked on its own, carrying the violation it is grouped by. */
+    const makeLooseExpense = (key: string, violationName: ViolationName): SelectedTransactions[string] => ({
+        ...makeTransaction(),
+        transaction: buildTransactionRow(3, key, {violationNames: [violationName]}),
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockExcludedTransactions = {};
+        mockSearchCount = 3;
+        mockSearchIsLoading = false;
+        mockIsOffline = false;
+        mockAreAllMatchingItemsSelected = false;
+        mockShouldUseNarrowLayout = false;
+        mockFooterConversion = undefined;
+        mockSearchCurrency = 'USD';
+        mockSearchQueryJSON = violationQueryJSON;
+        // Missing category holds X and Y, and Receipt required holds X as well
+        unionSearchData = {};
+        unionSearchData[missingCategoryKey] = {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: 6000, currency: 'USD'};
+        unionSearchData[receiptRequiredKey] = {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 5000, currency: 'USD'};
+        mockSearchData = unionSearchData;
+        mockSelectedTransactions = {[missingCategoryKey]: makeTransaction(), [receiptRequiredKey]: makeTransaction()};
+    });
+
+    afterAll(() => {
+        mockSearchQueryJSON = undefined;
+    });
+
+    it('waits for the union of the groups rather than showing their counts added up, and leaves asking for it to the footer', () => {
+        // Given both groups checked while collapsed, and no answer yet for their union
+
+        // When the selection count renders
+        renderButton();
+
+        // Then the bar loads instead of showing 3 for the shared expense counted twice, and sends no request of its own
+        expect(getBarProps().isSelectedCountLoading).toBe(true);
+        expect(getFooterConvertedAmounts).not.toHaveBeenCalled();
+    });
+
+    it('counts the shared expense once once the union is answered', () => {
+        // Given the server's answer for the union of the two groups
+        mockFooterConversion = {searchTotals: {[getUnionHash()]: {USD: {count: 2, total: 6000}}}};
+
+        // When the selection count renders
+        renderButton();
+
+        // Then it counts the two expenses the groups hold between them
+        expect(getBarProps()).toEqual({selectedCount: 2, isSelectedCountLoading: false});
+    });
+
+    it('adds an expense checked on its own only when none of the checked groups holds it', () => {
+        // Given the union answered, with one expense checked on its own that no checked group holds and one that Receipt required holds by its violation
+        mockSelectedTransactions = {
+            ...mockSelectedTransactions,
+            loose: makeLooseExpense('loose', CONST.VIOLATIONS.OVER_LIMIT),
+            held: makeLooseExpense('held', CONST.VIOLATIONS.RECEIPT_REQUIRED),
+        };
+        mockFooterConversion = {searchTotals: {[getUnionHash()]: {USD: {count: 2, total: 6000}}}};
+
+        // When the selection count renders
+        renderButton();
+
+        // Then only the expense outside the groups is added, since the union already counts the other one
+        expect(getBarProps()).toEqual({selectedCount: 3, isSelectedCountLoading: false});
+    });
+
+    it('takes an expense unchecked out of a group checked while collapsed off the union', () => {
+        // Given Y unchecked out of Missing category, which the union the server answered still counts
+        mockSelectedTransactions = {...mockSelectedTransactions, [missingCategoryKey]: {...makeTransaction(), uncheckedRows: {Y: makeTransaction()}}};
+        mockFooterConversion = {searchTotals: {[getUnionHash()]: {USD: {count: 2, total: 6000}}}};
+
+        // When the selection count renders
+        renderButton();
+
+        // Then the bar counts only X
+        expect(getBarProps()).toEqual({selectedCount: 1, isSelectedCountLoading: false});
+    });
+
+    it('says how many groups are selected offline, when no answer can arrive', () => {
+        // Given both groups checked while offline, with no answer for their union
+        mockIsOffline = true;
+        mockShouldUseNarrowLayout = true;
+
+        // When the selection count renders
+        renderButton();
+
+        // Then it names the selected groups rather than a count it can't know
+        expect(getButtonProps()).toEqual({customText: 'search.groupsSelected:2', isLoading: false});
+    });
+
+    it('says how many groups are selected once the request has failed', () => {
+        // Given both groups checked and the union request failed
+        mockShouldUseNarrowLayout = true;
+        mockFooterConversion = {failedSearchTotals: {[getUnionHash()]: {USD: true}}};
+
+        // When the selection count renders
+        renderButton();
+
+        // Then it names the selected groups rather than loading for an answer that isn't coming
+        expect(getButtonProps()).toEqual({customText: 'search.groupsSelected:2', isLoading: false});
+    });
+});
+
+describe('SearchBulkActionsButton bulk pay', () => {
+    const USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}1`;
+    const BANK_ACCOUNT_ID = 5;
+    const bankAccountList = createMock<BankAccountList>({[BANK_ACCOUNT_ID]: {accountData: {bankAccountID: BANK_ACCOUNT_ID}}});
+    const userBillingGracePeriodEnds = {[USER_BILLING_GRACE_PERIOD_END_KEY]: {value: 1700000001}};
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockShouldUseNarrowLayout = false;
+        mockBulkPayData = {bankAccountList, userBillingGracePeriodEnds, amountOwed: 1500, ownerBillingGracePeriodEnd: 1700000000};
+    });
+
+    afterAll(() => {
+        mockBulkPayData = {};
+    });
+
+    it('pays in the same tick as the press, with the bank accounts and billing state from useSearchBulkActions', () => {
+        // Given the bulk actions bar is shown with the bank accounts and billing state useSearchBulkActions already subscribes to
+        render(<SearchBulkActionsButton queryJSON={queryJSON} />);
+
+        // When the user picks a payment option from the bar
+        const payOption = createMock<PopoverMenuItem>({text: 'Pay elsewhere', key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE});
+        mockBulkActionBar.mock.calls.at(-1)?.at(0)?.onSubItemSelected?.(payOption);
+
+        // Then the payment runs before the pay menu starts closing, so on iOS a blocking modal can wait for that close instead of a 1s timeout
+        expect(handleBulkPayItemSelected).toHaveBeenCalledWith(
+            expect.objectContaining({
+                item: payOption,
+                bankAccountList,
+                userBillingGracePeriodEnds,
+                amountOwed: 1500,
+                ownerBillingGracePeriodEnd: 1700000000,
+            }),
+        );
     });
 });

@@ -1,40 +1,37 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import TextInput from '@components/TextInput';
 
-import useAllTransactionViolations from '@hooks/useAllTransactionViolations';
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
+import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import useNavigateBackOnSave from '@hooks/useNavigateBackOnSave';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
-import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useUpdateTransactionDescription from '@hooks/useUpdateTransactionDescription';
 
 import {getCategoryDescriptionHint} from '@libs/CategoryUtils';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
-import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
 import {arePolicyRulesEnabled} from '@libs/PolicyUtils';
 import shouldForceKeyboardIfAlreadyFocused from '@libs/shouldForceKeyboardIfAlreadyFocused';
+import StringUtils from '@libs/StringUtils';
 import {getDescription, hasReceipt} from '@libs/TransactionUtils';
-
-import variables from '@styles/variables';
 
 import {setMoneyRequestDescription} from '@userActions/IOU/MoneyRequest';
 import {setDraftSplitTransaction} from '@userActions/IOU/Split';
-import {updateMoneyRequestDescription} from '@userActions/IOU/UpdateMoneyRequest';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -45,12 +42,8 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {loginSelector} from '@selectors/PersonalDetails';
 import lodashIsEmpty from 'lodash/isEmpty';
 import React, {useState} from 'react';
-import {View} from 'react-native';
-import Onyx from 'react-native-onyx';
 
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
 
@@ -74,12 +67,10 @@ function DynamicIOURequestStepDescription({
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESCRIPTION.path);
     const policy = usePolicy(report?.policyID);
     const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
-    const allTransactionViolations = useAllTransactionViolations(transaction?.transactionID);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`);
-    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
-
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
+    const updateParams = useMoneyRequestUpdateParams(transaction?.transactionID, report);
+    const {updateDescription} = useUpdateTransactionDescription({transaction, updateParams});
 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -90,24 +81,20 @@ function DynamicIOURequestStepDescription({
     const isEditingSplit = (iouType === CONST.IOU.TYPE.SPLIT || iouType === CONST.IOU.TYPE.SPLIT_EXPENSE) && isEditing;
     const isTransactionDraft = shouldUseTransactionDraft(action, iouType);
 
+    const currentCommentHtml = getDescription(isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? splitDraftTransaction : transaction);
+    const accountIDToName = useMentionedAccountIDToNameMap(currentCommentHtml);
+
     let currentDescriptionInMarkdown;
     if (!isTransactionDraft || iouType === CONST.IOU.TYPE.SPLIT_EXPENSE) {
-        currentDescriptionInMarkdown = Parser.htmlToMarkdown(getDescription(isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? splitDraftTransaction : transaction));
+        currentDescriptionInMarkdown = Parser.htmlToMarkdown(currentCommentHtml, {accountIDToName});
     } else {
-        currentDescriptionInMarkdown = getDescription(isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? splitDraftTransaction : transaction);
+        currentDescriptionInMarkdown = currentCommentHtml;
     }
 
     const [currentDescription, setCurrentDescription] = useState(currentDescriptionInMarkdown);
     const [isSaved, setIsSaved] = useState(false);
     const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false);
     useRestartOnReceiptFailure(transaction, reportID, iouType, action);
-    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const currentUserAccountIDParam = currentUserPersonalDetails.accountID;
-    const currentUserEmailParam = currentUserPersonalDetails.login ?? '';
-    const delegateAccountID = useDelegateAccountID();
-    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
-    const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
-    const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
     /**
      * @returns - An object containing the errors for each inputID
@@ -115,8 +102,13 @@ function DynamicIOURequestStepDescription({
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DESCRIPTION_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DESCRIPTION_FORM> => {
         const errors = {};
 
-        if (values.moneyRequestComment.length > CONST.DESCRIPTION_LIMIT) {
-            addErrorMessage(errors, 'moneyRequestComment', translate('common.error.characterLimitExceedCounter', values.moneyRequestComment.length, CONST.DESCRIPTION_LIMIT));
+        // Unchanged descriptions navigate back without submitting, including legacy values above the limit.
+        if (values.moneyRequestComment.trim() === currentDescriptionInMarkdown) {
+            return errors;
+        }
+
+        if (!isValidMoneyRequestDescription(StringUtils.removeInvisibleCharacters(values.moneyRequestComment))) {
+            addErrorMessage(errors, 'moneyRequestComment', translate('iou.error.descriptionTooLong'));
         }
 
         return errors;
@@ -128,7 +120,7 @@ function DynamicIOURequestStepDescription({
         setCurrentDescription(value);
     };
 
-    const updateComment = async (value: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DESCRIPTION_FORM>) => {
+    const updateComment = (value: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DESCRIPTION_FORM>) => {
         if (!transaction?.transactionID) {
             return;
         }
@@ -149,37 +141,7 @@ function DynamicIOURequestStepDescription({
         }
 
         if (action === CONST.IOU.ACTION.EDIT) {
-            const [rules, policyTags, policyVendors, reportPolicyTags, introSelected] = await Onyx.multiGet([
-                ONYXKEYS.COLLECTION.RULE,
-                `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
-                `${ONYXKEYS.COLLECTION.POLICY_VENDORS}${report?.policyID}`,
-                `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
-                ONYXKEYS.NVP_INTRO_SELECTED,
-            ]);
-            updateMoneyRequestDescription({
-                translate,
-                isVendorMatchingBetaEnabled,
-                transactionID: transaction?.transactionID,
-                transaction,
-                transactionThreadReport: report,
-                parentReport,
-                iouReportOwnerLogin,
-                comment: newComment,
-                policy,
-                policyTagList: policyTags,
-                policyCategories,
-                policyVendors,
-                currentUserAccountIDParam,
-                currentUserEmailParam,
-                isASAPSubmitBetaEnabled,
-                delegateAccountID,
-                reportPolicyTags,
-                isTrackIntentUser: isTrackIntentUserSelector(introSelected),
-                violations: allTransactionViolations,
-                getCurrencyDecimals,
-                getCurrencySymbol,
-                rules,
-            });
+            updateDescription(newComment);
         } else {
             setMoneyRequestDescription(transaction?.transactionID, newComment, isTransactionDraft, hasReceipt(transaction));
         }
@@ -215,6 +177,8 @@ function DynamicIOURequestStepDescription({
             shouldShowNotFoundPage={shouldShowNotFoundPage}
         >
             <FormProvider
+                shouldConstrainWebContentHeight
+                submitFlexEnabled={false}
                 style={[styles.flexGrow1, styles.ph5]}
                 formID={ONYXKEYS.FORMS.MONEY_REQUEST_DESCRIPTION_FORM}
                 onSubmit={updateComment}
@@ -224,28 +188,33 @@ function DynamicIOURequestStepDescription({
                 shouldHideFixErrorsAlert
                 keyboardSubmitBehavior={KEYBOARD_SUBMIT_BEHAVIOR}
             >
-                <View style={styles.mb4}>
-                    <InputWrapper
-                        valueType="string"
-                        InputComponent={TextInput}
-                        inputID={INPUT_IDS.MONEY_REQUEST_COMMENT}
-                        name={INPUT_IDS.MONEY_REQUEST_COMMENT}
-                        defaultValue={currentDescriptionInMarkdown}
-                        onValueChange={updateDescriptionRef}
-                        label={translate('moneyRequestConfirmationList.whatsItFor')}
-                        accessibilityLabel={translate('moneyRequestConfirmationList.whatsItFor')}
-                        role={CONST.ROLE.PRESENTATION}
-                        editable={!isDiscardModalVisible}
-                        autoGrowHeight
-                        maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                        shouldSubmitForm
-                        type="markdown"
-                        excludedMarkdownStyles={!isReportInGroupPolicy ? ['mentionReport'] : []}
-                        ref={inputCallbackRef}
-                        hint={descriptionHint}
-                        shouldRenderHintAsHTML={!!descriptionHint}
-                    />
-                </View>
+                <AutoGrowHeightInputContainer
+                    shouldKeepMinimumHeight
+                    style={styles.mb4}
+                >
+                    {(maxAutoGrowHeight) => (
+                        <InputWrapper
+                            valueType="string"
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.MONEY_REQUEST_COMMENT}
+                            name={INPUT_IDS.MONEY_REQUEST_COMMENT}
+                            defaultValue={currentDescriptionInMarkdown}
+                            onValueChange={updateDescriptionRef}
+                            label={translate('moneyRequestConfirmationList.whatsItFor')}
+                            accessibilityLabel={translate('moneyRequestConfirmationList.whatsItFor')}
+                            role={CONST.ROLE.PRESENTATION}
+                            editable={!isDiscardModalVisible}
+                            autoGrowHeight
+                            maxAutoGrowHeight={maxAutoGrowHeight}
+                            shouldSubmitForm
+                            type="markdown"
+                            excludedMarkdownStyles={!isReportInGroupPolicy ? ['mentionReport'] : []}
+                            ref={inputCallbackRef}
+                            hint={descriptionHint}
+                            shouldRenderHintAsHTML={!!descriptionHint}
+                        />
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </StepScreenWrapper>
     );

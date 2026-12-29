@@ -12,7 +12,7 @@ import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {LayoutChangeEvent, StyleProp, ViewStyle} from 'react-native';
-import type {PanGestureEvent} from 'react-native-gesture-handler';
+import type {PanGestureBeginEvent} from 'react-native-gesture-handler';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -51,7 +51,7 @@ function VolumeButton({style, small = false}: VolumeButtonProps) {
         setSliderHeight(event.nativeEvent.layout.height);
     };
 
-    const changeVolumeOnPan = (event: PanGestureEvent) => {
+    const changeVolumeOnPan = (event: PanGestureBeginEvent) => {
         const val = roundToTwoDecimalPlaces(1 - event.y / sliderHeight);
         volume.set(clamp(val, 0, 1));
     };

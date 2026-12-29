@@ -5,7 +5,7 @@ import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalD
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
-import {setDraftInviteAccountID, setIssueNewCardStepAndData} from '@libs/actions/Card';
+import {clearIssueNewCardAssigneePhoneNumber, setDraftInviteAccountID, setIssueNewCardStepAndData} from '@libs/actions/Card';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
@@ -22,9 +22,11 @@ import React, {useEffect} from 'react';
 type InviteeNewMemberStepProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> &
     WithCurrentUserPersonalDetailsProps & {
         route: PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW>;
+        stepNames: readonly string[];
+        startStepIndex: number;
     };
 
-function InviteNewMemberStep({policy, route, currentUserPersonalDetails}: InviteeNewMemberStepProps) {
+function InviteNewMemberStep({policy, route, currentUserPersonalDetails, stepNames, startStepIndex}: InviteeNewMemberStepProps) {
     const {translate} = useLocalize();
     const policyID = route.params.policyID;
     const [issueNewCard] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_ISSUE_NEW_EXPENSIFY_CARD}${policyID}`);
@@ -49,19 +51,27 @@ function InviteNewMemberStep({policy, route, currentUserPersonalDetails}: Invite
     };
 
     const goToNextStep = () => {
+        const data = {...issueNewCard?.data, assigneeEmail: issueNewCard?.data?.invitingMemberEmail ?? '', invitingMemberEmail: undefined};
+
+        // The shipping name, address and phone number were entered for the previous cardholder
+        if (data.assigneeEmail !== issueNewCard?.data?.assigneeEmail) {
+            data.shippingAddress = null;
+            clearIssueNewCardAssigneePhoneNumber(policyID);
+        }
+
         if (isEditing) {
             setIssueNewCardStepAndData({
                 step: CONST.EXPENSIFY_CARD.STEP.CONFIRMATION,
                 isEditing: false,
                 policyID,
-                data: {...issueNewCard?.data, assigneeEmail: issueNewCard?.data?.invitingMemberEmail ?? '', invitingMemberEmail: undefined},
+                data,
             });
         } else {
             setIssueNewCardStepAndData({
                 step: CONST.EXPENSIFY_CARD.STEP.CARD_TYPE,
                 isEditing: false,
                 policyID,
-                data: {...issueNewCard?.data, assigneeEmail: issueNewCard?.data?.invitingMemberEmail ?? '', invitingMemberEmail: undefined},
+                data,
             });
         }
     };
@@ -83,8 +93,8 @@ function InviteNewMemberStep({policy, route, currentUserPersonalDetails}: Invite
             shouldEnableMaxHeight
             headerTitle={translate('workspace.card.issueCard')}
             handleBackButtonPress={handleBackButtonPress}
-            startStepIndex={0}
-            stepNames={CONST.EXPENSIFY_CARD.STEP_NAMES}
+            startStepIndex={startStepIndex}
+            stepNames={stepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
         >
             <WorkspaceInviteMessageComponent

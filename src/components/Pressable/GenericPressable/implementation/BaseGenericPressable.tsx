@@ -13,8 +13,10 @@ import mergeRefs from '@libs/mergeRefs';
 import getRoutePath from '@libs/Navigation/helpers/getRoutePath';
 import {isNewTabOrWindowMousePress} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {notifyPressedTrigger, registerPressable} from '@libs/NavigationFocusReturn';
+import {recordPress} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {ViewKeyDownEvent} from '@src/types/utils/ReactNativeCompat';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 
@@ -62,6 +64,7 @@ function GenericPressable({
     forwardedFSClass,
     accessibilityState,
     linkRoute,
+    sentryLabel,
     ...rest
 }: BaseGenericPressableProps) {
     const styles = useThemeStyles();
@@ -72,8 +75,10 @@ function GenericPressable({
     const [hitSlop, onLayout] = Accessibility.useAutoHitSlop();
     const [isHovered, setIsHovered] = useState(false);
     const isRoleButton = [rest.accessibilityRole, rest.role].includes(CONST.ROLE.BUTTON);
+    // A row rendered as a link with linkRoute still behaves like a button, so it suppresses selection too. Text links in content stay selectable.
+    const isRoleLinkRow = !!linkRoute && [rest.accessibilityRole, rest.role].includes(CONST.ROLE.LINK);
     // A button role normally means "not selectable, exclude from copy". Callers whose content is selectable text opt out.
-    const shouldSuppressSelection = isRoleButton && !shouldAllowTextSelection;
+    const shouldSuppressSelection = (isRoleButton || isRoleLinkRow) && !shouldAllowTextSelection;
     const internalRef = useRef<ComponentRef<typeof View> | null>(null);
     const composedRef = mergeRefs(ref, internalRef);
     const routeKey = useRouteKey();
@@ -132,10 +137,11 @@ function GenericPressable({
             Accessibility.moveAccessibilityFocus(nextFocusRef);
         }
         notifyPressedTrigger(internalRef, focusIdentifier);
+        recordPress(sentryLabel);
         onLongPress(event);
     };
 
-    const onPressHandler = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const onPressHandler = (event?: PressEvent) => {
         if (isDisabled || !interactive) {
             return;
         }
@@ -150,6 +156,7 @@ function GenericPressable({
             Accessibility.moveAccessibilityFocus(nextFocusRef);
         }
         notifyPressedTrigger(internalRef, focusIdentifier);
+        recordPress(sentryLabel);
         return onPress(event);
     };
 
@@ -157,7 +164,7 @@ function GenericPressable({
         onPressHandler(...args);
     };
 
-    const onKeyboardShortcutPressHandler = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const onKeyboardShortcutPressHandler = (event?: PressEvent) => {
         onPressHandler(event);
     };
 
@@ -207,7 +214,10 @@ function GenericPressable({
 
         if (isRoleLink && !hasHref && event.nativeEvent.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
             event.preventDefault();
-            onPressHandler(event.nativeEvent);
+
+            // On web the native event is the DOM keyboard event. React Native's own key events are not DOM events, so those press without one.
+            const keyboardEvent = typeof KeyboardEvent !== 'undefined' && event.nativeEvent instanceof KeyboardEvent ? event.nativeEvent : undefined;
+            onPressHandler(keyboardEvent);
         }
     };
 
@@ -250,6 +260,8 @@ function GenericPressable({
             fsClass={forwardedFSClass}
             href={hasHref && linkRoute ? getRoutePath(linkRoute) : undefined}
             {...rest}
+            // Not a typed Pressable prop. Sentry reads it from the props for touch tracking.
+            {...{sentryLabel}}
             onHoverOut={(event) => {
                 if (event?.type === 'pointerenter' || event?.type === 'mouseenter') {
                     return;

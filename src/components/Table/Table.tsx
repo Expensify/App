@@ -3,7 +3,6 @@ import useScrollToFocusedInput from '@components/SelectionList/hooks/useScrollTo
 
 import useMobileSelectionMenuModal from '@hooks/useMobileSelectionMenuModal';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
-import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
@@ -43,6 +42,7 @@ import TableContext, {TableActionsContext} from './TableContext';
 import TableEmptyState from './TableEmptyStates/TableEmptyState';
 import TableNoResultsState from './TableEmptyStates/TableNoResultsState';
 import TableListHeader from './TableListHeader';
+import TableSelectionModeSync from './TableSelectionModeSync';
 import TableSemanticContainer from './TableSemanticContainer';
 import useDynamicColumnWidths from './useDynamicColumnWidths';
 
@@ -66,14 +66,8 @@ function isTableListHeaderElement(child: React.ReactNode): child is ReactElement
 }
 
 /**
- * Builds the Proxy exposed through the Table's ref, forwarding to `tableMethods` first and
- * falling back to FlashList's own methods (e.g. `scrollToIndex`).
- *
- * This is a standalone top-level function (rather than being inlined in the `useImperativeHandle`
- * callback) because OXC's React Compiler currently fails to compile a component when a generic type
- * cast referencing the component's own type parameters (e.g. `as TableHandle<DataType, ColumnKey, FilterKey>`)
- * appears inside a nested closure. That bailout is silent (no build warning) and disables automatic
- * memoization for the entire file, which is what previously caused an infinite FlashList re-render.
+ * Builds the handle exposed through the Table's ref: the table methods, plus the FlashList methods callers use.
+ * Row indexes are shifted past the sticky column header row, which the list renders before the data.
  */
 function createTableHandle<DataType extends TableData, ColumnKey extends string = string, FilterKey extends string = string>(
     tableMethods: TableMethods<ColumnKey, FilterKey>,
@@ -81,63 +75,30 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
     getProcessedData: () => Array<TableRow<DataType>>,
     tableListMetadata: TableListMetadata,
 ): TableHandle<DataType, ColumnKey, FilterKey> {
-    return new Proxy(tableMethods, {
-        get: (target, property) => {
-            if (property in target) {
-                return target[property as keyof typeof target];
+    const hasSyntheticRows = tableListMetadata.listDataRowOffset !== 0;
+
+    return {
+        ...tableMethods,
+        getProcessedData,
+        scrollToIndex: (params) => listRef.current?.scrollToIndex(hasSyntheticRows ? {...params, index: getListIndex(params.index, tableListMetadata)} : params),
+        scrollToItem: (params) => listRef.current?.scrollToItem(params),
+        scrollToOffset: (params) => listRef.current?.scrollToOffset(params),
+        getLayout: (index) => listRef.current?.getLayout(hasSyntheticRows ? getListIndex(index, tableListMetadata) : index),
+        computeVisibleIndices: () => {
+            const visibleIndices = listRef.current?.computeVisibleIndices();
+            if (!visibleIndices || !hasSyntheticRows) {
+                return visibleIndices;
             }
-
-            if (property === 'getProcessedData') {
-                return getProcessedData;
-            }
-
-            if (property === 'scrollToIndex') {
-                const scrollToIndex = listRef.current?.scrollToIndex;
-                if (tableListMetadata.listDataRowOffset === 0 || !scrollToIndex) {
-                    return scrollToIndex;
-                }
-
-                return (params: Parameters<FlashListRef<DataType>['scrollToIndex']>[0]) =>
-                    scrollToIndex({
-                        ...params,
-                        index: getListIndex(params.index, tableListMetadata),
-                    });
-            }
-
-            if (property === 'getLayout') {
-                const getLayout = listRef.current?.getLayout;
-                if (tableListMetadata.listDataRowOffset === 0 || !getLayout) {
-                    return getLayout;
-                }
-
-                return (index: number) => getLayout(getListIndex(index, tableListMetadata));
-            }
-
-            if (property === 'computeVisibleIndices') {
-                const computeVisibleIndices = listRef.current?.computeVisibleIndices;
-                if (tableListMetadata.listDataRowOffset === 0 || !computeVisibleIndices) {
-                    return computeVisibleIndices;
-                }
-
-                return () => getDataVisibleIndices(computeVisibleIndices(), tableListMetadata);
-            }
-
-            if (property === 'getFirstVisibleIndex') {
-                const computeVisibleIndices = listRef.current?.computeVisibleIndices;
-                const getFirstVisibleIndex = listRef.current?.getFirstVisibleIndex;
-                if (tableListMetadata.listDataRowOffset === 0 || !computeVisibleIndices) {
-                    return getFirstVisibleIndex;
-                }
-
-                return () => {
-                    const {startIndex} = getDataVisibleIndices(computeVisibleIndices(), tableListMetadata);
-                    return startIndex;
-                };
-            }
-
-            return listRef.current?.[property as keyof FlashListRef<DataType>];
+            return getDataVisibleIndices(visibleIndices, tableListMetadata);
         },
-    }) as TableHandle<DataType, ColumnKey, FilterKey>;
+        getFirstVisibleIndex: () => {
+            const list = listRef.current;
+            if (!list || !hasSyntheticRows) {
+                return list?.getFirstVisibleIndex();
+            }
+            return getDataVisibleIndices(list.computeVisibleIndices(), tableListMetadata).startIndex;
+        },
+    };
 }
 
 type TableContentProps<DataType extends TableData, ColumnKey extends string, FilterKey extends string> = TableProps<DataType, ColumnKey, FilterKey> & {
@@ -226,6 +187,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
 
     const {
         activeSorting,
+        isSortingChanged,
         methods: sortMethods,
         middleware: sortMiddleware,
     } = useSorting<DataType, ColumnKey>({
@@ -237,14 +199,16 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     });
     const sortedData = sortMiddleware(searchedData);
 
-    const {methods: selectionMethods, middleware: selectionMiddleware} = useSelection<DataType>({
+    const {
+        methods: selectionMethods,
+        middleware: selectionMiddleware,
+        selectableCount,
+    } = useSelection<DataType>({
         data: sortedData,
-        originalSelectableCount,
         currentFilters,
         activeSearchString,
         selectedKeys,
         onRowSelectionChange,
-        shouldEnableSelectionInNarrowPaneModal,
         isSelectionModeEnabled: isMobileSelectionEnabled,
         setSelectionModeEnabled: setMobileSelectionModeEnabled,
         shouldPreserveSelectionOnSearchAndFilter,
@@ -276,8 +240,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     const isDynamicSizingEnabled = shouldUseDynamicColumns && !shouldUseNarrowTableLayout && canMeasureText();
 
     // The saved layout is applied by the dynamic sizing resolver, so resizing requires it.
-    const {isBetaEnabled} = usePermissions();
-    const isColumnResizingEnabled = isDynamicSizingEnabled && !!columnResizingID && isBetaEnabled(CONST.BETAS.RESIZABLE_TABLE_COLUMNS);
+    const isColumnResizingEnabled = isDynamicSizingEnabled && !!columnResizingID;
 
     // Columns are sized from the full data set rather than the processed one, so the widths stay put while the user
     // searches or filters instead of reflowing on every keystroke.
@@ -372,8 +335,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         canStickColumnHeaderInScroller,
     });
     /**
-     * Exposes table control methods through the ref.
-     * Uses a Proxy to also forward FlashList methods (like scrollToIndex).
+     * Exposes table control methods through the ref, along with the FlashList methods callers use (like scrollToIndex).
      */
     useImperativeHandle(ref, () => createTableHandle(tableMethods, listRef, () => processedData, tableListMetadata));
 
@@ -422,6 +384,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         activeSorting,
         initialSortColumn,
         initialSortOrder: initialSortOrder ?? CONST.SEARCH.SORT_ORDER.ASC,
+        isSortingChanged,
         activeSearchString,
         tableMethods,
         hasActiveFilters,
@@ -451,6 +414,14 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
 
     return (
         <TableContext.Provider value={contextValue as unknown as TableContextValue<TableData, string, string>}>
+            <TableSelectionModeSync
+                shouldEnableSelectionInNarrowPaneModal={shouldEnableSelectionInNarrowPaneModal}
+                isSelectionModeEnabled={isMobileSelectionEnabled}
+                setSelectionModeEnabled={setMobileSelectionModeEnabled}
+                selectedCount={selectedKeys.length}
+                selectableCount={selectableCount}
+                originalSelectableCount={originalSelectableCount}
+            />
             <TableActionsContext.Provider value={{showSelectionMenu}}>
                 <ColumnResizeContext.Provider value={columnResize}>
                     <TableSemanticContainer

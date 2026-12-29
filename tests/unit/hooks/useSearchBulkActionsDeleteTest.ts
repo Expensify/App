@@ -176,9 +176,9 @@ let mockShouldShowDeleteOption = false;
 jest.mock('@libs/SearchUIUtils', () => ({
     shouldShowDeleteOption: () => mockShouldShowDeleteOption,
     isGroupEntry: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isGroupEntry,
+    isReportSearchType: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isReportSearchType,
     getSelectedGroupFilterEntry: jest.fn(),
     navigateToSearchRHP: jest.fn(),
-    getValidGroupBy: jest.fn(),
     getColumnsToShow: jest.fn(() => []),
     getSearchColumnTranslationKey: jest.fn(),
     // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup
@@ -300,7 +300,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,

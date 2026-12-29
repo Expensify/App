@@ -27,18 +27,23 @@ type ChartAverageLineProps = {
     /** Formats the average shown in the value pill */
     formatValue: (value: number) => string;
 
+    /** Writes the value pill's label from the formatted average. Left out, the pill reads "<amount> avg". */
+    formatLabel?: (formattedValue: string) => string;
+
     fontSize: number;
     fontManager: SkTypefaceFontProvider;
 };
 
 /** Draws a horizontal dashed line across the plot at the average, with a pill at its right end labeling the amount */
-function ChartAverageLine({value, yScale, chartBounds, canvasHeight, formatValue, fontSize, fontManager}: ChartAverageLineProps) {
+function ChartAverageLine({value, yScale, chartBounds, canvasHeight, formatValue, formatLabel, fontSize, fontManager}: ChartAverageLineProps) {
     const theme = useTheme();
     const {translate} = useLocalize();
     const {strokeWidth, opacity, pillPaddingHorizontal, pillPaddingVertical, pillLabelGap} = VictoryTheme.averageLine;
 
     const y = yScale(value);
-    const paragraph = buildChartParagraph(translate('insightsPage.compare.averageValue', formatValue(value)), fontManager, fontSize, theme.textReversed);
+    const formattedValue = formatValue(value);
+    const label = formatLabel?.(formattedValue) ?? translate('insightsPage.compare.averageValue', formattedValue);
+    const paragraph = buildChartParagraph(label, fontManager, fontSize, theme.textReversed);
     paragraph.layout(MAX_X_AXIS_LABEL_WIDTH);
     const textWidth = paragraph.getLongestLine();
     const {ascent, descent} = getFontLineMetrics(fontManager, fontSize);

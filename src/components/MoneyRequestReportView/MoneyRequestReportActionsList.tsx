@@ -1,9 +1,7 @@
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
-import useIsScreenVisible from '@hooks/useIsScreenVisible';
 import useLocalize from '@hooks/useLocalize';
 import useMarkAsRead from '@hooks/useMarkAsRead';
 import useNetwork from '@hooks/useNetwork';
-import useNewTransactions from '@hooks/useNewTransactions';
 import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
@@ -11,6 +9,7 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportsParentHierarchy from '@hooks/useReportsParentHierarchy';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUnreadMarker from '@hooks/useUnreadMarker';
 
@@ -22,14 +21,7 @@ import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigat
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import type {ReportsSplitNavigatorParamList} from '@libs/Navigation/types';
 import {getFeedbackPromptActionIDs, getOneTransactionThreadReportID, hasNextActionMadeBySameActor} from '@libs/ReportActionsUtils';
-import {
-    canUserPerformWriteAction,
-    chatIncludesChronosWithID,
-    getReportLastVisibleActionCreated,
-    isHarvestCreatedExpenseReport,
-    shouldReportAlignToTop,
-    shouldShowMarkAsDone,
-} from '@libs/ReportUtils';
+import {canUserPerformWriteAction, chatIncludesChronosWithID, getReportLastVisibleActionCreated, isHarvestCreatedExpenseReport, shouldShowMarkAsDone} from '@libs/ReportUtils';
 import markOpenReportEnd from '@libs/telemetry/markOpenReportEnd';
 
 import ConciergeThinkingMessage from '@pages/home/report/ConciergeThinkingMessage';
@@ -44,7 +36,6 @@ import useReportActionsPresentation from '@pages/inbox/report/useReportActionsPr
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {getStableReportSelector} from '@src/selectors/Report';
-import {pendingNewTransactionsSelector} from '@src/selectors/ReportMetaData';
 import {isLinkedToBillSelector} from '@src/selectors/ReportNameValuePairs';
 import type * as OnyxTypes from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
@@ -76,6 +67,9 @@ const EmptyParentReportActionForTransactionThread = undefined;
 
 type MoneyRequestReportListProps = {
     onLayout?: (event: LayoutChangeEvent) => void;
+
+    /** Found by the parent, which stays mounted when a one-expense report switches to this table, so the second expense still counts as new */
+    newTransactions: OnyxTypes.Transaction[];
 };
 
 type MoneyRequestReportActionsListContentProps = MoneyRequestReportListProps & {
@@ -98,12 +92,11 @@ function reportNameValuePairsSelector(reportNameValuePairs: OnyxEntry<OnyxTypes.
  * `useMoneyRequestReportScroll`) with the hooks shared with the chat list (`useUnreadMarker` / `useMarkAsRead`).
  * Mounted with `key={reportID}` by the wrapper below, so all hook state resets on report switch.
  */
-function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: MoneyRequestReportActionsListContentProps) {
+function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newTransactions}: MoneyRequestReportActionsListContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const {shouldUseNarrowLayout} = useResponsiveLayoutOnWideRHP();
-    const isReportVisible = useIsScreenVisible();
     const shouldReserveBulkActionBarSpace = useShouldShowReportBulkActionBar();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
@@ -126,24 +119,11 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
     const {draftReportAction, isDraftPendingCompletion} = useConciergeDraft();
     const draftReportActionID = draftReportAction?.reportActionID;
 
-    const {reportActions, reportTransactions, transactions, arrivedTransactionCount, hasPendingDeletionTransaction, reportTransactionIDs, reportActionIDs} = useMoneyRequestReportData(
+    const {reportActions, transactions, hasPendingDeletionTransaction, reportTransactionIDs, reportActionIDs} = useMoneyRequestReportData(
         reportIDFromRoute,
         unfilteredReportActions,
         isOffline,
     );
-    const [pendingNewTransactions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportIDFromRoute}`, {
-        selector: pendingNewTransactionsSelector,
-    });
-    const newTransactions = useNewTransactions({
-        hasOnceLoadedReportActions: reportLoadingState?.hasOnceLoadedReportActions,
-        transactions: reportTransactions,
-        arrivedTransactionCount,
-        expectedTransactionCount: report?.transactionCount ?? 0,
-        transactionsReportID: reportIDFromRoute,
-        pendingNewTransactions,
-        railReportID: reportIDFromRoute,
-        isReportVisible,
-    });
     const showReportActionsLoadingState = reportLoadingState?.isLoadingInitialReportActions && !reportLoadingState?.hasOnceLoadedReportActions;
     const isInitialReportLoadPending = !isOffline && isReportLoadPending && !reportLoadingState?.hasOnceLoadedReportActions;
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
@@ -155,7 +135,9 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
     const parentReportAction = useParentReportAction(report);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
 
-    const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActions, false, reportTransactionIDs);
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
+    // A table shows comments on the report, not on the inline expense thread.
+    const transactionThreadReportID = shouldUseSingleExpenseTableView ? undefined : getOneTransactionThreadReportID(report, chatReport, reportActions, false, reportTransactionIDs);
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
 
     const isReportArchived = useReportIsArchived(reportID);
@@ -222,6 +204,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
 
     const {
         displayReportActions,
+        canonicalIndexByReportActionID,
         runsByAnchorReportActionID,
         expandedSystemMessageReportActionIDs,
         unreadMarkerReportActionIndex,
@@ -233,11 +216,9 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
         linkedReportActionID,
         unreadMarkerReportActionID,
     });
-    const canonicalIndexByReportActionID = new Map(visibleReportActions.map((action, index) => [action.reportActionID, index]));
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
         reportID: reportID ?? reportIDFromRoute ?? '',
-        report,
         transactionThreadReport,
         sortedVisibleReportActions: visibleReportActionsNewestFirst,
         sortedReportActions: reportActions,
@@ -259,7 +240,6 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
         onListLayout: syncBottomOffsetFromLayout,
     } = useMoneyRequestReportScroll({
         reportID,
-        shouldBeAlignedToTop: shouldReportAlignToTop(report, parentReportAction),
         resetKey: reportID ?? reportIDFromRoute ?? '',
         visibleReportActions,
         reportActionsLength: reportActions.length,
@@ -470,7 +450,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout}: Mon
     );
 }
 
-function MoneyRequestReportActionsList({onLayout}: MoneyRequestReportListProps) {
+function MoneyRequestReportActionsList({onLayout, newTransactions}: MoneyRequestReportListProps) {
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const reportIDFromRoute = route?.params?.reportID;
 
@@ -479,6 +459,7 @@ function MoneyRequestReportActionsList({onLayout}: MoneyRequestReportListProps) 
             key={reportIDFromRoute ?? ''}
             reportIDFromRoute={reportIDFromRoute}
             onLayout={onLayout}
+            newTransactions={newTransactions}
         />
     );
 }

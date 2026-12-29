@@ -13,14 +13,16 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import {shouldShowInitialCategoryFilterLoading} from '@hooks/useSearchFilterSync';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
 import {close} from '@libs/actions/Modal';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAmountFilterFormValues, getAmountFilterValues} from '@libs/SearchAmountFilterUtils';
+import {isSearchQuerySavable} from '@libs/SearchDisplayUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {isSearchQuerySavable, removeNegation} from '@libs/SearchQueryUtils';
+import {removeNegation} from '@libs/SearchQueryUtils';
 import {
     FILTER_VIEW_MAP,
     getFiltersFormWithTripRoomStatuses,
@@ -171,6 +173,8 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarRes
     const {currentSearchQueryJSON, currentSearchKey, currentDefaultSearchQueryJSON, currentDefaultSearchQueryFilterKeys} = useSearchQueryContext();
     const {updateFilterQueryParams} = useUpdateFilterQuery(queryJSON);
     const isSavedSearch = !!searchKeyToSavedSearchID(currentSearchKey);
+    const {isBetaEnabled} = usePermissions();
+    const isBillPayBetaEnabled = !!isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
     const filters = mapFiltersFormToLabelValueList(
         shouldReturnTripRooms ? getFiltersFormWithTripRoomStatuses(searchAdvancedFiltersForm) : searchAdvancedFiltersForm,
@@ -237,7 +241,7 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarRes
         hasErrors: Object.keys(currentSearchResults?.errors ?? {}).length > 0 && !isOffline,
         shouldShowFiltersBarLoading: shouldShowFiltersBarLoading || isCategoryFilterLoading,
         canReset,
-        canSave: isSearchQuerySavable(currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentSearchResults?.search),
+        canSave: isSearchQuerySavable(currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms, isBillPayBetaEnabled),
         resetFilters,
     };
 }

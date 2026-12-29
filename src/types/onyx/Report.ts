@@ -2,12 +2,13 @@ import type CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import type CollectionDataSet from '@src/types/utils/CollectionDataSet';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import type * as OnyxCommon from './OnyxCommon';
 import type {AutoReportingOffset, PolicyReportField} from './Policy';
 import type WiseQuote from './WiseQuote';
-import type {WiseQuoteRequest} from './WiseQuote';
+import type {WiseQuoteError, WiseQuoteRequest} from './WiseQuote';
 
 /** Preference that defines how regular the chat notifications are sent to the user */
 type NotificationPreference = ValueOf<typeof CONST.REPORT.NOTIFICATION_PREFERENCE>;
@@ -152,6 +153,9 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** The payment `wiseQuote` was asked for */
         wiseQuoteRequest?: WiseQuoteRequest;
 
+        /** Why Wise refused the last quote asked for. Cleared when a new quote is asked for */
+        wiseQuoteError?: WiseQuoteError;
+
         chatType?: ValueOf<typeof CONST.REPORT.CHAT_TYPE>;
 
         /** Whether the report has a child that is an outstanding expense that is awaiting action from the current user */
@@ -283,6 +287,12 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         hasReportBeenRetracted?: boolean;
         hasReportBeenReopened?: boolean;
 
+        /**
+         * Accounts that have approved the report in the current approval round.
+         * Only sends on SUBMITTED expense reports.
+         */
+        approvedAccountIDs?: number[];
+
         /** Whether the report has been exported to integration */
         isExportedToIntegration?: boolean;
 
@@ -313,6 +323,21 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
 /** Collection of reports, indexed by report_{reportID} */
 type ReportCollectionDataSet = CollectionDataSet<typeof ONYXKEYS.COLLECTION.REPORT>;
 
+/** The open and submitted workspace expense reports, grouped by the ID of the policy they belong to */
+type OutstandingReportsByPolicyID = Record<string, OnyxCollection<Report>>;
+
 export default Report;
 
-export type {NotificationPreference, RoomVisibility, WriteCapability, Note, ReportCollectionDataSet, Participant, Participants, InvoiceReceiver, InvoiceReceiverType, ReportNextStep};
+export type {
+    NotificationPreference,
+    RoomVisibility,
+    WriteCapability,
+    Note,
+    ReportCollectionDataSet,
+    Participant,
+    Participants,
+    InvoiceReceiver,
+    InvoiceReceiverType,
+    ReportNextStep,
+    OutstandingReportsByPolicyID,
+};

@@ -195,7 +195,7 @@ describe('UnreadIndicatorUpdaterTest', () => {
             it('follows the transaction count of an open bill, which only has a transaction thread while it holds one expense', () => {
                 // Given an open bill with one expense, counted because of the unread message in its transaction thread
                 const reportActions = getReportActions();
-                const bill = {type: CONST.REPORT.UNSUPPORTED_TYPE.BILL, transactionCount: 1};
+                const bill = {type: CONST.REPORT.TYPE.BILL, transactionCount: 1};
                 expect(scan(getReports(THREAD_UNREAD, bill), reportActions, EXPENSE_REPORT_ID)).toContain(EXPENSE_REPORT_ID);
 
                 // When the same actions are scanned after the bill got a second expense

@@ -135,7 +135,7 @@ describe('getMimeTypeFromFileHeader (iOS)', () => {
 
     it('copies the first bytes into a temp file, reads them back, and removes the temp file', async () => {
         // Given an extensionless QuickTime movie picked from a file:// uri
-        mockSlice.mockImplementation((src, dest) => Promise.resolve(dest));
+        mockSlice.mockResolvedValue();
         mockReadFile.mockResolvedValue(Buffer.from(ftypHeader('qt  ')).toString('base64'));
 
         // When its type is detected

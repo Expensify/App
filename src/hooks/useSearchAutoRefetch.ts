@@ -3,27 +3,31 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import {search} from '@libs/actions/Search';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import {shouldHideBillSearch} from '@libs/BillUtils';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {isSearchWriteHeld, waitForSearchWriteRelease} from '@libs/pendingSearchWrite';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {shouldRefetchSearchOnReportActionChange} from '@libs/SearchQueryUtils';
-import {getValidGroupBy, isReportActionEntry} from '@libs/SearchUIUtils';
+import {getValidGroupBy, shouldRefetchSearchOnAnyTransactionWrite, shouldRefetchSearchOnReportActionChange} from '@libs/SearchQueryUtils';
+import {isReportActionEntry} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MemberCustomFieldsByPolicyID} from '@src/selectors/Policy';
-import type {ReportActions, SearchResults, Transaction} from '@src/types/onyx';
+import type {BulkAction, Policy, ReportActions, SearchResults, Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
 import {deepEqual} from 'fast-equals';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import useIsInPreloadedTab from './useIsInPreloadedTab';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
+import usePermissions from './usePermissions';
+import usePrevious from './usePrevious';
 import useShouldReturnTripRooms from './useShouldReturnTripRooms';
 
 type UseSearchAutoRefetch = {
@@ -59,6 +63,9 @@ type UseSearchAutoRefetch = {
 
     /** Whether the refetch should recalculate result totals */
     shouldCalculateTotals: boolean;
+
+    /** Whether a refetch from the first page should recalculate result totals */
+    shouldCalculateFirstPageTotals: boolean;
 };
 
 type DeferredRefetchBaseline = {
@@ -66,6 +73,65 @@ type DeferredRefetchBaseline = {
     reportActions: OnyxCollection<ReportActions>;
     memberCustomFields: MemberCustomFieldsByPolicyID | undefined;
 };
+
+/** The running Select all jobs as one string, so a job's progress doesn't wake Search. */
+function runningBulkActionKeysSelector(bulkActions: OnyxCollection<BulkAction>): string {
+    return Object.entries(bulkActions ?? {})
+        .filter(([, bulkAction]) => bulkAction?.state === CONST.BULK_ACTION.STATE.RUNNING)
+        .map(([key]) => key)
+        .sort()
+        .join(',');
+}
+
+const emptyStringSelector = () => '';
+
+/** Each policy's approval mode and self approval rule as one string, so unrelated policy writes do not wake Search. */
+function policyApprovalSettingsSelector(policies: OnyxCollection<Policy>): string {
+    let result = '';
+    for (const [key, policy] of Object.entries(policies ?? {})) {
+        if (!policy) {
+            continue;
+        }
+        result += `${key}:${policy.approvalMode ?? ''}:${!!policy.preventSelfApproval},`;
+    }
+    return result;
+}
+
+/** Whether an existing policy changed its approval mode or self approval rule between two selector outputs. */
+function hasChangedPolicyApprovalSettings(current: string, previous: string | undefined): boolean {
+    if (!previous || current === previous) {
+        return false;
+    }
+
+    const previousByKey = new Map<string, string>();
+    for (const entry of previous.split(',')) {
+        if (!entry) {
+            continue;
+        }
+        const separatorIndex = entry.indexOf(':');
+        if (separatorIndex === -1) {
+            continue;
+        }
+        previousByKey.set(entry.slice(0, separatorIndex), entry.slice(separatorIndex + 1));
+    }
+
+    for (const entry of current.split(',')) {
+        if (!entry) {
+            continue;
+        }
+        const separatorIndex = entry.indexOf(':');
+        if (separatorIndex === -1) {
+            continue;
+        }
+        const key = entry.slice(0, separatorIndex);
+        const previousValue = previousByKey.get(key);
+        if (previousValue !== undefined && previousValue !== entry.slice(separatorIndex + 1)) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 /**
  * Triggers a search when a transaction or report action is added so the snapshot reflects it.
@@ -83,19 +149,28 @@ function useSearchAutoRefetch({
     searchKey,
     offset,
     shouldCalculateTotals,
+    shouldCalculateFirstPageTotals,
 }: UseSearchAutoRefetch) {
     const isFocused = useIsFocused();
     const {isOffline} = useNetwork();
     const isInPreloadedTab = useIsInPreloadedTab();
     const searchTriggeredRef = useRef(false);
     const [transactionWrites] = useOnyx(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES);
+
+    // Bumped when a held submit write is released, so a check deferred for it runs again even if no collection changes
+    const [searchWriteReleaseCount, setSearchWriteReleaseCount] = useState(0);
     // A write from before this Search mounted is not refetched here, the same as any other change made while it was unmounted.
     const handledTransactionWriteIDRef = useRef(transactionWrites?.writeID ?? CONST.DEFAULT_NUMBER_ID);
     const deferredRefetchBaselineRef = useRef<DeferredRefetchBaseline | undefined>(undefined);
     const isChat = queryJSON.type === CONST.SEARCH.DATA_TYPES.CHAT;
     const shouldRefetchOnReportActionChange = shouldRefetchSearchOnReportActionChange(queryJSON);
     const isGroupedSearch = !!getValidGroupBy(queryJSON.groupBy);
+    const shouldRefetchFromFirstPage = shouldRefetchSearchOnAnyTransactionWrite(queryJSON);
+    const shouldCountAnyTransaction = isGroupedSearch || shouldRefetchFromFirstPage;
+    const shouldRefetchOnResolvedRejection = queryJSON.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
+    const {isBetaEnabled} = usePermissions();
+    const isBillSearchHidden = shouldHideBillSearch(queryJSON.type, isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY));
 
     const searchResultsData = searchResults?.data;
 
@@ -123,8 +198,8 @@ function useSearchAutoRefetch({
 
     // Trigger search when a new report action is added while on chat or when a new transaction is added for the other search types.
     useEffect(() => {
-        // Trip rows don't change when transactions or report actions do
-        if (shouldReturnTripRooms) {
+        // Trip rows don't change when transactions or report actions do, and bill searches stay off without the newDotBillPay beta.
+        if (shouldReturnTripRooms || isBillSearchHidden) {
             return;
         }
 
@@ -150,7 +225,11 @@ function useSearchAutoRefetch({
         // fullscreen route, so we still want to refetch — otherwise the snapshot can't reflect
         // entries the user creates from the RHP until they close it.
         const isSearchStillActive = isFocused || isSearchTopmostFullScreenRoute();
-        if (!isSearchStillActive || isOffline) {
+
+        const isSubmitWriteHeld = isSearchWriteHeld();
+
+        // Defer checks for earlier changes while the submission holds its write, so the refetch does not compete with revealing Search.
+        if (!isSearchStillActive || isOffline || isSubmitWriteHeld) {
             // Skip the full diff while inactive and compare once on return. Empty (still loading) collections aren't saved,
             // or every later change would look like the initial load. Writes stay unhandled until then, so they are compared on return too.
             if (!baseline) {
@@ -161,7 +240,22 @@ function useSearchAutoRefetch({
                 // Policies and members that first show up while inactive start their baseline here, so their later edits still refetch.
                 baseline.memberCustomFields = addMissingMembers(baseline.memberCustomFields, previousMemberCustomFields);
             }
-            return;
+            // Wait for release only while Search is active and online. Focus and connectivity changes already trigger another check.
+            if (!isSearchStillActive || isOffline || !isSubmitWriteHeld) {
+                return;
+            }
+
+            // The submit can end without a write, e.g. when its checks reject it, so do not wait on a collection change
+            let isCancelled = false;
+            waitForSearchWriteRelease().then(() => {
+                if (isCancelled) {
+                    return;
+                }
+                setSearchWriteReleaseCount((count) => count + 1);
+            });
+            return () => {
+                isCancelled = true;
+            };
         }
 
         // Keep the baseline until the in-flight search responds.
@@ -201,7 +295,7 @@ function useSearchAutoRefetch({
                     getIDsWrittenSince(newTransactionWrite.reportIDs, handledTransactionWriteIDRef.current),
                     transactions,
                     searchResultsData,
-                    isGroupedSearch,
+                    shouldCountAnyTransaction,
                 ));
         if (newTransactionWrite) {
             handledTransactionWriteIDRef.current = newTransactionWrite.writeID;
@@ -211,11 +305,13 @@ function useSearchAutoRefetch({
             !isChat &&
             !isClientTheLeader() &&
             transactions !== baseTransactions &&
-            hasChangedTransactionInSearchResults(transactions, transactionsIDs, baseTransactions, previousTransactionsIDsSet, searchResultsData, isGroupedSearch);
+            hasChangedTransactionInSearchResults(transactions, transactionsIDs, baseTransactions, previousTransactionsIDsSet, searchResultsData, shouldCountAnyTransaction);
         const hasChangedResultMemberCustomField = !isChat && hasChangedMemberCustomField(memberCustomFields, baseMemberCustomFields);
 
         // Submitting, approving or forwarding a report changes no transaction, but it can move the report's expenses in or out of the results.
-        const hasRelevantReportActionChange = !isChat && shouldRefetchOnReportActionChange && hasAddedWorkflowReportAction(reportActions, baseReportActions);
+        // Resolving a rejection changes no transaction. Only the leader tab gets the write signal, so other tabs wait for the server to confirm the synced action.
+        const hasSyncedResolvedRejection = !isChat && shouldRefetchOnResolvedRejection && !isClientTheLeader() && hasConfirmedResolvedRejection(reportActions, baseReportActions);
+        const hasRelevantReportActionChange = (!isChat && shouldRefetchOnReportActionChange && hasAddedWorkflowReportAction(reportActions, baseReportActions)) || hasSyncedResolvedRejection;
 
         // Check if there is a change in the transactions or report actions list
         if (
@@ -269,7 +365,14 @@ function useSearchAutoRefetch({
             // Trigger the search
             TransitionTracker.runAfterTransitions({
                 callback: () => {
-                    search({queryJSON, searchKey, offset, shouldCalculateTotals, isLoading: !!searchResults?.search?.isLoading});
+                    // A matching expense can disappear from any loaded page, so replace server-matched results rather than merging only the current page.
+                    search({
+                        queryJSON,
+                        searchKey,
+                        offset: shouldRefetchFromFirstPage ? 0 : offset,
+                        shouldCalculateTotals: shouldRefetchFromFirstPage ? shouldCalculateFirstPageTotals : shouldCalculateTotals,
+                        isLoading: !!searchResults?.search?.isLoading,
+                    });
                 },
             });
 
@@ -284,19 +387,126 @@ function useSearchAutoRefetch({
         searchKey,
         offset,
         shouldCalculateTotals,
+        shouldCalculateFirstPageTotals,
         reportActions,
         previousReportActions,
         memberCustomFields,
         previousMemberCustomFields,
         isChat,
         shouldRefetchOnReportActionChange,
-        isGroupedSearch,
+        shouldCountAnyTransaction,
+        shouldRefetchFromFirstPage,
+        shouldRefetchOnResolvedRejection,
         searchResultsData,
         isOffline,
         searchResults?.search?.isLoading,
         shouldReturnTripRooms,
+        isBillSearchHidden,
         isInPreloadedTab,
         transactionWrites,
+        searchWriteReleaseCount,
+    ]);
+
+    const [runningBulkActionKeys = ''] = useOnyx(ONYXKEYS.COLLECTION.BULK_ACTION, {selector: runningBulkActionKeysSelector});
+    const previousRunningBulkActionKeys = usePrevious(runningBulkActionKeys);
+    const hasFinishedBulkActionRef = useRef(false);
+
+    // A Select all job changes reports the results already show, so search again once one stops running.
+    useEffect(() => {
+        if (previousRunningBulkActionKeys) {
+            const runningKeys = new Set(runningBulkActionKeys.split(','));
+            if (previousRunningBulkActionKeys.split(',').some((key) => !runningKeys.has(key))) {
+                hasFinishedBulkActionRef.current = true;
+            }
+        }
+        // A preloaded tab refreshes its whole snapshot on first open, so a refetch deferred while hidden would only repeat it.
+        if (isInPreloadedTab) {
+            hasFinishedBulkActionRef.current = false;
+            return;
+        }
+        // Kept until Search can run, since `usePrevious` moves on and the finished job can't be detected again.
+        const isSearchStillActive = isFocused || isSearchTopmostFullScreenRoute();
+        // Waits for a refetch already sent, so it doesn't race this first-page one.
+        if (
+            !hasFinishedBulkActionRef.current ||
+            !isSearchStillActive ||
+            isOffline ||
+            shouldReturnTripRooms ||
+            isBillSearchHidden ||
+            searchResults?.search?.isLoading ||
+            searchTriggeredRef.current
+        ) {
+            return;
+        }
+        hasFinishedBulkActionRef.current = false;
+        searchTriggeredRef.current = true;
+        // The job can change reports on every page, so the results are fetched again from the first one.
+        TransitionTracker.runAfterTransitions({
+            callback: () => {
+                search({queryJSON, searchKey, offset: 0, shouldCalculateTotals: shouldCalculateFirstPageTotals, isLoading: !!searchResults?.search?.isLoading});
+            },
+        });
+    }, [
+        runningBulkActionKeys,
+        previousRunningBulkActionKeys,
+        isFocused,
+        isOffline,
+        shouldReturnTripRooms,
+        isBillSearchHidden,
+        isInPreloadedTab,
+        queryJSON,
+        searchKey,
+        shouldCalculateFirstPageTotals,
+        searchResults?.search?.isLoading,
+        searchResultsData,
+    ]);
+
+    const isBillSearch = queryJSON.type === CONST.SEARCH.DATA_TYPES.BILL;
+    const [policyApprovalSettings = ''] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: isBillSearch ? policyApprovalSettingsSelector : emptyStringSelector,
+    });
+    const previousPolicyApprovalSettings = usePrevious(policyApprovalSettings);
+    const hasChangedPolicyApprovalSettingsRef = useRef(false);
+
+    // Bill search snapshots depend on policy approval settings, so refetch when they change on an existing policy.
+    useEffect(() => {
+        // A preloaded tab refreshes its whole snapshot on first open, and an unloaded snapshot is already requested by useSearchPageSetup.
+        if (isInPreloadedTab || !isBillSearch || !searchResultsData) {
+            hasChangedPolicyApprovalSettingsRef.current = false;
+            return;
+        }
+
+        if (hasChangedPolicyApprovalSettings(policyApprovalSettings, previousPolicyApprovalSettings)) {
+            hasChangedPolicyApprovalSettingsRef.current = true;
+        }
+
+        // Keep the flag until Search is active and online because usePrevious advances on each render.
+        const isSearchStillActive = isFocused || isSearchTopmostFullScreenRoute();
+        if (!hasChangedPolicyApprovalSettingsRef.current || !isSearchStillActive || isOffline || searchResults?.search?.isLoading || searchTriggeredRef.current) {
+            return;
+        }
+
+        hasChangedPolicyApprovalSettingsRef.current = false;
+        searchTriggeredRef.current = true;
+
+        // Changing policy approval settings can add or remove bills on any page, so refetch from the first page.
+        TransitionTracker.runAfterTransitions({
+            callback: () => {
+                search({queryJSON, searchKey, offset: 0, shouldCalculateTotals: shouldCalculateFirstPageTotals, isLoading: !!searchResults?.search?.isLoading});
+            },
+        });
+    }, [
+        policyApprovalSettings,
+        previousPolicyApprovalSettings,
+        isBillSearch,
+        isFocused,
+        isOffline,
+        isInPreloadedTab,
+        queryJSON,
+        searchKey,
+        shouldCalculateFirstPageTotals,
+        searchResults?.search?.isLoading,
+        searchResultsData,
     ]);
 
     return {newTransactions};
@@ -357,8 +567,7 @@ function extractTransactionIDsFromSearchResults(searchResultsData: Partial<Searc
 function extractReportActionIDsFromSearchResults(searchResultsData: Partial<SearchResults['data']>): string[] {
     return Object.keys(searchResultsData ?? {})
         .filter(isReportActionEntry)
-        .map((key) => Object.keys(searchResultsData[key] ?? {}))
-        .flat();
+        .flatMap((key) => Object.keys(searchResultsData[key] ?? {}));
 }
 
 function getIDsWrittenSince(writeIDs: Record<string, number> | undefined, handledWriteID: number): string[] {
@@ -370,20 +579,21 @@ function getIDsWrittenSince(writeIDs: Record<string, number> | undefined, handle
  * or just left, a report on screen, whose row owes its count and total to the server.
  *
  * Grouped results only hold the groups. Their transactions and reports live in each group's child snapshot, so neither
- * check can tell whether a write touches a group, and any written transaction counts.
+ * check can tell whether a write touches a group, and any written transaction counts. Server-matched filters also need
+ * every write, because an expense outside the snapshot may now match.
  */
 function hasWrittenTransactionInSearchResults(
     writtenTransactionIDs: string[],
     writtenReportIDs: string[],
     transactions: OnyxCollection<Transaction>,
     searchResultsData: Partial<SearchResults['data']> | undefined,
-    isGroupedSearch: boolean,
+    shouldCountAnyTransaction: boolean,
 ): boolean {
     if (!searchResultsData) {
         return false;
     }
 
-    if (isGroupedSearch) {
+    if (shouldCountAnyTransaction) {
         return true;
     }
 
@@ -410,7 +620,7 @@ function hasChangedTransactionInSearchResults(
     previousTransactions: OnyxCollection<Transaction>,
     previousTransactionKeys: Set<string>,
     searchResultsData: Partial<SearchResults['data']> | undefined,
-    isGroupedSearch: boolean,
+    shouldCountAnyTransaction: boolean,
 ): boolean {
     if (!searchResultsData) {
         return false;
@@ -425,7 +635,7 @@ function hasChangedTransactionInSearchResults(
         if (!transaction?.transactionID || !previousTransactionKeys.has(key) || previousTransaction === transaction || deepEqual(previousTransaction, transaction)) {
             continue;
         }
-        if (isGroupedSearch) {
+        if (shouldCountAnyTransaction) {
             return true;
         }
         if (transaction.reportID !== previousTransaction?.reportID && (isReportInSearchResults(transaction.reportID) || isReportInSearchResults(previousTransaction?.reportID))) {
@@ -465,6 +675,27 @@ function hasAddedWorkflowReportAction(reportActions: OnyxCollection<ReportAction
                 continue;
             }
             if (reportAction && WORKFLOW_ACTION_TYPES.has(reportAction.actionName)) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/** Whether a resolved rejection action arrived without a pending write, or its pending write was just confirmed. */
+function hasConfirmedResolvedRejection(reportActions: OnyxCollection<ReportActions>, previousReportActions: OnyxCollection<ReportActions>): boolean {
+    for (const [key, actions] of Object.entries(reportActions ?? {})) {
+        const previousActions = previousReportActions?.[key];
+        if (!actions || actions === previousActions) {
+            continue;
+        }
+        for (const [reportActionID, reportAction] of Object.entries(actions)) {
+            if (reportAction?.actionName !== CONST.REPORT.ACTIONS.TYPE.REJECTED_TRANSACTION_MARKASRESOLVED || reportAction.pendingAction) {
+                continue;
+            }
+            const previousAction = previousActions?.[reportActionID];
+            if (!previousAction || previousAction.pendingAction) {
                 return true;
             }
         }

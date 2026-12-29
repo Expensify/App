@@ -1,4 +1,4 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
@@ -14,6 +14,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateDraftMerchantRule} from '@libs/actions/User';
 import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
+import {hasCardAndAmountConflict} from '@libs/ExpenseDefaultRuleUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -27,6 +28,7 @@ import MERCHANT_RULE_INPUT_IDS from '@src/types/form/MerchantRuleForm';
 import React from 'react';
 import {View} from 'react-native';
 
+import useCardAmountConflictModal from './useCardAmountConflictModal';
 import useMerchantRuleRoute from './useMerchantRuleRoute';
 
 type AddAmountPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_MERCHANT_AMOUNT | typeof SCREENS.WORKSPACE.DYNAMIC_RULES_MERCHANT_AMOUNT>;
@@ -37,6 +39,7 @@ function AddAmountPage({route}: AddAmountPageProps) {
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
     const {getCurrencyDecimals} = useCurrencyListActions();
+    const {confirmAmountClearsCard} = useCardAmountConflictModal();
     const policy = usePolicy(policyID);
     const {backToRoute} = useMerchantRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_AMOUNT_FROM_EXPENSE.path, policyID, ruleID);
 
@@ -49,8 +52,23 @@ function AddAmountPage({route}: AddAmountPageProps) {
 
     const onSubmit = ({amount}: FormOnyxValues<typeof ONYXKEYS.FORMS.MERCHANT_RULE_FORM>) => {
         // An empty input clears the default, which is not the same as a default of zero.
-        updateDraftMerchantRule({amount: amount ? String(convertToBackendAmount(Number(amount))) : ''});
-        goBack();
+        const save = (shouldClearCards: boolean) => {
+            updateDraftMerchantRule({amount: amount ? String(convertToBackendAmount(Number(amount))) : '', ...(shouldClearCards && {cardsToMatch: []})});
+            goBack();
+        };
+
+        if (!hasCardAndAmountConflict(form?.cardsToMatch, amount)) {
+            save(false);
+            return;
+        }
+
+        // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
+        confirmAmountClearsCard().then((isConfirmed) => {
+            if (!isConfirmed) {
+                return;
+            }
+            save(true);
+        });
     };
 
     return (
@@ -73,14 +91,12 @@ function AddAmountPage({route}: AddAmountPageProps) {
             >
                 <View style={styles.mb5}>
                     <InputWrapper
-                        InputComponent={AmountForm}
+                        InputComponent={AmountFormInline}
                         inputID={MERCHANT_RULE_INPUT_IDS.AMOUNT}
                         label={translate('iou.amount')}
                         currency={currency}
                         defaultValue={defaultValue}
-                        isCurrencyPressable={false}
                         ref={inputCallbackRef}
-                        displayAsTextInput
                     />
                 </View>
             </FormProvider>

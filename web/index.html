@@ -51,13 +51,6 @@
            overflow: hidden;
            touch-action: none;
         }
-        [data-drag-area='true'] {
-            -webkit-app-region: drag;
-        }
-        [data-drag-area='false'], [data-drag-area='true'] [data-tag="pressable"] {
-            -webkit-app-region: no-drag;
-
-        }
         input::placeholder {
             user-select: none;
             -webkit-user-select: none
@@ -75,6 +68,8 @@
         }
         :focus-visible:not([data-programmatic-focus="true"])[data-inner-box-shadow-element="true"]{
             overflow: hidden;
+            /* See `overflowClip` */
+            overflow: clip;
         }
         :focus-visible:not([data-programmatic-focus="true"])[data-inner-box-shadow-element="true"]::before {
             content: '';
@@ -83,6 +78,7 @@
             left: 0;
             right: 0;
             bottom: 0;
+            border-radius: inherit;
             box-shadow: inset 0px 0px 0px 1px #5AB0FF;
             pointer-events: none;
             z-index: 1000;
@@ -121,6 +117,11 @@
         div:has(input:-webkit-autofill, input[chrome-autofilled]) > label {
             transform: translateY(var(--active-label-translate-y)) scale(var(--active-label-scale)) !important;
             transition: transform var(--label-transition-duration);
+        }
+
+        /* Keeps focus scrolling clear of the sticky column header. Focusable elements only, not the header's own controls */
+        [data-pinned-table-scroller='true'] :is([tabindex], a[href], button, input, select, textarea):not([data-pinned-header-row='true'], [data-pinned-header-row='true'] *) {
+            scroll-margin-top: var(--table-sticky-header-height, 0px);
         }
 
         /* Hold a table's columns still while the pointer is on the filter bar pinned inside their scroller */
@@ -175,7 +176,6 @@
         <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-N4M3FLJZ" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <!-- End Google Tag Manager (noscript) -->
     <% } %>
-    <div style="position: absolute; top: 0; left: 0; right: 0; height: 30px;" data-drag-area="true"></div>
     <div id="root" class="fs-unmask"></div>
     <div id="splash">
         <div class="splash-logo">

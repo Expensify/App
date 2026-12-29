@@ -37,17 +37,10 @@ function ReviewFields<K extends keyof ReviewDuplicates>({stepNames, label, optio
     const {translate} = useLocalize();
 
     const noneText = translate('violations.none');
-    let seenNone = false;
-    const filteredOptions = options?.filter((name) => {
-        if (name.text !== noneText) {
-            return true;
-        }
-        if (seenNone) {
-            return false;
-        }
-        seenNone = true;
-        return true;
-    });
+    // Empty values like '' and undefined stay distinct after the duplicates' values are deduplicated, and each one
+    // becomes a "None" option, so only the first one is kept
+    const firstNoneIndex = options?.findIndex((option) => option.text === noneText) ?? -1;
+    const filteredOptions = options?.filter((option, optionIndex) => option.text !== noneText || optionIndex === firstNoneIndex);
 
     const optionRows = filteredOptions?.map((option, idx) => ({
         text: option.text,

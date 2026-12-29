@@ -66,6 +66,7 @@ type ReportPreviewActionState = {
     onlyShowPayElsewhere: boolean;
     shouldShowPayButton: boolean;
     connectedIntegration: ConnectionName | undefined;
+    isChatReportArchived: boolean;
 };
 
 type ReportPreviewActions = {
@@ -73,9 +74,9 @@ type ReportPreviewActions = {
     onPaymentOptionsShow?: () => void;
     onPaymentOptionsHide?: () => void;
     stopAnimation: () => void;
-    startAnimation: () => void;
+    startPaidAnimation: () => void;
     startApprovedAnimation: () => void;
-    startSubmittingAnimation: () => void;
+    startSubmittedAnimation: () => void;
     goToPrevious: () => void;
     goToNext: () => void;
 };
