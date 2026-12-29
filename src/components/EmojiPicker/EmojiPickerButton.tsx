@@ -84,8 +84,7 @@ function EmojiPickerButton({isDisabled = false, emojiPickerID = '', shiftVertica
                 ref={emojiPopoverAnchor}
                 style={({hovered, pressed}) => [
                     styles.chatItemEmojiButton,
-                    StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered && !isDisabled, isPressed: pressed && !isDisabled})),
-                    pressed && isFloatingButtonGlassAvailable && styles.activeComponentBG,
+                    StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered && !isDisabled, isPressed: pressed && !isDisabled}), false, isFloatingButtonGlassAvailable),
                 ]}
                 disabled={isDisabled}
                 onPress={openEmojiPicker}

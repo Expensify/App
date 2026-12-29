@@ -453,8 +453,11 @@ function AttachmentPickerWithMenuItems({
                                             }}
                                             style={({hovered, pressed}) => [
                                                 styles.composerSizeButton,
-                                                StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered && !disabled, isPressed: pressed && !disabled})),
-                                                pressed && isFloatingButtonGlassAvailable && styles.activeComponentBG,
+                                                StyleUtils.getButtonBackgroundColorStyle(
+                                                    getButtonState({isActive: hovered && !disabled, isPressed: pressed && !disabled}),
+                                                    false,
+                                                    isFloatingButtonGlassAvailable,
+                                                ),
                                             ]}
                                             disabled={disabled}
                                             role={CONST.ROLE.BUTTON}

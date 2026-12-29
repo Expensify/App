@@ -66,8 +66,7 @@ function ExpandCollapseButton({
                     onMouseDown={(e) => e.preventDefault()}
                     style={({hovered, pressed}) => [
                         styles.composerSizeButton,
-                        StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed})),
-                        pressed && isFloatingButtonGlassAvailable && styles.activeComponentBG,
+                        StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed}), false, isFloatingButtonGlassAvailable),
                     ]}
                     disabled={disabled}
                     role={CONST.ROLE.BUTTON}

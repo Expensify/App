@@ -40,8 +40,7 @@ function MessageEditCancelButton({onCancel, testID, ...restProps}: MessageEditCa
                     onPress={onCancel}
                     style={({hovered, pressed}) => [
                         ...closeButtonStyles,
-                        StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed})),
-                        pressed && isFloatingButtonGlassAvailable && styles.activeComponentBG,
+                        StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed}), false, isFloatingButtonGlassAvailable),
                     ]}
                     role={CONST.ROLE.BUTTON}
                     accessibilityLabel={translate('common.close')}
