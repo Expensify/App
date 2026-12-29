@@ -8801,6 +8801,10 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 one: '确定要删除此费率吗？',
                 other: '确定要删除这些费率吗？',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: '删除此费率将关闭政府费率的自动更新。确定要继续吗？',
+                other: '删除这些费率将会关闭政府费率的自动更新。确定要继续吗？',
+            }),
             errors: {
                 rateNameRequired: '费率名称为必填项',
                 existingRateName: '已存在同名的里程费率',
@@ -9865,6 +9869,7 @@ ${reportName}`,
                 findSuggestion: '查找规则',
                 emptySuggestionsTitle: '暂无可用建议',
                 emptySuggestionsSubtitle: '尝试编写您自己的规则。',
+                noMatchingSuggestions: '<muted-text-label>未找到匹配的规则。<a>创建您自己的规则</a>。</muted-text-label>',
                 revampSubtitle: '按需运行的灵活规则描述',
                 describeRuleForConcierge: '描述你的规则，Concierge 会帮你创建',
                 gotIt: '知道了',

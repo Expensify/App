@@ -100,6 +100,7 @@ import {createFile, splitExtensionFromFileName} from '@libs/fileDownload/FileUti
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import getWorkspaceCreatedAnalyticsEvent from '@libs/getWorkspaceCreatedAnalyticsEvent';
 import GoogleTagManager from '@libs/GoogleTagManager';
+import {getGovernmentRateCountryCode} from '@libs/GovernmentRateUtils';
 import Log from '@libs/Log';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
@@ -5749,7 +5750,7 @@ function buildGovernmentRatesOnTaxEnable(policy: OnyxEntry<Policy>, updatedPolic
 
     // This key is shared by workspaces, so cached rates can belong to a different country or currency.
     const referenceRates = governmentMileageRates?.filter(
-        (rate) => rate.currency === CONST.CURRENCY.GBP && rate.sourceRateID.split('_').at(0) === CONST.CUSTOM_UNITS.GOVERNMENT_RATE_FUEL_BAND_COUNTRY,
+        (rate) => rate.currency === CONST.CURRENCY.GBP && getGovernmentRateCountryCode(rate.sourceRateID) === CONST.CUSTOM_UNITS.GOVERNMENT_RATE_FUEL_BAND_COUNTRY,
     );
     if (!referenceRates?.length) {
         return;

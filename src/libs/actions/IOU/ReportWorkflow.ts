@@ -557,7 +557,6 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         parameters,
         mergeAdditionalPayOnyxData({optimisticData, successData, failureData, finallyData: feedbackData.finallyData}, additionalOnyxData),
     );
-    return optimisticHoldReportID;
 }
 
 function determineIouReportID(chatReport: OnyxEntry<OnyxTypes.Report>, expenseReport: OnyxEntry<OnyxTypes.Report>): string | undefined {
