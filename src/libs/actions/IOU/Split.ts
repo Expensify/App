@@ -83,6 +83,7 @@ import {fastMerge} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import type {BuildOnyxDataForMoneyRequestKeys, OneOnOneIOUReport} from './MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type BaseTransactionParams from './types/BaseTransactionParams';
 
@@ -157,6 +158,7 @@ type CreateDistanceRequestInformation = {
     personalDetails: OnyxEntry<OnyxTypes.PersonalDetailsList>;
     optimisticReportPreviewActionID?: string;
     shouldDeferAutoSubmit?: boolean;
+    newTransactionFlagScope?: NewTransactionFlagScope;
     previousOdometerDraft?: OnyxEntry<OnyxTypes.OdometerDraft>;
     delegateAccountID: number | undefined;
     isTrackIntentUser: boolean | undefined;
@@ -2233,6 +2235,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         personalDetails,
         optimisticReportPreviewActionID,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
         previousOdometerDraft,
         delegateAccountID,
         isTrackIntentUser,
@@ -2393,6 +2396,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             onyxData: moneyRequestOnyxData,
         } = getMoneyRequestInformation({
             shouldFlagNewTransactionForReportTable: true,
+            newTransactionFlagScope,
             isVendorMatchingBetaEnabled,
             parentChatReport: currentChatReport,
             existingIOUReport,

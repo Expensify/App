@@ -25,14 +25,12 @@ export default function useSyncSidePanelWithHistory() {
     const {shouldHideSidePanel} = useSidePanelState();
     const {closeSidePanel, openSidePanel} = useSidePanelActions();
     const {isExtraLargeScreenWidth} = useResponsiveLayout();
-    // Modals with `shouldHandleNavigationBack` push their own back-guard entry after the Side Panel's, so skip those:
-    // a modal opened from the panel must not read as the panel having been closed.
+    // A modal opened from the panel adds its own history entry, which must not read as the panel having been closed.
     const lastHistoryEntry = useNavigationState((state) => state?.history?.findLast((entry) => !isModalHistorySentinel(entry)));
     const previousLastHistoryEntry = usePrevious(lastHistoryEntry);
 
     useEffect(() => {
-        // If the window width has been expanded and the modal is displayed, remove its history entry.
-        // The side panel is only synced with the history when it's displayed as RHP.
+        // On a wide window the panel sits beside the page and is not synced with the history, so its entry is removed.
         if (!shouldHideSidePanel && isExtraLargeScreenWidth) {
             toggleSidePanelWithHistory(false);
             return;

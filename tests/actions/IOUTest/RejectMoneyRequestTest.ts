@@ -1,3 +1,5 @@
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+
 import {markRejectViolationAsResolved, rejectExpenseReport, rejectMoneyRequest} from '@libs/actions/IOU/RejectMoneyRequest';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {clearError} from '@libs/actions/Transaction';
@@ -93,11 +95,17 @@ describe('actions/IOU/RejectMoneyRequest', () => {
         const TEST_USER_ACCOUNT_ID = 1;
         const TEST_USER_EMAIL = 'test@email.com';
         const MANAGER_ACCOUNT_ID = 2;
+        const MANAGER_EMAIL = 'manager@email.com';
+        const MANAGER_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
+            [MANAGER_EMAIL]: {accountID: MANAGER_ACCOUNT_ID, login: MANAGER_EMAIL},
+        };
         const ADMIN_ACCOUNT_ID = 3;
 
         beforeEach(async () => {
             // Set up test data
             policy = createRandomPolicy(1);
+            // The manager approves the report, so a new report a rejected expense moves to gets the manager as its manager
+            policy.approver = MANAGER_EMAIL;
             policy.role = CONST.POLICY.ROLE.ADMIN;
             policy.autoReporting = true;
             policy.autoReportingFrequency = CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY;
@@ -154,6 +162,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             const result = rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
@@ -199,6 +208,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 delegateAccountID: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
+                personalDetailsByLogins: MANAGER_PERSONAL_DETAILS_BY_LOGINS,
                 reportTransactionsCollection: {[transaction.transactionID]: transaction},
                 isChatReportArchived: false,
                 allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
@@ -221,6 +231,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
@@ -292,6 +303,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
@@ -362,6 +374,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             rejectMoneyRequest({
+                personalDetailsByLogins: {},
                 transactionID: transaction.transactionID,
                 transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
@@ -410,6 +423,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             }
 
             rejectMoneyRequest({
+                personalDetailsByLogins: MANAGER_PERSONAL_DETAILS_BY_LOGINS,
                 transactionID: transaction.transactionID,
                 transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,
@@ -432,6 +446,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             });
 
             rejectMoneyRequest({
+                personalDetailsByLogins: MANAGER_PERSONAL_DETAILS_BY_LOGINS,
                 transactionID: secondTransaction.transactionID,
                 transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${secondTransaction.transactionID}`),
                 reportID: iouReport.reportID,
@@ -512,6 +527,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
 
                 // When: Rejecting it from the report it is no longer on
                 const result = rejectMoneyRequest({
+                    personalDetailsByLogins: {},
                     transactionID: transaction.transactionID,
                     transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
@@ -546,6 +562,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // When: The server rejects the request
                 mockFetch?.fail?.();
                 rejectMoneyRequest({
+                    personalDetailsByLogins: {},
                     transactionID: transaction.transactionID,
                     transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
@@ -580,6 +597,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // When: The expense is rejected while offline
                 mockFetch?.pause?.();
                 rejectMoneyRequest({
+                    personalDetailsByLogins: MANAGER_PERSONAL_DETAILS_BY_LOGINS,
                     transactionID: transaction.transactionID,
                     transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
@@ -630,6 +648,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 // When: The expense is rejected while offline and the queued request fails on reconnection
                 mockFetch?.pause?.();
                 rejectMoneyRequest({
+                    personalDetailsByLogins: MANAGER_PERSONAL_DETAILS_BY_LOGINS,
                     transactionID: transaction.transactionID,
                     transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
@@ -679,6 +698,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
 
                 // When: Rejecting it again
                 rejectMoneyRequest({
+                    personalDetailsByLogins: {},
                     transactionID: transaction.transactionID,
                     transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                     reportID: iouReport.reportID,
@@ -750,6 +770,7 @@ describe('actions/IOU/RejectMoneyRequest', () => {
                 throw new Error('Required transaction or report data is missing');
             }
             rejectMoneyRequest({
+                personalDetailsByLogins: MANAGER_PERSONAL_DETAILS_BY_LOGINS,
                 transactionID: transaction.transactionID,
                 transaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`),
                 reportID: iouReport.reportID,

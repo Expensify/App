@@ -61,7 +61,7 @@ const ACCOUNTING_SUBTAB_DEFINITIONS: readonly AccountingSubtabDefinition[] = [
         id: FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS,
         translationPath: 'search.tabs.exceptions',
         iconName: 'Exclamation',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.MISSING_CODING],
     },
     {
         id: FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT,
