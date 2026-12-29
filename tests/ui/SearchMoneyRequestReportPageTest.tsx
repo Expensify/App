@@ -11,8 +11,8 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
-import {useReportName} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useReportName} from '@hooks/useReportNames';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSubmitToDestinationVisible from '@hooks/useSubmitToDestinationVisible';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
@@ -59,7 +59,7 @@ jest.mock('@hooks/useIsReportReadyToDisplay', () => jest.fn());
 jest.mock('@hooks/useParentReportAction', () => jest.fn());
 jest.mock('@hooks/usePermissions', () => jest.fn());
 jest.mock('@components/WideRHPContextProvider/useRHPWidth', () => jest.fn());
-jest.mock('@hooks/useReportAttributes', () => ({useReportName: jest.fn()}));
+jest.mock('@hooks/useReportNames', () => ({useReportName: jest.fn()}));
 jest.mock('@hooks/useDocumentTitle', () => jest.fn());
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 // useThemeStyles is consumed directly in the JSX (e.g. styles.mtAuto), so it needs to return

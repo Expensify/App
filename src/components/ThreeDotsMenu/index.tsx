@@ -110,7 +110,7 @@ function ThreeDotsMenu({
     threeDotsMenuRef,
     sentryLabel,
 }: ThreeDotsMenuProps) {
-    const [isCoveredByModal] = useOnyx(ONYXKEYS.MODAL, {selector: isModalCoveringSelector});
+    const [isCoveredByModal] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: isModalCoveringSelector});
 
     const theme = useTheme();
     const styles = useThemeStyles();

@@ -70,16 +70,12 @@ jest.mock('@hooks/useThemeStyles', () =>
         mt4: {},
         mb3: {},
         mb4: {},
-        mb6: {},
         flex1: {},
         flexRow: {},
-        gap4: {},
         noSelect: {},
         alignItemsCenter: {},
-        alignItemsEnd: {},
         alignSelfCenter: {},
         justifyContentCenter: {},
-        textAlignCenter: {},
         pv0: {},
     })),
 );
@@ -104,51 +100,28 @@ describe('ConfirmContent', () => {
         {shouldShowCancelButton: true, buttonVariant: CONST.BUTTON_VARIANT.DANGER, expectedVariant: CONST.BUTTON_VARIANT.DANGER},
     ];
 
-    describe('stacked buttons (shouldStackButtons=true)', () => {
-        it.each(testCases)(
-            'confirm button variant=$expectedVariant when shouldShowCancelButton=$shouldShowCancelButton, buttonVariant=$buttonVariant',
-            ({shouldShowCancelButton, buttonVariant, expectedVariant}) => {
-                mockButtonSpy.mockClear();
-                const onConfirm = jest.fn();
-                render(
-                    <ConfirmContent
-                        title="Test"
-                        onConfirm={onConfirm}
-                        isVisible
-                        shouldStackButtons
-                        shouldShowCancelButton={shouldShowCancelButton}
-                        buttonVariant={buttonVariant}
-                    />,
-                );
+    it.each(testCases)(
+        'confirm button variant=$expectedVariant when shouldShowCancelButton=$shouldShowCancelButton, buttonVariant=$buttonVariant',
+        ({shouldShowCancelButton, buttonVariant, expectedVariant}) => {
+            // Given a dialog with or without a cancel button
+            const onConfirm = jest.fn();
 
-                const confirmProps = getConfirmButtonProps(onConfirm);
-                expect(confirmProps?.variant).toBe(expectedVariant);
-            },
-        );
-    });
+            // When it renders with a success or danger button
+            render(
+                <ConfirmContent
+                    title="Test"
+                    onConfirm={onConfirm}
+                    isVisible
+                    shouldShowCancelButton={shouldShowCancelButton}
+                    buttonVariant={buttonVariant}
+                />,
+            );
 
-    describe('side-by-side buttons (shouldStackButtons=false)', () => {
-        it.each(testCases)(
-            'confirm button variant=$expectedVariant when shouldShowCancelButton=$shouldShowCancelButton, buttonVariant=$buttonVariant',
-            ({shouldShowCancelButton, buttonVariant, expectedVariant}) => {
-                mockButtonSpy.mockClear();
-                const onConfirm = jest.fn();
-                render(
-                    <ConfirmContent
-                        title="Test"
-                        onConfirm={onConfirm}
-                        isVisible
-                        shouldStackButtons={false}
-                        shouldShowCancelButton={shouldShowCancelButton}
-                        buttonVariant={buttonVariant}
-                    />,
-                );
-
-                const confirmProps = getConfirmButtonProps(onConfirm);
-                expect(confirmProps?.variant).toBe(expectedVariant);
-            },
-        );
-    });
+            // Then a success button without a cancel button beside it stays neutral, because there is no other choice to stand out from
+            const confirmProps = getConfirmButtonProps(onConfirm);
+            expect(confirmProps?.variant).toBe(expectedVariant);
+        },
+    );
 
     describe('scrollable prompt (shouldEnablePromptScroll=true)', () => {
         const prompt = '• Report 1\n• Report 2';
