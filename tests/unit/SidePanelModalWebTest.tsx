@@ -3,16 +3,16 @@ import {render, screen} from '@testing-library/react-native';
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 
+import type VisibilityStyles from '@styles/utils/visibility/types';
+
 import CONST from '@src/CONST';
 
 import type {ReactNode} from 'react';
-import type {StyleProp} from 'react-native';
-import type {ReactTestInstance} from 'react-test-renderer';
 
 import React from 'react';
 // The panel animates with Animated from 'react-native', so the test passes it a value from the same module.
 // eslint-disable-next-line no-restricted-imports
-import {Animated, StyleSheet, Text, View as MockView} from 'react-native';
+import {Animated, Text, View as MockView} from 'react-native';
 
 type SidePanelModalProps = {
     children: ReactNode;
@@ -26,6 +26,8 @@ type SidePanelModalProps = {
 const SidePanelModal = jest.requireActual<{default: React.ComponentType<SidePanelModalProps>}>('@components/SidePanel/SidePanelModal/index.web.tsx').default;
 
 jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
+// The native version of these styles is empty
+jest.mock('@styles/utils/visibility', () => jest.requireActual<{default: VisibilityStyles}>('@styles/utils/visibility/index.ts'));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({isExtraLargeScreenWidth: false, shouldUseNarrowLayout: false}));
 jest.mock(
     '@components/FocusTrap/FocusTrapForModal',
@@ -54,15 +56,9 @@ function isEscapeActive() {
     return lastEscapeCall?.[2]?.isActive;
 }
 
-/** The matcher toBeVisible() does not look at the visibility style, so the parents are checked here. */
-function isHiddenByParent(element: ReactTestInstance) {
-    for (let node: ReactTestInstance | null = element; node; node = node.parent) {
-        const style = StyleSheet.flatten(node.props.style as StyleProp<{visibility?: string}>);
-        if (style?.visibility === 'hidden') {
-            return true;
-        }
-    }
-    return false;
+/** The matcher toBeVisible() does not look at the visibility style, so the rendered styles are checked here. */
+function isPanelHidden() {
+    return JSON.stringify(screen.toJSON()).includes('"visibility":"hidden"');
 }
 
 describe('SidePanelModal on web', () => {
@@ -70,23 +66,23 @@ describe('SidePanelModal on web', () => {
         // Given an open panel, whose layer is above every screen
         const {rerender} = render(renderPanel(false));
         const chat = screen.getByText('Concierge chat');
-        expect(isHiddenByParent(chat)).toBe(false);
+        expect(isPanelHidden()).toBe(false);
         expect(isEscapeActive()).toBe(true);
 
         // When an attachment opens from its chat
         rerender(renderPanel(true));
 
         // Then the panel is out of the way, but the same chat is still mounted, so its scroll position and draft survive
-        const coveredChat = screen.getByText('Concierge chat');
-        expect(coveredChat).toBe(chat);
-        expect(isHiddenByParent(coveredChat)).toBe(true);
+        expect(isPanelHidden()).toBe(true);
+        expect(screen.getByText('Concierge chat')).toBe(chat);
         expect(isEscapeActive()).toBe(false);
 
         // When the attachment closes
         rerender(renderPanel(false));
 
         // Then the panel is back and Escape closes it again
-        expect(isHiddenByParent(screen.getByText('Concierge chat'))).toBe(false);
+        expect(isPanelHidden()).toBe(false);
+        expect(screen.getByText('Concierge chat')).toBe(chat);
         expect(isEscapeActive()).toBe(true);
     });
 });

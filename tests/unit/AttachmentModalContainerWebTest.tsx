@@ -8,7 +8,7 @@ import type AttachmentModalContainerProps from '@pages/media/AttachmentModalScre
 
 import type SCREENS from '@src/SCREENS';
 
-import type ReactNavigationNative from '@react-navigation/native';
+import type * as ReactNavigationNative from '@react-navigation/native';
 
 import React from 'react';
 // The mocks below only need a plain pressable element, without the app's feedback and hover styles.
