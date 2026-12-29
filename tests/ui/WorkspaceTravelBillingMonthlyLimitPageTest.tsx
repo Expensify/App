@@ -151,8 +151,13 @@ describe('WorkspaceTravelBillingMonthlyLimitPage', () => {
         expect(saveButton).toBeEnabled();
     });
 
-    it('updates the limit and navigates back when the reduce-limit confirmation is confirmed', async () => {
-        // Given the confirmation resolves as confirmed
+    it.each([0, 2500])('allows a confirmed reduction above a travel limit of %i cents', async (travelLimitCents) => {
+        // Given the current member limit exceeds the travel cap and the reduction will be confirmed
+        await act(async () => {
+            await Onyx.merge(getTravelBillingCardSettingsKey(FUND_ID), {
+                [CONST.TRAVEL.PROGRAM_TRAVEL_US]: {limit: travelLimitCents},
+            });
+        });
         mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
 
         renderPage();
@@ -162,7 +167,49 @@ describe('WorkspaceTravelBillingMonthlyLimitPage', () => {
         await reduceLimitAndSave();
 
         // Then the limit is updated with the reduced value (passing the previous limit) and the page navigates back
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
         expect(updateTravelBillingMonthlyLimit).toHaveBeenCalledWith(FUND_ID, REDUCED_LIMIT_CENTS, CURRENT_LIMIT_CENTS);
         expect(microtaskQueueSpy).toHaveBeenCalledWith(goBackSpy);
     });
+
+    it.each([
+        {travelLimitCents: 0, travelLimitDisplay: '$0.00', newLimit: '150', newLimitCents: 15000, shouldSave: false},
+        {travelLimitCents: 20000, travelLimitDisplay: '$200.00', newLimit: '150', newLimitCents: 15000, shouldSave: true},
+        {travelLimitCents: 20000, travelLimitDisplay: '$200.00', newLimit: '200', newLimitCents: 20000, shouldSave: true},
+        {travelLimitCents: 20000, travelLimitDisplay: '$200.00', newLimit: '200.01', newLimitCents: 20001, shouldSave: false},
+    ])(
+        'validates raising the member limit to $newLimit dollars against a travel cap of $travelLimitCents cents',
+        async ({travelLimitCents, travelLimitDisplay, newLimit, newLimitCents, shouldSave}) => {
+            // Given a defined travel cap, including a real zero cap, with a lower current member limit
+            await act(async () => {
+                await Onyx.merge(getTravelBillingCardSettingsKey(FUND_ID), {
+                    [CONST.TRAVEL.PROGRAM_TRAVEL_US]: {limit: travelLimitCents},
+                });
+            });
+            renderPage();
+            await waitForSaveButton();
+
+            // When the admin tries to raise the member limit
+            fireEvent.changeText(screen.getByLabelText(getAmountLabel()), newLimit);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: getSaveLabel()}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only raises within the travel cap are saved, without a reduction confirmation
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            if (shouldSave) {
+                expect(updateTravelBillingMonthlyLimit).toHaveBeenCalledWith(FUND_ID, newLimitCents, CURRENT_LIMIT_CENTS);
+                expect(microtaskQueueSpy).toHaveBeenCalledWith(goBackSpy);
+                return;
+            }
+
+            expect(
+                screen.getByText(
+                    TestHelper.translateLocal('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.limitExceedsTravelLimit', {travelLimit: travelLimitDisplay}),
+                ),
+            ).toBeOnTheScreen();
+            expect(updateTravelBillingMonthlyLimit).not.toHaveBeenCalled();
+            expect(microtaskQueueSpy).not.toHaveBeenCalled();
+        },
+    );
 });

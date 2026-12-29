@@ -58,9 +58,10 @@ function WorkspaceTravelBillingMonthlyLimitPage({route}: WorkspaceTravelBillingM
     }: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_TRAVEL_BILLING_MONTHLY_LIMIT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.EDIT_TRAVEL_BILLING_MONTHLY_LIMIT_FORM> => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.EDIT_TRAVEL_BILLING_MONTHLY_LIMIT_FORM> = {};
         const parsed = parseFloat(limit);
+        const newLimitInCents = convertToBackendAmount(parsed);
         if (Number.isNaN(parsed) || parsed < 0) {
             errors[INPUT_IDS.LIMIT] = translate('iou.error.invalidAmount');
-        } else if (isTravelLimitAvailable && convertToBackendAmount(parsed) > travelLimit) {
+        } else if (isTravelLimitAvailable && newLimitInCents > travelLimit && newLimitInCents > currentLimit) {
             errors[INPUT_IDS.LIMIT] = translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.limitExceedsTravelLimit', {
                 travelLimit: convertToDisplayString(travelLimit, CONST.CURRENCY.USD),
             });
