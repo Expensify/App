@@ -89,8 +89,7 @@ function DynamicConfirmationPage() {
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const keptReportActions = Object.values(reportActions ?? {});
-    const reportAction = keptReportActions.find(
+    const reportAction = Object.values(reportActions ?? {}).find(
         (action) => ReportActionsUtils.isMoneyRequestAction(action) && ReportActionsUtils.getOriginalMessage(action)?.IOUTransactionID === reviewDuplicates?.transactionID,
     );
     const {superWideRHPRouteKeys} = useWideRHPState();
@@ -256,7 +255,7 @@ function DynamicConfirmationPage() {
     const wasKeptExpenseDeleted = duplicatedTransaction
         ? TransactionUtils.isDeletedTransaction(duplicatedTransaction)
         : TransactionUtils.isTransactionPendingDelete(lastKeptExpense) ||
-          (!!reviewDuplicates?.transactionID && !reportAction && isMergeSourceDeleted(reviewDuplicates.transactionID, false, keptReportActions));
+          (!!reviewDuplicates?.transactionID && !reportAction && isMergeSourceDeleted(reviewDuplicates.transactionID, false, Object.values(reportActions ?? {})));
 
     if (!isDismissing && !isDeletePending && (wasKeptExpenseDeleted || isRouteDeleted || (parentReportAction && !transactionID))) {
         return <FullPageNotFoundView shouldShow />;
