@@ -2,6 +2,8 @@ import {act, render} from '@testing-library/react-native';
 
 import SelectionScreen from '@components/SelectionScreen';
 
+import useConfirmModal from '@hooks/useConfirmModal';
+
 import * as actions from '@libs/actions/connections/NetSuiteCommands';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -114,13 +116,13 @@ function getScreen() {
     }
     return props;
 }
-function open(path: string) {
+function open(path: string, pagePolicy: Policy = policy) {
     const Page = require<{default: ComponentType<{policy: Policy; route: {params: {policyID: string; importField: string; expenseType: string}}}>}>(
         `@pages/workspace/accounting/netsuite/${path}`,
     ).default;
     return render(
         <Page
-            policy={policy}
+            policy={pagePolicy}
             route={{params: {policyID: '1', importField: 'departments', expenseType: 'nonReimbursable'}}}
         />,
     );
@@ -167,4 +169,4 @@ function verifyPages(cases: ReadonlyArray<readonly [string, unknown]>) {
         expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
     });
 }
-export {actions, getScreen, open, select, save, verifyPages};
+export {actions, Navigation, useConfirmModal, policy, getScreen, open, select, save, verifyPages};
