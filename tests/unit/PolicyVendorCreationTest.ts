@@ -1,7 +1,10 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import {updateNetSuiteCanCreateVendors} from '@libs/actions/connections/NetSuiteCommands';
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {translate} from '@libs/Localize';
 import {canCreatePolicyVendor, findVendorByName, getVendorCreationIntegrationName} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
@@ -14,7 +17,7 @@ import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 
 describe('Policy vendor creation', () => {
-    let writeSpy: jest.SpyInstance;
+    let writeSpy: jest.SpyInstance<ReturnType<typeof API.write>, Parameters<typeof API.write>>;
 
     beforeEach(() => {
         writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -94,11 +97,10 @@ describe('Policy vendor creation', () => {
                     }),
                 },
             };
-            const mockTranslate = ((key: string) => key) as Parameters<typeof getVendorCreationIntegrationName>[1];
-
             // When checking if an admin can create a vendor and resolving the integration name
             // Then creation is allowed and returns NetSuite
             expect(canCreatePolicyVendor(netsuiteAdminPolicy)).toBe(true);
+            const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
             expect(getVendorCreationIntegrationName(netsuiteAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite);
 
             // Given the NetSuite toggle is turned off
@@ -130,15 +132,13 @@ describe('Policy vendor creation', () => {
             updateNetSuiteCanCreateVendors('policy2', true);
 
             // Then API.write is called with UpdateNetSuiteCanCreateVendors and enabled: true
-            expect(writeSpy).toHaveBeenCalledWith(
-                WRITE_COMMANDS.UPDATE_NETSUITE_CAN_CREATE_VENDORS,
-                {policyID: 'policy2', enabled: true},
-                expect.objectContaining({
-                    optimisticData: expect.any(Array),
-                    successData: expect.any(Array),
-                    failureData: expect.any(Array),
-                }),
-            );
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            const [command, params, onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.UPDATE_NETSUITE_CAN_CREATE_VENDORS);
+            expect(params).toEqual({policyID: 'policy2', enabled: true});
+            expect(Array.isArray(onyxData?.optimisticData)).toBe(true);
+            expect(Array.isArray(onyxData?.successData)).toBe(true);
+            expect(Array.isArray(onyxData?.failureData)).toBe(true);
         });
     });
 
