@@ -92,6 +92,8 @@ type ConfirmModalProps = {
     /** Whether the confirm button is disabled */
     isConfirmDisabled?: boolean;
 
+    isCancelDisabled?: boolean;
+
     /** Element shown on the right of the title and the subtitle, centered against both */
     titleRightElement?: ReactNode;
 
@@ -152,6 +154,7 @@ function ConfirmModal({
     shouldEnableNewFocusManagement,
     isConfirmLoading,
     isConfirmDisabled,
+    isCancelDisabled,
     isTitleLoading,
     titleRightElement,
     shouldHandleNavigationBack,
@@ -222,6 +225,7 @@ function ConfirmModal({
                 shouldFitImageToContainer={shouldFitImageToContainer}
                 isConfirmLoading={isConfirmLoading}
                 isConfirmDisabled={isConfirmDisabled}
+                isCancelDisabled={isCancelDisabled}
                 isTitleLoading={isTitleLoading}
                 titleRightElement={titleRightElement}
                 shouldEnablePromptScroll={shouldEnablePromptScroll}
