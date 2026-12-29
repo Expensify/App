@@ -151,34 +151,34 @@ describe('Zoho Books settings Save', () => {
         expect(action).not.toHaveBeenCalled();
         expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
     });
-    it('retains the multi-location organization restriction', () => {
-        // Given: an unsupported organization remains visible but disabled.
+    it('does not save a multi-location organization', () => {
+        // Given: a multi-location organization that is listed but disabled.
         open('ZohoBooksOrganizationSelector');
         const index = getScreen().data.findIndex((row) => row.value === 'blocked');
         expect(getScreen().data[index].isDisabled).toBe(true);
-        // When: selection/confirmation is attempted despite the disabled UI.
+        // When: the disabled organization is selected and Save is pressed.
         select(index);
         save();
-        // Then: the guard cannot be bypassed through the new Save callback.
+        // Then: nothing is saved and the page stays open.
         expect(actions.updateZohoBooksSubsidiary).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
     });
-    it('preserves feed override clearing and the actual feed identity', () => {
+    it('sends an empty account for the feed when the default account is saved', () => {
         // Given: the feed has an override rather than inheriting the workspace account.
         open('export/ZohoBooksCardProgramAccountSelectorPage');
         // When: the workspace default is staged and saved.
         select(getScreen().data.findIndex((row) => row.value === '1'));
         save();
-        // Then: an empty override is written with the previous ID, not the route feed key.
+        // Then: an empty account is sent for the feed, with the previous account ID.
         expect(actions.updateZohoBooksCardProgramAccount).toHaveBeenCalledWith('1', CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, '', '2');
     });
-    it('preserves empty-string vendor clearing', () => {
+    it('sends an empty vendor when None is saved', () => {
         // Given: a saved default vendor.
         open('export/ZohoBooksDefaultCompanyCardVendorPage');
         // When: None is staged then saved.
         select(getScreen().data.findIndex((row) => row.value === ''));
         save();
-        // Then: the clear value and original ID are preserved.
+        // Then: an empty vendor is sent, with the previous vendor ID.
         expect(actions.updateZohoBooksDefaultVendor).toHaveBeenCalledWith('1', '', '1');
     });
 });

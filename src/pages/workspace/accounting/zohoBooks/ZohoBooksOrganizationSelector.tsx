@@ -53,8 +53,9 @@ function ZohoBooksOrganizationSelector({policy}: WithPolicyConnectionsProps) {
         : [];
     const {filteredData, textInputOptions} = useSelectionListSearch(data);
 
-    const updateOrganization = ({keyForList, value, isDisabled}: SelectorType) => {
-        if (!keyForList || keyForList === currentOrganizationID || isDisabled) {
+    const updateOrganization = ({keyForList, value}: SelectorType) => {
+        if (!keyForList) {
+            // Returning false tells useAccountingSelectionDraft nothing was saved, so it keeps the staged choice
             return false;
         }
 
