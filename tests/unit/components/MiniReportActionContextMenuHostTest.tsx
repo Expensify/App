@@ -94,6 +94,27 @@ function ChatListContent({hasHost, isMenuShown = true, onHoverChange, onSecondar
     );
 }
 
+/** An element in the rendered tree */
+type RenderedElement = ReturnType<typeof screen.getByText>;
+
+/** The id of the menu's element in the host, the closest element around the menu's content that has one */
+function getMenuID(): unknown {
+    let node: RenderedElement | null = screen.getByText('menu');
+    while (node) {
+        const {id} = node.props as {id?: unknown};
+        if (id) {
+            return id;
+        }
+        node = node.parent;
+    }
+    return undefined;
+}
+
+/** The ids the row's own elements point at with aria-owns */
+function getOwnedIDs(row: RenderedElement): unknown[] {
+    return row.findAll((node) => typeof node.type === 'string' && !!(node.props as Record<string, unknown>)['aria-owns']).map((node) => (node.props as Record<string, unknown>)['aria-owns']);
+}
+
 describe('MiniReportActionContextMenu host', () => {
     it('renders the menu inside the row when no host is mounted', () => {
         // Given a row outside the chat list, like a search result, where nothing provides a host
@@ -162,6 +183,27 @@ describe('MiniReportActionContextMenu host', () => {
         // Then the row's context menu opens at the pointer instead of the browser's own menu, as when the menu rendered inside the row
         expect(onSecondaryInteraction).toHaveBeenCalledWith(nativeEvent);
         expect(preventDefault).toHaveBeenCalled();
+    });
+
+    it('keeps the floating menu in its row in the accessibility tree', () => {
+        // Given a menu rendered into the host, which comes after every row, so a screen reader would find the menu at the end of the list
+        const {rerender} = render(<ChatList hasHost />);
+
+        // When the row's menu is shown, and when the pointer moves on to the next row
+        const firstMenuID = getMenuID();
+        const firstRowOwns = getOwnedIDs(screen.getByTestId('row'));
+        rerender(
+            <ChatList
+                hasHost
+                hoveredReportActionID="2"
+            />,
+        );
+
+        // Then only the hovered row owns the menu by its id, so the menu's buttons appear inside that row, as when the menu rendered there
+        expect(firstMenuID).toBeTruthy();
+        expect(firstRowOwns).toEqual([firstMenuID]);
+        expect(getOwnedIDs(screen.getByTestId('row'))).toEqual([]);
+        expect(getOwnedIDs(screen.getByTestId('row-2'))).toEqual([getMenuID()]);
     });
 
     it('gives the next hovered row a menu of its own', () => {

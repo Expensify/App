@@ -8,6 +8,7 @@ import Hoverable from '@components/Hoverable';
 import LayoutPortal from '@components/LayoutPortal';
 
 import useStyleUtils from '@hooks/useStyleUtils';
+import useThemeStyles from '@hooks/useThemeStyles';
 
 import moveMiniToolbarFocusWithArrowKey from '@libs/moveContextMenuFocusWithArrowKey';
 
@@ -18,7 +19,7 @@ import CONST from '@src/CONST';
 
 import type {ComponentRef, MouseEvent} from 'react';
 
-import React, {useContext, useEffect, useRef} from 'react';
+import React, {useContext, useEffect, useId, useRef} from 'react';
 import {View} from 'react-native';
 
 import type {FocusGuardPosition} from './getFocusTargetFromGuard.web';
@@ -29,6 +30,8 @@ import getFocusTargetFromGuard from './getFocusTargetFromGuard.web';
 
 function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onSecondaryInteraction, ...rest}: MiniReportActionContextMenuProps) {
     const StyleUtils = useStyleUtils();
+    const styles = useThemeStyles();
+    const menuID = useId();
     const host = useContext(MiniReportActionContextMenuHostStateContext);
     const menuRef = useRef<ComponentRef<typeof View>>(null);
     const rowGuardRef = useRef<HTMLElement | null>(null);
@@ -53,6 +56,7 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onS
     const menu = (
         <View
             ref={menuRef}
+            id={menuID}
             style={StyleUtils.getMiniReportActionContextMenuWrapperStyle(displayAsGroup)}
             dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: rest.isVisible ?? false}}
             onKeyDown={moveMiniToolbarFocusWithArrowKey}
@@ -86,6 +90,11 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onS
             <FocusGuard
                 ref={rowGuardRef}
                 onFocus={(from) => moveFocusFromGuard('row', from)}
+            />
+            {/* Screen readers find the menu where the row's own menu would be, not after the last row where the host renders it */}
+            <View
+                aria-owns={menuID}
+                style={styles.pAbsolute}
             />
             <LayoutPortal portal={host.portal}>
                 <AnchoredBox
