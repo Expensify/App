@@ -2578,8 +2578,10 @@ function getActions(
         allActions.push(CONST.SEARCH.ACTION_TYPES.APPROVE);
     }
 
-    // Resolving the submit-to route scans the workspace approval rules, so skip it when Submit can't apply.
-    const isSubmittedToOwner = canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
+    // Finding who the report submits to scans the workspace approval rules. Whether the owner submits to themselves only
+    // changes the Submit check when the workspace prevents self approval, so skip the scan otherwise.
+    const isSubmittedToOwner =
+        canSubmit && !!policy?.preventSelfApproval && isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined);
 
     // We check submit eligibility separately from approve: on Submit workspaces the popover picks
     // the manager, so don't block Submit when the default submit-to route is the owner.

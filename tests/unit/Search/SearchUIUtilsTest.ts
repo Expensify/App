@@ -2581,6 +2581,74 @@ describe('SearchUIUtils', () => {
             expect(action).toStrictEqual(CONST.SEARCH.ACTION_TYPES.SUBMIT);
         });
 
+        describe('approval rules scan for `Submit`', () => {
+            /** A rules collection that counts how many times the approval rule scan enumerates it. */
+            function createScanCountingRules() {
+                const scan = {count: 0};
+                const scanCountingRules = new Proxy<NonNullable<OnyxCollection<OnyxTypes.Rule>>>(
+                    {},
+                    {
+                        ownKeys: (target) => {
+                            scan.count++;
+                            return Reflect.ownKeys(target);
+                        },
+                    },
+                );
+                return {scanCountingRules, scan};
+            }
+
+            test('Should return `Submit` without scanning the approval rules when the workspace allows self approval', () => {
+                // Given a submittable report on a workspace that allows self approval
+                const {scanCountingRules, scan} = createScanCountingRules();
+                const approvalRulesByPolicyID: OnyxTypes.ApprovalRulesByPolicyIDDerivedValue = {[policyID]: scanCountingRules};
+
+                // When the Search actions are computed for the report
+                const actions = SearchUIUtils.getActions(
+                    searchResults.data,
+                    {},
+                    `report_${reportID}`,
+                    CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                    adminEmail,
+                    adminAccountID,
+                    {},
+                    {},
+                    approvalRulesByPolicyID,
+                );
+
+                // Then Submit is offered, and the approval rules are never scanned, because only a workspace that prevents
+                // self approval needs to know whether the owner submits to themselves
+                expect(actions).toContain(CONST.SEARCH.ACTION_TYPES.SUBMIT);
+                expect(scan.count).toBe(0);
+            });
+
+            test('Should still scan the approval rules for `Submit` when the workspace prevents self approval', () => {
+                // Given the same report on a workspace that prevents self approval, where the owner submits to another member
+                const localSearchResults = {
+                    ...searchResults.data,
+                    [`policy_${policyID}`]: {...policy, preventSelfApproval: true},
+                };
+                const {scanCountingRules, scan} = createScanCountingRules();
+                const approvalRulesByPolicyID: OnyxTypes.ApprovalRulesByPolicyIDDerivedValue = {[policyID]: scanCountingRules};
+
+                // When the Search actions are computed for the report
+                const actions = SearchUIUtils.getActions(
+                    localSearchResults,
+                    {},
+                    `report_${reportID}`,
+                    CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+                    adminEmail,
+                    adminAccountID,
+                    {},
+                    {},
+                    approvalRulesByPolicyID,
+                );
+
+                // Then the rules are scanned to find who the owner submits to, and Submit is offered because it isn't the owner
+                expect(scan.count).toBeGreaterThan(0);
+                expect(actions).toContain(CONST.SEARCH.ACTION_TYPES.SUBMIT);
+            });
+        });
+
         test.each([
             ['open', CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN],
             ['processing', CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.SUBMITTED],
