@@ -59,6 +59,9 @@ const SENTRY_LABEL = {
             MARK_AS_PAID: 'BillPaymentButton-PaymentMenu-MarkAsPaid',
         },
     },
+    CREATE_BILL: {
+        ATTACH_PDF_BUTTON: 'CreateBill-AttachPDFButton',
+    },
     PAY_MENU: {
         OPTION: {
             PERSONAL: 'PayMenu-Option-Personal',

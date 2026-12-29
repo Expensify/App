@@ -404,6 +404,58 @@ describe('MoneyRequestReportPreview', () => {
         expect(screen.queryByText(TestHelper.translateLocal('common.total'))).not.toBeOnTheScreen();
     });
 
+    it('reads the report total in the card name when the preview has a single transaction', async () => {
+        // Given: A report preview with a single expense, which shows no total of its own
+        setReportPreviewData({transactions: [mockTransaction]});
+
+        // When: The card renders
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction.transactionID}`, mockTransaction);
+            await waitForBatchedUpdatesWithAct();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The card name still ends with the total, because screen readers read the card as one element and don't reach the expense inside it
+        const {totalDisplaySpend} = ReportUtils.getMoneyRequestSpendBreakdown(mockIOUReport);
+        const totalText = `${TestHelper.translateLocal('common.total')} ${TestHelper.convertToDisplayString(totalDisplaySpend, mockIOUReport.currency)}`;
+        expect(screen.getByLabelText(totalText, {exact: false})).toBe(screen.getByHintText(TestHelper.translateLocal('iou.viewDetails')));
+    });
+
+    it.each([
+        ['a distance expense whose route is still loading', {...mockTransaction, comment: {}, routes: undefined, pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}}],
+        [
+            'a scan that failed',
+            {
+                ...mockTransaction,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                amount: 0,
+                modifiedAmount: undefined,
+                isAmountSet: false,
+            },
+        ],
+    ] as Array<[string, Transaction]>)('does not read the report total in the card name for %s', async (_, transaction) => {
+        // Given: A report preview whose only expense shows no amount in its own preview
+        setReportPreviewData({transactions: [transaction]});
+
+        // When: The card renders
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await waitForBatchedUpdatesWithAct();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The card name has no total, so a screen reader doesn't announce an amount the preview itself doesn't show
+        const card = screen.getByHintText(TestHelper.translateLocal('iou.viewDetails'));
+        expect(card.props.accessibilityLabel).not.toContain(TestHelper.translateLocal('common.total'));
+    });
+
     it('renders RBR for every transaction with violations', async () => {
         renderPage({});
         await waitForBatchedUpdatesWithAct();
@@ -512,6 +564,23 @@ describe('MoneyRequestReportPreview', () => {
         });
 
         expect(screen.getByText(TestHelper.translateLocal('search.moneyRequestReport.emptyStateTitle'))).toBeOnTheScreen();
+    });
+
+    it('reads the empty state in the card name when the report has no expenses', async () => {
+        // Given: A report preview with no expenses
+        setReportPreviewData({transactions: []});
+
+        // When: The card renders its empty placeholder
+        renderPage({});
+        await act(async () => {
+            await setHasOnceLoadedReportActions(true);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then: The card name says there are no expenses, so it isn't read as only the report name
+        expect(screen.getByLabelText(TestHelper.translateLocal('search.moneyRequestReport.emptyStateTitle'), {exact: false})).toBe(
+            screen.getByHintText(TestHelper.translateLocal('iou.viewDetails')),
+        );
     });
 
     it('renders the access placeholder immediately without waiting for width', async () => {

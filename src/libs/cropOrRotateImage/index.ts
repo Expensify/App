@@ -1,15 +1,20 @@
 import type {ImageRef} from 'expo-image-manipulator';
 
 import {ImageManipulator} from 'expo-image-manipulator';
+import ImageSize from 'react-native-image-size';
 
 import type {CropOrRotateImage} from './types';
 
 import getSaveFormat from './getSaveFormat';
+import scaleEditToWidth from './scaleEditToWidth';
 
 const cropOrRotateImage: CropOrRotateImage = async (uri, actions, options) => {
     const format = getSaveFormat(options.type);
-    const context = ImageManipulator.manipulate(uri);
-    for (const action of actions) {
+    const resizeAction = actions.find((action) => 'resize' in action);
+    // A resize() action would resample every full-resolution pixel in JavaScript and freeze the page, so the source is loaded smaller instead.
+    const scaledEdit = resizeAction ? scaleEditToWidth(actions, await ImageSize.getSize(uri), resizeAction.resize.width) : undefined;
+    const context = ImageManipulator.manipulate(uri, scaledEdit && {maxWidth: scaledEdit.maxWidth});
+    for (const action of scaledEdit?.actions ?? actions) {
         if ('crop' in action) {
             context.crop(action.crop);
         } else if ('rotate' in action) {

@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -54,6 +55,8 @@ function BusinessCentralPostingModeSelectPage({policy}: WithPolicyConnectionsPro
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectPostingMode);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -61,10 +64,10 @@ function BusinessCentralPostingModeSelectPage({policy}: WithPolicyConnectionsPro
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="BusinessCentralPostingModeSelectPage"
             title="workspace.businessCentral.advanced.postingMode.label"
-            data={data}
+            data={draft.data}
             headerContent={headerContent}
-            onSelectRow={selectPostingMode}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={postingMode}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL}
