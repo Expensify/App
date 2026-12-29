@@ -1,3 +1,4 @@
+import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {setSearchContext} from '@libs/actions/Search';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type {FlatNavCannedSearchItem, FlatNavSavedSearchItem} from '@libs/Navigation/FlatNav/types';
@@ -32,6 +33,10 @@ const mockNavigationRefDispatch = jest.fn<void, [unknown]>();
 jest.mock('@libs/Navigation/navigationRef', () => ({
     __esModule: true,
     default: {dispatch: (action: unknown) => mockNavigationRefDispatch(action)},
+}));
+jest.mock('@libs/actions/MobileSelectionMode', () => ({
+    turnOnMobileSelectionMode: jest.fn(),
+    turnOffMobileSelectionMode: jest.fn(),
 }));
 jest.mock('@libs/actions/Search', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'),
@@ -340,6 +345,8 @@ describe('SearchNavigationUtils', () => {
             expect(Navigation.navigate).not.toHaveBeenCalled();
             // And the selection of the previous search is cleared and the search context reset, as opening the route does
             expect(clearSelection).toHaveBeenCalledTimes(1);
+            // And mobile selection mode is turned off, since the page stays mounted and nothing else would exit it
+            expect(turnOffMobileSelectionMode).toHaveBeenCalledTimes(1);
             expect(setSearchContext).toHaveBeenCalledWith(false);
         });
 
