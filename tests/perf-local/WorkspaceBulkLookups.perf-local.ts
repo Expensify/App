@@ -38,7 +38,7 @@ describe('workspace bulk action preparation', () => {
                     setPolicyDistanceRatesEnabled(policy.id, unit, updates);
                     break;
                 case 'fields':
-                    deleteReportFields({policy, reportFieldsToUpdate: ids});
+                    deleteReportFields({policy, reports: {}, reportFieldsToUpdate: ids});
                     break;
                 case 'perDiem':
                     deleteWorkspacePerDiemRates(policy.id, perDiem, selectedSubRates);

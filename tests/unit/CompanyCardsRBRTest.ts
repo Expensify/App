@@ -17,8 +17,7 @@ const DIRECT_BANK_FEED = {
     feedNameWithDomainID: getCardFeedWithDomainID(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, WORKSPACE_ACCOUNT_ID),
 } as const;
 
-// Plaid connection feed (Plaid feed names are dynamically generated at runtime and not part of the static CardFeedWithNumber union)
-// @ts-expect-error -- Dynamic Plaid feed names are real server values not yet represented by CardFeedWithNumber.
+// Plaid connection feed
 const PLAID_FEED_NAME: Card['bank'] = 'plaid.chase_bank';
 const PLAID_FEED = {
     policyAccountID: WORKSPACE_ACCOUNT_ID,

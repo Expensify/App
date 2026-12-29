@@ -212,7 +212,10 @@ function BaseEducationalTooltip({
             {(genericTooltipState) => {
                 const {updateTargetBounds, showTooltip} = genericTooltipState;
                 genericTooltipStateRef.current = genericTooltipState;
-                return React.cloneElement(children as React.ReactElement<{onLayout?: (e: LayoutChangeEventWithTarget) => void}>, {
+                if (!React.isValidElement<{onLayout?: (e: LayoutChangeEventWithTarget) => void}>(children)) {
+                    return children;
+                }
+                return React.cloneElement(children, {
                     onLayout: (e: LayoutChangeEventWithTarget) => {
                         if (!shouldMeasure) {
                             setShouldMeasure(true);

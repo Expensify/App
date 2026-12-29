@@ -27,9 +27,10 @@ type ReceiptImageEditStep = 'crop' | 'rotate';
 
 /**
  * Why a crop or rotate gave no edited image. `originalFallback` is the iOS image manipulator handing back the
- * untouched original, which looks like a success to the caller.
+ * untouched original, which looks like a success to the caller. `exceedsMaxSize` is an edit that stayed over the upload
+ * limit after every resize, and `resizeFailed` is one that iOS could not resize.
  */
-type ReceiptImageEditFailureReason = 'error' | 'emptyResult' | 'originalFallback' | 'missingSize';
+type ReceiptImageEditFailureReason = 'error' | 'emptyResult' | 'originalFallback' | 'missingSize' | 'exceedsMaxSize' | 'resizeFailed';
 
 /**
  * Maps the picker capture path to a source. On native the picker is the OS gallery. On web the same callback fires
@@ -797,4 +798,4 @@ export {
     RECEIPT_TRAIL_COMMANDS,
     EXPENSE_EDIT_COMMANDS,
 };
-export type {ReceiptCaptureSource, ReceiptDerivingStep, QueuedReceipt};
+export type {ReceiptCaptureSource, ReceiptDerivingStep, ReceiptImageEditFailureReason, ReceiptImageEditStep, QueuedReceipt};

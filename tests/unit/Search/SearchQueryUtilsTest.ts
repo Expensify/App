@@ -40,7 +40,6 @@ import {
     getPositiveHasFilterValues,
     shouldRefetchSearchOnReportActionChange,
     getDateFilterRange,
-    getKeywordQueryForSearchInput,
     getKeywordQueryWithCurrentSearchContext,
     getLastRouteByName,
     getParamsState,
@@ -49,6 +48,7 @@ import {
     getQueryWithPreservedSort,
     getRangeBoundariesFromFormValue,
     getRoutes,
+    getSearchQueryError,
     getSearchRootParamsFromRootState,
     getUserFriendlyValue,
     getValidLastQuery,
@@ -71,6 +71,7 @@ import {
     buildQueryStringWithResetFilters,
     getDisplayDefaultQueryJSON,
 } from '@src/libs/SearchQueryUtils';
+import {getKeywordQueryForSearchInput, getSearchBoxReportReferences} from '@src/libs/SearchQueryValueUtils';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -119,6 +120,28 @@ describe('hidden unresolved rejection filter', () => {
         expect(expensesQuery).toContain(predicate);
         expect(buildSearchQueryJSON(expensesQuery)?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
     });
+
+    it.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT])(
+        'keeps a short report reference keyword a keyword when a %s search is saved as an expense search from the advanced filters',
+        (type) => {
+            // Given a search for a short report reference as text
+            const queryJSON = buildSearchQueryJSON(`type:${type} keyword:R00321AGdhZN`);
+            if (!queryJSON) {
+                throw new Error('Expected the keyword search to parse');
+            }
+
+            // When the advanced filters open with it and are saved as an expense search
+            const form = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+            const query = buildQueryStringFromFilterFormValues({...form, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+
+            // Then the keyword field quotes the reference, because the parser reads a bare one in an expense search as a report filter, and it stays a keyword
+            expect(form.keyword).toBe('"R00321AGdhZN"');
+            expect(buildSearchQueryJSON(query)?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        },
+    );
 
     it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when another filter is edited', (predicate) => {
         // Given an internal suggested-search predicate, not ordinary keyword text
@@ -1572,6 +1595,21 @@ describe('SearchQueryUtils', () => {
             expect(result).toEqual('type:expense-report paidStatus:markedAsPaid,withdrawing,confirmed');
         });
 
+        test('with approval change filters', () => {
+            // Given an expense report search filtered to two approval changes and excluding reports with none
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {
+                type: 'expense-report',
+                approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.ADD, CONST.SEARCH.APPROVAL_CHANGE.REASSIGN],
+                approvalChangeNot: [CONST.SEARCH.APPROVAL_CHANGE.NONE],
+            };
+
+            // When the query string is built from the form
+            const result = buildQueryStringFromFilterFormValues(filterValues);
+
+            // Then both filters are written with the approvalChange key, the excluded one negated
+            expect(result).toEqual('type:expense-report approvalChange:add,reassign -approvalChange:none');
+        });
+
         test('with withdrawn filter', () => {
             const filterValues: Partial<SearchAdvancedFiltersForm> = {
                 type: 'expense',
@@ -2068,6 +2106,38 @@ describe('SearchQueryUtils', () => {
             });
 
             expect(result).toBe('type:expense date:this-month group-by:from tag:travel');
+        });
+
+        test.each([
+            {query: 'type:expense keyword:R00321AGdhZN', expected: 'type:expense keyword:R00321AGdhZN'},
+            {query: 'type:expense R00321AGdhZN', expected: 'type:expense report-id:R00321AGdhZN'},
+            {query: 'type:expense-report R00321AGdhZN', expected: 'type:expense-report R00321AGdhZN'},
+            {query: 'type:expense R00000000000', expected: 'type:expense R00000000000'},
+        ])('shows the short report reference in $query in the search box as it will be searched', ({query, expected}) => {
+            // Given a search with a short report reference
+            const queryJSON = buildSearchQueryJSON(query, query);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box
+            const result = buildUserReadableQueryString({
+                queryJSON,
+                PersonalDetails: undefined,
+                reports: emptyReports,
+                taxRates: emptyTaxRates,
+                cardList: emptyCardList,
+                cardFeeds: emptyCardFeeds,
+                policies: emptyPolicies,
+                currentUserAccountID,
+                autoCompleteWithSpace: false,
+                translate: translateLocal,
+                formatPhoneNumber,
+                reportAttributes: undefined,
+            });
+
+            // Then a reference searched as text keeps its keyword: prefix, so pressing Enter again doesn't turn it into a report filter
+            expect(result).toBe(expected);
         });
 
         /** Shows a query in the search box and parses that text again, as when the user presses Enter without edits */
@@ -2671,6 +2741,24 @@ describe('SearchQueryUtils', () => {
             expect(result).toEqual({
                 type: 'expense-report',
                 paidStatus: [CONST.SEARCH.PAID_STATUS.MARKED_AS_PAID, CONST.SEARCH.PAID_STATUS.CONFIRMED],
+            });
+        });
+
+        test('approval change filter parses valid values, drops invalid ones, and keeps negated values apart', () => {
+            // Given an expense report query with an approval change filter holding an unknown value, and a negated one
+            const queryJSON = buildSearchQueryJSON('sortBy:date sortOrder:desc type:expense-report approval-change:bypass,INVALID,add -approval-change:none');
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the filter form is built from the query
+            const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+
+            // Then only the known approval changes are kept, and the negated one goes to its "is not" field
+            expect(result).toEqual({
+                type: 'expense-report',
+                approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.BYPASS, CONST.SEARCH.APPROVAL_CHANGE.ADD],
+                approvalChangeNot: [CONST.SEARCH.APPROVAL_CHANGE.NONE],
             });
         });
 
@@ -3593,6 +3681,9 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
+            // Then the query passes validation, because the search does not run when validation returns an error
+            expect(getSearchQueryError(queryJSON)).toBeUndefined();
+
             const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
 
             // Then the original form key is preserved and the other exportFailed keys are empty
@@ -3602,6 +3693,20 @@ describe('SearchQueryUtils', () => {
                     expect(result[otherKey]).toBeUndefined();
                 }
             }
+        });
+
+        it('accepts the exportFailed filter on an expense search', () => {
+            // Given an expense search with an exportFailed filter, because Auth supports the filter for expenses and for reports
+            const queryJSON = buildSearchQueryJSON(`type:expense -${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is validated
+            const queryError = getSearchQueryError(queryJSON);
+
+            // Then there is no error, because the search does not run when validation returns an error
+            expect(queryError).toBeUndefined();
         });
     });
 
@@ -3995,20 +4100,23 @@ describe('SearchQueryUtils', () => {
         });
 
         it("leaves the type's own count out of the query, so resetting it returns the query to what it was", () => {
-            // Given an Expenses and a Reports search each switched to the other count
+            // Given an Expenses, Reports, and Bills search each switched to the other count
             const expensesQueryJSON = buildSearchQueryJSON('type:expense footer-count:reports');
             const reportsQueryJSON = buildSearchQueryJSON('type:expense-report footer-count:expenses');
-            if (!expensesQueryJSON || !reportsQueryJSON) {
+            const billsQueryJSON = buildSearchQueryJSON('type:bill footer-count:expenses');
+            if (!expensesQueryJSON || !reportsQueryJSON || !billsQueryJSON) {
                 throw new Error('Failed to parse query string');
             }
 
             // When each is reset to the count its type shows by default
             const expensesReset = getQueryWithFooterSelection(expensesQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.EXPENSES});
             const reportsReset = getQueryWithFooterSelection(reportsQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.REPORTS});
+            const billsReset = getQueryWithFooterSelection(billsQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.REPORTS});
 
-            // Then neither spells the default out
+            // Then none spells the default out
             expect(expensesReset).not.toContain('footerCount');
             expect(reportsReset).not.toContain('footerCount');
+            expect(billsReset).not.toContain('footerCount');
         });
 
         it('still writes the count that is not the type default', () => {
@@ -5105,6 +5213,25 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('buildSearchQueryString', () => {
+        test.each([
+            {query: 'type:expense R00321AGdhZN', expected: 'reportID:R00321AGdhZN'},
+            {query: 'type:expense keyword:R00321AGdhZN', expected: 'keyword:R00321AGdhZN'},
+            {query: 'type:expense "R00321AGdhZN"', expected: 'keyword:R00321AGdhZN'},
+            {query: 'type:expense lunch R00321AGdhZN', expected: 'lunch keyword:R00321AGdhZN'},
+            {query: 'type:expense-report R00321AGdhZN', expected: 'R00321AGdhZN'},
+        ])('keeps the meaning of the short report reference in $query after saving and reopening', ({query, expected}) => {
+            // Given a search with a short report reference, which the parser reads as a report filter when it is the only bare text
+            const queryJSON = buildSearchQueryJSON(query);
+
+            // When the search is written back to a query string and parsed again, as saving and reopening it does
+            const result = buildSearchQueryString(queryJSON);
+            const reopenedQueryJSON = buildSearchQueryJSON(result);
+
+            // Then a reference searched as text keeps its keyword: prefix, so reopening it doesn't turn it into a report filter
+            expect(result).toContain(expected);
+            expect(reopenedQueryJSON?.filters).toEqual(queryJSON?.filters);
+        });
+
         test('includes view when explicitly set in rawFilterList', () => {
             const queryJSON = buildSearchQueryJSON('type:expense view:line', 'type:expense view:line');
 
@@ -6911,6 +7038,101 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('getKeywordQueryWithCurrentSearchContext', () => {
+        it('replaces the report filter made from a short report reference when the search box is edited or cleared', () => {
+            // Given the search box shows its keywords and report references, and is submitted on top of the current search
+            const submitFromSearchBox = (text: string, queryJSON: SearchQueryJSON | undefined) =>
+                queryJSON ? buildSearchQueryJSON(getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(text, queryJSON)) ?? '') : undefined;
+            const getReportIDValues = (queryJSON: SearchQueryJSON | undefined) =>
+                queryJSON?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)?.filters.map(({value}) => value);
+
+            // When a reference is typed, then replaced by another, then the box is cleared
+            const firstQueryJSON = submitFromSearchBox('R00321AGdhZN', buildSearchQueryJSON('type:expense status:outstanding'));
+            const secondQueryJSON = submitFromSearchBox('R00XfZH8CO33', firstQueryJSON);
+            const clearedQueryJSON = submitFromSearchBox('', secondQueryJSON);
+
+            // Then the box shows the reference it turned into a report filter, and editing or clearing the box replaces that filter
+            // instead of keeping it next to the new text, which would search a report the user no longer asked for
+            expect(getReportIDValues(firstQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(firstQueryJSON && getSearchBoxReportReferences(firstQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(getReportIDValues(secondQueryJSON)).toEqual(['R00XfZH8CO33']);
+            expect(getReportIDValues(clearedQueryJSON)).toBeUndefined();
+            expect(clearedQueryJSON?.flatFilters).toContainEqual(expect.objectContaining({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}));
+        });
+
+        it('keeps a report filter the search box did not make when the box is submitted', () => {
+            // Given an expense search filtered by a numeric report ID, which the search box never writes
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:123456');
+
+            // When the search box is submitted with a keyword
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('lunch', currentQueryJSON)) : undefined;
+
+            // Then the report filter stays, since only report references shown in the box belong to it
+            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: '123456'}],
+            });
+        });
+
+        it('keeps a report filter next to keywords when the search box is resubmitted unchanged', () => {
+            // Given an expense search with a report filter and a keyword, such as a Report ID set in Filters and a word typed in the box
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN lunch');
+
+            // When the box is resubmitted with its keyword, the text it shows
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('lunch', currentQueryJSON)) : undefined;
+
+            // Then the report filter stays, since the box would read `lunch R00321AGdhZN` as two keywords and drop the report
+            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        });
+
+        it('keeps a report exclusion next to report references when the search box is submitted', () => {
+            // Given an expense search by two references that excludes one of them, such as after a bulk action on all matching expenses
+            const currentQueryJSON = buildSearchQueryJSON('type:expense R00321AGdhZN R00XfZH8CO33 -reportID:R00XfZH8CO33');
+
+            // When the search box is submitted empty, the text it shows
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('', currentQueryJSON)) : undefined;
+
+            // Then the exclusion stays, since the box can't show it and rebuilding the references alone would include that report again
+            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO, value: 'R00XfZH8CO33'}],
+            });
+        });
+
+        it('keeps two report clauses that both have to match when the search box is submitted', () => {
+            // Given an expense search with a `report-id:` clause and a bare reference, which become two clauses that both have to match
+            const currentQueryJSON = buildSearchQueryJSON('type:expense report-id:R00321AGdhZN R00XfZH8CO33');
+
+            // When the search box is submitted empty, the text it shows
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('', currentQueryJSON)) : undefined;
+
+            // Then both clauses stay, since the box would write them back as one clause matching either report, which changes the results
+            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            expect(result?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)).toEqual([
+                {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}]},
+                {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00XfZH8CO33'}]},
+            ]);
+        });
+
+        it('searches a short report reference typed into the expense search box as a report filter', () => {
+            // Given an expense search and a short report reference typed into the search box
+            const currentQueryJSON = buildSearchQueryJSON('type:expense status:outstanding');
+
+            // When the typed text is combined with the current search
+            const result = currentQueryJSON ? getKeywordQueryWithCurrentSearchContext('R00321AGdhZN', currentQueryJSON) : '';
+
+            // Then the reference becomes a reportID filter, which Auth finds through the report's index instead of reading every expense
+            expect(buildSearchQueryJSON(result)?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        });
+
         it('should prepend current search context to keyword-only input', () => {
             const currentQueryJSON = buildSearchQueryJSON('type:trip status:outstanding');
 
@@ -7097,7 +7319,7 @@ describe('SearchQueryUtils', () => {
             const keywordFilter = resultQueryJSON?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(['coffee shop']);
-            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [])).toBe('"coffee shop"');
+            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE)).toBe('"coffee shop"');
         });
 
         it.each([
@@ -7119,7 +7341,7 @@ describe('SearchQueryUtils', () => {
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(expectedKeywords);
 
-            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? []);
+            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE);
             const resubmittedResult = resultQueryJSON ? getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(displayedKeyword, resultQueryJSON)) : undefined;
             const resubmittedKeywordFilter = buildSearchQueryJSON(resubmittedResult ?? '')?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
             expect(resubmittedKeywordFilter?.filters).toEqual(keywordFilter?.filters);
@@ -7156,13 +7378,33 @@ describe('SearchQueryUtils', () => {
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(expectedKeywords);
 
-            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? []);
+            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE);
             if (keyword === '"foo bar') {
                 expect(displayedKeyword).toBe(keyword);
             }
             const resubmittedResult = resultQueryJSON ? getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(displayedKeyword, resultQueryJSON)) : undefined;
             const resubmittedKeywordFilter = buildSearchQueryJSON(resubmittedResult ?? '')?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
             expect(resubmittedKeywordFilter?.filters).toEqual(keywordFilter?.filters);
+        });
+
+        it.each([
+            {type: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedDisplayedKeyword: '"R00321AGdhZN"'},
+            {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, expectedDisplayedKeyword: 'R00321AGdhZN'},
+        ])('should keep a short report reference keyword a keyword when a $type search is submitted again from the search box', ({type, expectedDisplayedKeyword}) => {
+            // Given a search for a short report reference as text
+            const queryJSON = buildSearchQueryJSON(`type:${type} keyword:R00321AGdhZN`);
+            if (!queryJSON) {
+                throw new Error('Expected queryJSON to be defined');
+            }
+            const keywordFilter = queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
+
+            // When the search box shows the keyword and the user submits it again without edits
+            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], queryJSON.type);
+            const resubmittedQueryJSON = buildSearchQueryJSON(getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(displayedKeyword, queryJSON)) ?? '');
+
+            // Then an expense search shows it in quotes, because the parser reads a bare reference there as a report filter, and it stays a keyword
+            expect(displayedKeyword).toBe(expectedDisplayedKeyword);
+            expect(resubmittedQueryJSON?.flatFilters).toEqual(queryJSON.flatFilters);
         });
 
         it('should keep a complete quoted keyword as one phrase', () => {
@@ -7175,11 +7417,11 @@ describe('SearchQueryUtils', () => {
             const keywordFilter = buildSearchQueryJSON(result ?? '')?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(['foo bar']);
-            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [])).toBe('"foo bar"');
+            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE)).toBe('"foo bar"');
         });
 
         it('should keep an escaped opening quote when a later quoted keyword could close it', () => {
-            expect(getKeywordQueryForSearchInput(['"foo', 'bar,baz'])).toBe(String.raw`\"foo "bar,baz"`);
+            expect(getKeywordQueryForSearchInput(['"foo', 'bar,baz'], CONST.SEARCH.DATA_TYPES.EXPENSE)).toBe(String.raw`\"foo "bar,baz"`);
         });
 
         it('should preserve backslashes in filter-like keyword text across submissions', () => {
@@ -7514,6 +7756,20 @@ describe('SearchQueryUtils', () => {
             const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
 
             // Then it should, because each of those exports adds a report action and changes the report's export failure date
+            expect(shouldRefetch).toBe(true);
+        });
+
+        test.each([
+            `${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,
+            `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,
+        ])('returns true for the %s filter', (filter) => {
+            // Given a query filtered by approval change, whose matches change when an approver is added, reassigned or bypassed
+            const queryJSON = buildSearchQueryJSON(`type:expense-report ${filter}`);
+
+            // When checking whether report actions should refetch it
+            const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
+
+            // Then it should, because each of those adds a report action and changes the report's approval changes
             expect(shouldRefetch).toBe(true);
         });
     });

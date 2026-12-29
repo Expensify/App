@@ -135,7 +135,7 @@ describe('WiseOnboardingStatusPage while Wise needs more info', () => {
         await resumeFetch();
 
         // Then Wise's form opens with the link, over the status page
-        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(KYC_REVIEW_URL, 'settings/wallet/global-reimbursements/9053192/status');
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(KYC_REVIEW_URL, 'settings/wallet/global-reimbursements/9053192/status', false);
     });
 
     it("sends Wise the status page's path without the entry screen's query, which can hold personal data", async () => {
@@ -184,7 +184,7 @@ describe('WiseOnboardingStatusPage while Wise needs more info', () => {
             await resumeFetch();
 
             // Then the form opens over the same path, since on mobile a path without the bank account opens "not found"
-            expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(KYC_REVIEW_URL, `settings/wallet/global-reimbursements/${BANK_ACCOUNT_ID}/status`);
+            expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(KYC_REVIEW_URL, `settings/wallet/global-reimbursements/${BANK_ACCOUNT_ID}/status`, false);
         } finally {
             // The mock is module-level, so the other tests get the intro path back even if an assertion fails
             jest.mocked(useDynamicBackPath).mockReturnValue(WALLET_INTRO_PATH);
@@ -233,7 +233,7 @@ describe('WiseOnboardingStatusPage while Wise needs more info', () => {
         await resumeFetch();
 
         // Then Wise's form opens with the new link, over the status page
-        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(KYC_REVIEW_URL, 'settings/wallet/global-reimbursements/9053192/status');
+        expect(openWiseEmbeddedFlow).toHaveBeenCalledWith(KYC_REVIEW_URL, 'settings/wallet/global-reimbursements/9053192/status', false);
     });
 
     it('shows an error above Continue when the link cannot be fetched', async () => {
