@@ -65,7 +65,7 @@ function SageIntacctImportPage({policy}: WithPolicyProps) {
     const mappingItems = Object.values(CONST.SAGE_INTACCT_CONFIG.MAPPINGS).map((mapping) => {
         const menuItemTitleKey = getDisplayTypeTranslationKey(sageIntacctConfig?.mappings?.[mapping]);
         return {
-            description: Str.recapitalize(translate('workspace.intacct.mappingTitle', mapping)),
+            description: Str.UCFirst(translate('workspace.intacct.mappingTitle', mapping)),
             sentryLabel: MAPPING_ROW_SENTRY_LABELS[mapping],
             action: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_TOGGLE_MAPPINGS.getRoute(policyID, mapping)),
             title: menuItemTitleKey ? translate(menuItemTitleKey) : undefined,
