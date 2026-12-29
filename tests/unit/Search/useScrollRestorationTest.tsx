@@ -36,6 +36,7 @@ type HookProps = {
     count: number;
     canLoadMoreRows?: boolean;
     isEditingCell?: boolean;
+    resultsHash?: number;
 };
 
 function buildList(initialOffset: number) {
@@ -68,7 +69,7 @@ function renderScrollRestoration(listRef: RefObject<FlashListRef<unknown> | null
         return <ScrollOffsetContext.Provider value={contextValue}>{children}</ScrollOffsetContext.Provider>;
     }
     const initialProps: HookProps = {count: rowCount};
-    return renderHook(({count, canLoadMoreRows, isEditingCell}: HookProps) => useScrollRestoration(listRef, count, {canLoadMoreRows, isEditingCell}), {
+    return renderHook(({count, canLoadMoreRows, isEditingCell, resultsHash}: HookProps) => useScrollRestoration(listRef, count, {canLoadMoreRows, isEditingCell, resultsHash}), {
         initialProps,
         wrapper: Wrapper,
     });
@@ -597,6 +598,37 @@ describe('useScrollRestoration', () => {
             // Then the list still goes back to 6049
             expect(scrollToOffset).toHaveBeenCalledTimes(1);
             expect(scrollToOffset).toHaveBeenCalledWith({offset: 6049, animated: false});
+        });
+
+        it('does not carry the position over to a new sort', () => {
+            // Given the user came back to a complete list and then sorts it, which keeps the list mounted
+            const {list, rerender, scrollToOffset} = comeBackWithAllRowsLoaded();
+
+            // When the first page of the new sort replaces the rows, the view scrolls to the top, and no more rows can load
+            rerender({count: 50, resultsHash: 2});
+            list.setOffset(0);
+            runFrames();
+            rerender({count: 50, resultsHash: 2, canLoadMoreRows: false});
+
+            // Then the list stays at the top, because 6049 was a place in the old order
+            expect(scrollToOffset).not.toHaveBeenCalled();
+        });
+
+        it('stops waiting for the old rows when the user changes the sort', () => {
+            // Given a first-page response dropped rows after the user came back, so the list is waiting for them
+            const {list, rerender, scrollToOffset} = comeBackWithAllRowsLoaded();
+            rerender({count: 50});
+            list.setOffset(2803);
+            runFrames();
+
+            // When the user changes the sort before those rows are back, and the new sort has as many rows as the old one
+            rerender({count: 50, resultsHash: 2});
+            list.setOffset(0);
+            runFrames();
+            rerender({count: 150, resultsHash: 2});
+
+            // Then the old position is not applied to the new order
+            expect(scrollToOffset).not.toHaveBeenCalled();
         });
     });
 });

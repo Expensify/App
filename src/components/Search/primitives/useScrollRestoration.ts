@@ -25,6 +25,9 @@ type ScrollRestorationOptions = {
 
     /** Whether a row's cell is being edited inline, which a delayed jump would move out of view */
     isEditingCell?: boolean;
+
+    /** Hash of the results the rows belong to. Needed where the list stays mounted when the query changes, e.g. on a sort. */
+    resultsHash?: number;
 };
 
 /** Whether the user moved the list since we started waiting for the dropped rows */
@@ -43,7 +46,11 @@ function hasScrolledSinceWaitStarted<TItem>(list: FlashListRef<TItem>, pendingPo
  * so the position read from the list on blur is used first, and waits for the dropped rows if needed.
  * The refresh can also land after the user is back, so a drop at that point is waited for in the same way.
  */
-function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | null>, rowCount: number, {canLoadMoreRows = true, isEditingCell = false}: ScrollRestorationOptions = {}) {
+function useScrollRestoration<TItem>(
+    listRef: RefObject<FlashListRef<TItem> | null>,
+    rowCount: number,
+    {canLoadMoreRows = true, isEditingCell = false, resultsHash}: ScrollRestorationOptions = {},
+) {
     const route = useRoute();
     const {getScrollOffset} = useContext(ScrollOffsetContext);
     const rowCountRef = useRef(rowCount);
@@ -56,6 +63,7 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
     const hasDroppedRowsWhileBlurredRef = useRef(false);
     // Set when the user comes back, as the refresh that drops rows may still be on its way
     const canDropRowsAfterFocusRef = useRef(false);
+    const resultsHashRef = useRef(resultsHash);
 
     useFocusEffect(
         useCallback(() => {
@@ -103,6 +111,16 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
 
     // A layout effect runs before the browser reports the scroll it clamps to the shorter list, so the list still has the user's offset here
     useLayoutEffect(() => {
+        // A position in the old results means nothing in the new ones, so forget it
+        if (resultsHashRef.current !== resultsHash) {
+            resultsHashRef.current = resultsHash;
+            positionAtBlurRef.current = undefined;
+            pendingPositionRef.current = undefined;
+            hasDroppedRowsWhileBlurredRef.current = false;
+            canDropRowsAfterFocusRef.current = false;
+            return;
+        }
+
         const list = listRef.current;
         const previousRowCount = rowCountRef.current;
         if (!list || !isFocusedRef.current || !canDropRowsAfterFocusRef.current || rowCount >= previousRowCount || !canLoadMoreRows) {
@@ -131,7 +149,7 @@ function useScrollRestoration<TItem>(listRef: RefObject<FlashListRef<TItem> | nu
                 }
             }),
         );
-    }, [rowCount, canLoadMoreRows, listRef]);
+    }, [rowCount, canLoadMoreRows, resultsHash, listRef]);
 
     useEffect(() => {
         rowCountRef.current = rowCount;
