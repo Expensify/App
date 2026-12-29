@@ -1,4 +1,12 @@
-import {getBillReceiverEmail, isBillReimbursementPending, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport, shouldHideBillSearch} from '@libs/BillUtils';
+import {
+    getBillReceiverEmail,
+    hasPayableLinkedInvoice,
+    isBillReimbursementPending,
+    isBillReport,
+    isStandaloneReceivedInvoice,
+    shouldHideBillReport,
+    shouldHideBillSearch,
+} from '@libs/BillUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -183,6 +191,86 @@ describe('BillUtils', () => {
             // Then it requires admin role on the receiver policy, matching canIOUBePaid
             expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: businessRoom, invoiceReceiverPolicy: memberPolicy})).toBe(false);
             expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: businessRoom, invoiceReceiverPolicy: adminPolicy})).toBe(true);
+        });
+    });
+
+    describe('hasPayableLinkedInvoice', () => {
+        const submittedInvoice: Report = {
+            reportID: '400',
+            type: CONST.REPORT.TYPE.INVOICE,
+            policyID: 'vendorPolicy',
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+
+        it('returns true when bill name-value pairs or the linked invoice report are not hydrated', () => {
+            // Given a bill whose name-value pairs are absent, or whose invoiceID points to an unhydrated invoice report
+            // When linked-invoice eligibility is checked
+            // Then the bill is not hidden because incomplete client metadata must not drop a payable bill
+            expect(hasPayableLinkedInvoice({billReportID: 'bill1'})).toBe(true);
+            expect(hasPayableLinkedInvoice({billReportID: 'bill1', billReportNameValuePairs: {invoiceID: '400'}})).toBe(true);
+        });
+
+        it('rejects bills missing an invoiceID or whose linked invoice is draft, paid, unlinked, or archived on an archived policy', () => {
+            // Given a bill linked to various ineligible invoices and one active submitted invoice
+            const archivedVendorPolicy: Policy = {...adminPolicy, id: 'vendorPolicy', archivedDate: '2026-01-01'};
+            const activeVendorPolicy: Policy = {...adminPolicy, id: 'vendorPolicy'};
+            const draftInvoice: Report = {...submittedInvoice, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN};
+            const paidInvoice: Report = {...submittedInvoice, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+
+            // When linked-invoice eligibility is checked
+            // Then only the submitted invoice with matching reciprocal billID and unarchived policy passes
+            expect(hasPayableLinkedInvoice({billReportID: 'bill1', billReportNameValuePairs: {}})).toBe(false);
+            expect(
+                hasPayableLinkedInvoice({
+                    billReportID: 'bill1',
+                    billReportNameValuePairs: {invoiceID: '400'},
+                    linkedInvoice: draftInvoice,
+                    linkedInvoiceNameValuePairs: {billID: 'bill1'},
+                }),
+            ).toBe(false);
+            expect(
+                hasPayableLinkedInvoice({
+                    billReportID: 'bill1',
+                    billReportNameValuePairs: {invoiceID: '400'},
+                    linkedInvoice: paidInvoice,
+                    linkedInvoiceNameValuePairs: {billID: 'bill1'},
+                }),
+            ).toBe(false);
+            expect(
+                hasPayableLinkedInvoice({
+                    billReportID: 'bill1',
+                    billReportNameValuePairs: {invoiceID: '400'},
+                    linkedInvoice: submittedInvoice,
+                    linkedInvoiceNameValuePairs: {billID: 'otherBill'},
+                }),
+            ).toBe(false);
+            expect(
+                hasPayableLinkedInvoice({
+                    billReportID: 'bill1',
+                    billReportNameValuePairs: {invoiceID: '400'},
+                    linkedInvoice: submittedInvoice,
+                    linkedInvoiceNameValuePairs: {billID: 'bill1', private_isArchived: '2026-01-01 00:00:00'},
+                    linkedInvoicePolicy: archivedVendorPolicy,
+                }),
+            ).toBe(false);
+            expect(
+                hasPayableLinkedInvoice({
+                    billReportID: 'bill1',
+                    billReportNameValuePairs: {invoiceID: '400'},
+                    linkedInvoice: submittedInvoice,
+                    linkedInvoiceNameValuePairs: {billID: 'bill1', private_isArchived: '2026-01-01 00:00:00'},
+                    linkedInvoicePolicy: activeVendorPolicy,
+                }),
+            ).toBe(true);
+            expect(
+                hasPayableLinkedInvoice({
+                    billReportID: 'bill1',
+                    billReportNameValuePairs: {invoiceID: '400'},
+                    linkedInvoice: submittedInvoice,
+                    linkedInvoiceNameValuePairs: {billID: 'bill1'},
+                }),
+            ).toBe(true);
         });
     });
 });

@@ -29,6 +29,14 @@ type StandaloneReceivedInvoiceParams = {
     invoiceReportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
 };
 
+type PayableLinkedInvoiceParams = {
+    billReportID: string;
+    billReportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
+    linkedInvoice?: OnyxInputOrEntry<Report>;
+    linkedInvoiceNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
+    linkedInvoicePolicy?: OnyxInputOrEntry<Policy>;
+};
+
 /** Bills are the reports that receivers approve and pay for a vendor's invoice. */
 function isBillReport(report: OnyxInputOrEntry<Report>): boolean {
     return report?.type === CONST.REPORT.TYPE.BILL;
@@ -60,6 +68,45 @@ function isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, 
 /** Returns whether a bill has a payment or cancellation in flight. */
 function isBillReimbursementPending(report: OnyxInputOrEntry<Report>): boolean {
     return isBillReport(report) && !!report?.pendingFields?.reimbursed;
+}
+
+/**
+ * Returns whether a bill's linked invoice can be paid, matching Auth's getBillWithPayableLinkedInvoiceFilter.
+ * When the bill's name-value pairs are not loaded (such as an optimistic bill), returns true rather than hiding it.
+ */
+function hasPayableLinkedInvoice({billReportID, billReportNameValuePairs, linkedInvoice, linkedInvoiceNameValuePairs, linkedInvoicePolicy}: PayableLinkedInvoiceParams): boolean {
+    if (!billReportNameValuePairs) {
+        return true;
+    }
+
+    if (!billReportNameValuePairs.invoiceID) {
+        return false;
+    }
+
+    // If the linked invoice report itself is not hydrated in Onyx (for example for a newly added policy admin), do not hide the bill.
+    if (!linkedInvoice) {
+        return true;
+    }
+
+    if (!isInvoiceReport(linkedInvoice)) {
+        return false;
+    }
+
+    if (linkedInvoiceNameValuePairs && (linkedInvoiceNameValuePairs.billID === undefined || String(linkedInvoiceNameValuePairs.billID) !== billReportID)) {
+        return false;
+    }
+
+    if (linkedInvoice.stateNum !== CONST.REPORT.STATE_NUM.SUBMITTED && linkedInvoice.stateNum !== CONST.REPORT.STATE_NUM.APPROVED) {
+        return false;
+    }
+
+    if (linkedInvoice.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED) {
+        return false;
+    }
+
+    const isArchivedOnArchivedPolicy =
+        !!linkedInvoiceNameValuePairs?.private_isArchived && !!linkedInvoice.policyID && linkedInvoice.policyID !== CONST.POLICY.ID_FAKE && !!linkedInvoicePolicy?.archivedDate;
+    return !isArchivedOnArchivedPolicy;
 }
 
 /** Bills stay hidden from users without the newDotBillPay beta. */
@@ -118,10 +165,11 @@ export {
     getBillReceiverEmail,
     getPayableBillBankAccounts,
     getRejectToStartAccountID,
+    hasPayableLinkedInvoice,
     isBillReimbursementPending,
     isBillReport,
     isStandaloneReceivedInvoice,
     shouldHideBillReport,
     shouldHideBillSearch,
 };
-export type {StandaloneReceivedInvoiceParams};
+export type {PayableLinkedInvoiceParams, StandaloneReceivedInvoiceParams};

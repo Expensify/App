@@ -55,7 +55,9 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     const liveTodoData = useTodoSearchResults(shouldUseLiveData ? currentSearchKey : undefined, footerTotal, snapshotSearchResults?.search);
     // Writes outside the to-do list rebuild its data with the same entries, so keep the old object and rows don't rebuild.
     const liveTodoSearchData = useStableObjectReference(liveTodoData?.data);
-    const reconciledSnapshotResults = useReconciledBillTodoSnapshot(shouldUseLiveData ? undefined : currentSearchKey, snapshotSearchResults, footerTotal);
+    const isDefaultBillTodoQuery =
+        currentSearchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_PAY && currentRecentSearchHash === suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]?.recentSearchHash;
+    const reconciledSnapshotResults = useReconciledBillTodoSnapshot(shouldUseLiveData ? undefined : currentSearchKey, snapshotSearchResults, footerTotal, isDefaultBillTodoQuery);
 
     // If viewing a to-do search, use live Onyx data for the active category, otherwise return the snapshot data.
     // We do this so the results stay fresh as the user acts on reports, instead of showing a stale server snapshot.

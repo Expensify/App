@@ -4,7 +4,7 @@ import useReconciledBillTodoSnapshot from '@hooks/useReconciledBillTodoSnapshot'
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, SearchResults, Transaction} from '@src/types/onyx';
+import type {Policy, Report, SearchResults, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -12,7 +12,22 @@ import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const CURRENT_USER_ACCOUNT_ID = 100;
+const CURRENT_USER_EMAIL = 'payer@example.com';
 const NEXT_APPROVER_ACCOUNT_ID = 200;
+
+const billPolicy: Policy = createMock<Policy>({
+    id: 'billPolicy1',
+    name: 'Bills Policy',
+    type: CONST.POLICY.TYPE.CORPORATE,
+    role: CONST.POLICY.ROLE.ADMIN,
+    owner: CURRENT_USER_EMAIL,
+    ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+    approver: CURRENT_USER_EMAIL,
+    reimburser: CURRENT_USER_EMAIL,
+    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+    outputCurrency: CONST.CURRENCY.USD,
+});
 
 const approvedBill: Report = {
     reportID: 'bill1',
@@ -278,5 +293,131 @@ describe('useReconciledBillTodoSnapshot', () => {
 
         // Then the snapshot stays intact because paid bills still belong in Spend > Bills
         expect(result.current).toBe(snapshot);
+    });
+
+    it('includes a bill approved offline in Ready to pay while keeping standalone received invoices from the snapshot', async () => {
+        // Given an approver who is also the payer with a cached Ready to pay snapshot holding only a standalone received invoice
+        const snapshot = buildBillSnapshot([standaloneInvoice], [invoiceTransaction]);
+        const billApprovedOffline: Report = {
+            ...submittedBill,
+            policyID: billPolicy.id,
+        };
+        const approvedBillTransaction: Transaction = createMock<Transaction>({
+            transactionID: 'txApprovedOffline',
+            reportID: billApprovedOffline.reportID,
+            groupAmount: -2500,
+            groupCurrency: CONST.CURRENCY.USD,
+        });
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${billPolicy.id}`, billPolicy);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billApprovedOffline.reportID}`, billApprovedOffline);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${approvedBillTransaction.transactionID}`, approvedBillTransaction);
+        await waitForBatchedUpdatesWithAct();
+
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, snapshot, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toBe(snapshot);
+
+        // When the user gives final approval to the bill while offline
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${billApprovedOffline.reportID}`, {
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the newly payable bill appears in Ready to pay alongside the snapshot's standalone received invoice
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${billApprovedOffline.reportID}`]).toMatchObject({
+            reportID: billApprovedOffline.reportID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        });
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.TRANSACTION}${approvedBillTransaction.transactionID}`]).toEqual(approvedBillTransaction);
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.POLICY}${billPolicy.id}`]).toEqual(billPolicy);
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${standaloneInvoice.reportID}`]).toEqual(standaloneInvoice);
+        expect(result.current?.search).toMatchObject({
+            hasResults: true,
+            count: 2,
+            total: 5500,
+            reportCount: 2,
+        });
+    });
+
+    it('turns an empty cached Ready to pay snapshot into a populated list when a bill becomes payable locally', async () => {
+        // Given an empty cached Ready to pay snapshot with no currency and a locally approved payable bill
+        const emptySnapshot = buildBillSnapshot([], [], {hasResults: false, count: 0, total: 0, reportCount: 0, currency: undefined});
+        const newlyApprovedBill: Report = {
+            ...approvedBill,
+            policyID: billPolicy.id,
+            pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        };
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${billPolicy.id}`, billPolicy);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${newlyApprovedBill.reportID}`, newlyApprovedBill);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${billTransaction.transactionID}`, billTransaction);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the hook reconciles the default Ready to pay query
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, emptySnapshot, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Ready to pay lists the newly payable bill with updated count, total, currency, and hasResults
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${newlyApprovedBill.reportID}`]).toEqual(newlyApprovedBill);
+        expect(result.current?.search).toMatchObject({
+            hasResults: true,
+            count: 1,
+            total: 5000,
+            reportCount: 1,
+            currency: CONST.CURRENCY.USD,
+        });
+    });
+
+    it('does not add locally payable bills on filtered Ready to pay queries or pull non-pending page 2 bills onto paginated snapshots', async () => {
+        // Given a paginated Ready to pay snapshot, a non-pending payable bill on page 2, and a bill approved offline
+        const paginatedSnapshot = buildBillSnapshot([standaloneInvoice], [invoiceTransaction], {hasMoreResults: true, count: 2, total: 8000, reportCount: 2});
+        const pageTwoBill: Report = {...approvedBill, reportID: 'pageTwoBill', policyID: billPolicy.id};
+        const offlineApprovedBill: Report = {
+            ...approvedBill,
+            reportID: 'offlineApprovedBill',
+            policyID: billPolicy.id,
+            pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        };
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${billPolicy.id}`, billPolicy);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${pageTwoBill.reportID}`, pageTwoBill);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${offlineApprovedBill.reportID}`, offlineApprovedBill);
+        await waitForBatchedUpdatesWithAct();
+
+        // When reconciling a filtered query (isDefaultBillTodoQuery = false), neither local bill is added
+        const filteredHook = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, paginatedSnapshot, undefined, false));
+        await waitForBatchedUpdatesWithAct();
+        expect(filteredHook.result.current).toBe(paginatedSnapshot);
+
+        // When reconciling the default paginated query, only the bill with a local pending approval update is added
+        const defaultHook = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, paginatedSnapshot, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+        expect(defaultHook.result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${offlineApprovedBill.reportID}`]).toEqual(offlineApprovedBill);
+        expect(defaultHook.result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${pageTwoBill.reportID}`]).toBeUndefined();
+    });
+
+    it('does not duplicate or double-count a payable bill already present in the default Ready to pay snapshot', async () => {
+        // Given a default Ready to pay snapshot and live Onyx both holding the same payable bill
+        const payableBill: Report = {...approvedBill, policyID: billPolicy.id};
+        const snapshot = buildBillSnapshot([payableBill], [billTransaction]);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${billPolicy.id}`, billPolicy);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${payableBill.reportID}`, payableBill);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${billTransaction.transactionID}`, billTransaction);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the hook reconciles the default Ready to pay query
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, snapshot, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the original snapshot reference is returned unchanged without double-counting the bill
+        expect(result.current).toBe(snapshot);
+        expect(result.current?.search).toMatchObject({count: 1, total: 5000, reportCount: 1});
     });
 });

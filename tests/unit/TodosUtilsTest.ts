@@ -1127,6 +1127,121 @@ describe('TodosUtils', () => {
             expect(filteredIDs).toEqual(expectedIDs);
         });
 
+        it('excludes bills from BILLS_PAY when their linked invoice is draft, unlinked, or archived on an archived policy', () => {
+            // Given submitted bills on an optional-approval policy with one valid linked invoice and three ineligible linked invoices
+            const optionalApprovalPolicy = createMockPolicy('optional_bill_policy', {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.ADMIN,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                reimburser: CURRENT_USER_EMAIL,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            });
+            const archivedVendorPolicy = createMockPolicy('archived_vendor_policy', {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                archivedDate: '2026-01-01',
+            });
+            const createSubmittedBill = (reportID: string) =>
+                createMockReport(reportID, {
+                    type: CONST.REPORT.TYPE.BILL,
+                    policyID: optionalApprovalPolicy.id,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                    managerID: CURRENT_USER_ACCOUNT_ID,
+                    total: -2000,
+                });
+
+            const validBill = createSubmittedBill('bill_valid');
+            const draftInvoiceBill = createSubmittedBill('bill_draft_invoice');
+            const unlinkedBill = createSubmittedBill('bill_unlinked');
+            const archivedInvoiceBill = createSubmittedBill('bill_archived_invoice');
+            const archivedBill = createSubmittedBill('bill_archived');
+
+            const validInvoice = createMockReport('inv_valid', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                isHiddenForBillReceiver: true,
+            });
+            const draftInvoice = createMockReport('inv_draft', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                isHiddenForBillReceiver: true,
+            });
+            const archivedInvoice = createMockReport('inv_archived', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                policyID: archivedVendorPolicy.id,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                isHiddenForBillReceiver: true,
+            });
+
+            const params = {
+                ...baseParams,
+                allReports: toReportsCollection([validBill, draftInvoiceBill, unlinkedBill, archivedInvoiceBill, archivedBill, validInvoice, draftInvoice, archivedInvoice]),
+                allTransactions: {},
+                allPolicies: toPoliciesCollection([optionalApprovalPolicy, archivedVendorPolicy]),
+                allReportNameValuePairs: {
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${validBill.reportID}`]: {invoiceID: validInvoice.reportID},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${validInvoice.reportID}`]: {billID: validBill.reportID},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${draftInvoiceBill.reportID}`]: {invoiceID: draftInvoice.reportID},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${draftInvoice.reportID}`]: {billID: draftInvoiceBill.reportID},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${unlinkedBill.reportID}`]: {},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedInvoiceBill.reportID}`]: {invoiceID: archivedInvoice.reportID},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedInvoice.reportID}`]: {billID: archivedInvoiceBill.reportID, private_isArchived: '2026-01-01 00:00:00'},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedBill.reportID}`]: {invoiceID: validInvoice.reportID, private_isArchived: '2026-01-01 00:00:00'},
+                },
+            };
+
+            // When bill to-do classification runs
+            const result = createTodosReportsAndTransactions(params);
+
+            // Then only the unarchived bill with an active submitted linked invoice is counted in BILLS_PAY, matching Auth
+            expect(result.billsToPay.map((report) => report.reportID)).toEqual(['bill_valid']);
+        });
+
+        it('excludes archived submitted bills from BILLS_APPROVE', () => {
+            // Given two submitted bills awaiting the current user on an approval-enabled policy, one of which is archived
+            const approvalPolicy = createMockPolicy('bill_approve_policy', {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.ADMIN,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: CURRENT_USER_EMAIL,
+            });
+            const activeBill = createMockReport('bill_approve_active', {
+                type: CONST.REPORT.TYPE.BILL,
+                policyID: approvalPolicy.id,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1500,
+            });
+            const archivedBill = createMockReport('bill_approve_archived', {
+                ...activeBill,
+                reportID: 'bill_approve_archived',
+            });
+            const activeBillTransaction = createMockTransaction('tx_bill_active', activeBill.reportID, {amount: -1500});
+            const archivedBillTransaction = createMockTransaction('tx_bill_archived', archivedBill.reportID, {amount: -1500});
+
+            const params = {
+                ...baseParams,
+                allReports: toReportsCollection([activeBill, archivedBill]),
+                allTransactions: toTransactionsCollection([activeBillTransaction, archivedBillTransaction]),
+                allPolicies: toPoliciesCollection([approvalPolicy]),
+                allReportNameValuePairs: {
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedBill.reportID}`]: {private_isArchived: '2026-01-01 00:00:00'},
+                },
+            };
+
+            // When bill to-do classification runs
+            const result = createTodosReportsAndTransactions(params);
+
+            // Then only the unarchived submitted bill is counted in BILLS_APPROVE
+            expect(result.billsToApprove.map((report) => report.reportID)).toEqual(['bill_approve_active']);
+        });
+
         it('counts bills in BILLS_PAY only for the designated payer, or for policy admins when no reimburser is configured', () => {
             // Given approved payable bills across policies with another designated reimburser, no reimburser, and the current user as reimburser
             const adminWithOtherReimburserPolicy = createMockPolicy('admin_other_reimburser', {
