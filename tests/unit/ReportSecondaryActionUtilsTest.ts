@@ -1326,6 +1326,111 @@ describe('getSecondaryAction', () => {
         },
     );
 
+    it('excludes SUBMIT option for an approved report without scanning approval rules', async () => {
+        // Given an approved expense report that someone else owns, viewed by a member who is not an admin, so only the approver check could allow SUBMIT
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: MANAGER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            total: 10,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            role: CONST.POLICY.ROLE.USER,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            employeeList: {
+                [MANAGER_EMAIL]: {email: MANAGER_EMAIL, submitsTo: EMPLOYEE_EMAIL},
+            },
+        });
+        const rules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+            {},
+            {
+                ownKeys: () => {
+                    throw new Error('Approval rules should not be scanned');
+                },
+            },
+        );
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        // When the secondary actions are resolved, enumerating the approval rules would fail the test
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: MANAGER_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules,
+            policyApprovalRules: rules,
+            cardList: undefined,
+        });
+
+        // Then SUBMIT is excluded without scanning the approval rules, because only an open report can be submitted
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
+    });
+
+    it('includes SUBMIT option for the next approver of an open report after scanning approval rules', async () => {
+        // Given an open expense report that someone else owns, and that submits to the current member, who is not an admin
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: MANAGER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            total: 10,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            role: CONST.POLICY.ROLE.USER,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            employeeList: {
+                [MANAGER_EMAIL]: {email: MANAGER_EMAIL, submitsTo: EMPLOYEE_EMAIL},
+            },
+        });
+        let ruleScans = 0;
+        const rules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+            {},
+            {
+                ownKeys: (target) => {
+                    ruleScans++;
+                    return Reflect.ownKeys(target);
+                },
+            },
+        );
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        // When the secondary actions are resolved
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: MANAGER_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules,
+            policyApprovalRules: rules,
+            cardList: undefined,
+        });
+
+        // Then the approval rules are still scanned to find the approver of an open report, and SUBMIT is included for them
+        expect(ruleScans).toBeGreaterThan(0);
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
+    });
+
     it('excludes SUBMIT option for an approve-only member', async () => {
         // Given an open expense report owned by the current user, who has the approve-only role on the policy
         const report = createMock<Report>({
@@ -8839,6 +8944,34 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             const callsWithLogin = mockedIsPolicyAdmin.mock.calls.filter((call: unknown[]) => call.at(1) === testLogin);
             expect(callsWithLogin.length).toBeGreaterThan(0);
+        });
+
+        it('should not check any workspace when the user cannot edit the report policy', () => {
+            // Given a user who cannot edit the report's workspace, and two other workspaces the report could move to
+            setupMocks({canEditReportPolicy: false});
+            const report = createReport({policyID: OLD_POLICY_ID});
+            const policies = createPolicies(POLICY_ID, OLD_POLICY_ID);
+
+            // When we check whether the report can change workspace
+            const result = isChangeWorkspaceAction(report, policies, EMPLOYEE_EMAIL, '');
+
+            // Then it returns false without checking any workspace, because only someone who can edit the report's workspace can move the report
+            expect(result).toBe(false);
+            expect(ReportUtils.isWorkspaceEligibleForReportChange).not.toHaveBeenCalled();
+        });
+
+        it('should check the workspaces when the user can edit the report policy', () => {
+            // Given a user who can edit the report's workspace, and two other workspaces the report could move to
+            setupMocks({canEditReportPolicy: true});
+            const report = createReport({policyID: OLD_POLICY_ID});
+            const policies = createPolicies(POLICY_ID, OLD_POLICY_ID);
+
+            // When we check whether the report can change workspace
+            const result = isChangeWorkspaceAction(report, policies, EMPLOYEE_EMAIL, '');
+
+            // Then the workspaces are checked to find one the report can move to, and it returns true
+            expect(result).toBe(true);
+            expect(ReportUtils.isWorkspaceEligibleForReportChange).toHaveBeenCalled();
         });
     });
 });
