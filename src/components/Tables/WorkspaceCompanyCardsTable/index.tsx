@@ -26,7 +26,7 @@ import {renameCompanyCardInline} from '@libs/actions/Policy/InlineEdit';
 import {formatMaskedCardName, getCardLastUpdated, getDefaultCardName} from '@libs/CardUtils';
 import DateUtils from '@libs/DateUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import filterSet from '@libs/filterSet';
+import intersectSets from '@libs/intersectSets';
 import {getConnectedIntegration} from '@libs/PolicyUtils';
 import showInlineEditError from '@libs/showInlineEditError';
 import tokenizedSearch from '@libs/tokenizedSearch';
@@ -373,7 +373,7 @@ function WorkspaceCompanyCardsTable({
     const [selectedCardsFeedName, setSelectedCardsFeedName] = useState(feedName);
     const isSelectedCardsFeedCurrent = selectedCardsFeedName === feedName;
     const selectableCardKeySet = new Set(cardsData.filter((card) => !card.disabled).map((card) => card.keyForList));
-    const selectedCardKeysForCurrentData = isSelectedCardsFeedCurrent ? filterSet(selectedCardKeys, (key) => selectableCardKeySet.has(key)) : emptySelectedCardKeys;
+    const selectedCardKeysForCurrentData = isSelectedCardsFeedCurrent ? intersectSets(selectedCardKeys, selectableCardKeySet) : emptySelectedCardKeys;
 
     if (!isSelectedCardsFeedCurrent) {
         setSelectedCardsFeedName(feedName);
