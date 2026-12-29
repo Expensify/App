@@ -29,7 +29,7 @@ function TimezoneInitialPage({currentUserPersonalDetails}: TimezoneInitialPagePr
 
     const {translate} = useLocalize();
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Intl.DateTimeFormat returns a runtime string that may not be in the static TIMEZONES union, and automatic timezone updates keep the device value as-is.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Intl can return a time zone outside SelectedTimezone. Automatic updates map known aliases and keep unmapped device values.
     const currentTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone as SelectedTimezone;
 
     return (
