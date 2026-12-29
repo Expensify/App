@@ -11,7 +11,7 @@ import getCurrentPosition from '.';
 
 type LocationSource = ValueOf<typeof CONST.TELEMETRY.SUBMIT_EXPENSE_LOCATION_SOURCE>;
 
-function getCurrentPositionWithinCap(onSettled: (gpsCoords: {lat: number; long: number} | undefined, source: LocationSource) => void) {
+function getCurrentPositionWithinCap(onSettled: (gpsCoords: {lat: number; long: number} | undefined, source: LocationSource) => void, shouldReadDirectly = false) {
     let isSettled = false;
 
     const settle: typeof onSettled = (gpsCoords, source) => {
@@ -30,6 +30,8 @@ function getCurrentPositionWithinCap(onSettled: (gpsCoords: {lat: number; long: 
             Log.info('[getCurrentPositionWithinCap] getCurrentPosition failed', false, error);
             settle(undefined, CONST.TELEMETRY.SUBMIT_EXPENSE_LOCATION_SOURCE.NONE);
         },
+        undefined,
+        shouldReadDirectly,
     );
 }
 

@@ -14,6 +14,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, ReportAction, ReportActions} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
+import {RESULTS} from 'react-native-permissions';
 
 import createMock from '../../utils/createMock';
 import {
@@ -310,7 +311,7 @@ describe('useDistanceSubmission', () => {
 
         // When it is submitted with that barrier
         await act(async () => {
-            result.current.createTransaction({locationPermissionGranted: false, shouldHandleNavigation: false, writeBarrier});
+            result.current.createTransaction({locationPermissionStatus: RESULTS.DENIED, shouldHandleNavigation: false, writeBarrier});
         });
 
         // Then the write waits on it, so it doesn't land in the middle of the transition

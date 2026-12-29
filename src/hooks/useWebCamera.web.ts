@@ -13,35 +13,39 @@ import {useEffect, useReducer, useRef, useState} from 'react';
  */
 let cachedPermissionState: PermissionState | undefined;
 
-if (typeof navigator !== 'undefined' && navigator.permissions) {
-    navigator.permissions
-        .query({name: 'camera'})
-        .then((status) => {
-            cachedPermissionState = status.state;
-            if ('addEventListener' in status) {
-                status.addEventListener('change', () => {
-                    cachedPermissionState = status.state;
-                });
-            }
-        })
-        .catch(() => {
-            cachedPermissionState = 'denied';
-        });
+async function preloadCameraPermission() {
+    try {
+        if (typeof navigator === 'undefined' || typeof navigator.permissions?.query !== 'function') {
+            return;
+        }
+        const status = await navigator.permissions.query({name: 'camera'});
+        cachedPermissionState = status.state;
+        if ('addEventListener' in status) {
+            status.addEventListener('change', () => {
+                cachedPermissionState = status.state;
+            });
+        }
+    } catch {
+        cachedPermissionState = 'denied';
+    }
 }
 
-function queryCameraPermission(): Promise<PermissionState> {
+preloadCameraPermission();
+
+async function queryCameraPermission(): Promise<PermissionState> {
     if (cachedPermissionState !== undefined) {
-        return Promise.resolve(cachedPermissionState);
+        return cachedPermissionState;
     }
 
-    if (typeof navigator === 'undefined' || !navigator.permissions) {
-        return Promise.resolve('denied');
+    try {
+        if (typeof navigator === 'undefined' || typeof navigator.permissions?.query !== 'function') {
+            return 'denied';
+        }
+        const status = await navigator.permissions.query({name: 'camera'});
+        return status.state;
+    } catch {
+        return 'denied';
     }
-
-    return navigator.permissions
-        .query({name: 'camera'})
-        .then((status) => status.state)
-        .catch(() => 'denied' as const);
 }
 
 type UseWebCameraOptions = {

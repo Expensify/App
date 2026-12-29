@@ -145,6 +145,34 @@ describe('LocationPermissionModal', () => {
     });
 
     describe('web/iOS (index.tsx)', () => {
+        it('skips the scan explainer without reporting a grant when permission cannot be queried', async () => {
+            // Given the scan flow can defer consent to submission
+            const props = createDefaultProps();
+            mockGetLocationPermission.mockResolvedValue(RESULTS.UNAVAILABLE);
+
+            // When that flow opens repeatedly
+            const first = render(
+                <LocationPermissionModal
+                    {...props}
+                    shouldSkipUnavailablePermission
+                />,
+            );
+            await waitFor(() => expect(props.resetPermissionFlow).toHaveBeenCalledTimes(1));
+            first.unmount();
+            render(
+                <LocationPermissionModal
+                    {...props}
+                    shouldSkipUnavailablePermission
+                />,
+            );
+            await waitFor(() => expect(props.resetPermissionFlow).toHaveBeenCalledTimes(2));
+
+            // Then neither visit shows the explainer or starts a snapshot/location request
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(mockRequestLocationPermission).not.toHaveBeenCalled();
+            expect(props.onGrant).not.toHaveBeenCalled();
+            expect(props.onDeny).not.toHaveBeenCalled();
+        });
         it('Prompt -> Dismiss -> no denial reported', async () => {
             const props = createDefaultProps();
             // Given the permission has not been decided yet, so the prompt is shown

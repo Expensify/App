@@ -17,6 +17,7 @@ import type Beta from '@src/types/onyx/Beta';
 import type {Receipt} from '@src/types/onyx/Transaction';
 
 import Onyx from 'react-native-onyx';
+import {RESULTS} from 'react-native-permissions';
 
 import createMock from '../../utils/createMock';
 import {
@@ -35,6 +36,7 @@ import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithA
 
 jest.mock('@userActions/IOU/TrackExpense', () => ({planRequestMoney: jest.fn(), commitRequestMoney: jest.fn()}));
 jest.mock('@libs/getCurrentPosition/getCurrentPositionWithinCap', () => ({__esModule: true, default: jest.fn()}));
+jest.mock('@libs/shouldReadLocationDirectly', () => ({__esModule: true, default: (status: string) => status === 'unavailable'}));
 jest.mock('@libs/Navigation/helpers/cleanupAfterExpenseCreate', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@pages/iou/request/step/resolveChatTarget', () => ({resolveChatTargetForSubmitCleanup: jest.fn()}));
@@ -120,7 +122,7 @@ describe('useRequestMoneySubmission', () => {
 
         // When it is submitted with that barrier
         await act(async () => {
-            result.current.createTransaction({locationPermissionGranted: false, shouldHandleNavigation: false, writeBarrier});
+            result.current.createTransaction({locationPermissionStatus: RESULTS.DENIED, shouldHandleNavigation: false, writeBarrier});
         });
 
         // Then the plan is written as built and the write waits on the barrier, so it doesn't land in the middle of the transition
@@ -304,6 +306,26 @@ describe('useRequestMoneySubmission', () => {
         });
         expect(mockPlanRequestMoney).toHaveBeenCalledTimes(1);
         expect(mockPlanRequestMoney).toHaveBeenCalledWith(expect.objectContaining({action: CONST.IOU.ACTION.CREATE, gpsPoint}));
+        expect(mockCommitRequestMoney).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads location at submit when permission querying fails, ignoring cached coordinates', async () => {
+        // Given an eligible scan with old cached coordinates but no queryable browser permission
+        await Onyx.set(ONYXKEYS.USER_LOCATION, {latitude: 1, longitude: 2});
+        const transaction = buildTransaction({amount: 0, iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN});
+        const params = buildParams({transaction, transactions: [transaction], receiptFiles: {[TRANSACTION_ID]: createMock<Receipt>({state: CONST.IOU.RECEIPT_STATE.SCAN_READY})}});
+        const {result} = renderHook(() => useRequestMoneySubmission(params));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits, the browser gets a capped read instead of using the cache
+        act(() => result.current.createTransaction({locationPermissionStatus: RESULTS.UNAVAILABLE, shouldHandleNavigation: false}));
+
+        // Then only the returned point is attached to the expense plan
+        expect(getCurrentPositionWithinCap).toHaveBeenCalledWith(expect.any(Function), true);
+        expect(mockPlanRequestMoney).not.toHaveBeenCalled();
+        const gpsPoint = {lat: 37.7749, long: -122.4194};
+        act(() => jest.mocked(getCurrentPositionWithinCap).mock.lastCall?.[0](gpsPoint, CONST.TELEMETRY.SUBMIT_EXPENSE_LOCATION_SOURCE.WAITED));
+        expect(mockPlanRequestMoney).toHaveBeenCalledWith(expect.objectContaining({gpsPoint}));
         expect(mockCommitRequestMoney).toHaveBeenCalledTimes(1);
     });
 

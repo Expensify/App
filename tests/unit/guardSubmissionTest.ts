@@ -8,13 +8,15 @@ import guardSubmission from '@pages/iou/request/step/confirmation/submission/uti
 
 import CONST from '@src/CONST';
 
+import {RESULTS} from 'react-native-permissions';
+
 import createMock from '../utils/createMock';
 
 jest.mock('@libs/telemetry/activeSpans', () => ({
     getSpan: jest.fn(),
 }));
 
-const PARAMS: CreateTransactionParams = {locationPermissionGranted: false, shouldHandleNavigation: true};
+const PARAMS: CreateTransactionParams = {locationPermissionStatus: RESULTS.DENIED, shouldHandleNavigation: true};
 
 describe('guardSubmission', () => {
     const setAttribute = jest.fn();

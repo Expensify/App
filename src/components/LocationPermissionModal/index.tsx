@@ -23,7 +23,7 @@ import type LocationPermissionModalProps from './types';
 
 const isPermissionGranted = (status: string) => status === RESULTS.GRANTED || status === RESULTS.LIMITED;
 
-function LocationPermissionModal({startPermissionFlow, resetPermissionFlow, onDeny, onGrant}: LocationPermissionModalProps) {
+function LocationPermissionModal({startPermissionFlow, resetPermissionFlow, onDeny, onGrant, shouldSkipUnavailablePermission = false}: LocationPermissionModalProps) {
     const [showModal, setShowModal] = useState(false);
     const isGrantedExternallyRef = useRef(false);
     const isModalActiveRef = useRef(false);
@@ -85,6 +85,11 @@ function LocationPermissionModal({startPermissionFlow, resetPermissionFlow, onDe
         const handlePermissionFlow = async () => {
             const status = await getLocationPermission();
             if (ignore) {
+                return;
+            }
+
+            if (shouldSkipUnavailablePermission && status === RESULTS.UNAVAILABLE) {
+                abortPermissionFlow();
                 return;
             }
 

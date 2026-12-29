@@ -17,6 +17,7 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {ReactNode} from 'react';
 
 import React from 'react';
+import {RESULTS} from 'react-native-permissions';
 
 import {getCurrencyDecimalsLocal} from './TestHelper';
 import waitForBatchedUpdatesWithAct from './waitForBatchedUpdatesWithAct';
@@ -124,7 +125,7 @@ async function renderAndSubmit(useSubmission: () => SubmissionHandle, shouldHand
     await waitForBatchedUpdatesWithAct();
 
     await act(async () => {
-        result.current.createTransaction({locationPermissionGranted, shouldHandleNavigation});
+        result.current.createTransaction({locationPermissionStatus: locationPermissionGranted ? RESULTS.GRANTED : RESULTS.DENIED, shouldHandleNavigation});
     });
     await waitForBatchedUpdatesWithAct();
 }

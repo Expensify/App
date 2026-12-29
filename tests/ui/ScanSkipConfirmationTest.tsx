@@ -113,6 +113,7 @@ jest.mock('@libs/actions/IOU/MoneyRequest', () => {
 });
 
 jest.mock('@libs/getCurrentPosition');
+jest.mock('@libs/shouldReadLocationDirectly', () => ({__esModule: true, default: (status: string) => status === 'unavailable'}));
 
 jest.mock('@hooks/useConfirmModal', () => {
     const {default: mockUseConfirmModal} = jest.requireActual<typeof MockUseConfirmModalUtil>('../utils/mockUseConfirmModal');
@@ -331,6 +332,25 @@ describe('ScanSkipConfirmation submit orchestration', () => {
         expect(mockCreateTransaction).toHaveBeenCalledTimes(1);
         expect(capturedCreateTransactionArg?.gpsPoint).toEqual({lat: 40.7128, long: -74.006});
         expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    });
+
+    it('defers location consent to submit when permission querying fails and attaches the live point instead of cached GPS', async () => {
+        // Given a browser whose permission query is unavailable, with an old location cached
+        mockLocationPermission = 'unavailable';
+        await Onyx.set(ONYXKEYS.USER_LOCATION, {latitude: 1, longitude: 2});
+        mockPositionAnswer();
+
+        // When the scan opens, it must not display the explainer or request location
+        await renderSkipConfirmationScan();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(getCurrentPosition).not.toHaveBeenCalled();
+        await captureReceipt();
+
+        // Then submission uses a direct browser read and attaches only the returned coordinates
+        expect(getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), undefined, true);
+        expect(mockCreateTransaction).toHaveBeenCalledTimes(1);
+        expect(capturedCreateTransactionArg?.gpsPoint).toEqual({lat: 40.7128, long: -74.006});
+        expect(mockCleanupAfterSkipConfirmSubmit).toHaveBeenCalledTimes(1);
     });
 
     it('submits a capture inside the prompt window without coordinates when location permission was never granted', async () => {

@@ -121,6 +121,7 @@ jest.mock('@components/ProductTrainingContext', () => ({
 const {navigation: mockNavigation, resetScreenFocusListeners} = createMockScreenNavigation();
 jest.mock('@src/hooks/useResponsiveLayout');
 jest.mock('@libs/getCurrentPosition');
+jest.mock('@libs/shouldReadLocationDirectly', () => ({__esModule: true, default: (status: string) => status === 'unavailable'}));
 jest.mock('@libs/getIsNarrowLayout', () => jest.fn(() => false));
 
 jest.mock('@libs/Navigation/navigationRef', () => ({
@@ -640,6 +641,29 @@ describe('IOURequestStepConfirmationPageTest', () => {
         });
 
         describe('location at submit', () => {
+            it.each([true, false])('attempts live location only after confirming a scan with unknown permission (browser allows: %s)', async (isAllowed) => {
+                // Given unknown permission and old coordinates that must not bypass browser consent
+                jest.mocked(check).mockResolvedValue(RESULTS.UNAVAILABLE);
+                await Onyx.set(ONYXKEYS.USER_LOCATION, {latitude: 1, longitude: 2});
+                jest.mocked(getCurrentPosition).mockImplementation(async (success, error) => {
+                    if (!isAllowed) {
+                        error({code: 1, message: 'denied'});
+                        return;
+                    }
+                    success({coords: {latitude: 12, longitude: 34, altitude: null, accuracy: null, altitudeAccuracy: null, heading: null, speed: null}, timestamp: 0});
+                });
+                await renderScanConfirmation();
+                expect(getCurrentPosition).not.toHaveBeenCalled();
+
+                // When the user confirms the receipt
+                fireEvent.press(screen.getByText(translateLocal('iou.createExpense')));
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the orchestrator retains unavailable status and submits once with the browser's result
+                expect(getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), undefined, true);
+                expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1);
+                expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.[0].gpsPoint).toEqual(isAllowed ? {lat: 12, long: 34} : undefined);
+            });
             it('creates the expense with the position the scan screen cached, without reading the device again', async () => {
                 // Given a scan on the confirm screen, location permission already granted, and a position the scan screen cached when it opened
                 jest.mocked(check).mockResolvedValue(RESULTS.GRANTED);

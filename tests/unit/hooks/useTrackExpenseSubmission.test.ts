@@ -1,6 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import type {WriteReadyBarrier} from '@libs/API';
+import getCurrentPositionWithinCap from '@libs/getCurrentPosition/getCurrentPositionWithinCap';
 import {isSelfDMSoleDestination} from '@libs/IOUUtils';
 import cleanupAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAfterExpenseCreate';
 import cleanupAndNavigateAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate';
@@ -14,6 +15,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
+import {RESULTS} from 'react-native-permissions';
 
 import createMock from '../../utils/createMock';
 import {
@@ -32,6 +34,8 @@ import {
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@userActions/IOU/TrackExpense', () => ({planTrackExpense: jest.fn(), commitTrackExpense: jest.fn()}));
+jest.mock('@libs/getCurrentPosition/getCurrentPositionWithinCap', () => ({__esModule: true, default: jest.fn()}));
+jest.mock('@libs/shouldReadLocationDirectly', () => ({__esModule: true, default: (status: string) => status === 'unavailable'}));
 jest.mock('@libs/Navigation/helpers/cleanupAfterExpenseCreate', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate', () => ({__esModule: true, default: jest.fn()}));
 
@@ -86,6 +90,25 @@ function submit(params: UseTrackExpenseSubmissionParams, shouldHandleNavigation:
 }
 
 describe('useTrackExpenseSubmission', () => {
+    it('attaches a live GPS point instead of cached coordinates when permission querying fails', async () => {
+        // Given an eligible zero-amount receipt and coordinates left over from an earlier read
+        await Onyx.set(ONYXKEYS.USER_LOCATION, {latitude: 1, longitude: 2});
+        const transaction = buildTransaction({amount: 0, iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN});
+        const params = buildParams({transaction, transactions: [transaction], receiptFiles: {[transaction.transactionID]: {source: 'receipt.jpg'}}});
+        const {result} = renderHook(() => useTrackExpenseSubmission(params));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits without a queryable permission
+        act(() => result.current.createTransaction({locationPermissionStatus: RESULTS.UNAVAILABLE, shouldHandleNavigation: false}));
+
+        // Then a direct read owns the pending write and supplies its coordinates to the plan
+        expect(getCurrentPositionWithinCap).toHaveBeenCalledWith(expect.any(Function), true);
+        expect(mockPlanTrackExpense).not.toHaveBeenCalled();
+        const gpsPoint = {lat: 37.7749, long: -122.4194};
+        act(() => jest.mocked(getCurrentPositionWithinCap).mock.lastCall?.[0](gpsPoint, CONST.TELEMETRY.SUBMIT_EXPENSE_LOCATION_SOURCE.WAITED));
+        expect(mockPlanTrackExpense).toHaveBeenCalledWith(expect.objectContaining({transactionParams: expect.objectContaining({gpsPoint})}));
+        expect(mockCommitTrackExpense).toHaveBeenCalledTimes(1);
+    });
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -129,7 +152,7 @@ describe('useTrackExpenseSubmission', () => {
 
         // When it is submitted with that barrier
         await act(async () => {
-            result.current.createTransaction({locationPermissionGranted: false, shouldHandleNavigation: false, writeBarrier});
+            result.current.createTransaction({locationPermissionStatus: RESULTS.DENIED, shouldHandleNavigation: false, writeBarrier});
         });
 
         // Then the plan is written as built and the write waits on the barrier, so it doesn't land in the middle of the transition

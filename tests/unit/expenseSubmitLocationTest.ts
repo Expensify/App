@@ -33,7 +33,7 @@ describe('getCurrentPositionWithinCap', () => {
         jest.useRealTimers();
     });
 
-    it('settles without coordinates exactly at the cap when the device stays silent, and drops a position that arrives later', () => {
+    it.each([false, true])('settles at the cap and drops late coordinates (direct read: %s)', (shouldReadDirectly) => {
         // Given a location read the device never answers in time
         let lateSuccess: Parameters<typeof getCurrentPosition>[0] | undefined;
         jest.mocked(getCurrentPosition).mockImplementation(async (success) => {
@@ -42,7 +42,7 @@ describe('getCurrentPositionWithinCap', () => {
         const onSettled = jest.fn<void, [{lat: number; long: number} | undefined, LocationSource]>();
 
         // When the submit asks for the position and the device stays silent up to the cap
-        getCurrentPositionWithinCap(onSettled);
+        getCurrentPositionWithinCap(onSettled, shouldReadDirectly);
         jest.advanceTimersByTime(CONST.GPS.SUBMIT_WAIT_TIMEOUT - 1);
         expect(onSettled).not.toHaveBeenCalled();
 

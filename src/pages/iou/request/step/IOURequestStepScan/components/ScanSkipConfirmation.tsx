@@ -31,13 +31,14 @@ import {rand64} from '@libs/NumberUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {resolveCurrentTaxCode} from '@libs/PolicyUtils';
 import {isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
+import shouldReadLocationDirectly from '@libs/shouldReadLocationDirectly';
 import {cancelSpan} from '@libs/telemetry/activeSpans';
 import type {ReceiptCaptureSource} from '@libs/telemetry/ReceiptObservability';
 import {getPickerCaptureSource} from '@libs/telemetry/ReceiptObservability';
 import {getDefaultTaxCode, getIsFromGlobalCreate, getTaxValue} from '@libs/TransactionUtils';
 
 import getSkipConfirmationPreMountDestinationRoute from '@pages/iou/request/step/confirmation/getSkipConfirmationPreMountDestinationRoute';
-import hasLocationPermission from '@pages/iou/request/step/IOURequestStepScan/LocationPermission/hasLocationPermission';
+import {getLocationPermission} from '@pages/iou/request/step/IOURequestStepScan/LocationPermission';
 import type {ReceiptFile} from '@pages/iou/request/step/IOURequestStepScan/types';
 import buildReceiptFiles from '@pages/iou/request/step/IOURequestStepScan/utils/buildReceiptFiles';
 import getFileSource from '@pages/iou/request/step/IOURequestStepScan/utils/getFileSource';
@@ -54,10 +55,12 @@ import type {Receipt} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {PermissionStatus} from 'react-native-permissions';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React, {useState} from 'react';
 import Onyx from 'react-native-onyx';
+import {RESULTS} from 'react-native-permissions';
 
 import Camera from './Camera';
 import {useMultiScanActions, useMultiScanState} from './MultiScanContext';
@@ -170,7 +173,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         currentUserAccountID: currentUserPersonalDetails.accountID,
     });
 
-    const submitDirectly = async (files: ReceiptFile[], locationPermissionGranted: boolean) => {
+    const submitDirectly = async (files: ReceiptFile[], locationPermissionStatus: PermissionStatus) => {
         cancelShutterSpans();
 
         const {chatReportID, optimisticChatReportID} = resolveChatTargetForScan({
@@ -330,8 +333,9 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
                         isSelfDMDestination,
                     });
 
-                if (locationPermissionGranted) {
-                    if (userLocation) {
+                const shouldReadDirectly = shouldReadLocationDirectly(locationPermissionStatus);
+                if (locationPermissionStatus === RESULTS.GRANTED || locationPermissionStatus === RESULTS.LIMITED || shouldReadDirectly) {
+                    if (userLocation && !shouldReadDirectly) {
                         createTransaction({
                             ...baseParams,
                             gpsPoint: {
@@ -346,7 +350,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
                     getCurrentPositionWithinCap((gpsCoords) => {
                         createTransaction(gpsCoords ? {...baseParams, gpsPoint: gpsCoords} : baseParams);
                         runCleanup();
-                    });
+                    }, shouldReadDirectly);
                     return;
                 }
                 createTransaction(baseParams);
@@ -363,13 +367,14 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         });
     };
 
-    const submitWithGpsCheck = (files: ReceiptFile[]) => {
+    const submitWithGpsCheck = async (files: ReceiptFile[]) => {
         const gpsRequired = transaction?.amount === 0 && iouType !== CONST.IOU.TYPE.SPLIT;
         if (!gpsRequired) {
-            submitDirectly(files, false);
+            submitDirectly(files, RESULTS.DENIED);
             return;
         }
-        hasLocationPermission().then((isGranted) => submitDirectly(files, isGranted));
+        const status = await getLocationPermission().catch(() => RESULTS.UNAVAILABLE);
+        submitDirectly(files, status);
     };
 
     const processReceipts = (files: FileObject[], captureSource: ReceiptCaptureSource) => {
