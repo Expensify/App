@@ -30,11 +30,14 @@ type SearchRoute = PlatformStackRouteProp<SearchFullscreenNavigatorParamList, ty
 const EXPENSES = 'type:expense sortBy:date sortOrder:desc';
 const EXPENSES_OLDEST_FIRST = 'type:expense sortBy:date sortOrder:asc';
 const REPORTS = 'type:expense-report sortBy:date sortOrder:desc';
+const TRIPS = 'type:trip sortBy:date sortOrder:desc';
+const TRIPS_BY_CATEGORY = `${TRIPS} groupBy:category`;
 const HEADER_SHOWN_OFFSET = 0;
 
 const mockLists = new Map<string, {onScroll: ScrollHandler; layOut: () => void; scrollTo: jest.Mock<void, [number]>}>();
 const mockHeader = {getTop: (): number | undefined => undefined};
 const mockNavigation: {routeQuery: string; isLoading: boolean} = {routeQuery: '', isLoading: false};
+const mockTravelApproval = {isEnabled: false};
 
 // Stands in for the results list: it scrolls through the handler of the page and reports its own layout.
 jest.mock('@components/Search/SearchWithNavigationDeferredMount', () => {
@@ -52,12 +55,11 @@ jest.mock('react-native-reanimated', () => {
     const {useState: useMockState} = jest.requireActual<typeof React>('react');
     return {
         ...jest.requireActual<typeof Reanimated>('react-native-reanimated/mock'),
-        // The real hook also returns one handler for the life of the component and swaps the worklet behind it.
+        // The real hook also swaps the worklet behind the handlers it returned before, so a list that kept an old handler runs the new worklet.
         useAnimatedScrollHandler: ({onScroll}: {onScroll: ScrollHandler}) => {
             const [current] = useMockState(() => ({onScroll}));
-            const [handler] = useMockState(() => (event: ScrollEvent) => current.onScroll(event));
             current.onScroll = onScroll;
-            return handler;
+            return (event: ScrollEvent) => current.onScroll(event);
         },
         clamp: (value: number, min: number, max: number) => Math.min(Math.max(value, min), max),
         useAnimatedStyle: (getStyle: () => {top?: number}) => {
@@ -92,6 +94,7 @@ jest.mock('@pages/Search/SearchPageNarrow/Switches', () => ({
 }));
 jest.mock('@hooks/useEndSubmitNavigationSpans', () => () => () => {});
 jest.mock('@hooks/useSearchLoadingState', () => () => mockNavigation.isLoading);
+jest.mock('@hooks/useShouldReturnTripRooms', () => () => mockTravelApproval.isEnabled);
 jest.mock('@hooks/useWindowDimensions', () => () => ({windowHeight: 800, windowWidth: 400}));
 
 function mockPassThrough({children}: {children: ReactNode}) {
@@ -129,18 +132,27 @@ function navigateTo(query: string) {
     scrollOffsetsRef.current?.cleanStaleScrollOffsets(rootState);
 }
 
+/** Throws when the list never rendered, so a test cannot pass because nothing was scrolled. */
+function getList(query: string) {
+    const list = mockLists.get(query);
+    if (!list) {
+        throw new Error(`No list rendered for "${query}"`);
+    }
+    return list;
+}
+
 /** Waits for the scroll events to reach JS, which they do after the UI thread handled them. */
 async function scrollList(query: string, offsets: number[]) {
     await act(async () => {
         for (const y of offsets) {
-            mockLists.get(query)?.onScroll({contentOffset: {y}, contentSize: {height: 10000}, layoutMeasurement: {height: 600}});
+            getList(query).onScroll({contentOffset: {y}, contentSize: {height: 10000}, layoutMeasurement: {height: 600}});
         }
         await Promise.resolve();
     });
 }
 
 function layOutList(query: string) {
-    act(() => mockLists.get(query)?.layOut());
+    act(() => getList(query).layOut());
 }
 
 /** Shows the page on a query, which can lag behind the search of the route. */
@@ -170,6 +182,8 @@ async function openScrolledExpenses() {
     const page = render(getPage(EXPENSES));
     layOutList(EXPENSES);
     await scrollList(EXPENSES, [500, 1000]);
+    expect(getSavedOffset(EXPENSES)).toBe(1000);
+    expect(mockHeader.getTop()).toBeLessThan(HEADER_SHOWN_OFFSET);
     return page;
 }
 
@@ -183,6 +197,7 @@ beforeEach(() => {
     jest.restoreAllMocks();
     mockLists.clear();
     mockNavigation.isLoading = false;
+    mockTravelApproval.isEnabled = false;
 });
 
 describe('SearchPageNarrow scroll position', () => {
@@ -207,6 +222,21 @@ describe('SearchPageNarrow scroll position', () => {
 
         // Then the position belongs to the sorted search, which is the one the user comes back to
         expect(getSavedOffset(EXPENSES_OLDEST_FIRST)).toBe(300);
+    });
+
+    it('saves the position of trips opened with a group-by', async () => {
+        // Given trips opened from a grouped query, which the page shows without the group-by as trip rooms cannot be grouped
+        mockTravelApproval.isEnabled = true;
+        navigateTo(TRIPS_BY_CATEGORY);
+        mockNavigation.routeQuery = TRIPS_BY_CATEGORY;
+        render(getPage(TRIPS));
+        layOutList(TRIPS);
+
+        // When the user scrolls the trips
+        await scrollList(TRIPS, [500]);
+
+        // Then the position is saved under the query of the route, which is the one read when the user comes back
+        expect(getSavedOffset(TRIPS_BY_CATEGORY)).toBe(500);
     });
 
     it('does not save the fling of the previous search under the one that was just opened', async () => {
@@ -248,14 +278,14 @@ describe('SearchPageNarrow scroll position', () => {
         const page = await openScrolledExpenses();
         navigateTo(REPORTS);
         showSearch(page, REPORTS);
-        mockLists.get(EXPENSES)?.scrollTo.mockClear();
+        getList(EXPENSES).scrollTo.mockClear();
 
         // When the user goes back to Expenses before Reports lays out
         navigateTo(EXPENSES);
         showSearch(page, EXPENSES);
 
         // Then the same Expenses list is scrolled to its top, as when any other search is opened
-        expect(mockLists.get(EXPENSES)?.scrollTo).toHaveBeenCalledWith(0);
+        expect(getList(EXPENSES).scrollTo).toHaveBeenCalledWith(0);
     });
 });
 
@@ -306,5 +336,21 @@ describe('SearchPageNarrow header', () => {
 
         // Then the header is back, since Expenses opens at its top
         expect(mockHeader.getTop()).toBe(HEADER_SHOWN_OFFSET);
+    });
+
+    it('moves only as far as the list when the user returns to results that still scroll', async () => {
+        // Given Expenses, which went on scrolling while Reports loaded under it
+        const page = await openScrolledExpenses();
+        navigateTo(REPORTS);
+        showSearch(page, REPORTS);
+        await scrollList(EXPENSES, [2000, 3000]);
+
+        // When the user goes back to Expenses, and it scrolls a little more before it reaches its top
+        navigateTo(EXPENSES);
+        showSearch(page, EXPENSES);
+        await scrollList(EXPENSES, [3010]);
+
+        // Then the header moves by that little, since the distance covered in the meantime would hide it at once
+        expect(mockHeader.getTop()).toBe(HEADER_SHOWN_OFFSET - 10);
     });
 });

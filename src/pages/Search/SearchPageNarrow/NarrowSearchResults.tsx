@@ -103,11 +103,14 @@ function NarrowSearchResults({hash, topBarOffset, minTopBarOffset, onListScroll,
         {
             onScroll: (event) => {
                 scheduleOnRN(triggerScrollEvent);
+                const {contentOffset, layoutMeasurement, contentSize} = event;
+                const currentOffset = contentOffset.y;
+                const distanceScrolled = currentOffset - previousOffset.get();
+                // The user can return to the previous results while they still scroll, so their offset is tracked as well.
+                previousOffset.set(currentOffset);
                 if (!areResultsActive) {
                     return;
                 }
-                const {contentOffset, layoutMeasurement, contentSize} = event;
-                const currentOffset = contentOffset.y;
                 if (onListScroll) {
                     scheduleOnRN(onListScroll, currentOffset);
                 }
@@ -115,17 +118,14 @@ function NarrowSearchResults({hash, topBarOffset, minTopBarOffset, onListScroll,
                     topBarOffset.set(searchHeaderDefaultOffset);
                     return;
                 }
-                const distanceScrolled = currentOffset - previousOffset.get();
-                const isScrollingDown = distanceScrolled > 0;
 
                 scheduleOnRN(saveResultsScrollOffset, currentOffset);
 
-                if (isScrollingDown && currentOffset > 0) {
+                if (distanceScrolled > 0 && currentOffset > 0) {
                     topBarOffset.set(clamp(topBarOffset.get() - distanceScrolled, minTopBarOffset, searchHeaderDefaultOffset));
                 } else if (distanceScrolled < 0 && currentOffset + layoutMeasurement.height < contentSize.height - TOO_CLOSE_TO_BOTTOM_DISTANCE) {
                     topBarOffset.set(withTiming(searchHeaderDefaultOffset, {duration: ANIMATION_DURATION_IN_MS}));
                 }
-                previousOffset.set(currentOffset);
             },
         },
         [areResultsActive, minTopBarOffset, onListScroll, saveResultsScrollOffset, searchHeaderDefaultOffset, triggerScrollEvent, windowHeight],
