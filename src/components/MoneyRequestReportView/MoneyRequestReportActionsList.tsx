@@ -130,7 +130,13 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
     const isInitialReportLoadPending = !isOffline && isReportLoadPending && !reportLoadingState?.hasOnceLoadedReportActions;
     // A stored report opens before its first load. The loading state is read directly, because a failed load doesn't bring the read time or the missing comments.
     const shouldWaitForFirstLoad = !reportLoadingState?.hasOnceLoadedReportActions && isUnreadStateIncomplete(report, unfilteredReportActions);
-    const wasWaitingForFirstLoad = usePrevious(shouldWaitForFirstLoad);
+    // The first load can bring only a part of the missing comments, so the hold lasts until the newest page is in
+    const [isHeldForFirstLoad, setIsHeldForFirstLoad] = useState(shouldWaitForFirstLoad);
+    const shouldHoldForFirstLoad = shouldWaitForFirstLoad || (isHeldForFirstLoad && hasNewerActions);
+    if (shouldHoldForFirstLoad !== isHeldForFirstLoad) {
+        setIsHeldForFirstLoad(shouldHoldForFirstLoad);
+    }
+    const wasHeldForFirstLoad = usePrevious(isHeldForFirstLoad);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
 
     // Set when the report is opened from an "X Replies" link, which should land on the latest message
@@ -203,8 +209,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         isReversed: true,
         sortedReportActions: reportActions,
         oldestUnreadReportActionID: undefined,
-        // Comments that come with the first load are unread history, not messages the user saw arrive
-        isScrolledOverThreshold: hasScrolledOverThreshold || wasWaitingForFirstLoad,
+        // Comments that come with the first load, or with the newer pages after it, are unread history, not messages the user saw arrive
+        isScrolledOverThreshold: hasScrolledOverThreshold || wasHeldForFirstLoad,
         hasOnceLoadedReportActions: !!reportLoadingState?.hasOnceLoadedReportActions,
         shouldWaitForFirstLoad,
     });
@@ -229,8 +235,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         transactionThreadReport,
         sortedVisibleReportActions: visibleReportActionsNewestFirst,
         sortedReportActions: reportActions,
-        // A read held back for the first load is done when that load ends, as it would have been on opening, even when the report is longer than the panel
-        isScrolledToEnd: !hasScrolledOverThreshold || wasWaitingForFirstLoad,
+        // A read held back for the first load is done once the newest comments are in, as it would have been on opening, even when the report is longer than the panel
+        isScrolledToEnd: !hasScrolledOverThreshold || wasHeldForFirstLoad,
         // A read before the first load would also cover the comments that load brings, which the user has not seen
         hasNewerActions: hasNewerActions || shouldWaitForFirstLoad,
         scopeKey: 'moneyRequestReport',
