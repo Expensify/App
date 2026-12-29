@@ -59,6 +59,9 @@ const SENTRY_LABEL = {
             MARK_AS_PAID: 'BillPaymentButton-PaymentMenu-MarkAsPaid',
         },
     },
+    CREATE_BILL: {
+        ATTACH_PDF_BUTTON: 'CreateBill-AttachPDFButton',
+    },
     PAY_MENU: {
         OPTION: {
             PERSONAL: 'PayMenu-Option-Personal',
@@ -559,6 +562,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuTab-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuTab-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuTab-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuTab-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuTab-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuTab-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuTab-TopCategories',
@@ -844,6 +848,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuItem-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuItem-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuItem-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuItem-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuItem-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuItem-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuItem-TopCategories',
@@ -2154,7 +2159,6 @@ const SENTRY_LABEL = {
             },
             FLAG_AMOUNTS_OVER_TYPE: 'WorkspaceCategories-FlagAmountsOverType',
             SETTINGS_APPROVER: 'WorkspaceCategories-SettingsApprover',
-            SETTINGS_APPROVER_BACK: 'WorkspaceCategories-SettingsApproverBack',
             SETTINGS_CREATE_RULE: 'WorkspaceCategories-SettingsCreateRule',
             SETTINGS_DELETE: 'WorkspaceCategories-SettingsDelete',
             SETTINGS_DESCRIPTION_HINT: 'WorkspaceCategories-SettingsDescriptionHint',
@@ -2162,7 +2166,6 @@ const SENTRY_LABEL = {
             SETTINGS_NAME: 'WorkspaceCategories-SettingsName',
             SETTINGS_PAYROLL_CODE: 'WorkspaceCategories-SettingsPayrollCode',
             SETTINGS_VISIBLE_TO: 'WorkspaceCategories-SettingsVisibleTo',
-            SETTINGS_VISIBLE_TO_BACK: 'WorkspaceCategories-SettingsVisibleToBack',
             VISIBLE_TO_SAVE: 'WorkspaceCategories-VisibleToSave',
             SETTINGS_RULE_ROW: {
                 FLAG_FOR_REVIEW: 'WorkspaceCategories-SettingsRuleRow-FlagForReview',
@@ -3459,7 +3462,6 @@ const SENTRY_LABEL = {
         LINKEDIN: 'Socials-Link-LinkedIn',
     },
     CONFIRM_CONTENT: {
-        DISMISS_BUTTON: 'ConfirmContent-DismissButton',
         CONFIRM_BUTTON: 'ConfirmContent-ConfirmButton',
         CANCEL_BUTTON: 'ConfirmContent-CancelButton',
     },
@@ -4159,10 +4161,6 @@ const SENTRY_LABEL = {
                 VERIFY_DOMAIN: 'DomainList-ThreeDotMenuItem-VerifyDomain',
             },
         },
-    },
-    FEATURE_TRAINING: {
-        CLOSE_BUTTON: 'FeatureTraining-CloseButton',
-        BACK_BUTTON: 'FeatureTraining-BackButton',
     },
     TOOLTIP: {
         OVERLAY: 'Tooltip-Overlay',

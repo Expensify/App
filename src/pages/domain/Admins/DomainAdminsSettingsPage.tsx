@@ -1,3 +1,4 @@
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
@@ -41,6 +42,8 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const {hasPaymentCard, canAddPaymentCard, runWithPaymentCard, showNoPaymentCardModal} = useRunWithPaymentCard();
 
@@ -72,6 +75,10 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
     const isLockedWithoutPaymentCard = isCurrentUserPrimaryContact && !isConsolidatedBillingOn && isPaymentCardUnavailable;
 
     const openPrimaryContactPage = () => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
         // While consolidated billing is on, taking over as primary contact charges the new contact's card.
         if (isConsolidatedBillingOn && !isCurrentUserPrimaryContact && isPaymentCardUnavailable) {
             showNoPaymentCardModal(CONST.DOMAIN.PAYMENT_CARD_FLOW.PRIMARY_CONTACT);
@@ -126,6 +133,10 @@ function DomainAdminsSettingsPage({route}: DomainAdminsSettingsPageProps) {
                         : undefined
                 }
                 onToggle={(value) => {
+                    if (isAccountLocked) {
+                        showLockedAccountModal();
+                        return;
+                    }
                     if (!domainName) {
                         return;
                     }

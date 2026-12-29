@@ -43,6 +43,7 @@ import CONST from '@src/CONST';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import * as PersistedRequests from '@src/libs/actions/PersistedRequests';
 import * as Policy from '@src/libs/actions/Policy/Policy';
+import {flushQueue, queueOnyxUpdates} from '@src/libs/actions/QueuedOnyxUpdates';
 import {initReconnect} from '@src/libs/actions/Reconnect';
 import * as Report from '@src/libs/actions/Report';
 import * as User from '@src/libs/actions/User';
@@ -199,13 +200,6 @@ jest.mock('@libs/actions/Welcome', () => ({
     onServerDataReady: jest.fn(() => Promise.resolve()),
 }));
 
-jest.mock('react-native-fs', () => ({
-    DocumentDirectoryPath: '/mock/documents',
-    copyFile: jest.fn(() => Promise.resolve()),
-    exists: jest.fn(() => Promise.resolve(true)),
-    unlink: jest.fn(() => Promise.resolve()),
-}));
-
 jest.mock('react-native-blob-util', () => ({
     config: jest.fn((data: {path?: string} | undefined) => {
         const filePath: string = data?.path ?? '/mock/documents/file';
@@ -221,6 +215,9 @@ jest.mock('react-native-blob-util', () => ({
         dirs: {
             DocumentDir: '/mock/documents',
         },
+        cp: jest.fn(() => Promise.resolve()),
+        exists: jest.fn(() => Promise.resolve(true)),
+        unlink: jest.fn(() => Promise.resolve()),
     },
     fetch: jest.fn(() =>
         Promise.resolve({
@@ -2144,6 +2141,74 @@ describe('actions/Report', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
     });
 
+    it('should record the result under the given ID, also when a later OpenReport for the newest page replaces the request', async () => {
+        const REPORT_ID = 'openReport_newestPageResult';
+        const openReportParams = {
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        };
+
+        // Given a queued OpenReport for the newest page whose caller waits for its result
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        Report.openReport({...openReportParams, openReportResultID: '123'});
+        await waitForBatchedUpdates();
+
+        // When another OpenReport for the newest page replaces it
+        Report.openReport(openReportParams);
+        await waitForBatchedUpdates();
+
+        // Then the remaining request records the same result, because the caller would otherwise wait forever
+        const requests = PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        expect(requests).toHaveLength(1);
+        expect(requests.map(Report.getExpectedOpenReportResultID)).toEqual(['123']);
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
+    it('should record the results of both callers when an OpenReport for the newest page with its own result replaces another', async () => {
+        const REPORT_ID = 'openReport_newestPageResults';
+        const openReportParams = {
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        };
+
+        // Given a queued OpenReport for the newest page whose caller, for example a send in another tab, waits for its result
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        Report.openReport({...openReportParams, openReportResultID: '123'});
+        await waitForBatchedUpdates();
+
+        // When a send in this tab requests the newest page with its own result and replaces the queued request
+        Report.openReport({...openReportParams, openReportResultID: '456'});
+        await waitForBatchedUpdates();
+
+        // Then the remaining request records both results, because each caller leaves the linked message only once its own result lands
+        const requests = PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        expect(requests).toHaveLength(1);
+        const resultKeys = (updates: Array<{key: unknown}> | undefined) =>
+            updates?.filter((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT)).map((update) => update.key);
+        const expectedKeys = [`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}123`, `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}456`];
+        expect(resultKeys(requests.at(0)?.responseStoredData)?.sort()).toEqual(expectedKeys);
+        expect(resultKeys(requests.at(0)?.failureData)?.sort()).toEqual(expectedKeys);
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
     it('should record the result of an OpenReport opened on a linked message for other tabs', async () => {
         const REPORT_ID = 'openReport_linkedResult';
         const isResultKey = (key: unknown) => typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT);
@@ -2176,21 +2241,92 @@ describe('actions/Report', () => {
         });
         const plainRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
 
-        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one sends no flush data
+        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one records none
         expect(linkedRequest).toBeDefined();
         expect(plainRequest).toBeDefined();
-        const successResult = linkedRequest?.queueFlushedData?.find((update) => isResultKey(update.key));
+        const successResult = linkedRequest?.responseStoredData?.find((update) => isResultKey(update.key));
         const failureResult = linkedRequest?.failureData?.find((update) => isResultKey(update.key));
         expect(successResult?.value).toEqual({id: expect.any(String), created: expect.any(Number)});
         expect(successResult?.key).toBe(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined}`);
         expect(failureResult?.key).toBe(successResult?.key);
         expect(failureResult?.value).toEqual({...successResult?.value, hasFailed: true});
-        expect(plainRequest?.queueFlushedData).toBeUndefined();
+        expect(plainRequest?.responseStoredData).toBeUndefined();
         expect(plainRequest?.failureData?.some((update) => isResultKey(update.key)) ?? false).toBe(false);
 
         PersistedRequests.clear();
         setHasRadio(true);
         await waitForBatchedUpdates();
+    });
+
+    it('should not store a result for the next leader while the page waits only in this tab memory', async () => {
+        const REPORT_ID = 'openReport_resultInMemory';
+        const SLOW_REPORT_ID = 'openReport_resultInMemorySlow';
+        const openReportParams = {
+            conciergeChat: undefined,
+            hasReportActions: true,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        };
+
+        // Given an OpenReport on a linked message, followed by a request whose response never comes, so the queue can't drain
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        Report.openReport({...openReportParams, reportID: REPORT_ID, reportActionID: '100'});
+        Report.openReport({...openReportParams, reportID: SLOW_REPORT_ID});
+        const linkedRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        const resultID = linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined;
+        expect(resultID).toBeDefined();
+        jest.spyOn(HttpUtils, 'xhr')
+            .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, value: {}}]})
+            .mockReturnValue(new Promise(() => {}));
+
+        // When its response arrives, so its page waits in this tab's memory for the queue to drain
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+
+        // And the tab closes, and the next leader applies what this tab stored for after the drain
+        const storedFlushData = await getOnyxValue(ONYXKEYS.QUEUE_FLUSHED_DATA);
+        await Onyx.update(storedFlushData ?? []);
+
+        // Then no result says the page arrived, because the page was lost with the tab
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${resultID}`)).toBeUndefined();
+    });
+
+    it('should record the newest page result when an earlier flush that is still being written fails', async () => {
+        const REPORT_ID = 'openReport_newestPageFlush';
+        const pageKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
+        jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: pageKey, value: {1: {reportActionID: '1'}}}]});
+
+        // Given an earlier response's staged updates, whose flush is still being written
+        const olderWrite = Promise.withResolvers<void>();
+        await queueOnyxUpdates([{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]);
+        const updateSpy = jest.spyOn(Onyx, 'update').mockReturnValueOnce(olderWrite.promise);
+        const olderFlush = flushQueue();
+        updateSpy.mockRestore();
+
+        // When a send requests the newest page, and the flush that carries that page is written first
+        Report.openReport({
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+            openReportResultID: 'newestPage',
+        });
+        await waitForBatchedUpdates();
+
+        // And the earlier flush fails
+        olderWrite.reject(new Error('storage write failed'));
+        await expect(olderFlush).rejects.toThrow('storage write failed');
+        await waitForBatchedUpdates();
+
+        // Then the newest page's result says it arrived, because its page is stored and the chat would otherwise stay on the linked message
+        expect(await getOnyxValue(pageKey)).toEqual({1: {reportActionID: '1'}});
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}newestPage`)).toEqual({id: 'newestPage', created: expect.any(Number)});
     });
 
     it('should not optimistically inject default report name when report has no known name', async () => {
