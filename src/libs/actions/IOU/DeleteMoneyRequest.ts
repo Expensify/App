@@ -281,7 +281,14 @@ function prepareToCleanUpMoneyRequest({
 
     if (updatedIOUReport) {
         const lastVisibleAction = getLastVisibleAction(iouReport?.reportID, canUserPerformWriteAction, updatedReportAction, undefined, undefined, currentUserAccountID);
-        const iouReportLastMessageText = getLastVisibleMessage(iouReport?.reportID, canUserPerformWriteAction, updatedReportAction).lastMessageText;
+        const iouReportLastMessageText = getLastVisibleMessage(
+            iouReport?.reportID,
+            canUserPerformWriteAction,
+            updatedReportAction,
+            undefined,
+            undefined,
+            currentUserAccountID,
+        ).lastMessageText;
         updatedIOUReport.lastMessageText = iouReportLastMessageText;
         updatedIOUReport.lastVisibleActionCreated = lastVisibleAction?.created;
 
