@@ -471,14 +471,19 @@ describe('DynamicContactMethodDetailsPage', () => {
         expect(Navigation.goBack).not.toHaveBeenCalled();
     });
 
-    it('keeps using WhatsApp when resending a code for a WhatsApp-enabled phone', async () => {
-        // Given an unvalidated phone that is enabled in nvp_whatsAppPhones
-        const e164Phone = '+16475551234';
+    it.each([
+        ['uses WhatsApp for a connected US phone', '+14155550199', true, true, true],
+        ['uses SMS for a US phone that is not connected', '+14155550199', false, true, false],
+        ['uses WhatsApp for a beta user whose non-US phone is not connected yet', '+16475551234', false, true, true],
+        ['uses SMS for a non-US phone outside the beta', '+16475551234', false, false, false],
+    ])('%s when resending a code', async (_label, e164Phone, isConnected, hasBeta, shouldUseWhatsApp) => {
+        // Given an unvalidated phone, because SMS verification isn't supported outside the US and US users choose WhatsApp themselves
         const phoneLogin = `${e164Phone}${CONST.SMS.DOMAIN}`;
         const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
         await Onyx.merge(ONYXKEYS.SESSION, {email: 'primary@gmail.com'});
         await Onyx.merge(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
-        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, {[e164Phone]: true});
+        await Onyx.merge(ONYXKEYS.BETAS, hasBeta ? [CONST.BETAS.SMS_CARD_ALERTS] : []);
+        await Onyx.merge(ONYXKEYS.NVP_WHATSAPP_PHONES, isConnected ? {[e164Phone]: true} : {});
         await Onyx.merge(ONYXKEYS.LOGINS, {
             [`1_${phoneLogin}`]: {partnerID: 1, partnerUserID: phoneLogin, validatedDate: ''},
         });
@@ -487,12 +492,12 @@ describe('DynamicContactMethodDetailsPage', () => {
         try {
             // When the details page opens with initial validation skipped and the user presses Resend
             render(
-                <HTMLProviderWrapper>
+                <ComposeProviders components={[OnyxListItemProvider, HTMLProviderWrapper]}>
                     <DynamicContactMethodDetailsPage
                         // @ts-expect-error - Ignoring type errors for testing purposes
                         route={{params: {contactMethod: phoneLogin, shouldSkipInitialValidation: 'true'}}}
                     />
-                </HTMLProviderWrapper>,
+                </ComposeProviders>,
             );
             await waitForBatchedUpdatesWithAct();
 
@@ -500,12 +505,10 @@ describe('DynamicContactMethodDetailsPage', () => {
             fireEvent.press(screen.UNSAFE_getByProps({sentryLabel: CONST.SENTRY_LABEL.VALIDATE_CODE.RESEND_CODE}));
             await waitForBatchedUpdatesWithAct();
 
-            // Then RequestContactMethodValidateCode is sent with sendViaWhatsApp=true
-            expect(apiWriteSpy).toHaveBeenCalledWith(
-                WRITE_COMMANDS.REQUEST_CONTACT_METHOD_VALIDATE_CODE,
-                expect.objectContaining({email: phoneLogin, sendViaWhatsApp: true}),
-                expect.anything(),
-            );
+            // Then sendViaWhatsApp is only sent when the code has to go over WhatsApp
+            const resendParameters = apiWriteSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.REQUEST_CONTACT_METHOD_VALIDATE_CODE)?.[1];
+            expect(resendParameters).toMatchObject({email: phoneLogin});
+            expect(resendParameters && 'sendViaWhatsApp' in resendParameters).toBe(shouldUseWhatsApp);
         } finally {
             apiWriteSpy.mockRestore();
         }

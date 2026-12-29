@@ -17,6 +17,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUserSecurityGroup from '@hooks/useUserSecurityGroup';
@@ -40,7 +41,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
+import {addSMSDomainIfPhoneNumber, isSMSSupportedPhoneNumber} from '@libs/PhoneNumber';
 import {expensifyLoginsSelector, integrationServerLoginSelector} from '@libs/UserUtils';
 
 import {close} from '@userActions/Modal';
@@ -82,6 +83,9 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
     const e164Phone = isPhone ? Str.removeSMSDomain(contactMethod) : '';
     const isWhatsAppSelector = useCallback((whatsAppPhones: OnyxEntry<Record<string, boolean>>) => (isPhone ? !!whatsAppPhones?.[e164Phone] : false), [isPhone, e164Phone]);
     const [isWhatsApp = false] = useOnyx(ONYXKEYS.NVP_WHATSAPP_PHONES, {selector: isWhatsAppSelector});
+    const {isBetaEnabled} = usePermissions();
+    // A phone added before the user joined the beta isn't connected yet, but still needs WhatsApp where SMS isn't supported
+    const isWhatsAppRequired = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS) && isPhone && !isSMSSupportedPhoneNumber(contactMethod);
     const themeStyles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Star', 'Trashcan']);
 
@@ -385,7 +389,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
                             if (!loginData.partnerUserID || loginData.pendingFields?.deletedLogin) {
                                 return;
                             }
-                            requestContactMethodValidateCode(contactMethod, isWhatsApp);
+                            requestContactMethodValidateCode(contactMethod, isWhatsApp || isWhatsAppRequired);
                         }}
                         descriptionPrimary={translate('contacts.enterSecurityCode', formattedContactMethod)}
                         ref={validateCodeFormRef}
