@@ -250,7 +250,7 @@ describe('WorkspaceListPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         const pressRowCheckbox = (index: number) => {
-            const checkbox = screen.getAllByLabelText('Select').at(index);
+            const checkbox = screen.getAllByLabelText(/^Select, /).at(index);
             if (!checkbox) {
                 throw new Error(`No selectable row at index ${index}`);
             }
