@@ -12,6 +12,7 @@ import {
     resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {applyRules, doesNeedRules, getReportNameValuePairsCollection, isTrackExpenseReportNew} from '@libs/ReportUtils';
@@ -45,7 +46,6 @@ import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
-import {useAllPersonalDetailsWithoutSnapshots} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
 import usePolicyApprovalRules from './usePolicyApprovalRules';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
@@ -92,6 +92,7 @@ type UseTransactionInlineEditReturn = {
 };
 
 type EditParamsReadOnSave =
+    | 'personalDetailsList'
     | 'reportPolicyTags'
     | 'policyRecentlyUsedCategories'
     | 'policyRecentlyUsedTags'
@@ -168,9 +169,6 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const originalTransactionID = transaction?.comment?.originalTransactionID;
     const [originalTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(originalTransactionID)}`);
     const sessionAccountID = useSession()?.accountID;
-    const [personalDetailsList] = useAllPersonalDetailsWithoutSnapshots(
-        personalDetailsListSelector([sessionAccountID, parentReportAction?.actorAccountID, parentReportForAction?.ownerAccountID]),
-    );
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
 
@@ -232,7 +230,6 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             policyTags,
             isOffline,
             distanceOriginalPolicy,
-            personalDetailsList,
             delegateAccountID,
             getCurrencyDecimals,
             getCurrencySymbol,
@@ -250,6 +247,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
         reportPolicyID,
         snapshotPolicyID: parentReportForAction?.policyID,
         personalOutputCurrency: personalPolicy?.outputCurrency,
+        personalDetailsAccountIDs: [sessionAccountID, parentReportAction?.actorAccountID, parentReportForAction?.ownerAccountID],
     };
     const renderedEditDataRef = useRef(renderedEditData);
     useEffect(() => {
@@ -257,7 +255,13 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     });
 
     const getEditParams = async (): Promise<TransactionInlineEditParams> => {
-        const {getRenderedEditParams: getLatestRenderedEditParams, policyID: editPolicyID, reportPolicyID: editReportPolicyID, snapshotPolicyID} = renderedEditDataRef.current;
+        const {
+            getRenderedEditParams: getLatestRenderedEditParams,
+            policyID: editPolicyID,
+            reportPolicyID: editReportPolicyID,
+            snapshotPolicyID,
+            personalDetailsAccountIDs,
+        } = renderedEditDataRef.current;
         const renderedEditParams = getLatestRenderedEditParams();
         const [reportPolicyTags, policyRecentlyUsedCategories, policyRecentlyUsedTags, fullPolicySnapshot, onboarding, introSelected, session, rules, conciergeReportID] =
             await Onyx.multiGet([
@@ -271,9 +275,13 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
                 ONYXKEYS.COLLECTION.RULE,
                 ONYXKEYS.CONCIERGE_REPORT_ID,
             ]);
-        const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live: a failed save puts the next step back on the live report
-        const latestParentReport = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(renderedEditParams.parentReport?.reportID)}`);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live, with the Search results read next to it for an expense that was never opened
+        const [conciergeChat, liveReport, searchResults] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+            `${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(renderedEditParams.parentReport?.reportID)}`,
+            `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`,
+        ]);
+        const latestParentReport = liveReport ?? searchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${renderedEditParams.parentReport?.reportID}`];
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
         return {
             ...renderedEditParams,
@@ -283,6 +291,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
                 nextStep: latestParentReport?.nextStep,
                 pendingFields: latestParentReport?.pendingFields,
             },
+            personalDetailsList: personalDetailsListSelector(personalDetailsAccountIDs)({...searchResults?.data?.personalDetailsList, ...getAllPersonalDetails()}),
             reportPolicyTags,
             policyRecentlyUsedCategories,
             policyRecentlyUsedTags,

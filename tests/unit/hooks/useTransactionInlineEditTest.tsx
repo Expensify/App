@@ -82,12 +82,12 @@ function SearchScreenWrapper({children}: ChildrenProps) {
     );
 }
 
-function renderInlineEditHook(hookWrapper: React.ComponentType<ChildrenProps> = wrapper) {
+function renderInlineEditHook(hookWrapper: React.ComponentType<ChildrenProps> = wrapper, hash?: number) {
     let renderCount = 0;
     const hook = renderHook(
         () => {
             renderCount++;
-            return useTransactionInlineEdit({transactionID: TRANSACTION_ID});
+            return useTransactionInlineEdit({transactionID: TRANSACTION_ID, hash});
         },
         {wrapper: hookWrapper},
     );
@@ -209,6 +209,36 @@ describe('useTransactionInlineEdit', () => {
 
         // Then the edit still gets that next step, since a failed save puts it back on the report
         expect(mockEditTransactionCategoryInline).toHaveBeenCalledWith(expect.objectContaining({parentReport: {...expenseReport, nextStep}}), 'Food');
+    });
+
+    it("should pass the submitter's details and the next step from the search results when the expense was never opened", async () => {
+        // Given another member's expense that only the search results hold
+        const submitter = {accountID: 2, login: 'submitter@test.com', displayName: 'Submitter'};
+        const nextStep = {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_APPROVE, icon: CONST.NEXT_STEP.ICONS.HOURGLASS};
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, null);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {
+            data: {
+                [SNAPSHOT_TRANSACTION_KEY]: {...transaction, reportID: EXPENSE_REPORT_ID},
+                [SNAPSHOT_REPORT_KEY]: {...expenseReport, ownerAccountID: submitter.accountID, nextStep},
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[submitter.accountID]: submitter},
+            },
+        });
+        const {result} = renderInlineEditHook(SearchScreenWrapper, SEARCH_HASH);
+        await waitForBatchedUpdates();
+
+        // When the user edits it in the table
+        await act(async () => {
+            await result.current.onEditCategory('Food');
+        });
+
+        // Then the edit gets both, since it checks the submitter's approvers and a failed save puts the next step back
+        expect(mockEditTransactionCategoryInline).toHaveBeenCalledWith(
+            expect.objectContaining({
+                personalDetailsList: expect.objectContaining({[submitter.accountID]: submitter}),
+                parentReport: expect.objectContaining({nextStep}),
+            }),
+            'Food',
+        );
     });
 
     it('should validate a newly created category with the categories supplied by the picker', async () => {
