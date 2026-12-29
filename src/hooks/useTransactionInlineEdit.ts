@@ -32,6 +32,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {guidedSetupAndTourStatusSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {personalDetailsListSelector} from '@selectors/PersonalDetails';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
+import {searchRowReportSelector} from '@selectors/Report';
 import {useEffect, useRef} from 'react';
 // eslint-disable-next-line no-restricted-imports -- Need original useOnyx to avoid reading partial Search snapshot policy data.
 import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
@@ -44,7 +45,7 @@ import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
-import {useAllPersonalDetails} from './usePersonalDetails';
+import {useAllPersonalDetailsWithoutSnapshots} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
 import usePolicyApprovalRules from './usePolicyApprovalRules';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
@@ -114,11 +115,11 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const isUnreported = isExpenseUnreported(transaction);
     const selfDMReport = useSelfDMReport();
 
-    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
+    const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`, {selector: searchRowReportSelector});
     const effectiveParentReport = isUnreported ? selfDMReport : parentReport;
     const effectiveParentReportID = effectiveParentReport?.reportID;
 
-    const [liveParentReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
+    const [liveParentReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`, {selector: searchRowReportSelector});
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [liveSelfDMReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const parentReportForAction = isUnreported ? (liveSelfDMReport ?? selfDMReport) : (effectiveParentReport ?? liveParentReport);
@@ -167,7 +168,9 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const originalTransactionID = transaction?.comment?.originalTransactionID;
     const [originalTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(originalTransactionID)}`);
     const sessionAccountID = useSession()?.accountID;
-    const [personalDetailsList] = useAllPersonalDetails(personalDetailsListSelector([sessionAccountID, parentReportAction?.actorAccountID, parentReportForAction?.ownerAccountID]));
+    const [personalDetailsList] = useAllPersonalDetailsWithoutSnapshots(
+        personalDetailsListSelector([sessionAccountID, parentReportAction?.actorAccountID, parentReportForAction?.ownerAccountID]),
+    );
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
 
@@ -269,9 +272,17 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
                 ONYXKEYS.CONCIERGE_REPORT_ID,
             ]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live: a failed save puts the next step back on the live report
+        const latestParentReport = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(renderedEditParams.parentReport?.reportID)}`);
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
         return {
             ...renderedEditParams,
+            // The row leaves the next step out, but a failed save puts back the one passed here.
+            parentReport: renderedEditParams.parentReport && {
+                ...renderedEditParams.parentReport,
+                nextStep: latestParentReport?.nextStep,
+                pendingFields: latestParentReport?.pendingFields,
+            },
             reportPolicyTags,
             policyRecentlyUsedCategories,
             policyRecentlyUsedTags,

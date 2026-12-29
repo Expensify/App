@@ -12,7 +12,7 @@ import usePrevious from './usePrevious';
 import useSearchTabHold from './useSearchTabHold';
 
 /** The transactions Search renders from. While a hidden Spend tab is held, they stay as they were when the hold started. */
-function useSearchTransactions() {
+function useSearchTransactions(): OnyxCollection<Transaction> {
     const searchTabHold = useSearchTabHold();
     const [heldTransactions, setHeldTransactions] = useState<{hold: SearchTabHold; value: OnyxCollection<Transaction>}>();
     const isHoldCaptured = !!searchTabHold && heldTransactions?.hold === searchTabHold;
@@ -23,12 +23,18 @@ function useSearchTransactions() {
         setHeldTransactions({hold: searchTabHold, value: transactions});
     }
 
+    return transactions;
+}
+
+/** The transactions of the previous render, for the refetch check. */
+function usePreviousSearchTransactions(transactions: OnyxCollection<Transaction>): OnyxCollection<Transaction> {
     // Ending a hold is a catch-up, not an expense update, so the refetch check sees no change; the tab requests fresh results on first show.
-    const isSearchTabHeld = !!searchTabHold;
+    const isSearchTabHeld = !!useSearchTabHold();
     const previousTransactions = usePrevious(transactions);
     const wasSearchTabHeld = usePrevious(isSearchTabHeld);
 
-    return {transactions, previousTransactions: wasSearchTabHeld && !isSearchTabHeld ? transactions : previousTransactions};
+    return wasSearchTabHeld && !isSearchTabHeld ? transactions : previousTransactions;
 }
 
 export default useSearchTransactions;
+export {usePreviousSearchTransactions};

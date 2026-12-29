@@ -2,10 +2,14 @@
 import type {SearchColumnType, SearchTableColumn} from '@components/Search/types';
 import type {PersistedColumnLayout} from '@components/Table/columnResize/getPersistedColumnLayout';
 
+import useStableReference from '@hooks/useStableReference';
+
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
 
 import type {ComponentRef, RefObject} from 'react';
 import type {LayoutChangeEvent, View} from 'react-native';
+
+import {deepEqual} from 'fast-equals';
 
 import type {SearchColumnSizing, UseSearchColumnWidthsParams} from './useSearchColumnWidths';
 
@@ -56,6 +60,25 @@ type SearchTableSizing = {
     tableWidth: number;
 };
 
+type ColumnLayout = Pick<SearchTableSizing, 'columns' | 'columnWidths' | 'columnSizeOptions' | 'resizableLayout' | 'tableWidth'> &
+    Pick<UseSearchTableSizingParams<unknown>, 'storedTableColumnWidths'>;
+
+/** A layout's functions only read the values next to them, so they don't count as a change. */
+function getLayoutValues(layout: PersistedColumnLayout | undefined) {
+    return layout && Object.entries(layout).filter(([, value]) => typeof value !== 'function');
+}
+
+function isSameColumnLayout(previous: ColumnLayout, next: ColumnLayout) {
+    return (
+        previous.storedTableColumnWidths === next.storedTableColumnWidths &&
+        previous.tableWidth === next.tableWidth &&
+        deepEqual(previous.columns, next.columns) &&
+        deepEqual(previous.columnWidths, next.columnWidths) &&
+        deepEqual(previous.columnSizeOptions, next.columnSizeOptions) &&
+        deepEqual(getLayoutValues(previous.resizableLayout), getLayoutValues(next.resizableLayout))
+    );
+}
+
 function useSearchTableSizing<TRow>({reservedWidth = 0, columnResizingID, storedTableColumnWidths, ...params}: UseSearchTableSizingParams<TRow>): SearchTableSizing {
     const {tableWidthRef, tableWidth: measuredTableWidth, onTableLayout} = useSearchTableWidth();
     const tableWidth = Math.max(measuredTableWidth - reservedWidth, 0);
@@ -67,11 +90,17 @@ function useSearchTableSizing<TRow>({reservedWidth = 0, columnResizingID, stored
         storedTableColumnWidths,
     });
 
+    // The columns are measured again whenever a row changes. Every row reads these widths, so equal ones keep their reference.
+    const columnLayout = useStableReference<ColumnLayout>(
+        {columns: params.columns, columnWidths, columnSizeOptions: params.columnSizeOptions, resizableLayout, storedTableColumnWidths, tableWidth},
+        isSameColumnLayout,
+    );
+
     return {
-        columns: params.columns,
-        columnWidths,
-        columnSizeOptions: params.columnSizeOptions,
-        resizableLayout,
+        columns: columnLayout.columns,
+        columnWidths: columnLayout.columnWidths,
+        columnSizeOptions: columnLayout.columnSizeOptions,
+        resizableLayout: columnLayout.resizableLayout,
         columnResizingID,
         hasStoredColumnWidths: !!storedTableColumnWidths,
         tableWidthRef,

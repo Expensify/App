@@ -2,7 +2,14 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
-import {isConciergeDescendantSelector, reportAvatarFieldsSelector, reportAvatarKindSelector, reportParentChainSelector, reportPolicyFieldsSelector} from '@selectors/Report';
+import {
+    isConciergeDescendantSelector,
+    reportAvatarFieldsSelector,
+    reportAvatarKindSelector,
+    reportParentChainSelector,
+    reportPolicyFieldsSelector,
+    searchRowReportSelector,
+} from '@selectors/Report';
 
 const REPORT_ID = 'report123';
 const PARENT_REPORT_ID = 'parentReport123';
@@ -209,5 +216,44 @@ describe('isConciergeDescendantSelector', () => {
         // When the selector is applied
         // Then it stops and reports no match
         expect(isConciergeDescendantSelector(REPORT_ID, CONCIERGE_REPORT_ID)(reports)).toBe(false);
+    });
+});
+
+describe('searchRowReportSelector', () => {
+    const {MESSAGE_KEY, ICONS} = CONST.NEXT_STEP;
+
+    it('should leave out a next step the row does not show', () => {
+        // Given a report whose next step was just rewritten by a save, with a total that is also pending
+        const report = createReport({
+            total: 100,
+            nextStep: {messageKey: MESSAGE_KEY.WAITING_TO_SUBMIT, icon: ICONS.HOURGLASS},
+            pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        });
+
+        // When the selector is applied
+        // Then only the next step and its pending field are gone, since the row still shows the rest
+        expect(searchRowReportSelector(report)).toEqual({reportID: REPORT_ID, total: 100, pendingFields: {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
+    });
+
+    it('should leave out pending fields that held only the next step', () => {
+        // Given a report where the next step is the only pending field
+        const report = createReport({pendingFields: {nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}});
+
+        // When the selector is applied
+        // Then the result equals the report without any pending field, so the row does not re-render for it
+        expect(searchRowReportSelector(report)).toEqual({reportID: REPORT_ID});
+    });
+
+    it('should keep the next step of a rejected report', () => {
+        // Given a report that was sent back to its submitter
+        const report = createReport({nextStep: {messageKey: MESSAGE_KEY.REJECTED_REPORT, icon: ICONS.HOURGLASS}});
+
+        // When the selector is applied
+        // Then the next step stays, because the row reads it to tell a rejected report
+        expect(searchRowReportSelector(report)).toEqual(report);
+    });
+
+    it('should return undefined without a report', () => {
+        expect(searchRowReportSelector(undefined)).toBeUndefined();
     });
 });

@@ -13,6 +13,7 @@ import useNetwork from '@hooks/useNetwork';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report} from '@src/types/onyx';
 import type {TransactionViolation} from '@src/types/onyx/TransactionViolation';
 
 import React from 'react';
@@ -87,16 +88,42 @@ const mockTransaction = {
 const snapshotViolation: TransactionViolation = {name: CONST.VIOLATIONS.MISSING_TAG, type: CONST.VIOLATION_TYPES.VIOLATION};
 const liveViolation: TransactionViolation = {name: CONST.VIOLATIONS.OVER_LIMIT, type: CONST.VIOLATION_TYPES.VIOLATION};
 
-function renderRow() {
-    return render(
+const selectRow = jest.fn();
+
+function getRow() {
+    return (
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <TransactionListItem
                 item={mockTransaction}
                 showTooltip={false}
-                onSelectRow={jest.fn()}
+                onSelectRow={selectRow}
             />
-        </ComposeProviders>,
+        </ComposeProviders>
     );
+}
+
+function renderRow() {
+    return render(getRow());
+}
+
+/** Search results where the row's report holds one IOU action per given expense. */
+function buildSearchResults(transactionIDs: string[], report: Partial<Report> = {}) {
+    return {
+        data: {
+            [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {reportID: REPORT_ID, policyID: POLICY_ID, type: CONST.REPORT.TYPE.EXPENSE, ...report},
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]: Object.fromEntries(
+                transactionIDs.map((transactionID) => [
+                    `action${transactionID}`,
+                    {
+                        reportActionID: `action${transactionID}`,
+                        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                        created: '2025-09-19',
+                        originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID},
+                    },
+                ]),
+            ),
+        },
+    };
 }
 
 describe('TransactionListItem violations', () => {
@@ -149,6 +176,40 @@ describe('TransactionListItem violations', () => {
         // Then the row shows the live violations instead of the snapshot ones
         expect(screen.getByText(CONST.VIOLATIONS.OVER_LIMIT)).toBeTruthy();
         expect(screen.queryByText(CONST.VIOLATIONS.MISSING_TAG)).toBeNull();
+    });
+
+    it('does not re-render when a save only changes another expense of the same report', async () => {
+        // Given a row whose report also holds another expense
+        mockSearchResults.current = buildSearchResults([TRANSACTION_ID]);
+        const {rerender} = renderRow();
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(TransactionListItemNarrow).mockClear();
+
+        // When a save adds an action for the other expense and rewrites the report's next step
+        mockSearchResults.current = buildSearchResults([TRANSACTION_ID, '2'], {
+            nextStep: {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT, icon: CONST.NEXT_STEP.ICONS.HOURGLASS},
+        });
+        rerender(getRow());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then this row does not render again, otherwise every save re-renders the whole table
+        expect(TransactionListItemNarrow).not.toHaveBeenCalled();
+    });
+
+    it('re-renders when its own data in the search results changes', async () => {
+        // Given a row with an expense that has no action yet
+        mockSearchResults.current = buildSearchResults([]);
+        const {rerender} = renderRow();
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(TransactionListItemNarrow).mockClear();
+
+        // When the search results get the action of this expense
+        mockSearchResults.current = buildSearchResults([TRANSACTION_ID]);
+        rerender(getRow());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the row renders with it
+        expect(jest.mocked(TransactionListItemNarrow).mock.lastCall?.[0].reportActions).toEqual([expect.objectContaining({reportActionID: `action${TRANSACTION_ID}`})]);
     });
 
     it('does not initialize report approval confirmation for a transaction row', async () => {
