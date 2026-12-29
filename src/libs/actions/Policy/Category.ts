@@ -778,17 +778,24 @@ function createPolicyCategory({
 
 async function importPolicyCategories(policyID: string, categories: PolicyCategory[], existingCategories?: OnyxEntry<PolicyCategories>): Promise<ImportFinalModal> {
     const policyCategories = existingCategories ?? {};
+    const existingCategoriesByDecodedName = new Map<string, PolicyCategory>();
+    for (const [categoryKey, existingCategory] of Object.entries(policyCategories)) {
+        if (existingCategory) {
+            existingCategoriesByDecodedName.set(CategoryUtils.getDecodedCategoryName(categoryKey), existingCategory);
+        }
+    }
     const seenNames = new Set<string>();
 
     const {added, updated} = categories.reduce(
         (acc, category) => {
             const name = category.name?.trim();
-            if (!name || seenNames.has(name)) {
+            const decodedName = name ? CategoryUtils.getDecodedCategoryName(name) : '';
+            if (!decodedName || seenNames.has(decodedName)) {
                 return acc;
             }
-            seenNames.add(name);
+            seenNames.add(decodedName);
 
-            const existing = policyCategories[name];
+            const existing = policyCategories[name] ?? existingCategoriesByDecodedName.get(decodedName);
             if (!existing) {
                 acc.added++;
             } else if (

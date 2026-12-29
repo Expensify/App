@@ -1142,6 +1142,35 @@ describe('actions/PolicyCategory', () => {
             expect(importFinalModal.promptKey).toBe('spreadsheet.importCategoriesUpdated');
             expect(importFinalModal.promptKeyParams).toStrictEqual({count: 2});
         });
+
+        it('Matches HTML-encoded existing categories by decoded name when computing added and updated counts', async () => {
+            // Given existing HTML-encoded categories stored in Onyx
+            const fakePolicy = createRandomPolicy(0);
+            const existingCategories = {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                'Meals &amp; Entertainment': {name: 'Meals &amp; Entertainment', enabled: true, 'GL Code': '6200'},
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                'Travel &amp; Lodging': {name: 'Travel &amp; Lodging', enabled: true, 'GL Code': '6300'},
+            };
+            const categoriesToImport: PolicyCategory[] = [
+                // Unchanged category imported with plain-text name
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                {name: 'Meals & Entertainment', enabled: true, 'GL Code': '6200'},
+                // Updated category imported with plain-text name
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                {name: 'Travel & Lodging', enabled: false, 'GL Code': '6300'},
+            ];
+
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the categories are imported
+            const importFinalModal = await importPolicyCategories(fakePolicy.id, categoriesToImport, existingCategories);
+
+            // Then only the modified category is counted as updated, and neither is miscounted as newly added
+            expect(importFinalModal.promptKey).toBe('spreadsheet.importCategoriesUpdated');
+            expect(importFinalModal.promptKeyParams).toStrictEqual({count: 1});
+        });
     });
 
     describe('setPolicyCategoryReceiptsAndItemizedReceiptRequired', () => {

@@ -4,6 +4,7 @@ import type {PolicyCategoryExpenseLimitType} from '@src/types/onyx/PolicyCategor
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {getDecodedCategoryName} from './CategoryUtils';
 import {convertToBackendAmount} from './CurrencyUtils';
 
 /** Matches a number that uses commas as thousands separators, such as "299,393.00", which is how Expensify Classic exports amounts */
@@ -94,8 +95,19 @@ function buildCategoriesFromSpreadsheet(spreadsheet: OnyxEntry<ImportedSpreadshe
     const categoriesMaxExpenseAmount = categoriesMaxExpenseAmountColumn !== -1 ? spreadsheet?.data[categoriesMaxExpenseAmountColumn] : [];
     const categoriesExpenseLimitType = categoriesExpenseLimitTypeColumn !== -1 ? spreadsheet?.data[categoriesExpenseLimitTypeColumn] : [];
 
+    // Policy category keys can be HTML-encoded (e.g. "Meals &amp; Entertainment") while CSV cells are plain text,
+    // so index existing categories by decoded name once to preserve existing GL codes when GL Code is unmapped.
+    const existingCategoriesByDecodedName = new Map<string, PolicyCategory>();
+    if (categoriesGLCodeColumn === -1) {
+        for (const [categoryKey, category] of Object.entries(policyCategories ?? {})) {
+            if (category) {
+                existingCategoriesByDecodedName.set(getDecodedCategoryName(categoryKey), category);
+            }
+        }
+    }
+
     return categoriesNames?.slice(containsHeader ? 1 : 0).map((name, index) => {
-        const categoryAlreadyExists = policyCategories?.[name];
+        const categoryAlreadyExists = categoriesGLCodeColumn === -1 ? (policyCategories?.[name] ?? existingCategoriesByDecodedName.get(getDecodedCategoryName(name.trim()))) : undefined;
         const existingGLCodeOrDefault = categoryAlreadyExists?.['GL Code'] ?? '';
         const dataIndex = containsHeader ? index + 1 : index;
 
