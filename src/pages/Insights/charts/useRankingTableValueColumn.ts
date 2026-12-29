@@ -23,7 +23,10 @@ function useRankingTableValueColumn(secondaryMetric: SearchChartMetric): Ranking
             title: translate('insightsPage.handledBy.averageTimeColumn'),
             formatValue: (item) => {
                 const averageDuration = getAverageDuration(item);
-                return averageDuration === undefined ? CONST.INSIGHTS.NO_CHANGE_PLACEHOLDER : DateUtils.formatHandlingTime(averageDuration, translate, numberFormat);
+                // Floor the displayed value to a second so a real but tiny average never reads as zero, while the unit still comes from the true duration
+                return averageDuration === undefined
+                    ? CONST.INSIGHTS.NO_CHANGE_PLACEHOLDER
+                    : DateUtils.formatDurationInHoursOrDays(Math.max(averageDuration, 1), averageDuration, translate, numberFormat);
             },
         };
     }

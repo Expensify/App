@@ -159,6 +159,8 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const [chatReportNVP] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(chatReportID)}`);
     const [expenseReportNVP] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(effectiveParentReportID)}`);
     const reportNameValuePairs = getReportNameValuePairsCollection(effectiveParentReportID, expenseReportNVP);
+    // Use original Onyx here because a Search snapshot RNVP can be stale, and the formula title check needs the live `expensify_text_title`
+    const [liveParentReportNVP] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReportForAction?.reportID)}`);
     // Use original Onyx here because the useOnyx wrapper can read partial Search snapshot policy data instead of the full policy object.
     const [completePolicy] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(policyID)}`);
 
@@ -235,6 +237,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             transactions: duplicateTransactions,
             transactionViolations: duplicateTransactionViolations,
             isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
+            parentReportNameValuePairs: liveParentReportNVP,
         };
     };
 

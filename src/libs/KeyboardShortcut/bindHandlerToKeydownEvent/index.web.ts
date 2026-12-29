@@ -38,6 +38,9 @@ const bindHandlerToKeydownEvent: BindHandlerToKeydownEvent = (getDisplayName, ev
 
     // Loop over all the callbacks
     Object.values(eventHandlers[displayName]).every((callback) => {
+        if (callback.shouldHandleEvent && !callback.shouldHandleEvent(event)) {
+            return true;
+        }
         const nodeName = isHTMLElement(event.target) ? event.target.nodeName : '';
 
         // Early return for excludedNodes

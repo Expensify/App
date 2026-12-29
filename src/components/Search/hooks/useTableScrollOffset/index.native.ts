@@ -1,4 +1,6 @@
+import type {UseTableScrollOffset} from './types';
+
 /** Native tables keep their outer horizontal ScrollView, which restores its own offset. */
-function useTableScrollOffset() {}
+const useTableScrollOffset: UseTableScrollOffset = () => {};
 
 export default useTableScrollOffset;

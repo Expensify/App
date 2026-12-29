@@ -2,26 +2,32 @@ import * as HTMLEngineUtils from '@components/HTMLEngineProvider/htmlEngineUtils
 import Text from '@components/Text';
 
 import useEnterKeyHandler from '@hooks/useEnterKeyHandler';
-import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import Navigation from '@libs/Navigation/Navigation';
-
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 
-import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
+import type {CustomRendererProps, RenderersProps, TPhrasing, TText} from '@native-html/render';
 import type {StyleProp, TextStyle} from 'react-native';
 
-import {TNodeChildrenRenderer} from '@native-html/render';
+import {TNodeChildrenRenderer, useRendererProps} from '@native-html/render';
 import React from 'react';
 
 type AccountManagerLinkRendererProps = CustomRendererProps<TText | TPhrasing>;
 
+type AccountManagerLinkRendererConfig = {
+    onPress?: () => void;
+};
+
+type AccountManagerLinkRenderersProps = RenderersProps & {
+    // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
+    /* eslint-disable @typescript-eslint/naming-convention */
+    'account-manager-link': AccountManagerLinkRendererConfig;
+};
+
 function AccountManagerLinkRenderer({tnode, style}: AccountManagerLinkRendererProps) {
     const styles = useThemeStyles();
-    const [accountManagerReportID] = useOnyx(ONYXKEYS.ACCOUNT, {selector: (account) => account?.accountManagerReportID});
+    // The account manager depends on where the link is shown, so the screen rendering it opens the chat
+    const {onPress} = useRendererProps<AccountManagerLinkRenderersProps, 'account-manager-link'>('account-manager-link') ?? {};
 
     // Define link style based on context
     let linkStyle: StyleProp<TextStyle> = styles.link;
@@ -36,10 +42,7 @@ function AccountManagerLinkRenderer({tnode, style}: AccountManagerLinkRendererPr
     }
 
     const navigateToAccountManager = () => {
-        if (!accountManagerReportID) {
-            return;
-        }
-        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(accountManagerReportID));
+        onPress?.();
     };
 
     const handleKeyDown = useEnterKeyHandler(navigateToAccountManager);

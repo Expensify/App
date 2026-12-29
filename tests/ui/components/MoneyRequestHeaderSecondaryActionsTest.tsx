@@ -9,6 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {navigateAwayFromDeletedLastExpenseReport} from '@libs/actions/IOU/DeleteMoneyRequest';
+import {duplicateExpenseTransaction} from '@libs/actions/IOU/Duplicate';
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
 import getTopmostFullScreenRoute from '@libs/Navigation/helpers/getTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -19,12 +20,15 @@ import {getSecondaryTransactionThreadActions} from '@libs/ReportSecondaryActionU
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {RecentWaypoint, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type QuickAction from '@src/types/onyx/QuickAction';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
+import createRandomPolicy from '../../utils/collections/policies';
 import createRandomReportAction from '../../utils/collections/reportActions';
 import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
@@ -35,6 +39,7 @@ const TEST_PARENT_REPORT_ID = '2002';
 const TEST_IOU_REPORT_ID = '3003';
 const TEST_TRANSACTION_ID = '4004';
 const TEST_PARENT_ACTION_ID = '5005';
+const TEST_CONCIERGE_REPORT_ID = '6006';
 
 const report: Report = {...createRandomReport(1), reportID: TEST_REPORT_ID, parentReportID: TEST_PARENT_REPORT_ID, parentReportActionID: TEST_PARENT_ACTION_ID};
 const parentReport: Report = {...createRandomReport(2), reportID: TEST_PARENT_REPORT_ID};
@@ -65,6 +70,8 @@ const mockIouReportTransactionsByKey: Record<string, Transaction> = {
 let mockCapturedDropdownOptions: Array<{value: string; onSelected: (this: void) => void}> = [];
 const mockDeleteTransactions = jest.fn<{action: string}, Parameters<ReturnType<typeof useDeleteTransactions>['deleteTransactions']>>(() => ({action: 'deleted'}));
 const mockRemoveTransaction = jest.fn();
+const TEST_DEFAULT_POLICY_ID = 'defaultPolicyID';
+const mockDefaultExpensePolicy = {...createRandomPolicy(6), id: TEST_DEFAULT_POLICY_ID};
 
 jest.mock('@components/Search/SearchContext', () => {
     const actual = jest.requireActual<typeof SearchContext>('@components/Search/SearchContext');
@@ -85,6 +92,16 @@ jest.mock('@components/ButtonWithDropdownMenu', () => ({
         mockCapturedDropdownOptions = props.options;
         return null;
     },
+}));
+
+jest.mock('@libs/actions/IOU/Duplicate', () => ({
+    __esModule: true,
+    duplicateExpenseTransaction: jest.fn(),
+}));
+
+jest.mock('@hooks/useDefaultExpensePolicy', () => ({
+    __esModule: true,
+    default: jest.fn(() => mockDefaultExpensePolicy),
 }));
 
 jest.mock('@hooks/useConfirmModal', () => ({
@@ -154,8 +171,9 @@ const mockedUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 const actualUseResponsiveLayout = jest.requireActual<{default: typeof useResponsiveLayout}>('@hooks/useResponsiveLayout').default;
 
 describe('MoneyRequestHeaderSecondaryActions', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.clearAllMocks();
+        await Onyx.clear();
         mockCapturedDropdownOptions = [];
         jest.mocked(navigateAwayFromDeletedLastExpenseReport).mockReturnValue(false);
         jest.mocked(getTopmostFullScreenRoute).mockReturnValue(undefined);
@@ -384,5 +402,67 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         }).then(() => {
             expect(mockedDeleteTrackExpense).toHaveBeenCalledWith(expect.objectContaining({iouReportTransactions: Object.values(mockIouReportTransactionsByKey)}));
         });
+    });
+
+    it('duplicates the expense with the stored quick action, waypoints, currencies, Concierge chat, target policy data and tour status', async () => {
+        // Given a manual expense duplicated into the default workspace, with every value the copy is built from stored in Onyx
+        const manualTransaction: Transaction = {...transaction, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL, comment: {}};
+        const quickAction: QuickAction = {action: CONST.QUICK_ACTIONS.REQUEST_MANUAL, chatReportID: '7007'};
+        const recentWaypoints: RecentWaypoint[] = [{name: 'Home', address: '1 Main St', lat: 1, lng: 2}];
+        const policyRecentlyUsedCurrencies = [CONST.CURRENCY.EUR];
+        const conciergeChat: Report = {...createRandomReport(7), reportID: TEST_CONCIERGE_REPORT_ID};
+        const targetPolicyCategories = {Food: {name: 'Food', enabled: true}};
+        const targetPolicyTags = {Tag: {name: 'Tag', required: false, tags: {}, orderWeight: 0}};
+        const policyDraft = {...createRandomPolicy(8), id: TEST_DEFAULT_POLICY_ID};
+        await Onyx.multiSet({
+            [ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE]: quickAction,
+            [ONYXKEYS.NVP_RECENT_WAYPOINTS]: recentWaypoints,
+            [ONYXKEYS.RECENTLY_USED_CURRENCIES]: policyRecentlyUsedCurrencies,
+            [`${ONYXKEYS.COLLECTION.REPORT}${TEST_CONCIERGE_REPORT_ID}` as const]: conciergeChat,
+            [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${TEST_DEFAULT_POLICY_ID}` as const]: targetPolicyCategories,
+            [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${TEST_DEFAULT_POLICY_ID}` as const]: targetPolicyTags,
+            [`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${TEST_DEFAULT_POLICY_ID}` as const]: policyDraft,
+            [ONYXKEYS.NVP_ONBOARDING]: {selfTourViewed: true},
+        });
+        mockedGetSecondaryTransactionThreadActions.mockReturnValue([CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DUPLICATE]);
+        const defaultUseOnyx = mockedUseOnyx.getMockImplementation();
+        mockedUseOnyx.mockImplementation((key, ...args) => {
+            if (key === ONYXKEYS.CONCIERGE_REPORT_ID) {
+                return [TEST_CONCIERGE_REPORT_ID, {status: 'loaded'}];
+            }
+            if (key === `${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`) {
+                return [manualTransaction, {status: 'loaded'}];
+            }
+            return defaultUseOnyx?.(key, ...args) ?? [undefined, {status: 'loaded'}];
+        });
+        render(
+            <MoneyRequestHeaderSecondaryActions
+                reportID={TEST_REPORT_ID}
+                onBackButtonPress={() => {}}
+            />,
+        );
+        const duplicateOption = mockCapturedDropdownOptions.find((option) => option.value === CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DUPLICATE);
+        expect(duplicateOption).toBeDefined();
+
+        // When choosing Duplicate from the More menu
+        await act(async () => {
+            duplicateOption?.onSelected();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the stored values still reach the duplicated expense
+        expect(duplicateExpenseTransaction).toHaveBeenCalledWith(
+            expect.objectContaining({
+                transaction: manualTransaction,
+                quickAction,
+                recentWaypoints,
+                policyRecentlyUsedCurrencies,
+                conciergeChat,
+                targetPolicyCategories,
+                targetPolicyTags,
+                policyDraft,
+                isSelfTourViewed: true,
+            }),
+        );
     });
 });
