@@ -13,7 +13,7 @@ import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MemberCustomFieldsByPolicyID} from '@src/selectors/Policy';
-import type {Transaction} from '@src/types/onyx';
+import type {Policy, Transaction} from '@src/types/onyx';
 import type ReportActionName from '@src/types/onyx/ReportActionName';
 import type {SearchTransaction} from '@src/types/onyx/SearchResults';
 
@@ -43,6 +43,16 @@ jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline}))
 
 let mockIsInPreloadedTab = false;
 jest.mock('@hooks/useIsInPreloadedTab', () => jest.fn(() => mockIsInPreloadedTab));
+
+let mockIsBillPayBetaEnabled = false;
+const mockPermissions = {
+    isBetaEnabled: (beta: string) => beta === CONST.BETAS.NEW_DOT_BILL_PAY && mockIsBillPayBetaEnabled,
+    isBetaEnabledOrUnknown: (beta: string) => beta === CONST.BETAS.NEW_DOT_BILL_PAY && mockIsBillPayBetaEnabled,
+};
+jest.mock('@hooks/usePermissions', () => ({
+    __esModule: true,
+    default: () => mockPermissions,
+}));
 
 let mockIsSearchWriteHeld = false;
 let releaseMockSearchWrite: () => void = () => {};
@@ -1138,91 +1148,102 @@ describe('useSearchAutoRefetch', () => {
             expect(search).not.toHaveBeenCalled();
         });
 
-        it('refreshes Needs approval bill search when a bill is approved', () => {
-            // Given a mounted Needs approval bill search
-            const queryJSON = buildSearchQueryJSON('type:bill action:approve to:1');
-            if (!queryJSON) {
-                throw new Error('Expected the Needs approval bill search query to parse');
-            }
-            const billsApproveProps = createMock<UseSearchAutoRefetch>({...approverProps, queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE});
-            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
-                initialProps: billsApproveProps,
+        describe('bill action searches', () => {
+            beforeEach(() => {
+                // Bill searches stay hidden without the newDotBillPay beta, so these tests turn it on.
+                mockIsBillPayBetaEnabled = true;
             });
 
-            // When a bill is approved, adding an APPROVED report action without changing a transaction
-            rerender(withAddedAction(billsApproveProps, CONST.REPORT.ACTIONS.TYPE.APPROVED));
-
-            // Then Needs approval refreshes so the approved bill leaves the list
-            expect(search).toHaveBeenCalledTimes(1);
-        });
-
-        it('refreshes Ready to pay bill search when a bill is paid', () => {
-            // Given a mounted Ready to pay bill search
-            const queryJSON = buildSearchQueryJSON('type:bill action:pay payer:1');
-            if (!queryJSON) {
-                throw new Error('Expected the Ready to pay bill search query to parse');
-            }
-            const billsPayProps = createMock<UseSearchAutoRefetch>({...approverProps, queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY});
-            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
-                initialProps: billsPayProps,
+            afterEach(() => {
+                mockIsBillPayBetaEnabled = false;
             });
 
-            // When a bill is paid, adding an IOU PAY report action without changing a transaction
-            rerender(
-                createMock<UseSearchAutoRefetch>({
-                    ...billsPayProps,
-                    reportActions: {
-                        reportActions_1: {
-                            '1': {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, reportActionID: '1'},
-                            '2': {
-                                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                                reportActionID: '2',
-                                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY},
+            it('refreshes Needs approval bill search when a bill is approved', () => {
+                // Given a mounted Needs approval bill search
+                const queryJSON = buildSearchQueryJSON('type:bill action:approve to:1');
+                if (!queryJSON) {
+                    throw new Error('Expected the Needs approval bill search query to parse');
+                }
+                const billsApproveProps = createMock<UseSearchAutoRefetch>({...approverProps, queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE});
+                const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
+                    initialProps: billsApproveProps,
+                });
+
+                // When a bill is approved, adding an APPROVED report action without changing a transaction
+                rerender(withAddedAction(billsApproveProps, CONST.REPORT.ACTIONS.TYPE.APPROVED));
+
+                // Then Needs approval refreshes so the approved bill leaves the list
+                expect(search).toHaveBeenCalledTimes(1);
+            });
+
+            it('refreshes Ready to pay bill search when a bill is paid', () => {
+                // Given a mounted Ready to pay bill search
+                const queryJSON = buildSearchQueryJSON('type:bill action:pay payer:1');
+                if (!queryJSON) {
+                    throw new Error('Expected the Ready to pay bill search query to parse');
+                }
+                const billsPayProps = createMock<UseSearchAutoRefetch>({...approverProps, queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY});
+                const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
+                    initialProps: billsPayProps,
+                });
+
+                // When a bill is paid, adding an IOU PAY report action without changing a transaction
+                rerender(
+                    createMock<UseSearchAutoRefetch>({
+                        ...billsPayProps,
+                        reportActions: {
+                            reportActions_1: {
+                                '1': {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, reportActionID: '1'},
+                                '2': {
+                                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                                    reportActionID: '2',
+                                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.PAY},
+                                },
                             },
                         },
-                    },
-                }),
-            );
+                    }),
+                );
 
-            // Then Ready to pay refreshes so the paid bill leaves the list
-            expect(search).toHaveBeenCalledTimes(1);
-        });
-
-        it.each<ReportActionName>([
-            CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
-            CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
-            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED,
-            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
-            CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_CANCELED,
-        ])('refreshes Ready to pay bill search when a %s report action is added', (actionName) => {
-            // Given a mounted Ready to pay bill search
-            const queryJSON = buildSearchQueryJSON('type:bill action:pay payer:1');
-            if (!queryJSON) {
-                throw new Error('Expected the Ready to pay bill search query to parse');
-            }
-            const billsPayProps = createMock<UseSearchAutoRefetch>({...approverProps, queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY});
-            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
-                initialProps: billsPayProps,
+                // Then Ready to pay refreshes so the paid bill leaves the list
+                expect(search).toHaveBeenCalledTimes(1);
             });
 
-            // When a reimbursement or cancellation action is added to a bill
-            rerender(withAddedAction(billsPayProps, actionName));
+            it.each<ReportActionName>([
+                CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+                CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
+                CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED,
+                CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_CANCELED,
+            ])('refreshes Ready to pay bill search when a %s report action is added', (actionName) => {
+                // Given a mounted Ready to pay bill search
+                const queryJSON = buildSearchQueryJSON('type:bill action:pay payer:1');
+                if (!queryJSON) {
+                    throw new Error('Expected the Ready to pay bill search query to parse');
+                }
+                const billsPayProps = createMock<UseSearchAutoRefetch>({...approverProps, queryJSON, searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY});
+                const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
+                    initialProps: billsPayProps,
+                });
 
-            // Then Ready to pay refreshes to reflect the updated payment status
-            expect(search).toHaveBeenCalledTimes(1);
-        });
+                // When a reimbursement or cancellation action is added to a bill
+                rerender(withAddedAction(billsPayProps, actionName));
 
-        it('does not refresh an approver-grouped search without an action filter when a payment action is added', () => {
-            // Given a search grouped by approver with no action filter
-            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
-                initialProps: approverProps,
+                // Then Ready to pay refreshes to reflect the updated payment status
+                expect(search).toHaveBeenCalledTimes(1);
             });
 
-            // When a payment action is added to a report
-            rerender(withAddedAction(approverProps, CONST.REPORT.ACTIONS.TYPE.REIMBURSED));
+            it('does not refresh an approver-grouped search without an action filter when a payment action is added', () => {
+                // Given a search grouped by approver with no action filter
+                const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {
+                    initialProps: approverProps,
+                });
 
-            // Then no search runs because payment actions do not change approver groups
-            expect(search).not.toHaveBeenCalled();
+                // When a payment action is added to a report
+                rerender(withAddedAction(approverProps, CONST.REPORT.ACTIONS.TYPE.REIMBURSED));
+
+                // Then no search runs because payment actions do not change approver groups
+                expect(search).not.toHaveBeenCalled();
+            });
         });
     });
 
@@ -1512,6 +1533,136 @@ describe('useSearchAutoRefetch', () => {
         });
     });
 
+    describe('policy approval setting changes on bill searches', () => {
+        const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}policy1` as const;
+        const billQueryJSON = buildSearchQueryJSON('type:bill action:pay payer:1');
+        if (!billQueryJSON) {
+            throw new Error('Expected bill pay search query to parse');
+        }
+        const billProps = createMock<UseSearchAutoRefetch>({
+            ...baseProps,
+            queryJSON: billQueryJSON,
+            searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+            searchResults: {
+                ...baseProps.searchResults,
+                search: {
+                    ...baseProps.searchResults?.search,
+                    type: CONST.SEARCH.DATA_TYPES.BILL,
+                    hash: billQueryJSON.hash,
+                },
+            },
+        });
+
+        afterEach(async () => {
+            await Onyx.clear();
+        });
+
+        it('fetches bill search again from the first page when a policy approvalMode changes', async () => {
+            // Given a mounted bill search showing cached results while Approvals is enabled on a policy
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            renderHook(() => useSearchAutoRefetch({...billProps, offset: 50, shouldCalculateTotals: false, shouldCalculateFirstPageTotals: true}));
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // When the policy admin disables Approvals on the policy
+            await Onyx.merge(POLICY_KEY, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill search fetches again from the first page with totals so newly payable bills appear
+            expect(search).toHaveBeenCalledTimes(1);
+            expect(search).toHaveBeenCalledWith({
+                queryJSON: billQueryJSON,
+                searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+                offset: 0,
+                shouldCalculateTotals: true,
+                isLoading: false,
+            });
+        });
+
+        it('defers bill search refetch until Search regains focus after policy approvalMode changes', async () => {
+            // Given a mounted bill search that is blurred while the user edits policy workflows
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            mockUseIsFocused.mockReturnValue(false);
+            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {initialProps: billProps});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the policy admin disables Approvals while Search is not focused
+            await Onyx.merge(POLICY_KEY, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // Then returning to Search immediately fetches the stale bill snapshot without a page reload
+            mockUseIsFocused.mockReturnValue(true);
+            rerender(billProps);
+            await waitForBatchedUpdatesWithAct();
+            expect(search).toHaveBeenCalledTimes(1);
+            expect(search).toHaveBeenCalledWith(expect.objectContaining({queryJSON: billQueryJSON, offset: 0}));
+        });
+
+        it('fetches bill search again when preventSelfApproval changes on an existing policy', async () => {
+            // Given a mounted bill search with self approval allowed on a policy
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, preventSelfApproval: false}));
+            renderHook(() => useSearchAutoRefetch(billProps));
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // When the policy admin enables preventSelfApproval on that policy
+            await Onyx.merge(POLICY_KEY, {preventSelfApproval: true});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill search fetches again so bills eligible for approval stay accurate
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not refetch bill search on unrelated policy edits or when a new policy loads', async () => {
+            // Given a mounted bill search with one policy loaded in Onyx
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', name: 'Old Name', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            renderHook(() => useSearchAutoRefetch(billProps));
+            await waitForBatchedUpdatesWithAct();
+
+            // When an unrelated field changes on that policy and another policy loads for the first time
+            await Onyx.merge(POLICY_KEY, {name: 'New Name'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}policy2`, createMock<Policy>({id: 'policy2', approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no unnecessary search request is sent
+            expect(search).not.toHaveBeenCalled();
+        });
+
+        it('does not refetch non-bill searches when policy approvalMode changes', async () => {
+            // Given a mounted expense search while Approvals is enabled on a policy
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            renderHook(() => useSearchAutoRefetch(baseProps));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the policy admin disables Approvals on the policy
+            await Onyx.merge(POLICY_KEY, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the expense search does not send an unnecessary request
+            expect(search).not.toHaveBeenCalled();
+        });
+
+        it('defers bill search refetch while offline and fetches again once back online', async () => {
+            // Given a mounted bill search while offline
+            await Onyx.set(POLICY_KEY, createMock<Policy>({id: 'policy1', approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}));
+            mockIsOffline = true;
+            const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {initialProps: billProps});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the policy admin disables Approvals while offline
+            await Onyx.merge(POLICY_KEY, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            await waitForBatchedUpdatesWithAct();
+            expect(search).not.toHaveBeenCalled();
+
+            // Then coming back online triggers the deferred bill search refetch
+            mockIsOffline = false;
+            rerender(billProps);
+            await waitForBatchedUpdatesWithAct();
+            expect(search).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe('while Search is inactive', () => {
         // Unedited transactions keep their reference across renders, like in Onyx.
         const transaction1 = createMock<Transaction>({transactionID: '1', amount: 100});
@@ -1720,6 +1871,63 @@ describe('useSearchAutoRefetch', () => {
 
             // Then the refetch goes out right away
             expect(search).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('bill search beta gating', () => {
+        const BULK_ACTION_KEY = `${ONYXKEYS.COLLECTION.BULK_ACTION}billJob1` as const;
+        const billQueryJSON = buildSearchQueryJSON('type:bill');
+
+        beforeEach(() => {
+            mockIsBillPayBetaEnabled = false;
+        });
+
+        afterEach(async () => {
+            mockIsBillPayBetaEnabled = false;
+            await Onyx.clear();
+        });
+
+        it.each([
+            {isBillPayBetaEnabled: false, expectedCalls: 0},
+            {isBillPayBetaEnabled: true, expectedCalls: 1},
+        ])('fetches type:bill again on transaction writes only when newDotBillPay is enabled ($isBillPayBetaEnabled)', async ({isBillPayBetaEnabled, expectedCalls}) => {
+            // Given a type:bill search showing a transaction with or without the newDotBillPay beta
+            mockIsBillPayBetaEnabled = isBillPayBetaEnabled;
+            expect(billQueryJSON).toBeDefined();
+            if (!billQueryJSON) {
+                return;
+            }
+            const transaction = createMock<Transaction>({transactionID: '1', amount: 100});
+            const {rerender} = renderWithResults({transactions_1: row('1')}, {transactions_1: transaction}, {queryJSON: billQueryJSON});
+
+            // When that transaction is edited and the write succeeds
+            rerender({transactions: {transactions_1: createMock<Transaction>({transactionID: '1', amount: 250})}});
+            await signalTransactionWrite(['1']);
+
+            // Then auto-refetch runs only when the user has the newDotBillPay beta
+            expect(search).toHaveBeenCalledTimes(expectedCalls);
+        });
+
+        it.each([
+            {isBillPayBetaEnabled: false, expectedCalls: 0},
+            {isBillPayBetaEnabled: true, expectedCalls: 1},
+        ])('fetches type:bill again after a Select all job finishes only when newDotBillPay is enabled ($isBillPayBetaEnabled)', async ({isBillPayBetaEnabled, expectedCalls}) => {
+            // Given a type:bill search open while a Select all job runs, with or without the newDotBillPay beta
+            mockIsBillPayBetaEnabled = isBillPayBetaEnabled;
+            expect(billQueryJSON).toBeDefined();
+            if (!billQueryJSON) {
+                return;
+            }
+            await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_WORKSPACE});
+            renderHook(() => useSearchAutoRefetch({...baseProps, queryJSON: billQueryJSON}));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the Select all job finishes
+            await Onyx.merge(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, total: 1, failedReportIDs: []});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then auto-refetch runs only when the user has the newDotBillPay beta
+            expect(search).toHaveBeenCalledTimes(expectedCalls);
         });
     });
 });

@@ -52,6 +52,8 @@ const translations = {
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
+        attachPDF: 'Attach PDF',
+        replacePDF: 'Replace PDF',
         createFailed: 'We couldn’t create this bill. Please try again.',
         payBills: ({count}: {count: number}) => ({one: 'Pay 1 bill', other: `Pay ${count} bills`}),
         approveBills: ({count}: {count: number}) => ({one: 'Approve 1 bill', other: `Approve ${count} bills`}),
@@ -654,6 +656,7 @@ const translations = {
         copyToClipboard: 'Copy to clipboard',
         thisIsTakingLongerThanExpected: 'This is taking longer than expected...',
         domains: 'Domains',
+        actionRequired: 'Action required',
         duplicate: 'Duplicate',
         duplicated: 'Duplicated',
         duplicateExpense: 'Duplicate expense',
@@ -862,6 +865,13 @@ const translations = {
             yourCardHasBeenFrozen: 'Your card has been frozen',
             weFrozeYourCard:
                 "We've frozen your card to prevent further charges. Please reach out to <concierge-link>Concierge</concierge-link> if you're concerned your card has been compromised.",
+            terminateCard: 'Terminate card',
+            ifYouDoNotReviewWeWillTerminateCard: "If you do not review this transaction, we'll terminate your card, and you'll need to request a replacement.",
+            cardTerminated: 'Card terminated',
+            yourCardHasBeenTerminated: 'Your card has been terminated',
+            weTerminatedYourCard:
+                "We've terminated your card to keep your account safe. You can request a replacement anytime, or <concierge-link>reach out to Concierge</concierge-link> if you think this was fraud.",
+            goToCardDetails: 'Go to card details',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',
@@ -1544,6 +1554,7 @@ const translations = {
         },
         biggestChanges: 'Biggest changes',
         noSpenderData: 'No spender data for this period.',
+        topSubmitters: 'Top submitters',
         noViolationData: 'No violation data for this period.',
         noSubmittersWithHistory: 'No submitters with 3 months of activity.',
         noApproversWithHistory: 'No approvers with 3 months of activity.',
@@ -1558,9 +1569,22 @@ const translations = {
         efficiency: 'Efficiency',
         workflowEfficiency: 'Workflow efficiency',
         averageProcessingTime: 'Average processing time',
-        longestToSubmit: 'Longest to submit',
-        slowestToApprove: 'Slowest to approve',
-        mostTimeToPay: 'Most time to pay',
+        // @context Title of a chart that ranks submitters by how long they take to submit reports. A duration label ("time taken to submit"), not "it's time to submit".
+        longestToSubmit: 'Time to submit',
+        // @context Title of a chart that ranks approvers by how long they take to approve reports. A duration label ("time taken to approve"), not "it's time to approve".
+        slowestToApprove: 'Time to approve',
+        // @context Title of a chart that ranks payers by how long they take to pay reports. A duration label ("time taken to pay"), not "it's time to pay".
+        mostTimeToPay: 'Time to pay',
+        sortOrder: {
+            slowest: 'Slowest',
+            fastest: 'Fastest',
+        },
+        fullyAutomated: {
+            title: 'Fully automated',
+            submitted: 'Every report in this range was submitted by rules or an AI agent.',
+            approved: 'Every report in this range was approved by rules or an AI agent.',
+            paid: 'Every report in this range was paid automatically.',
+        },
         averageDays: 'Average days',
         runningTotal: 'Running total',
         futureExpensesNotShown: (amount: string) => `Not shown: ${amount} in future expenses.`,
@@ -1598,6 +1622,7 @@ const translations = {
             setUp: 'Set up',
             create: 'Create',
             lessThanHours: (formattedHours: string) => `<${formattedHours} hours`,
+            lessThanDays: (formattedDays: string) => `<${formattedDays} days`,
         },
         exclude: {
             title: 'Exclude',
@@ -3692,6 +3717,8 @@ const translations = {
                 title: 'Authorize direct debit',
                 subtitle: 'Our payments partner needs your permission to debit this bank account when you pay global reimbursements. This should only take a minute.',
                 authorizationFailed: "We couldn't confirm that authorization for this bank account. Please try again.",
+                redirectingHeading: 'One more step',
+                redirectingDescription: "Next, you'll authorize our payments partner to debit this bank account when you pay global reimbursements.",
             },
             inReview: {
                 title: 'In review',
@@ -3781,6 +3808,9 @@ const translations = {
             plaidBrokenReconnect: 'Fix your Plaid connection for a more accurate Expensify Card limit',
             plaidConnectForLimit: 'Connect to Plaid for a more accurate Expensify Card limit',
             connect: 'Connect',
+            debitBlocked: 'Your bank blocked test transactions to this account',
+            insufficientFunds: 'Test transactions failed due to insufficient funds',
+            validationFailedFallback: 'Your bank blocked test transactions to this account. <concierge-link>Contact Concierge</concierge-link>',
         },
         linkPlaid: {
             title: 'Connect to Plaid',
@@ -3790,6 +3820,16 @@ const translations = {
             failureDescription: '<muted-text>Please try again or <concierge-link>reach out to Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Wrong bank account',
             wrongAccountDescription: 'Please select the matching bank account in Plaid.',
+        },
+        fixBankAccount: {
+            title: 'Fix bank account',
+            debitBlockedBody:
+                "Your bank blocked the test transactions to this account.<br/><br/>Please have them whitelist Expensify's ACH IDs:<bullet-list><bullet-item aria-label='1 2 7 0 2 3 9 4 5 0'>1270239450</bullet-item><bullet-item aria-label='2 2 7 0 2 3 9 4 5 0'>2270239450</bullet-item><bullet-item aria-label='4 2 7 0 2 3 9 4 5 0'>4270239450</bullet-item></bullet-list>Then, resend the test transactions below.",
+            insufficientFundsBody: 'Test transactions failed due to insufficient funds. Once funds are available, use the button below.',
+            resendButton: 'Resend transactions',
+            successTitle: 'Transactions sent!',
+            successBody: 'Check your bank account in the next 1-2 business days.',
+            successButton: 'Got it',
         },
         assignedCards: 'Cards',
         assignedCardsDescription: 'Transactions from assigned cards sync automatically.',
@@ -7799,6 +7839,19 @@ const translations = {
                 label: 'Expensify Card settlement account',
                 description: "Choose your settlement account and we'll create the payment in Campfire.",
             },
+            settlementStream: {
+                sync: (currency: string) => `Sync ${currency} Expensify Card settlements`,
+                description: (currency: string) => `We'll create each ${currency} settlement in Campfire as a journal entry between the two accounts below.`,
+                selectAccountsFirst: 'Select both accounts to turn this on.',
+                bankAccount: {
+                    label: (currency: string) => `${currency} settlement account`,
+                    description: (currency: string) => `Choose the ${currency} bank account your Expensify Card settlements are paid from.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency} Expensify Card account`,
+                    description: (currency: string) => `Choose the ${currency} account that tracks your Expensify Card balance in Campfire.`,
+                },
+            },
             syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
             travelBillingSettlementAccount: {
                 label: 'Consolidated Travel Billing settlement account',
@@ -10273,6 +10326,10 @@ const translations = {
                 one: 'Are you sure you want to delete this rate?',
                 other: 'Are you sure you want to delete these rates?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Deleting this rate will turn off auto-update for government rates. Are you sure?',
+                other: 'Deleting these rates will turn off auto-update for government rates. Are you sure?',
+            }),
             amountPerUnit: (unit: string) => `Amount per ${unit}`,
             startDate: 'Start date',
             endDate: 'End date',
@@ -11559,6 +11616,7 @@ const translations = {
                 findSuggestion: 'Find a rule',
                 emptySuggestionsTitle: 'No suggestions available',
                 emptySuggestionsSubtitle: 'Try writing your own rule.',
+                noMatchingSuggestions: `<muted-text-label>We couldn't find a matching rule. <a>Create your own</a>.</muted-text-label>`,
                 gotIt: 'Got it',
             },
         },
@@ -12483,6 +12541,7 @@ const translations = {
             monthEndClose: 'Month end close',
             exceptions: 'Exceptions',
             missingReceipt: 'Missing receipt',
+            missingCoding: 'Missing coding',
             audit: 'Audit',
             outOfPolicy: 'Out of policy',
             export: 'Awaiting export',
@@ -12568,6 +12627,10 @@ const translations = {
             emptyMissingReceiptResults: {
                 title: 'No missing receipts',
                 subtitle: 'Every draft and outstanding card expense has a receipt.',
+            },
+            emptyMissingCodingResults: {
+                title: 'No missing coding',
+                subtitle: 'Every unreported, draft and outstanding expense has a category.',
             },
             emptyOutOfPolicyResults: {
                 title: 'No out of policy expenses',
@@ -12810,6 +12873,13 @@ const translations = {
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Other',
             },
+            approvalChange: {
+                label: 'Approval change',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Bypass',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Add',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Reassign',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'None',
+            },
             withdrawalType: {
                 [CONST.SEARCH.WITHDRAWAL_TYPE.EXPENSIFY_CARD]: 'Expensify Card',
                 [CONST.SEARCH.WITHDRAWAL_TYPE.REIMBURSEMENT]: 'Reimbursement',
@@ -12933,6 +13003,7 @@ const translations = {
             description: 'Select the report to keep. All expenses will be moved into it and the other reports will be deleted.',
             exportedWarning: 'One or more selected reports have already been exported to an accounting integration. Merging them may cause duplicate data if they are exported again.',
             reportFieldsMismatch: '<strong>These reports have different report field values.</strong> To merge them, make the report fields match on each report first.',
+            tooManyReports: `You can merge up to ${CONST.REPORT.MAX_REPORTS_TO_MERGE} reports at a time. Please select fewer reports.`,
             listPage: {
                 noEligibleReportsFound: 'No eligible reports found',
                 noEligibleReportsFoundSubtitle: "You don't have any reports that can be merged.",
@@ -13056,9 +13127,11 @@ const translations = {
                     automaticActionTwo: 'accounting settings',
                     manual: (label: string) => `marked this report as manually exported to ${label}.`,
                     automaticActionThree: 'and successfully created a record for',
+                    automaticActionThreeExistingRecord: 'and found the existing record for',
                     reimburseableLink: 'out-of-pocket expenses',
                     nonReimbursableLink: 'company card expenses',
                     travelCardLink: 'travel card expenses',
+                    viewBill: 'View bill',
                     pending: (label: string) => `started exporting this report to ${label}...`,
                 },
                 integrationsMessage: (errorMessage: string, label: string, linkText?: string, linkURL?: string) =>
@@ -14438,6 +14511,7 @@ const translations = {
             completeHrSetup: 'Complete HR setup',
             theresAProblemWithAnHRConnection: "There's a problem with an HR connection",
             theresAProblemWithYourAgent: "There's a problem with your agent(s)",
+            aBankAccountFailedValidation: 'A bank account has failed validation',
             theresAProblemWithAGmailConnection: "There's a problem with a Gmail connection",
         },
     },
@@ -14804,6 +14878,8 @@ const translations = {
             title: 'Admins',
             findAdmin: 'Find admin',
             primaryContact: 'Primary contact',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `The primary contact is the main point of contact for ${domainName} and will receive bills sent to this domain's bill pay address ${billPayAddress}`,
             addPrimaryContact: 'Add primary contact',
             setPrimaryContactError: 'Unable to set primary contact. Please try again later.',
             consolidatedDomainBilling: 'Consolidated domain billing',

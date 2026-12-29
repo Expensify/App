@@ -10,8 +10,6 @@ type ViewableItemsChanged = NonNullable<FlatListProps<unknown>['onViewableItemsC
 
 type ViewToken = Parameters<ViewableItemsChanged>[0]['viewableItems'][number];
 
-type ViewabilityConfig = NonNullable<FlatListProps<unknown>['viewabilityConfig']>;
-
 type CellRendererProps<T> = NonNullable<FlatListProps<T>['CellRendererComponent']> extends React.ComponentType<infer P> ? P : never;
 
 type TextInputScrollEvent = Parameters<NonNullable<TextInputProps['onScroll']>>[0];
@@ -32,4 +30,4 @@ type ViewClickEvent = Parameters<NonNullable<ViewProps['onClick']>>[0];
 
 type ViewMouseLeaveEvent = Parameters<NonNullable<ViewProps['onMouseLeave']>>[0];
 
-export type {CellRendererProps, HardwareBackPressEvent, SingleImageSource, TextInputScrollEvent, ViewabilityConfig, ViewClickEvent, ViewKeyDownEvent, ViewMouseLeaveEvent, ViewToken};
+export type {CellRendererProps, HardwareBackPressEvent, SingleImageSource, TextInputScrollEvent, ViewClickEvent, ViewKeyDownEvent, ViewMouseLeaveEvent, ViewToken};
