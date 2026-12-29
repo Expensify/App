@@ -13,7 +13,8 @@ set -euo pipefail
 
 MOBILE_EXPENSIFY_GIT_DIR="${MOBILE_EXPENSIFY_GIT_DIR:-.github/mobile-expensify-repo}"
 
-git fetch origin main --no-tags --depth=1
+# See "Fast fetch" in .github/workflows/README.md for the setting
+git -c core.alternateRefsCommand=true fetch origin main --no-tags --depth=1
 
 PR_HASH=$(git rev-parse HEAD:Mobile-Expensify)
 MAIN_HASH=$(git rev-parse origin/main:Mobile-Expensify)

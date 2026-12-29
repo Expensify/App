@@ -2746,4 +2746,141 @@ describe('SearchPageNarrow', () => {
         // Then the player is reset once, as on any other wide visit to Search
         expect(mockResetVideoPlayerData).toHaveBeenCalledTimes(1);
     });
+
+    describe('bill search beta gating', () => {
+        const BILL_QUERY = 'type:bill';
+
+        it('shows the invalid search error and skips fetching when newDotBillPay is off', async () => {
+            // Given a user without the newDotBillPay beta opening /search?q=type:bill
+            mockSearchQueryParam.mockReturnValue(BILL_QUERY);
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, []);
+            });
+
+            // When the Search page renders
+            renderPage(BILL_QUERY);
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then Search does not request bill results from Auth and shows the invalid search error instead
+            expect(mockSearch).not.toHaveBeenCalled();
+            expect(screen.getByText("That search isn't valid. Try adjusting your search criteria.")).toBeOnTheScreen();
+        });
+
+        it('hides cached bill rows and shows the invalid search error when newDotBillPay is turned off', async () => {
+            // Given a cached type:bill snapshot left in Onyx after the user loses the newDotBillPay beta
+            const billQueryJSON = SearchQueryUtils.buildSearchQueryJSON(BILL_QUERY);
+            expect(billQueryJSON).toBeDefined();
+            if (!billQueryJSON) {
+                return;
+            }
+            const reportSnapshot = getExpenseSnapshot(false);
+            const billSnapshot: SearchResults = {
+                ...reportSnapshot,
+                search: {
+                    ...reportSnapshot.search,
+                    type: CONST.SEARCH.DATA_TYPES.BILL,
+                    hash: billQueryJSON.hash,
+                    sortBy: billQueryJSON.sortBy,
+                    sortOrder: billQueryJSON.sortOrder,
+                    hasResults: true,
+                },
+                data: {
+                    ...reportSnapshot.data,
+                    [`${ONYXKEYS.COLLECTION.REPORT}9001`]: createMock<Report>({
+                        reportID: '9001',
+                        type: CONST.REPORT.TYPE.BILL,
+                        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                        statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                    }),
+                },
+            };
+            mockSearchQueryParam.mockReturnValue(BILL_QUERY);
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, []);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${billQueryJSON?.hash}`, billSnapshot);
+            });
+
+            // When the Search page renders
+            renderPage(BILL_QUERY);
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then the cached bill rows are not rendered and the invalid search error is shown instead
+            expect(mockRenderExpenseReportSearchView).not.toHaveBeenCalled();
+            expect(screen.getByText("That search isn't valid. Try adjusting your search criteria.")).toBeOnTheScreen();
+        });
+
+        it('fetches type:bill results once newDotBillPay is enabled', async () => {
+            // Given a user with the newDotBillPay beta opening /search?q=type:bill
+            mockSearchQueryParam.mockReturnValue(BILL_QUERY);
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+            });
+
+            // When the Search page renders
+            renderPage(BILL_QUERY);
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then Search requests bill results normally and does not show the invalid search error
+            expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({queryJSON: expect.objectContaining({type: CONST.SEARCH.DATA_TYPES.BILL})}));
+            expect(screen.queryByText("That search isn't valid. Try adjusting your search criteria.")).not.toBeOnTheScreen();
+        });
+
+        it('waits for betas to load before requesting a type:bill search', async () => {
+            // Given betas have not loaded yet when /search?q=type:bill opens
+            mockSearchQueryParam.mockReturnValue(BILL_QUERY);
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, null);
+            });
+
+            // When the Search page renders before betas arrive
+            renderPage(BILL_QUERY);
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then Search neither queries Auth nor flashes the invalid search error yet
+            expect(mockSearch).not.toHaveBeenCalled();
+            expect(screen.queryByText("That search isn't valid. Try adjusting your search criteria.")).not.toBeOnTheScreen();
+
+            // When betas finish loading with newDotBillPay enabled
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+            });
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then Search requests the bill results
+            expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({queryJSON: expect.objectContaining({type: CONST.SEARCH.DATA_TYPES.BILL})}));
+        });
+
+        it('renders without crashing when the query includes more than one type', async () => {
+            // Given a wide Search page opened with a query that has more than one type, where the parser returns an array
+            const multiTypeQuery = 'type:expense,invoice';
+            mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: false, isSmallScreenWidth: false}));
+            mockSearchQueryParam.mockReturnValue(multiTypeQuery);
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, []);
+            });
+
+            // When the Search page renders
+            renderPage(multiTypeQuery);
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then Search stays mounted and sends the query to Auth so Auth can return the invalid search error
+            expect(mockSearch).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    queryJSON: expect.objectContaining({type: [CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.INVOICE]}),
+                }),
+            );
+        });
+    });
 });
