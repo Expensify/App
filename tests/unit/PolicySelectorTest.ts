@@ -182,7 +182,15 @@ describe('lastWorkspaceNumberSelector', () => {
 
 describe('policyMapper', () => {
     const login = 'admin@example.com';
-    const workspace = buildPolicy({id: '1', name: 'Design', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN, owner: login, outputCurrency: 'USD', areInvoicesEnabled: true});
+    const workspace = buildPolicy({
+        id: '1',
+        name: 'Design',
+        type: CONST.POLICY.TYPE.TEAM,
+        role: CONST.POLICY.ROLE.ADMIN,
+        owner: login,
+        outputCurrency: CONST.CURRENCY.USD,
+        areInvoicesEnabled: true,
+    });
 
     it.each([
         {state: 'active', archivedDate: undefined, isActive: true},
