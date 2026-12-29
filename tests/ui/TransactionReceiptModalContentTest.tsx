@@ -504,23 +504,76 @@ describe('TransactionReceiptModalContent', () => {
             await waitFor(() => expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]));
         });
 
-        it('fetches the image on web only when it is rotated', async () => {
-            // Given a receipt opened on web
-            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
-            jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1);
-            jest.mocked(cropOrRotateImage).mockRejectedValueOnce(new Error('Edit failed'));
-            render(receiptViewer(remoteSourceA));
-            await waitForBatchedUpdatesWithAct();
-            expect(fetchImage).not.toHaveBeenCalled();
+        describe('on web', () => {
+            beforeEach(() => {
+                jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
+            });
 
-            // When the user rotates it
-            fireEvent.press(screen.getByText('common.rotate'));
+            afterEach(() => {
+                jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
+            });
 
-            // Then the edit gets its own copy, and releases it when it has finished
-            await waitFor(() => expect(cropOrRotateImage).toHaveBeenCalledWith(blobUrl1, expect.anything(), expect.anything()));
-            expect(fetchImage).toHaveBeenCalledWith(remoteSourceA, 'token-1');
-            await waitFor(() => expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]));
-            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
+            function pressEdit(edit: string) {
+                if (edit === 'rotate') {
+                    fireEvent.press(screen.getByText('common.rotate'));
+                    return;
+                }
+                fireEvent.press(screen.getByText('receipt.crop'));
+                fireEvent.press(screen.getByText('Select crop'));
+                fireEvent.press(screen.getByText('common.save'));
+            }
+
+            it.each([
+                {edit: 'rotate', result: 'succeeds'},
+                {edit: 'rotate', result: 'fails'},
+                {edit: 'crop', result: 'succeeds'},
+                {edit: 'crop', result: 'fails'},
+            ])('gets the image only for a $edit, and releases it when the edit $result', async ({edit, result}) => {
+                // Given a receipt that is open, which alone must not download the image a second time
+                const pendingEdit = Promise.withResolvers<CustomRNImageManipulatorResult>();
+                jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1);
+                jest.mocked(cropOrRotateImage).mockReturnValueOnce(pendingEdit.promise);
+                render(receiptViewer(remoteSourceA));
+                await waitForBatchedUpdatesWithAct();
+                expect(fetchImage).not.toHaveBeenCalled();
+
+                // When the user edits it
+                pressEdit(edit);
+
+                // Then the edit gets its own image, which stays available while it is being read
+                await waitFor(() => expect(cropOrRotateImage).toHaveBeenCalledWith(blobUrl1, expect.anything(), expect.anything()));
+                expect(jest.mocked(fetchImage).mock.calls).toEqual([[remoteSourceA, 'token-1']]);
+                expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+
+                // Then the image is released once, however the edit ends
+                if (result === 'succeeds') {
+                    pendingEdit.resolve({uri: manipulatedUri, width: 640, height: 480, size: 12, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+                } else {
+                    pendingEdit.reject(new Error('Edit failed'));
+                }
+                await waitFor(() => expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]));
+                expect(replaceReceipt).toHaveBeenCalledTimes(result === 'succeeds' ? 1 : 0);
+                expect(fetchImage).toHaveBeenCalledTimes(1);
+            });
+
+            it.each(['rotate', 'crop'])('tells the user when the image for a %s cannot be downloaded', async (edit) => {
+                // Given an open receipt whose image cannot be downloaded
+                jest.mocked(fetchImage).mockRejectedValueOnce(new Error('Offline'));
+                render(receiptViewer(remoteSourceA));
+                await waitForBatchedUpdatesWithAct();
+
+                // When the user edits it
+                pressEdit(edit);
+
+                // Then the user is told once that the edit failed, and the receipt is kept
+                await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+                expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: 'attachmentPicker.errorWhileConvertingImage'}));
+                expect(cropOrRotateImage).not.toHaveBeenCalled();
+                expect(replaceReceipt).not.toHaveBeenCalled();
+
+                // Then the same button works again, and a failed crop keeps the editor open
+                await waitFor(() => expect(screen.getByRole('button', {name: edit === 'crop' ? 'common.save' : 'common.rotate'})).not.toBeDisabled());
+            });
         });
     });
 });

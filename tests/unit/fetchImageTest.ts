@@ -85,10 +85,11 @@ describe('fetchImage', () => {
     describe('web', () => {
         const originalFetch = global.fetch;
         const mockFetch = getGlobalFetchMock({blob: () => Promise.resolve(new Blob())});
+        let createObjectURLSpy: jest.SpyInstance<string, [Blob | MediaSource]>;
 
         beforeAll(() => {
             global.fetch = mockFetch;
-            jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:https://new.expensify.com/1234-5678');
+            createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:https://new.expensify.com/1234-5678');
         });
 
         afterAll(() => {
@@ -126,19 +127,51 @@ describe('fetchImage', () => {
             });
         });
 
-        it('uses the copy the browser saved instead of asking the server', async () => {
-            // Given a receipt image that the viewer already showed and saved
-            const webFetchImage = loadWebFetchImage();
-            const match = jest.fn(() => Promise.resolve(createMock<Response>({ok: true, blob: () => Promise.resolve(new Blob())})));
-            Object.defineProperty(global, 'caches', {value: {open: () => Promise.resolve({match})}, configurable: true});
+        describe('with a copy that the viewer saved', () => {
+            const mockMatch = jest.fn<Promise<Response | undefined>, [string, {cacheName: string}]>();
+            const createSavedCopy = (contentType: string, content: string) => createMock<Response>({headers: {get: () => contentType}, blob: () => Promise.resolve(new Blob([content]))});
 
-            // When it is needed for an edit
-            await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
-            Reflect.deleteProperty(global, 'caches');
+            beforeEach(() => {
+                Object.defineProperty(window, 'caches', {configurable: true, value: {match: mockMatch}});
+            });
 
-            // Then no request is sent
-            expect(match).toHaveBeenCalledWith(RECEIPT_URL);
-            expect(mockFetch).not.toHaveBeenCalled();
+            afterEach(() => {
+                Reflect.deleteProperty(window, 'caches');
+            });
+
+            it('uses the saved copy instead of asking the server', async () => {
+                // Given a receipt image that the viewer already showed and saved
+                const webFetchImage = loadWebFetchImage();
+                const savedContent = 'the saved photo';
+                mockMatch.mockResolvedValueOnce(createSavedCopy('image/jpeg', savedContent));
+
+                // When it is needed for an edit
+                await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
+
+                // Then the edit gets the saved copy, and no request is sent
+                expect(mockMatch).toHaveBeenCalledWith(RECEIPT_URL, {cacheName: CONST.CACHE_NAME.AUTH_IMAGES});
+                expect(createObjectURLSpy.mock.lastCall?.[0]).toHaveProperty('size', savedContent.length);
+                expect(mockFetch).not.toHaveBeenCalled();
+            });
+
+            it.each([
+                ['is not an image', createSavedCopy('text/html', 'error page')],
+                ['is empty', createSavedCopy('image/jpeg', '')],
+                ['is missing', undefined],
+            ])('asks the server once when the copy %s', async (_reason, savedCopy) => {
+                // Given no saved copy that can be edited
+                const webFetchImage = loadWebFetchImage();
+                mockMatch.mockResolvedValueOnce(savedCopy);
+
+                // When the image is needed for an edit
+                await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
+
+                // Then it comes from the server, with the token the server needs
+                expect(mockFetch).toHaveBeenCalledTimes(1);
+                expect(mockFetch).toHaveBeenCalledWith(RECEIPT_URL, {
+                    headers: {[CONST.CHAT_ATTACHMENT_TOKEN_KEY]: ENCRYPTED_TOKEN},
+                });
+            });
         });
 
         it('sends no token header to a host outside Expensify', async () => {
