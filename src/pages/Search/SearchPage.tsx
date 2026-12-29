@@ -25,6 +25,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {searchInServer} from '@libs/actions/Report';
 import {clearFooterConversion, search} from '@libs/actions/Search';
+import {shouldHideBillSearch} from '@libs/BillUtils';
 import {isStaleWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
@@ -182,10 +183,18 @@ function SearchPage({route}: SearchPageProps) {
 
     const hasStaleHoldTimedOut = staleHoldTimedOutHash !== undefined && staleHoldTimedOutHash === currentQueryHash;
 
+    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
+    const isBillSearchHidden = shouldHideBillSearch(currentSearchQueryJSON?.type, isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY) !== false);
+
     // Only a filter refinement is worth holding for. A sidebar item or saved search is a different search, so its
     // results area starts from the skeleton rather than showing rows that belong to the query the user just left.
     const shouldHoldLastResolvedSearch =
-        !shouldUseLiveData && !isSearchResolvedForCurrentQuery && !!lastResolvedSearch && !hasStaleHoldTimedOut && isQueryARefinement(currentSearchQueryJSON?.inputQuery);
+        !isBillSearchHidden &&
+        !shouldUseLiveData &&
+        !isSearchResolvedForCurrentQuery &&
+        !!lastResolvedSearch &&
+        !hasStaleHoldTimedOut &&
+        isQueryARefinement(currentSearchQueryJSON?.inputQuery);
     const pageQueryJSON = currentSearchQueryJSON ?? pendingCardSearchQueryJSON;
     const contentQueryJSON = shouldHoldLastResolvedSearch ? lastResolvedSearch.queryJSON : pageQueryJSON;
     const contentSearchResults = shouldHoldLastResolvedSearch ? lastResolvedSearch.searchResults : searchResults;
@@ -194,7 +203,7 @@ function SearchPage({route}: SearchPageProps) {
     const handleSearchAction = (value: SearchParams | string) => {
         if (typeof value === 'string') {
             searchInServer(value);
-        } else {
+        } else if (!shouldHideBillSearch(value.queryJSON.type, isBillPayBetaEnabled)) {
             search({...value, shouldReturnTripRooms: isTravelApprovalEnabled});
         }
     };

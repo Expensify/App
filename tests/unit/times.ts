@@ -2,7 +2,7 @@ import times from '@src/utils/times';
 
 describe('times', () => {
     it('should create an array of n elements', () => {
-        const result = times(3);
+        const result = times(3, (i) => i);
         expect(result).toEqual([0, 1, 2]);
     });
 
@@ -12,7 +12,7 @@ describe('times', () => {
     });
 
     it('should create an empty array if n is 0', () => {
-        const result = times(0);
+        const result = times(0, (i) => i);
         expect(result).toEqual([]);
     });
 

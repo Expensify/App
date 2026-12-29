@@ -67,6 +67,8 @@ type UseAutocompleteSuggestionsParams = {
     isDefaultRoomsBetaEnabled: boolean;
     /** Trip searches return trip rooms with the TravelApproval beta, which have their own statuses and no group-by */
     isTravelApprovalBetaEnabled: boolean;
+    /** Bill searches stay hidden without the newDotBillPay beta, so `type:bill` is only suggested when enabled */
+    isBillPayBetaEnabled?: boolean;
     countryCode: OnyxEntry<number>;
     loginList: OnyxEntry<Record<string, unknown>>;
     policies: NonNullable<OnyxCollection<Policy>>;
@@ -156,6 +158,7 @@ function useAutocompleteSuggestions({
     draftComments,
     isDefaultRoomsBetaEnabled,
     isTravelApprovalBetaEnabled,
+    isBillPayBetaEnabled = false,
     countryCode,
     loginList,
     policies,
@@ -432,7 +435,13 @@ function useAutocompleteSuggestions({
             });
         }
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE: {
-            const filteredTypes = DATA_TYPE_VALUES.filter((type) => type.toLowerCase().includes(autocompleteValue.toLowerCase()) && !alreadyAutocompletedKeys.has(type.toLowerCase())).sort();
+            const lowerAutocompleteValue = autocompleteValue.toLowerCase();
+            const filteredTypes = DATA_TYPE_VALUES.filter(
+                (type) =>
+                    (isBillPayBetaEnabled || type !== CONST.SEARCH.DATA_TYPES.BILL) &&
+                    type.toLowerCase().includes(lowerAutocompleteValue) &&
+                    !alreadyAutocompletedKeys.has(type.toLowerCase()),
+            ).sort();
 
             return filteredTypes.map((type) => ({filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.TYPE, text: type}));
         }

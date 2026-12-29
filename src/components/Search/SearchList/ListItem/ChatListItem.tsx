@@ -2,7 +2,6 @@ import FSClassView from '@components/FSClassView';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
-import type {ListItem} from '@components/SelectionList/types';
 
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useOnyx from '@hooks/useOnyx';
@@ -12,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import FS from '@libs/Fullstory';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {isReportActionListItemType} from '@libs/SearchUIUtils';
 
 import ReportActionItem from '@pages/inbox/report/ReportActionItem';
 
@@ -20,12 +20,25 @@ import {getStableReportSelector} from '@src/selectors/Report';
 
 import React from 'react';
 
-import type {ChatListItemProps, ReportActionListItemType} from './types';
+import type {ChatListItemProps, ReportActionListItemType, SearchListItem} from './types';
 
 /**
  * A chat message (report action) row in search results.
  */
-function ChatListItem<TItem extends ListItem>({
+function ChatListItem({item, ...props}: ChatListItemProps<SearchListItem>) {
+    // The chat list only renders report action rows here. Any other row has no message to show.
+    if (!isReportActionListItemType(item)) {
+        return null;
+    }
+    return (
+        <ChatListItemInner
+            {...props}
+            item={item}
+        />
+    );
+}
+
+function ChatListItemInner({
     item,
     showTooltip,
     isDisabled,
@@ -35,13 +48,12 @@ function ChatListItem<TItem extends ListItem>({
     onFocus,
     onLongPressRow,
     shouldSyncFocus,
-}: ChatListItemProps<TItem>) {
+}: Omit<ChatListItemProps<SearchListItem>, 'item'> & {item: ReportActionListItemType}) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
-    const reportActionItem = item as unknown as ReportActionListItemType;
-    const [reportStable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportActionItem?.reportID}`, {selector: getStableReportSelector});
-    const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportActionItem?.childReportID}`);
+    const [reportStable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${item.reportID}`, {selector: getStableReportSelector});
+    const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${item.childReportID}`);
     const [chatReportStable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportStable?.chatReportID)}`, {selector: getStableReportSelector});
-    const reportsParentHierarchy = useReportsParentHierarchy(reportActionItem?.reportID);
+    const reportsParentHierarchy = useReportsParentHierarchy(item.reportID);
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
     const StyleUtils = useStyleUtils();
@@ -83,7 +95,7 @@ function ChatListItem<TItem extends ListItem>({
                 forwardedFSClass={fsClass}
             >
                 <ReportActionItem
-                    action={reportActionItem}
+                    action={item}
                     report={reportStable}
                     transactionThreadReport={transactionThreadReport}
                     chatReport={chatReportStable}

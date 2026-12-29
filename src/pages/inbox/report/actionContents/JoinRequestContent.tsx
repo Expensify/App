@@ -15,7 +15,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {policyNameSelector} from '@src/selectors/Policy';
 import type {ReportAction} from '@src/types/onyx';
-import type {JoinWorkspaceResolution} from '@src/types/onyx/OriginalMessage';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -33,7 +32,7 @@ function JoinRequestContent({action, actionOwnerReportID, policyID}: JoinRequest
     const originalMessage = getOriginalMessage(action);
     const [requesterDetails] = usePersonalDetail(originalMessage?.accountID);
 
-    const isJoinRequestUnresolved = originalMessage?.choice === ('' as JoinWorkspaceResolution);
+    const isJoinRequestUnresolved = originalMessage?.choice === '';
 
     return (
         <View>
