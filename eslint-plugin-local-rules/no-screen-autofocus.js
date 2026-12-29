@@ -34,13 +34,15 @@ function create(context) {
 
             // A field revealed by a later choice can legitimately need immediate focus.
             for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
-                if (
-                    ancestor.type === 'LogicalExpression' ||
-                    ancestor.type === 'ConditionalExpression' ||
-                    ancestor.type === 'ArrowFunctionExpression' ||
-                    ancestor.type === 'FunctionExpression'
-                ) {
+                if (ancestor.type === 'LogicalExpression' || ancestor.type === 'ConditionalExpression') {
                     return;
+                }
+                // A function passed as a JSX child can render the field on entry. Keep other callbacks, such as press handlers, out of scope.
+                if (ancestor.type === 'ArrowFunctionExpression' || ancestor.type === 'FunctionExpression') {
+                    const container = ancestor.parent;
+                    if (container.type !== 'JSXExpressionContainer' || container.parent.type !== 'JSXElement') {
+                        return;
+                    }
                 }
                 if (ancestor.type === 'JSXElement' && ancestor.openingElement.name.name === 'ScreenWrapper') {
                     context.report({node, messageId: 'immediateFocus'});
