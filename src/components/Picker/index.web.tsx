@@ -12,7 +12,7 @@ function Picker<TPickerValue>({ref, ...props}: BasePickerProps<TPickerValue>) {
                 return;
             }
             const index = e.target.selectedIndex;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the DOM gives every option value as a string, so this is a TPickerValue only when the items have string values, as in LocalePicker, the only caller in the app. The true callback type is TPickerValue | string | undefined, because the picker library can also send a placeholder value or undefined; that change needs 3 more files (types.ts, LocalePicker.tsx and Picker.stories.tsx). The value is passed on unchanged as before
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the DOM gives the option value as a string, and we pass it on unchanged. A placeholder can also send null or undefined, so the true callback type needs changes in the shared picker types and their callers
             const value = e.target.options[index].value as TPickerValue;
             onChange(value, index);
         },
