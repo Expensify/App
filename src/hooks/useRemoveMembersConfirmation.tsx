@@ -53,6 +53,11 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
     const isWaitingForRemovalRef = useRef(false);
     const pendingRemovalEmailsRef = useRef<string[]>([]);
     const pendingOnMembersRemovedRef = useRef<RemoveMembersConfirmationCallbacks['onMembersRemoved']>(undefined);
+    const latestOnMembersRemovedRef = useRef(onMembersRemoved);
+
+    useEffect(() => {
+        latestOnMembersRemovedRef.current = onMembersRemoved;
+    }, [onMembersRemoved]);
 
     const canRemovalBeBlocked = !!policy?.areExpensifyCardsEnabled;
 
@@ -95,7 +100,8 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
             return;
         }
         pendingRemovalEmailsRef.current = blockedEmails;
-        pendingOnMembersRemovedRef.current = onMembersRemoved;
+        // The workflows can change while the admin decides, so this uses the latest callback instead of the one from when the modal opened
+        pendingOnMembersRemovedRef.current = latestOnMembersRemovedRef.current;
         removeMembers(policy, blockedEmails, policyMemberEmailsToAccountIDs, true);
     };
 

@@ -148,6 +148,40 @@ describe('useRemoveMembersConfirmation', () => {
         expect(onMembersRemovedAfterRemoval).not.toHaveBeenCalled();
     });
 
+    it('runs the latest onMembersRemoved after Submit and remove', async () => {
+        // Given the server removed one member and blocked the other, and "Submit and remove" is waiting for the admin
+        let answerSubmitAndRemove: (result: {action: string}) => void = () => {};
+        mockShowConfirmModal.mockResolvedValueOnce({action: ModalActions.CONFIRM}).mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    answerSubmitAndRemove = resolve;
+                }),
+        );
+        const blockedPolicy = {...POLICY, employeeList: {[BLOCKED_EMAIL]: {email: BLOCKED_EMAIL}}};
+        const onMembersRemovedWhenAsked = jest.fn();
+        const {hook} = await confirmRemoval([BLOCKED_EMAIL, REMOVED_EMAIL]);
+        hook.rerender({currentPolicy: blockedPolicy, onMembersRemoved: onMembersRemovedWhenAsked});
+        await respondWithBlockedMember();
+
+        // When the workflows change while the admin decides, and the admin confirms "Submit and remove"
+        const onMembersRemovedWhenConfirmed = jest.fn();
+        hook.rerender({currentPolicy: blockedPolicy, onMembersRemoved: onMembersRemovedWhenConfirmed});
+        await act(async () => {
+            answerSubmitAndRemove({action: ModalActions.CONFIRM});
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, true);
+        });
+        await waitForBatchedUpdatesWithAct();
+        hook.rerender({currentPolicy: {...POLICY, employeeList: {}}, onMembersRemoved: onMembersRemovedWhenConfirmed});
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, false);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the member goes to the callback from when the admin confirmed, so the changes don't undo the workflows saved for the other member
+        expect(onMembersRemovedWhenConfirmed).toHaveBeenCalledWith([BLOCKED_EMAIL]);
+        expect(onMembersRemovedWhenAsked).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['runs onMembersRemoved once the server removes the member', {}, [[[BLOCKED_EMAIL]]]],
         ["doesn't run onMembersRemoved when the server couldn't remove the member", {[BLOCKED_EMAIL]: {email: BLOCKED_EMAIL}}, []],
