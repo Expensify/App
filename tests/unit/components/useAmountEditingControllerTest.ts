@@ -140,6 +140,22 @@ describe('useAmountEditingController', () => {
             expect(result.current.value).toBe('-');
             expect(result.current.selection).toEqual({start: 1, end: 1});
         });
+
+        it('clears a lone sign when the parent held it and then clears the value', () => {
+            // Given a form that stores the amount as text, so it holds the sign the user left
+            const {result, rerender} = renderWithValue('-5.00');
+            act(() => {
+                result.current.setNumber('-');
+            });
+            rerender({value: '-'});
+
+            // When the form clears the amount
+            rerender({value: ''});
+
+            // Then the sign goes too, because the form dropped it on purpose
+            expect(result.current.value).toBe('');
+            expect(result.current.selection).toEqual({start: 0, end: 0});
+        });
     });
 
     describe('disallowing negative values', () => {

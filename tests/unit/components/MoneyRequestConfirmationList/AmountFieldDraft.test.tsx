@@ -78,13 +78,9 @@ async function typeAmount(text: string) {
     await waitForBatchedUpdatesWithAct();
 }
 
-function getShownAmount(): unknown {
-    return screen.getByLabelText('Amount').props.value;
-}
-
 /** Types the text after what the field shows, so a lost sign is lost here too */
 async function appendToAmount(text: string) {
-    await typeAmount(`${String(getShownAmount())}${text}`);
+    await typeAmount(`${String(screen.getByLabelText('Amount').props.value)}${text}`);
 }
 
 describe('AmountField with a sign the draft does not keep', () => {
@@ -114,7 +110,7 @@ describe('AmountField with a sign the draft does not keep', () => {
         await typeAmount('-');
 
         // Then the sign stays as it does when it's typed into an empty field, and it counts as input the user could lose
-        expect(getShownAmount()).toBe('-');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('-');
         expect(onUnsavedAmountInputChange).toHaveBeenLastCalledWith(true);
     });
 
@@ -128,7 +124,7 @@ describe('AmountField with a sign the draft does not keep', () => {
         await appendToAmount('7');
 
         // Then the new amount is negative and stays, because the draft is still empty when the field renders the digit
-        expect(getShownAmount()).toBe('-7');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('-7');
         expect(onUnsavedAmountInputChange).toHaveBeenLastCalledWith(false);
     });
 
@@ -143,7 +139,7 @@ describe('AmountField with a sign the draft does not keep', () => {
         await appendToAmount('5');
 
         // Then the separator isn't dropped, because "-5" would be ten times the amount
-        expect(getShownAmount()).toBe('-0.5');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('-0.5');
     });
 
     it('empties the field when the user deletes the sign too', async () => {
@@ -151,13 +147,13 @@ describe('AmountField with a sign the draft does not keep', () => {
         await renderFocusedField();
         await typeAmount('-5');
         await typeAmount('-');
-        expect(getShownAmount()).toBe('-');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('-');
 
         // When the user deletes the sign
         await typeAmount('');
 
         // Then the field is empty and there is nothing left to lose
-        expect(getShownAmount()).toBe('');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('');
         expect(onUnsavedAmountInputChange).toHaveBeenLastCalledWith(false);
     });
 
@@ -172,7 +168,7 @@ describe('AmountField with a sign the draft does not keep', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the sign stays, so the discard prompt doesn't ask about an empty field
-        expect(getShownAmount()).toBe('-');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('-');
         expect(onUnsavedAmountInputChange).toHaveBeenLastCalledWith(true);
     });
 
@@ -181,17 +177,17 @@ describe('AmountField with a sign the draft does not keep', () => {
         await renderFocusedField();
         await typeAmount('-5');
         await typeAmount('-');
-        expect(getShownAmount()).toBe('-');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('-');
 
         // When the user picks a person as the recipient
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${FIRST_TRANSACTION_ID}`, {participants: [{accountID: 2, selected: true}]});
         await waitForBatchedUpdatesWithAct();
 
         // Then the sign is gone with nothing left to lose, and the field takes digits again
-        expect(getShownAmount()).toBe('');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('');
         expect(onUnsavedAmountInputChange).toHaveBeenLastCalledWith(false);
         await appendToAmount('5');
-        expect(getShownAmount()).toBe('5');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('5');
     });
 
     it('does not carry the sign over to another expense', async () => {
@@ -199,13 +195,13 @@ describe('AmountField with a sign the draft does not keep', () => {
         const {rerender} = await renderFocusedField();
         await typeAmount('-5');
         await typeAmount('-');
-        expect(getShownAmount()).toBe('-');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('-');
 
         // When the form moves on to an expense without an amount
         rerender(getTree(SECOND_TRANSACTION_ID));
         await waitForBatchedUpdatesWithAct();
 
         // Then its field starts empty
-        expect(getShownAmount()).toBe('');
+        expect(screen.getByLabelText('Amount')).toHaveDisplayValue('');
     });
 });

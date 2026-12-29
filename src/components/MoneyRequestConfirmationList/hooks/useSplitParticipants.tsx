@@ -192,7 +192,6 @@ function useSplitParticipants({
                 keyForList,
                 rightElement: (
                     <SplitShareAmountInput
-                        // The list reuses rows, so without the key the cursor could return to another participant's amount
                         key={keyForList}
                         amount={transaction?.splitShares?.[participantOption.accountID ?? CONST.DEFAULT_NUMBER_ID]?.amount}
                         currency={iouCurrencyCode}

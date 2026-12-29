@@ -74,7 +74,8 @@ function useAmountEditingController({
     if (previousExternalValue !== externalValue) {
         setPreviousExternalValue(externalValue);
         // A parent that stores the amount as a number passes a lone sign back as empty, so the sign the user left stays
-        if (externalValue === '' && currentValue !== '-') {
+        const isSignDroppedByParent = currentValue === '-' && previousExternalValue !== '-';
+        if (externalValue === '' && !isSignDroppedByParent) {
             setCurrentValue('');
             reset();
         }
