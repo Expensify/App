@@ -1,74 +1,45 @@
 /** Keep `git fetch` fast in CI jobs that check out the repo with Blacksmith's action. See "Fast fetch" in .github/workflows/README.md. */
 import {describe, expect, it} from 'bun:test';
 
-import {existsSync, readdirSync, readFileSync} from 'node:fs';
-import path from 'node:path';
+import {readFileSync} from 'node:fs';
 
-type Step = {uses?: string; run?: string};
-type Workflow = {jobs: Record<string, {steps?: Step[]}>};
+const CI_FILES = new Bun.Glob('{.github,scripts}/**/*.{yml,sh,ts,js,mjs}');
+const FAST_FETCH_SETTING = '-c core.alternateRefsCommand=true';
 
-const WORKFLOWS_DIR = '.github/workflows';
-
-// No workflow names these two: scripts import the first, and the second is its copy in a bundled action.
-const SHARED_GIT_HELPERS = ['scripts/utils/Git.ts', '.github/actions/javascript/getPullRequestIncrementalChanges/index.js'];
-
-const FETCH_COMMAND = /\bgit (?:-\S+ \S+ )*(?:fetch|pull)\b/;
-const FAST_FETCH_COMMAND = /\bgit -c core\.alternateRefsCommand=true (?:fetch|pull)\b/;
-
-// Fetches that get more history can need the mirror's refs, see the README. `depthArg` is how the shared helper passes the limit.
-const DEPTH_LIMIT = /--depth|\bdepthArg\b/;
-const SCRIPT_PATH = /(?:\.github\/)?scripts\/[\w./-]+\.(?:sh|ts)/g;
+// Fetches that get more history can need the mirror's refs, see the README. `depthArg` is how scripts/utils/Git.ts passes the limit.
+const DEPTH_LIMITED_FETCH = /\bgit\s.*\b(?:fetch|pull)\s.*(?:--depth|\bdepthArg\b)/;
 
 function findSlowFetches(source: string): string[] {
     return source
+        .replaceAll(/\\\n\s*/g, '')
         .split('\n')
         .map((line) => line.trim())
-        .filter((line) => !/^(?:#|\/\/|\*)/.test(line) && FETCH_COMMAND.test(line) && DEPTH_LIMIT.test(line) && !FAST_FETCH_COMMAND.test(line));
-}
-
-/** The commands that run after Blacksmith's checkout, for each job that uses it. */
-function getCommandsAfterCheckout(): Array<{job: string; commands: string}> {
-    return readdirSync(WORKFLOWS_DIR)
-        .filter((file) => file.endsWith('.yml'))
-        .flatMap((file) => {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- These are the workflow files checked into this repo.
-            const workflow = Bun.YAML.parse(readFileSync(path.join(WORKFLOWS_DIR, file), 'utf8')) as Workflow;
-            return Object.entries(workflow.jobs).flatMap(([name, {steps = []}]) => {
-                const checkoutIndex = steps.findIndex((step) => step.uses?.startsWith('useblacksmith/checkout@'));
-                if (checkoutIndex === -1) {
-                    return [];
-                }
-                const commands = steps
-                    .slice(checkoutIndex)
-                    .map((step) => step.run ?? '')
-                    .join('\n');
-                return [{job: `${file} (${name})`, commands}];
-            });
-        });
+        .filter((line) => !/^(?:#|\/\/|\*)/.test(line) && DEPTH_LIMITED_FETCH.test(line) && !line.includes(FAST_FETCH_SETTING));
 }
 
 describe('git fetch after a Blacksmith checkout', () => {
-    const jobs = getCommandsAfterCheckout();
+    it.each([
+        ['on one line', 'git fetch origin main --depth=1'],
+        ['split over two lines', 'git fetch origin main \\\n    --depth=1'],
+        ['with another git option', 'git --no-pager fetch origin main --depth=1'],
+    ])('finds a slow fetch %s', (_, command) => {
+        // Given a fetch with a depth limit and without the setting, in a form that a workflow can use
+        // When we look for slow fetches
+        const slowFetches = findSlowFetches(command);
 
-    it('skips the refs of the checkout mirror in every workflow', () => {
-        // Given every job that uses Blacksmith's checkout, which borrows git objects from a full mirror of the repo
-        expect(jobs).not.toBeEmpty();
-
-        // When we look for fetches with a depth limit that would first read every ref of that mirror
-        const slowFetches = jobs.flatMap(({job, commands}) => findSlowFetches(commands).map((command) => `${job}: ${command}`));
-
-        // Then there are none, because reading those refs takes 15 seconds or more
-        expect(slowFetches).toEqual([]);
+        // Then it is found, because a form we miss would stay slow without anyone noticing
+        expect(slowFetches).toHaveLength(1);
     });
 
-    it('skips the refs of the checkout mirror in the scripts those workflows run', () => {
-        // Given the scripts that run in those jobs, whose fetches are not visible in the workflow file
-        const scripts = new Set([...SHARED_GIT_HELPERS, ...jobs.flatMap(({commands}) => commands.match(SCRIPT_PATH) ?? []).filter((script) => existsSync(script))]);
+    it('skips the refs of the checkout mirror in every workflow, action and script', () => {
+        // Given all files that can run git in CI. The setting changes nothing without a mirror, so it doesn't matter which checkout a job uses
+        const files = [...CI_FILES.scanSync({dot: true})].filter((file) => !file.includes('node_modules'));
 
-        // When we look for the same fetches in them
-        const slowFetches = [...scripts].flatMap((script) => findSlowFetches(readFileSync(script, 'utf8')).map((command) => `${script}: ${command}`));
+        // When we look for fetches with a depth limit that would first read every ref of that mirror
+        const slowFetches = files.flatMap((file) => findSlowFetches(readFileSync(file, 'utf8')).map((command) => `${file}: ${command}`));
 
-        // Then there are none, for the same reason
+        // Then there are none, because reading those refs takes 15 seconds or more
+        expect(files).toContain('.github/workflows/knip.yml');
         expect(slowFetches).toEqual([]);
     });
 });

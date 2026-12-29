@@ -12,7 +12,7 @@ on:
       - 'config/rsbuild/**'
       - '.claude/skills/**'
       - 'tests/utils/**'
-      - '.github/actions/javascript/**'
+      - '.github/actions/**'
       - '.github/libs/**'
       - '.github/scripts/**'
       - 'scripts/**'
@@ -22,7 +22,7 @@ on:
       - '.bun-version'
       - 'package.json'
       - 'package-lock.json'
-      # tests/tooling checks the git fetches in every workflow.
+      # tests/tooling checks the git fetches in every workflow, action and script.
       - '.github/workflows/**'
 
 concurrency:
