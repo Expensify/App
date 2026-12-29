@@ -57,7 +57,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {useRoute} from '@react-navigation/native';
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 function DynamicConfirmationPage() {
@@ -68,12 +68,10 @@ function DynamicConfirmationPage() {
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_CONFIRMATION.path);
     const [reviewDuplicates] = useOnyx(ONYXKEYS.REVIEW_DUPLICATES);
     const [duplicatedTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(reviewDuplicates?.transactionID)}`);
-    const newTransaction = useMemo(() => {
-        if (!reviewDuplicates?.transactionID || duplicatedTransaction?.transactionID !== reviewDuplicates.transactionID) {
-            return;
-        }
-        return buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, duplicatedTransaction);
-    }, [duplicatedTransaction, reviewDuplicates]);
+    const newTransaction =
+        !reviewDuplicates?.transactionID || duplicatedTransaction?.transactionID !== reviewDuplicates.transactionID
+            ? undefined
+            : buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, duplicatedTransaction);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${route.params.reportID}`);
     const parentReportAction = useParentReportAction(report);
     const transactionID = ReportActionsUtils.getLinkedTransactionID(parentReportAction);
@@ -100,31 +98,25 @@ function DynamicConfirmationPage() {
     const superWideRHPReportTransactions = useReportTransactionsCollection(superWideRHPReportID);
 
     const [duplicates] = useTransactionsByID(reviewDuplicates?.duplicates);
-    const transactionsMergeParams = useMemo(
-        () => newTransaction && buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction, duplicatedTransaction),
-        [duplicates, reviewDuplicates, newTransaction, duplicatedTransaction],
-    );
+    const transactionsMergeParams = newTransaction && buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction, duplicatedTransaction);
     const transactionIDList = transactionsMergeParams?.transactionList.map((transaction) => transaction.transactionID);
     const transactionThreadReportIDMap = useTransactionThreadReportIDs(transactionIDList);
     const reviewDuplicatesTaxCode = reviewDuplicates?.taxCode;
     const reviewDuplicatesTaxAmount = reviewDuplicates?.taxAmount;
     const duplicatedTransactionTaxCode = duplicatedTransaction?.taxCode;
     const taxRates = duplicatedTransactionPolicy?.taxRates?.taxes;
-    const taxData = useMemo(() => {
-        const taxCode = resolveCurrentTaxCode(duplicatedTransactionPolicy, reviewDuplicatesTaxCode ?? '');
-        const currentDuplicatedTransactionTaxCode = resolveCurrentTaxCode(duplicatedTransactionPolicy, duplicatedTransactionTaxCode ?? '');
-        const taxRate = taxCode ? taxRates?.[taxCode] : undefined;
-        // Preserve taxAmount and taxValue if taxCode is deleted or remains unchanged compared to duplicatedTransaction?.taxCode.
-        if (!taxRate || (taxCode && currentDuplicatedTransactionTaxCode === taxCode) || reviewDuplicatesTaxAmount === undefined) {
-            return;
-        }
-
-        return {
-            taxAmount: -reviewDuplicatesTaxAmount,
-            taxValue: taxRate?.value,
-            taxCode,
-        };
-    }, [reviewDuplicatesTaxCode, duplicatedTransactionPolicy, reviewDuplicatesTaxAmount, taxRates, duplicatedTransactionTaxCode]);
+    const taxCode = resolveCurrentTaxCode(duplicatedTransactionPolicy, reviewDuplicatesTaxCode ?? '');
+    const currentDuplicatedTransactionTaxCode = resolveCurrentTaxCode(duplicatedTransactionPolicy, duplicatedTransactionTaxCode ?? '');
+    const taxRate = taxCode ? taxRates?.[taxCode] : undefined;
+    // Preserve taxAmount and taxValue if taxCode is deleted or remains unchanged compared to duplicatedTransaction?.taxCode.
+    const taxData =
+        !taxRate || (taxCode && currentDuplicatedTransactionTaxCode === taxCode) || reviewDuplicatesTaxAmount === undefined
+            ? undefined
+            : {
+                  taxAmount: -reviewDuplicatesTaxAmount,
+                  taxValue: taxRate?.value,
+                  taxCode,
+              };
     const isReportOwner = iouReport?.ownerAccountID === currentUserPersonalDetails?.accountID;
     const [mergeErrorMessage, setMergeErrorMessage] = useState('');
     const currentUserAccountID = currentUserPersonalDetails.accountID;
@@ -132,7 +124,7 @@ function DynamicConfirmationPage() {
     const delegateAccountID = useDelegateAccountID();
     const childReportID = reportAction?.childReportID;
 
-    const handleMergeDuplicates = useCallback(() => {
+    const handleMergeDuplicates = () => {
         if (!transactionsMergeParams) {
             return;
         }
@@ -187,48 +179,28 @@ function DynamicConfirmationPage() {
         Navigation.dismissModal({
             afterTransition: () => Navigation.navigate(keptReportRoute, {forceReplace: true}),
         });
-    }, [
-        childReportID,
-        transactionsMergeParams,
-        taxData,
-        currentUserAccountID,
-        currentUserLogin,
-        isSuperWideRHPDisplayed,
-        superWideRHPReportID,
-        superWideRHPReportTransactions,
-        transactionIDList,
-        allTransactionViolations,
-        allReportActions,
-        allReports,
-        allReportNameValuePairs,
-    ]);
+    };
 
-    const handleResolveDuplicates = useCallback(() => {
+    const handleResolveDuplicates = () => {
         if (!transactionsMergeParams) {
             return;
         }
         resolveDuplicates({...transactionsMergeParams, ...taxData, transactionThreadReportIDMap, allTransactionViolations, allReportActionsList: allReportActions, delegateAccountID});
         Navigation.dismissToSuperWideRHP();
-    }, [transactionsMergeParams, taxData, transactionThreadReportIDMap, allTransactionViolations, allReportActions, delegateAccountID]);
+    };
 
-    const contextMenuStateValue = useMemo(
-        () => ({
-            transactionThreadReport: report,
-            action: reportAction,
-            report,
-            anchor: null,
-            isDisabled: false,
-        }),
-        [report, reportAction],
-    );
+    const contextMenuStateValue = {
+        transactionThreadReport: report,
+        action: reportAction,
+        report,
+        anchor: null,
+        isDisabled: false,
+    };
 
-    const contextMenuActionsValue = useMemo(
-        () => ({
-            checkIfContextMenuActive: () => {},
-            onShowContextMenu: () => {},
-        }),
-        [],
-    );
+    const contextMenuActionsValue = {
+        checkIfContextMenuActive: () => {},
+        onShowContextMenu: () => {},
+    };
 
     const doesTransactionBelongToReport = reviewDuplicates?.transactionID === transactionID || (transactionID && reviewDuplicates?.duplicates.includes(transactionID));
 
