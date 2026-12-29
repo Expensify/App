@@ -4,9 +4,9 @@
 import RenderHTML from '@components/RenderHTML';
 
 import useLocalize from '@hooks/useLocalize';
-import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import useSupportTicketTakeoverPreviousRep from '@hooks/useSupportTicketTakeoverPreviousRep';
 
-import {getOriginalMessage, getSupportTicketTakeoverMessage} from '@libs/ReportActionsUtils';
+import {getSupportTicketTakeoverMessage} from '@libs/ReportActionsUtils';
 
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 
@@ -22,7 +22,7 @@ type SupportTicketTakeoverContentProps = {
 
 function SupportTicketTakeoverContent({action}: SupportTicketTakeoverContentProps) {
     const {translate} = useLocalize();
-    const [previousRepDetails] = usePersonalDetail(getOriginalMessage(action)?.previousAssigneeAccountID);
+    const previousRepDetails = useSupportTicketTakeoverPreviousRep(action);
 
     return (
         <ReportActionItemBasicMessage>

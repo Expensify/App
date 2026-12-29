@@ -2549,6 +2549,8 @@ describe('ReportActionItem', () => {
             // Then it comes from the Support Manager and names the rep from the action's account ID rather than showing the server's text
             expect(screen.getAllByText(actorEmail).length).toBeGreaterThan(0);
             expect(screen.getByText('took over this ticket from Bob Lee')).toBeOnTheScreen();
+            // And a screen reader announces the same takeover text, since the action has no message fragments to read from
+            expect(screen.getByLabelText(/, took over this ticket from Bob Lee$/)).toBeOnTheScreen();
         });
 
         it('SUPPORT_TICKET_TAKEOVER action when the previous rep has no name', async () => {
@@ -2576,6 +2578,9 @@ describe('ReportActionItem', () => {
             // Then the rep is left out instead of showing their login to the customer
             expect(screen.getByText('took over this ticket')).toBeOnTheScreen();
             expect(screen.queryByText(/carol@expensify\.com/)).not.toBeOnTheScreen();
+            // And the screen reader label uses the same fallback, without the rep's login
+            expect(screen.getByLabelText(/, took over this ticket$/)).toBeOnTheScreen();
+            expect(screen.queryByLabelText(/carol@expensify\.com/)).not.toBeOnTheScreen();
         });
 
         it('RENAMED action', async () => {
