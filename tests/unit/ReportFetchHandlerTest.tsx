@@ -644,6 +644,106 @@ describe('ReportFetchHandler', () => {
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
     });
 
+    describe('when the link points to the expense of a report with one expense', () => {
+        const THREAD_ID = 'thread5';
+        const EXPENSE_ACTION_ID = 'iou5';
+        const NEWEST_PAGE = [CONST.PAGINATION_START_ID, EXPENSE_ACTION_ID, CONST.PAGINATION_END_ID];
+
+        /** Opens the link and delivers the expense, which makes the handler ask to clear the link. The pages are only stored when OpenReport answers. */
+        async function openExpenseLink({answeredPage, isInPreloadedTab = false}: {answeredPage?: string[]; isInPreloadedTab?: boolean}) {
+            setRouteParams({reportID: REPORT_ID, reportActionID: EXPENSE_ACTION_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+            await waitForBatchedUpdates();
+            const {rerender} = renderHandler(isInPreloadedTab);
+            await waitForBatchedUpdates();
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_ID}`, {
+                reportID: THREAD_ID,
+                type: CONST.REPORT.TYPE.CHAT,
+                parentReportID: REPORT_ID,
+                parentReportActionID: EXPENSE_ACTION_ID,
+            });
+            if (answeredPage) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`, [answeredPage]);
+            }
+            await addExpenseWithThread();
+            await waitForBatchedUpdates();
+            expect(mockSetParams).toHaveBeenCalledWith({reportActionID: ''});
+            return rerender;
+        }
+
+        it('does NOT fetch the report again if the answer included the newest page', async () => {
+            // Given a link whose answer reaches the newest message of the report
+            const rerender = await openExpenseLink({answeredPage: NEWEST_PAGE});
+            expect(mockOpenReport).toHaveBeenCalledTimes(1);
+
+            // When the link is cleared from the route
+            setRouteParams({reportID: REPORT_ID, reportActionID: ''});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then nothing is requested again, because the newest page is already here
+            expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        });
+
+        it('fetches the newest page if the answer did not include it', async () => {
+            // Given a link whose answer stops before the newest message of the report
+            const rerender = await openExpenseLink({answeredPage: [EXPENSE_ACTION_ID, CONST.PAGINATION_END_ID]});
+
+            // When the link is cleared from the route
+            setRouteParams({reportID: REPORT_ID, reportActionID: ''});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then the report is fetched again without the link, because the newest messages are still missing
+            expect(mockOpenReport).toHaveBeenCalledTimes(2);
+            expect(mockOpenReport.mock.calls.at(-1)?.at(0)?.reportActionID).toBe('');
+        });
+
+        it('fetches the newest page if the expense arrived before the answer', async () => {
+            // Given stored pages that once reached the newest message, and an expense that arrives while the link is still being fetched
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`, [NEWEST_PAGE]);
+            const rerender = await openExpenseLink({});
+
+            // When the link is cleared from the route
+            setRouteParams({reportID: REPORT_ID, reportActionID: ''});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then the newest page is fetched, because the stored pages may be old and the answer is not known yet
+            expect(mockOpenReport).toHaveBeenCalledTimes(2);
+        });
+
+        it('fetches the report if the link was never fetched', async () => {
+            // Given a link in a preloaded tab, where fetches are held, and an expense that arrives with a page from another request
+            const rerender = await openExpenseLink({answeredPage: NEWEST_PAGE, isInPreloadedTab: true});
+            expect(mockOpenReport).not.toHaveBeenCalled();
+
+            // When the link is cleared from the route and the user opens the tab
+            setRouteParams({reportID: REPORT_ID, reportActionID: ''});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then the report is fetched, because nothing has requested it for this visit
+            expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        });
+
+        it('fetches another report opened before the link is cleared', async () => {
+            // Given a link whose answer included the newest page, so the next fetch of this report can be skipped
+            const OTHER_REPORT_ID = '3';
+            const rerender = await openExpenseLink({answeredPage: NEWEST_PAGE});
+            mockOpenReport.mockClear();
+
+            // When the user opens another report before the cleared link reaches the screen
+            setRouteParams({reportID: OTHER_REPORT_ID});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then the other report is fetched, because the skip only applies to the report that was loaded through the link
+            expect(mockOpenReport.mock.calls.filter(([params]) => params.reportID === OTHER_REPORT_ID)).toHaveLength(1);
+        });
+    });
+
     it('does NOT treat switching from a loaded report to an unloaded one as a wiped stamp', async () => {
         // Given a mounted report whose actions have already loaded once, and another report that has never loaded
         const OTHER_REPORT_ID = '3';
