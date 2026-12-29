@@ -1,12 +1,15 @@
 import useBackfillWhenNoVisibleActions from '@hooks/useBackfillWhenNoVisibleActions';
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
+import useOnyx from '@hooks/useOnyx';
 import usePendingConciergeResponse from '@hooks/usePendingConciergeResponse';
 import useReportActionsListModel from '@hooks/useReportActionsListModel';
 
 import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryContext';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 
 import type {ReactNode} from 'react';
 
@@ -38,17 +41,20 @@ type ReportActionsSkeletonGuardProps = {
 function ReportActionsSkeletonGuard({reportID, children, canShowCachedExpense}: ReportActionsSkeletonGuardProps) {
     const isReportLoadPending = useIsReportLoadPending(reportID);
     const {readinessSignals, state, actions} = useReportActionsListModel(reportID, isReportLoadPending);
-    const [initialDisplay, setInitialDisplay] = useState<'draft' | 'loaded'>();
+    const [initialDisplay, setInitialDisplay] = useState<'loaded' | {draftThreadID: string}>();
+    const draftThreadID = initialDisplay === 'loaded' ? undefined : initialDisplay?.draftThreadID;
+    const [isLoadingDraftThread] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${draftThreadID}`, {selector: isLoadingInitialReportActionsSelector});
     const {shouldShowLoadingSkeleton, shouldShowDerivedTimingSkeleton, isShowingPendingDraft} = computeReportActionsSkeletonState(readinessSignals, !!initialDisplay, canShowCachedExpense);
     const isListDisplayed = !shouldShowLoadingSkeleton && !shouldShowDerivedTimingSkeleton;
     // Remember for this mount that the list is on screen, so a load that resumes on reconnect doesn't remount it and lose the scroll position.
     if (isListDisplayed && !initialDisplay) {
-        setInitialDisplay(isShowingPendingDraft ? 'draft' : 'loaded');
-    } else if (initialDisplay === 'draft' && state.hasReportLoadFinished && readinessSignals.hasLoadedFromServer) {
-        // A disconnect or a new comment cannot release the read before the original request finishes.
+        // Keep the original thread ID because the draft stops qualifying as soon as either load finishes.
+        const threadID = state.transactionThreadReport?.reportID;
+        setInitialDisplay(isShowingPendingDraft && threadID ? {draftThreadID: threadID} : 'loaded');
+    } else if (draftThreadID && state.hasReportLoadFinished && readinessSignals.hasLoadedFromServer && isLoadingDraftThread === false) {
         setInitialDisplay('loaded');
     }
-    const shouldDeferDraftRead = initialDisplay === 'draft';
+    const shouldDeferDraftRead = !!draftThreadID;
 
     const {isMissingReportActions, hasOlderActions, hasNewerActions, isOffline, isLoadingOlderReportActions, hasLoadingOlderReportActionsError, oldestReportActionID} = readinessSignals;
 

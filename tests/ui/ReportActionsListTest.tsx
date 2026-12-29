@@ -34,7 +34,6 @@ import CollapsedSystemMessages from '@pages/inbox/report/CollapsedSystemMessages
 import ReportActionsList from '@pages/inbox/report/ReportActionsList';
 import ReportActionsListContent from '@pages/inbox/report/ReportActionsList/ReportActionsListContent';
 import ReportActionsListFloatingMessageCounter from '@pages/inbox/report/ReportActionsList/ReportActionsListFloatingMessageCounter';
-import * as ReportActionsListContext from '@pages/inbox/report/ReportActionsListContext';
 import ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
 import ReportActionsSkeletonGuard from '@pages/inbox/report/ReportActionsSkeletonGuard';
 import {getUnreadMarkerReportAction} from '@pages/inbox/report/shouldDisplayNewMarkerOnReportAction';
@@ -44,7 +43,7 @@ import useScrollToEditingReportAction from '@pages/inbox/report/useScrollToEditi
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {canLoadNewerReportActionsSelector, reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
+import {canLoadNewerReportActionsSelector, isLoadingInitialReportActionsSelector, reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
@@ -1256,60 +1255,92 @@ describe('ReportActionsList (body)', () => {
     });
 
     describe('Skeleton Loading States', () => {
-        it('holds an early draft read until a successful load and leaves later refreshes alone', () => {
-            // Given the view has mounted a cached expense before its comments arrived
-            let loaded = false;
+        it.each(['report', 'thread'])('holds an early draft read until both loads finish when the %s finishes first', async (firstLoad) => {
+            // Given a cached expense whose report and transaction thread are both loading for the first time
+            const draft = {...mockReport, type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN, transactionCount: 1};
+            const thread = {reportID: '789', parentReportID: draft.reportID, parentReportActionID: 'expense'};
+            const [created] = mockReportActions;
+            const expense = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>({
+                reportID: draft.reportID,
+                reportActionID: thread.parentReportActionID,
+                childReportID: thread.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2023-01-02',
+                message: [{type: 'COMMENT', html: 'Taxi', text: 'Taxi'}],
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'transaction', IOUReportID: draft.reportID, amount: 1000, currency: CONST.CURRENCY.USD},
+            });
+            const preview = {actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, childMoneyRequestCount: 1, originalMessage: {linkedReportID: draft.reportID}};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${draft.reportID}`, draft);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${draft.reportID}`, {[expense.reportActionID]: expense, [created.reportActionID]: created});
+            mockUseReportTransactionsCollection.mockReturnValue({
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}transaction`]: createMock<OnyxTypes.Transaction>({transactionID: 'transaction', reportID: draft.reportID}),
+            });
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: [expense, created]});
+            let hasLoadedReport = false;
+            let isLoadingThread = true;
             mockUseNetwork.mockReturnValue({isOffline: false});
             mockUseIsReportLoadPending.mockReturnValue(true);
             mockUseOnyx.mockImplementation((key, options) => {
-                if (key.includes('reportLoadingState')) {
-                    return [getMockReportLoadingState(options?.selector, loaded), {status: 'loaded'}];
+                if (key === `${ONYXKEYS.COLLECTION.REPORT}${draft.reportID}`) {
+                    return [draft, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`) {
+                    return [thread, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${draft.chatReportID}`) {
+                    return [{preview}, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${thread.reportID}` && options?.selector === isLoadingInitialReportActionsSelector) {
+                    return [isLoadingThread, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${draft.reportID}`) {
+                    return [getMockReportLoadingState(options?.selector, hasLoadedReport), {status: 'loaded'}];
                 }
                 return getMockOnyxValue(key, options);
             });
-            const decision = jest.spyOn(ReportActionsListContext, 'computeReportActionsSkeletonState').mockReturnValue({
-                shouldShowLoadingSkeleton: false,
-                shouldShowDerivedTimingSkeleton: false,
-                isShowingPendingDraft: true,
-            });
             const renderList = () => (
                 <ReportActionsSkeletonGuard
-                    reportID={mockReport.reportID}
-                    canShowCachedExpense
+                    reportID={draft.reportID}
+                    canShowCachedExpense={!hasLoadedReport && isLoadingThread}
                 >
-                    <ReportActionsListContent reportID={mockReport.reportID} />
+                    <ReportActionsListContent reportID={draft.reportID} />
                 </ReportActionsSkeletonGuard>
             );
-            try {
-                const view = render(renderList());
-                expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true, hasNewerActions: false}));
+            const view = render(renderList());
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true, hasNewerActions: false}));
 
-                // When the user goes offline and the first request fails
-                decision.mockReturnValue({shouldShowLoadingSkeleton: false, shouldShowDerivedTimingSkeleton: false, isShowingPendingDraft: false});
-                mockUseNetwork.mockReturnValue({isOffline: true});
-                view.rerender(renderList());
-                mockUseIsReportLoadPending.mockReturnValue(false);
-                view.rerender(renderList());
+            // When the parent load fails, the thread may already have finished
+            isLoadingThread = firstLoad !== 'thread';
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            view.rerender(renderList());
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+            mockUseIsReportLoadPending.mockReturnValue(false);
+            view.rerender(renderList());
 
-                // Then neither the disconnect nor a failed load can release the read
-                expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+            // Then neither the disconnect nor a failed load can release the read
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
 
-                // When a retry succeeds and another refresh begins
-                mockUseNetwork.mockReturnValue({isOffline: false});
-                mockUseIsReportLoadPending.mockReturnValue(true);
-                view.rerender(renderList());
-                loaded = true;
-                mockUseIsReportLoadPending.mockReturnValue(false);
-                view.rerender(renderList());
+            // When the user reconnects, only one of the two loads has succeeded so far
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUseIsReportLoadPending.mockReturnValue(true);
+            view.rerender(renderList());
+            hasLoadedReport = firstLoad === 'report';
+            mockUseIsReportLoadPending.mockReturnValue(!hasLoadedReport);
+            view.rerender(renderList());
 
-                // Then the hold is released once, without changing the list's pagination state
-                expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false, hasNewerActions: false}));
-                mockUseIsReportLoadPending.mockReturnValue(true);
-                view.rerender(renderList());
-                expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false}));
-            } finally {
-                decision.mockRestore();
-            }
+            // Then comments may still be missing, so the read must wait for the other request
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+            hasLoadedReport = true;
+            isLoadingThread = false;
+            mockUseIsReportLoadPending.mockReturnValue(false);
+            view.rerender(renderList());
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false, hasNewerActions: false}));
+
+            // A later refresh must not defer reads again
+            isLoadingThread = true;
+            mockUseIsReportLoadPending.mockReturnValue(true);
+            view.rerender(renderList());
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false}));
         });
 
         it('keeps cached offline actions visible while queued app and report loads resume', () => {
