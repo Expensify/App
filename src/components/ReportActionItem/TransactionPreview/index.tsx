@@ -3,6 +3,7 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useTransactionViolations from '@hooks/useTransactionViolations';
@@ -12,9 +13,18 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage, isMoneyRequestAction as isMoneyRequestActionReportActionsUtils} from '@libs/ReportActionsUtils';
-import {getTransactionDetails} from '@libs/ReportUtils';
+import {getTransactionDetails, isSettled} from '@libs/ReportUtils';
 import {getReviewNavigationRoute, getTransactionPreviewParticipantIDs} from '@libs/TransactionPreviewUtils';
-import {getExpenseTypeTranslationKey, getOriginalTransactionWithSplitInfo, getTransactionType} from '@libs/TransactionUtils';
+import {
+    getExpenseTypeTranslationKey,
+    getOriginalTransactionWithSplitInfo,
+    getTransactionAccessibilityName,
+    getTransactionType,
+    hasLocallyKnownDistance,
+    isFailedScanAmountPlaceholder,
+    isFetchingWaypointsFromServer,
+    isScanning,
+} from '@libs/TransactionUtils';
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 
 import type {PlatformStackRouteProp} from '@navigation/PlatformStackNavigation/types';
@@ -69,6 +79,8 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const sessionAccountID = session?.accountID;
     const areThereDuplicates = allDuplicateIDs.length > 0 && duplicates.length > 0 && allDuplicateIDs.length === duplicates.length;
 
+    // The label repeats the merchant and amount the card shows, so in a masked chat the card is named from its (masked) content instead
+    const isLabelMasked = useIsFSLabelMasked();
     const transactionDetails = getTransactionDetails(transaction);
     const {amount: requestAmount, currency: requestCurrency} = transactionDetails ?? {};
 
@@ -102,6 +114,25 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const isReviewDuplicateTransactionPage = route.name === SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW;
 
     if (onPreviewPressed) {
+        const isDeleted = action?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || transaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+        const typeLabel = isBillSplit ? translate('iou.split') : translate(getExpenseTypeTranslationKey(getTransactionType(transaction)));
+        // The card shows "Pending..." while a distance route loads and no amount after a failed scan, so the label skips the amount then too
+        const isAmountUnknown = (isFetchingWaypointsFromServer(transaction) && !hasLocallyKnownDistance(transaction)) || isFailedScanAmountPlaceholder(transaction, isSettled(report));
+        let accessibilityLabel = [
+            transaction ? getTransactionAccessibilityName(transaction, translate) : '',
+            isAmountUnknown ? '' : convertToDisplayString(requestAmount, requestCurrency),
+            typeLabel,
+        ]
+            .filter(Boolean)
+            .join(', ');
+        // While scanning, the card shows only the scanning status in place of the merchant, amount and type
+        if (isScanning(transaction) && !isDeleted) {
+            accessibilityLabel = translate('iou.receiptStatusTitle');
+        }
+        if (isLabelMasked) {
+            accessibilityLabel = '';
+        }
+
         return (
             <PressableWithoutFeedback
                 onPress={shouldDisableOnPress ? undefined : props.onPreviewPressed}
@@ -109,8 +140,7 @@ function TransactionPreview(props: TransactionPreviewProps) {
                 onPressOut={() => ControlSelection.unblock()}
                 onLongPress={showContextMenu}
                 shouldUseHapticsOnLongPress
-                accessibilityLabel={isBillSplit ? translate('iou.split') : translate(getExpenseTypeTranslationKey(getTransactionType(transaction)))}
-                accessibilityHint={convertToDisplayString(requestAmount, requestCurrency)}
+                accessibilityLabel={accessibilityLabel}
                 sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_PREVIEW.CARD}
             >
                 <TransactionPreviewContent

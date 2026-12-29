@@ -8,14 +8,6 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
  */
 type LastSearchParams = {
     /**
-     * The number of results returned in the previous search.
-     */
-    previousLengthOfResults?: number;
-    /**
-     * Enables post-search recount based on extra criteria unknown during the initial search.
-     */
-    allowPostSearchRecount?: boolean;
-    /**
      * Indicates whether there are more results available beyond the last search.
      */
     hasMoreResults?: boolean;

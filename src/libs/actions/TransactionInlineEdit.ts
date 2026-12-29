@@ -136,6 +136,9 @@ type GetIouParamsInput = {
     transactionID: string;
     transaction: OnyxEntry<Transaction>;
     parentReport: OnyxEntry<Report>;
+
+    /** All transactions on parentReport, used to recompute the report's violations after the edit. */
+    parentReportTransactions: Transaction[];
     parentReportAction: OnyxEntry<ReportAction>;
     transactionThreadReport: OnyxEntry<Report>;
     policy: OnyxEntry<Policy>;
@@ -179,6 +182,9 @@ type GetIouParamsInput = {
 
     rules: OnyxCollection<Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+
+    /** RNVP of `parentReport`, which the writes need to tell a formula report title from a manual one */
+    parentReportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
 };
 
 type TransactionInlineEditParams = GetIouParamsInput & {
@@ -198,6 +204,7 @@ function getIouParamsForTransaction({
     transactionID,
     transaction,
     parentReport,
+    parentReportTransactions,
     parentReportAction,
     transactionThreadReport,
     policy,
@@ -222,6 +229,7 @@ function getIouParamsForTransaction({
     currentUserAccountID,
     currentUserEmail,
     rules,
+    parentReportNameValuePairs,
 }: GetIouParamsInput) {
     // transaction is passed in by the caller; only the violations scoped to this transaction are derived here.
     const transactionViolationsForTransaction = transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
@@ -253,6 +261,7 @@ function getIouParamsForTransaction({
         transactionID,
         transactionThreadReport: resolvedTransactionThreadReport,
         parentReport,
+        iouReportTransactions: parentReportTransactions,
         iouReportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, personalDetailsList),
         policy,
         policyForTrackExpense,
@@ -267,6 +276,7 @@ function getIouParamsForTransaction({
         reportPolicyTags,
         rules,
         violations: transactionViolationsForTransaction,
+        parentReportNameValuePairs,
         // Field-specific extras
         transaction,
         policyTagList: policyTags,
