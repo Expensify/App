@@ -6,7 +6,7 @@ import usePendingAccountMergeApprovals from '@hooks/usePendingAccountMergeApprov
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Domain, DomainAccountMergeRequest} from '@src/types/onyx';
+import type {DomainAccountMergeRequest} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -14,16 +14,6 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const CURRENT_USER_ACCOUNT_ID = 1;
-
-// Builds a domain the current user administers, unless isAdmin is false, so the hook's admin filter can be exercised.
-const createDomain = (accountID: number, isAdmin = true): Domain => {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
-    const domain: Domain = {accountID, validated: true, email: `domain${accountID}@example.com`, domain_defaultSecurityGroupID: '0'};
-    if (isAdmin) {
-        Reflect.set(domain, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}0`, CURRENT_USER_ACCOUNT_ID);
-    }
-    return domain;
-};
 
 const createRequest = (requestID: string, targetDomainAccountID: number): DomainAccountMergeRequest => ({
     requestID,
@@ -35,7 +25,6 @@ const createRequest = (requestID: string, targetDomainAccountID: number): Domain
     createdAt: '2026-11-20T00:00:00Z',
 });
 
-const setDomain = (accountID: number, domain: Domain) => Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN}${accountID}`, domain);
 const setReviewableRequests = (domainAccountID: number, requests: Record<string, DomainAccountMergeRequest>) =>
     Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`, requests);
 
@@ -65,9 +54,8 @@ describe('usePendingAccountMergeApprovals', () => {
     });
 
     it('returns an empty result when the merge beta is disabled', async () => {
-        // Given an administered domain with a reviewable request but the merge beta turned off
+        // Given a reviewable request but the merge beta turned off
         await Onyx.set(ONYXKEYS.BETAS, []);
-        await setDomain(10, createDomain(10));
         await setReviewableRequests(10, {request1: createRequest('request1', 10)});
         await waitForBatchedUpdates();
 
@@ -78,9 +66,8 @@ describe('usePendingAccountMergeApprovals', () => {
         expect(result.current).toEqual({count: 0, domainAccountIDs: []});
     });
 
-    it('counts reviewable requests on an administered domain', async () => {
-        // Given an administered domain with two reviewable requests
-        await setDomain(10, createDomain(10));
+    it('counts the reviewable requests the backend sent for a domain', async () => {
+        // Given a domain bucket with two reviewable requests from the backend
         await setReviewableRequests(10, {request1: createRequest('request1', 10), request2: createRequest('request2', 10)});
         await waitForBatchedUpdates();
 
@@ -91,22 +78,8 @@ describe('usePendingAccountMergeApprovals', () => {
         expect(result.current).toEqual({count: 2, domainAccountIDs: [10]});
     });
 
-    it('drops a cached request on a domain the user no longer administers', async () => {
-        // Given a reviewable request still cached for a domain the current user is not an admin of
-        await setDomain(10, createDomain(10, false));
-        await setReviewableRequests(10, {request1: createRequest('request1', 10)});
-        await waitForBatchedUpdates();
-
-        // When the hook renders
-        const {result} = await renderPendingApprovals();
-
-        // Then the admin filter clears the stale request so no indicator stays lit after access is lost
-        expect(result.current).toEqual({count: 0, domainAccountIDs: []});
-    });
-
     it('excludes a request whose denial is in flight', async () => {
-        // Given an administered domain with one reviewable request that has a DELETE pending action from an in-flight denial
-        await setDomain(10, createDomain(10));
+        // Given a domain bucket with one reviewable request that has a DELETE pending action from an in-flight denial
         await setReviewableRequests(10, {request1: createRequest('request1', 10)});
         // eslint-disable-next-line @typescript-eslint/naming-convention
         await Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}10`, {accountMergeRequest: {request1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}});
@@ -119,10 +92,8 @@ describe('usePendingAccountMergeApprovals', () => {
         expect(result.current).toEqual({count: 0, domainAccountIDs: []});
     });
 
-    it('counts only administered domains when the cache mixes admin and non-admin entries', async () => {
-        // Given one administered domain and one non-administered domain, each with a reviewable request
-        await setDomain(10, createDomain(10));
-        await setDomain(20, createDomain(20, false));
+    it('counts requests across every domain bucket the backend sent', async () => {
+        // Given reviewable requests the backend placed under two separate domain buckets
         await setReviewableRequests(10, {request1: createRequest('request1', 10)});
         await setReviewableRequests(20, {request2: createRequest('request2', 20)});
         await waitForBatchedUpdates();
@@ -130,7 +101,7 @@ describe('usePendingAccountMergeApprovals', () => {
         // When the hook renders
         const {result} = await renderPendingApprovals();
 
-        // Then only the administered domain contributes to the count and list
-        expect(result.current).toEqual({count: 1, domainAccountIDs: [10]});
+        // Then both domains contribute to the count and list
+        expect(result.current).toEqual({count: 2, domainAccountIDs: [10, 20]});
     });
 });
