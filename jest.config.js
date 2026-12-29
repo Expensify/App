@@ -37,6 +37,7 @@ module.exports = {
     transformIgnorePatterns: [
         // Jest loads these files as ES modules. Babel would turn them into CommonJS.
         '<rootDir>/node_modules/react-native-nitro-sqlite/lib/module/',
+        '<rootDir>/node_modules/react-native-web/',
         '<rootDir>/node_modules/(?!.*(react-native|expo|react-navigation|uuid|@shopify\/flash-list).*/)',
         // Prevent Babel from transforming worklets in this file so they are treated as normal functions, otherwise FormatSelectionUtilsTest won't run.
         '<rootDir>/node_modules/@expensify/react-native-live-markdown/lib/commonjs/parseExpensiMark.js',
@@ -56,6 +57,8 @@ module.exports = {
         __CANVASKIT_WASM_URL__: '/canvaskit-test.wasm',
         // Build-time define from config/rsbuild/rsbuild.common.ts: the shared product host of the development environment.
         __SHARED_PRODUCT_HOST__: 'expensify.com.dev',
+        // Build-time define from config/rsbuild/rsbuild.common.ts: the first path segments of New Expensify's routes, for the service worker.
+        __ROUTE_FIRST_SEGMENTS__: ['r', 'workspaces'],
     },
     fakeTimers: {
         enableGlobally: true,

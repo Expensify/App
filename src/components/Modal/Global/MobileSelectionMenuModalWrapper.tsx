@@ -45,7 +45,6 @@ function MobileSelectionMenuModalWrapper({closeModal, resolveModal, sentryLabel,
         [],
     );
 
-    // `closeModal` pops whatever sits on top of the stack, so it must only run once for this entry
     const hasClosedRef = useRef(false);
 
     const handleSelect = () => {

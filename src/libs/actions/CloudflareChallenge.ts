@@ -38,7 +38,7 @@ function resetCloudflareChallengeState() {
 registerSessionCleanupCallback(resetCloudflareChallengeState);
 
 /** Returns 'include' only for BeginSignIn after clearance so other requests never send the expensifyWeb cookie. */
-function getRequestCredentials(command?: string): RequestCredentials {
+function getRequestCredentials(command?: string): 'include' | 'omit' {
     return command === READ_COMMANDS.BEGIN_SIGNIN && hasClearedChallenge ? 'include' : 'omit';
 }
 
