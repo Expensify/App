@@ -33,7 +33,6 @@ import useOnyx from './useOnyx';
 import {getPolicyTagsSelector} from './useParticipantsPolicyTags';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
-import {useAllPersonalDetails} from './usePersonalDetails';
 import useReportIsArchived from './useReportIsArchived';
 
 type UseBulkDuplicateActionParams = {
@@ -114,7 +113,6 @@ function useBulkDuplicateAction({
 
     const policyTagList = useMoneyRequestPolicyTagsForReport({report: duplicateTargetReport, currentUserAccountID: accountID});
     const participants = getMoneyRequestParticipantsFromReport(duplicateTargetReport, accountID);
-    const [personalDetails] = useAllPersonalDetails();
 
     const duplicateSelectedExpenses = async () => {
         const [
@@ -131,6 +129,8 @@ function useBulkDuplicateAction({
             targetPolicyCategories,
             allPolicyTags,
             targetPolicyDraft,
+            personalDetails,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the duplicate needs the full live personal details list for the optimistic report's manager
         ] = await Onyx.multiGet([
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
             ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
@@ -145,6 +145,8 @@ function useBulkDuplicateAction({
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
             ONYXKEYS.COLLECTION.POLICY_TAGS,
             `${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
+            // eslint-disable-next-line rulesdir/no-direct-personal-details-list
+            ONYXKEYS.PERSONAL_DETAILS_LIST,
         ]);
         if (duplicateTargetPolicy && shouldRestrictUserBillableActions(duplicateTargetPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(duplicateTargetPolicy.id));
