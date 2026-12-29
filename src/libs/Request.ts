@@ -22,8 +22,14 @@ import trackStartupDataRender from './telemetry/trackStartupDataRender';
 
 let middlewares: Middleware[] = [];
 
-/** Reauthentication retries the same request object from inside the still-pending original call, so only its newest attempt may record the phase. */
-const latestApplyAttemptByRequest = new WeakMap<WeakKey, number>();
+type ResponseMeasurement = {
+    applyAttempt: number;
+
+    frameDropOperationID?: number;
+};
+
+/** Kept per request, because after a 407 the original call ends the measurement that the request sent again started. */
+const responseMeasurementByRequest = new WeakMap<WeakKey, ResponseMeasurement>();
 
 /** The session and server each request's latest attempt was sent with, so an answer can be compared with the session and server that are current when it arrives. */
 const sentRequestStateByRequest = new WeakMap<WeakKey, SentRequestState>();
@@ -47,51 +53,64 @@ function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response
 
 const frameDropIgnoredCommands = new Set<string>(CONST.TELEMETRY.FRAME_DROPS.IGNORED_COMMANDS);
 
-function processWithMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isFromSequentialQueue = false): Promise<Response<TKey> | void> {
-    let result = makeXHR(request);
-
-    // Frames dropped while the response is processed and applied are attributed to this command (see frameDropMonitor). A 407 is
-    // left out: the Reauthentication middleware waits for a network round trip and retries, and the retry is measured on its own.
-    let frameDropOperationID: number | undefined;
-    result = result.then((response) => {
-        if (response?.jsonCode !== CONST.JSON_CODE.NOT_AUTHENTICATED && !frameDropIgnoredCommands.has(request.command)) {
-            frameDropOperationID = startOperation(`${CONST.TELEMETRY.FRAME_DROPS.OPERATION_API_PREFIX}${request.command}`);
-        }
-        return response;
-    });
-
+async function sendAndMeasure<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response<TKey> | void> {
     // The splash-based startup spans measure nothing for flows that never show a splash (magic code, copilot, supportal), and nothing at all for Search.
     const phaseSpanNames = getRequestPhaseSpanNames(request.command);
-    const attempt = phaseSpanNames ? getNextRequestPhaseAttempt(phaseSpanNames.APPLY) : 0;
-    const applySpanId = phaseSpanNames ? getRequestPhaseSpanId(phaseSpanNames.APPLY, attempt) : '';
-    if (phaseSpanNames) {
-        latestApplyAttemptByRequest.set(request, attempt);
-        result = result.then((response) => {
-            // The Reauthentication middleware below is about to retry this request, and that attempt measures the apply.
-            if (response?.jsonCode === CONST.JSON_CODE.NOT_AUTHENTICATED) {
-                return response;
-            }
+    const applyAttempt = phaseSpanNames ? getNextRequestPhaseAttempt(phaseSpanNames.APPLY) : 0;
+    responseMeasurementByRequest.set(request, {applyAttempt});
 
-            startRequestPhaseSpan(phaseSpanNames.APPLY, attempt, request.command);
-            return response;
-        });
+    const response = await makeXHR(request);
+
+    // A 407 is not measured, because the wait for reauthentication would count as applying the response.
+    if (response?.jsonCode === CONST.JSON_CODE.NOT_AUTHENTICATED) {
+        return response;
     }
 
-    for (const middleware of middlewares) {
+    // Frames dropped while the response is processed and applied are attributed to this command (see frameDropMonitor).
+    if (!frameDropIgnoredCommands.has(request.command)) {
+        const frameDropOperationID = startOperation(`${CONST.TELEMETRY.FRAME_DROPS.OPERATION_API_PREFIX}${request.command}`);
+        responseMeasurementByRequest.set(request, {applyAttempt, frameDropOperationID});
+    }
+    if (phaseSpanNames) {
+        startRequestPhaseSpan(phaseSpanNames.APPLY, applyAttempt, request.command);
+    }
+    return response;
+}
+
+function runMiddlewares<TKey extends OnyxKey>(
+    response: Promise<Response<TKey> | void>,
+    request: Request<TKey>,
+    isFromSequentialQueue: boolean,
+    middlewaresToRun: Middleware[],
+): Promise<Response<TKey> | void> {
+    let result = response;
+    for (const middleware of middlewaresToRun) {
         result = middleware(result, request, isFromSequentialQueue);
     }
+    return result;
+}
 
+/**
+ * Sends a request again from inside a middleware. The middlewares after `currentMiddleware` don't run here, because the
+ * original call is still pending and runs them on the returned answer.
+ */
+function resendFromMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isFromSequentialQueue: boolean, currentMiddleware: Middleware): Promise<Response<TKey> | void> {
+    const middlewaresToRun = middlewares.slice(0, middlewares.indexOf(currentMiddleware) + 1);
+    return runMiddlewares(sendAndMeasure(request), request, isFromSequentialQueue, middlewaresToRun);
+}
+
+function processWithMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isFromSequentialQueue = false): Promise<Response<TKey> | void> {
+    let result = runMiddlewares(sendAndMeasure(request), request, isFromSequentialQueue, middlewares);
+
+    const phaseSpanNames = getRequestPhaseSpanNames(request.command);
     if (phaseSpanNames) {
+        // Read once the request settles, because sending it again starts a new attempt.
+        const getApplyAttempt = () => responseMeasurementByRequest.get(request)?.applyAttempt ?? 0;
         result = result.then(
             (response) => {
-                // The reauthentication retry already measured this request, and this attempt only waited for it.
-                if (latestApplyAttemptByRequest.get(request) !== attempt) {
-                    cancelSpan(applySpanId);
-                    return response;
-                }
-
+                const applyAttempt = getApplyAttempt();
                 const endApplyPhase = () => {
-                    endSpanWithAttributes(applySpanId, {
+                    endSpanWithAttributes(getRequestPhaseSpanId(phaseSpanNames.APPLY, applyAttempt), {
                         [CONST.TELEMETRY.ATTRIBUTE_REQUEST_ID]: response?.requestID,
                         ...getRequestPhaseApplyAttributes(request.command, request.data),
                     });
@@ -99,7 +118,7 @@ function processWithMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isF
                     if (!isStartupNetworkRequest(request.command)) {
                         return;
                     }
-                    trackStartupDataRender(request.command, attempt);
+                    trackStartupDataRender(request.command, applyAttempt);
                 };
 
                 // Only WRITE responses are staged by queueOnyxUpdates (see OnyxUpdates.applyHTTPSOnyxUpdates), reaching Onyx once SequentialQueue
@@ -115,13 +134,13 @@ function processWithMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isF
             },
             (error: unknown) => {
                 // A failed request applies nothing, so ending this span would record a phase that never ran.
-                cancelSpan(applySpanId);
+                cancelSpan(getRequestPhaseSpanId(phaseSpanNames.APPLY, getApplyAttempt()));
                 throw error;
             },
         );
     }
 
-    result = result.finally(() => endOperation(frameDropOperationID));
+    result = result.finally(() => endOperation(responseMeasurementByRequest.get(request)?.frameDropOperationID));
 
     return result.catch((reason: unknown) => {
         // Real Errors are already normalized/classified by the Logging middleware; pass them through untouched.
@@ -145,5 +164,5 @@ function clearMiddlewares() {
     middlewares = [];
 }
 
-export {clearMiddlewares, processWithMiddleware, addMiddleware, getSentRequestState};
+export {clearMiddlewares, processWithMiddleware, resendFromMiddleware, addMiddleware, getSentRequestState};
 export type {Middleware};
