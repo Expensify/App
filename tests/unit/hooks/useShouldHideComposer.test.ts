@@ -66,4 +66,16 @@ describe('useShouldHideComposer', () => {
         // Then the composer appears, because archiving a workspace does not close its expenses to comments
         expect(result.current).toBe(false);
     });
+
+    it('keeps the composer in an archived expense report', async () => {
+        // Given an expense report whose workspace was archived
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`, {private_isArchived: '2026-01-01'});
+        await Onyx.merge(REPORT_KEY, {reportID: '1', type: CONST.REPORT.TYPE.EXPENSE});
+
+        // When the report is opened
+        const {result} = renderHook(() => useShouldHideComposer('1'));
+
+        // Then people can still discuss it, because archiving a workspace only closes its rooms
+        expect(result.current).toBe(false);
+    });
 });

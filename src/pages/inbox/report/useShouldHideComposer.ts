@@ -3,7 +3,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyxState from '@hooks/useOnyxState';
 
 import {isTransactionThread} from '@libs/ReportActionsUtils';
-import {canUserPerformWriteAction, isArchivedReport, isExpenseOrBillReport, isPolicyAdmin, isResolvedSupportTicket, isSupportTicket} from '@libs/ReportUtils';
+import {canUserPerformWriteAction, isArchivedReport, isExpenseOrBillReport, isExpenseReport, isPolicyAdmin, isResolvedSupportTicket, isSupportTicket} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -20,14 +20,21 @@ function useShouldHideComposer(reportID: string | undefined) {
         const parentReport = state[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
         const parentReportAction = getParentReportActionSelector(state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`], report?.parentReportActionID);
         const isExpenseThread = isExpenseOrBillReport(parentReport) && isTransactionThread(parentReportAction);
-        const canPerformWriteAction = canUserPerformWriteAction(
+        const isArchivedRoom = isArchivedReport(state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]) && !isExpenseReport(report) && !isExpenseThread;
+        const canWriteUnlessArchived = canUserPerformWriteAction(
             report,
-            isArchivedReport(state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]) && !isExpenseThread,
+            false,
             isPolicyAdmin(state[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`]),
             isAnonymousSessionSelector(state[ONYXKEYS.SESSION]),
             parentReportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
         );
-        return !canPerformWriteAction || isBlockedFromChatSelector(state[ONYXKEYS.NVP_BLOCKED_FROM_CHAT]) || isResolvedSupportTicket(report) || (isOffline && isSupportTicket(report));
+        return (
+            isArchivedRoom ||
+            !canWriteUnlessArchived ||
+            isBlockedFromChatSelector(state[ONYXKEYS.NVP_BLOCKED_FROM_CHAT]) ||
+            isResolvedSupportTicket(report) ||
+            (isOffline && isSupportTicket(report))
+        );
     });
 }
 

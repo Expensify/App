@@ -7402,12 +7402,15 @@ const staticStyles = (theme: ThemeColors) =>
 
 const dynamicStyles = (theme: ThemeColors) =>
     ({
-        chatFooterGlass: (overlap: number) =>
-            ({
+        chatFooterGlass: (overlap: number) => {
+            const transparentAppBG = `${theme.appBG}00`;
+            const nearlyOpaqueAppBG = `${theme.appBG}E6`;
+            return {
                 backgroundColor: theme.transparent,
-                experimental_backgroundImage: `linear-gradient(to bottom, ${theme.appBG}00, ${theme.appBG}E6 40%)`,
+                experimental_backgroundImage: `linear-gradient(to bottom, ${transparentAppBG}, ${nearlyOpaqueAppBG} 40%)`,
                 marginTop: -overlap,
-            }) satisfies ViewStyle,
+            } satisfies ViewStyle;
+        },
 
         // Fixed width so the stack never re-measures mid-drag, and always rendered because adding or removing it remounts the stack.
         singleRHPStackBox: (isResizable: boolean) =>
