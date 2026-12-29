@@ -36,7 +36,7 @@ import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
 import INPUT_IDS from '@src/types/form/SplitExpenseEditDateForm';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import {differenceInDays} from 'date-fns';
+import {differenceInCalendarDays, parseISO} from 'date-fns';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -116,14 +116,14 @@ function DynamicSplitExpenseCreateDateRangePage({route}: DynamicSplitExpenseCrea
         }
 
         if (values[INPUT_IDS.START_DATE] && values[INPUT_IDS.END_DATE]) {
-            const startDate = new Date(values[INPUT_IDS.START_DATE]);
-            const endDate = new Date(values[INPUT_IDS.END_DATE]);
+            const startDate = parseISO(values[INPUT_IDS.START_DATE]);
+            const endDate = parseISO(values[INPUT_IDS.END_DATE]);
 
             if (endDate < startDate) {
                 errors[INPUT_IDS.END_DATE] = translate('iou.error.endDateBeforeStartDate');
             } else if (endDate.getTime() === startDate.getTime()) {
                 errors[INPUT_IDS.END_DATE] = translate('iou.error.endDateSameAsStartDate');
-            } else if (differenceInDays(endDate, startDate) + 1 > CONST.IOU.SPLITS_LIMIT) {
+            } else if (differenceInCalendarDays(endDate, startDate) + 1 > CONST.IOU.SPLITS_LIMIT) {
                 errors[INPUT_IDS.END_DATE] = translate('iou.error.dateRangeExceedsMaxDays');
             }
         }
