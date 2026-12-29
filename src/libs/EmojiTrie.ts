@@ -2,9 +2,11 @@ import emojis, {importEmojiLocale, localeEmojis} from '@assets/emojis';
 import type {Emoji} from '@assets/emojis/types';
 
 import CONST from '@src/CONST';
-import {FULLY_SUPPORTED_LOCALES} from '@src/CONST/LOCALES';
+import {FULLY_SUPPORTED_LOCALES, isFullySupportedLocale} from '@src/CONST/LOCALES';
 import type {FullySupportedLocale} from '@src/CONST/LOCALES';
+import type {Locale} from '@src/types/onyx';
 
+import Log from './Log';
 import StringUtils from './StringUtils';
 import {endSpan, startSpan} from './telemetry/activeSpans';
 import Trie from './Trie';
@@ -134,6 +136,19 @@ const emojiTrieForLocale: EmojiTrieForLocale = Object.values(FULLY_SUPPORTED_LOC
     return acc;
 }, {} as EmojiTrieForLocale);
 
+/** Returns a first-use wait for missing emoji names; loaded locales keep their synchronous path. */
+function ensureEmojiDataLoaded(locale: Locale = CONST.LOCALES.DEFAULT) {
+    const normalizedLocale = isFullySupportedLocale(locale) ? locale : CONST.LOCALES.DEFAULT;
+    const locales = normalizedLocale === CONST.LOCALES.DEFAULT ? [normalizedLocale] : [normalizedLocale, CONST.LOCALES.DEFAULT];
+    if (locales.every((language) => localeEmojis[language])) {
+        return;
+    }
+    return Promise.all(locales.map((language) => importEmojiLocale(language))).catch(() => {
+        // Keep the original text available if the locale chunk cannot be loaded.
+        Log.warn('Unable to load emoji locale', {locale: normalizedLocale});
+    });
+}
+
 /**
  * Starts loading the locale's emoji names without building the trie. Returns true when they are already loaded.
  */
@@ -177,4 +192,4 @@ const getEmojiTrie = (locale: FullySupportedLocale): Trie<EmojiMetaData> | undef
 };
 
 export default emojiTrieForLocale;
-export {buildEmojisTrie, getEmojiTrie, loadEmojiLocale};
+export {buildEmojisTrie, getEmojiTrie, loadEmojiLocale, ensureEmojiDataLoaded};
