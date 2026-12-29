@@ -7271,7 +7271,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 one: 'Προστέθηκε 1 UDD',
                 other: (count: number) => `Προστέθηκαν ${count} UDDs`,
             }),
-            mappingTitle: (mappingName: SageIntacctMappingName) => {
+            mappingTitle: (mappingName) => {
                 switch (mappingName) {
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.DEPARTMENTS:
                         return 'τμήματα';
