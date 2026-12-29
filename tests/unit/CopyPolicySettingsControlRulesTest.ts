@@ -13,7 +13,7 @@ import createRandomPolicy from '../utils/collections/policies';
 const usdTarget = {policyID: 'usd-target', currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com'};
 const gbpTarget = {policyID: 'gbp-target', currency: CONST.CURRENCY.GBP, ownerEmail: 'target-owner@test.com'};
 
-const ALL_PARTS: Part[] = ['members', 'workflows', 'rules', 'categories', 'tags', 'taxes', 'accounting'];
+const ALL_PARTS: Part[] = ['members', 'workflows', 'rules', 'categories', 'tags', 'taxes', 'reports', 'accounting'];
 
 function makeSource(policy: Record<string, unknown> = {}, categories?: PolicyCategories, tagLists?: PolicyTagLists): ControlRuleSource {
     return {
@@ -39,6 +39,8 @@ const tagList = (tags: Array<Record<string, unknown>>, name = 'Tag') => ({
     tags: Object.fromEntries(tags.map((tag, index) => [`t${index}`, {name: `t${index}`, enabled: true, ...tag}])),
 });
 
+const projectField = {expensify_field_id_PROJECT: {fieldID: 'field_id_PROJECT', target: CONST.REPORT_FIELD_TARGETS.EXPENSE, deletable: true}};
+
 describe('getControlOnlyCopyReasons', () => {
     it('returns nothing for a Control workspace that keeps the upgrade defaults', () => {
         // Given a Control source that only holds the values the Control upgrade writes on its own, which a Collect workspace also has
@@ -48,6 +50,7 @@ describe('getControlOnlyCopyReasons', () => {
                 autoApproval: {limit: 0, auditRate: 0.05},
                 employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.ADMIN}, 'b@test.com': {role: CONST.POLICY.ROLE.USER}},
                 taxRates: {taxes: {ID_TAX_RATE_1: {name: 'Rate', value: '5%', code: 'ID_TAX_RATE_1'}}},
+                fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID, deletable: true}},
             },
             category({'GL Code': '', maxExpenseAmount: CONST.DISABLED_MAX_EXPENSE_VALUE, maxAmountNoReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE, areCommentsRequired: false}),
             {Tag: tagList([{'GL Code': ''}])},
@@ -124,6 +127,8 @@ describe('getControlOnlyCopyReasons', () => {
                 connections: {[CONST.POLICY.CONNECTIONS.NAME.RILLET]: {config: {[CONST.RILLET_CONFIG.SUBSIDIARY_ID]: 'sub-1', isConfigured: true, credentials: {companyID: 'org-1'}}}},
             }),
         ],
+        ['reports.customFields', makeSource({areReportFieldsEnabled: true, fieldList: projectField})],
+        ['reports.lockedTitle', makeSource({fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID, deletable: false}}})],
     ])('returns %s when the source uses it', (reason, source) => {
         // Given a Control source that holds a value Collect has no way to set
         // When the Control-only reasons are collected for every part
@@ -174,6 +179,9 @@ describe('getControlOnlyCopyReasons', () => {
             makeSource({tax: {trackingEnabled: false}, taxRates: {taxes: {NEW: {name: 'Rate', value: '5%', code: 'NEW', previousTaxCodes: ['OLD']}}}}),
         ],
         ['a tax with no rename history', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: []}}}})],
+        ['report fields while they are off', makeSource({areReportFieldsEnabled: false, fieldList: projectField})],
+        ['report fields deleted while offline', makeSource({fieldList: {P: {...projectField.expensify_field_id_PROJECT, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}})],
+        ['invoice fields, which the reports part leaves out', makeSource({fieldList: {I: {fieldID: 'field_id_I', target: CONST.REPORT_FIELD_TARGETS.INVOICE, deletable: true}}})],
     ])('ignores %s', (_description, source) => {
         // Given a source whose value is a default, is switched off, or never reaches a Collect target
         // When the Control-only reasons are collected for every part

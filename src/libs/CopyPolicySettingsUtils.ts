@@ -238,8 +238,8 @@ const DEFAULT_POLICY_CURRENCY = CONST.CURRENCY.USD;
  * Whether a policy has a withdrawal (business) bank account attached - the condition that makes
  * setCurrency reject a currency change and causes the copy deadlock. Mirrors Web-E
  * Policy::isACHEnabled (a bankAccountID, or both a routing and account number). The backend's
- * hasWithdrawalAccount also covers the AU reimbursement-country account, which the App's Policy type
- * doesn't model - the backend stays the source of truth, this client check is the UX gate.
+ * hasWithdrawalAccount also covers the AU reimbursement-country account, which this doesn't check -
+ * the backend stays the source of truth, this client check is the UX gate.
  */
 function policyHasWithdrawalAccount(policy: Policy | undefined): boolean {
     const achAccount = policy?.achAccount;

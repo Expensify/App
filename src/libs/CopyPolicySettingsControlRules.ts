@@ -6,7 +6,7 @@
  * writes (`glCodes`, disabled expense limits), so a Control workspace nobody customized copies to Collect.
  * A setting counts only while its feature is on, and only on a Control source: a Collect source holds
  * Control-only settings only as leftovers of a downgrade, which stay off on a Collect target.
- * `reports` and `invoices` need no rule here because the feature gate already requires Control for them.
+ * `invoices` needs no rule here because the feature gate already requires Control for invoice fields.
  */
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -16,8 +16,10 @@ import type {Part} from './actions/Policy/CopyPolicySettings';
 
 import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
 import {policyHasWithdrawalAccount} from './CopyPolicySettingsUtils';
+import {isAttendeeTrackingEnabled, isPolicyFeatureEnabled} from './PolicyUtils/features';
 import {getABAWithdrawalAccount} from './PolicyUtils/payments';
 import {isControlPolicyOnlyRole} from './PolicyUtils/permissions';
+import {isSubmitAndClose} from './PolicyUtils/workflows';
 
 type ControlOnlyCopyReason = {
     part: Part;
@@ -211,8 +213,8 @@ function hasCategoryCodes({policy, categories}: ControlRuleSource): boolean {
 }
 
 function hasCategoryLimitsOrRequirements({policy, categories}: ControlRuleSource): boolean {
-    // Required attendees do nothing while attendee tracking is off. It is on unless turned off.
-    const isAttendeeTrackingEnabled = policy.isAttendeeTrackingEnabled !== false;
+    // Required attendees do nothing while attendee tracking is off.
+    const areAttendeesTracked = isAttendeeTrackingEnabled(policy);
     return Object.values(categories ?? {}).some(
         (category) =>
             isActiveItem(category) &&
@@ -220,7 +222,7 @@ function hasCategoryLimitsOrRequirements({policy, categories}: ControlRuleSource
                 hasExpenseLimitOverride(category.maxAmountNoReceipt) ||
                 hasExpenseLimitOverride(category.maxAmountNoItemizedReceipt) ||
                 isTruthy(category.areCommentsRequired) ||
-                (isAttendeeTrackingEnabled && isTruthy(category.areAttendeesRequired)) ||
+                (areAttendeesTracked && isTruthy(category.areAttendeesRequired)) ||
                 isNonEmptyString(category.commentHint)),
     );
 }
@@ -246,6 +248,20 @@ function hasCustomTaxCodes({policy}: ControlRuleSource): boolean {
     return Object.entries(policy.taxRates?.taxes ?? {}).some(([taxCode, tax]) => isActiveItem(tax) && !!tax.previousTaxCodes?.some((previousTaxCode) => previousTaxCode !== taxCode));
 }
 
+/** The fields the reports part copies. Invoice and paycheck fields share the list but are not part of it. */
+function getCopiedReportFields(policy: Policy) {
+    return Object.values(policy.fieldList ?? {}).filter((field) => isActiveItem(field) && (!field.target || field.target === CONST.REPORT_FIELD_TARGETS.EXPENSE));
+}
+
+function hasReportFields({policy}: ControlRuleSource): boolean {
+    // Every workspace has the report title field, so only the others count.
+    return getCopiedReportFields(policy).some((field) => field.fieldID !== CONST.REPORT_FIELD_TITLE_FIELD_ID);
+}
+
+function hasLockedReportTitle({policy}: ControlRuleSource): boolean {
+    return getCopiedReportFields(policy).some((field) => field.fieldID === CONST.REPORT_FIELD_TITLE_FIELD_ID && field.deletable === false);
+}
+
 function hasControlConnection({policy}: ControlRuleSource): boolean {
     // Intuit Enterprise Suite shares the QuickBooks Online connection, and only its scope tells them apart.
     const isIntuitEnterpriseSuite = hasConfiguredConnection(policy, CONST.POLICY.CONNECTIONS.NAME.QBO, ['config', 'realmId']) && isIntuitEnterpriseSuiteConnection(policy);
@@ -254,7 +270,8 @@ function hasControlConnection({policy}: ControlRuleSource): boolean {
 
 const isAlwaysEnabled = () => true;
 
-const areApprovalsEnabled = (policy: Policy) => policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+/** A missing approval mode counts as on, as in Auth. */
+const hasApprovals = (policy: Policy) => !isSubmitAndClose(policy);
 
 /** Auth treats a missing switch as on for categories and tags. */
 const areCategoriesEnabled = (policy: Policy) => policy.areCategoriesEnabled !== false;
@@ -264,7 +281,10 @@ const areTagsEnabled = (policy: Policy) => policy.areTagsEnabled !== false;
 /** A Control workspace without the rules switch predates it, and its category rules are on. */
 const areCategoryRulesEnabled = (policy: Policy) => areCategoriesEnabled(policy) && policy.areRulesEnabled !== false;
 
-const isTaxTrackingEnabled = (policy: Policy) => !!policy.tax?.trackingEnabled;
+const areTaxesEnabled = (policy: Policy) => isPolicyFeatureEnabled(policy, CONST.POLICY.MORE_FEATURES.ARE_TAXES_ENABLED);
+
+/** Auth treats a missing switch as on when the source has report fields. */
+const areReportFieldsEnabled = (policy: Policy) => policy.areReportFieldsEnabled !== false;
 
 const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
     {
@@ -285,7 +305,7 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
         part: CONST.POLICY.POLICY_FEATURE.WORKFLOWS,
         reason: 'workflows.autoApproval',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval',
-        isFeatureEnabled: areApprovalsEnabled,
+        isFeatureEnabled: hasApprovals,
         isUsed: hasAutoApproval,
     },
     {
@@ -327,8 +347,22 @@ const CONTROL_COPY_RULES: readonly ControlCopyRule[] = [
         part: CONST.POLICY.POLICY_FEATURE.TAXES,
         reason: 'taxes.customCodes',
         labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.customTaxCodes',
-        isFeatureEnabled: isTaxTrackingEnabled,
+        isFeatureEnabled: areTaxesEnabled,
         isUsed: hasCustomTaxCodes,
+    },
+    {
+        part: 'reports',
+        reason: 'reports.customFields',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.reportFields',
+        isFeatureEnabled: areReportFieldsEnabled,
+        isUsed: hasReportFields,
+    },
+    {
+        part: 'reports',
+        reason: 'reports.lockedTitle',
+        labelKey: 'workspace.copyPolicySettings.upgrade.controlOnlySettings.lockedReportTitles',
+        isFeatureEnabled: isAlwaysEnabled,
+        isUsed: hasLockedReportTitle,
     },
     {
         part: CONST.POLICY.POLICY_FEATURE.ACCOUNTING,

@@ -9386,7 +9386,7 @@ const translations = {
                     // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
                     autoApproval: 'auto-approval limits',
                     // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
-                    autoPay: 'auto-reimbursement',
+                    autoPay: 'auto-reimbursement limits',
                     // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". General ledger and payroll codes set on categories.
                     categoryCodes: 'category GL and payroll codes',
                     // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". Spend limits and required fields set on categories.
@@ -9397,6 +9397,10 @@ const translations = {
                     multiLevelTags: 'multi-level tags',
                     // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". "renamed" is an adjective here.
                     customTaxCodes: 'renamed tax codes',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
+                    reportFields: 'report fields',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". Report names that members cannot change.
+                    lockedReportTitles: 'locked report titles',
                     // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". "Control" is the plan name.
                     controlConnection: 'Control-only accounting connections',
                 },
