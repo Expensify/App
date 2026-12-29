@@ -1,4 +1,5 @@
 import {
+    areNamesAndParamsEqual,
     getActiveScreenInRoute,
     getMatchingFullScreenRouteParams,
     isNavigatingToReportActionWithinSameReport,
@@ -30,6 +31,59 @@ function makePartialState(routes: Array<{name: keyof RootNavigatorParamList}>): 
         routes: routes.map((r) => ({name: r.name})),
     });
 }
+
+describe('areNamesAndParamsEqual', () => {
+    it.each([
+        [NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR],
+        [NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR, NAVIGATORS.REPORTS_SPLIT_NAVIGATOR],
+    ])('does not suppress a report redirect from %s to %s', (currentNavigator, targetNavigator) => {
+        // Given the same report leaf under different tabs
+        const reportRoute = {name: SCREENS.REPORT, params: {reportID: '123'}};
+        const current = createMock<NavigationState>({
+            routes: [{name: currentNavigator, state: {routes: [reportRoute]}}],
+        });
+        const target = createMock<PartialState<NavigationState>>({
+            routes: [{name: targetNavigator, state: {routes: [reportRoute]}}],
+        });
+
+        // When linkTo checks whether navigation would be redundant
+        const isSameRoute = areNamesAndParamsEqual(current, target);
+
+        // Then the different navigator requires navigation even though the report is the same
+        expect(isSameRoute).toBe(false);
+    });
+
+    it('recognizes the same report in an initialized tab and a partial target state', () => {
+        // Given a focused report after another report in the same tab
+        const params = {reportID: '123'};
+        const current = createMock<NavigationState>({
+            index: 0,
+            routes: [
+                {
+                    name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR,
+                    state: {
+                        index: 1,
+                        routes: [{name: SCREENS.INBOX}, {name: SCREENS.REPORT, params}],
+                    },
+                },
+            ],
+        });
+        const target = createMock<PartialState<NavigationState>>({
+            routes: [
+                {
+                    name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR,
+                    state: {routes: [{name: SCREENS.REPORT, params}]},
+                },
+            ],
+        });
+
+        // When the partial target omits its indexes
+        const isSameRoute = areNamesAndParamsEqual(current, target);
+
+        // Then identical navigation is still suppressed
+        expect(isSameRoute).toBe(true);
+    });
+});
 
 describe('isSwitchingTabsWithinTabNavigator', () => {
     it('returns true when both last full-screen routes are TAB_NAVIGATOR', () => {

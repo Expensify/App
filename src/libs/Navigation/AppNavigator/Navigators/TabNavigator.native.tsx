@@ -33,9 +33,9 @@ import React, {createContext, useContext, useState} from 'react';
 import {View} from 'react-native';
 
 import type {MoreMenuState} from './NativeTabNavigator/MoreMenuStateContext';
-import type {NativeTabRouteName} from './NativeTabNavigator/nativeTabItemUtils';
 import type {NativeTabLayoutProps} from './NativeTabNavigator/NativeTabLayout';
 
+import ConciergeSplitNavigator from './ConciergeSplitNavigator';
 import getActiveTabRoute from './NativeTabNavigator/getActiveTabRoute';
 import isTabHostFullWidth from './NativeTabNavigator/isTabHostFullWidth';
 import MoreMenuStateContext, {isMoreItemSelectedByMenu} from './NativeTabNavigator/MoreMenuStateContext';
@@ -136,14 +136,14 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
         return getMoreTabItemID({focusedTabRouteName: getActiveTabRoute(tabState)?.name, activeFlatNavSectionID: getSearchSectionID(resolveSearchSectionID, tabState)});
     };
     // A tab with no label has no bar item and draws no icon. It shows under the item of its flat nav slot, or, with no
-    // slot, under the first item with no item shown as selected.
+    // slot, under the first item with no item shown as selected. The Concierge page never has a bar item.
     // The search key is read from the navigator's current state, as the route given here has no nested state, so the bar
     // selects the new item in the same commit as the section changes.
-    const getScreenOptions = ({route, navigation}: {route: {name: NativeTabRouteName}; navigation: {getState: () => NavigationState}}) => {
+    const getScreenOptions = ({route, navigation}: {route: {name: keyof TabNavigatorParamList}; navigation: {getState: () => NavigationState}}) => {
         // Every tab shares one style, read from the navigator's current state, so the bar hides in the same commit as a
         // stack inside a tab pushes its screen.
         const tabBarStyle = {...screenOptions.tabBarStyle, display: getShouldShowNativeTabBar(navigation.getState()) ? 'flex' : 'none'} as const;
-        return route.name in tabLabels
+        return route.name in tabLabels && route.name !== NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR
             ? {
                   ...screenOptions,
                   ...selectedItemOptions,
@@ -176,6 +176,10 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
                 <Tab.Screen
                     name={SCREENS.HOME}
                     component={HomePage}
+                />
+                <Tab.Screen
+                    name={NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR}
+                    component={ConciergeSplitNavigator}
                 />
                 <Tab.Screen
                     name={NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}

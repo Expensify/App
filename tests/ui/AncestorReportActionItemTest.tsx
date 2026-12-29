@@ -26,6 +26,7 @@ const mockReportActionItem = jest.requireMock<jest.Mock<null, [React.ComponentPr
 
 const PARENT_REPORT_ID = '200001';
 const CHILD_THREAD_REPORT_ID = '200002';
+const CONCIERGE_REPORT_ID = '200003';
 const AGENT_ACCOUNT_ID = 99001;
 const CURRENT_USER_ACCOUNT_ID = 12345;
 
@@ -47,15 +48,21 @@ function createComment(reportActionID: string, actorAccountID: number, created: 
     };
 }
 
+const userQuestion = createComment('50', CURRENT_USER_ACCOUNT_ID, '2026-08-31 00:00:00.000');
 const conciergeComment = createComment('100', CONST.ACCOUNT_ID.CONCIERGE, '2026-09-01 00:00:00.000');
 const olderAgentComment = createComment('200', AGENT_ACCOUNT_ID, '2026-09-02 00:00:00.000');
 const newerAgentComment = createComment('300', AGENT_ACCOUNT_ID, '2026-09-03 00:00:00.000');
 
-async function renderParentAction(reportAction: ReportAction, currentUserAccountID = CURRENT_USER_ACCOUNT_ID, reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>) {
+async function renderParentAction(
+    reportAction: ReportAction,
+    currentUserAccountID = CURRENT_USER_ACCOUNT_ID,
+    reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
+    report = parentReport,
+) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
             <AncestorReportActionItem
-                report={parentReport}
+                report={report}
                 reportAction={reportAction}
                 shouldDisplayNewMarker={false}
                 reportNameValuePairs={reportNameValuePairs}
@@ -91,6 +98,7 @@ describe('AncestorReportActionItem feedback prompt', () => {
         await Onyx.multiSet({
             [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[AGENT_ACCOUNT_ID]: {accountID: AGENT_ACCOUNT_ID, isCustomAgent: true}},
             [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}` as const]: {
+                [userQuestion.reportActionID]: userQuestion,
                 [conciergeComment.reportActionID]: conciergeComment,
                 [olderAgentComment.reportActionID]: olderAgentComment,
                 [newerAgentComment.reportActionID]: newerAgentComment,
@@ -111,6 +119,32 @@ describe('AncestorReportActionItem feedback prompt', () => {
         // When a thread on Concierge's comment opens
         // Then the newer agent comments do not take the prompt away from Concierge
         expect(await renderParentAction(conciergeComment)).toBe(true);
+    });
+
+    it('shows feedback above a nested reply when the opening question is in the Concierge DM', async () => {
+        // Given the first answer lives in a conversation whose opening question belongs to the Concierge DM
+        const conversationReport: Report = {
+            ...parentReport,
+            parentReportID: CONCIERGE_REPORT_ID,
+            parentReportActionID: userQuestion.reportActionID,
+        };
+        const created = {...userQuestion, reportActionID: '1', actionName: CONST.REPORT.ACTIONS.TYPE.CREATED};
+        await Onyx.multiSet({
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}` as const]: {
+                [created.reportActionID]: created,
+                [conciergeComment.reportActionID]: conciergeComment,
+            },
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CONCIERGE_REPORT_ID}` as const]: {
+                [userQuestion.reportActionID]: {...userQuestion, reportID: CONCIERGE_REPORT_ID},
+            },
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the answer appears above its own reply thread
+        const shouldShowPrompt = await renderParentAction(conciergeComment, CURRENT_USER_ACCOUNT_ID, undefined, conversationReport);
+
+        // Then the parent question makes the first answer eligible for feedback
+        expect(shouldShowPrompt).toBe(true);
     });
 
     it('shows no prompt on a thread whose parent is an older comment of the agent', async () => {

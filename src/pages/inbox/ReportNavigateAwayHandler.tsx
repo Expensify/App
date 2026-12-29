@@ -10,6 +10,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import isConciergeTopmostFullScreenRoute from '@libs/Navigation/helpers/isConciergeTopmostFullScreenRoute';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isDeletedParentAction} from '@libs/ReportActionsUtils';
@@ -158,7 +159,7 @@ function ReportNavigateAwayHandler() {
                 return;
             }
             Navigation.isNavigationReady().then(() => {
-                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(prevParentReportID));
+                Navigation.navigate(isConciergeTopmostFullScreenRoute() ? ROUTES.CONCIERGE_CONVERSATION.getRoute(prevParentReportID) : ROUTES.REPORT_WITH_ID.getRoute(prevParentReportID));
             });
             return;
         }
@@ -279,7 +280,9 @@ function ReportNavigateAwayHandler() {
 
             // Try to navigate to parent report if available
             if (deletedReportParentID && !isMoneyRequestReportPendingDeletion(deletedReportParentID)) {
-                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(deletedReportParentID));
+                Navigation.navigate(
+                    isConciergeTopmostFullScreenRoute() ? ROUTES.CONCIERGE_CONVERSATION.getRoute(deletedReportParentID) : ROUTES.REPORT_WITH_ID.getRoute(deletedReportParentID),
+                );
                 return;
             }
 

@@ -251,8 +251,8 @@ function relatedReportActionsSelector(reportIDs: Array<string | undefined>, chil
 }
 
 /** Returns the ID of the author's newest comment in the report that can show the feedback prompt. */
-const getLatestFeedbackActionIDByAuthorSelector = (authorAccountID: number | undefined) => (reportActions: OnyxEntry<ReportActions>) =>
-    authorAccountID ? getLatestConciergeFeedbackActionIDFromReportActions(reportActions, authorAccountID) : undefined;
+const getLatestFeedbackActionIDByAuthorSelector = (authorAccountID: number | undefined, parentReportAction?: ReportAction) => (reportActions: OnyxEntry<ReportActions>) =>
+    authorAccountID ? getLatestConciergeFeedbackActionIDFromReportActions(reportActions, authorAccountID, parentReportAction) : undefined;
 
 // IDs of reports forwarded since their last submit, so re-renders only happen on a yes/no flip per report.
 function forwardedSinceLastSubmitReportIDsSelector(allReportActions: OnyxCollection<ReportActions>): Record<string, true> | undefined {

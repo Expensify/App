@@ -1,3 +1,4 @@
+import {isConciergePageThread} from '@libs/isInConciergeConversation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {canUserPerformWriteAction, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
@@ -13,6 +14,7 @@ import {reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaDa
 import {useRoute} from '@react-navigation/native';
 
 import useConciergeAskState from './useConciergeAskState';
+import useConciergePageReportID from './useConciergePageReportID';
 import {useIsAppLoadPending} from './useInFlightRequests';
 import useInitial from './useInitial';
 import useIsFinancialReportOrExpenseThread from './useIsFinancialReportOrExpenseThread';
@@ -58,7 +60,8 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     } = useReportActionsPagination(reportID, reportActionIDFromRoute);
 
     const parentReportAction = useParentReportAction(report);
-    const shouldWaitForUnreadAnchor = !useIsFinancialReportOrExpenseThread(reportID);
+    const conciergePageReportID = useConciergePageReportID();
+    const shouldWaitForUnreadAnchor = !useIsFinancialReportOrExpenseThread(reportID) && !isConciergePageThread(report, conciergePageReportID);
 
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {
         selector: reportActionsListLoadingStateSelector,

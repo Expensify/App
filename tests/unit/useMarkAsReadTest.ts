@@ -22,6 +22,7 @@ import createRandomReportAction from '../utils/collections/reportActions';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const REPORT_ID = '1';
+const LAST_VISIBLE_ACTION_CREATED = '2023-01-01 11:00:00.000';
 
 let mockIsUnread = true;
 let mockIsVisible = true;
@@ -126,7 +127,7 @@ const NavigationMock = jest.requireMock<{default: {setParams: jest.Mock}}>('@lib
 const REPORT = {
     reportID: REPORT_ID,
     lastReadTime: '2023-01-01 10:00:00.000',
-    lastVisibleActionCreated: '2023-01-01 11:00:00.000',
+    lastVisibleActionCreated: LAST_VISIBLE_ACTION_CREATED,
 } as OnyxTypes.Report;
 
 /** Renders with the preloaded-tab flag the Reports tab provides while it is warmed but not yet opened. */
@@ -518,6 +519,25 @@ describe('useMarkAsRead', () => {
 
         expect(readNewestAction).toHaveBeenCalledTimes(1);
         expect(readNewestAction).toHaveBeenCalledWith(REPORT_ID, false);
+    });
+
+    it('keeps cached Concierge messages unread while the welcome screen hides them', () => {
+        // Given cached unread messages at the newest end of the Concierge DM
+        const incomingAction = {
+            ...createRandomReportAction(2),
+            created: LAST_VISIBLE_ACTION_CREATED,
+            actorAccountID: 2,
+        };
+
+        // When New chat mounts and the app regains focus without displaying those messages
+        renderMarkAsRead({
+            areMessagesHidden: true,
+            sortedVisibleReportActions: [incomingAction],
+        });
+        act(() => mockTriggerAppFocus?.());
+
+        // Then neither mount nor app focus consumes the unread messages
+        expect(readNewestAction).not.toHaveBeenCalled();
     });
 
     it('marks the report as read when the window regains focus after a message arrived while it was unfocused', () => {

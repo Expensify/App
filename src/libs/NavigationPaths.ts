@@ -47,6 +47,9 @@ function createAppOnlyNavigationPaths(routeFirstSegments: Iterable<string>): Reg
         // The shortcut to the Concierge chat. Classic serves the directory `/concierge/`.
         /^\/concierge(?:\?|$)/,
 
+        // Classic serves files under /concierge/, so only the exact conversation paths are app-only.
+        new RegExp(String.raw`^\/concierge\/(?:chats|\d+(?:\/\d+)?)${OPTIONAL_TRAILING_SLASH}`),
+
         // The installed app shell, which upgrade navigations load
         /^\/index\.html(?:\?|$)/,
 

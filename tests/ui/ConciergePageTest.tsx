@@ -4,14 +4,23 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import type * as ReportAttributes from '@hooks/useReportAttributes';
+
 import {navigateToConciergeChat} from '@libs/actions/Report';
+import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
 import ConciergePage from '@pages/ConciergePage';
+import HeaderView from '@pages/inbox/HeaderView';
+import ReportHeader from '@pages/inbox/ReportHeader';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+
+import type * as ReactNavigationNative from '@react-navigation/native';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -23,6 +32,33 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@libs/actions/Report', () => ({
     navigateToConciergeChat: jest.fn(() => Promise.resolve()),
 }));
+
+let mockReportRouteParams: {reportID: string; backTo?: Route} | undefined;
+let mockShouldUseNarrowLayout = false;
+jest.mock('@react-navigation/native', () => {
+    const actual = jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native');
+    return {
+        ...actual,
+        useRoute: () => (mockReportRouteParams ? {params: mockReportRouteParams} : actual.useRoute()),
+    };
+});
+jest.mock('@hooks/useResponsiveLayout', () => () => ({
+    shouldUseNarrowLayout: mockShouldUseNarrowLayout,
+    isInNarrowPaneModal: false,
+}));
+jest.mock('@hooks/useIsInConciergePage', () => () => true);
+jest.mock('@hooks/useIsInSidePanel', () => () => false);
+jest.mock('@hooks/useDocumentTitle', () => jest.fn());
+jest.mock('@hooks/useSidePanelActions', () => () => ({
+    closeSidePanel: jest.fn(),
+}));
+jest.mock('@hooks/useReportAttributes', () => ({
+    ...jest.requireActual<typeof ReportAttributes>('@hooks/useReportAttributes'),
+    useReportName: () => '',
+}));
+jest.mock('@pages/inbox/HeaderView', () => jest.fn(() => null));
+jest.mock('@components/MoneyReportHeader', () => jest.fn(() => null));
+jest.mock('@components/MoneyRequestHeader', () => jest.fn(() => null));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -36,6 +72,7 @@ const mockNavigateToConciergeChat = jest.mocked(navigateToConciergeChat);
 
 const ACCOUNT_ID = 12345;
 const CONCIERGE_REPORT_ID = '98765';
+const PARENT_CONVERSATION_REPORT_ID = 'parent-conversation';
 
 type ConciergeStackParamList = {
     [SCREENS.CONCIERGE]: undefined;
@@ -70,6 +107,11 @@ async function seedSignedInAccount(hasCompletedGuidedSetupFlow: boolean) {
 describe('ConciergePage', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(() => {
+        mockReportRouteParams = undefined;
+        mockShouldUseNarrowLayout = false;
     });
 
     afterEach(async () => {
@@ -130,5 +172,41 @@ describe('ConciergePage', () => {
 
         // Then it redirects instead of waiting for an onboarding that will never open
         expect(mockNavigateToConciergeChat).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        {
+            parentReportID: CONCIERGE_REPORT_ID,
+            backTo: undefined,
+            expectedBackTo: ROUTES.CONCIERGE_CHATS,
+        },
+        {
+            parentReportID: PARENT_CONVERSATION_REPORT_ID,
+            backTo: ROUTES.CONCIERGE_CONVERSATION.getRoute(PARENT_CONVERSATION_REPORT_ID),
+            expectedBackTo: ROUTES.CONCIERGE_CONVERSATION.getRoute(PARENT_CONVERSATION_REPORT_ID),
+        },
+    ])('returns to $expectedBackTo from a narrow Concierge conversation', async ({parentReportID, backTo, expectedBackTo}) => {
+        // Given a top-level conversation or a nested reply thread on the narrow Concierge page
+        const reportID = 'conversation-thread';
+        mockShouldUseNarrowLayout = true;
+        mockReportRouteParams = {reportID, backTo};
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                reportID,
+                parentReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+            });
+        });
+        render(<ReportHeader />);
+        await waitForBatchedUpdatesWithAct();
+
+        // When Back is pressed
+        const onBack = jest.mocked(HeaderView).mock.calls.at(-1)?.[0].onNavigationMenuButtonClicked;
+        expect(onBack).toBeDefined();
+        act(() => onBack?.());
+
+        // Then only the top-level conversation goes to history; a nested thread returns to its parent
+        expect(Navigation.goBack).toHaveBeenCalledWith(expectedBackTo, undefined);
     });
 });

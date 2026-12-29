@@ -196,6 +196,9 @@ describe('NavigationPaths', () => {
         '/auto-submit',
         '/concierge',
         '/concierge?x=1',
+        '/concierge/chats',
+        '/concierge/123',
+        '/concierge/123/456',
     ])("treats '%s' as a New Expensify path", (path) => {
         // Given a path only New Expensify serves
         // When the service worker classifies it

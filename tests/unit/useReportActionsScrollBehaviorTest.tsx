@@ -1,5 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
 import useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 
 import type Navigation from '@libs/Navigation/Navigation';
@@ -21,6 +23,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const REPORT_ID = '1';
+const CONCIERGE_REPORT_ID = '2';
 const LINKED_ACTION_ID = '777';
 const UNREAD_ACTION_ID = '888';
 const UNREAD_SUMMARY_ACTION_ID = '999';
@@ -222,7 +225,11 @@ function buildActionListContextValue() {
 }
 
 function wrapper({children}: {children: ReactNode}) {
-    return <ActionListContext.Provider value={buildActionListContextValue()}>{children}</ActionListContext.Provider>;
+    return (
+        <OnyxListItemProvider>
+            <ActionListContext.Provider value={buildActionListContextValue()}>{children}</ActionListContext.Provider>
+        </OnyxListItemProvider>
+    );
 }
 
 async function renderScroll(overrides: Partial<ScrollParams> = {}) {
@@ -338,6 +345,23 @@ describe('useReportActionsScrollBehavior', () => {
 
             // Then the list opens at the beginning of the report
             expect(result.current.shouldFocusToTopOnMount).toBe(true);
+        });
+
+        it.each([
+            ['Concierge conversation', CONST.REPORT.TYPE.CHAT, true],
+            ['support ticket', CONST.REPORT.TYPE.SUPPORT_TICKET, false],
+        ] as const)('preserves the opening position for a %s with flat navigation', async (_, type, shouldFocusToTop) => {
+            // Given flat navigation lists Concierge conversations separately, while support tickets stay in the Inbox.
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.FLAT_NAV]);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, parentReportID: CONCIERGE_REPORT_ID, type});
+
+            // When a conversation with an unread reply opens through the current scrolling hooks.
+            const {result} = await renderScroll({unreadMarkerReportActionID: UNREAD_ACTION_ID});
+
+            // Then Concierge conversations start at their opening message and support tickets keep their unread anchor.
+            expect(result.current.shouldFocusToTopOnMount).toBe(shouldFocusToTop);
+            expect(result.current.initialScrollKey).toBe(shouldFocusToTop ? undefined : UNREAD_ACTION_ID);
         });
 
         it('positions a linked newest answer at its beginning, including index zero', async () => {

@@ -1,5 +1,6 @@
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {isConciergePageThread} from '@libs/isInConciergeConversation';
 import {getOriginalMessage} from '@libs/ReportActionMessageUtils';
 import {getCombinedReportActions, getFilteredReportActionsForReportView, isCreatedAction, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isConciergeChatReport, isInvoiceReport, isMoneyRequestReport, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
@@ -15,6 +16,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useState} from 'react';
 
+import useConciergePageReportID from './useConciergePageReportID';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -44,7 +46,8 @@ type UseReportActionsPaginationResult = {
 function useReportActionsPagination(reportID: string | undefined, reportActionIDFromRoute: string | undefined): UseReportActionsPaginationResult {
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const {isOffline} = useNetwork();
-    const shouldLinkToOldestUnreadReportAction = !useIsFinancialReportOrExpenseThread(reportID);
+    const conciergePageReportID = useConciergePageReportID();
+    const shouldLinkToOldestUnreadReportAction = !useIsFinancialReportOrExpenseThread(reportID) && !isConciergePageThread(report, conciergePageReportID);
 
     const [treatAsNoPaginationAnchor, setTreatAsNoPaginationAnchorState] = useState(false);
     const [isUnreadAnchorReleased, setIsUnreadAnchorReleased] = useState(false);
