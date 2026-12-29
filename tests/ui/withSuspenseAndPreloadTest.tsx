@@ -73,7 +73,7 @@ describe('withSuspenseAndPreload', () => {
         const {Screen, preload} = withSuspenseAndPreload(loadScreen, <View testID={FALLBACK_TEST_ID} />);
 
         // When the preload fails and the screen renders afterwards
-        await preload();
+        await expect(preload()).rejects.toThrow('Loading chunk failed');
         render(<Screen />);
         await waitForBatchedUpdatesWithAct();
 

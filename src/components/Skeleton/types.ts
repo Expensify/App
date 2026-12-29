@@ -16,8 +16,7 @@ type SkeletonProps = {
 };
 
 type SkeletonViewRectProps = {
-    /** Percentages resolve against the whole loader, for shapes that cannot wait for a measured width. */
-    x?: number | `${number}%`;
+    x?: number;
     y?: number;
     /** Percentages resolve against the whole loader, before applying x/y offsets. */
     width: number | `${number}%`;

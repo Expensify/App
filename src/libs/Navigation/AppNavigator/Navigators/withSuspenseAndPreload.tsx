@@ -3,8 +3,6 @@
  * fallback on screen for at least 300 ms once it shows, however fast the chunk arrives, so a screen that is already loaded
  * renders without one.
  */
-import Log from '@libs/Log';
-
 import React, {lazy, Suspense, useState} from 'react';
 
 type ScreenLoader<P> = () => Promise<{default: React.ComponentType<P>}>;
@@ -24,13 +22,8 @@ function withSuspenseAndPreload<P extends Record<string, unknown>>(loadScreen: S
     }
 
     async function preload() {
-        try {
-            const screenModule = await loadScreen();
-            LoadedComponent = screenModule.default;
-        } catch (error) {
-            // The tap still loads the chunk through the lazy component, so a failed preload only costs the head start.
-            Log.hmmm('[withSuspenseAndPreload] Failed to preload a screen', {error});
-        }
+        const screenModule = await loadScreen();
+        LoadedComponent = screenModule.default;
     }
 
     return {Screen: ScreenWithSuspense, preload};
