@@ -2,6 +2,8 @@ import ScrollView from '@components/ScrollView';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import closeComposerKeyboard from '@libs/closeComposerKeyboard';
+
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {LayoutChangeEvent} from 'react-native';
@@ -32,6 +34,7 @@ function MoneyRequestReportEmptyStateView({report, policy, onLayout}: MoneyReque
         <ScrollView
             contentContainerStyle={[styles.flexGrow1, styles.pt5]}
             keyboardShouldPersistTaps="handled"
+            onScrollBeginDrag={closeComposerKeyboard}
         >
             <MoneyRequestViewReportFields
                 report={report}

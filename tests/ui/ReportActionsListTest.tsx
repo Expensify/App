@@ -25,6 +25,7 @@ import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViol
 import type useUnreadMarker from '@hooks/useUnreadMarker';
 
 import Navigation from '@libs/Navigation/Navigation';
+import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
 
@@ -53,6 +54,7 @@ import type ReactNative from 'react-native';
 import type {LayoutChangeEvent, ScrollViewProps} from 'react-native';
 
 import React from 'react';
+import {Keyboard} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -219,6 +221,7 @@ type MockInvertedFlashListProps = {
     ListFooterComponent?: React.ReactNode;
     ListHeaderComponent?: React.ReactElement;
     keyboardDismissMode?: ScrollViewProps['keyboardDismissMode'];
+    onScrollBeginDrag?: () => void;
 };
 
 const mockInvertedFlashList: jest.MockedFunction<(props: MockInvertedFlashListProps) => null> = jest.requireMock('@components/FlashList/InvertedFlashList');
@@ -432,7 +435,7 @@ describe('ReportActionsList (body)', () => {
 
     it.each([
         {name: 'closes the keyboard when a chat is dragged', isExpense: false, expected: 'on-drag'},
-        {name: 'keeps the keyboard open when an expense is dragged', isExpense: true, expected: 'none'},
+        {name: 'does not always close the keyboard when an expense is dragged', isExpense: true, expected: 'none'},
     ])('$name', ({isExpense, expected}) => {
         mockUseNetwork.mockReturnValue({isOffline: false});
         jest.mocked(useIsFinancialReportOrExpenseThread).mockReturnValue(isExpense);
@@ -443,6 +446,21 @@ describe('ReportActionsList (body)', () => {
         render(renderScrollComponent({keyboardDismissMode: listProps?.keyboardDismissMode, testID: 'scroll-view'}));
 
         expect(screen.getByTestId('scroll-view')).toHaveProp('keyboardDismissMode', expected);
+    });
+
+    it.each([
+        {name: 'closes the keyboard when an expense is dragged while the composer is focused', isComposerFocused: true, expectedDismissals: 1},
+        {name: 'keeps the keyboard open when an expense is dragged while one of its fields is focused', isComposerFocused: false, expectedDismissals: 0},
+    ])('$name', ({isComposerFocused, expectedDismissals}) => {
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        jest.mocked(useIsFinancialReportOrExpenseThread).mockReturnValue(true);
+        jest.spyOn(ReportActionComposeFocusManager, 'isFocused').mockReturnValue(isComposerFocused);
+        const dismissKeyboard = jest.spyOn(Keyboard, 'dismiss').mockClear();
+        renderReportActionsList();
+
+        getCapturedListProps()?.onScrollBeginDrag?.();
+
+        expect(dismissKeyboard).toHaveBeenCalledTimes(expectedDismissals);
     });
 
     describe('Support survey unread markers', () => {

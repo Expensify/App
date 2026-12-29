@@ -20,6 +20,7 @@ import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUnreadMarker from '@hooks/useUnreadMarker';
 
+import closeComposerKeyboard from '@libs/closeComposerKeyboard';
 import {isMobilePhoneWeb} from '@libs/isInLandscapeMode';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -265,6 +266,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     ListFooterComponent={listFooterComponent}
                     keyboardShouldPersistTaps="handled"
                     keyboardDismissMode={shouldAlignListToTop ? 'none' : undefined}
+                    onScrollBeginDrag={shouldAlignListToTop ? closeComposerKeyboard : undefined}
                     // Android scrolls a focused input into view from where it would sit if its row were not flipped by the
                     // inverted list, which throws an input in a tall row, like an expense's amount, out of view.
                     scrollsChildToFocus={false}
