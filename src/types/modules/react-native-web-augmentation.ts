@@ -34,8 +34,6 @@ type WebOnlyStyleKey =
     | 'scrollPadding'
     | 'scrollPaddingBottom'
     | 'scrollPaddingTop'
-    | 'scrollSnapAlign'
-    | 'scrollSnapStop'
     | 'textDecoration'
     | 'textDecorationSkipInk'
     | 'textOverflow'

@@ -625,6 +625,37 @@ describe('GettingStartedSection', () => {
             });
         });
 
+        it('opens Concierge for the owner of a Submit workspace', async () => {
+            // Given an employer intent user who owns the Submit workspace created during onboarding, whose #admins is hidden.
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: 5});
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.EMPLOYER});
+            await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, TEST_POLICY_ID);
+            await Onyx.set(
+                `${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`,
+                createMock<Policy>({
+                    id: TEST_POLICY_ID,
+                    name: 'Test Workspace',
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                    role: CONST.POLICY.ROLE.EDITOR,
+                    ownerAccountID: 5,
+                    areCategoriesEnabled: true,
+                    created: new Date().toISOString().replace('T', ' ').replace('Z', ''),
+                }),
+            );
+            await setAdminsRoom();
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'conciergeReport');
+            await waitForBatchedUpdates();
+            renderGettingStartedSection();
+            await waitForBatchedUpdates();
+
+            // When they ask for help.
+            fireEvent.press(screen.getByText('homePage.gettingStartedSection.talkToConcierge'));
+
+            // Then Concierge opens, because a reply in the hidden #admins room would never show in their Inbox.
+            expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('conciergeReport'), undefined);
+        });
+
         it('finds or creates Concierge when neither support report ID is cached', async () => {
             // Given a track user whose Concierge chat has not loaded yet.
             await setManageTeamUserState();

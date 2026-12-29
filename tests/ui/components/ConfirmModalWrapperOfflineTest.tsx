@@ -33,7 +33,7 @@ function Wrapper({children}: {children: React.ReactNode}) {
     return <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>{children}</ComposeProviders>;
 }
 
-function renderConfirmModalWrapper(onConfirm?: () => Promise<string | void>, shouldStackButtons = true, shouldEnableConfirmShortcut = true) {
+function renderConfirmModalWrapper(onConfirm?: () => Promise<string | void>, shouldEnableConfirmShortcut = true) {
     const closeModal = jest.fn();
     const resolveModal = jest.fn();
 
@@ -51,7 +51,6 @@ function renderConfirmModalWrapper(onConfirm?: () => Promise<string | void>, sho
                 // Routing confirm through the async resolve path lets us assert the confirm handler ran without depending on the modal-hide animation.
                 isConfirmLoading={false}
                 onConfirm={onConfirm}
-                shouldStackButtons={shouldStackButtons}
                 shouldEnableConfirmShortcut={shouldEnableConfirmShortcut}
             />
         </Wrapper>,
@@ -111,7 +110,7 @@ describe('ConfirmModalWrapper (locked BA offline)', () => {
 
     it('requires a button press when the confirmation shortcut is disabled', async () => {
         // Given a confirmation that requires the user to activate its button
-        const {resolveModal} = renderConfirmModalWrapper(undefined, true, false);
+        const {resolveModal} = renderConfirmModalWrapper(undefined, false);
         await waitForBatchedUpdatesWithAct();
 
         // When an Enter key could trigger a global shortcut, none is active
@@ -124,11 +123,11 @@ describe('ConfirmModalWrapper (locked BA offline)', () => {
         expect(resolveModal).toHaveBeenCalledWith({action: 'CONFIRM'});
     });
 
-    it.each([true, false])('announces busy and offers safe retry after rejection with stacked buttons: %p', async (shouldStackButtons) => {
+    it('announces busy and offers safe retry after rejection', async () => {
         // Given an async action rejects without supplying user-facing copy
         const pendingConfirmation = Promise.withResolvers<string | void>();
         const confirm = jest.fn<Promise<string | void>, []>().mockReturnValueOnce(pendingConfirmation.promise).mockResolvedValueOnce('Please try again.');
-        const {closeModal, resolveModal} = renderConfirmModalWrapper(confirm, shouldStackButtons);
+        const {closeModal, resolveModal} = renderConfirmModalWrapper(confirm);
         await waitForBatchedUpdatesWithAct();
 
         // When the user confirms

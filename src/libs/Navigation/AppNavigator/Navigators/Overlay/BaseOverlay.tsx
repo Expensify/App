@@ -11,7 +11,7 @@ import CONST from '@src/CONST';
 import {useCardAnimation} from '@react-navigation/stack';
 import React from 'react';
 // eslint-disable-next-line no-restricted-imports
-import {Animated, View} from 'react-native';
+import {Animated} from 'react-native';
 
 type BaseOverlayProps = {
     /** Callback to close the modal */
@@ -58,37 +58,19 @@ function BaseOverlay({
             aria-hidden
             style={[
                 styles.pFixed,
-                // Overlays shorter than the 30px top bar (the floating RHP gap bands) would otherwise leak a pressable area onto the card below.
-                styles.overflowHidden,
                 !transparent && styles.overlayBackground,
                 styles.overlayStyles({progress: progress ?? current.progress, positionLeftValue, positionRightValue, edgeBand, maxOpacity}),
             ]}
         >
-            <View style={[styles.flex1, styles.flexColumn]}>
-                {/* In the latest Electron version buttons can't be both clickable and draggable.
-             That's why we added this workaround. Because of two Pressable components on the desktop app
-             we have 30px draggable ba at the top and the rest of the dimmed area is clickable. On other devices,
-             everything behaves normally like one big pressable */}
-                <PressableWithoutFeedback
-                    sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_OVERLAY.CLOSE}
-                    style={[styles.draggableTopBar, styles.boxShadowNone, styles.cursorAuto]}
-                    onPress={onPress}
-                    accessibilityLabel={translate('common.close')}
-                    role={CONST.ROLE.BUTTON}
-                    id={CONST.OVERLAY.TOP_BUTTON_NATIVE_ID}
-                    tabIndex={-1}
-                />
-                <PressableWithoutFeedback
-                    sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_OVERLAY.CLOSE}
-                    style={[styles.flex1, styles.boxShadowNone, styles.cursorAuto]}
-                    onPress={onPress}
-                    accessibilityLabel={translate('common.close')}
-                    role={CONST.ROLE.BUTTON}
-                    noDragArea
-                    id={CONST.OVERLAY.BOTTOM_BUTTON_NATIVE_ID}
-                    tabIndex={-1}
-                />
-            </View>
+            <PressableWithoutFeedback
+                sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_OVERLAY.CLOSE}
+                style={[styles.flex1, styles.boxShadowNone, styles.cursorAuto]}
+                onPress={onPress}
+                accessibilityLabel={translate('common.close')}
+                role={CONST.ROLE.BUTTON}
+                id={CONST.OVERLAY_BUTTON_NATIVE_ID}
+                tabIndex={-1}
+            />
         </Animated.View>
     );
 }
