@@ -647,6 +647,8 @@ function ReportActionItem({
                                 {(isRowHovered) => {
                                     const hovered = isRowHovered || isMiniContextMenuHovered;
                                     const isHoveredOrActive = !!hovered || !!isReportActionLinked || isContextMenuActive || !!isEmojiPickerActive;
+                                    // The row's hover-out brings the highlight look back when the pointer moves onto the floating menu, which still counts as hovering the row
+                                    const isShownAsActive = isReportActionActive && !hovered && !isContextMenuActive;
 
                                     return (
                                         <View style={highlightedBackgroundColorIfNeeded}>
@@ -715,7 +717,7 @@ function ReportActionItem({
                                                                 isWhisper={isWhisper}
                                                                 isOnSearch={isOnSearch}
                                                                 hovered={isHoveredOrActive}
-                                                                isActive={isReportActionActive && !isContextMenuActive}
+                                                                isActive={isShownAsActive}
                                                             >
                                                                 <ActionContentRouter
                                                                     action={action}
@@ -755,7 +757,7 @@ function ReportActionItem({
                                                                         report={report}
                                                                         isHovered={isHoveredOrActive}
                                                                         onSecondaryInteraction={showPopover}
-                                                                        isActive={isReportActionActive && !isContextMenuActive}
+                                                                        isActive={isShownAsActive}
                                                                         isEditingInline={isEditingInline}
                                                                         processingAgentIDs={isAgentProcessingInThread ? threadProcessingAgentIDs : undefined}
                                                                     />
