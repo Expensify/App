@@ -2,6 +2,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import {getApiRoot, getCommandURL} from '@libs/ApiUtils';
 import type DownloadAttachmentFile from '@libs/fileDownload/downloadAttachmentFile/types';
 import type {FileDownload} from '@libs/fileDownload/types';
+import Growl from '@libs/Growl';
 import {getRulesDocumentSourceURL} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
@@ -13,6 +14,8 @@ import createMock from '../utils/createMock';
 import {translateLocal} from '../utils/TestHelper';
 
 const MOCK_JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
+// Native responses keep the header name casing the server sent
+const CONTENT_TYPE_HEADER = 'Content-Type';
 const AUTHORIZATION_HEADER = {Authorization: `Bearer ${MOCK_JWT_AUTH_TOKEN}`};
 const mockFetch = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
 const mockBlobFetch = jest.fn<Promise<unknown>, [string, string, Record<string, string> | undefined]>();
@@ -32,9 +35,11 @@ jest.mock('@libs/fileDownload/saveLocalFileToGallery', () => ({__esModule: true,
 jest.mock('react-native-blob-util', () => ({
     config: (options: Record<string, unknown>) => {
         mockBlobConfig(options);
-        return {fetch: (...args: [string, string, Record<string, string> | undefined]) => mockBlobFetch(...args)};
+        return {
+            fetch: (...args: [string, string, Record<string, string> | undefined]) => Object.assign(mockBlobFetch(...args), {progress: jest.fn(), cancel: jest.fn(() => Promise.resolve())}),
+        };
     },
-    fs: {dirs: {DownloadDir: '/Download', CacheDir: '/cache'}, unlink: (path: string) => mockUnlink(path)},
+    fs: {dirs: {DownloadDir: '/Download', CacheDir: '/cache'}, unlink: (path: string) => mockUnlink(path), stat: () => Promise.resolve({size: '1000'})},
 }));
 jest.mock('react-native-fs', () => ({}));
 jest.mock('react-native-share', () => ({open: jest.fn()}));
@@ -83,6 +88,9 @@ describe.each(PLATFORM_MODULES)('fileDownload on %s', (_platform, modulePath) =>
 
 describe('fileDownload on web', () => {
     const fetchFileDownload = jest.requireActual<{default: FileDownload}>('@libs/fileDownload/DownloadUtils.web.ts').default;
+    const mockGrowlError = jest.spyOn(Growl, 'error').mockImplementation(() => Promise.resolve(0));
+
+    afterAll(() => mockGrowlError.mockRestore());
 
     it('sends a JWT authToken in the Authorization header on the rules document GET', async () => {
         // Given a session whose authToken is a JWT
@@ -107,16 +115,26 @@ describe('fileDownload on web', () => {
     it('shows the download error instead of opening a new tab when the rules document GET is rejected', async () => {
         // Given Cloudflare rejects the rules document with a 403, whose content type alone would not flag it as an error
         mockFetch.mockResolvedValue(createMock<Response>({ok: false, status: 403, headers: {get: () => 'application/pdf'}}));
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 
         // When the workspace rules document is downloaded with no failure callback, like the attachment modal does
         await fetchFileDownload(translateLocal, RULES_DOCUMENT_URL, 'rules.pdf');
 
         // Then the user sees the download error, and no new tab retries the URL without the header
-        expect(alertSpy).toHaveBeenCalledWith(translateLocal('fileDownload.generalError.title'), translateLocal('fileDownload.generalError.message'));
+        expect(mockGrowlError).toHaveBeenCalledWith({bodyText: translateLocal('fileDownload.generalError.message')});
         expect(mockOpenExternalLink).not.toHaveBeenCalled();
         expect(mockCreateDownloadLink).not.toHaveBeenCalled();
-        alertSpy.mockRestore();
+    });
+
+    it('shows the download error instead of opening a new tab when the rules document GET is blocked', async () => {
+        // Given the rules document request never gets a response
+        mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+
+        // When the workspace rules document is downloaded with no failure callback
+        await fetchFileDownload(translateLocal, RULES_DOCUMENT_URL, 'rules.pdf');
+
+        // Then the user sees the download error, since a new tab can't send the header and would fail the same way
+        expect(mockGrowlError).toHaveBeenCalledWith({bodyText: translateLocal('fileDownload.generalError.message')});
+        expect(mockOpenExternalLink).not.toHaveBeenCalled();
     });
 });
 
@@ -155,7 +173,7 @@ describe('downloadAttachmentFile on iOS', () => {
 
     it('deletes the cached response and shows the download error when the rules document GET is rejected', async () => {
         // Given Cloudflare rejects the rules document with a 403, which react-native-blob-util resolves like any response
-        mockBlobFetch.mockResolvedValue({ok: false});
+        mockBlobFetch.mockResolvedValue({info: () => ({status: 403, headers: {[CONTENT_TYPE_HEADER]: 'application/pdf'}})});
         const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 
         // When the workspace rules document is downloaded from the attachment modal
@@ -172,7 +190,7 @@ describe('downloadAttachmentFile on iOS', () => {
 describe('fileDownload on Android', () => {
     const androidFileDownload = jest.requireActual<{default: FileDownload}>('@libs/fileDownload/index.android.ts').default;
 
-    it('downloads the rules document to the cache dir without DownloadManager', async () => {
+    it('downloads the rules document to the cache dir with the header', async () => {
         // Given a session whose authToken is a JWT
         // When the workspace rules document is downloaded, which is a GET to the API
         await androidFileDownload(translateLocal, RULES_DOCUMENT_URL, 'rules.pdf');
@@ -184,27 +202,25 @@ describe('fileDownload on Android', () => {
         expect(mockBlobFetch.mock.calls.at(0)?.[2]).toEqual(AUTHORIZATION_HEADER);
     });
 
-    it('keeps DownloadManager for a download without the header', async () => {
+    it('sends no Authorization header on an attachment', async () => {
         // Given a session whose authToken is a JWT
         // When an attachment is downloaded from the API host, outside the API commands
         await androidFileDownload(translateLocal, `${getApiRoot()}chat-attachments/1/receipt.pdf`, 'receipt.pdf');
 
-        // Then it still goes through DownloadManager, since no token is sent
-        expect(mockBlobConfig.mock.calls.at(0)?.[0]).toHaveProperty('android.downloadManager.useDownloadManager', true);
+        // Then the request has no header, so the token only goes to API commands
         expect(mockBlobFetch.mock.calls.at(0)?.[2]).toBeUndefined();
     });
 
     it('deletes the cached response and shows the download error when the rules document GET is rejected', async () => {
         // Given Cloudflare rejects the rules document with a 403, which the plain client resolves like any response
-        const cachedPath = '/cache/rules.pdf';
-        mockBlobFetch.mockResolvedValue({info: () => ({status: 403}), path: () => cachedPath, ok: false});
+        mockBlobFetch.mockResolvedValue({info: () => ({status: 403, headers: {[CONTENT_TYPE_HEADER]: 'application/pdf'}})});
         const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 
         // When the workspace rules document is downloaded
         await androidFileDownload(translateLocal, RULES_DOCUMENT_URL, 'rules.pdf');
 
         // Then the error body is deleted instead of saved, and the user sees the download error
-        expect(mockUnlink).toHaveBeenCalledWith(cachedPath);
+        expect(mockUnlink).toHaveBeenCalledWith(expect.stringMatching(/^\/cache\//));
         expect(mockSaveLocalFileToGallery).not.toHaveBeenCalled();
         expect(alertSpy).toHaveBeenCalledWith(translateLocal('fileDownload.generalError.title'), translateLocal('fileDownload.generalError.message'), expect.anything());
         alertSpy.mockRestore();

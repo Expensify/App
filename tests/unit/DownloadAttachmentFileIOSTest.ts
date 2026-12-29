@@ -7,6 +7,9 @@ import Share from 'react-native-share';
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+// Native responses keep the header name casing the server sent
+const CONTENT_TYPE_HEADER = 'Content-Type';
+
 const mockGrowlNonce = Promise.resolve(5);
 const callOrder: string[] = [];
 
@@ -15,6 +18,7 @@ jest.mock('@libs/fileDownload/downloadAttachmentFile/downloadingGrowl', () => ({
     hideDownloadingGrowl: jest.fn(),
 }));
 jest.mock('@libs/fileDownload/FileUtils', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/fileDownload/FileUtils'),
     appendTimeToFileName: (name: string) => name,
     getFileName: (url: string) => url,
     showGeneralErrorAlert: jest.fn(),
@@ -25,8 +29,10 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
 }));
 jest.mock('react-native-share', () => ({open: jest.fn()}));
 const mockConfig = jest.fn<unknown, unknown[]>();
+// The native stat returns the size as a string
+const mockStat = jest.fn<Promise<{size: string}>, unknown[]>(() => Promise.resolve({size: '6000000'}));
 jest.mock('react-native-blob-util', () => ({
-    fs: {dirs: {CacheDir: '/cache'}, unlink: jest.fn(() => Promise.resolve())},
+    fs: {dirs: {CacheDir: '/cache'}, unlink: jest.fn(() => Promise.resolve()), stat: (...args: unknown[]) => mockStat(...args)},
     config: (...args: unknown[]) => mockConfig(...args),
 }));
 
@@ -36,7 +42,11 @@ const mockShareOpen = jest.mocked(Share.open);
 const mockAlert = jest.mocked(showGeneralErrorAlert);
 
 function mockFetch(result: Promise<unknown>) {
-    mockConfig.mockReturnValue({fetch: () => result});
+    mockConfig.mockReturnValue({fetch: () => Object.assign(result, {progress: jest.fn(), cancel: jest.fn(() => Promise.resolve())})});
+}
+
+function mockResponse(status: number, contentType: string) {
+    return Promise.resolve({info: () => ({status, headers: {[CONTENT_TYPE_HEADER]: contentType}})});
 }
 
 const download = (url: string) => downloadAttachmentFile(translateLocal, url, 'video.mp4');
@@ -57,7 +67,7 @@ describe('downloadAttachmentFile on iOS', () => {
 
     it('hides the growl of the download right before the share sheet opens', async () => {
         // Given an attachment that downloads fine
-        mockFetch(Promise.resolve({ok: true}));
+        mockFetch(mockResponse(200, 'video/mp4'));
 
         // When it is downloaded
         await download('https://example.com/video.mp4');
@@ -92,5 +102,36 @@ describe('downloadAttachmentFile on iOS', () => {
         expect(mockShow).not.toHaveBeenCalled();
         expect(mockShareOpen).toHaveBeenCalledTimes(1);
         expect(mockHide).toHaveBeenCalledWith(undefined);
+    });
+
+    it.each([
+        ['an error status', 404, 'application/json', 38],
+        ['an HTML page with a 200', 200, 'text/html', 40],
+        ['an empty body', 200, 'video/mp4', 0],
+    ])('shows the error alert and opens no share sheet for %s', async (_, status, contentType, size) => {
+        // Given the server answers the download with a response that is not the file
+        mockFetch(mockResponse(status, contentType));
+        mockStat.mockResolvedValueOnce({size: String(size)});
+
+        // When it is downloaded
+        await download('https://example.com/video.mp4');
+
+        // Then the response is not shared as the video, and the growl gives way to the error alert
+        expect(mockShareOpen).not.toHaveBeenCalled();
+        expect(mockHide).toHaveBeenCalledWith(mockGrowlNonce);
+        expect(mockAlert).toHaveBeenCalledTimes(1);
+    });
+
+    it('shares an HTML attachment that is answered with HTML', async () => {
+        // Given an HTML receipt, which the server sends as HTML
+        mockFetch(mockResponse(200, 'text/html'));
+
+        // When it is downloaded
+        await downloadAttachmentFile(translateLocal, 'https://example.com/receipt.html', 'receipt.html');
+        await waitForBatchedUpdates();
+
+        // Then it is shared, since the HTML is the file itself
+        expect(mockShareOpen).toHaveBeenCalledTimes(1);
+        expect(mockAlert).not.toHaveBeenCalled();
     });
 });

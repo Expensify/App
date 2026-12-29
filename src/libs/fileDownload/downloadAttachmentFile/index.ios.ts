@@ -1,3 +1,4 @@
+import fetchFileToPath from '@libs/fileDownload/fetchFileToPath';
 import {appendTimeToFileName, getFileName, showGeneralErrorAlert} from '@libs/fileDownload/FileUtils';
 import {endShareSheet, startShareSheet} from '@libs/fileDownload/shareSheetState';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -26,7 +27,7 @@ function openShareSheet(url: string, growlNonce?: GrowlNonce) {
 
 // The share sheet needs a local file, so the attachment goes to the cache directory (never shown by the Files app) and is removed afterwards.
 // A file that is already on the device (e.g. a receipt that failed to upload) is shared as is and never removed.
-const downloadAttachmentFile: DownloadAttachmentFile = (translate, url, fileName) => {
+const downloadAttachmentFile: DownloadAttachmentFile = async (translate, url, fileName) => {
     if (url.startsWith('file://')) {
         return openShareSheet(url)
             .then(() => {})
@@ -37,17 +38,15 @@ const downloadAttachmentFile: DownloadAttachmentFile = (translate, url, fileName
     const attachmentName = appendTimeToFileName(fileName || getFileName(url));
     const localPath = `${RNFetchBlob.fs.dirs.CacheDir}/${attachmentName}`;
 
-    return RNFetchBlob.config({fileCache: true, path: localPath})
-        .fetch('GET', url, getAPIAuthorizationHeader(url, getAuthToken()))
-        .then((attachment) => (attachment.ok ? openShareSheet(`file://${localPath}`, growlNonce) : Promise.reject()))
-        .then(() => {})
-        .catch(() => {
-            hideDownloadingGrowl(growlNonce);
-            showGeneralErrorAlert(translate);
-        })
-        .finally(() => {
-            RNFetchBlob.fs.unlink(localPath).catch(() => {});
-        });
+    try {
+        await fetchFileToPath(url, localPath, attachmentName, getAPIAuthorizationHeader(url, getAuthToken()));
+        await openShareSheet(`file://${localPath}`, growlNonce);
+    } catch {
+        hideDownloadingGrowl(growlNonce);
+        showGeneralErrorAlert(translate);
+    } finally {
+        RNFetchBlob.fs.unlink(localPath).catch(() => {});
+    }
 };
 
 export default downloadAttachmentFile;
