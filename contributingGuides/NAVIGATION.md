@@ -1800,7 +1800,7 @@ Instead, give the screen the `transparentModal` presentation and draw the conten
 -   Use `DismissibleBackdrop` for the backdrop. It closes the screen when the backdrop or Escape is pressed.
 -   Use `styles.getFullSizeModalCard()` for a card that fills the window on a narrow layout and has margins on a wide one, or `CenteredModalLayout` for a card that is as big as its content.
 -   Use `ScreenWrapper` inside a full size card. It adds the safe area paddings and traps the focus. `CenteredModalLayout` already traps it.
--   The stack starts the opening animation of a screen after the screen has rendered. If the content takes long to render, animate its opening in the content, and use the screen's animation only for the closing. See `useAttachmentEnterStyle`.
+-   The stack starts the opening animation of a screen after the screen has rendered, and the screen's animation ignores a close until the opening has ended. If the content takes long to render, animate the content itself. See `useAttachmentTransitionStyle`.
 -   Set `role={CONST.ROLE.DIALOG}` and `aria-modal` on the card, because the screen doesn't add them.
 -   Register the screen with `setCloseModalScreen()`, so `Modal.close()` closes it before the search, another panel or a notification opens a page.
 -   The side panel is above all screens. If the content can be opened from the side panel, hide the panel while the screen is open, but keep it mounted. See `isCoveredByAttachment` in `SidePanelModal`.

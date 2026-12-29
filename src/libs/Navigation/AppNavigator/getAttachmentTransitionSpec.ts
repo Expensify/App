@@ -1,6 +1,6 @@
 /**
- * Times the closing of the attachment screens on web like the `Modal` component, instead of the slower default of the stack.
- * The opening only dims the page behind the attachment, because the attachment moves in by itself (see useAttachmentEnterStyle).
+ * Dims and restores the page behind an attachment on web as fast as the attachment itself moves (see useAttachmentTransitionStyle), instead of the slower default of the stack.
+ * The closing time is also when the stack removes the screen.
  */
 import {isMobileSafari} from '@libs/Browser';
 

@@ -21,14 +21,14 @@ import Animated from 'react-native-reanimated';
 
 import type AttachmentModalContainerProps from './types';
 
-import useAttachmentEnterStyle from './useAttachmentEnterStyle';
+import useAttachmentTransitionStyle from './useAttachmentTransitionStyle';
 
 function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({contentProps, navigation, onShow, onClose}: AttachmentModalContainerProps<Screen>) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const attachmentsContext = useContext(AttachmentModalContext);
-    const enterStyle = useAttachmentEnterStyle();
+    const transitionStyle = useAttachmentTransitionStyle();
 
     const resetAttachmentModalAndClose = () => {
         attachmentsContext.setCurrentAttachment(undefined);
@@ -62,7 +62,7 @@ function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({con
                 role={CONST.ROLE.DIALOG}
                 aria-modal
                 aria-label={contentProps.headerTitle ?? translate('common.attachment')}
-                style={[styles.getFullSizeModalCard(shouldUseNarrowLayout), enterStyle]}
+                style={[styles.getFullSizeModalCard(shouldUseNarrowLayout), transitionStyle]}
             >
                 <ScreenWrapper
                     navigation={navigation}

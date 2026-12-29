@@ -27,12 +27,6 @@ type ModalCardStyleInterpolatorProps = {
      * Pass false for cards whose container eases its width, such as the panes next to the flat navigation bar, because the measured width lags the transition and the content jumps.
      */
     shouldPinCardToViewport?: boolean;
-
-    /**
-     * Whether the content of the card plays its own opening animation (see useAttachmentEnterStyle).
-     * The card then stays in its final place until it closes, and has no background that would cover the page while the content moves in.
-     */
-    isOpenedByContent?: boolean;
 };
 
 type ModalCardStyleInterpolator = (props: ModalCardStyleInterpolatorProps) => StackCardInterpolatedStyle;
@@ -50,18 +44,14 @@ const useModalCardStyleInterpolator = (): ModalCardStyleInterpolator => {
 
     const modalCardStyleInterpolator: ModalCardStyleInterpolator = ({
         props: {
-            current: {progress: stackProgress},
-            closing,
+            current: {progress},
             inverted,
             layouts: {screen},
         },
         enter,
         applySidePanelOffset = false,
         shouldPinCardToViewport = true,
-        isOpenedByContent = false,
     }) => {
-        // Stays 1 while the card opens and follows the stack once it closes
-        const progress = isOpenedByContent ? Animated.subtract(1, Animated.multiply(closing, Animated.subtract(1, stackProgress))) : stackProgress;
         const cardStyle: Writable<Animated.WithAnimatedValue<ViewStyle>> = shouldPinCardToViewport ? StyleUtils.getCardStyles(screen.width) : {};
 
         if (applySidePanelOffset) {
@@ -97,7 +87,7 @@ const useModalCardStyleInterpolator = (): ModalCardStyleInterpolator => {
         );
 
         if (shouldHardenAnimatedCardForMobileBrowser) {
-            Object.assign(cardStyle, !isOpenedByContent && styles.appBG, styles.willChangeTransform);
+            Object.assign(cardStyle, styles.appBG, styles.willChangeTransform);
         }
 
         cardStyle.transform = [{translateX}];

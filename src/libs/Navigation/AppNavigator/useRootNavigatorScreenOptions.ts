@@ -1,5 +1,4 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useSidePanelState from '@hooks/useSidePanelState';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -45,16 +44,10 @@ const useRootNavigatorScreenOptions = () => {
     const modalCardStyleInterpolator = useModalCardStyleInterpolator();
     const {shouldUseNarrowLayout, onboardingIsMediumOrLargerScreenWidth} = useResponsiveLayout();
     const themeStyles = useThemeStyles();
-    const {shouldHideSidePanel} = useSidePanelState();
 
     const fullScreenEnter: EnterAnimation = shouldUseNarrowLayout ? {kind: 'slide-from-width'} : {kind: 'none'};
     const onboardingEnter: EnterAnimation = onboardingIsMediumOrLargerScreenWidth ? {kind: 'fade'} : {kind: 'slide-from-width'};
     const rhpEnter: EnterAnimation = shouldUseNarrowLayout ? {kind: 'slide-from-width'} : {kind: 'slide-and-fade', distancePx: CONST.MODAL.RHP_ENTER_OFFSET_PX_WEB};
-
-    // On a narrow layout the side panel fills the window and hides as soon as an attachment opens. Without a slide the attachment
-    // takes its place at once, instead of showing the page behind the panel until the slide ends.
-    const attachmentNarrowEnter: EnterAnimation = shouldHideSidePanel ? {kind: 'slide-from-width'} : {kind: 'none'};
-    const attachmentEnter: EnterAnimation = shouldUseNarrowLayout ? attachmentNarrowEnter : {kind: 'fade'};
 
     // Web dims the screen behind a centered modal with the modal's Overlay. Native has no Overlay, so the modal screen's
     // own background dims it.
@@ -144,11 +137,12 @@ const useRootNavigatorScreenOptions = () => {
             headerShown: false,
             web: {
                 presentation: Presentation.TRANSPARENT_MODAL,
-                // The attachment draws its own backdrop on a wide layout. On a narrow one it fills the window, so only the slide needs the dimmed page.
-                cardOverlayEnabled: shouldUseNarrowLayout,
+                // The attachment draws its own backdrop
+                cardOverlayEnabled: false,
                 // Keeps the screen as high as the window. Without it a tall attachment, for example a video, pushes the Send button below the edge.
                 cardStyle: StyleUtils.getNavigationModalCardStyle(),
-                cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: attachmentEnter, isOpenedByContent: true}),
+                // The attachment moves by itself (see useAttachmentTransitionStyle)
+                cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: {kind: 'none'}}),
                 transitionSpec: getAttachmentTransitionSpec(shouldUseNarrowLayout),
             },
         },

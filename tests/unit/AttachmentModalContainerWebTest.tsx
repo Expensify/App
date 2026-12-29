@@ -10,10 +10,13 @@ import {close} from '@userActions/Modal';
 
 import type SCREENS from '@src/SCREENS';
 
+import type * as ReactNavigationNative from '@react-navigation/native';
+
 import React from 'react';
 // The mocks below only need a plain pressable element, without the app's feedback and hover styles.
 // eslint-disable-next-line no-restricted-imports
 import {Pressable as MockPressable, View as MockView} from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 
 import createMock from '../utils/createMock';
 
@@ -48,6 +51,26 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {dismissModal: jest.fn()},
 }));
+
+type TransitionStartListener = (event: {data: {closing: boolean}}) => void;
+const mockTransitionStartListeners = new Set<TransitionStartListener>();
+const mockStackNavigation = {
+    addListener: (type: string, listener: TransitionStartListener) => {
+        mockTransitionStartListeners.add(listener);
+        return () => mockTransitionStartListeners.delete(listener);
+    },
+};
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
+    useNavigation: () => mockStackNavigation,
+}));
+
+/** Tells the attachment, like the stack does, that its screen starts to open or close */
+function startTransition(closing: boolean) {
+    for (const listener of mockTransitionStartListeners) {
+        listener({data: {closing}});
+    }
+}
 
 const mockIsFocused = jest.fn(() => true);
 const navigation = createMock<AttachmentModalContainerProps<typeof SCREENS.REPORT_ATTACHMENTS>['navigation']>({isFocused: mockIsFocused});
@@ -137,5 +160,30 @@ describe('AttachmentModalContainer on web', () => {
 
         // Then the opener is still told about it, because it may be waiting to give the focus back
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves out as soon as its screen starts to close, also while it is still opening', () => {
+        // Given an attachment that started its own opening when it mounted
+        const withTiming = jest.spyOn(Reanimated, 'withTiming');
+        renderContainer();
+        expect(withTiming).toHaveBeenCalledTimes(1);
+        expect(withTiming).toHaveBeenLastCalledWith(1, expect.anything());
+
+        // When the stack reports the opening of the screen, which it does only after the first render
+        startTransition(false);
+
+        // Then the opening doesn't start again, because it would end later
+        expect(withTiming).toHaveBeenCalledTimes(1);
+
+        // When the screen closes, for example with Back
+        startTransition(true);
+
+        // Then the attachment moves out by itself, because the stack doesn't pass an early close on to the animation of the screen
+        expect(withTiming).toHaveBeenLastCalledWith(0, expect.anything());
+
+        // And it moves back in when Forward brings the screen back before it is gone
+        startTransition(false);
+        expect(withTiming).toHaveBeenLastCalledWith(1, expect.anything());
+        withTiming.mockRestore();
     });
 });
