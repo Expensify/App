@@ -17,12 +17,15 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
+import Storage from 'react-native-onyx/dist/storage';
 
 import createRandomPolicy from '../utils/collections/policies';
 import buildCategoryFlagRule from '../utils/collections/rules';
 
 jest.mock('@components/ImageSVG', () => () => null);
 jest.mock('@hooks/useScreenWrapperTransitionStatus', () => ({__esModule: true, default: () => ({didScreenTransitionEnd: true})}));
+
+type MockFetchRules = jest.SpiedFunction<typeof API.makeRequestWithSideEffects>;
 
 const policy = createRandomPolicy(1);
 const {title: emptyStateTitle} = en.workspace.rules.flagForReviewEmptyState;
@@ -46,8 +49,10 @@ function renderFlagForReviewTab() {
 }
 
 describe('RulesFlagForReviewTab after a reload', () => {
+    let mockFetchRules: MockFetchRules;
+
     beforeEach(() => {
-        jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.NO_RESPONSE});
+        mockFetchRules = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.NO_RESPONSE});
     });
 
     afterEach(async () => {
@@ -69,7 +74,7 @@ describe('RulesFlagForReviewTab after a reload', () => {
             await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: isOffline});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, areCategoriesEnabled: true});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`, {Meals: {name: 'Meals', enabled: true}});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT}${cachedPolicyID}`, true);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT}1`, cachedPolicyID);
             if (hasUncachedCategory) {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, buildCategoryFlagRule(policy.id, 'Travel'));
             }
@@ -82,6 +87,38 @@ describe('RulesFlagForReviewTab after a reload', () => {
         expect(await screen.findByText(expectedTitle)).toBeOnTheScreen();
         const otherTitle = expectedTitle === emptyStateTitle ? offlineTitle : emptyStateTitle;
         expect(screen.queryByText(otherTitle)).not.toBeOnTheScreen();
+    });
+
+    it('shows the empty list after deleting the last flag rule and reloading offline', async () => {
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}1` as const;
+        const categoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}` as const;
+        const statusKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policy.id}` as const;
+
+        // Given a workspace whose latest rules snapshot contains one flag rule.
+        mockFetchRules.mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: buildCategoryFlagRule(policy.id, 'Meals')}});
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, areCategoriesEnabled: true});
+            await Onyx.set(categoriesKey, {Meals: {name: 'Meals', enabled: true, maxExpenseAmount: 2000}});
+        });
+        const {unmount} = renderFlagForReviewTab();
+        expect(await screen.findByText(/Category is "Meals"/)).toBeOnTheScreen();
+
+        // When the deletion is confirmed after leaving the tab, then the user reloads offline.
+        unmount();
+        await act(async () => {
+            await Onyx.set(ruleKey, null);
+            await Onyx.set(categoriesKey, {Meals: {name: 'Meals', enabled: true}});
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.set(statusKey, null);
+        });
+        renderFlagForReviewTab();
+
+        // Then the saved snapshot shows the empty state without an online fetch.
+        expect(await screen.findByText(emptyStateTitle)).toBeOnTheScreen();
+        const storedKeys = (await Storage.getAllKeys()).filter((storedKey) => storedKey.startsWith(ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT));
+        expect(await Storage.multiGet(storedKeys)).toEqual([[expect.any(String), policy.id]]);
+        expect(mockFetchRules).toHaveBeenCalledTimes(1);
     });
 
     it('explains a failed refresh without hiding cached rules', async () => {

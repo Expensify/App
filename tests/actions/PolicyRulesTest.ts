@@ -747,7 +747,7 @@ describe('actions/PolicyRules', () => {
         const pendingRuleKey = `${ONYXKEYS.COLLECTION.RULE}3` as const;
         const newRuleKey = `${ONYXKEYS.COLLECTION.RULE}4` as const;
         const statusKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policyID}` as const;
-        const emptyFlagSnapshotKey = `${ONYXKEYS.COLLECTION.POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT}${policyID}` as const;
+        const flagSnapshotKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT}1` as const;
         const command = SIDE_EFFECT_REQUEST_COMMANDS.GET_RULES;
         const fetchTimeoutMs = 30 * 1000;
 
@@ -821,12 +821,15 @@ describe('actions/PolicyRules', () => {
             expect(respond).toHaveBeenCalledTimes(2);
             expect(await getOnyxValue(ruleKey)).toBeUndefined();
             expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
-            expect(await Storage.getItem(emptyFlagSnapshotKey)).toBe(true);
+            const storedKeys = (await Storage.getAllKeys()).filter((storedKey) => storedKey.startsWith(ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT));
+            expect(await Storage.multiGet(storedKeys)).toEqual([[expect.any(String), policyID]]);
         });
 
-        it('clears an empty category flag marker even if saving the new rule fails', async () => {
-            // Given a previously empty flag snapshot and a cached rule that the next snapshot replaces.
-            await Onyx.set(emptyFlagSnapshotKey, true);
+        it('invalidates the cached flag snapshot if saving the replacement fails', async () => {
+            // Given a previously cached flag snapshot that the next fetch replaces.
+            const otherFlagSnapshotKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT}2` as const;
+            await Onyx.set(flagSnapshotKey, policyID);
+            await Onyx.set(otherFlagSnapshotKey, otherPolicyID);
             await Onyx.set(ruleKey, buildCategoryFlagRule(policyID, 'Meals'));
             mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[newRuleKey]: buildCategoryFlagRule(policyID, 'Travel')}}));
 
@@ -838,7 +841,7 @@ describe('actions/PolicyRules', () => {
             const storedKeys = await Storage.getAllKeys();
             expect(storedKeys).not.toContain(ruleKey);
             expect(storedKeys).not.toContain(newRuleKey);
-            expect(storedKeys).not.toContain(emptyFlagSnapshotKey);
+            expect(storedKeys.filter((storedKey) => storedKey.startsWith(ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT))).toEqual([otherFlagSnapshotKey]);
         });
 
         it('preserves the cache when rules change during both attempts', async () => {
@@ -865,7 +868,7 @@ describe('actions/PolicyRules', () => {
             expect(await getOnyxValue(ruleKey)).toEqual(latestRule);
             expect(await getOnyxValue(newRuleKey)).toBeUndefined();
             expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
-            expect(await getOnyxValue(emptyFlagSnapshotKey)).toBeUndefined();
+            expect(await getOnyxValue(ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT)).toEqual({});
         });
 
         it('discards a snapshot arriving during cache clear and allows a fresh request', async () => {

@@ -52,7 +52,9 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     const StyleUtils = useStyleUtils();
     const {convertToDisplayString} = useCurrencyListActions();
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const [hasCachedEmptyFlagSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_HAS_EMPTY_CATEGORY_FLAG_SNAPSHOT}${policyID}`);
+    const [hasCachedFlagSnapshot] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT, {
+        selector: (snapshots) => Object.values(snapshots ?? {}).includes(policyID),
+    });
     const {categoryFlagLimits, areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useCategoryFlagLimits(policyID);
 
     const flagForReviewTableData = getFlagForReviewTableData({
@@ -70,7 +72,7 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     const {isLoadingCompletePolicyCategories, hasFailedToLoadPolicyCategories, retryLoadPolicyCategories} = useLoadPolicyCategories(needsCategories ? policyID : undefined);
     const isLoading = areRulesLoading || isLoadingCompletePolicyCategories;
     // A reload clears the fetch status, but an offline list can still use the saved snapshot.
-    const areRulesAvailable = haveRulesLoaded || (isOffline && hasCachedEmptyFlagSnapshot && !needsCategories);
+    const areRulesAvailable = haveRulesLoaded || (isOffline && hasCachedFlagSnapshot && !needsCategories);
     if (!flagForReviewTableData.length && (isLoading || !areRulesAvailable || hasFailedToLoadPolicyCategories)) {
         return (
             <>
