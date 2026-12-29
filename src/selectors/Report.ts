@@ -504,6 +504,23 @@ function billPayParticipantsSelector(report: OnyxEntry<Report>): BillPayParticip
     };
 }
 
+/**
+ * The report as a Search row reads it. Saving an expense rewrites its report's next step, and a row only needs that to
+ * tell a rejected report, so any other next step is left out and the report's other rows don't re-render.
+ */
+function searchRowReportSelector(report: OnyxEntry<Report>): OnyxEntry<Report> {
+    if (!report) {
+        return undefined;
+    }
+    const {nextStep, pendingFields, ...rowReport} = report;
+    const {nextStep: pendingNextStep, ...rowPendingFields} = pendingFields ?? {};
+    return {
+        ...rowReport,
+        ...(nextStep?.messageKey === CONST.NEXT_STEP.MESSAGE_KEY.REJECTED_REPORT && {nextStep}),
+        ...(Object.keys(rowPendingFields).length > 0 && {pendingFields: rowPendingFields}),
+    };
+}
+
 export {
     billPayParticipantsSelector,
     getArchiveReason,
@@ -533,6 +550,7 @@ export {
     isConciergeDescendantSelector,
     policyExpenseChatSelector,
     reportsByIDsSelector,
+    searchRowReportSelector,
 };
 
 export type {ReportAvatarFields, RoomAvatarFields, StableReport};
