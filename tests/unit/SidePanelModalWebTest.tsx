@@ -6,11 +6,13 @@ import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import CONST from '@src/CONST';
 
 import type {ReactNode} from 'react';
+import type {StyleProp} from 'react-native';
+import type {ReactTestInstance} from 'react-test-renderer';
 
 import React from 'react';
 // The panel animates with Animated from 'react-native', so the test passes it a value from the same module.
 // eslint-disable-next-line no-restricted-imports
-import {Animated, Text, View as MockView} from 'react-native';
+import {Animated, StyleSheet, Text, View as MockView} from 'react-native';
 
 type SidePanelModalProps = {
     children: ReactNode;
@@ -32,7 +34,7 @@ jest.mock(
             children,
 );
 jest.mock('@components/SidePanel/SidePanelResizeHandle', () => () => null, {virtual: true});
-jest.mock('react-native-web/dist/exports/Modal/ModalPortal.js', () => ({children}: {children: ReactNode}) => <MockView testID="panel-layer">{children}</MockView>);
+jest.mock('react-native-web/dist/exports/Modal/ModalPortal.js', () => ({children}: {children: ReactNode}) => <MockView>{children}</MockView>);
 
 function renderPanel(isCoveredByAttachment: boolean) {
     return (
@@ -52,27 +54,39 @@ function isEscapeActive() {
     return lastEscapeCall?.[2]?.isActive;
 }
 
+/** The matcher toBeVisible() does not look at the visibility style, so the parents are checked here. */
+function isHiddenByParent(element: ReactTestInstance) {
+    for (let node: ReactTestInstance | null = element; node; node = node.parent) {
+        const style = StyleSheet.flatten(node.props.style as StyleProp<{visibility?: string}>);
+        if (style?.visibility === 'hidden') {
+            return true;
+        }
+    }
+    return false;
+}
+
 describe('SidePanelModal on web', () => {
     it('hides but keeps its chat while an attachment is open, and leaves Escape to the attachment', () => {
         // Given an open panel, whose layer is above every screen
         const {rerender} = render(renderPanel(false));
         const chat = screen.getByText('Concierge chat');
-        expect(chat).toBeVisible();
+        expect(isHiddenByParent(chat)).toBe(false);
         expect(isEscapeActive()).toBe(true);
 
         // When an attachment opens from its chat
         rerender(renderPanel(true));
 
         // Then the panel is out of the way, but the same chat is still mounted, so its scroll position and draft survive
-        expect(screen.getByTestId('panel-layer').children.at(0)).toHaveStyle({visibility: 'hidden'});
-        expect(screen.getByText('Concierge chat', {includeHiddenElements: true})).toBe(chat);
+        const coveredChat = screen.getByText('Concierge chat');
+        expect(coveredChat).toBe(chat);
+        expect(isHiddenByParent(coveredChat)).toBe(true);
         expect(isEscapeActive()).toBe(false);
 
         // When the attachment closes
         rerender(renderPanel(false));
 
         // Then the panel is back and Escape closes it again
-        expect(screen.getByText('Concierge chat')).toBeVisible();
+        expect(isHiddenByParent(screen.getByText('Concierge chat'))).toBe(false);
         expect(isEscapeActive()).toBe(true);
     });
 });

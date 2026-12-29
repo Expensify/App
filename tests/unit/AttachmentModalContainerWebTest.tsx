@@ -11,6 +11,8 @@ import type SCREENS from '@src/SCREENS';
 import type ReactNavigationNative from '@react-navigation/native';
 
 import React from 'react';
+// The mocks below only need a plain pressable element, without the app's feedback and hover styles.
+// eslint-disable-next-line no-restricted-imports
 import {Pressable as MockPressable, View as MockView} from 'react-native';
 
 import createMock from '../utils/createMock';
@@ -22,7 +24,7 @@ const WebAttachmentModalContainer = jest.requireActual<{
     default: typeof AttachmentModalContainerModule;
 }>('@pages/media/AttachmentModalScreen/AttachmentModalContainer/index.tsx').default;
 
-jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
+jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
     useRoute: () => ({key: 'ReportAttachments-1'}),
@@ -103,9 +105,11 @@ describe('AttachmentModalContainer on web', () => {
         renderContainer();
 
         // When it is dismissed twice, the second time while it is no longer the focused screen
-        fireEvent.press(screen.getByTestId('backdrop'));
+        // (the backdrop is outside the dialog, so it is hidden from screen readers)
+        const backdrop = screen.getByTestId('backdrop', {includeHiddenElements: true});
+        fireEvent.press(backdrop);
         mockIsFocused.mockReturnValue(false);
-        fireEvent.press(screen.getByTestId('backdrop'));
+        fireEvent.press(backdrop);
 
         // Then the second dismissal does nothing, because it would close the expense
         expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
