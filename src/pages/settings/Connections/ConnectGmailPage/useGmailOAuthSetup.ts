@@ -5,14 +5,18 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
 import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Navigation from '@libs/Navigation/Navigation';
 import {getWorkingGmailConnectionIDs} from '@libs/OAuthConnectionUtils';
 
 import {getGmailOAuthURL} from '@userActions/OAuthConnections';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
+import {isUserValidatedSelector} from '@selectors/Account';
 import {useState} from 'react';
 
 type GmailSignIn = {
@@ -31,6 +35,7 @@ type GmailSignIn = {
 
 function useGmailOAuthSetup({isMobile, prepare, open, cancel}: GmailSignIn) {
     const {translate} = useLocalize();
+    const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
     const [workingConnectionIDs = getEmptyArray<string>()] = useOnyx(ONYXKEYS.NVP_PRIVATE_OAUTH_CONNECTIONS, {selector: getWorkingGmailConnectionIDs});
     const [connectionIDsBeforeSetup, setConnectionIDsBeforeSetup] = useState<string[]>();
     const [isLoading, setIsLoading] = useState(false);
@@ -44,6 +49,12 @@ function useGmailOAuthSetup({isMobile, prepare, open, cancel}: GmailSignIn) {
     };
 
     const setUpNow = () => {
+        if (!isUserValidated) {
+            // Google sign-in needs a fresh tap after verification so the browser allows its popup.
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.VERIFY_ACCOUNT.path));
+            return;
+        }
+
         prepare?.();
         setRequestErrors(null);
         setIsLoading(true);
