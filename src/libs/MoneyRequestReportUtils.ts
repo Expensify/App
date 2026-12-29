@@ -410,7 +410,6 @@ export {
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
     getTransactionRejectError,
-    getTransactionRejectErrorKey,
     isTransactionShowingScanErrorOnly,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,

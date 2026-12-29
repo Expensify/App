@@ -288,7 +288,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         await renderTransactionItem(buildTransactionWithRejectCorporateCardError());
 
         // Then: The row cannot be opened, because the RHP would immediately dismiss itself
-        expect(screen.getByLabelText('View details')).toBeDisabled();
+        expect(screen.getByHintText('View details')).toBeDisabled();
     });
 
     it('should not let the expense be opened while it carries a rejectOther error', async () => {
@@ -296,7 +296,7 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         await renderTransactionItem(buildTransactionWithRejectOtherError());
 
         // Then: The row cannot be opened, because the RHP would immediately dismiss itself
-        expect(screen.getByLabelText('View details')).toBeDisabled();
+        expect(screen.getByHintText('View details')).toBeDisabled();
     });
 
     it('should still open an expense that has no reject error', async () => {
