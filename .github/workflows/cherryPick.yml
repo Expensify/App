@@ -133,10 +133,10 @@ jobs:
 
       - name: Fetch history of relevant refs
         run: |
-          # See "Fast fetch" in .github/workflows/README.md for the setting
-          git -c core.alternateRefsCommand=true fetch origin main ${{ inputs.TARGET }} --no-recurse-submodules --no-tags --shallow-exclude ${{ steps.getPreviousVersion.outputs.PREVIOUS_VERSION }}
+          # See "Fast fetch" in .github/workflows/README.md for the setting. A production CP fetches months of history, so it needs the mirror's refs.
+          git ${{ inputs.TARGET == 'staging' && '-c core.alternateRefsCommand=true' || '' }} fetch origin main ${{ inputs.TARGET }} --no-recurse-submodules --no-tags --shallow-exclude ${{ steps.getPreviousVersion.outputs.PREVIOUS_VERSION }}
           cd Mobile-Expensify
-          git -c core.alternateRefsCommand=true fetch origin main ${{ inputs.TARGET }} --no-recurse-submodules --no-tags --shallow-exclude ${{ steps.getPreviousVersion.outputs.PREVIOUS_VERSION }}
+          git fetch origin main ${{ inputs.TARGET }} --no-recurse-submodules --no-tags --shallow-exclude ${{ steps.getPreviousVersion.outputs.PREVIOUS_VERSION }}
 
       - name: Get E/App version bump commit
         id: getVersionBumpCommit

@@ -58,12 +58,12 @@ git fetch origin main # This will fetch the full history of the main branch, plu
 # Good
 git -c core.alternateRefsCommand=true fetch origin main --no-tags --depth=1 # This will just fetch the latest commit from main
 git -c core.alternateRefsCommand=true fetch origin tag 1.0.0-0 --no-tags --depth=1 # This will fetch the latest commit from the 1.0.0-0 tag and create a local tag to match
-git -c core.alternateRefsCommand=true fetch origin tag 1.0.1-0 --no-tags --shallow-exclude=1.0.0-0 # This will fetch all commits from the 1.0.1-0 tag, except for those that are reachable from the 1.0.0-0 tag.
+git fetch origin tag 1.0.1-0 --no-tags --shallow-exclude=1.0.0-0 # This will fetch all commits from the 1.0.1-0 tag, except for those that are reachable from the 1.0.0-0 tag.
 ```
 
 `useblacksmith/checkout` borrows git objects from a full mirror of the repo on the runner. Without `core.alternateRefsCommand=true`, a later fetch first reads every ref of that mirror, which takes 15 seconds or more. The setting replaces the command that lists those refs with one that lists nothing. The fetched commits are the same.
 
-Only use it for fetches with a depth limit (`--depth` or `--shallow-exclude`). A fetch without one relies on the mirror's refs to skip the history that is already there, so the setting can make it slower. `tests/tooling/blacksmithCheckoutFetch.test.ts` checks the fetches with a depth limit.
+Use it for every fetch with `--depth=1`; `tests/tooling/blacksmithCheckoutFetch.test.ts` checks that. A fetch that gets more history can need the mirror's refs, because they let git skip what the mirror already has. With `--shallow-exclude` it depends on how far back the excluded tag is: in `cherryPick.yml` the setting helps for staging (one patch version), but for production (one minor version) git would download about 900,000 objects instead of about 50.
 
 ## Selective test runs
 

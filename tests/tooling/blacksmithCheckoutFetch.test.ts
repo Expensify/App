@@ -15,8 +15,8 @@ const SHARED_GIT_HELPERS = ['scripts/utils/Git.ts', '.github/actions/javascript/
 const FETCH_COMMAND = /\bgit (?:-\S+ \S+ )*(?:fetch|pull)\b/;
 const FAST_FETCH_COMMAND = /\bgit -c core\.alternateRefsCommand=true (?:fetch|pull)\b/;
 
-// Without a depth limit, the mirror's refs save more time than reading them takes. `depthArg` is how the shared helper passes the limit.
-const DEPTH_LIMIT = /--depth|--shallow-|\bdepthArg\b/;
+// Fetches that get more history can need the mirror's refs, see the README. `depthArg` is how the shared helper passes the limit.
+const DEPTH_LIMIT = /--depth|\bdepthArg\b/;
 const SCRIPT_PATH = /(?:\.github\/)?scripts\/[\w./-]+\.(?:sh|ts)/g;
 
 function findSlowFetches(source: string): string[] {
