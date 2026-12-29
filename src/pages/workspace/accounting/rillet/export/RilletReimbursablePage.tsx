@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -52,6 +53,8 @@ function RilletReimbursablePage({policy}: WithPolicyConnectionsProps) {
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectReimbursableExpensesExportDestination);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -59,10 +62,10 @@ function RilletReimbursablePage({policy}: WithPolicyConnectionsProps) {
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="RilletReimbursablePage"
             title="workspace.rillet.exportReimbursable.label"
-            data={data}
+            data={draft.data}
             headerContent={headerContent}
-            onSelectRow={selectReimbursableExpensesExportDestination}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={exportReimbursable}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.RILLET}

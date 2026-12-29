@@ -5,7 +5,7 @@ import type PDFThumbnailProps from '@components/PDFThumbnail/types';
 import useFilesValidation from '@hooks/useFilesValidation';
 
 import type * as FileUtilsModule from '@libs/fileDownload/FileUtils';
-import {resizeImageIfNeeded} from '@libs/fileDownload/FileUtils';
+import {getFileResolution, resizeImageIfNeeded} from '@libs/fileDownload/FileUtils';
 import convertHeicImage from '@libs/fileDownload/heicConverter';
 import Log from '@libs/Log';
 import adoptDerivedFile from '@libs/ReceiptStorage/adoptDerivedFile';
@@ -51,6 +51,7 @@ jest.mock('@libs/fileDownload/FileUtils', () => {
     return {
         ...actual,
         resizeImageIfNeeded: jest.fn(),
+        getFileResolution: jest.fn(),
     };
 });
 
@@ -61,9 +62,11 @@ const mockValidateAttachmentFile = jest.mocked(validateAttachmentFile);
 const mockAdoptDerivedFile = jest.mocked(adoptDerivedFile);
 const mockConvertHeicImage = jest.mocked(convertHeicImage);
 const mockResizeImageIfNeeded = jest.mocked(resizeImageIfNeeded);
+const mockGetFileResolution = jest.mocked(getFileResolution);
 
 type ValidateAttachmentResult = Awaited<ReturnType<typeof validateAttachmentFile>>;
 type UseFilesValidationResult = ReturnType<typeof useFilesValidation>;
+type OnFilesValidated = Parameters<typeof useFilesValidation>[0];
 
 function createFile(overrides: Partial<FileObject> & {uri: string}): FileObject {
     return {
@@ -76,7 +79,7 @@ function createFile(overrides: Partial<FileObject> & {uri: string}): FileObject 
 
 /** Mounts the hook with a fresh `onFilesValidated` spy. */
 function setup() {
-    const onFilesValidated = jest.fn();
+    const onFilesValidated = jest.fn<ReturnType<OnFilesValidated>, Parameters<OnFilesValidated>>();
     return {onFilesValidated, ...renderHook(() => useFilesValidation(onFilesValidated))};
 }
 
@@ -112,6 +115,7 @@ describe('useFilesValidation', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         resetMockConfirmModal();
+        mockGetFileResolution.mockReset().mockResolvedValue(null);
         mockAdoptDerivedFile.mockImplementation((input, output) => Promise.resolve(output));
     });
 
@@ -160,6 +164,59 @@ describe('useFilesValidation', () => {
     });
 
     describe('successful validation', () => {
+        it('adds dimensions to the final image File before returning it without replacing its upload bytes', async () => {
+            // Given a web-picked image without dimensions and a replacement File returned by validation
+            const pickedFile = createFile({uri: 'blob:picked'});
+            const validatedFile: FileObject = Object.assign(new File(['image bytes'], 'photo.png', {type: 'image/png'}), {uri: 'blob:validated'});
+            mockValid(validatedFile);
+            mockGetFileResolution.mockResolvedValue({width: 1200, height: 600});
+            const {result, onFilesValidated} = setup();
+
+            // When the attachment is validated
+            triggerValidation(result, [pickedFile], [], {isValidatingReceipts: false});
+
+            // Then the original File instance reaches upload with its non-square dimensions and URI intact
+            await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([expect.objectContaining({width: 1200, height: 600})], []));
+            expect(onFilesValidated.mock.calls.at(0)?.[0].at(0)).toBe(validatedFile);
+            expect(validatedFile.size).toBe(11);
+            expect(validatedFile.uri).toBe('blob:validated');
+            expect(mockGetFileResolution).toHaveBeenCalledWith(validatedFile);
+        });
+
+        it('reuses valid dimensions and skips non-image attachments', async () => {
+            // Given an already measured image and a document
+            const image = createFile({uri: 'file-image', width: 600, height: 1200});
+            const document = createFile({uri: 'file-document', name: 'notes.txt', type: 'text/plain'});
+            mockValidateAttachmentFile.mockImplementation(async (file) => ({isValid: true, file}));
+            mockGetFileResolution.mockResolvedValue({width: 600, height: 1200});
+            const {result, onFilesValidated} = setup();
+
+            // When both files are validated
+            triggerValidation(result, [image, document]);
+
+            // Then only the image uses the resolution helper and their selection order is unchanged
+            await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([image, document], []));
+            expect(image).toMatchObject({width: 600, height: 1200});
+            expect(mockGetFileResolution).toHaveBeenCalledTimes(1);
+            expect(mockGetFileResolution).toHaveBeenCalledWith(image);
+        });
+
+        it.each([null, {width: 0, height: 600}, {width: Number.NaN, height: 600}])('still returns a valid attachment when optional resolution is %j', async (resolution) => {
+            // Given an accepted image whose dimensions cannot be read reliably
+            const file = createFile({uri: 'file-image'});
+            mockValid(file);
+            mockGetFileResolution.mockResolvedValue(resolution);
+            const {result, onFilesValidated} = setup();
+
+            // When validation attempts dimension enrichment
+            triggerValidation(result, [file]);
+
+            // Then the valid upload is not blocked and invalid dimensions are not serialized
+            await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([file], []));
+            expect(file).not.toHaveProperty('width');
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        });
+
         it('validates and returns a single valid file without showing a modal', async () => {
             const validFile = createFile({uri: 'file-1'});
             mockValid(validFile);
@@ -541,12 +598,15 @@ describe('useFilesValidation', () => {
             mockResizeImageIfNeeded.mockResolvedValue(resizedFile);
 
             // When it is validated as an attachment
+            mockGetFileResolution.mockResolvedValue({width: 800, height: 400});
             const {result, onFilesValidated} = setup();
             triggerValidation(result, [largeImage], [], {isValidatingReceipts: false});
 
             // Then chat attachments still resize against their own configured limit
             await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith([resizedFile], []));
             expect(mockResizeImageIfNeeded).toHaveBeenCalledWith(largeImage, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
+            expect(mockGetFileResolution).toHaveBeenCalledWith(resizedFile);
+            expect(resizedFile).toMatchObject({width: 800, height: 400});
         });
     });
 
@@ -643,6 +703,32 @@ describe('useFilesValidation', () => {
                 getPDFValidationProps(result.current.PDFValidationComponent)?.[callback]?.();
             });
         }
+
+        it('keeps one validator mounted while advancing through PDFs in a mixed batch', async () => {
+            // Given photos and PDFs selected together, validation must preserve their original order.
+            const first = createFile({uri: 'first', name: 'first.pdf'});
+            const photo = createFile({uri: 'photo'});
+            const last = createFile({uri: 'last', name: 'last.pdf'});
+            const files = [first, photo, last];
+            mockValidateAttachmentFile.mockImplementation(async (file) => ({isValid: true, file}));
+            const {result, onFilesValidated} = setup();
+
+            // When the first PDF loads, the next one should use the same validator so the web worker survives.
+            triggerValidation(result, files);
+            await waitFor(() => expect(getPDFValidationProps(result.current.PDFValidationComponent)?.previewSourceURL).toBe(first.uri));
+            const validator = result.current.PDFValidationComponent;
+            act(() => getPDFValidationProps(validator)?.onLoadSuccess?.());
+            expect(onFilesValidated).not.toHaveBeenCalled();
+            expect(result.current.PDFValidationComponent?.type).toBe(validator?.type);
+            expect(result.current.PDFValidationComponent?.key).toBe(validator?.key);
+            expect(getPDFValidationProps(result.current.PDFValidationComponent)?.previewSourceURL).toBe(last.uri);
+
+            // Then the last PDF completes the batch and releases the validator.
+            act(() => getPDFValidationProps(result.current.PDFValidationComponent)?.onLoadSuccess?.());
+            expect(onFilesValidated).toHaveBeenCalledTimes(1);
+            expect(onFilesValidated).toHaveBeenCalledWith(files, []);
+            expect(result.current.PDFValidationComponent).toBeUndefined();
+        });
 
         it('validates a PDF thumbnail and proceeds once it loads successfully', async () => {
             const pdfFile = createFile({uri: 'file-pdf', name: 'document.pdf'});

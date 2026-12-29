@@ -12,6 +12,7 @@ import {getParticipantsInvoiceReport} from '@hooks/useParticipantsInvoiceReport'
 import {useReportPaymentContext} from '@hooks/usePaymentContext';
 import usePayViaABA from '@hooks/usePayViaABA';
 import usePayWithWiseQuote from '@hooks/usePayWithWiseQuote';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransactionsAndViolations';
@@ -22,6 +23,7 @@ import {getChatReportWithFallback, getSearchPayOnyxData} from '@libs/actions/Sea
 import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
+import {selectPartiallySetupBankAccount} from '@libs/PaymentUtils';
 import {canIOUBePaid, getReimbursableTotal, isIndividualInvoiceRoom, isInvoiceReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -57,6 +59,7 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
     const policy = usePolicy(policyID);
     const {payReportsViaABA, isDownloadingABAFile} = usePayViaABA();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const invoiceReceiverPolicyID = chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined;
     const invoiceReceiverPolicy = usePolicy(invoiceReceiverPolicyID);
@@ -108,6 +111,10 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
 
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
+            return;
+        }
+
+        if (type === CONST.IOU.PAYMENT_TYPE.VBBA && selectPartiallySetupBankAccount({accountData: methodID ? bankAccountList?.[methodID]?.accountData : undefined, methodID, policy})) {
             return;
         }
 
@@ -242,6 +249,7 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
             conciergeChat,
             rules,
             isChatIOUReportArchived: isChatReportArchived,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
     };
 

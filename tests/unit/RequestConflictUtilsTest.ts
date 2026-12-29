@@ -410,6 +410,50 @@ describe('RequestConflictUtils', () => {
             expect(result).toEqual({conflictAction: {type: 'push'}});
         });
 
+        it('keeps a queued newest-page request when the same report is opened at a linked message', () => {
+            // Given a queued OpenReport that loads the newest page of a report
+            const persistedRequests = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1'}}];
+
+            // When the same report is opened at a linked message, which loads the page around that message
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1', reportActionID: '100'});
+
+            // Then both requests stay queued, because replacing the first one would mean the newest page is never loaded
+            expect(result).toEqual({conflictAction: {type: 'push'}});
+        });
+
+        it('keeps a queued linked-message request when the newest page of the same report is requested', () => {
+            // Given a queued OpenReport that loads the page around a linked message
+            const persistedRequests = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1', reportActionID: '100'}}];
+
+            // When the newest page of the same report is requested
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1'});
+
+            // Then both requests stay queued, because they load different pages
+            expect(result).toEqual({conflictAction: {type: 'push'}});
+        });
+
+        it('replaces a queued request for the same linked message', () => {
+            // Given a queued OpenReport for a linked message
+            const persistedRequests = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1', reportActionID: '100'}}];
+
+            // When the same linked message is requested again
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1', reportActionID: '100'});
+
+            // Then the new request replaces the queued one, because both load the same page
+            expect(result).toEqual({conflictAction: {type: 'replace', index: 0}});
+        });
+
+        it('treats an empty reportActionID as a request for the newest page', () => {
+            // Given a queued OpenReport without a linked message
+            const persistedRequests = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1'}}];
+
+            // When the report is requested again with the empty reportActionID that a cleared route param leaves behind
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1', reportActionID: ''});
+
+            // Then the new request replaces the queued one, because both load the newest page
+            expect(result).toEqual({conflictAction: {type: 'replace', index: 0}});
+        });
+
         it('returns noAction when the queued OpenReport carries guidedSetupData', () => {
             const persistedRequests = [{command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1', guidedSetupData: '[{}]'}}];
             const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1'});

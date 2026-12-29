@@ -19,6 +19,8 @@ import type {Report, Transaction} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
+
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -26,7 +28,14 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     getActiveRoute: jest.fn(() => ''),
     getActiveRouteWithoutParams: jest.fn(() => ''),
     isNavigationReady: jest.fn(() => Promise.resolve()),
+    isTopmostRouteModalScreen: jest.fn(() => false),
 }));
+
+// The menu runs its action after the modal hides, which the real modal never does in Jest
+jest.mock('@components/Modal/ReanimatedModal', () => {
+    const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
+    return MockReanimatedModal;
+});
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 
@@ -628,7 +637,7 @@ describe('RecentlyAddedSection', () => {
 
             const seededIDs = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
@@ -637,7 +646,7 @@ describe('RecentlyAddedSection', () => {
             });
             const seededDescriptors = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
@@ -669,7 +678,7 @@ describe('RecentlyAddedSection', () => {
 
             const seededIDs = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
@@ -678,7 +687,7 @@ describe('RecentlyAddedSection', () => {
             });
             const seededDescriptors = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);

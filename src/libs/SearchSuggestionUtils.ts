@@ -45,6 +45,7 @@ const SEARCH_TYPE_MENU_ICON_NAMES = [
     'CreditCardHourglass',
     'Bank',
     'ReceiptSlash',
+    'QuestionMark',
     'Flag',
     'User',
     'UserEye',
@@ -197,15 +198,7 @@ function buildMyReportsSearchQuery(accountID: number) {
  * If you are trying to access data about a specific search, you do NOT need to subscribe to the data (such as feeds) if it does not
  * affect the specific query you are looking for
  */
-function getSuggestedSearches(
-    accountID: number = CONST.DEFAULT_NUMBER_ID,
-    defaultFeedID?: string,
-    shouldShowExpensifyCard?: boolean,
-    activeExpensifyCardFeedID?: string,
-): Record<SearchKey, SearchTypeMenuItem> {
-    // Card accruals (UNAPPROVED_CARD) defaults to the active workspace's Expensify Card when it has one,
-    // falling back to the company/bank feed otherwise. Other feed-based searches keep using `defaultFeedID`.
-    const unapprovedCardFeedID = activeExpensifyCardFeedID ?? defaultFeedID;
+function getSuggestedSearches(accountID: number = CONST.DEFAULT_NUMBER_ID, defaultFeedID?: string, shouldShowExpensifyCard?: boolean): Record<SearchKey, SearchTypeMenuItem> {
     return {
         [CONST.SEARCH.SEARCH_KEYS.EXPENSES]: {
             key: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
@@ -269,7 +262,7 @@ function getSuggestedSearches(
         },
         [CONST.SEARCH.SEARCH_KEYS.BILLS]: {
             key: CONST.SEARCH.SEARCH_KEYS.BILLS,
-            translationPath: 'billPay.bills',
+            translationPath: 'workspace.common.bills',
             type: CONST.SEARCH.DATA_TYPES.BILL,
             icon: 'Paycheck',
             searchQuery: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL}),
@@ -489,7 +482,7 @@ function getSuggestedSearches(
             icon: 'CreditCard',
             searchQuery: buildQueryStringFromFilterFormValues({
                 type: CONST.SEARCH.DATA_TYPES.EXPENSE,
-                feed: defaultFeedID ? [defaultFeedID] : [''],
+                feed: defaultFeedID ? [defaultFeedID] : undefined,
                 groupBy: CONST.SEARCH.GROUP_BY.CARD,
                 postedOn: CONST.SEARCH.DATE_PRESETS.LAST_STATEMENT,
             }),
@@ -537,7 +530,7 @@ function getSuggestedSearches(
             icon: 'CreditCardHourglass',
             searchQuery: buildQueryStringFromFilterFormValues({
                 type: CONST.SEARCH.DATA_TYPES.EXPENSE,
-                feed: unapprovedCardFeedID ? [unapprovedCardFeedID] : [''],
+                feed: defaultFeedID ? [defaultFeedID] : undefined,
                 groupBy: CONST.SEARCH.GROUP_BY.CARD,
                 status: [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED, CONST.SEARCH.STATUS.EXPENSE.DRAFTS, CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING],
             }),
@@ -601,6 +594,46 @@ function getSuggestedSearches(
                         CONST.SEARCH.TABLE_COLUMNS.DATE,
                         CONST.SEARCH.TABLE_COLUMNS.STATUS,
                         CONST.SEARCH.TABLE_COLUMNS.MERCHANT,
+                        CONST.SEARCH.TABLE_COLUMNS.CARD,
+                        CONST.SEARCH.TABLE_COLUMNS.FROM,
+                        CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,
+                        CONST.SEARCH.TABLE_COLUMNS.ACTION,
+                    ],
+                },
+                {
+                    sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+                    sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                },
+            ),
+            get searchQueryJSON() {
+                return buildSearchQueryJSON(this.searchQuery);
+            },
+            get hash() {
+                return this.searchQueryJSON?.hash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get similarSearchHash() {
+                return this.searchQueryJSON?.similarSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+            get recentSearchHash() {
+                return this.searchQueryJSON?.recentSearchHash ?? CONST.DEFAULT_NUMBER_ID;
+            },
+        },
+        [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: {
+            key: CONST.SEARCH.SEARCH_KEYS.MISSING_CODING,
+            translationPath: 'search.tabs.missingCoding',
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            icon: 'QuestionMark',
+            searchQuery: buildQueryStringFromFilterFormValues(
+                {
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    status: [CONST.SEARCH.STATUS.EXPENSE.UNREPORTED, CONST.SEARCH.STATUS.EXPENSE.DRAFTS, CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING],
+                    category: [CONST.SEARCH.CATEGORY_EMPTY_VALUE],
+                    columns: [
+                        CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
+                        CONST.SEARCH.TABLE_COLUMNS.DATE,
+                        CONST.SEARCH.TABLE_COLUMNS.STATUS,
+                        CONST.SEARCH.TABLE_COLUMNS.MERCHANT,
+                        CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
                         CONST.SEARCH.TABLE_COLUMNS.CARD,
                         CONST.SEARCH.TABLE_COLUMNS.FROM,
                         CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT,

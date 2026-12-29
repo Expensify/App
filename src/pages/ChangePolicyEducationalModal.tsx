@@ -42,7 +42,6 @@ function ChangePolicyEducationalModal() {
         >
             <FeatureTraining
                 onConfirm={handleClose}
-                onClose={handleClose}
                 width={variables.changePolicyEducationModalWidth}
                 shouldUseScrollView
             >

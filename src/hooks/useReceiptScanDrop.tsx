@@ -15,6 +15,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 
 import {policyExpenseChatSelector} from '@selectors/Report';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
@@ -125,7 +126,7 @@ function useReceiptScanDrop() {
 
     const {validateFiles, PDFValidationComponent} = useFilesValidation(saveFileAndInitMoneyRequest);
 
-    const initScanRequest = (e: DragEvent) => {
+    const initScanRequest = (e: WebDragEvent) => {
         const files = Array.from(e?.dataTransfer?.files ?? []);
 
         if (files.length === 0) {
