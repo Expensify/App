@@ -1065,7 +1065,7 @@ describe('settings forms opened before their stored value has arrived', () => {
         await save();
 
         // Then Save must not replace Away with Busy
-        expect(writeSpy.mock.calls.map((call) => call[1])).toEqual([]);
+        expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({text: 'Away'}));
     });
 
     it('keeps an unsaved spend-rule maximum through a stored refresh', async () => {

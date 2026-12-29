@@ -38,7 +38,6 @@ import INPUT_IDS from '@src/types/form/SettingsStatusSetForm';
 
 import type {ValueOf} from 'type-fest';
 
-import {deepEqual} from 'fast-equals';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -94,15 +93,11 @@ function StatusPage() {
             setBrickRoadIndicator(isValidClearAfterDate() ? undefined : CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
             return;
         }
-        const newStatus = {
+        updateCustomStatus(currentUserPersonalDetails.accountID, {
             text: statusText,
             emojiCode: !emojiCode && statusText ? initialEmoji : emojiCode,
             clearAfter: clearAfterTime !== CONST.CUSTOM_STATUS_TYPES.NEVER ? clearAfterTime : '',
-        };
-        const storedClearAfter = currentUserClearAfter !== CONST.CUSTOM_STATUS_TYPES.NEVER ? currentUserClearAfter : '';
-        if (!deepEqual(newStatus, {text: currentUserStatusText, emojiCode: currentUserEmojiCode, clearAfter: storedClearAfter})) {
-            updateCustomStatus(currentUserPersonalDetails.accountID, newStatus);
-        }
+        });
         Navigation.goBack(undefined, {afterTransition: () => clearDraftCustomStatus()});
     };
 
