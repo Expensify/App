@@ -800,4 +800,38 @@ describe('useFilesValidation', () => {
             expect(onFilesValidated).not.toHaveBeenCalled();
         });
     });
+
+    describe('web blob URL cleanup on rejection and cancellation', () => {
+        it('revokes web blob URLs when files fail validation or exceed MAX_FILE_LIMIT', async () => {
+            const revokeSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+            const rejectedFile = createFile({uri: 'blob:http://localhost/rejected-file', name: 'bad.exe', type: 'application/octet-stream'});
+            mockInvalid(CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE);
+
+            const {result} = setup();
+            triggerValidation(result, [rejectedFile]);
+
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+            expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/rejected-file');
+
+            await resolveModal('CLOSE');
+            revokeSpy.mockRestore();
+        });
+
+        it('revokes web blob URLs for excess files dropped past MAX_FILE_LIMIT and for valid files when the user cancels the error modal', async () => {
+            const revokeSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+            const validFile = createFile({uri: 'blob:http://localhost/valid-cancelled', name: 'ok.jpg'});
+            const badFile = createFile({uri: 'blob:http://localhost/bad-cancelled', name: 'bad.exe'});
+            mockValidateAttachmentFile.mockResolvedValueOnce({isValid: true, file: validFile}).mockResolvedValueOnce({isValid: false, error: CONST.FILE_VALIDATION_ERRORS.WRONG_FILE_TYPE});
+
+            const {result} = setup();
+            triggerValidation(result, [validFile, badFile]);
+
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+            await resolveModal('CLOSE');
+
+            expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/bad-cancelled');
+            expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/valid-cancelled');
+            revokeSpy.mockRestore();
+        });
+    });
 });

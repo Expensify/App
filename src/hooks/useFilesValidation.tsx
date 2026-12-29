@@ -11,6 +11,7 @@ import Log from '@libs/Log';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import adoptDerivedFile from '@libs/ReceiptStorage/adoptDerivedFile';
 import {isInDurableFolder} from '@libs/ReceiptStorage/durableFolder';
+import revokeBlobURL from '@libs/revokeBlobURL';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
 import CONST from '@src/CONST';
@@ -43,7 +44,11 @@ const sortFilesByOriginalOrder = (files: FileObject[], orderMap: Map<string, num
 const isImageFile = (file: FileObject) => !!hasHeicOrHeifExtension(file) || Str.isImage(file.name ?? '');
 
 function discardRejectedReceiptFile(file: FileObject | undefined) {
-    if (!file?.uri || !isInDurableFolder(file.uri)) {
+    if (!file?.uri) {
+        return;
+    }
+    if (!isInDurableFolder(file.uri)) {
+        revokeBlobURL(file.uri);
         return;
     }
     ReceiptStorage.discard(file.uri).catch((error: unknown) => {
@@ -184,6 +189,12 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
 
         // User cancelled
         if (result.action !== ModalActions.CONFIRM) {
+            for (const file of validFilesToUploadRef.current) {
+                discardRejectedReceiptFile(file);
+            }
+            for (const file of filesToValidate.current) {
+                discardRejectedReceiptFile(file);
+            }
             pendingAfterHide.current = reset;
             runPendingAfterHide();
             return;
@@ -314,6 +325,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                 continue;
             }
 
+            discardRejectedReceiptFile(file);
             const errorData = {
                 error: result.error,
                 isValidatingMultipleFiles: validationState.isValidatingMultipleFiles,
@@ -336,6 +348,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                         onSuccess: resolve,
                         onError: () => {
                             Log.warn('Image conversion to JPEG failed, blocking file', {fileName: file.name});
+                            discardRejectedReceiptFile(file);
                             collectedErrors.current.push({
                                 error: CONST.FILE_VALIDATION_ERRORS.IMAGE_CONVERSION_FAILED,
                                 isValidatingMultipleFiles: validationState.isValidatingMultipleFiles,
@@ -350,6 +363,8 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
                 }
 
                 if (!validationState.isValidatingReceipts && convertedFile.size && convertedFile.size > CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
+                    discardRejectedReceiptFile(file);
+                    discardRejectedReceiptFile(convertedFile);
                     collectedErrors.current.push({
                         error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE,
                         isValidatingMultipleFiles: validationState.isValidatingMultipleFiles,
@@ -489,6 +504,9 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
 
         if (files.length > CONST.API_ATTACHMENT_VALIDATIONS.MAX_FILE_LIMIT) {
             filesToValidate.current = files.slice(0, CONST.API_ATTACHMENT_VALIDATIONS.MAX_FILE_LIMIT);
+            for (const excessFile of files.slice(CONST.API_ATTACHMENT_VALIDATIONS.MAX_FILE_LIMIT)) {
+                discardRejectedReceiptFile(excessFile);
+            }
             if (items) {
                 dataTransferItemList.current = items.slice(0, CONST.API_ATTACHMENT_VALIDATIONS.MAX_FILE_LIMIT);
             }
@@ -518,6 +536,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
             onPassword={() => {
                 validatedPDFs.current.push(pdfFileToValidate);
                 if (currentValidationState.current.isValidatingReceipts === true) {
+                    discardRejectedReceiptFile(pdfFileToValidate);
                     collectedErrors.current.push({error: CONST.FILE_VALIDATION_ERRORS.PROTECTED_FILE});
                 } else {
                     validFiles.current.push(pdfFileToValidate);
@@ -527,6 +546,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
             }}
             onLoadError={() => {
                 validatedPDFs.current.push(pdfFileToValidate);
+                discardRejectedReceiptFile(pdfFileToValidate);
                 collectedErrors.current.push({error: CONST.FILE_VALIDATION_ERRORS.FILE_CORRUPTED});
                 setValidatedPDFCount((count) => count + 1);
                 checkIfAllValidatedAndProceed();

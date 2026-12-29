@@ -51,6 +51,7 @@ import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {getOdometerImageIdentity, getOdometerTotalDistance} from '@libs/OdometerUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isPolicyExpenseChat as isPolicyExpenseChatUtils} from '@libs/ReportUtils';
+import revokeBlobURL from '@libs/revokeBlobURL';
 import shouldUseDefaultExpensePolicyUtil from '@libs/shouldUseDefaultExpensePolicy';
 import {startSpan} from '@libs/telemetry/activeSpans';
 
@@ -69,7 +70,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useIsFocused} from '@react-navigation/native';
 import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import lodashIsEmpty from 'lodash/isEmpty';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -92,6 +93,57 @@ type IOURequestStepDistanceOdometerProps = WithCurrentUserPersonalDetailsProps &
 /** `BaseTextInputRef` also covers masked-input refs (`HTMLFormElement`), which don't have `isFocused`. */
 function isFocusableTextInputRef(ref: BaseTextInputRef): ref is AnimatedTextInputRef {
     return 'isFocused' in ref;
+}
+
+function getDirectOdometerImageSource(image: FileObject | string | {uri?: string} | undefined): string | undefined {
+    if (!image) {
+        return undefined;
+    }
+    if (typeof image === 'string') {
+        return image;
+    }
+    if (typeof image.uri === 'string' && image.uri.length > 0) {
+        return image.uri;
+    }
+    return undefined;
+}
+
+const odometerFileURLCache = new Map<File, {url: string; listeners: Set<() => void>}>();
+
+function subscribeOdometerFileURL(file: File | undefined, onStoreChange: () => void): () => void {
+    if (!file) {
+        return () => {};
+    }
+    let entry = odometerFileURLCache.get(file);
+    if (!entry) {
+        entry = {url: URL.createObjectURL(file), listeners: new Set()};
+        odometerFileURLCache.set(file, entry);
+    }
+    entry.listeners.add(onStoreChange);
+    return () => {
+        const current = odometerFileURLCache.get(file);
+        if (!current) {
+            return;
+        }
+        current.listeners.delete(onStoreChange);
+        if (current.listeners.size === 0) {
+            odometerFileURLCache.delete(file);
+            revokeBlobURL(current.url);
+        }
+    };
+}
+
+/** Resolves an odometer image source without leaking a new blob URL on every render when a File lacks `.uri`. */
+function useOdometerImageSource(image: FileObject | string | {uri?: string} | undefined): string | undefined {
+    const directSource = getDirectOdometerImageSource(image);
+    const fileWithoutUri = !directSource && typeof File !== 'undefined' && image instanceof File ? image : undefined;
+    const objectURL = useSyncExternalStore(
+        (onStoreChange) => subscribeOdometerFileURL(fileWithoutUri, onStoreChange),
+        () => (fileWithoutUri ? odometerFileURLCache.get(fileWithoutUri)?.url : undefined),
+        () => undefined,
+    );
+
+    return directSource ?? objectURL;
 }
 
 function IOURequestStepDistanceOdometer({
@@ -277,29 +329,8 @@ function IOURequestStepDistanceOdometer({
         personalOutputCurrency: personalPolicy?.outputCurrency,
     });
 
-    // Get image source for web (blob URL) or native (URI string)
-    const getImageSource = (image: FileObject | string | {uri?: string} | undefined): string | undefined => {
-        if (!image) {
-            return undefined;
-        }
-
-        // Native: URI string, use directly
-        if (typeof image === 'string') {
-            return image;
-        }
-        // Web: File object, reuse existing blob URL if present
-        if (image instanceof File) {
-            if (typeof image.uri === 'string' && image.uri.length > 0) {
-                return image.uri;
-            }
-            return URL.createObjectURL(image);
-        }
-        // Native: Object with uri property (fallback)
-        return image?.uri;
-    };
-
-    const startImageSource = getImageSource(odometerStartImage);
-    const endImageSource = getImageSource(odometerEndImage);
+    const startImageSource = useOdometerImageSource(odometerStartImage);
+    const endImageSource = useOdometerImageSource(odometerEndImage);
 
     const buttonText = (() => {
         if (shouldSkipConfirmation) {
@@ -841,4 +872,5 @@ const IOURequestStepDistanceOdometerWithWritableReportOrNotFound = withWritableR
 
 const IOURequestStepDistanceOdometerWithFullTransactionOrNotFound = withFullTransactionOrNotFound(IOURequestStepDistanceOdometerWithWritableReportOrNotFound);
 
+export {useOdometerImageSource};
 export default IOURequestStepDistanceOdometerWithFullTransactionOrNotFound;
