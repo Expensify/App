@@ -478,6 +478,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
             iouReportTransactions: expenseReportTransactions,
         });
 
@@ -1373,6 +1374,7 @@ function submitReport({
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
             iouReportTransactions: expenseReportTransactions,
         });
 
