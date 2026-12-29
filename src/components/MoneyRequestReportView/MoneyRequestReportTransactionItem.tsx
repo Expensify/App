@@ -25,7 +25,7 @@ import {getLatestErrorField, getLatestErrorMessageField, isReceiptError} from '@
 import {
     getReportRowCards,
     getReportRowPolicyCategories,
-    getTransactionRejectErrorKey,
+    getTransactionRejectError,
     getVisibleReportRowViolations,
     isSelectableReportTransaction,
     isTransactionShowingScanErrorOnly,
@@ -188,18 +188,19 @@ function MoneyRequestReportTransactionItemBody({
     const messageErrorEntries = Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null);
     const messageErrors: Errors = Object.fromEntries(messageErrorEntries);
 
-    const rejectErrorKey = getTransactionRejectErrorKey(transaction);
-    const rejectError: TranslationKeyErrors = rejectErrorKey ? {[rejectErrorKey]: {translationKey: 'iou.rejectReport.couldNotRejectExpense'}} : {};
+    const rejectError = getTransactionRejectError(transaction);
+    const rejectErrors: TranslationKeyErrors = rejectError ? {[rejectError.key]: {translationKey: rejectError.translationKey}} : {};
     // Same check Select All and shift+click ranges use, so this checkbox is disabled exactly for the rows they skip.
     const isSelectable = isSelectableReportTransaction(transaction);
 
     // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
+    const rejectErrorKey = rejectError?.key;
     const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
 
     // The server reports a SmartScan it could not start against the expense it just moved. It ranks below the
     // other messages because the expense itself moved fine and only its receipt was not scanned.
     const scanErrors = rejectErrorKey ? {} : getLatestErrorField(transaction, 'scan');
-    const fallbackErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : scanErrors;
+    const fallbackErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectErrors : scanErrors;
     const hasLatestMessageErrors = Object.keys(latestMessageErrors ?? {}).length > 0;
     const transactionErrors: Errors | TranslationKeyErrors = hasLatestMessageErrors ? (latestMessageErrors ?? {}) : fallbackErrors;
 
@@ -231,7 +232,7 @@ function MoneyRequestReportTransactionItemBody({
             return !receiptMessage || !coveredErrorMessages.has(receiptMessage);
         }),
     );
-    const rowTransaction = hasTransactionErrors && !rejectErrorKey ? {...transaction, errors: receiptErrors} : transaction;
+    const rowTransaction = hasTransactionErrors && !rejectError ? {...transaction, errors: receiptErrors} : transaction;
 
     // The last row keeps its bottom border but hides it, so the row height stays the same when a row is added below it.
     // FlashList ignores size changes of 1px or less, so a border that appears later would be covered by the next row.
