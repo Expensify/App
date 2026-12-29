@@ -78,8 +78,8 @@ type ExpenseReportListItemProps<TItem extends ListItem> = ListItemProps<TItem> &
 
 type TransactionListItemType = ListItem &
     SearchTransaction & {
-        /** Report to which the transaction belongs */
-        report: Report | undefined;
+        /** Report to which the transaction belongs, without its next step. Read the next step from the report in Onyx, a row doesn't keep it up to date. */
+        report: Omit<Report, 'nextStep'> | undefined;
 
         /** The date the report was submitted */
         submitted?: string;

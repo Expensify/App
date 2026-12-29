@@ -37,7 +37,7 @@ describe('useStableTransactionRows', () => {
 
         // Then the other row keeps its object, so it does not re-render
         expect(result.current.at(0)).toBe(firstRow);
-        expect(result.current.at(1)).toBe(changedRow);
+        expect(result.current.at(1)).toEqual(changedRow);
     });
 
     it('keeps the list when only fields no row shows have changed', () => {
@@ -75,7 +75,23 @@ describe('useStableTransactionRows', () => {
         rerender({rows: [changedRow]});
 
         // Then the row is the new one
-        expect(result.current.at(0)).toBe(changedRow);
+        expect(result.current.at(0)).toEqual(changedRow);
+    });
+
+    it('leaves the next step out of a row, except for a rejected report', () => {
+        // Given an expense whose report waits to be submitted, and one whose report was rejected
+        const nextStep = {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT, icon: CONST.NEXT_STEP.ICONS.HOURGLASS};
+        const rejectedNextStep = {...nextStep, messageKey: CONST.NEXT_STEP.MESSAGE_KEY.REJECTED_REPORT};
+
+        // When the table shows them
+        const {result} = renderRows([
+            buildRow('1', {report: createMock<Report>({reportID: 'report1', nextStep})}),
+            buildRow('2', {report: createMock<Report>({reportID: 'report2', nextStep: rejectedNextStep})}),
+        ]);
+
+        // Then only the rejected one keeps it, since a row isn't replaced for any other next step and would hold an old one
+        expect(result.current.at(0)).toHaveProperty('report', {reportID: 'report1'});
+        expect(result.current.at(1)).toHaveProperty('report', {reportID: 'report2', nextStep: rejectedNextStep});
     });
 
     it('follows a new order and removed rows', () => {

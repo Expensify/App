@@ -130,6 +130,7 @@ jest.mock('@libs/SearchUIUtils', () => ({
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     isSearchDataLoaded: (...args: unknown[]) => mockIsSearchDataLoaded(...args),
     isTransactionGroupListItemType: (item: Record<string, unknown>) => 'transactions' in item,
+    isTransactionListItemType: () => false,
     getSortedTransactionData: (transactions: unknown) => transactions,
     isTransactionEntry: (key: string) => key.startsWith('transactions_'),
     isReportSearchType: (type: string) => type === 'expense-report' || type === 'bill',
