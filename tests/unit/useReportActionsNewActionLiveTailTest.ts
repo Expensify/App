@@ -274,6 +274,30 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockPruneReportActionPages).not.toHaveBeenCalled();
     });
 
+    it('keeps the cached pages around the old message after the "Latest messages" pill loads the newest page', async () => {
+        // Given a chat opened at an old message, whose page is cached apart from the newest page
+        const params = buildParams({linkedReportActionID: '2'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${params.reportID}`, [
+            [CONST.PAGINATION_START_ID, '1'],
+            ['2', CONST.PAGINATION_END_ID],
+        ]);
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+
+        // When the reader presses the pill online, the newest page is stored and the list lays out at it
+        act(() => result.current.requestLiveTailJump());
+        await act(waitForBatchedUpdates);
+        await act(() => finishOpenReport());
+        rerender({...params, linkedReportActionID: undefined, treatAsNoPaginationAnchor: true, hasNewestReportAction: true});
+        await act(waitForBatchedUpdates);
+        act(() => result.current.flushPendingScrollToBottom());
+
+        // Then the list shows the newest messages but keeps the old page, so the link, or another view of it, still shows
+        // the messages around it when it is opened again offline. Only a send prunes, because it leaves the link for good.
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        expect(params.setTreatAsNoPaginationAnchor).toHaveBeenLastCalledWith(false);
+        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
+    });
+
     it('keeps the linked page in the side panel, where the link cannot be cleared', async () => {
         // Given the side panel open at an old message
         mockIsInSidePanel = true;

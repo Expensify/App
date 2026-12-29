@@ -79,7 +79,7 @@ function useReportActionsNewActionLiveTail({
     // or while its response waits for the queue to drain or for missed updates. The result is recorded once the response is stored.
     const [newestPageResultID, setNewestPageResultID] = useState<string>();
     const [newestPageResult] = useOnyx(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${getNonEmptyStringOnyxID(newestPageResultID)}`);
-    const liveTailJumpRef = useRef<{stage: LiveTailJumpStage; shouldShowCachedMessagesOnFailure?: boolean}>({stage: 'idle'});
+    const liveTailJumpRef = useRef<{stage: LiveTailJumpStage; isFromPill?: boolean}>({stage: 'idle'});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
 
     const openReportAtLiveTail = async (openReportResultID?: string) => {
@@ -106,14 +106,14 @@ function useReportActionsNewActionLiveTail({
         });
     };
 
-    const startLiveTailJump = (shouldShowCachedMessagesOnFailure = false) => {
+    const startLiveTailJump = (isFromPill = false) => {
         // A cancelled or replaced request never records a result, so request the page again when nothing is pending anymore.
         const canRequestNewestPage = liveTailJumpRef.current.stage === 'idle' || (liveTailJumpRef.current.stage === 'open_report' && !isReportLoadPending);
         if (!canRequestNewestPage) {
             return;
         }
         const resultID = rand64();
-        liveTailJumpRef.current = {stage: 'open_report', shouldShowCachedMessagesOnFailure};
+        liveTailJumpRef.current = {stage: 'open_report', isFromPill};
         setNewestPageResultID(resultID);
         openReportAtLiveTail(resultID);
     };
@@ -207,7 +207,10 @@ function useReportActionsNewActionLiveTail({
         if (liveTailJumpRef.current.stage !== 'await_prune') {
             return;
         }
-        pruneReportActionPagesToNewestWindow(reportID, sortedAllReportActionsForPagination, reportActionPages);
+        // A send leaves the link for good. The pill keeps the pages around it, which the link or another view of it may show again offline.
+        if (!liveTailJumpRef.current.isFromPill) {
+            pruneReportActionPagesToNewestWindow(reportID, sortedAllReportActionsForPagination, reportActionPages);
+        }
         setTreatAsNoPaginationAnchor(false);
         liveTailJumpRef.current = {stage: 'idle'};
     };
@@ -236,7 +239,7 @@ function useReportActionsNewActionLiveTail({
         }
 
         if (newestPageResult.hasFailed) {
-            if (liveTailJumpRef.current.shouldShowCachedMessagesOnFailure) {
+            if (liveTailJumpRef.current.isFromPill) {
                 showCachedNewestMessagesAfterFailedJump();
                 return;
             }
@@ -247,7 +250,7 @@ function useReportActionsNewActionLiveTail({
 
         setTreatAsNoPaginationAnchor(true);
         clearLinkedActionParam();
-        liveTailJumpRef.current = {stage: 'await_scroll'};
+        liveTailJumpRef.current = {...liveTailJumpRef.current, stage: 'await_scroll'};
     }, [newestPageResult, setTreatAsNoPaginationAnchor]);
 
     useEffect(() => {
@@ -258,7 +261,7 @@ function useReportActionsNewActionLiveTail({
             return;
         }
 
-        liveTailJumpRef.current = {stage: 'await_prune'};
+        liveTailJumpRef.current = {...liveTailJumpRef.current, stage: 'await_prune'};
         setIsFloatingMessageCounterVisible(false);
         // Defer so this effect does not synchronously chain a second render from setState (eslint react-hooks/set-state-in-effect).
         queueMicrotask(() => {
