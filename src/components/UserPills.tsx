@@ -25,7 +25,7 @@ type UserPillData = {
 };
 
 type UserPillDecoration = {
-    /** Added to the pill's own style, such as a border that sets it apart */
+    /** Added to the pill's own style, such as an outline that sets it apart */
     style?: StyleProp<ViewStyle>;
 
     /** Shown when hovering anywhere on the pill, in place of the user details tooltip */
@@ -42,6 +42,9 @@ type UserPillsProps = {
 
     /** Changes how a user's pill looks, such as a border, an icon after the name or a tooltip that marks them. Return nothing to leave the pill plain. */
     getPillDecoration?: (user: UserPillData) => UserPillDecoration | undefined;
+
+    /** Added to the style of the row of pills, such as a wider gap for pills whose decoration draws outside them */
+    style?: StyleProp<ViewStyle>;
 } & (
     | {onShowAllPress?: undefined; showAllSentryLabel?: undefined}
     | {
@@ -54,7 +57,7 @@ type UserPillsProps = {
 
 const DEFAULT_MAX_VISIBLE = 6;
 
-function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, showAllSentryLabel, isSelectable = false, getPillDecoration}: UserPillsProps) {
+function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, showAllSentryLabel, isSelectable = false, getPillDecoration, style}: UserPillsProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
 
@@ -70,7 +73,7 @@ function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, sho
             : '';
 
     return (
-        <View style={[styles.flexRow, styles.flexWrap, styles.userPillsContainer]}>
+        <View style={[styles.flexRow, styles.flexWrap, styles.userPillsContainer, style]}>
             {visibleUsers.map((user) => {
                 const hasRealAccountID = user.accountID !== undefined && user.accountID !== CONST.DEFAULT_NUMBER_ID;
                 const decoration = getPillDecoration?.(user);

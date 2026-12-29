@@ -198,6 +198,8 @@ function ApprovalWorkflowSection({
               };
           }
         : undefined;
+    // Each manual approver outline draws 3px outside its pill, so a gap of 8 leaves 2px between neighboring outlines
+    const memberPillsStyle = manualApproverMemberEmails?.size ? styles.gap2 : undefined;
     const pressAction = isDisabled ? undefined : onPress;
     const forkPressAction = isDisabled ? undefined : onForkPress;
     const forkTooltip = translate('workflowsPage.approvalForkTooltip');
@@ -263,11 +265,13 @@ function ApprovalWorkflowSection({
                                         onShowAllPress={onShowAllMembersPress}
                                         showAllSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_SHOW_ALL_MEMBERS}
                                         getPillDecoration={getPillDecoration}
+                                        style={memberPillsStyle}
                                     />
                                 ) : (
                                     <UserPills
                                         users={memberPills}
                                         getPillDecoration={getPillDecoration}
+                                        style={memberPillsStyle}
                                     />
                                 )}
                             </View>

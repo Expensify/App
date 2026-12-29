@@ -6716,14 +6716,12 @@ const staticStyles = (theme: ThemeColors) =>
             maxWidth: 260,
         },
 
-        // The thicker border takes 1px from each padding, so the pill keeps the size of the others in its row
+        // The outline draws outside the pill's own border, 3px out, without changing the pill's size
         userPillManualApprover: {
-            borderStyle: 'dashed',
-            borderColor: theme.success,
-            borderWidth: 2,
-            paddingLeft: 4,
-            paddingRight: 6,
-            paddingVertical: 2,
+            outlineStyle: 'dashed',
+            outlineColor: theme.success,
+            outlineWidth: 2,
+            outlineOffset: 1,
         },
 
         userPillStandalone: {
