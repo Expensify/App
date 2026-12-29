@@ -9,23 +9,23 @@ import {isReportWaitingOnBankAccount} from '@libs/ReportUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchReport} from '@src/types/onyx/SearchResults';
 
-import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 
-const isWaitingOnBankAccountSelector = isReportWaitingOnBankAccount;
-
-const isSearchReportWaitingOnBankAccountSelector = (report: SearchReport | undefined) => !!report?.isWaitingOnBankAccount;
+function isSearchReportWaitingOnBankAccount(report: SearchReport | undefined): boolean {
+    return !!report?.isWaitingOnBankAccount;
+}
 
 function useReportIsWaitingOnBankAccount(reportID: string | undefined): boolean {
     const isOnSearch = useIsOnSearch();
-    const [isWaitingFromNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(reportID)}`, {
-        selector: isWaitingOnBankAccountSelector,
-    });
+    const onyxID = getNonEmptyStringOnyxID(reportID);
+    return useOnyxState((state) => {
+        if (isReportWaitingOnBankAccount(state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${onyxID}`])) {
+            return true;
+        }
 
-    // Search snapshots send this flag on the report instead of in its name value pairs, so read it there while on Search
-    const [isWaitingFromSearchReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(isOnSearch ? reportID : undefined)}`, {
-        selector: isSearchReportWaitingOnBankAccountSelector,
+        // Search snapshots send this flag on the report instead of in its name value pairs, so read it there while on Search
+        return isOnSearch && isSearchReportWaitingOnBankAccount(state[`${ONYXKEYS.COLLECTION.REPORT}${onyxID}`]);
     });
-    return !!isWaitingFromNameValuePairs || !!isWaitingFromSearchReport;
 }
 
 export default useReportIsWaitingOnBankAccount;
