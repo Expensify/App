@@ -3,7 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
-import useRemoveMembersConfirmation, {REMOVE_MEMBERS_MODAL_ID} from '@hooks/useRemoveMembersConfirmation';
+import useRemoveMembersConfirmation, {REMOVE_MEMBERS_MODAL_ID, SUBMIT_AND_REMOVE_MODAL_ID} from '@hooks/useRemoveMembersConfirmation';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
@@ -129,6 +129,27 @@ describe('useRemoveMembersConfirmation', () => {
         expect(onMembersRemovedBeforeRemoval).toHaveBeenCalledTimes(1);
         expect(onMembersRemovedBeforeRemoval).toHaveBeenCalledWith([REMOVED_EMAIL]);
         expect(onMembersRemovedAfterRemoval).not.toHaveBeenCalled();
+    });
+
+    it('keeps "Submit and remove" open until the server responds, so the admin can\'t leave before it does', async () => {
+        // Given the server blocked removing a member, and the admin confirmed "Submit and remove"
+        await confirmRemoval([BLOCKED_EMAIL]);
+        await respondWithBlockedMember();
+        expect(mockShowConfirmModal).toHaveBeenLastCalledWith(expect.objectContaining({id: SUBMIT_AND_REMOVE_MODAL_ID, isConfirmLoading: false, shouldPreventDismissWhileLoading: true}));
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, true);
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(mockCloseModalByID).not.toHaveBeenCalledWith(SUBMIT_AND_REMOVE_MODAL_ID);
+
+        // When the server responds
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS, false);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then "Submit and remove" closes
+        expect(mockCloseModalByID).toHaveBeenCalledWith(SUBMIT_AND_REMOVE_MODAL_ID);
     });
 
     it('runs the latest onMembersRemoved after Submit and remove', async () => {

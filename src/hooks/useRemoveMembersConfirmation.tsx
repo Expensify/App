@@ -29,6 +29,7 @@ import usePrevious from './usePrevious';
 import useThemeStyles from './useThemeStyles';
 
 const REMOVE_MEMBERS_MODAL_ID = 'removeWorkspaceMembers';
+const SUBMIT_AND_REMOVE_MODAL_ID = 'submitAndRemoveWorkspaceMembers';
 
 type RemoveMembersConfirmationOptions = Omit<
     Parameters<ReturnType<typeof useConfirmModal>['showConfirmModal']>[0],
@@ -93,12 +94,17 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
             confirmText: translate('workspace.people.submitAndRemove'),
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            id: SUBMIT_AND_REMOVE_MODAL_ID,
             shouldDisableConfirmButtonWhenOffline: true,
+            // Keeps the modal open with a spinner after it's confirmed, until the server responds
+            isConfirmLoading: false,
+            shouldPreventDismissWhileLoading: true,
         });
         clearBlockedMemberRemoval();
         if (action !== ModalActions.CONFIRM) {
             return;
         }
+        waitingModalIDRef.current = SUBMIT_AND_REMOVE_MODAL_ID;
         pendingRemovalEmailsRef.current = blockedEmails;
         // The workflows can change while the admin decides, so this uses the latest callback instead of the one from when the modal opened
         pendingOnMembersRemovedRef.current = latestOnMembersRemovedRef.current;
@@ -125,6 +131,10 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
         }
         closeModalByID(waitingModalID);
 
+        // Only the Remove modal follows up, since "Submit and remove?" already submitted the expenses that block the removal
+        if (waitingModalID !== REMOVE_MEMBERS_MODAL_ID) {
+            return;
+        }
         const blockedEmails = blockedMemberRemoval?.policyID === policy?.id ? (blockedMemberRemoval?.emails ?? []) : [];
         if (blockedEmails.length > 0) {
             showSubmitAndRemoveConfirmation(blockedEmails);
@@ -171,4 +181,4 @@ function useRemoveMembersConfirmation(policy: OnyxEntry<Policy>, policyMemberEma
 }
 
 export default useRemoveMembersConfirmation;
-export {REMOVE_MEMBERS_MODAL_ID};
+export {REMOVE_MEMBERS_MODAL_ID, SUBMIT_AND_REMOVE_MODAL_ID};
