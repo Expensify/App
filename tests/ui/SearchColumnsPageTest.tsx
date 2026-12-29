@@ -27,7 +27,7 @@ jest.mock('@components/Search/SearchContext', () => ({
     ...jest.requireActual<Record<string, unknown>>('@components/Search/SearchContext'),
     useSearchQueryContext: () => mockUseSearchQueryContext() as unknown,
 }));
-jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));
+jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {setParams: jest.fn(), dismissModal: jest.fn()}}));
 jest.mock('@libs/Navigation/navigationRef', () => ({__esModule: true, default: {getRootState: () => mockGetRootState() as unknown}}));
 jest.mock(
     '@components/ColumnsSettingsList',
@@ -75,8 +75,8 @@ function renderPage(input: string, {isQueryInSearchContext = true} = {}) {
 }
 
 function getNavigatedQuery() {
-    const [route] = jest.mocked(Navigation.navigate).mock.calls.at(-1) ?? [];
-    return buildSearchQueryJSON(new URL(route ?? '', 'https://example.com').searchParams.get('q') ?? '');
+    const [params] = jest.mocked(Navigation.setParams).mock.calls.at(-1) ?? [];
+    return buildSearchQueryJSON(typeof params?.q === 'string' ? params.q : '');
 }
 
 describe('SearchColumnsPage', () => {

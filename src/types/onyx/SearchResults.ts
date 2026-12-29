@@ -80,6 +80,9 @@ type SearchResultsInfo = {
      * the same request is already running. */
     state?: ValueOf<typeof CONST.SEARCH.SNAPSHOT_STATE>;
 
+    /** Whether the results were copied from the same search with other columns. The server's answer replaces the whole snapshot, which clears it. */
+    isCopy?: boolean;
+
     /** jsonCode of the most recent failed search response for this snapshot. Cleared when a new request starts.
      *
      * The error view reads it to tell an invalid query, where retrying cannot help, apart from a retryable

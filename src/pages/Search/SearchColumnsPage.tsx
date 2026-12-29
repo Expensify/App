@@ -9,10 +9,11 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
+import Navigation from '@libs/Navigation/Navigation';
 import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter} from '@libs/SearchColumnsUtils';
 import {getPinnedColumns} from '@libs/SearchPinnedColumnsUtils';
 import {buildQueryStringFromFilterFormValues, getCurrentSearchQueryJSON, hasValuesIncludeViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
-import {getCustomColumnDefault, insertColumnBeforeTotalAmount, isSearchDataLoaded, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
+import {getCustomColumnDefault, insertColumnBeforeTotalAmount, isSearchDataLoaded, updateSearchColumns} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -22,7 +23,7 @@ import React from 'react';
 
 function SearchColumnsPage() {
     const [searchAdvancedFiltersForm] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
-    const {currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentSearchQueryJSON} = useSearchQueryContext();
     const {currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
     const {isOffline} = useNetwork();
     const isVendorColumnAvailable = useIsVendorColumnAvailable();
@@ -100,7 +101,9 @@ function SearchColumnsPage() {
             flatFilters: currentQueryJSON?.flatFilters,
         });
 
-        navigateToSearchWithColumns(queryString, currentSearchKey);
+        // Close this page first, so the search is the screen that gets the new columns
+        Navigation.dismissModal();
+        updateSearchColumns(queryString, currentSearchQueryJSON, shouldUseLiveData ? undefined : currentSearchResults);
     };
 
     const applyChanges = (selectedColumnIds: SearchCustomColumnIds[]) => {

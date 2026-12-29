@@ -12,7 +12,7 @@ type LiveRowLimit = {
     revealNextPage: () => void;
 };
 
-/** Row cap for a live (to-do) search. Reset rides on `<Search key={queryJSON.hash}>` remounting, so there is no reset here. */
+/** Row cap for a live (to-do) search. Another search remounts `<Search>`, so there is no reset here. Other columns don't remount it, and they keep the rows and so the cap. */
 function useLiveRowLimit(offset = 0, hasUnconfirmedPage = false): LiveRowLimit {
     // offset is written when the request fires, so a page still running or failed there only confirms the one before it
     const confirmedOffset = Math.max(0, hasUnconfirmedPage ? offset - CONST.SEARCH.RESULTS_PAGE_SIZE : offset);

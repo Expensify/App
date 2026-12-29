@@ -222,7 +222,7 @@ function TransactionItemRowWide({
         fullHeightMainRowStyle = hasValidationMessage ? styles.mnh13 : styles.tableRowHeight;
     }
 
-    const renderYesNoCell = (columnName: SearchColumnType, value: boolean) => (
+    const renderYesNoCell = (columnName: SearchColumnType, value: boolean | undefined) => (
         <View
             key={columnName}
             style={[getSearchColumnStyles(columnName, columnStyleOptions)]}
@@ -431,7 +431,7 @@ function TransactionItemRowWide({
             case CONST.SEARCH.TABLE_COLUMNS.HELD:
                 return renderYesNoCell(column, isOnHold(transactionItem));
             case CONST.SEARCH.TABLE_COLUMNS.DECLINED:
-                return renderYesNoCell(column, !!transactionItem.declined);
+                return renderYesNoCell(column, transactionItem.declined);
             case CONST.SEARCH.TABLE_COLUMNS.ACTION:
                 return (
                     <View

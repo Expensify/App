@@ -1,6 +1,7 @@
 import Icon from '@components/Icon';
 import {ReportSubmitToPopoverMeasurableAnchor} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
+import {SearchShouldUseLiveDataContext} from '@components/Search/SearchContext';
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
 import DateCell from '@components/Search/SearchList/ListItem/DateCell';
 import ExportedIconCell from '@components/Search/SearchList/ListItem/ExportedIconCell';
@@ -27,7 +28,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import React, {Fragment} from 'react';
+import React, {Fragment, use} from 'react';
 import {View} from 'react-native';
 
 import type {ExpenseReportListItemRowWideProps} from './types';
@@ -56,6 +57,9 @@ function ExpenseReportListItemRowWide({
     const {isSelected} = useRowSelection(item.keyForList);
     const isHovered = useListItemHovered();
     const {isDisabled} = useListItemContext();
+    const shouldUseLiveData = use(SearchShouldUseLiveDataContext);
+    // Live reports never say whether they were rejected, so an empty cell would stay empty on to-do lists
+    const declined = shouldUseLiveData ? !!item.declined : item.declined;
 
     const currency = item.currency ?? CONST.CURRENCY.USD;
     const {totalDisplaySpend = 0, nonReimbursableSpend = 0, reimbursableSpend = 0, isAllScanning: isScanning = false} = item;
@@ -197,7 +201,7 @@ function ExpenseReportListItemRowWide({
         ),
         [CONST.SEARCH.TABLE_COLUMNS.DECLINED]: (
             <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.DECLINED)]}>
-                <YesNoCell value={!!item.declined} />
+                <YesNoCell value={declined} />
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.TITLE]: (
