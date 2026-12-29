@@ -34,9 +34,15 @@ const TRIPS = 'type:trip sortBy:date sortOrder:desc';
 const TRIPS_BY_CATEGORY = `${TRIPS} groupBy:category`;
 const HEADER_SHOWN_OFFSET = 0;
 
+/** Native tabs mount the page before it is focused, and it then renders the results through a branch of its own. */
+const FOCUS_ON_MOUNT = [
+    ['mounted focused', true],
+    ['mounted in the background', false],
+] as const;
+
 const mockLists = new Map<string, {onScroll: ScrollHandler; layOut: () => void; scrollTo: jest.Mock<void, [number]>}>();
 const mockHeader = {getTop: (): number | undefined => undefined};
-const mockNavigation: {routeQuery: string; isLoading: boolean} = {routeQuery: '', isLoading: false};
+const mockNavigation: {routeQuery: string; isLoading: boolean; isFocusedOnMount: boolean} = {routeQuery: '', isLoading: false, isFocusedOnMount: true};
 const mockTravelApproval = {isEnabled: false};
 
 // Stands in for the results list: it scrolls through the handler of the page and reports its own layout.
@@ -73,11 +79,11 @@ jest.mock('react-native-reanimated', () => {
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useRoute: () => ({key: 'search-root', name: 'Search_Root', params: {q: mockNavigation.routeQuery}}),
-    useNavigation: () => ({isFocused: () => true}),
+    useNavigation: () => ({isFocused: () => mockNavigation.isFocusedOnMount}),
     useIsFocused: () => true,
-    useFocusEffect: () => {},
+    useFocusEffect: (effect: () => void) => jest.requireActual<typeof React>('react').useEffect(effect, [effect]),
 }));
-jest.mock('@components/Search', () => () => null);
+jest.mock('@components/Search', () => jest.requireMock<jest.Mock>('@components/Search/SearchWithNavigationDeferredMount'));
 jest.mock('@components/Search/SearchLoadingSkeleton', () => () => null);
 jest.mock('@components/Search/SearchPageHeader/SearchPageHeaderNarrow', () => () => null);
 jest.mock('@components/Search/SearchSelectionFooter', () => () => null);
@@ -200,7 +206,11 @@ beforeEach(() => {
     mockTravelApproval.isEnabled = false;
 });
 
-describe('SearchPageNarrow scroll position', () => {
+describe.each(FOCUS_ON_MOUNT)('SearchPageNarrow scroll position, %s', (_name, isFocusedOnMount) => {
+    beforeEach(() => {
+        mockNavigation.isFocusedOnMount = isFocusedOnMount;
+    });
+
     it('saves the position of the results the user scrolls', async () => {
         // Given Expenses open at its top
         // When the user scrolls it down
@@ -289,7 +299,11 @@ describe('SearchPageNarrow scroll position', () => {
     });
 });
 
-describe('SearchPageNarrow header', () => {
+describe.each(FOCUS_ON_MOUNT)('SearchPageNarrow header, %s', (_name, isFocusedOnMount) => {
+    beforeEach(() => {
+        mockNavigation.isFocusedOnMount = isFocusedOnMount;
+    });
+
     it('comes back only once the new results replace the previous ones', async () => {
         // Given Expenses scrolled down with the header hidden
         const page = await openScrolledExpenses();
