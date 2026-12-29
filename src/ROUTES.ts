@@ -442,6 +442,7 @@ const DYNAMIC_ROUTES = {
     },
     MISSING_PERSONAL_DETAILS: {
         path: 'missing-personal-details/:cardID/:subPage?/:action?',
+        queryParams: ['walletEnrollmentID'],
         entryScreens: [
             SCREENS.REPORT,
             SCREENS.RIGHT_MODAL.SEARCH_REPORT,
@@ -452,15 +453,17 @@ const DYNAMIC_ROUTES = {
             SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD,
             SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL,
         ],
-        getRoute: (cardID: string, subPage?: string, action?: 'edit') => {
+        getRoute: (cardID: string, subPage?: string, action?: 'edit', walletEnrollmentID?: string) => {
+            const query = walletEnrollmentID ? `?walletEnrollmentID=${encodeURIComponent(walletEnrollmentID)}` : '';
             if (!subPage) {
-                return `missing-personal-details/${cardID}` as const;
+                return `missing-personal-details/${cardID}${query}` as const;
             }
-            return `missing-personal-details/${cardID}/${subPage}${action ? `/${action}` : ''}` as const;
+            return `missing-personal-details/${cardID}/${subPage}${action ? `/${action}` : ''}${query}` as const;
         },
     },
     MISSING_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE: {
         path: 'missing-personal-details/:cardID/confirm-validate-code',
+        queryParams: ['walletEnrollmentID'],
         entryScreens: [
             SCREENS.REPORT,
             SCREENS.RIGHT_MODAL.SEARCH_REPORT,
@@ -471,7 +474,8 @@ const DYNAMIC_ROUTES = {
             SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD,
             SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL,
         ],
-        getRoute: (cardID: string) => `missing-personal-details/${cardID}/confirm-validate-code` as const,
+        getRoute: (cardID: string, walletEnrollmentID?: string) =>
+            `missing-personal-details/${cardID}/confirm-validate-code${walletEnrollmentID ? `?walletEnrollmentID=${encodeURIComponent(walletEnrollmentID)}` : ''}` as const,
     },
     MONEY_REQUEST_STEP_DISTANCE: {
         path: 'expense-distance',
@@ -1524,12 +1528,7 @@ const DYNAMIC_ROUTES = {
     },
     WORKSPACE_INVITE_MESSAGE: {
         path: 'invite-message',
-        entryScreens: [
-            SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE,
-            SCREENS.WORKSPACE.DYNAMIC_WORKFLOWS_APPROVALS_EXPENSES_FROM,
-            SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_NEW,
-            SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_EDIT,
-        ],
+        entryScreens: [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE, SCREENS.WORKSPACE.DYNAMIC_WORKFLOWS_APPROVALS_EXPENSES_FROM],
     },
     WORKSPACE_INVITE_WORK_ARRANGEMENT: {
         path: 'work-arrangement',
@@ -3852,10 +3851,14 @@ const ROUTES = {
         getRoute: (policyID: string, approverIndex: number, chooserApproverEmail?: string) =>
             `workspaces/${policyID}/workflows/approvals/approver?approverIndex=${approverIndex}${chooserApproverEmail ? `&chooserApproverEmail=${encodeURIComponent(chooserApproverEmail)}` : ''}` as const,
     },
+    WORKSPACE_WORKFLOWS_APPROVALS_APPROVER_CHANGE: {
+        route: 'workspaces/:policyID/workflows/approvals/approver-change',
+        getRoute: (policyID: string, approverIndex: number) => `workspaces/${policyID}/workflows/approvals/approver-change?approverIndex=${approverIndex}` as const,
+    },
     WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT: {
         route: 'workspaces/:policyID/workflows/approvals/approval-limit',
-        getRoute: (policyID: string, approverIndex: number, isAddingCondition?: boolean) =>
-            `workspaces/${policyID}/workflows/approvals/approval-limit?approverIndex=${approverIndex}${isAddingCondition ? '&isAddingCondition=true' : ''}` as const,
+        getRoute: (policyID: string, approverIndex: number, isAddingApprover?: boolean) =>
+            `workspaces/${policyID}/workflows/approvals/approval-limit?approverIndex=${approverIndex}${isAddingApprover ? '&isAddingApprover=true' : ''}` as const,
     },
     WORKSPACE_WORKFLOWS_APPROVALS_FORK: {
         route: 'workspaces/:policyID/workflows/approvals/:firstApproverEmail/fork',
@@ -6704,4 +6707,4 @@ type Route = {
 
 type DynamicRouteSuffix = (typeof DYNAMIC_ROUTES)[keyof typeof DYNAMIC_ROUTES]['path'];
 
-export type {Route, DynamicRouteSuffix};
+export type {Route, DynamicRouteConfig, DynamicRouteSuffix};
