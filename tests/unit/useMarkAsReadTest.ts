@@ -961,6 +961,52 @@ describe('useMarkAsRead', () => {
             // Then the report stays unread, because that is what the user chose
             expect(readNewestAction).not.toHaveBeenCalled();
         });
+
+        it('does not finish the held read after a comment was marked as unread in another tab', () => {
+            // Given an unread report opened from stored data, with its end out of view
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true});
+            rerender({shouldWaitForFirstLoad: true, isScrolledToEnd: false});
+
+            // And the first load finished while the user was in another window
+            mockHasFocus = false;
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false});
+
+            // When a comment is marked as unread there, which only syncs the read time here, and the user comes back
+            const reportMarkedAsUnread = {...REPORT, lastReadTime: '2022-12-31 09:59:59.999'};
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false, report: reportMarkedAsUnread});
+            mockHasFocus = true;
+            act(() => mockTriggerAppFocus?.());
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false, report: reportMarkedAsUnread});
+
+            // Then the report stays unread, because that is what the user chose
+            expect(readNewestAction).not.toHaveBeenCalled();
+        });
+
+        it('does not finish the held read when the report was read later on another device', () => {
+            // Given an unread report opened from stored data, with its end out of view
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true});
+            rerender({shouldWaitForFirstLoad: true, isScrolledToEnd: false});
+
+            // When the first load brings a read time from after the opening and a comment that is newer still
+            const report = {...REPORT, lastReadTime: '2023-01-02 10:10:00.000', lastVisibleActionCreated: '2023-01-02 10:20:00.000'};
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false, report});
+
+            // Then no read is sent, because the time of the opening would move the read time back
+            expect(readNewestAction).not.toHaveBeenCalled();
+        });
+
+        it('drops the held read when the load only shows that the report is read', () => {
+            // Given an unread report opened from stored data, with its end out of view
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true});
+            rerender({shouldWaitForFirstLoad: true, isScrolledToEnd: false});
+
+            // When the first load brings a read time that covers every comment, without a new comment
+            mockIsUnread = false;
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false, report: {...REPORT, lastReadTime: '2023-01-02 09:00:00.000'}});
+
+            // Then no read is sent, because there is nothing left to read
+            expect(readNewestAction).not.toHaveBeenCalled();
+        });
     });
 
     describe('when a page saved on an earlier visit still claims the newest end', () => {
