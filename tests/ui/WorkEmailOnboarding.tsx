@@ -734,7 +734,7 @@ describe('OnboardingWorkEmail Page', () => {
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
             await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE});
             await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false, isFromPublicDomain: true});
-            await Onyx.merge(ONYXKEYS.MODAL, {disableDismissOnEscape: true});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {disableDismissOnEscape: true});
         });
 
         const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL, {isJoinWorkspaceTask: 'true'});
@@ -745,7 +745,7 @@ describe('OnboardingWorkEmail Page', () => {
         await waitFor(() => {
             expect(dismissModalWithReport).toHaveBeenCalledWith({reportID: taskReportID});
         });
-        expect(await getOnyxValue(ONYXKEYS.MODAL)).toEqual(expect.objectContaining({disableDismissOnEscape: false}));
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(expect.objectContaining({disableDismissOnEscape: false}));
 
         getTopmostReportId.mockRestore();
         dismissModalWithReport.mockRestore();
@@ -1646,7 +1646,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
             await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE});
             await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
             await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
-            await Onyx.merge(ONYXKEYS.MODAL, {disableDismissOnEscape: true});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {disableDismissOnEscape: true});
         });
 
         const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, {isJoinWorkspaceTask: 'true'});
@@ -1655,7 +1655,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         fireEvent.press(screen.getByText(TestHelper.translateLocal('common.skip')));
 
         expect(createJoinWorkspaceOnboardingContent).toHaveBeenCalledWith('validateEmail', 'privateemail.com', workEmail, undefined, undefined, true);
-        expect(await getOnyxValue(ONYXKEYS.MODAL)).toEqual(expect.objectContaining({disableDismissOnEscape: false}));
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(expect.objectContaining({disableDismissOnEscape: false}));
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -2254,7 +2254,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
             });
             await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
             await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
-            await Onyx.merge(ONYXKEYS.MODAL, {disableDismissOnEscape: true});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {disableDismissOnEscape: true});
         });
         const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, isConciergeTaskFlow ? {isJoinWorkspaceTask: 'true'} : undefined);
         await waitForBatchedUpdatesWithAct();
@@ -2274,7 +2274,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         expect(dismissModal).toHaveBeenCalledTimes(1);
         expect(openOldDotLink).not.toHaveBeenCalled();
         expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(false);
-        expect((await getOnyxValue(ONYXKEYS.MODAL))?.disableDismissOnEscape).toBe(false);
+        expect((await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL))?.disableDismissOnEscape).toBe(false);
         expect(completeMergeTask).toHaveBeenCalledTimes(isConciergeTaskFlow ? 1 : 0);
         expect(completeTask).toHaveBeenCalledTimes(isConciergeTaskFlow ? 1 : 0);
         if (isConciergeTaskFlow) {
@@ -2898,7 +2898,7 @@ describe('OnboardingPrivateDomain Page', () => {
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
             await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {choice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE});
             await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false, isFromPublicDomain: false});
-            await Onyx.merge(ONYXKEYS.MODAL, {disableDismissOnEscape: true});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {disableDismissOnEscape: true});
         });
 
         const {unmount} = renderOnboardingPrivateDomainPage(SCREENS.ONBOARDING.PRIVATE_DOMAIN, {backTo: '', isJoinWorkspaceTask: 'true'});
@@ -2906,7 +2906,7 @@ describe('OnboardingPrivateDomain Page', () => {
 
         fireEvent.press(screen.getByText(TestHelper.translateLocal('common.skip')));
 
-        expect(await getOnyxValue(ONYXKEYS.MODAL)).toEqual(expect.objectContaining({disableDismissOnEscape: false}));
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(expect.objectContaining({disableDismissOnEscape: false}));
 
         createJoinWorkspaceOnboardingContent.mockRestore();
         unmount();

@@ -21,10 +21,13 @@ import * as SuppressFocusRingModule from '@libs/suppressFocusRing';
 import * as ModalActions from '@userActions/Modal';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/suppressFocusRing', () => jest.requireActual<typeof SuppressFocusRingModule>('../../src/libs/suppressFocusRing/index.web.ts'));
@@ -76,31 +79,6 @@ describe('BaseModal', () => {
         }
         // dismiss button never mounted -> ref.current is null -> the getter resolves to false (no crash)
         expect(initialFocus()).toBe(false);
-    });
-
-    it.each([
-        {isRHPOpen: true, expected: [true, CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED]},
-        {isRHPOpen: false, expected: [false, null]},
-    ])('leaves the modal state of the screen under it when it hides, with RHP open=$isRHPOpen', ({isRHPOpen, expected}) => {
-        // Given a confirm modal on top of the page or of the RHP
-        const modalProps = stubReanimatedModal();
-        stubModalActions();
-        jest.spyOn(Navigation, 'isTopmostRouteModalScreen').mockReturnValue(isRHPOpen);
-        render(
-            <BaseModal
-                isVisible
-                type={CONST.MODAL.MODAL_TYPE.CONFIRM}
-                onClose={jest.fn()}
-            >
-                {null}
-            </BaseModal>,
-        );
-
-        // When it finishes hiding
-        modalProps.at(-1)?.onModalHide?.();
-
-        // Then the confirm modal is no longer the visible one, otherwise a modal that waits for it never opens
-        expect(ModalActions.setModalVisibility).toHaveBeenLastCalledWith(...expected);
     });
 
     it.each([false, true])('suppresses only non-Tab initial focus when Tab navigation=%s', (hadTabNavigation) => {
@@ -450,5 +428,42 @@ describe('BaseModal', () => {
 
         // Then onModalHide is not called, otherwise owners would release state they never acquired
         expect(onModalHide).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['closes', false],
+        ['is unmounted while still visible', true],
+    ])('reports only the RHP as visible when the last modal over a focused RHP %s', async (_description, shouldUnmountWhileVisible) => {
+        // Given a popover shown over a focused RHP screen
+        await Onyx.clear();
+        jest.spyOn(Navigation, 'isTopmostRouteModalScreen').mockReturnValue(true);
+        const modalProps = stubReanimatedModal();
+        const onClose = jest.fn();
+        const renderModal = (isVisible: boolean) => (
+            <BaseModal
+                isVisible={isVisible}
+                type={CONST.MODAL.MODAL_TYPE.POPOVER}
+                onClose={onClose}
+            >
+                {null}
+            </BaseModal>
+        );
+        ModalActions.setModalScreenVisibility(true);
+        const {rerender, unmount} = render(renderModal(true));
+        modalProps.at(-1)?.onModalShow?.();
+        await waitForBatchedUpdates();
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(expect.objectContaining({isVisible: true, isModalComponentVisible: true}));
+
+        // When the popover goes away and the RHP screen stays focused
+        if (shouldUnmountWhileVisible) {
+            unmount();
+        } else {
+            rerender(renderModal(false));
+            modalProps.at(-1)?.onModalHide?.();
+        }
+        await waitForBatchedUpdates();
+
+        // Then the RHP still counts as a visible modal, but no modal component does, otherwise background tabs would never freeze again
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_MODAL)).toEqual(expect.objectContaining({isVisible: true, isModalComponentVisible: false}));
     });
 });

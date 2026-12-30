@@ -154,7 +154,6 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
      * @param duplicateTransactions - Collection of duplicate transactions
      * @param duplicateTransactionViolations - Collection of duplicate transaction violations
      * @param currentSearchHash - Current search hash for updating split transactions
-     * @param isSingleTransactionView - Optional flag indicating if the deletion is from a single transaction view
      * @param fullyDeletedGroupKeys - Grouped-search group rows this delete wipes out entirely, keyed by transaction ID
      * @param writeBarrier - Delays the writes and their optimistic data until it settles. Meanwhile READs wait for them
      * @returns Result describing whether the delete redirected or deleted transaction threads
@@ -164,7 +163,6 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
         duplicateTransactions: OnyxCollection<Transaction>,
         duplicateTransactionViolations: OnyxCollection<TransactionViolations>,
         currentSearchHash?: number,
-        isSingleTransactionView?: boolean,
         fullyDeletedGroupKeys?: Record<string, SearchGroupKey>,
         writeBarrier?: WriteReadyBarrier,
     ): DeleteTransactionsResult => {
@@ -335,6 +333,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 allTransactionsList: allTransactions,
+                reportTransactionsAndViolations: allReportsTransactionsAndViolations,
                 allReportsList: allReports,
                 reportDrafts,
                 allReportActionsList: allReportActions,
@@ -438,7 +437,6 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                     chatIOUReport: undefined,
                     transactions: duplicateTransactions,
                     violations: duplicateTransactionViolations,
-                    isSingleTransactionView,
                     isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${candidateIOUReport?.reportID}`]),
                     isChatIOUReportArchived: false,
                     isArchivedIOUReport: false,
@@ -473,7 +471,6 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 chatReport,
                 isChatIOUReportArchived,
                 isArchivedIOUReport,
-                isSingleTransactionView,
                 transactionIDsPendingDeletion: deletedTransactionIDs,
                 selectedTransactionIDs: transactionIDs,
                 searchHash: currentSearchHash,

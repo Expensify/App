@@ -695,11 +695,6 @@ const staticStyles = (theme: ThemeColors) =>
             color: theme.heading,
         },
 
-        exportDownloadTitle: {
-            ...textVariants.pageHeader,
-            color: theme.heading,
-        },
-
         textWhite: {
             color: theme.textLight,
         },
@@ -3652,13 +3647,6 @@ const staticStyles = (theme: ThemeColors) =>
             opacity: 0,
         },
 
-        invisiblePopover: {
-            position: 'absolute',
-            opacity: 0,
-            left: -9999,
-            top: -9999,
-        },
-
         containerWithSpaceBetween: {
             justifyContent: 'space-between',
             width: '100%',
@@ -5890,11 +5878,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         selectionListStickyHeader: {
             backgroundColor: theme.appBG,
-        },
-
-        draggableTopBar: {
-            height: 30,
-            width: '100%',
         },
 
         menuItemError: {

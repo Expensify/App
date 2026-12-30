@@ -76,9 +76,11 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import {getReportTransactionsList} from '@selectors/ReportTransactionsAndViolations';
 import Onyx from 'react-native-onyx';
 
 import type {BuildOnyxDataForMoneyRequestKeys, MoneyRequestInformationParams} from './MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type {UpdateMoneyRequestDataKeys} from './UpdateMoneyRequest';
 
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
@@ -92,6 +94,9 @@ import {getUpdateMoneyRequestParams} from './UpdateMoneyRequest';
 type UpdateSplitTransactionsData = {
     translate: LocaleContextProps['translate'];
     allTransactionsList: OnyxCollection<OnyxTypes.Transaction>;
+
+    /** Transactions grouped by reportID, so the transactions of a report are a key lookup instead of a scan of allTransactionsList */
+    reportTransactionsAndViolations: OnyxEntry<OnyxTypes.ReportTransactionsAndViolationsByReportID>;
     allReportsList: OnyxCollection<OnyxTypes.Report>;
     /** Draft reports, so chats that only exist in REPORT_DRAFT (e.g. a not-yet-created workspace chat) still resolve */
     reportDrafts: OnyxCollection<OnyxTypes.Report>;
@@ -350,6 +355,7 @@ function getSplitReportSnapshotUpdate(report: OnyxTypes.Report) {
 function updateSplitTransactions({
     translate,
     allTransactionsList,
+    reportTransactionsAndViolations,
     allReportsList,
     reportDrafts,
     allReportActionsList,
@@ -830,6 +836,7 @@ function updateSplitTransactions({
 
     // The original transaction a reverse split SETs back, read after the loop to update the snapshots
     let revertedOriginalTransaction: OnyxTypes.Transaction | undefined;
+    const newTransactionFlagScope: NewTransactionFlagScope = new Map();
     for (const [index, splitExpense] of splitExpenses.entries()) {
         const existingTransactionID = isReverseSplitOperation ? originalTransactionID : splitExpense.transactionID;
         const splitTransaction = allTransactionsList?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${existingTransactionID}`];
@@ -1115,6 +1122,7 @@ function updateSplitTransactions({
             isReverseSplitOperation,
             // A reverse split brings the original expense back in place of the remaining split, so it adds no row.
             shouldFlagNewTransactionForReportTable: shouldFlagNewSplitsForReportTable && !isReverseSplitOperation,
+            newTransactionFlagScope,
             currentReportActionID: !isReverseSplitOperation ? currentReportAction?.reportActionID : undefined,
             isASAPSubmitBetaEnabled,
             currentUserAccountIDParam: currentUserPersonalDetails?.accountID,
@@ -1234,6 +1242,8 @@ function updateSplitTransactions({
                     transaction: splitTransaction,
                     transactionThreadReport,
                     iouReport: (transactionIOUReport && optimisticReportsByID.get(transactionIOUReport.reportID)) ?? transactionIOUReport,
+                    // Keep the deprecated lookup inside getUpdateMoneyRequestParams until 13B makes this required
+                    iouReportTransactions: reportTransactionsAndViolations ? getReportTransactionsList(reportTransactionsAndViolations, transactionIOUReport?.reportID) : undefined,
                     iouReportOwnerLogin: getLoginByAccountID(transactionIOUReport?.ownerAccountID, personalDetails),
                     transactionChanges,
                     policy,

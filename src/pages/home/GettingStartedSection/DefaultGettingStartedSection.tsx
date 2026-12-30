@@ -16,6 +16,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {navigateToConciergeChat} from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {getRoom} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -50,7 +51,8 @@ function DefaultGettingStartedSection() {
     const {shouldShowSection, items} = useGettingStartedItems();
 
     const openHelpChat = () => {
-        const shouldOpenConcierge = isTrackOnboardingChoice(onboardingIntent) && !hasAccountExecutive;
+        // Track users and Submit workspace owners have #admins hidden from the Inbox, so they would never find a reply there.
+        const shouldOpenConcierge = (isTrackOnboardingChoice(onboardingIntent) || isSubmitPolicy(activePolicy)) && !hasAccountExecutive;
         if (shouldOpenConcierge) {
             navigateToConciergeChat({
                 conciergeReportID,
