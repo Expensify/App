@@ -14,6 +14,7 @@ import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getDistanceExpenseTypeForPolicy} from '@libs/PolicyDistanceRatesUtils';
 import {canCreateReportOnPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
@@ -75,6 +76,7 @@ import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
 import useLocalize from './useLocalize';
 import useMoneyRequestPolicyTagsForReport from './useMoneyRequestPolicyTagsForReport';
 import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import useParentReportAction from './useParentReportAction';
 import {getPolicyTagsSelector} from './useParticipantsPolicyTags';
@@ -157,7 +159,6 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     // Global collections
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [transactionDrafts] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftsSelector});
-    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const draftTransactionIDs = Object.keys(transactionDrafts ?? {});
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`);
@@ -244,19 +245,28 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     // is set, the caller should call dropdownMenuRef.current?.setIsMenuVisible(false).
     // To keep this self-contained we return the ref so the caller can react to it.
 
-    const singleTransaction = nonPendingDeleteTransactions.length === 1 ? nonPendingDeleteTransactions.at(0) : undefined;
-    const canMoveSingleExpense =
-        !!singleTransaction &&
-        canEditFieldOfMoneyRequest({
+    const canMoveSingleExpense = useOnyxState((state) => {
+        const singleTransaction = nonPendingDeleteTransactions.length === 1 ? nonPendingDeleteTransactions.at(0) : undefined;
+        if (!singleTransaction || !canUserPerformWriteActionReportUtils(moneyRequestReport, isChatReportArchived)) {
+            return false;
+        }
+        // eslint-disable-next-line rulesdir/no-direct-personal-details-list
+        const personalDetailsList = state[ONYXKEYS.PERSONAL_DETAILS_LIST];
+        return canEditFieldOfMoneyRequest({
             reportAction: getIOUActionForTransactionID(reportActions, singleTransaction.transactionID),
             fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
             isChatReportArchived,
-            outstandingReportsByPolicyID,
-            reportNameValuePairs,
+            moveExpenseParams: {
+                reportManagerLogin: getLoginByAccountID(moneyRequestReport?.managerID, personalDetailsList),
+                outstandingReportsByPolicyID,
+                outstandingReportManagersPersonalDetails: personalDetailsList,
+            },
+            reportNameValuePairs: state[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS],
             transaction: singleTransaction,
-            rules,
-        }) &&
-        canUserPerformWriteActionReportUtils(moneyRequestReport, isChatReportArchived);
+            report: moneyRequestReport,
+            rules: state[ONYXKEYS.COLLECTION.RULE],
+        });
+    });
 
     // Duplicate expense: unsupported / shouldClose flags
     const transactionViolations = useTransactionViolations(transaction?.transactionID);

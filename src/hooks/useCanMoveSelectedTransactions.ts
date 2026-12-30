@@ -3,6 +3,7 @@ import type {SelectedTransactions} from '@components/Search/types';
 
 import {canResolveTransactionCard} from '@libs/CardUtils';
 import getSelectedTransactionOwnerAccountID from '@libs/getSelectedTransactionOwnerAccountID';
+import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {canEditFieldOfMoneyRequest, isArchivedReport} from '@libs/ReportUtils';
 import {isManualDistanceRequest, isOdometerDistanceRequest, isPerDiemRequest} from '@libs/TransactionUtils';
 
@@ -15,15 +16,13 @@ import type {OnyxCollection} from 'react-native-onyx';
 import useLoadSearchCardData from './useLoadSearchCardData';
 import useNonPersonalAndWorkspaceCardList from './useNonPersonalAndWorkspaceCardList';
 import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 
 /** Whether the selected expenses can be moved to another report together. */
 function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactions, allTransactions: OnyxCollection<Transaction>): boolean {
     const {currentSearchResults} = useSearchResultsContext();
     const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
-    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
@@ -31,31 +30,44 @@ function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactio
     const {areCardsLoaded: isSearchCardListComplete} = useLoadSearchCardData();
 
     const selectedTransactionsKeys = Object.keys(selectedTransactions);
-    // `every` returns true for an empty selection, so check the length too. The destination page has nothing to move.
-    const canAllTransactionsBeMoved =
-        selectedTransactionsKeys.length > 0 &&
-        selectedTransactionsKeys.every((id) => {
-            const entry = selectedTransactions[id];
-            // A group selected under its own key has no transaction to move
-            if (!entry?.transaction) {
-                return false;
-            }
-            // The bulk actions render outside SearchScopeProvider, so live Onyx can miss an archive flag only the snapshot has
-            if (isArchivedReport(currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${entry.transaction.reportID}`])) {
-                return false;
-            }
-            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${entry.policyID}` as const;
-            return canEditFieldOfMoneyRequest({
-                reportAction: entry.reportAction,
-                fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                outstandingReportsByPolicyID,
-                transaction: entry.transaction,
-                report: entry.report,
-                policy: currentSearchResults?.data?.[policyKey] ?? policies?.[policyKey],
-                reportNameValuePairs,
-                rules,
-            });
-        });
+    const canAllTransactionsBeMoved = useOnyxState((state) => {
+        // eslint-disable-next-line rulesdir/no-direct-personal-details-list
+        const personalDetailsList = state[ONYXKEYS.PERSONAL_DETAILS_LIST];
+        // `every` returns true for an empty selection, so check the length too. The destination page has nothing to move.
+        return (
+            selectedTransactionsKeys.length > 0 &&
+            selectedTransactionsKeys.every((id) => {
+                const entry = selectedTransactions[id];
+                // A group selected under its own key has no transaction to move
+                if (!entry?.transaction) {
+                    return false;
+                }
+                // The bulk actions render outside SearchScopeProvider, so live Onyx can miss an archive flag only the snapshot has
+                if (isArchivedReport(currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${entry.transaction.reportID}`])) {
+                    return false;
+                }
+                const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${entry.policyID}` as const;
+                // Search rows carry their report, other selections only the transaction, whose report is then read from Onyx
+                const report = entry.report ?? state[`${ONYXKEYS.COLLECTION.REPORT}${entry.transaction.reportID}`];
+                return canEditFieldOfMoneyRequest({
+                    reportAction: entry.reportAction,
+                    fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                    moveExpenseParams: {
+                        reportManagerLogin: getLoginByAccountID(report?.managerID, personalDetailsList),
+                        outstandingReportsByPolicyID,
+                        outstandingReportManagersPersonalDetails: personalDetailsList,
+                        // Read from state so a change to the per diem workspace re-runs this selector
+                        policies: isPerDiemRequest(entry.transaction) ? state[ONYXKEYS.COLLECTION.POLICY] : undefined,
+                    },
+                    transaction: entry.transaction,
+                    report,
+                    policy: currentSearchResults?.data?.[policyKey] ?? state[policyKey],
+                    reportNameValuePairs: state[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS],
+                    rules: state[ONYXKEYS.COLLECTION.RULE],
+                });
+            })
+        );
+    });
     if (!canAllTransactionsBeMoved) {
         return false;
     }

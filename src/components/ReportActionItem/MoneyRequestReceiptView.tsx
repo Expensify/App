@@ -321,6 +321,8 @@ function MoneyRequestReceiptView({
             report: moneyRequestReport,
             policy,
             rules,
+            // Only a report move reads moveExpenseParams, and this checks the receipt
+            moveExpenseParams: undefined,
         });
 
     let iouType;

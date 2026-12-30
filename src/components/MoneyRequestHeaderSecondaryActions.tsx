@@ -18,6 +18,7 @@ import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestPolicyTagsForReport from '@hooks/useMoneyRequestPolicyTagsForReport';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportManagersPersonalDetails from '@hooks/useOutstandingReportManagersPersonalDetails';
 import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
@@ -186,7 +187,6 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     // NVP subscriptions
     const [dismissedRejectUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
     const [dismissedHoldUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION);
-    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [shouldFailAllRequests] = useOnyx(ONYXKEYS.NETWORK, {selector: shouldFailAllRequestsSelector});
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
@@ -231,6 +231,8 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const {duplicateTransactions, duplicateTransactionViolations} = useDuplicateTransactionsAndViolations(transaction?.transactionID ? [transaction.transactionID] : []);
     const isReportInSearch = route.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT || route.name === SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT;
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
+    const [outstandingReportManagersPersonalDetails] = useOutstandingReportManagersPersonalDetails(outstandingReportsByPolicyID);
 
     const dropdownMenuRef = useRef<ButtonWithDropdownMenuRef>(null);
 
@@ -432,6 +434,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             isRestrictedToPreferredPolicy,
             rules,
             cardList,
+            outstandingReportManagersPersonalDetails,
         });
     })();
 

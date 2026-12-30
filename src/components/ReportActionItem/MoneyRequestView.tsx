@@ -42,6 +42,7 @@ import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import useNetwork from '@hooks/useNetwork';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportManagersPersonalDetails from '@hooks/useOutstandingReportManagersPersonalDetails';
 import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
@@ -312,6 +313,7 @@ function MoneyRequestView({
     // Read once here and handed to every field that saves in place, rather than once per field.
     const updateParams = useMoneyRequestUpdateParams(transaction?.transactionID, transactionThreadReport);
     const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
+    const [outstandingReportManagersPersonalDetails] = useOutstandingReportManagersPersonalDetails(outstandingReportsByPolicyID);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const currentUserAccountIDParam = currentUserPersonalDetails.accountID;
@@ -473,7 +475,10 @@ function MoneyRequestView({
             isChatReportArchived,
             reportNameValuePairs,
             transaction,
+            report: moneyRequestReport,
             rules,
+            // Only a report move reads moveExpenseParams
+            moveExpenseParams: undefined,
         }) ||
             (shouldShowSplitIndicator && isSplitAvailable));
     const canEditMerchant =
@@ -488,6 +493,8 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            // Only a report move reads moveExpenseParams
+            moveExpenseParams: undefined,
         });
 
     const canEditDate =
@@ -502,6 +509,8 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            // Only a report move reads moveExpenseParams
+            moveExpenseParams: undefined,
         });
 
     const canEditDistanceOrRate = isPolicyAccessible(policy, currentUserEmailParam) || isTrackExpense || isP2PDistanceRequest;
@@ -519,6 +528,8 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            // Only a report move reads moveExpenseParams
+            moveExpenseParams: undefined,
         }) &&
         canEditDistanceOrRate;
 
@@ -534,6 +545,8 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            // Only a report move reads moveExpenseParams
+            moveExpenseParams: undefined,
         }) &&
         canEditDistanceOrRate;
 
@@ -544,7 +557,11 @@ function MoneyRequestView({
             reportActions: parentReportActions,
             fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
             isChatReportArchived,
-            outstandingReportsByPolicyID,
+            moveExpenseParams: {
+                reportManagerLogin: iouReportManagerLogin,
+                outstandingReportsByPolicyID,
+                outstandingReportManagersPersonalDetails,
+            },
             reportNameValuePairs,
             transaction,
             report: moneyRequestReport,
@@ -591,6 +608,8 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            // Only a report move reads moveExpenseParams
+            moveExpenseParams: undefined,
         });
     const shouldShowAttendees = shouldShowAttendeesTransactionUtils(iouType, policy);
 

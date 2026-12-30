@@ -65,7 +65,7 @@ jest.mock('@hooks/useStrictPolicyRules', () => () => ({areStrictPolicyRulesEnabl
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@hooks/useTransactionsAndViolationsForReport', () => () => ({transactions: {}, violations: {}}));
 jest.mock('@hooks/usePaginatedReportActions', () => () => ({reportActions: []}));
-jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetail: () => [undefined]}));
+jest.mock('@hooks/usePersonalDetails', () => ({usePersonalDetail: () => [undefined], usePersonalDetailsByIDs: () => []}));
 jest.mock('@hooks/useExpenseActions', () => () => ({actions: {}, handleOptionsMenuHide: jest.fn(), isDuplicateReportActive: false, wasDuplicateReportTriggeredRef: {current: false}}));
 jest.mock('@hooks/useExportActions', () => () => ({exportActionEntries: {}}));
 jest.mock('@hooks/useHoldRejectActions', () => () => ({}));
