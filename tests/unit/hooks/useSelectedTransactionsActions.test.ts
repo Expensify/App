@@ -11,6 +11,7 @@ import {exportReportToCSV} from '@libs/actions/Report';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
 import * as ReportUtils from '@libs/ReportUtils';
 
@@ -31,12 +32,20 @@ import createRandomTransaction from '../../utils/collections/transaction';
 // Mock dependencies
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
+    goBack: jest.fn(),
     removeReportScreen: jest.fn(),
     getActiveRoute: jest.fn(() => '/test'),
     navigationRef: {getCurrentRoute: jest.fn(() => undefined)},
 }));
 
+const mockEnableSearchAPIPrevention = jest.fn();
+const mockDisableSearchAPIPrevention = jest.fn();
+
 jest.mock('@libs/actions/Search', () => ({
+    handlePreventSearchAPI: () => ({
+        enableSearchAPIPrevention: mockEnableSearchAPIPrevention,
+        disableSearchAPIPrevention: mockDisableSearchAPIPrevention,
+    }),
     // Mirror the real getExportTemplates: templates are returned pre-grouped, and the basic export (CSV download) template
     // is only included in the default group when includeBasicExport is true
     getExportTemplates: jest.fn(
@@ -509,6 +518,54 @@ describe('useSelectedTransactionsActions', () => {
         expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
         expect(Navigation.removeReportScreen).toHaveBeenCalledWith(new Set(['report1', 'report2']));
         expect(result.current.isDeleteModalVisible).toBe(false);
+    });
+
+    it('should delete as soon as the report has closed when all its expenses are deleted', async () => {
+        const report = createRandomReport(1, undefined);
+        const backToRoute = ROUTES.REPORT_WITH_ID.getRoute('2');
+        mockSelectedTransactionIDs.push('transaction1');
+        mockDeleteTransactions.mockReturnValue(createDeletedResult([]));
+
+        const {result} = renderHookWithProvider(() =>
+            useSelectedTransactionsActions({
+                report,
+                reportActions: [],
+                allTransactionsLength: 1,
+                onExportFailed: mockOnExportFailed,
+                onExportOffline: mockOnExportOffline,
+                beginExportWithTemplate: mockBeginExportWithTemplate,
+            }),
+        );
+
+        act(() => {
+            result.current.handleDeleteTransactionsWithNavigation(backToRoute);
+        });
+        expect(Navigation.goBack).toHaveBeenCalledWith(backToRoute);
+        expect(mockEnableSearchAPIPrevention).toHaveBeenCalledTimes(1);
+
+        const waitForPendingCallbacks = () =>
+            act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 50);
+                });
+            });
+
+        // The confirm modal closes first. That must not start the delete, because the report hasn't started to slide away yet.
+        TransitionTracker.endTransition(TransitionTracker.startTransition());
+        await waitForPendingCallbacks();
+        expect(mockDeleteTransactions).not.toHaveBeenCalled();
+
+        // While the report slides away nothing is deleted either, otherwise it would show up empty.
+        const closingTransition = TransitionTracker.startTransition('navigation');
+        await waitForPendingCallbacks();
+        expect(mockDeleteTransactions).not.toHaveBeenCalled();
+        expect(mockDisableSearchAPIPrevention).not.toHaveBeenCalled();
+
+        // No screen sends another event here: the end of the transition alone has to start the delete.
+        act(() => TransitionTracker.endTransition(closingTransition));
+        await waitFor(() => expect(mockDeleteTransactions).toHaveBeenCalledTimes(1));
+        expect(mockDisableSearchAPIPrevention).toHaveBeenCalledTimes(1);
+        expect(mockDeleteTransactions.mock.invocationCallOrder.at(0)).toBeLessThan(mockDisableSearchAPIPrevention.mock.invocationCallOrder.at(0) ?? 0);
     });
 
     it('should show edit split action and delete transactions when deleting redirects to split edit', async () => {

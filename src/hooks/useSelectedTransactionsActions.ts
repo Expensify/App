@@ -11,6 +11,7 @@ import {getExportTemplates, handlePreventSearchAPI} from '@libs/actions/Search';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getIOUActionForTransactionID, getOriginalMessage, getReportAction, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {isMergeActionForSelectedTransactions, isSplitAction} from '@libs/ReportSecondaryActionUtils';
@@ -41,7 +42,6 @@ import type {ExportTemplate, Policy, Report, ReportAction, Session, Transaction}
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
 import {useCallback, useMemo, useRef, useState} from 'react';
-import {DeviceEventEmitter} from 'react-native';
 
 import useAllTransactions from './useAllTransactions';
 import useConfirmModal from './useConfirmModal';
@@ -296,10 +296,18 @@ function useSelectedTransactionsActions({
         const {enableSearchAPIPrevention, disableSearchAPIPrevention} = handlePreventSearchAPI(currentSearchQueryJSON?.hash);
         enableSearchAPIPrevention?.();
 
-        const listener = DeviceEventEmitter.addListener(CONST.EVENTS.TRANSITION_END_SCREEN_WRAPPER, () => {
-            handleDeleteTransactions();
-            listener.remove();
-            disableSearchAPIPrevention?.();
+        // The report is deleted once it has finished closing, so it never shows up empty while it slides away. Only the navigation
+        // counts, because the confirm modal closes at the same time.
+        TransitionTracker.runAfterTransitions({
+            callback: () => {
+                // The timeout lets the closed report paint before the delete updates the screen behind it. It isn't an animation
+                // frame, because those stop in a background tab and the delete would be lost when that tab is closed.
+                setTimeout(() => {
+                    handleDeleteTransactions();
+                    disableSearchAPIPrevention?.();
+                }, 0);
+            },
+            waitForUpcomingTransition: 'navigation',
         });
     };
 
