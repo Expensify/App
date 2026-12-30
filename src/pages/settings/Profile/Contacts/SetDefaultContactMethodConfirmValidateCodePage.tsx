@@ -5,6 +5,8 @@ import ValidateCodeActionContent from '@components/ValidateCodeActionModal/Valid
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
+import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
 import {clearContactMethodErrors, requestValidateCodeAction, setContactMethodAsDefault} from '@libs/actions/User';
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -13,8 +15,9 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
-import {expensifyLoginsSelector, getContactMethod} from '@libs/UserUtils';
+import {expensifyLoginsSelector} from '@libs/UserUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
@@ -32,7 +35,8 @@ function SetDefaultContactMethodConfirmValidateCodePage({route}: SetDefaultConta
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const primaryContactMethod = getContactMethod(account?.primaryLogin, session?.email);
+    const {isBetaEnabled} = usePermissions();
+    const primaryContactMethod = getPrimaryContactMethod(account?.primaryLogin, session?.email);
 
     const loginData = loginList?.[contactMethod];
     const defaultLoginError = getLatestErrorField(loginData, 'defaultLogin');
@@ -69,7 +73,7 @@ function SetDefaultContactMethodConfirmValidateCodePage({route}: SetDefaultConta
     return (
         <ValidateCodeActionContent
             title={translate('delegate.makeSureItIsYou')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CHANGE_PRIMARY_LOGIN})}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryContactMethod, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CHANGE_PRIMARY_LOGIN})}
             validateCodeReasonCode={COMMON_CONST.VALIDATE_CODE_REASONS.CHANGE_PRIMARY_LOGIN}
             descriptionPrimary={translate('contacts.enterSecurityCode', primaryContactMethod)}
             validateCodeActionErrorField="defaultLogin"
@@ -81,6 +85,11 @@ function SetDefaultContactMethodConfirmValidateCodePage({route}: SetDefaultConta
             }}
             onClose={() => {
                 const listPath = createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHODS.path, backTo);
+                // With alert contact methods, Set as default opens from the list's menu instead of the details page
+                if (isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS)) {
+                    Navigation.goBack(listPath);
+                    return;
+                }
                 Navigation.goBack(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.getRoute(contactMethod), listPath));
             }}
         />

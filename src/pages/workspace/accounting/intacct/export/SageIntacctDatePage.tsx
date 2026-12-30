@@ -1,8 +1,8 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
-import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -67,13 +67,16 @@ function SageIntacctDatePage({policy}: WithPolicyProps) {
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(data, selectExportDate);
+
     return (
         <SelectionScreen
             displayName="SageIntacctDatePage"
             title="workspace.sageIntacct.exportDate.label"
             headerContent={headerContent}
-            data={data}
-            onSelectRow={(selection: SelectorType) => selectExportDate(selection as MenuListItem)}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}

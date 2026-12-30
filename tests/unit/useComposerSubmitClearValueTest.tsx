@@ -1,10 +1,10 @@
 /** Exercises optional clear values at the actual submission hook. */
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import type * as UseSidePanelActionsModule from '@hooks/useSidePanelActions';
 
 import type * as ReportModule from '@libs/actions/Report';
-import {addAttachmentWithComment, addComment} from '@libs/actions/Report';
+import {addAttachmentWithComment, addComment, setIsComposerFullSize} from '@libs/actions/Report';
 import {createTaskFromMarkdown} from '@libs/actions/Task';
 import type * as ActiveSpansModule from '@libs/telemetry/activeSpans';
 
@@ -12,6 +12,9 @@ import type * as ComposerContextModule from '@pages/inbox/report/ReportActionCom
 import useComposerSubmit from '@pages/inbox/report/ReportActionCompose/useComposerSubmit';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+
+import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 
@@ -29,7 +32,6 @@ jest.mock('@hooks/useAncestors', () => () => []);
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useDelegateAccountID', () => () => undefined);
 jest.mock('@hooks/useIsInSidePanel', () => () => false);
-jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
 jest.mock('@hooks/useReportIsArchived', () => () => false);
 jest.mock('@hooks/useSidePanelActions', () => () => ({
@@ -73,13 +75,14 @@ jest.mock('@libs/telemetry/getSendMessageSource', () => () => 'report');
 jest.mock('@libs/telemetry/sendMessageSpans', () => ({getSendMessageVisibleSpanID: () => 'span'}));
 
 describe('useComposerSubmit clear values', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
+        await Onyx.clear();
         jest.clearAllMocks();
         mockMeta.attachmentFileRef.current = null;
         mockEditState.isEditingInComposer = false;
     });
 
-    it.each(['comment', 'edit', 'attachment'] as const)('handles normalized empty input in the %s branch', (submission) => {
+    it.each(['comment', 'edit', 'attachment'] as const)('handles normalized empty input in the %s branch', async (submission) => {
         // Given web Composer normalizes an omitted live-markdown value to an empty string.
         mockEditState.isEditingInComposer = submission === 'edit';
         if (submission === 'attachment') {
@@ -88,7 +91,9 @@ describe('useComposerSubmit clear values', () => {
         const {result} = renderHook(() => useComposerSubmit('1'));
 
         // When the normalized clear value reaches the actual submission hook.
-        expect(() => result.current.validateAndSubmitDraft('')).not.toThrow();
+        await act(async () => {
+            await result.current.validateAndSubmitDraft('');
+        });
 
         // Then empty comments are skipped, while edits and attachments retain their existing empty-text behavior.
         expect(addComment).not.toHaveBeenCalled();
@@ -107,22 +112,81 @@ describe('useComposerSubmit clear values', () => {
         expect(mockMeta.attachmentFileRef.current).toBeNull();
     });
 
-    it('retains trimmed strings in the edit, comment and attachment branches', () => {
+    it('retains trimmed strings in the edit, comment and attachment branches', async () => {
         // Given each existing valid branch receives an actual string.
         const {result, rerender} = renderHook(() => useComposerSubmit('1'));
 
         // When ordinary strings pass through the same submission interface.
-        result.current.validateAndSubmitDraft(' hello ');
+        await act(async () => {
+            await result.current.validateAndSubmitDraft(' hello ');
+        });
         mockEditState.isEditingInComposer = true;
         rerender({});
-        result.current.validateAndSubmitDraft(' edited ');
+        await act(async () => {
+            await result.current.validateAndSubmitDraft(' edited ');
+        });
         mockMeta.attachmentFileRef.current = {uri: 'file:///photo.png', name: 'photo.png', type: 'image/png'};
-        result.current.validateAndSubmitDraft(' attached ');
+        await act(async () => {
+            await result.current.validateAndSubmitDraft(' attached ');
+        });
 
         // Then existing processing retains trimming and branch ownership.
         expect(addComment).toHaveBeenCalledWith(expect.objectContaining({text: 'hello'}));
         expect(mockPublishDraft).toHaveBeenCalledWith('edited');
         expect(addAttachmentWithComment).toHaveBeenCalledWith(expect.objectContaining({text: 'attached'}));
         expect(mockMeta.attachmentFileRef.current).toBeNull();
+    });
+
+    it('uses the stored quick action when a task is created from the message', async () => {
+        // Given a stored quick action that createTaskFromMarkdown can use to update the quick action
+        const quickAction = {action: CONST.QUICK_ACTIONS.ASSIGN_TASK, chatReportID: '7'};
+        await Onyx.set(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, quickAction);
+        const {result} = renderHook(() => useComposerSubmit('1'));
+
+        // When a task message is submitted
+        await act(async () => {
+            await result.current.validateAndSubmitDraft('[] buy milk');
+        });
+
+        // Then the stored quick action reaches the task action
+        expect(createTaskFromMarkdown).toHaveBeenCalledWith(expect.objectContaining({text: '[] buy milk', quickAction}));
+    });
+
+    it('uses the stored Concierge report ID to send into a Concierge thread', async () => {
+        // Given the report being submitted to is the stored Concierge chat
+        await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, '1');
+        const {result} = renderHook(() => useComposerSubmit('1'));
+
+        // When a comment is submitted
+        await act(async () => {
+            await result.current.validateAndSubmitDraft('hello');
+        });
+
+        // Then the stored ID reaches the action and a Concierge thread is started
+        expect(addComment).toHaveBeenCalledWith(expect.objectContaining({conciergeReportID: '1', conciergeThreadReportID: '2'}));
+
+        // When an attachment is submitted
+        mockMeta.attachmentFileRef.current = {uri: 'file:///photo.png', name: 'photo.png', type: 'image/png'};
+        await act(async () => {
+            await result.current.validateAndSubmitDraft('attached');
+        });
+
+        // Then the attachment action gets the same stored ID and thread
+        expect(addAttachmentWithComment).toHaveBeenCalledWith(expect.objectContaining({conciergeReportID: '1', conciergeThreadReportID: '2'}));
+    });
+
+    it('resets a stored full size composer when the draft is submitted', async () => {
+        // Given the composer of this report is stored as full size
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}1`, true);
+        const {result} = renderHook(() => useComposerSubmit('1'));
+
+        // When the draft is submitted with Enter or the send button
+        await act(async () => {
+            await result.current.submitDraftAndClearComposer();
+        });
+
+        // Then the composer size is reset and the composer is cleared to send the message
+        expect(setIsComposerFullSize).toHaveBeenCalledWith('1', false);
+        expect(mockClearComposer).toHaveBeenCalledTimes(1);
     });
 });

@@ -31,7 +31,8 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => (route: string) => route);
-jest.mock('@userActions/Session', () => ({callIfAuthenticated: jest.fn((callback: () => void) => callback)}));
+jest.mock('@hooks/useScreenBoundDynamicRoute', () => () => (dynamicRouteSuffix: string) => dynamicRouteSuffix);
+jest.mock('@userActions/Session', () => ({callIfAuthenticated: jest.fn((callback: () => void) => callback), getLinkRouteIfAuthenticated: (route: string) => route}));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({getCurrencySymbol: () => '$'})}));
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'),
@@ -133,7 +134,7 @@ describe('Small composable field rows', () => {
         // When inspecting or activating its composed root
         const root = screen.UNSAFE_getByType(MenuItem.Root);
         if (interactive) {
-            fireEvent.press(screen.getByRole('button'), {nativeEvent: {}});
+            fireEvent.press(screen.getByRole('link'), {nativeEvent: {}, preventDefault: jest.fn()});
         }
 
         // Then category decoding, spacing and navigation follow the existing permission rule without disabled dimming

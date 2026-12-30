@@ -5,7 +5,7 @@ import type {SharedValue} from 'react-native-reanimated';
 
 import React from 'react';
 import {StyleSheet} from 'react-native';
-import {useDerivedValue, useFrameCallback, useSharedValue} from 'react-native-reanimated';
+import {useDerivedValue, useFrameCallback, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Canvas, Group, LinearGradient, Path, Skia, vec} from 'react-native-skia';
 
 import type {DocumentEdge} from './types';
@@ -17,6 +17,11 @@ const POINTS_PER_SIDE = EDGE_POINTS_PER_SIDE;
 
 const STROKE_WIDTH = 2;
 const FILL_OPACITY = 0.3;
+
+// A stronger fill while auto-capture is about to fire, so the user sees the capture coming and can move the phone to stop it.
+const PENDING_STROKE_WIDTH = 3;
+const PENDING_FILL_OPACITY = 0.55;
+const PENDING_FADE_MS = 150;
 
 const FILL_GRADIENT_ANGLE_DEG = 164;
 const FILL_GRADIENT_START = -0.1712;
@@ -40,9 +45,12 @@ type DocumentOutlineProps = {
 
     /** Whether the receipt is moving too fast for the outline to follow it */
     isHidden?: SharedValue<boolean>;
+
+    /** Whether auto-capture is about to take the photo */
+    isPending?: boolean;
 };
 
-function DocumentOutline({edge, isHidden}: DocumentOutlineProps) {
+function DocumentOutline({edge, isHidden, isPending = false}: DocumentOutlineProps) {
     const theme = useTheme();
 
     const opacity = useSharedValue(1);
@@ -162,6 +170,9 @@ function DocumentOutline({edge, isHidden}: DocumentOutlineProps) {
     const fillGradientStart = useDerivedValue(() => fillGradient.get().start);
     const fillGradientEnd = useDerivedValue(() => fillGradient.get().end);
 
+    const fillOpacity = useDerivedValue(() => withTiming(isPending ? PENDING_FILL_OPACITY : FILL_OPACITY, {duration: PENDING_FADE_MS}));
+    const strokeWidth = useDerivedValue(() => withTiming(isPending ? PENDING_STROKE_WIDTH : STROKE_WIDTH, {duration: PENDING_FADE_MS}));
+
     // Skia's 'transparent' is transparent black, which turns the middle of the gradient grey.
     const transparentSuccess = Skia.Color(theme.success).map((channel, index) => (index === ALPHA_CHANNEL_INDEX ? 0 : channel));
 
@@ -173,7 +184,7 @@ function DocumentOutline({edge, isHidden}: DocumentOutlineProps) {
             <Group opacity={opacity}>
                 <Path
                     path={path}
-                    opacity={FILL_OPACITY}
+                    opacity={fillOpacity}
                 >
                     <LinearGradient
                         start={fillGradientStart}
@@ -186,7 +197,7 @@ function DocumentOutline({edge, isHidden}: DocumentOutlineProps) {
                     color={theme.success}
                     // eslint-disable-next-line react/style-prop-object -- this is a valid Skia style prop value
                     style="stroke"
-                    strokeWidth={STROKE_WIDTH}
+                    strokeWidth={strokeWidth}
                     strokeJoin="round"
                 />
             </Group>

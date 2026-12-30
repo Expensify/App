@@ -1,6 +1,8 @@
+import getPlatform from '@libs/getPlatform';
+
+import CONST from '@src/CONST';
+
 /** Scrolls a scroll view with the keyboard, frame by frame on the UI thread. */
-import type {ComponentRef} from 'react';
-import type {View} from 'react-native';
 import type {ScrollEvent} from 'react-native-reanimated';
 
 import {useEffect, useRef} from 'react';
@@ -37,21 +39,17 @@ type ViewEventHandler = {
     };
 };
 
-/**
- * ScrollView has getInnerViewRef at runtime, but only React Native's strict API types (opted into with the
- * react-native-strict-api custom condition) declare it. The app uses the hand-written types, which don't.
- */
-type ScrollViewWithInnerView = KeyboardScrollable & {getInnerViewRef?: () => ComponentRef<typeof View> | null};
-
 /** Scroll events miss content that was never scrolled or grew since. measure is synchronous on the new architecture. */
 function measureContentHeight(scrollView: KeyboardScrollable): number | null {
     let contentHeight: number | null = null;
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- see ScrollViewWithInnerView
-    (scrollView as ScrollViewWithInnerView).getInnerViewRef?.()?.measure((_x, _y, _width, height) => {
+    scrollView.getInnerViewRef?.()?.measure((_x, _y, _width, height) => {
         contentHeight = height;
     });
     return contentHeight;
 }
+
+// Only Android has its own scroll to the caret to fall back on
+const isAndroid = getPlatform() === CONST.PLATFORM.ANDROID;
 
 const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
     const scrollOffset = useScrollOffset(scrollableRef);
@@ -66,6 +64,7 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
     const followStart = useSharedValue<FollowStart | null>(null);
 
     const pendingTarget = useSharedValue<number | null>(null);
+    const minVisibleHeight = useSharedValue(0);
     const targetInputTag = useSharedValue<number | null>(null);
     const targetSetAt = useSharedValue(0);
     const reapplyAt = useSharedValue<number | null>(null);
@@ -104,18 +103,24 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
     }
 
     /** A target past the end would otherwise be reached on the first frame. */
-    function getReachableOffset(targetOffset: number) {
+    function getReachableOffset(targetOffset: number, visibleHeight: number) {
         'worklet';
 
         const height = contentHeight.get();
-        return Math.max(Math.min(targetOffset, height === null ? targetOffset : height - getVisibleHeight()), 0);
+        return Math.max(Math.min(targetOffset, height === null ? targetOffset : height - visibleHeight), 0);
     }
 
-    function scrollToOffset(offset: number, isAnimated: boolean) {
+    // measure is synchronous, so a keyboard frame measures once and passes the height along
+    function scrollToOffset(offset: number, isAnimated: boolean, visibleHeight = getVisibleHeight()) {
         'worklet';
 
-        heightAtLastScroll.set(getVisibleHeight());
-        scrollTo(scrollableRef, 0, Math.max(offset, 0), isAnimated);
+        heightAtLastScroll.set(visibleHeight);
+        // A window shorter than the input, e.g. in landscape, is left to Android's own scroll to the caret
+        if (visibleHeight < minVisibleHeight.get()) {
+            return;
+        }
+        // Android's animated scrollTo goes past the end of the content and leaves the page blank
+        scrollTo(scrollableRef, 0, getReachableOffset(offset, visibleHeight), isAnimated);
     }
 
     function isTargetExpired() {
@@ -262,7 +267,8 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
                     // Negative distance: an open keyboard getting shorter
                     const distance = endHeight - start.keyboardHeight;
                     const share = distance === 0 ? 1 : Math.min(Math.max((event.height - start.keyboardHeight) / distance, 0), 1);
-                    scrollToOffset(start.offset + (getReachableOffset(target) - start.offset) * share, false);
+                    const visibleHeight = getVisibleHeight();
+                    scrollToOffset(start.offset + (getReachableOffset(target, visibleHeight) - start.offset) * share, false, visibleHeight);
                 }
                 keyboardHeight.set(event.height);
             },
@@ -285,9 +291,10 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         [],
     );
 
-    const scrollWithKeyboard: ScrollWithKeyboard = (target, {shouldIgnoreEarlierDrag = false} = {}) => {
+    const scrollWithKeyboard: ScrollWithKeyboard = (target, {shouldIgnoreEarlierDrag = false, shouldScrollOnlyAfterDrag = false, minVisibleHeight: requiredVisibleHeight = 0} = {}) => {
         const scrollView = scrollableRef.current;
-        if (!scrollView) {
+        // Typing after the content was dragged away brings it back once. Other keystrokes do no work.
+        if (!scrollView || (shouldScrollOnlyAfterDrag && dragStartedAt.get() <= targetSetAt.get())) {
             return;
         }
         const measuredContentHeight = measureContentHeight(scrollView);
@@ -301,10 +308,11 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
             clearTarget();
             // The user dragged after focusing the input
             const focusedTag = getFocusedInputTag();
-            if (!shouldIgnoreEarlierDrag && focusedTag !== null && dragStartedAt.get() > focusChangedAt.get()) {
+            if (!shouldIgnoreEarlierDrag && !shouldScrollOnlyAfterDrag && focusedTag !== null && dragStartedAt.get() > focusChangedAt.get()) {
                 return;
             }
             pendingTarget.set(target);
+            minVisibleHeight.set(isAndroid ? requiredVisibleHeight : 0);
             targetInputTag.set(focusedTag);
             targetSetAt.set(Date.now());
 

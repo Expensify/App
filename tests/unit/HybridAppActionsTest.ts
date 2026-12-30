@@ -23,7 +23,7 @@ Onyx.init({keys: ONYXKEYS});
 
 describe('HybridApp actions', () => {
     const {default: HybridAppModule} = jest.requireActual<typeof HybridAppPackage>('@expensify/react-native-hybrid-app');
-    const {closeReactNativeApp} = jest.requireActual<typeof HybridAppActions>('@libs/actions/HybridApp');
+    const {closeReactNativeApp, getHybridAppSettings} = jest.requireActual<typeof HybridAppActions>('@libs/actions/HybridApp');
     let closeNativeAppSpy: jest.SpiedFunction<typeof HybridAppModule.closeReactNativeApp>;
 
     beforeEach(async () => {
@@ -306,5 +306,16 @@ describe('HybridApp actions', () => {
 
         expect(Navigation.clearPreloadedRoutes).toHaveBeenCalled();
         expect(closeNativeAppSpy).toHaveBeenCalledWith({shouldSetNVP: false});
+    });
+
+    it('treats settings that are not a JSON object as missing', async () => {
+        // Given OldDot hands over settings text that parses to an array instead of an object
+        jest.spyOn(HybridAppModule, 'getHybridAppSettings').mockResolvedValue('[]');
+
+        // When NewDot reads the settings
+        const settings = await getHybridAppSettings();
+
+        // Then it gets null, so HybridAppHandler takes its missing-settings path instead of reading fields of an array
+        expect(settings).toBeNull();
     });
 });

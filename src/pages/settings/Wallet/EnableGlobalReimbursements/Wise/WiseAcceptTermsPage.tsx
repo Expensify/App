@@ -162,11 +162,12 @@ function WiseAcceptTermsPage({route}: WiseAcceptTermsPageProps) {
         const statusWaitTimeout = setTimeout(() => setHasStatusWaitElapsed(true), CONST.WISE.ONBOARDING_STATUS_WAIT_AFTER_SUBMIT_MS);
         return () => clearTimeout(statusWaitTimeout);
     }, [isSubmitSuccessful]);
-    const hasWiseDecided = !!onboardingStatus && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.IN_REVIEW;
+    // The submit response sets In review, or Direct debit required, before Wise decides whether its form needs more info, which comes first
+    const hasWiseDecided = !!onboardingStatus && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.IN_REVIEW && onboardingStatus !== CONST.WISE.ONBOARDING_STATUS.DIRECT_DEBIT_REQUIRED;
     const isWaitingForWiseStatus = isSubmitSuccessful && !hasWiseDecided && !hasStatusWaitElapsed;
 
     // Once this submission or an earlier one sent the business to Wise, these pages have nothing left to submit.
-    // The submit response itself sets IN_REVIEW, so the status page waits for the request to finish and for Wise's decision.
+    // The submit response itself sets the status, so the status page waits for the request to finish and for Wise's decision.
     const isSubmitInFlight = isSubmitRequested && !hasSubmitFinished;
     const shouldOpenStatusPage = !isSubmitInFlight && !isWaitingForWiseStatus && (isSubmitSuccessful || isAlreadySubmitted);
 

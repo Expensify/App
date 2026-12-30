@@ -4,12 +4,11 @@ import type {ListItem} from '@components/SelectionList/types';
 
 import useLocalize from '@hooks/useLocalize';
 
+import {hasOwnKey} from '@libs/ObjectUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
 import isObject from 'lodash/isObject';
 import React, {useState} from 'react';
-
-import type {DebugForms} from './const';
 
 import {DETAILS_CONSTANT_FIELDS} from './const';
 
@@ -30,7 +29,8 @@ type ConstantPickerProps = {
 function ConstantPicker({formType, fieldName, fieldValue, onSubmit}: ConstantPickerProps) {
     const {translate} = useLocalize();
     const [searchValue, setSearchValue] = useState('');
-    const sections: ListItem[] = Object.entries(DETAILS_CONSTANT_FIELDS[formType as DebugForms].find((field) => field.fieldName === fieldName)?.options ?? {})
+    const formFields = hasOwnKey(DETAILS_CONSTANT_FIELDS, formType) ? DETAILS_CONSTANT_FIELDS[formType] : [];
+    const sections: ListItem[] = Object.entries(formFields.find((field) => field.fieldName === fieldName)?.options ?? {})
         .reduce((acc: Array<[string, string]>, [key, value]) => {
             // Option has multiple constants, so we need to flatten these into separate options
             if (isObject(value)) {

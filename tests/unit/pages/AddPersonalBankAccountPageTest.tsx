@@ -546,9 +546,12 @@ describe('AddPersonalBankAccountPage', () => {
             expect(clearPersonalBankAccount).toHaveBeenCalledTimes(1);
         });
 
-        it('requests the magic code for updating personal details, the reason the backend verifies it against', async () => {
-            // Given a user on the magic code step after changing their phone number
+        it('requests the personal details code at the primary contact', async () => {
+            // Given a user whose work email is primary and whose session still holds their old phone login
+            const workEmail = 'user@example.com';
             await act(async () => {
+                await Onyx.set(ONYXKEYS.ACCOUNT, {primaryLogin: workEmail});
+                await Onyx.set(ONYXKEYS.SESSION, {email: `${SAVED_PRIVATE_PERSONAL_DETAILS.phoneNumber}${CONST.SMS.DOMAIN}`});
                 await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
                 await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {...MANUAL_BANK_ACCOUNT_DRAFT, phoneNumber: '+14155550199'});
             });
@@ -558,8 +561,8 @@ describe('AddPersonalBankAccountPage', () => {
             const validateCodeContentProps = jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0];
             validateCodeContentProps?.sendValidateCode();
 
-            // Then the code is bound to updating personal details, as in Profile > Private, so the backend accepts it, and a recent code requested for another flow doesn't stop a new one from being sent
-            expect(requestValidateCodeAction).toHaveBeenCalledWith({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS});
+            // Then the code goes to the work email with the reason that the bank account flow verifies
+            expect(requestValidateCodeAction).toHaveBeenCalledWith({email: workEmail, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS});
             expect(validateCodeContentProps?.validateCodeReasonCode).toBe(COMMON_CONST.VALIDATE_CODE_REASONS.UPDATE_PERSONAL_DETAILS);
         });
 

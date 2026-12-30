@@ -12,6 +12,7 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {IntroSelected} from '@src/types/onyx';
 
 import type {NavigationState} from '@react-navigation/native';
 
@@ -561,5 +562,74 @@ describe('openReportFromDeepLink before onboarding', () => {
         // Then it is dropped, without the back-button error, since onboarding is already complete when the link is handled
         expect(mockedSetDeepLinkToOpenAfterOnboarding).not.toHaveBeenCalled();
         expect(mockedSetOnboardingErrorMessage).not.toHaveBeenCalled();
+    });
+});
+
+describe('openReportFromDeepLink public room guided setup flag', () => {
+    const PUBLIC_ROOM_REPORT_ID = '987654';
+    const PUBLIC_ROOM_URL = `${APP_URL}/r/${PUBLIC_ROOM_REPORT_ID}`;
+    const ADMIN_INTRO_SELECTED: IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
+    const mockedOpenReport = jest.mocked(openReport);
+
+    /** Opens the public room deep link with the given auth state and guided setup flag, like DeepLinkHandler does */
+    function openPublicRoomDeepLink(isAuthenticated: boolean, hasCompletedGuidedSetupFlow: boolean | undefined) {
+        openReportFromDeepLink(PUBLIC_ROOM_URL, {}, isAuthenticated, undefined, ADMIN_INTRO_SELECTED, false, hasCompletedGuidedSetupFlow, 0, {}, undefined);
+    }
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+        // Keep the replay that follows the public room request waiting, since only the OpenReport call matters here
+        jest.mocked(waitForUserSignIn).mockImplementation(() => new Promise<boolean>(() => {}));
+    });
+
+    afterEach(async () => {
+        jest.mocked(waitForUserSignIn).mockImplementation(() => Promise.resolve(true));
+        runSessionCleanupCallbacks();
+        await waitForBatchedUpdates();
+    });
+
+    it.each([true, false])('passes the caller flag %s to openReport for a signed-out visitor', (hasCompletedGuidedSetupFlow) => {
+        // Given DeepLinkHandler already read the guided setup flag through its own useOnyx subscription
+
+        // When a signed-out visitor opens a public room deep link
+        openPublicRoomDeepLink(false, hasCompletedGuidedSetupFlow);
+
+        // Then openReport gets the same flag, so it no longer has to read NVP_ONBOARDING from its module-level cache
+        expect(mockedOpenReport).toHaveBeenCalledTimes(1);
+        expect(mockedOpenReport).toHaveBeenCalledWith(
+            expect.objectContaining({
+                reportID: PUBLIC_ROOM_REPORT_ID,
+                introSelected: ADMIN_INTRO_SELECTED,
+                isFromDeepLink: true,
+                hasCompletedGuidedSetupFlow,
+            }),
+        );
+    });
+
+    it('leaves the flag undefined when the caller has not loaded it yet', () => {
+        // Given the deep link is handled before NVP_ONBOARDING has loaded, so the caller has no value to pass
+
+        // When a signed-out visitor opens a public room deep link
+        openPublicRoomDeepLink(false, undefined);
+
+        // Then the flag is passed through as undefined instead of being turned into a guess here
+        const params = mockedOpenReport.mock.calls.at(0)?.[0];
+        expect(params?.reportID).toBe(PUBLIC_ROOM_REPORT_ID);
+        expect(params).toHaveProperty('hasCompletedGuidedSetupFlow', undefined);
+    });
+
+    it('does not open the report through the public room path for a signed-in user', () => {
+        // Given a signed-in user whose guided setup is still pending
+
+        // When the same report link is opened while authenticated
+        openPublicRoomDeepLink(true, false);
+
+        // Then no public room openReport call is made, so the report screen opens the report with its own guided setup flag
+        expect(mockedOpenReport).not.toHaveBeenCalled();
     });
 });

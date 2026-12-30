@@ -12,7 +12,7 @@ import type {MenuItemHelpTextProps} from './types';
 import BaseMenuItemHelpText from './BaseMenuItemHelpText';
 
 /** The help line of a `MenuItem.Root`, rendered under `MenuItem.Row` and inside the row's press target */
-function MenuItemHelpText({message, isError = false, shouldReadErrorWithLabel = false}: MenuItemHelpTextProps) {
+function MenuItemHelpText({message, isError = false, shouldReadErrorWithLabel = false, forwardedFSClass}: MenuItemHelpTextProps) {
     const styles = useThemeStyles();
     const {shouldAllowTextSelection} = useMenuItemConfig();
     useMenuItemAccessibilityAnnouncement(MENU_ITEM_ACCESSIBILITY_ANNOUNCEMENT.ERROR, shouldReadErrorWithLabel && isError && typeof message === 'string' ? message : undefined);
@@ -24,6 +24,7 @@ function MenuItemHelpText({message, isError = false, shouldReadErrorWithLabel = 
             style={styles.menuItemError}
             messageStyle={shouldAllowTextSelection ? styles.userSelectNone : undefined}
             dataSet={shouldAllowTextSelection ? {[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true} : undefined}
+            forwardedFSClass={forwardedFSClass}
         />
     );
 }

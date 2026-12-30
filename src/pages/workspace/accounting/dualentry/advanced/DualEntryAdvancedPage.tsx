@@ -12,6 +12,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTravelBillingFundID from '@hooks/useTravelBillingFundID';
 
+import {hasUSExpensifyCardProgram} from '@libs/AccountingSettlementStreamUtils';
 import {
     clearDualEntryErrorField,
     updateDualEntryAutoCreateVendor,
@@ -20,12 +21,13 @@ import {
     updateDualEntrySyncReimbursedReports,
     updateDualEntrySyncTravelBillingSettlements,
 } from '@libs/actions/connections/DualEntry';
-import {getCardSettings, isExpensifyCardFullySetUp} from '@libs/CardUtils';
+import {getCardSettings} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
 import {getIsTravelBillingEnabled, getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
+import SettlementStreamSection from '@pages/workspace/accounting/common/SettlementStreamSection';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
@@ -61,7 +63,7 @@ function DualEntryAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const travelBillingSettlementsBankAccount = dualentryData?.accounts?.find((account) => account.id === dualentryConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const travelBillingPayableAccount = dualentryData?.accounts?.find((account) => account.id === dualentryConfig?.export?.travelInvoicingPayableAccountID);
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+    const hasUSCardProgram = hasUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
@@ -182,7 +184,7 @@ function DualEntryAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     </OfflineWithFeedback>
                 )}
             </Accordion>
-            {isExpensifyCardsEnabled && (
+            {hasUSCardProgram && (
                 <>
                     <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
                     <ToggleSettingOptionRow
@@ -214,6 +216,20 @@ function DualEntryAdvancedPage({policy}: WithPolicyConnectionsProps) {
                             </MenuItemField>
                         </OfflineWithFeedback>
                     </Accordion>
+                </>
+            )}
+            {!!policyID && (
+                <>
+                    <SettlementStreamSection
+                        connectionName={CONST.POLICY.CONNECTIONS.NAME.DUALENTRY}
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.GBP}
+                    />
+                    <SettlementStreamSection
+                        connectionName={CONST.POLICY.CONNECTIONS.NAME.DUALENTRY}
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.EUR}
+                    />
                 </>
             )}
             {isTravelBillingEnabled && (

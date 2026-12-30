@@ -1,3 +1,6 @@
+import getTabAccessibilityLabel from '@components/Navigation/NavigationTabBar/getTabAccessibilityLabel';
+
+import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -12,9 +15,16 @@ import variables from '@styles/variables';
 import type {NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
 
 import type NativeTabBarOptionsParams from './types';
+import type {GetTabBarHorizontalInset} from './types';
 
 /** Material's bar sits above the system gesture inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.androidNativeTabBarFloatingButtonsBottom + bottomInset;
+
+/** Material's bar always runs along the bottom, as a row of its own height above the system gesture inset. */
+const getTabBarTop = (bottomInset: number) => variables.androidNativeTabBarHeight + bottomInset;
+
+/** Material's bar spans the window. */
+const getTabBarHorizontalInset: GetTabBarHorizontalInset = () => 0;
 
 /**
  * Material draws each icon in its icon slot, with a label of its own. The status dot is drawn into the icon rather than
@@ -29,9 +39,10 @@ const TAB_ICON_LAYOUT: TabIconLayout = {
     pillWidth: variables.androidNativeTabBarActiveIndicatorWidth,
 };
 
-function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: NativeTabBarOptionsParams) {
+function useNativeTabBarOptions({dotColors, tabLabels}: NativeTabBarOptionsParams) {
     const theme = useTheme();
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
 
     // The tint only reaches the labels, since the icons arrive already recolored (react-native-screens patch 004).
     const screenOptions: NativeBottomTabNavigationOptions = {
@@ -40,8 +51,7 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: 
         tabBarLabelStyle: {fontFamily: styles.textSmall.fontFamily, fontSize: styles.textSmall.fontSize},
         tabBarActiveIndicatorColor: theme.androidTabBarActiveIndicatorBG,
         tabBarLabelVisibilityMode: 'labeled',
-        // Every tab shares one style, so the bar reads the current visibility in the same render that changed it.
-        tabBarStyle: {display: shouldShowNativeTabBar ? 'flex' : 'none', backgroundColor: theme.appBG},
+        tabBarStyle: {backgroundColor: theme.appBG},
     };
 
     const getTabOptions = (name: NativeTabRouteName, moreTabItemID?: MoreMenuItemID): NativeBottomTabNavigationOptions => ({
@@ -57,10 +67,12 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: 
                 reservesAccessory,
             };
         }),
+        // The status dot is drawn into the icon, so TalkBack reads it from here.
+        tabBarAccessibilityLabel: getTabAccessibilityLabel(tabLabels[name], !!dotColors[name], translate),
     });
 
     return {screenOptions, getTabOptions};
 }
 
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom};
+export {getFloatingButtonsBottom, getTabBarTop, getTabBarHorizontalInset};

@@ -24,7 +24,7 @@ This article explains what each AI feature does, how the features work together,
 | **Concierge** | Answers questions, takes actions, configures workspaces, and analyzes spend | All members | Your whole account, across all your workspaces | No setup needed |
 | **Agents** | Follow your instructions to automate expense tasks | All members | Your account, plus any workspace you add the agent to | [Create an agent](/articles/new-expensify/ai-agents/Create-and-Use-Agents) |
 | **Agent rules and RuleBot** | Apply AI-powered rules across a workspace | Workspace admins | One workspace | [Create an agent rule](/articles/new-expensify/ai-agents/Automate-Workflows-with-Agent-Rules) |
-| **AI assistants through MCP** | Let outside AI tools analyze your Expensify data | All members | Outside Expensify, using data you can already see | [Connect an AI assistant](/articles/new-expensify/connections/connect-ai-assistants/Use-the-Expensify-MCP-Server-With-AI-Assistants) |
+| **AI assistants through MCP** | Let outside AI tools analyze your Expensify data | All members | Outside Expensify, using data you can already see | [Connect an AI assistant](/articles/new-expensify/connections/ai-and-developers/Use-the-Expensify-MCP-Server-With-AI-Assistants) |
 
 You don't need to use every AI feature. The right option depends on whether you want help with a one-time task, personal automation, workspace-wide rules, or analysis outside Expensify.
 
@@ -118,7 +118,7 @@ Once connected, you can use the AI assistant to search and analyze information s
 
 MCP access is read-only. A connected AI assistant can analyze the Expensify data you have permission to see, but it can't create, edit, approve, or delete anything in Expensify.
 
-[Learn how to use the Expensify MCP server with AI assistants](/articles/new-expensify/connections/connect-ai-assistants/Use-the-Expensify-MCP-Server-With-AI-Assistants).
+[Learn how to use the Expensify MCP server with AI assistants](/articles/new-expensify/connections/ai-and-developers/Use-the-Expensify-MCP-Server-With-AI-Assistants).
 
 ## How do Expensify AI features work together?
 

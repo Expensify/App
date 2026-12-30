@@ -1,7 +1,8 @@
-import {makeDefaultPaymentMethod} from '@libs/actions/PaymentMethods';
+import {getVerify3dsSubscriptionSourceData, makeDefaultPaymentMethod} from '@libs/actions/PaymentMethods';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
@@ -109,6 +110,20 @@ describe('actions/PaymentMethods', () => {
             // Then the Members page goes back to a bank account without details, instead of keeping the new one's
             const paymentsOn = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${PAYMENTS_ON_POLICY_ID}`);
             expect(paymentsOn?.[ACCOUNT_ID]).toEqual(previousBankAccountWithoutDetails);
+        });
+    });
+
+    describe('getVerify3dsSubscriptionSourceData', () => {
+        it('marks a card setup challenge as not coming from retry payment', () => {
+            // Given a card setup that can open a 3DS challenge from Subscription
+            // When its source data is built
+            const updates = getVerify3dsSubscriptionSourceData(SCREENS.SETTINGS.SUBSCRIPTION.ROOT);
+
+            // Then the retry payment flag is cleared with the source, so a flag left by an earlier retry payment does not make the challenge page verify a Payment Intent
+            expect(updates).toEqual([
+                {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE, value: SCREENS.SETTINGS.SUBSCRIPTION.ROOT},
+                {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT, value: false},
+            ]);
         });
     });
 });

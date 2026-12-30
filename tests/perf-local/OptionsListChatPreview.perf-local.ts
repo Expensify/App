@@ -15,7 +15,7 @@ import type {TupleToUnion} from 'type-fest';
 import Onyx from 'react-native-onyx';
 import {measureFunction} from 'reassure';
 
-import {convertToDisplayString, translateLocal, formatPhoneNumber} from '../utils/TestHelper';
+import {convertToDisplayString, convertToDisplayStringWithoutCurrency, translateLocal, formatPhoneNumber} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 /**
@@ -257,6 +257,7 @@ const getReportByID = (reportID: string | undefined): Report | undefined => {
 const getPreviewOptionsConfig = (maxElements: number) => ({
     dateFnsLocale: undefined,
     convertToDisplayString,
+    convertToDisplayStringWithoutCurrency,
     getReportByID,
     betas: Object.values(CONST.BETAS),
     includeRecentReports: true,

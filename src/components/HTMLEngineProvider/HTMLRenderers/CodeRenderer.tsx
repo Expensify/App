@@ -29,6 +29,10 @@ function CodeRenderer({TDefaultRenderer, key, style, ...defaultRendererProps}: C
 
     const fontSize = StyleUtils.getCodeFontSize(isInsideH1, isInsideTaskTitle);
 
+    // Standard Markdown converters write a code block as <pre><code>. The <pre> already draws the block, so the <code>
+    // inside it keeps only its text style instead of adding an inline code box around every wrapped line.
+    const isInsideCodeBlock = HTMLEngineUtils.isChildOfPre(defaultRendererProps.tnode);
+
     const textStyleOverride = {
         fontSize,
         fontFamily: font,
@@ -38,7 +42,7 @@ function CodeRenderer({TDefaultRenderer, key, style, ...defaultRendererProps}: C
         <InlineCodeBlock
             defaultRendererProps={{...defaultRendererProps, style: {}}}
             TDefaultRenderer={TDefaultRenderer}
-            boxModelStyle={boxModelStyle}
+            boxModelStyle={isInsideCodeBlock ? undefined : boxModelStyle}
             textStyle={{...textStyle, ...textStyleOverride}}
             key={key}
         />

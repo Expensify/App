@@ -17,7 +17,7 @@ If you'd like a guided walkthrough of the New Expensify experience, explore the 
 - [Launch the New Expensify interactive tour for web](https://expensify.storylane.io/share/rbncowjn0nav)
 - [Launch the New Expensify interactive tour for mobile](https://expensify.storylane.io/share/em54uaq7wbgk)
 
-You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/How-to-Access-Expensify-Training).
+You can find additional training resources in [How to Access Expensify Training](/articles/new-expensify/getting-started/learn-how-expensify-works/How-to-Access-Expensify-Training).
 
 ---
 
@@ -63,7 +63,7 @@ New Expensify introduces several workflow and collaboration improvements while s
 
 - **Concierge-assisted workflows** — Instead of manually searching for settings or workflows, Concierge can answer questions, guide you to the correct feature, and help complete actions directly inside Expensify. [Learn what Concierge can do](/articles/new-expensify/concierge-ai/What-Concierge-Can-Do).
 
-- **Consistent web and mobile navigation** — Web and mobile use the same core navigation structure, making it easier to switch between devices without learning separate workflows. Learn how to [navigate New Expensify on web and mobile](/articles/new-expensify/getting-started/Navigating-New-Expensify).
+- **Consistent web and mobile navigation** — Web and mobile use the same core navigation structure, making it easier to switch between devices without learning separate workflows. Learn how to [navigate New Expensify on web and mobile](/articles/new-expensify/getting-started/learn-how-expensify-works/Navigating-New-Expensify).
 
 - **More powerful search and reporting tools** — Customize the columns you see, apply far more filters than Expensify Classic offered, and save searches you run often so they're one click away. Combine that with pre-built reports and Insights dashboards to analyze expenses and financial activity more efficiently. [Learn how to use advanced search operators](/articles/new-expensify/reports-and-expenses/Use-Search-Operators-to-Filter-and-Analyze), [save a search](/articles/new-expensify/reports-and-expenses/Using-Reports-in-New-Expensify#how-to-save-a-search), and [use Insights](/articles/new-expensify/insights/How-to-Use-Insights-in-Expensify).
 

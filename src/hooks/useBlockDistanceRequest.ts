@@ -121,7 +121,6 @@ function useBlockDistanceRequest({
             imageStyles: [styles.mt5, styles.mh5],
             imageWidth: styles.commuterExclusionStaticIllustration.width,
             imageHeight: styles.commuterExclusionStaticIllustration.height,
-            shouldShowDismissIcon: false,
         };
         if (reason === 'homeAddressRequired') {
             showConfirmModal({

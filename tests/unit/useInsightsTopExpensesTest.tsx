@@ -19,6 +19,7 @@ import type {SearchResults} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomCard from '../utils/collections/card';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 import currencyList from './currencyList.json';
 
@@ -35,8 +36,11 @@ const TOP_EXPENSES_QUERY_JSON = buildTopExpensesQueryJSON(QUERY);
 const SNAPSHOT_KEY = `${ONYXKEYS.COLLECTION.SNAPSHOT}${TOP_EXPENSES_QUERY_JSON?.hash}` as const;
 const ACCOUNT_ID = 1;
 
-/** Builds a snapshot with one expense report per expense, the expense with ID `n` costing `n` dollars. */
-function buildSnapshotData(expenseCount: number, pendingDeleteID?: number): SearchResults['data'] {
+/**
+ * Builds a snapshot with one expense report per expense, the expense with ID `n` costing `n` dollars.
+ * submittedViolationsByTransactionID holds the violation names the server returns on an expense's row for a has:submitted-violation search.
+ */
+function buildSnapshotData(expenseCount: number, pendingDeleteID?: number, submittedViolationsByTransactionID?: Map<string, string[]>): SearchResults['data'] {
     const data: Record<string, unknown> = {
         personalDetailsList: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, avatar: '', displayName: 'Submitter', login: 'submitter@expensify.com'}},
     };
@@ -69,25 +73,11 @@ function buildSnapshotData(expenseCount: number, pendingDeleteID?: number): Sear
             tag: '',
             transactionID: id,
             pendingAction: index === pendingDeleteID ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : undefined,
+            submittedViolations: submittedViolationsByTransactionID?.get(id),
         };
     }
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test-only: the rows only carry the fields the list reads, not the full Transaction/Report shapes
     return data as SearchResults['data'];
-}
-
-/** Returns a report's submit action, which recorded the expense's violations at submission. */
-function buildSubmittedViolations(reportID: string, transactionID: string, violationNames: string[]) {
-    return {
-        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: {
-            submitted: {
-                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-                reportActionID: `submitted_${transactionID}`,
-                created: '2026-02-02 10:00:00',
-                message: [],
-                originalMessage: {amount: 100, currency: 'USD', violations: {transactions: {[transactionID]: violationNames.map((name) => ({name}))}}},
-            },
-        },
-    };
 }
 
 /** Returns the `search` metadata a response for the Top expenses query stores. */
@@ -154,6 +144,22 @@ describe('useInsightsTopExpenses', () => {
             expect(result.current.expenses.map((expense) => expense.transactionID)).toEqual(['12', '10', '9', '8', '7', '6', '5', '4', '3', '2']);
         });
 
+        it('identifies the cardholder for a pending unreported expense without an IOU action', async () => {
+            // Given a card expense with no report or IOU action to identify its owner.
+            const cardID = 1;
+            const data = buildSnapshotData(1);
+            data.transactions_1 = {...data.transactions_1, cardID, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, status: CONST.TRANSACTION.STATUS.PENDING, managedCard: true};
+            await Onyx.set(ONYXKEYS.CARD_LIST, {[cardID]: {...createRandomCard(cardID), cardID, accountID: ACCOUNT_ID}});
+            await Onyx.set(SNAPSHOT_KEY, {data, search: buildSearchMetadata()});
+
+            // When Insights builds the row used to open the expense.
+            const {result} = renderTopExpenses();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then opening the expense can use the current user's self-DM.
+            expect(result.current.expenses.at(0)?.from.accountID).toBe(ACCOUNT_ID);
+        });
+
         it('lists expenses the Spend tab filters out, since it filters by its own query', async () => {
             // Given the Spend tab last showed paid expenses only, and a response holding unpaid ones
             mockCurrentSearchQueryJSON = buildSearchQueryJSON('type:expense status:paid');
@@ -181,14 +187,17 @@ describe('useInsightsTopExpenses', () => {
         });
 
         it("lists each expense's submitted violations, the panel's violation first", async () => {
-            // Given a Receipt required panel, and expenses whose reports were submitted with violations
+            // Given a Receipt required panel, and expenses that were submitted with violations
             const violationQuery = `${QUERY} has:${CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION}:${CONST.VIOLATIONS.RECEIPT_REQUIRED}`;
             const violationQueryJSON = buildTopExpensesQueryJSON(violationQuery);
-            const data = {
-                ...buildSnapshotData(2),
-                ...buildSubmittedViolations('1', '1', [CONST.VIOLATIONS.OVER_LIMIT]),
-                ...buildSubmittedViolations('2', '2', [CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.RECEIPT_REQUIRED, CONST.VIOLATIONS.MISSING_CATEGORY]),
-            };
+            const data = buildSnapshotData(
+                2,
+                undefined,
+                new Map([
+                    ['1', [CONST.VIOLATIONS.OVER_LIMIT]],
+                    ['2', [CONST.VIOLATIONS.OVER_LIMIT, CONST.VIOLATIONS.RECEIPT_REQUIRED, CONST.VIOLATIONS.MISSING_CATEGORY]],
+                ]),
+            );
             await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${violationQueryJSON?.hash}`, {
                 data,
                 search: {...buildSearchMetadata(), hash: violationQueryJSON?.hash},

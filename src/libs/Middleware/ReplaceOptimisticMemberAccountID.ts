@@ -1,6 +1,6 @@
 /**
  * A member invited while offline gets an accountID generated from their login (see generateAccountID) until the
- * server assigns the real one. Category visibility requests queued behind the invite send member accountIDs, and the
+ * server assigns the real one. Category and tag visibility requests queued behind the invite send member accountIDs, and the
  * server rejects the whole request when one of them is still the generated ID. Once the invite succeeds, this
  * middleware replaces those IDs in the queued requests with the real ones from the invite's response.
  *
@@ -13,7 +13,7 @@
  *
  * The AddMembersToWorkspace request itself is never rewritten: it already succeeded.
  */
-import type {SetPolicyCategoryMemberVisibilityParams, SetPolicyMemberCategoryVisibilityParams} from '@libs/API/parameters';
+import type {SetPolicyCategoryMemberVisibilityParams, SetPolicyMemberCategoryVisibilityParams, SetPolicyMemberTagVisibilityParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
 import {isRecord} from '@libs/ObjectUtils';
@@ -34,6 +34,7 @@ import {Str} from 'expensify-common';
 const ACCOUNT_ID_LIST_PARAMS_BY_COMMAND: Partial<Record<string, string[]>> = {
     [WRITE_COMMANDS.SET_POLICY_CATEGORY_MEMBER_VISIBILITY]: ['selectedAccountIDList', 'deselectedAccountIDList'] satisfies Array<keyof SetPolicyCategoryMemberVisibilityParams>,
     [WRITE_COMMANDS.SET_POLICY_MEMBER_CATEGORY_VISIBILITY]: ['accountIDList'] satisfies Array<keyof SetPolicyMemberCategoryVisibilityParams>,
+    [WRITE_COMMANDS.SET_POLICY_MEMBER_TAG_VISIBILITY]: ['accountIDList'] satisfies Array<keyof SetPolicyMemberTagVisibilityParams>,
 };
 
 /**
@@ -75,30 +76,63 @@ function replaceOptimisticAccountIDs(accountIDList: unknown, realAccountIDs: Map
     return JSON.stringify(accountIDs.map((accountID: unknown) => (typeof accountID === 'number' ? (realAccountIDs.get(accountID) ?? accountID) : accountID)));
 }
 
-/** Returns the Onyx updates with the generated IDs replaced in each category's visibleTo, or undefined when there is nothing to replace. */
+/** Returns the items with the generated IDs replaced in each one's visibleTo, or undefined when there is nothing to replace. */
+function replaceOptimisticAccountIDsInItems(items: Record<string, unknown>, realAccountIDs: Map<number, number>): Record<string, unknown> | undefined {
+    let hasReplacedAccountID = false;
+    const rewrittenItems: Record<string, unknown> = {};
+    for (const [itemName, item] of Object.entries(items)) {
+        if (!isRecord(item) || !isRecord(item.visibleTo)) {
+            rewrittenItems[itemName] = item;
+            continue;
+        }
+
+        const visibleTo: Record<string, unknown> = {};
+        for (const [accountID, isVisible] of Object.entries(item.visibleTo)) {
+            const realAccountID = realAccountIDs.get(Number(accountID));
+            hasReplacedAccountID ||= realAccountID !== undefined;
+            visibleTo[realAccountID ?? accountID] = isVisible;
+        }
+        rewrittenItems[itemName] = {...item, visibleTo};
+    }
+    return hasReplacedAccountID ? rewrittenItems : undefined;
+}
+
+/** Returns the tag lists with the generated IDs replaced in their tags' visibleTo, or undefined when there is nothing to replace. */
+function replaceOptimisticAccountIDsInTagLists(tagLists: Record<string, unknown>, realAccountIDs: Map<number, number>): Record<string, unknown> | undefined {
+    let hasReplacedAccountID = false;
+    const rewrittenTagLists: Record<string, unknown> = {};
+    for (const [tagListKey, tagList] of Object.entries(tagLists)) {
+        const rewrittenTags = isRecord(tagList) && isRecord(tagList.tags) ? replaceOptimisticAccountIDsInItems(tagList.tags, realAccountIDs) : undefined;
+        hasReplacedAccountID ||= rewrittenTags !== undefined;
+        rewrittenTagLists[tagListKey] = rewrittenTags && isRecord(tagList) ? {...tagList, tags: rewrittenTags} : tagList;
+    }
+    return hasReplacedAccountID ? rewrittenTagLists : undefined;
+}
+
+/**
+ * Returns the Onyx updates with the generated IDs replaced in each category's or tag's visibleTo, or undefined when there is
+ * nothing to replace. Categories are keyed by name, while tags sit under their tag list.
+ */
 function replaceOptimisticAccountIDsInVisibleTo(onyxUpdates: AnyRequest['failureData'], realAccountIDs: Map<number, number>): AnyRequest['failureData'] {
     let hasReplacedAccountID = false;
     const rewrittenOnyxUpdates = onyxUpdates?.map((onyxUpdate) => {
-        if (!String(onyxUpdate.key).startsWith(ONYXKEYS.COLLECTION.POLICY_CATEGORIES) || !isRecord(onyxUpdate.value)) {
+        if (!isRecord(onyxUpdate.value)) {
             return onyxUpdate;
         }
 
-        const categories: Record<string, unknown> = {};
-        for (const [categoryName, category] of Object.entries(onyxUpdate.value)) {
-            if (!isRecord(category) || !isRecord(category.visibleTo)) {
-                categories[categoryName] = category;
-                continue;
-            }
-
-            const visibleTo: Record<string, unknown> = {};
-            for (const [accountID, isVisible] of Object.entries(category.visibleTo)) {
-                const realAccountID = realAccountIDs.get(Number(accountID));
-                hasReplacedAccountID ||= realAccountID !== undefined;
-                visibleTo[realAccountID ?? accountID] = isVisible;
-            }
-            categories[categoryName] = {...category, visibleTo};
+        const key = String(onyxUpdate.key);
+        let rewrittenValue: Record<string, unknown> | undefined;
+        if (key.startsWith(ONYXKEYS.COLLECTION.POLICY_CATEGORIES)) {
+            rewrittenValue = replaceOptimisticAccountIDsInItems(onyxUpdate.value, realAccountIDs);
+        } else if (key.startsWith(ONYXKEYS.COLLECTION.POLICY_TAGS)) {
+            rewrittenValue = replaceOptimisticAccountIDsInTagLists(onyxUpdate.value, realAccountIDs);
         }
-        return {...onyxUpdate, value: categories};
+        if (!rewrittenValue) {
+            return onyxUpdate;
+        }
+
+        hasReplacedAccountID = true;
+        return {...onyxUpdate, value: rewrittenValue};
     });
     return hasReplacedAccountID ? rewrittenOnyxUpdates : undefined;
 }

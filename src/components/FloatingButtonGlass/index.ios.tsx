@@ -17,7 +17,7 @@ import type FloatingButtonGlassProps from './types';
 const isFloatingButtonGlassAvailable = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
 /** The liquid glass a floating button is drawn with in place of its solid fill, tinted with the button's color. */
-function FloatingButtonGlass({tintColor, tintOpacity = variables.floatingButtonGlassTintOpacity}: FloatingButtonGlassProps) {
+function FloatingButtonGlass({tintColor, tintOpacity = variables.floatingButtonGlassTintOpacity, style, isInteractive = true}: FloatingButtonGlassProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -30,12 +30,12 @@ function FloatingButtonGlass({tintColor, tintOpacity = variables.floatingButtonG
 
     return (
         <GlassView
-            style={[StyleSheet.absoluteFill, styles.floatingButtonGlass]}
+            style={[StyleSheet.absoluteFill, style ?? styles.floatingButtonGlass]}
             glassEffectStyle="regular"
             tintColor={glassTintColor}
             // Follow the app theme, not the system appearance, so the glass matches the UI when the two differ.
             colorScheme={theme.colorScheme}
-            isInteractive
+            isInteractive={isInteractive}
         />
     );
 }

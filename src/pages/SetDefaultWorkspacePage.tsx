@@ -1,6 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {useSession} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
@@ -18,7 +18,7 @@ import useWorkspaceList from '@hooks/useWorkspaceList';
 
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canCreateExpensesOnPolicy, isGroupPolicy} from '@libs/PolicyUtils';
+import {canCreateReportOnPolicy} from '@libs/PolicyUtils';
 
 import type {MoneyRequestNavigatorParamList} from '@navigation/types';
 
@@ -30,6 +30,7 @@ import type SCREENS from '@src/SCREENS';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type SetDefaultWorkspacePageProps = PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.SET_DEFAULT_WORKSPACE>;
 
@@ -42,7 +43,6 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
 
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const isAppLoadPending = useIsAppLoadPending();
-    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
     const shouldShowLoadingIndicator = isAppLoadPending && !isOffline;
     const session = useSession();
@@ -51,11 +51,12 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
 
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
 
-    const selectPolicy = (selectedPolicyID?: string) => {
+    const selectPolicy = async (selectedPolicyID?: string) => {
         if (!selectedPolicyID) {
             return;
         }
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedPolicyID}`];
+        const activePolicyID = await Onyx.get(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
 
         // eslint-disable-next-line rulesdir/no-default-id-values
         setNameValuePair(ONYXKEYS.NVP_ACTIVE_POLICY_ID, selectedPolicyID, activePolicyID ?? '');
@@ -78,7 +79,7 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
         shouldSortSelectedToTop: false,
         searchTerm: debouncedSearchTerm,
         localeCompare,
-        additionalFilter: (newPolicy) => isGroupPolicy(newPolicy) && canCreateExpensesOnPolicy(newPolicy),
+        additionalFilter: (newPolicy) => canCreateReportOnPolicy(newPolicy, session?.email),
     });
 
     const confirmButtonOptions = {
@@ -104,10 +105,7 @@ function SetDefaultWorkspacePage({route}: SetDefaultWorkspacePageProps) {
             {({didScreenTransitionEnd}) => (
                 <>
                     <CollapsibleHeaderOnKeyboard alwaysCollapseHeaderOnKeyboard>
-                        <HeaderWithBackButton
-                            title={translate('workspace.common.setAsDefault')}
-                            onBackButtonPress={Navigation.goBack}
-                        />
+                        <HeaderWithBackButtonAndTitle title={translate('workspace.common.setAsDefault')} />
                     </CollapsibleHeaderOnKeyboard>
                     {shouldShowLoadingIndicator ? (
                         <View style={[styles.flex1, styles.fullScreenLoading]}>

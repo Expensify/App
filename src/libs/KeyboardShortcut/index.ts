@@ -1,6 +1,7 @@
 import getOperatingSystem from '@libs/getOperatingSystem';
 
 import CONST from '@src/CONST';
+import type {KeyboardShortcutEvent, WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import {Str} from 'expensify-common';
 import * as KeyCommand from 'react-native-key-command';
@@ -11,13 +12,16 @@ const operatingSystem = getOperatingSystem();
 
 type EventHandler = {
     id: string;
-    callback: (event?: KeyboardEvent) => void;
+    callback: (event?: KeyboardShortcutEvent) => void;
     captureOnInputs: boolean;
     shouldPreventDefault: boolean;
     shouldBubble: boolean | (() => void);
-    excludedNodes: string[];
+    excludedNodes: readonly string[];
     shouldStopPropagation: boolean;
+    shouldHandleEvent?: (event: WebKeyboardEvent | undefined) => boolean;
 };
+
+type ShortcutDispatchOptions = Pick<EventHandler, 'shouldHandleEvent'> & {shouldStopPropagation?: boolean};
 
 // Handlers for the various keyboard listeners we set up
 const eventHandlers: Record<string, EventHandler[]> = {};
@@ -134,20 +138,22 @@ function getPlatformEquivalentForKeys(keys: ShortcutModifiers): string[] {
  * @param [priority] The position the callback should take in the stack. 0 means top priority, and 1 means less priority than the most recently added.
  * @param [shouldPreventDefault] Should call event.preventDefault after callback?
  * @param [excludedNodes] Do not capture key events targeting excluded nodes (i.e. do not prevent default and let the event bubble)
+ * @param [dispatchOptions] Whether to stop propagation, and optionally filter which events this handler consumes
  * @returns clean up method
  */
 function subscribe(
     key: string,
-    callback: (event?: KeyboardEvent) => void,
+    callback: (event?: KeyboardShortcutEvent) => void,
     descriptionKey: string | null,
     modifiers: ShortcutModifiers = ['CTRL'],
     captureOnInputs = false,
     shouldBubble: boolean | (() => boolean) = false,
     priority = 0,
     shouldPreventDefault = true,
-    excludedNodes: string[] = [],
-    shouldStopPropagation = false,
+    excludedNodes: readonly string[] = [],
+    dispatchOptions: boolean | ShortcutDispatchOptions = false,
 ) {
+    const {shouldStopPropagation = false, shouldHandleEvent} = typeof dispatchOptions === 'boolean' ? {shouldStopPropagation: dispatchOptions} : dispatchOptions;
     const platformAdjustedModifiers = getPlatformEquivalentForKeys(modifiers);
     const displayName = getDisplayName(key, platformAdjustedModifiers);
     if (!eventHandlers[displayName]) {
@@ -163,6 +169,7 @@ function subscribe(
         shouldBubble,
         excludedNodes,
         shouldStopPropagation,
+        shouldHandleEvent,
     });
 
     if (descriptionKey) {

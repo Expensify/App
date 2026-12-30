@@ -31,7 +31,7 @@ type BaseWidgetItemProps = WithRequiredSentryLabel & {
     /** Text for the CTA button */
     ctaText: string;
 
-    onCtaPress: () => void;
+    onCtaPress: () => void | Promise<void>;
 
     /** The visual variant of the CTA button */
     buttonVariant?: ButtonVariant;
@@ -43,7 +43,7 @@ type BaseWidgetItemProps = WithRequiredSentryLabel & {
 function BaseWidgetItem({icon, title, subtitle, ctaText, onCtaPress, buttonVariant, sentryLabel, buttonSentryLabel}: BaseWidgetItemProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
-    const {cardPaddingHorizontal} = useLayoutSpacing();
+    const {cardRowHoverInset} = useLayoutSpacing();
 
     return (
         <PressableWithoutFeedback
@@ -53,7 +53,7 @@ function BaseWidgetItem({icon, title, subtitle, ctaText, onCtaPress, buttonVaria
             sentryLabel={sentryLabel}
         >
             {({hovered}) => (
-                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.pv3, cardPaddingHorizontal, hovered && styles.hoveredComponentBG]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.pv3, cardRowHoverInset, styles.br2, hovered && styles.hoveredComponentBG]}>
                     <View style={styles.widgetItemIconContainer}>
                         <Icon
                             src={icon}

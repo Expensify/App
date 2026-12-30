@@ -40,7 +40,6 @@ jest.mock(
         ({children}: PropsWithChildren) =>
             children,
 );
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/MenuItem/presets/MenuItemField', () => ({name, value}: {name: string; value: string}) => (
     <MockText>
         {name}: {value}

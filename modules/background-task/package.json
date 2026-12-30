@@ -15,5 +15,8 @@
     "type": "module-mixed",
     "languages": "kotlin-objc",
     "version": "0.44.1"
+  },
+  "swiftpmConfig": {
+    "name": "expensify-react-native-background-task"
   }
 }

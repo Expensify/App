@@ -15,6 +15,7 @@ const defaultWideRHPActionsContextValue: WideRHPActionsContextType = {
     setRHPWidth: () => {},
     removeRHPRouteKey: () => {},
     markReportRHPWidth: () => {},
+    getRHPScreenCountToClose: () => 0,
 };
 
 export {defaultWideRHPStateContextValue, defaultWideRHPActionsContextValue};

@@ -83,4 +83,6 @@ It varies by bank. Many banks require re-approval about once a year as their aut
 
 ## I reauthenticated but transactions still aren't importing. What now?
 
+If only some cards stopped importing, check that you chose those accounts in your bank's account selection step. Some banks only share the accounts you choose. If you missed one, reauthenticate again and choose it.
+
 If re-approving didn't restore imports, the connection may actually be broken. Try a manual refresh with **Update card**, and if that doesn't help, follow [Fix a Card Connection Error](/articles/new-expensify/connect-credit-cards/fix-card-connection-issues/Fix-a-Card-Connection-Error).

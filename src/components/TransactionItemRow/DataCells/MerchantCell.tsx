@@ -1,160 +1,37 @@
-import {EditableCell, useInlineEditState} from '@components/EditableCell';
-import {useEditingCellActions} from '@components/EditableCell/EditingCellContext';
-import type {EditableProps} from '@components/EditableCell/types';
-import TextInput from '@components/TextInput';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
-import TextWithTooltip from '@components/TextWithTooltip';
+import React from 'react';
 
-import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
-import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
-import useLocalize from '@hooks/useLocalize';
-import useThemeStyles from '@hooks/useThemeStyles';
+import type {InlineMerchantOrDescriptionCellProps} from './InlineMerchantOrDescriptionCell';
 
-import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
-import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
-import Parser from '@libs/Parser';
-import showInlineEditError from '@libs/showInlineEditError';
-import StringUtils from '@libs/StringUtils';
+import DraftMerchantOrDescriptionCell from './DraftMerchantOrDescriptionCell';
+import InlineMerchantOrDescriptionCell from './InlineMerchantOrDescriptionCell';
 
-import variables from '@styles/variables';
+type MerchantOrDescriptionCellProps = InlineMerchantOrDescriptionCellProps & {
+    /** Set while the table is in edit mode, so the cell drafts its edit under this expense instead of saving it */
+    draftTransactionID?: string;
+};
 
-import CONST from '@src/CONST';
-
-import type {ComponentRef} from 'react';
-import type {TextInput as RNTextInput} from 'react-native';
-
-import React, {useEffect, useRef} from 'react';
-
-type MerchantOrDescriptionCellProps = {
-    merchantOrDescription: string;
-    shouldUseNarrowLayout?: boolean;
-    shouldShowTooltip: boolean;
-    isDescription?: boolean;
-} & EditableProps<string>;
-
-function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave}: MerchantOrDescriptionCellProps) {
-    const styles = useThemeStyles();
-    const {translate} = useLocalize();
-    const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
-    const accountIDToName = useMentionedAccountIDToNameMap(isDescription ? merchantOrDescription : undefined);
-    const hasInitializedSelectionRef = useRef(false);
-    const {setShouldPreserveEditorFocus} = useEditingCellActions();
-
-    const text = !isDescription ? merchantOrDescription : StringUtils.lineBreaksToSpaces(Parser.htmlToText(merchantOrDescription, {accountIDToName}));
-    const editableValue = isDescription ? Parser.htmlToMarkdown(merchantOrDescription, {accountIDToName}) : merchantOrDescription;
-
-    // Match the save action's cleanup so whitespace-only edits do not send updates.
-    const getNormalizedValue = (value: string) => (isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim());
-
-    const {isEditing, isAwaitingConfirm, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
-        canEdit,
-        editableValue,
-        onSave
-            ? (value) => {
-                  if (isDescription && !isValidMoneyRequestDescription(StringUtils.removeInvisibleCharacters(value))) {
-                      showInlineEditError(translate('iou.error.descriptionTooLong'));
-                      return false;
-                  }
-                  return onSave(getNormalizedValue(value));
-              }
-            : undefined,
-        (value, originalValue) => getNormalizedValue(value) === getNormalizedValue(originalValue),
-    );
-
-    const isMultilineInput = isDescription;
-
-    // Description replaces its single-line preview with a taller editor, so blurring it early can move a sibling pencil before mouse-up.
-    // Release preservation when a save starts, so its eventual completion cannot clear the next editor's flag.
-    useEffect(() => {
-        if (!isDescription || !isEditing || isAwaitingConfirm) {
-            return;
-        }
-        setShouldPreserveEditorFocus(true);
-        return () => setShouldPreserveEditorFocus(false);
-    }, [isDescription, isEditing, isAwaitingConfirm, setShouldPreserveEditorFocus]);
-
-    const handleChangeText = (value: string) => {
-        // Sanitize line breaks on change for single line inputs.
-        if (!isMultilineInput) {
-            setLocalValue(StringUtils.lineBreaksToSpaces(value));
-            return;
-        }
-        setLocalValue(value);
-    };
-
-    const handleRef = (element: BaseTextInputRef | null) => {
-        inputRef.current = element as ComponentRef<typeof RNTextInput> | null;
-    };
-
-    const openEditor = () => {
-        hasInitializedSelectionRef.current = false;
-        startEditing();
-    };
-
-    const initializeSelection = () => {
-        // HTML paste dispatches focus again; only opening the editor should move the caret to the end.
-        if (hasInitializedSelectionRef.current) {
-            return;
-        }
-        hasInitializedSelectionRef.current = true;
-        requestAnimationFrame(() => {
-            const input = inputRef.current;
-            if (!input) {
-                return;
-            }
-
-            scrollToBottom(input);
-            moveSelectionToEnd(input);
-        });
-    };
-
-    const handleEscape = () => {
-        cancelEditing();
-        inputRef.current?.blur();
-    };
-
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, handleEscape, {captureOnInputs: true, isActive: isEditing});
-
-    return (
-        <EditableCell
-            canEdit={canEdit}
-            isEditing={isEditing}
-            onStartEditing={openEditor}
-            editContentContainerStyle={isDescription && styles.mv2}
-            editContent={
-                <TextInput
-                    ref={handleRef}
-                    accessibilityLabel={translate(isDescription ? 'common.description' : 'common.merchant')}
-                    sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
-                    value={localValue}
-                    type={isDescription ? 'markdown' : 'default'}
-                    multiline={isDescription}
-                    autoGrowHeight={isDescription}
-                    maxAutoGrowHeight={isDescription ? variables.textInputAutoGrowMaxHeight : undefined}
-                    onChangeText={handleChangeText}
-                    onBlur={save}
-                    onSubmitEditing={save}
-                    onFocus={initializeSelection}
-                    autoFocus
-                    submitBehavior="blurAndSubmit"
-                    // EditableCell is responsible for the cell's hover and focus styles (border, background).
-                    // Suppress TextInput's own border and background to avoid visual conflicts.
-                    textInputContainerStyles={[styles.editableCellInputStyle, isDescription && styles.editableCellMultilineInputStyle]}
-                    // Cancel TextInput's multiline bottom inset; EditableCell already owns the cell padding.
-                    touchableInputWrapperStyle={[styles.editableCellInputStyle, isDescription && [styles.editableCellMultilineInputStyle, styles.mbn1]]}
-                    hideFocusedState
-                    shouldApplyPaddingToContainer={false}
-                />
-            }
-        >
-            <TextWithTooltip
-                shouldShowTooltip={shouldShowTooltip}
-                text={isDescription ? text : localValue}
-                numberOfLines={1}
-                style={shouldUseNarrowLayout ? [styles.lh20, styles.pre, styles.justifyContentCenter, styles.flex1] : [styles.lineHeightXLarge]}
-                isSelectable
+function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, shouldUseNarrowLayout, isDescription, canEdit, onSave, draftTransactionID}: MerchantOrDescriptionCellProps) {
+    // Edit mode only opens the cells that could be edited inline. The rest stay read-only.
+    if (draftTransactionID && canEdit && onSave) {
+        return (
+            <DraftMerchantOrDescriptionCell
+                // The list recycles rows for other expenses, and the cell's typed text and focus state must not follow along.
+                key={draftTransactionID}
+                merchantOrDescription={merchantOrDescription}
+                isDescription={isDescription}
+                transactionID={draftTransactionID}
             />
-        </EditableCell>
+        );
+    }
+    return (
+        <InlineMerchantOrDescriptionCell
+            merchantOrDescription={merchantOrDescription}
+            shouldShowTooltip={shouldShowTooltip}
+            shouldUseNarrowLayout={shouldUseNarrowLayout}
+            isDescription={isDescription}
+            canEdit={canEdit}
+            onSave={onSave}
+        />
     );
 }
 

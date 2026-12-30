@@ -1,10 +1,11 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import {read} from '@libs/API';
-import {READ_COMMANDS} from '@libs/API/types';
+import {read, write} from '@libs/API';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {canReuseWiseQuote, getWiseQuoteRequest} from '@libs/WiseQuoteUtils';
 
@@ -13,35 +14,78 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
 
+import type {ValueOf} from 'type-fest';
+
 import Onyx from 'react-native-onyx';
 
-/** Fetches a fresh link to Wise's hosted KYC form for the bank account. The server puts the link in `wiseKYCReviewEmbeddedLink`. */
+type WiseEmbeddedLinkKey = typeof ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK | typeof ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK;
+
+/** Builds the loading state and the error of a fetch of a link to one of Wise's hosted pages. The server puts the link itself in the key. */
+function buildWiseEmbeddedLinkOnyxData(key: WiseEmbeddedLinkKey): OnyxData<WiseEmbeddedLinkKey> {
+    return {
+        optimisticData: [{onyxMethod: Onyx.METHOD.SET, key, value: {isLoading: true}}],
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoading: false}}],
+        failureData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {isLoading: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')}}],
+    };
+}
+
+/** Fetches a fresh link to Wise's hosted KYC form for the bank account */
 function getWiseKYCReviewEmbeddedLink(bankAccountID: number, redirectURL: string) {
-    const onyxData: OnyxData<typeof ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK> = {
+    read(READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK, {bankAccountID, redirectURL}, buildWiseEmbeddedLinkOnyxData(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK));
+}
+
+/** Fetches a fresh link to Wise's hosted page where the admin authorizes Wise to debit the bank account */
+function getWisePaymentInstrumentEmbeddedLink(bankAccountID: number, redirectURL: string) {
+    read(READ_COMMANDS.GET_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK, {bankAccountID, redirectURL}, buildWiseEmbeddedLinkOnyxData(ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK));
+}
+
+/**
+ * Records the payment instrument Wise created when the admin authorized direct debit, which Wise names only in its redirect back to the app.
+ * The admin reaches Wise's direct-debit page either as a standalone step or at the end of Wise's KYC form, so a redirect from it means they finished. The pending field shows
+ * the account in review until the server answers, and leaves the status alone, since the server sends a status only when it changes. The instrument is kept until the server
+ * records it, since Wise refuses to authorize the bank account again, so a failed save asks the admin to send it again.
+ */
+function setWisePaymentInstrument(bankAccountID: number, paymentInstrumentID: string) {
+    const onyxData: OnyxData<typeof ONYXKEYS.BANK_ACCOUNT_LIST | typeof ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS> = {
         optimisticData: [
             {
-                onyxMethod: Onyx.METHOD.SET,
-                key: ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK,
-                value: {isLoading: true},
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
+                value: {[bankAccountID]: {paymentInstrumentID, errors: null}},
             },
         ],
         successData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK,
-                value: {isLoading: false},
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null}}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
+                value: {[bankAccountID]: null},
             },
         ],
         failureData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK,
-                value: {isLoading: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {[bankAccountID]: {pendingFields: {[CONST.WISE.PAYMENT_INSTRUMENT_FIELD]: null}}},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS,
+                value: {[bankAccountID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('walletPage.wiseOnboarding.directDebitRequired.authorizationFailed')}},
             },
         ],
     };
 
-    read(READ_COMMANDS.GET_WISE_KYC_REVIEW_EMBEDDED_LINK, {bankAccountID, redirectURL}, onyxData);
+    write(WRITE_COMMANDS.SET_WISE_PAYMENT_INSTRUMENT, {bankAccountID, paymentInstrumentID}, onyxData);
 }
 
 /**
@@ -88,10 +132,7 @@ function getWiseQuote(report: Report, full: boolean, bankAccountID: number, isFX
  */
 function downloadWiseTransferReceipt(reportID: string, translate: LocalizedTranslate, onDownloadFailed: () => void): Promise<void> {
     const finalParameters = enhanceParameters(READ_COMMANDS.GET_WISE_TRANSFER_RECEIPT, {reportID});
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(getCommandURL({command: READ_COMMANDS.GET_WISE_TRANSFER_RECEIPT}), finalParameters);
 
     return fileDownload(
         translate,
@@ -105,17 +146,26 @@ function downloadWiseTransferReceipt(reportID: string, translate: LocalizedTrans
     );
 }
 
-/** Drops the link, which carries a token */
-function clearWiseKYCReviewEmbeddedLink() {
-    Onyx.set(ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK, null);
+/** Drops the link to one of Wise's hosted pages, which carries a token */
+function clearWiseEmbeddedLink(key: WiseEmbeddedLinkKey) {
+    Onyx.set(key, null);
 }
 
 /**
- * Optimistic update with no API call: sets the account's Wise onboarding to in review on the device as soon as Wise's hosted KYC form ends with success.
+ * Optimistic update with no API call: sets the account's Wise onboarding status on the device as soon as Wise's hosted KYC form ends with success.
  * Wise sends the form's real result only to our server, through a webhook, so the bank account the server sends next replaces this status with the real one.
  */
-function setOptimisticWiseOnboardingInReview(bankAccountID: number) {
-    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status: CONST.WISE.ONBOARDING_STATUS.IN_REVIEW}}}}});
+function setOptimisticWiseOnboardingStatus(bankAccountID: number, status: ValueOf<typeof CONST.WISE.ONBOARDING_STATUS>) {
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {accountData: {additionalData: {wise: {status}}}}});
 }
 
-export {clearWiseKYCReviewEmbeddedLink, downloadWiseTransferReceipt, getWiseKYCReviewEmbeddedLink, getWiseQuote, setOptimisticWiseOnboardingInReview};
+export {
+    clearWiseEmbeddedLink,
+    downloadWiseTransferReceipt,
+    getWiseKYCReviewEmbeddedLink,
+    getWisePaymentInstrumentEmbeddedLink,
+    getWiseQuote,
+    setOptimisticWiseOnboardingStatus,
+    setWisePaymentInstrument,
+};
+export type {WiseEmbeddedLinkKey};

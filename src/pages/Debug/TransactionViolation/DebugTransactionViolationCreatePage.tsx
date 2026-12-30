@@ -1,5 +1,5 @@
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -20,7 +20,6 @@ import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import Debug from '@userActions/Debug';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
@@ -80,8 +79,7 @@ function DebugTransactionViolationCreatePage({
             DebugUtils.validateTransactionViolationJSON(updatedJSON);
             setError('');
         } catch (e) {
-            const {cause, message} = e as SyntaxError;
-            setError(cause ? translate(message as TranslationPaths, cause as never) : message);
+            setError(DebugUtils.getValidationErrorMessage(e, translate));
         }
         setDraftTransactionViolation(updatedJSON);
     };
@@ -105,10 +103,7 @@ function DebugTransactionViolationCreatePage({
         >
             {({safeAreaPaddingBottomStyle}) => (
                 <View style={[styles.flex1, safeAreaPaddingBottomStyle]}>
-                    <HeaderWithBackButton
-                        title={`${translate('debug.debug')} - ${translate('debug.createTransactionViolation')}`}
-                        onBackButtonPress={Navigation.goBack}
-                    />
+                    <HeaderWithBackButtonAndTitle title={`${translate('debug.debug')} - ${translate('debug.createTransactionViolation')}`} />
                     <ScrollView contentContainerStyle={[styles.ph5, styles.pb5, styles.gap5]}>
                         <View>
                             <Text style={[styles.textLabelSupporting, styles.mb2]}>{translate('debug.editJson')}</Text>

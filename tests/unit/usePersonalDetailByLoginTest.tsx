@@ -1,8 +1,8 @@
 import {act, renderHook} from '@testing-library/react-native';
 
-import PersonalDetailsByLoginProvider, {buildPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+import PersonalDetailsByLoginProvider, {buildPersonalDetailsByLogin, EMPTY_PERSONAL_DETAILS_BY_LOGIN, getPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
-import usePersonalDetailByLogin, {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
+import usePersonalDetailByLogin, {useAllPersonalDetailsByLogin, usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetails, PersonalDetailsList} from '@src/types/onyx';
@@ -308,6 +308,43 @@ describe('usePersonalDetailsByLogins', () => {
     });
 });
 
+describe('useAllPersonalDetailsByLogin', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+        await waitForBatchedUpdates();
+    });
+
+    it('returns the personal details of every login', async () => {
+        // Given personal details for two logins and one without a login
+        await setPersonalDetails([ALICE, BOB, NO_LOGIN]);
+
+        // When the whole map is read
+        const {result} = renderHook(() => useAllPersonalDetailsByLogin(), {wrapper});
+
+        // Then every login is keyed to its personal details, and the one without a login is left out because it can't be looked up by login
+        expect(result.current).toEqual({[ALICE.login]: ALICE, [BOB.login]: BOB});
+    });
+
+    it('updates when any personal details change', async () => {
+        // Given the whole map has been read
+        await setPersonalDetails([ALICE, BOB]);
+        const {result} = renderHook(() => useAllPersonalDetailsByLogin(), {wrapper});
+
+        // When one login's personal details change
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[BOB.accountID]: {displayName: 'Bob Renamed'}});
+        });
+        await waitForBatchedUpdates();
+
+        // Then the map follows it, since a consumer can look up any login in it
+        expect(result.current[BOB.login]?.displayName).toBe('Bob Renamed');
+    });
+});
+
 describe('buildPersonalDetailsByLogin', () => {
     it('skips personal details without a login', () => {
         // Given a personal details list with an entry that has no login, next to one that does
@@ -369,5 +406,46 @@ describe('buildPersonalDetailsByLogin', () => {
 
         // Then the login points to the first account, because a later real account never replaces a real one
         expect(personalDetailsByLogin[ALICE.login]).toBe(firstAccount);
+    });
+});
+
+describe('getPersonalDetailsByLogin', () => {
+    it('returns the empty map when there is no personal details list', () => {
+        // Given no personal details list, as before Onyx has loaded it
+        // When the login map is requested
+        const personalDetailsByLogin = getPersonalDetailsByLogin(undefined);
+
+        // Then the shared empty map is returned, so callers get a stable reference instead of a new object every time
+        expect(personalDetailsByLogin).toBe(EMPTY_PERSONAL_DETAILS_BY_LOGIN);
+    });
+
+    it('returns the same map when called again with the same list', () => {
+        // Given a personal details list
+        const personalDetailsList: PersonalDetailsList = {
+            [ALICE.accountID]: ALICE,
+            [BOB.accountID]: BOB,
+        };
+
+        // When the login map is requested twice for that same list
+        const firstPersonalDetailsByLogin = getPersonalDetailsByLogin(personalDetailsList);
+        const secondPersonalDetailsByLogin = getPersonalDetailsByLogin(personalDetailsList);
+
+        // Then both calls return the same map, because the provider and the option list builder share it instead of each building one
+        expect(firstPersonalDetailsByLogin).toEqual({[ALICE.login]: ALICE, [BOB.login]: BOB});
+        expect(secondPersonalDetailsByLogin).toBe(firstPersonalDetailsByLogin);
+    });
+
+    it('builds a new map for a new list with the same contents', () => {
+        // Given two list objects with the same contents, as Onyx hands out a new object on every change
+        const personalDetailsList: PersonalDetailsList = {[ALICE.accountID]: ALICE};
+        const updatedPersonalDetailsList: PersonalDetailsList = {[ALICE.accountID]: ALICE};
+
+        // When the login map is requested for each list
+        const personalDetailsByLogin = getPersonalDetailsByLogin(personalDetailsList);
+        const updatedPersonalDetailsByLogin = getPersonalDetailsByLogin(updatedPersonalDetailsList);
+
+        // Then each list gets its own map, because the cache is keyed by the list's reference and a new list may hold changed details
+        expect(updatedPersonalDetailsByLogin).not.toBe(personalDetailsByLogin);
+        expect(updatedPersonalDetailsByLogin).toEqual(personalDetailsByLogin);
     });
 });

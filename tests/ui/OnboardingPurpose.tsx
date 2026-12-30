@@ -11,7 +11,6 @@ import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {OnboardingModalNavigatorParamList} from '@libs/Navigation/types';
-import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
 import OnboardingPurpose from '@pages/OnboardingPurpose';
 
@@ -226,22 +225,49 @@ describe('OnboardingPurpose Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should show the work email in a domain-controlled error that reaches the purpose page', async () => {
-        // Given a domain-controlled merge error left behind by the work email step, with the email still in the form
+    it('should hide retained merge guidance while still displaying transient purpose errors', async () => {
+        // Given persisted merge guidance left behind after Got it, with the email still in the form
         const workEmail = 'tester@applause.expensifail.com';
         await TestHelper.signInWithTestUser(1, 'test@gmail.com');
         await act(async () => {
             await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
-            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
+            await Onyx.set(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
         });
 
-        // When the purpose page renders that error
+        // When the next onboarding screen renders
         const {unmount} = renderOnboardingPurposePage(SCREENS.ONBOARDING.PURPOSE, {backTo: ''});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the message names the work email instead of "undefined", because the key interpolates the email
-        expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.domainControlledSubtitle', workEmail))).toBeOnTheScreen();
+        // Then blocked guidance is hidden without suppressing unrelated form/navigation feedback
+        expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.domainControlledSubtitle', workEmail))).not.toBeOnTheScreen();
         expect(screen.queryByText(/undefined is a domain controlled login/)).not.toBeOnTheScreen();
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.purpose.errorBackButton');
+        });
+        expect(screen.getByText(TestHelper.translateLocal('onboarding.purpose.errorBackButton'))).toBeOnTheScreen();
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.domainControlledSubtitle');
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should show the work email in the domain controlled merge error', async () => {
+        // Given a work email saved in the onboarding form, because the merge-block message names the email the user tried to merge
+        const workEmail = 'tester@applause.expensifail.com';
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        });
+        const {unmount} = renderOnboardingPurposePage(SCREENS.ONBOARDING.PURPOSE, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the domain controlled error is shown on the purpose screen
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.domainControlledSubtitle');
+        });
+
+        // Then the message names the saved work email, so the user knows which login is domain controlled
+        expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.domainControlledSubtitle', workEmail))).toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();
@@ -319,6 +345,10 @@ describe('OnboardingPurpose Page', () => {
             );
         });
 
+        // Then the user is not also sent to the personal details screen, because a saved name means the workspace is created from here
+        await waitForBatchedUpdatesWithAct();
+        expect(navigate).not.toHaveBeenCalledWith(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(''));
+
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -340,6 +370,7 @@ describe('OnboardingPurpose Page', () => {
                 firstName: 'Test',
                 lastName: 'User',
             });
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, 'concierge-report-id');
         });
 
         const onyxSetSpy = jest.spyOn(Onyx, 'set');
@@ -372,14 +403,13 @@ describe('OnboardingPurpose Page', () => {
             );
         });
 
+        // Then Employer onboarding lands on the Concierge DM, where the Submit welcome is posted, because #admins stays hidden
         await waitFor(() => {
-            expect(onyxSetSpy).toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT, CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
-            expect(navigate).toHaveBeenCalledWith(
-                ROUTES.SEARCH_ROOT.getRoute({query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE}), searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}),
-            );
+            expect(navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('concierge-report-id'));
         });
+        expect(onyxSetSpy).not.toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT, CONST.ONBOARDING_RHP_VARIANT.RHP_ADMINS_ROOM);
 
-        // Then Employer onboarding still lands on Expenses, but doesn't open the side panel as a second onboarding place
+        // And the side panel stays closed, so there is no second onboarding place
         expect((await getOnyxValue(ONYXKEYS.NVP_SIDE_PANEL))?.open).toBeFalsy();
 
         onyxSetSpy.mockRestore();
@@ -486,6 +516,78 @@ describe('OnboardingPurpose Page', () => {
         });
 
         mockCompleteOnboarding.mockClear();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should pass the onboarding data stored when the user selects LOOKING_AROUND to completeOnboarding', async () => {
+        // Given a private-domain user signed in with a non-default account ID, whose #admins chat and Concierge chat ID were stored when the page opened,
+        // because the page subscribes to those two to build its keys, and whose other onboarding data is stored only after that
+        const ACCOUNT_ID = 4242;
+        const FIRST_NAME = 'Ada';
+        const LAST_NAME = 'Lovelace';
+        const ONBOARDING_POLICY_ID = 'onboarding-policy-id';
+        const ADMINS_CHAT_REPORT_ID = 'onboarding-admins-chat-report-id';
+        const CONCIERGE_REPORT_ID = 'concierge-chat-report-id';
+        const COMPANY_SIZE = CONST.ONBOARDING_COMPANY_SIZE.MEDIUM;
+        const INTRO_SELECTED = {
+            choice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+            inviteType: CONST.ONBOARDING_INVITE_TYPES.CHAT,
+            companySize: COMPANY_SIZE,
+        };
+        mockCompleteOnboarding.mockResolvedValueOnce(undefined);
+        await TestHelper.signInWithTestUser(ACCOUNT_ID, 'ada@private-domain.com');
+
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID, ADMINS_CHAT_REPORT_ID);
+            await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
+        });
+
+        const {unmount} = renderOnboardingPurposePage(SCREENS.ONBOARDING.PURPOSE, {backTo: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the name, onboarding workspace, company size, intro selection, tour state and Concierge chat are stored after the page opened,
+        // so each value is distinguishable from its fallback, and then the user selects LOOKING_AROUND, the only purpose that completes onboarding straight from this page
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                isFromPublicDomain: false,
+                hasAccessibleDomainPolicies: true,
+            });
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM, {
+                firstName: FIRST_NAME,
+                lastName: LAST_NAME,
+            });
+            await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, ONBOARDING_POLICY_ID);
+            await Onyx.set(ONYXKEYS.ONBOARDING_COMPANY_SIZE, COMPANY_SIZE);
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, INTRO_SELECTED);
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${CONCIERGE_REPORT_ID}`, {
+                reportID: CONCIERGE_REPORT_ID,
+            });
+        });
+        const user = userEvent.setup();
+        await user.press(screen.getByLabelText(translatePurpose(CONST.ONBOARDING_CHOICES.LOOKING_AROUND)));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the name, onboarding workspace, #admins chat, company size, intro selection, tour state, Concierge chat and
+        // signed-in account reach completeOnboarding, so the backend sets up onboarding for this user and not with fallbacks
+        expect(mockCompleteOnboarding).toHaveBeenCalledWith(
+            expect.objectContaining({
+                engagementChoice: CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+                firstName: FIRST_NAME,
+                lastName: LAST_NAME,
+                onboardingPolicyID: ONBOARDING_POLICY_ID,
+                adminsChatReportID: ADMINS_CHAT_REPORT_ID,
+                companySize: COMPANY_SIZE,
+                introSelected: INTRO_SELECTED,
+                isSelfTourViewed: true,
+                conciergeChat: expect.objectContaining({
+                    reportID: CONCIERGE_REPORT_ID,
+                }),
+                currentUserAccountID: ACCOUNT_ID,
+            }),
+        );
+
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

@@ -1,5 +1,6 @@
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 
 import type {ValueOf} from 'type-fest';
 
@@ -33,7 +34,7 @@ type ValidateAttachmentInvalidResult = {
 
 type ValidateAttachmentResult = ValidateAttachmentValidResult | ValidateAttachmentInvalidResult;
 
-async function validateAttachmentFile(file: FileObject, item?: DataTransferItem, isValidatingReceipts = false): Promise<ValidateAttachmentResult> {
+async function validateAttachmentFile(file: FileObject, item?: WebDataTransferItem, isValidatingReceipts = false): Promise<ValidateAttachmentResult> {
     if (!file.name || file.size == null) {
         return {isValid: false, error: CONST.FILE_VALIDATION_ERRORS.FILE_INVALID};
     }
@@ -64,8 +65,7 @@ async function validateAttachmentFile(file: FileObject, item?: DataTransferItem,
         return {isValid: false, error: CONST.FILE_VALIDATION_ERRORS.HEIC_OR_HEIF_IMAGE};
     }
 
-    const maxFileSize = isValidatingReceipts ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
-    if (file.size > maxFileSize) {
+    if (file.size > CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) {
         return {isValid: false, error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE};
     }
 
@@ -138,7 +138,11 @@ async function validateAttachmentFile(file: FileObject, item?: DataTransferItem,
         updatedFile.uri = inputSource;
 
         try {
-            await validateImageForCorruption(updatedFile);
+            const dimensions = await validateImageForCorruption(updatedFile);
+            if (dimensions) {
+                // Reuse this decode rather than loading the same image again to size its optimistic thumbnail.
+                Object.assign(updatedFile, dimensions);
+            }
         } catch (error) {
             Log.warn('[validateAttachmentFile] Image failed to decode', {type: updatedFile.type, size: updatedFile.size, error: getErrorMessage(error)});
             if (inputSource.startsWith('blob:')) {
@@ -157,7 +161,7 @@ async function validateAttachmentFile(file: FileObject, item?: DataTransferItem,
     return {isValid: true, file: normalizedFile};
 }
 
-function isDataTransferItemDirectory(item: DataTransferItem | undefined) {
+function isDataTransferItemDirectory(item: WebDataTransferItem | undefined) {
     if (item?.kind === 'file' && 'webkitGetAsEntry' in item && item.webkitGetAsEntry()?.isDirectory) {
         return true;
     }
