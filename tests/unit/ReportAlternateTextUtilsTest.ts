@@ -1024,6 +1024,48 @@ describe('ReportAlternateTextUtils', () => {
     });
 
     describe('getLastMessageTextForReport', () => {
+        it.each<[string, PersonalDetailsList, string]>([
+            ['names the previous rep when they set a name', {222: {accountID: 222, displayName: 'Bob Lee', login: 'bob@expensify.com'}}, 'took over this ticket from Bob Lee'],
+            [
+                'leaves the previous rep out when their only identifier is their login',
+                {222: {accountID: 222, displayName: 'bob@expensify.com', login: 'bob@expensify.com'}},
+                'took over this ticket',
+            ],
+        ])('describes a support ticket takeover and %s', (_, personalDetails, expectedMessage) => {
+            // Given a support ticket whose last action is a Support Manager taking it over, with the server's untranslated text
+            const ticket: Report = {...createRandomReport(0, undefined), reportID: '9300', type: CONST.REPORT.TYPE.SUPPORT_TICKET, lastMessageText: 'took over this ticket'};
+            const takeoverAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER>>({
+                reportActionID: '9301',
+                actorAccountID: 111,
+                reportID: ticket.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER,
+                created: '2026-12-23 10:00:00.000',
+                message: [],
+                originalMessage: {html: 'took over this ticket', previousAssigneeAccountID: 222, assigneeAccountID: 111},
+            });
+
+            // When the LHN computes the ticket's last message
+            const lastMessage = getLastMessageTextForReport({
+                lastAction: takeoverAction,
+                lastOriginalAction: takeoverAction,
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails,
+                translate: translateLocal,
+                convertToDisplayString,
+                report: ticket,
+                lastActorDetails: null,
+                isReportArchived: false,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then it's built from the action's account IDs, so it's translated and never shows a login
+            expect(lastMessage).toBe(expectedMessage);
+        });
+
         it('describes the last visible message instead of an invoice hidden for the bill receiver', async () => {
             // Given an invoice room whose newest action previews an invoice that the receiver pays through its linked bill
             const room: Report = {

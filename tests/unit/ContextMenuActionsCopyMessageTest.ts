@@ -7,7 +7,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAction} from '@src/types/onyx';
+import type {PersonalDetailsList, Report, ReportAction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -49,6 +49,7 @@ const MENTIONED_REPORT_ID = '1';
 const REPORT_ID_TO_NAME = {[MENTIONED_REPORT_ID]: '#general'};
 const MENTIONED_ACCOUNT_ID = '2';
 const ACCOUNT_ID_TO_NAME = {[MENTIONED_ACCOUNT_ID]: 'user2@expensify.com'};
+const PREVIOUS_REP_ACCOUNT_ID = 222;
 
 const createPayload = (selection: string): CopyMessagePayload =>
     createMock<CopyMessagePayload>({
@@ -207,6 +208,44 @@ describe('ContextMenuActions copy message', () => {
         );
 
         expect(mockSetString).toHaveBeenCalledWith('agentPromptUpdated');
+    });
+
+    it.each<[string, PersonalDetailsList, string]>([
+        [
+            'names the previous rep when they set a name',
+            {[PREVIOUS_REP_ACCOUNT_ID]: {accountID: PREVIOUS_REP_ACCOUNT_ID, displayName: 'Bob Lee', login: 'bob@expensify.com'}},
+            'took over this ticket from Bob Lee',
+        ],
+        [
+            'leaves the previous rep out when their only identifier is their login',
+            {[PREVIOUS_REP_ACCOUNT_ID]: {accountID: PREVIOUS_REP_ACCOUNT_ID, displayName: 'bob@expensify.com', login: 'bob@expensify.com'}},
+            'took over this ticket',
+        ],
+    ])('copies the localized support ticket takeover message and %s', async (_, personalDetails, expectedText) => {
+        if (!copyMessageAction?.onPress) {
+            throw new Error('Copy message context menu action was not found');
+        }
+
+        // Given a Support Manager's takeover action that carries the server's untranslated text, in English so the real copy is used
+        await IntlStore.load(CONST.LOCALES.EN);
+        const payload: CopyMessagePayload = {
+            ...createReportActionPayload(
+                createMock<CopyMessagePayload['reportAction']>({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER,
+                    message: [],
+                    originalMessage: {html: 'took over this ticket', previousAssigneeAccountID: PREVIOUS_REP_ACCOUNT_ID, assigneeAccountID: 111},
+                }),
+            ),
+            translate: translateLocal,
+            personalDetails,
+        };
+
+        // When the customer copies the message
+        copyMessageAction.onPress(false, payload);
+
+        // Then the clipboard gets the same text the ticket shows, built from the account IDs and never containing a login
+        expect(mockSetString).toHaveBeenCalledWith(expectedText);
+        expect(mockSetString).not.toHaveBeenCalledWith(expect.stringContaining('bob@expensify.com'));
     });
 
     it('copies the report action text when an agent prompt update has no original message', () => {

@@ -180,6 +180,19 @@ function getParticipantsPersonalDetails(accountIDs: number[], personalDetails: O
     return result;
 }
 
+/**
+ * Returns the name a person set for themselves, or an empty string when they haven't set one. The backend fills
+ * displayName with the login when no name is set, so a displayName equal to the login doesn't count as a name.
+ */
+function getDisplayNameWithoutLogin(personalDetail: Partial<PersonalDetails> | null | undefined): string {
+    const displayName = (personalDetail?.displayName ?? '').replaceAll(CONST.REGEX.MERGED_ACCOUNT_PREFIX, '').trim();
+    const login = personalDetail?.login ?? '';
+    if (!displayName || displayName === login || displayName === Str.removeSMSDomain(login)) {
+        return '';
+    }
+    return displayName;
+}
+
 function getDisplayNameOrYou(displayName: string, accountID: number, currentUserAccountID: number, translate: LocalizedTranslate) {
     if (accountID === currentUserAccountID) {
         return translate('common.you');
@@ -578,6 +591,7 @@ function areTravelPersonalDetailsMissing(privatePersonalDetails: OnyxEntry<Priva
 export type {PersonalDetailsOnyxUpdate};
 
 export {
+    getDisplayNameWithoutLogin,
     getPersonalDetailForAccountID,
     getPersonalDetailsByID,
     getPersonalDetailsByIDs,

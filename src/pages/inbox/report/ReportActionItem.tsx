@@ -3,6 +3,7 @@ import {AttachmentContext} from '@components/AttachmentContext';
 import HiddenAccessibilityDescription from '@components/HiddenAccessibilityDescription';
 import Hoverable from '@components/Hoverable';
 import InlineSystemMessage from '@components/InlineSystemMessage';
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithSecondaryInteraction from '@components/PressableWithSecondaryInteraction';
@@ -29,6 +30,7 @@ import useReportTransactionsCollection from '@hooks/useReportTransactionsCollect
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useStyleUtils from '@hooks/useStyleUtils';
+import useSupportTicketTakeoverPreviousRep from '@hooks/useSupportTicketTakeoverPreviousRep';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -53,6 +55,7 @@ import {
     getPaymentMessageWithExpectedDate,
     getModerationFlagState,
     getReportActionText,
+    getSupportTicketTakeoverMessage,
     getWhisperedTo,
     isActionOfType,
     isCreatedTaskReportAction,
@@ -186,6 +189,23 @@ type ReportActionItemProps = {
     onExpandedSystemMessageReady?: (target: ComponentRef<typeof View> | null) => void;
 };
 
+/** The message text a screen reader announces for the row, for actions whose message fragments don't hold their text */
+function getPlainMessage(
+    translate: LocalizedTranslate,
+    dateFnsLocale: Parameters<typeof getPaymentMessageWithExpectedDate>[1],
+    action: OnyxTypes.ReportAction,
+    paymentExpectedDate: Parameters<typeof getPaymentMessageWithExpectedDate>[3],
+    takeoverPreviousRepDetails: OnyxEntry<OnyxTypes.PersonalDetails>,
+): string {
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED)) {
+        return getAgentPromptUpdatedMessage(translate, action);
+    }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER)) {
+        return getSupportTicketTakeoverMessage(translate, takeoverPreviousRepDetails);
+    }
+    return getPaymentMessageWithExpectedDate(translate, dateFnsLocale, getReportActionText(action), paymentExpectedDate);
+}
+
 function ReportActionItem({
     action,
     report,
@@ -258,6 +278,8 @@ function ReportActionItem({
     const {translate, datetimeToCalendarTime, formatPhoneNumber, dateFnsLocale} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const [actorDisplayName] = usePersonalDetail(action.actorAccountID, displayNameOrDefaultSelector(translate, formatPhoneNumber));
+    // A takeover has no message fragments, so its accessible label is built from the previous rep, like its rendered text
+    const takeoverPreviousRepDetails = useSupportTicketTakeoverPreviousRep(action);
     const {showConfirmModal} = useConfirmModal();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const shouldEditInComposer = useShouldEditInComposer();
@@ -578,9 +600,7 @@ function ReportActionItem({
     const shouldDisplayThreadReplies = shouldDisplayThreadRepliesUtils(action, isThreadReportParentAction, isAgentProcessingInThread) && !isOnSearch;
 
     const formattedTimestamp = datetimeToCalendarTime(action.created, false);
-    const plainMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED)
-        ? getAgentPromptUpdatedMessage(translate, action)
-        : getPaymentMessageWithExpectedDate(translate, dateFnsLocale, getReportActionText(action), paymentExpectedDate);
+    const plainMessage = getPlainMessage(translate, dateFnsLocale, action, paymentExpectedDate, takeoverPreviousRepDetails);
     const accessibilityLabel = isMessageMasked ? '' : `${actorDisplayName ?? ''}, ${formattedTimestamp}, ${plainMessage}`;
     // A grouped message has no header with its sender and time, so its masked content doesn't name them. A label would replace the
     // content the message is read from, so on the web they go in a description instead, from a hidden summary inside the masked chat

@@ -395,6 +395,18 @@ type OriginalMessageSupportSurvey = {
     html: string;
 };
 
+/** Model of the report action a Support Manager creates when they take over a support ticket from its rep */
+type OriginalMessageSupportTicketTakeover = {
+    /** Fallback text from the server. The message is built from the account IDs instead, so it can be translated */
+    html: string;
+
+    /** Account ID of the rep the ticket was assigned to before the takeover */
+    previousAssigneeAccountID: number;
+
+    /** Account ID of the Support Manager who took over the ticket */
+    assigneeAccountID: number;
+};
+
 /** Model of `renamed` report action, created when chat rooms get renamed */
 type OriginalMessageRenamed = {
     /** Renamed room comment */
@@ -2054,6 +2066,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.SUBMITTED]: OriginalMessageSubmitted;
     [CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED]: OriginalMessageSubmitted;
     [CONST.REPORT.ACTIONS.TYPE.SUPPORT_SURVEY]: OriginalMessageSupportSurvey;
+    [CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER]: OriginalMessageSupportTicketTakeover;
     [CONST.REPORT.ACTIONS.TYPE.ADD_EXPENSE_ON_SUBMITTED]: OriginalMessageAddExpenseOnSubmitted;
     [CONST.REPORT.ACTIONS.TYPE.TASK_CANCELLED]: never;
     [CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED]: never;

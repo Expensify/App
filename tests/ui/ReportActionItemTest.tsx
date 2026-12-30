@@ -2524,6 +2524,65 @@ describe('ReportActionItem', () => {
             expect(screen.getAllByRole(CONST.ROLE.LINK, {name: 'auto-pay settings'}).length).toBeGreaterThan(0);
         });
 
+        it('SUPPORT_TICKET_TAKEOVER action', async () => {
+            // Given a Support Manager took over a ticket from a rep who has set a name
+            const previousRepAccountID = 222;
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [previousRepAccountID]: {accountID: previousRepAccountID, displayName: 'Bob Lee', login: 'bob@expensify.com'},
+                });
+            });
+            // Auth sends the takeover with no message fragments, only its originalMessage
+            const action = {
+                ...createReportAction(CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER, {
+                    html: 'took over this ticket',
+                    previousAssigneeAccountID: previousRepAccountID,
+                    assigneeAccountID: ACTOR_ACCOUNT_ID,
+                }),
+                message: [],
+            };
+
+            // When the takeover action renders in the ticket
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it comes from the Support Manager and names the rep from the action's account ID rather than showing the server's text
+            expect(screen.getAllByText(actorEmail).length).toBeGreaterThan(0);
+            expect(screen.getByText('took over this ticket from Bob Lee')).toBeOnTheScreen();
+            // And a screen reader announces the same takeover text, since the action has no message fragments to read from
+            expect(screen.getByLabelText(/, took over this ticket from Bob Lee$/)).toBeOnTheScreen();
+        });
+
+        it('SUPPORT_TICKET_TAKEOVER action when the previous rep has no name', async () => {
+            // Given the previous rep's only identifier is their login
+            const previousRepAccountID = 333;
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [previousRepAccountID]: {accountID: previousRepAccountID, displayName: 'carol@expensify.com', login: 'carol@expensify.com'},
+                });
+            });
+            // Auth sends the takeover with no message fragments, only its originalMessage
+            const action = {
+                ...createReportAction(CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER, {
+                    html: 'took over this ticket',
+                    previousAssigneeAccountID: previousRepAccountID,
+                    assigneeAccountID: ACTOR_ACCOUNT_ID,
+                }),
+                message: [],
+            };
+
+            // When the takeover action renders in the ticket
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the rep is left out instead of showing their login to the customer
+            expect(screen.getByText('took over this ticket')).toBeOnTheScreen();
+            expect(screen.queryByText(/carol@expensify\.com/)).not.toBeOnTheScreen();
+            // And the screen reader label uses the same fallback, without the rep's login
+            expect(screen.getByLabelText(/, took over this ticket$/)).toBeOnTheScreen();
+            expect(screen.queryByLabelText(/carol@expensify\.com/)).not.toBeOnTheScreen();
+        });
+
         it('RENAMED action', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.RENAMED, {
                 oldName: 'Old Room',

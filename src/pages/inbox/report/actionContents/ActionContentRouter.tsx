@@ -101,6 +101,7 @@ import RemovedFromApprovalChainContent from './RemovedFromApprovalChainContent';
 import ReportActionMessageContent from './ReportActionMessageContent';
 import ReportMentionWhisperContent from './ReportMentionWhisperContent';
 import SimpleMessageContent from './SimpleMessageContent';
+import SupportTicketTakeoverContent from './SupportTicketTakeoverContent';
 
 type ActionContentRouterProps = {
     action: OnyxTypes.ReportAction;
@@ -293,6 +294,9 @@ function ActionContentRouter({
                 reportID={reportID}
             />
         );
+    }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER)) {
+        return <SupportTicketTakeoverContent action={action} />;
     }
     if (isReimbursementQueuedAction(action)) {
         return (

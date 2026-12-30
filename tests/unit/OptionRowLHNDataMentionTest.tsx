@@ -323,4 +323,35 @@ describe('OptionRowLHNData mentions', () => {
         expect(lastAlternateText).toContain(`@${MENTIONED_LOGIN}`);
         expect(lastAlternateText).not.toContain(TestHelper.translateLocal('common.hidden'));
     });
+
+    it('names the rep a Support Manager took a ticket over from, though the rep has left the ticket', async () => {
+        // Given a support ticket the Support Manager (Email Two) took over from a rep (Email Three) who is no longer a participant
+        const supportTicket: Report = {
+            ...LHNTestUtils.getFakeReport([CURRENT_USER_ACCOUNT_ID, PAYEE_ACCOUNT_ID]),
+            reportID: '800',
+            type: CONST.REPORT.TYPE.SUPPORT_TICKET,
+            managerID: PAYEE_ACCOUNT_ID,
+            lastActorAccountID: PAYEE_ACCOUNT_ID,
+            lastMessageText: 'took over this ticket',
+        };
+        const takeoverAction: ReportAction = {
+            ...LHNTestUtils.getFakeReportAction(),
+            reportActionID: '801',
+            actionName: CONST.REPORT.ACTIONS.TYPE.SUPPORT_TICKET_TAKEOVER,
+            actorAccountID: PAYEE_ACCOUNT_ID,
+            message: [],
+            originalMessage: {html: 'took over this ticket', previousAssigneeAccountID: MENTIONED_ACCOUNT_ID, assigneeAccountID: PAYEE_ACCOUNT_ID},
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${supportTicket.reportID}`, supportTicket);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${supportTicket.reportID}`, {[takeoverAction.reportActionID]: takeoverAction});
+        await waitForBatchedUpdates();
+
+        // When the LHN row computes its preview
+        renderRow(supportTicket.reportID);
+        await waitForBatchedUpdates();
+
+        // Then it names the previous rep like the ticket does, because the row reads their details even though they left the ticket
+        const lastAlternateText = mockOnRowRender.mock.calls.at(-1)?.at(0);
+        expect(lastAlternateText).toContain('took over this ticket from Email Three');
+    });
 });
