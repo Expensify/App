@@ -1,4 +1,4 @@
-/** Verifies that report bulk Submit captures the toolbar's submit-to provider and measurable anchor. */
+/** Verifies report bulk actions on a Submit workspace. */
 import {act, render, waitFor} from '@testing-library/react-native';
 
 import BulkActionBar from '@components/BulkActionBar';
@@ -7,8 +7,10 @@ import SelectionToolbar from '@components/MoneyRequestReportView/SelectionToolba
 
 import useOnyx from '@hooks/useOnyx';
 import type {ReportSubmitToPopoverOpenOptions} from '@hooks/useReportSubmitToPopover';
+import useSelectedTransactionsActions from '@hooks/useSelectedTransactionsActions';
 
 import {submitReport} from '@libs/actions/IOU/ReportWorkflow';
+import {queueExportSearchWithTemplate} from '@libs/actions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -90,7 +92,8 @@ jest.mock('@hooks/useConfirmSubmitReportViolations', () => () => (callback: (sho
 jest.mock('@hooks/useConfirmApproveReportViolations', () => () => jest.fn());
 jest.mock('@hooks/usePaginatedReportActions', () => () => ({reportActions: []}));
 jest.mock('@hooks/useTransactionsAndViolationsForReport', () => () => ({transactions: {transaction1: mockTransaction}, violations: {}}));
-jest.mock('@hooks/useSelectedTransactionsActions', () => () => ({options: []}));
+jest.mock('@hooks/useSelectedTransactionsActions', () => jest.fn(() => ({options: []})));
+jest.mock('@libs/actions/Search', () => ({queueExportSearchWithTemplate: jest.fn()}));
 jest.mock('@hooks/useSelectionModePayment', () => () => ({hasPayInSelectionMode: false, kycWallRef: {current: null}, paymentSubMenuItems: []}));
 jest.mock('@libs/ReportPrimaryActionUtils', () => ({getReportPrimaryAction: () => 'submit'}));
 jest.mock('@libs/ReportSecondaryActionUtils', () => ({getSecondaryReportActions: () => []}));
@@ -106,7 +109,7 @@ jest.mock('@libs/ReportUtils', () => ({
 }));
 jest.mock('@libs/actions/IOU/ReportWorkflow', () => ({submitReport: jest.fn()}));
 
-describe('SelectionToolbar bulk Submit on a Submit workspace', () => {
+describe('SelectionToolbar bulk actions on a Submit workspace', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.mocked(useOnyx).mockImplementation((key) => {
@@ -118,6 +121,27 @@ describe('SelectionToolbar bulk Submit on a Submit workspace', () => {
             }
             return [undefined, {status: 'loaded'}];
         });
+    });
+
+    it.each([undefined, policy.id])('exports selected expenses with the template policy ID %s', (policyID) => {
+        // Given an expense selected on a workspace report
+        render(
+            <SelectionToolbar
+                reportID="report1"
+                transactions={[mockTransaction]}
+                reportActions={[]}
+            />,
+        );
+        const actions = jest.mocked(useSelectedTransactionsActions).mock.calls.at(-1)?.[0];
+
+        // When the user picks a personal or workspace layout from the bulk export menu
+        act(() => actions?.beginExportWithTemplate('layout', CONST.EXPORT_TEMPLATE_TYPES.IN_APP, [mockTransaction.transactionID], 'Tax ledger', policyID));
+
+        // Then only workspace layouts should be looked up under the policy
+        expect(queueExportSearchWithTemplate).toHaveBeenCalledWith(
+            expect.objectContaining({templateName: 'layout', reportIDList: [report.reportID], transactionIDList: [mockTransaction.transactionID], policyID}),
+            true,
+        );
     });
 
     it('opens the submit-to popover against the bulk bar and clears selection only after success', async () => {
