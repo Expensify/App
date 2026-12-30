@@ -207,11 +207,18 @@ function buildOutstandingChildRequestOnyxData(tripRoomReport: Report, decidedTri
     };
 }
 
-/** Spend trip rows show the status the backend works out for the trip, so update it in every search that has the trip room */
-function buildTripStatusSnapshotOnyxData(reportID: string, decidedTripData: TripRoomData): BookingDecisionOnyxData {
+/** Spend trip rows show the trip's status and Review from the search's own copy of the trip, so update both in every search that has the trip room */
+function buildTripStatusSnapshotOnyxData(
+    reportID: string,
+    decidedTripData: TripRoomData,
+    pnrIDs: string[],
+    status: BookingApprovalStatus,
+    currentUserAccountID: number,
+): BookingDecisionOnyxData {
     const onyxData: BookingDecisionOnyxData = {optimisticData: [], successData: [], failureData: []};
     const tripStatus = getTripStatusFromBookings(decidedTripData);
     const tripRoomSearchKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    const tripDataSearchKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}` as const;
     for (const snapshot of Object.values(getAllSnapshots() ?? {})) {
         const snapshotHash = snapshot?.search?.hash;
         const previousTripStatus = snapshot?.data?.[tripRoomSearchKey]?.status;
@@ -219,15 +226,33 @@ function buildTripStatusSnapshotOnyxData(reportID: string, decidedTripData: Trip
             continue;
         }
         const key = `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}` as const;
+        const optimisticSnapshotData: NullishDeep<SearchResultDataType> = {};
+        const failureSnapshotData: NullishDeep<SearchResultDataType> = {};
         if (previousTripStatus !== tripStatus) {
-            const optimisticSnapshotData: NullishDeep<SearchResultDataType> = {};
             optimisticSnapshotData[tripRoomSearchKey] = {status: tripStatus};
-            onyxData.optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {data: optimisticSnapshotData}});
         }
 
         // Always roll back, since a later decision may have changed the status from this decision's optimistic state
-        const failureSnapshotData: NullishDeep<SearchResultDataType> = {};
         failureSnapshotData[tripRoomSearchKey] = {status: previousTripStatus};
+
+        const previousBookingStates = snapshot?.data?.[tripDataSearchKey]?.tripData?.bookingApprovalState ?? {};
+        const optimisticBookingStates: Record<string, NullishDeep<BookingApproval>> = {};
+        const failureBookingStates: Record<string, NullishDeep<BookingApproval>> = {};
+        for (const pnrID of pnrIDs) {
+            const previousBookingStatus = previousBookingStates[pnrID]?.status;
+            if (previousBookingStatus) {
+                optimisticBookingStates[pnrID] = {status, decidedByAccountID: currentUserAccountID};
+                failureBookingStates[pnrID] = {status: previousBookingStatus, decidedByAccountID: previousBookingStates[pnrID]?.decidedByAccountID ?? null};
+            }
+        }
+        if (Object.keys(optimisticBookingStates).length) {
+            optimisticSnapshotData[tripDataSearchKey] = {tripData: {bookingApprovalState: optimisticBookingStates}};
+            failureSnapshotData[tripDataSearchKey] = {tripData: {bookingApprovalState: failureBookingStates}};
+        }
+
+        if (Object.keys(optimisticSnapshotData).length) {
+            onyxData.optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {data: optimisticSnapshotData}});
+        }
         onyxData.failureData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {data: failureSnapshotData}});
     }
     return onyxData;
@@ -248,7 +273,7 @@ function buildBookingDecisionOnyxData(
     const parts = [
         buildBookingApprovalStateOnyxData(reportID, tripData, pnrIDs, status),
         buildOutstandingChildRequestOnyxData(tripRoomReport, decidedTripData, currentUserAccountID),
-        buildTripStatusSnapshotOnyxData(reportID, decidedTripData),
+        buildTripStatusSnapshotOnyxData(reportID, decidedTripData, pnrIDs, status, currentUserAccountID),
     ];
     return {
         optimisticData: parts.flatMap((part) => part.optimisticData),
