@@ -96,6 +96,9 @@ describe('ImportSpreadsheet file parsing', () => {
         // Then the real parser skips the unused sheet and the mapping data retains first-sheet values and date formatting.
         expect(readSpy).toHaveBeenCalledTimes(1);
         expect(Object.keys(parsedWorkbook?.Sheets ?? {})).toEqual(['Import']);
+        const dateCell = parsedWorkbook?.Sheets.Import?.['!data']?.at(1)?.at(1);
+        expect(dateCell?.v).toEqual(new Date(2026, 0, 15));
+        expect(dateCell).not.toHaveProperty('w');
         expect(setSpreadsheetData).toHaveBeenCalledWith(
             [
                 ['Category', 'Date', 'Amount', 'Enabled'],

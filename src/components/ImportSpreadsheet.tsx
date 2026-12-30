@@ -175,22 +175,18 @@ function ImportSpreadsheet({
 
         import('xlsx')
             .then((XLSX) => {
-                const readWorkbook = () => {
+                const readWorkbook = async () => {
+                    // The mapper reads raw rows, so skip the cell address lookup and formatted text for each cell.
+                    const readOptions = {raw: true, dense: true, cellText: false};
+                    const response = await fetch(fileURI);
                     if (shouldReadAsText) {
-                        return fetch(fileURI)
-                            .then((data) => {
-                                return data.text();
-                            })
-                            .then((text) => XLSX.read(text, {type: 'string', raw: true}));
+                        const text = await response.text();
+                        return XLSX.read(text, {...readOptions, type: 'string'});
                     }
-                    // cellDates is only set on the binary read: it turns date-formatted cells into Date objects instead of Excel serial
-                    // numbers. The text read above keeps raw: true so CSV values are passed through untouched.
-                    // Only the first worksheet is imported, so avoid parsing unused worksheets in large workbooks.
-                    return fetch(fileURI)
-                        .then((data) => {
-                            return data.arrayBuffer();
-                        })
-                        .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true, sheets: 0}));
+
+                    // Keep Excel dates as Date objects and skip unused worksheets. CSV dates stay as entered.
+                    const buffer = await response.arrayBuffer();
+                    return XLSX.read(new Uint8Array(buffer), {...readOptions, type: 'buffer', cellDates: true, sheets: 0});
                 };
                 readWorkbook()
                     .then(async (workbook) => {
