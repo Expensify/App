@@ -220,7 +220,9 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                     isError
                     shouldShowRedDotIndicator
                     shouldRenderMessageAsHTML
-                    style={[styles.mt0, styles.mb0]}
+                    // Top alignment keeps the dot on the first line of a message that wraps. The required field message is one short
+                    // line, so it's centered with the dot.
+                    style={[errorText !== translate('common.error.fieldRequired') && styles.alignItemsStart, styles.mt0, styles.mb0]}
                 />
             )}
             {children}
