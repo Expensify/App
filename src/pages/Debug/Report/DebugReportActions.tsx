@@ -17,24 +17,15 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getHeaderMessageForNonUserList} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
-import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
-import {getOriginalMessage, getReportActionMessage, getReportActionMessageText, isCreatedAction} from '@libs/ReportActionsUtils';
+import {getOriginalMessage, getReportActionMessage, getReportActionMessageText, getSortedReportActionsForDisplay, isCreatedAction} from '@libs/ReportActionsUtils';
 import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
-import {
-    canUserPerformWriteAction,
-    formatReportLastMessageText,
-    getInvoiceReceiverPolicyID,
-    getMentionedReportIDsInDescriptions,
-    getParticipantsAccountIDsForDisplay,
-} from '@libs/ReportUtils';
+import {formatReportLastMessageText, getInvoiceReceiverPolicyID, getMentionedReportIDsInDescriptions, getParticipantsAccountIDsForDisplay} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ReportAction, ReportActions} from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
+import type {ReportAction} from '@src/types/onyx';
 
 import React from 'react';
 
@@ -52,13 +43,12 @@ function DebugReportActions({reportID}: DebugReportActionsProps) {
     const invoiceReceiverPolicyID = getInvoiceReceiverPolicyID(report);
     const [invoiceReceiverPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${invoiceReceiverPolicyID}`);
     const isReportArchived = useReportIsArchived(reportID);
-    const ifUserCanPerformWriteAction = canUserPerformWriteAction(report, isReportArchived);
     const [personalDetails] = useAllPersonalDetails();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const derivedReportName = useReportName(report?.reportID);
 
     const [sortedAllReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
-        selector: (allReportActions: OnyxEntry<ReportActions>): ReportAction[] => getSortedReportActionsForDisplay(allReportActions, ifUserCanPerformWriteAction, true, undefined, reportID),
+        selector: getSortedReportActionsForDisplay,
     });
     // The list shows the text of every action, and the created action shows the welcome message, which is the room or workspace description
     const reportIDToName = useReportIDToNameMapForReportIDs([

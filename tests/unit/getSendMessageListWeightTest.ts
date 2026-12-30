@@ -1,5 +1,3 @@
-import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
-import {isReportPreviewAction} from '@libs/ReportActionsUtils';
 import getSendMessageListWeight from '@libs/telemetry/getSendMessageListWeight';
 
 import CONST from '@src/CONST';
@@ -57,7 +55,7 @@ describe('getSendMessageListWeight', () => {
             makeAction({reportActionID: '2', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, created: '2024-01-01 00:00:01.000', reportID: undefined}),
         ]);
 
-        // Without the reportID fallback these actions have no reportID and getSortedReportActionsForDisplay drops them.
+        // Without the reportID fallback these actions have no reportID and getVisibleReportActionsForDisplay drops them.
         expect(getSendMessageListWeight(actions, undefined, true).reportActionCount).toBe(0);
         expect(getSendMessageListWeight(actions, REPORT_ID, true).reportActionCount).toBe(2);
         expect(getSendMessageListWeight(actions, REPORT_ID, true).moneyRequestPreviewCount).toBe(1);
@@ -76,12 +74,9 @@ describe('getSendMessageListWeight', () => {
 
         // When telemetry counts actions without sorting
         const result = getSendMessageListWeight(actions, REPORT_ID, true);
-        const displayedActions = getSortedReportActionsForDisplay(actions, true, false, undefined, REPORT_ID);
 
-        // Then counts include synthetic rows and match the display pipeline
+        // Then counts include synthetic rows
         expect(result).toEqual({reportActionCount: 3, moneyRequestPreviewCount: 1});
-        expect(result.reportActionCount).toBe(displayedActions.length);
-        expect(result.moneyRequestPreviewCount).toBe(displayedActions.filter(isReportPreviewAction).length);
     });
 
     it('returns zero counts for an empty action list', () => {

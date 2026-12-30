@@ -167,11 +167,6 @@ Onyx.connectWithoutView({
 let environmentURL: string;
 getEnvironmentURL().then((url: string) => (environmentURL = url));
 
-/** Undefined until the environment lookup finishes. */
-function getLoadedEnvironmentURL(): string | undefined {
-    return environmentURL;
-}
-
 let oldDotEnvironmentURL: string;
 getOldDotEnvironmentURL().then((url: string) => (oldDotEnvironmentURL = url));
 
@@ -1855,6 +1850,40 @@ function withDEWRoutedActionsObject(reportActions: OnyxEntry<ReportActions>): On
         }
         return acc;
     }, {});
+}
+
+// Onyx replaces report values on writes. Arrays supplied by callers can be mutable and must bypass this cache.
+const sortedReportActionsWithInvisibleCache = new WeakMap<ReportActions, {environmentURL: string; actions: ReportAction[]}>();
+
+/**
+ * This method returns the report actions that are ready for display in the ReportActionsList.
+ * Unfiltered results for immutable Onyx objects are shared. Callers must not mutate the returned array.
+ * The report actions need to be sorted by created timestamp first, and reportActionID second
+ * to ensure they will always be displayed in the same order (in case multiple actions have the same timestamp).
+ * This is all handled with getSortedReportActions() which is used by several other methods to keep the code DRY.
+ */
+function getSortedReportActionsForDisplay(reportActions: OnyxEntry<ReportActions> | ReportAction[]): ReportAction[] {
+    const canCache = reportActions && !Array.isArray(reportActions);
+    if (canCache) {
+        const cached = sortedReportActionsWithInvisibleCache.get(reportActions);
+        if (cached && cached.environmentURL === environmentURL) {
+            return cached.actions;
+        }
+    }
+
+    if (!reportActions) {
+        return [];
+    }
+
+    const baseURLAdjustedReportActions = Object.values(reportActions)
+        .filter(Boolean)
+        .map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
+    const sortedActions = getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
+    // Do not retain placeholder URLs while the asynchronous environment lookup is pending.
+    if (canCache && environmentURL) {
+        sortedReportActionsWithInvisibleCache.set(reportActions, {environmentURL, actions: sortedActions});
+    }
+    return sortedActions;
 }
 
 /**
@@ -6234,7 +6263,6 @@ function isPolicyCopyReportAction(action: OnyxInputOrEntry<ReportAction>): actio
 }
 
 export {
-    getLoadedEnvironmentURL,
     hasCrossBorderPayForReimbursement,
     hasSiblingPayReportAction,
     isActionableWhisper,
@@ -6300,6 +6328,7 @@ export {
     getReportActionText,
     getSystemMessageDisplayState,
     getSortedReportActions,
+    getSortedReportActionsForDisplay,
     replaceBaseURLInPolicyChangeLogAction,
     isCardBrokenConnectionAction,
     getCardConnectionBrokenMessage,

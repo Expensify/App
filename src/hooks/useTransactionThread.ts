@@ -1,17 +1,14 @@
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
-import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
-import {getOneTransactionThreadReportID} from '@libs/ReportActionsUtils';
-import {canUserPerformWriteAction} from '@libs/ReportUtils';
+import {getOneTransactionThreadReportID, getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAction, ReportActions} from '@src/types/onyx';
+import type {Report, ReportAction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
-import useReportIsArchived from './useReportIsArchived';
 import useReportTransactionsCollection from './useReportTransactionsCollection';
 
 type UseTransactionThreadParams = {
@@ -28,14 +25,6 @@ type UseTransactionThreadResult = {
     parentReportActionForTransactionThread: ReportAction | undefined;
 };
 
-function selectTransactionThreadReportActions(
-    canPerformWriteAction: boolean,
-    transactionThreadReportID: string | undefined,
-    reportActions: OnyxEntry<ReportActions> | undefined,
-): ReportAction[] {
-    return getSortedReportActionsForDisplay(reportActions, canPerformWriteAction, true, undefined, transactionThreadReportID ?? undefined);
-}
-
 function useTransactionThread({reportID, report, allReportActions, isOffline}: UseTransactionThreadParams): UseTransactionThreadResult {
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`);
 
@@ -49,11 +38,8 @@ function useTransactionThread({reportID, report, allReportActions, isOffline}: U
 
     const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, allReportActions ?? [], isOffline, reportTransactionIDsForThread);
 
-    const isReportArchived = useReportIsArchived(reportID);
-    const canPerformWriteAction = canUserPerformWriteAction(report, isReportArchived);
-
     const [transactionThreadReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`, {
-        selector: (reportActions: OnyxEntry<ReportActions>) => selectTransactionThreadReportActions(!!canPerformWriteAction, transactionThreadReportID, reportActions),
+        selector: getSortedReportActionsForDisplay,
     });
 
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);

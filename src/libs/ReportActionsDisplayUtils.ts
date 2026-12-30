@@ -1,19 +1,11 @@
-/** Filters and sorts report actions for display. */
+/** Filters report actions for display. */
 import type {VisibleReportActions} from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {
-    getLoadedEnvironmentURL,
-    getSortedReportActions,
-    isCreatedAction,
-    isReportActionDeprecated,
-    isTaskAction,
-    replaceBaseURLInPolicyChangeLogAction,
-    withDEWRoutedActionsArray,
-} from './ReportActionsUtils';
+import {isCreatedAction, isReportActionDeprecated, isTaskAction} from './ReportActionsUtils';
 import {getLastVisibleAction, isReportActionVisible, isReportActionVisibleAsLastAction} from './ReportUtils';
 
 /**
@@ -48,53 +40,6 @@ function getLastVisibleActionIncludingTransactionThread(
     }
 
     return parentLastAction;
-}
-
-// Onyx replaces report values on writes. Arrays supplied by callers can be mutable and must bypass this cache.
-const sortedReportActionsWithInvisibleCache = new WeakMap<ReportActions, {environmentURL: string; actions: ReportAction[]}>();
-
-/**
- * This method returns the report actions that are ready for display in the ReportActionsList.
- * Unfiltered results for immutable Onyx objects are shared. Callers must not mutate the returned array.
- * The report actions need to be sorted by created timestamp first, and reportActionID second
- * to ensure they will always be displayed in the same order (in case multiple actions have the same timestamp).
- * This is all handled with getSortedReportActions() which is used by several other methods to keep the code DRY.
- */
-function getSortedReportActionsForDisplay(
-    reportActions: OnyxEntry<ReportActions> | ReportAction[],
-    canUserPerformWriteAction?: boolean,
-    shouldIncludeInvisibleActions = false,
-    visibleReportActionsData?: VisibleReportActions,
-    reportID?: string,
-    currentUserAccountID?: number,
-): ReportAction[] {
-    const environmentURL = getLoadedEnvironmentURL();
-    const canCache = shouldIncludeInvisibleActions && reportActions && !Array.isArray(reportActions);
-    if (canCache) {
-        const cached = sortedReportActionsWithInvisibleCache.get(reportActions);
-        if (cached && cached.environmentURL === environmentURL) {
-            return cached.actions;
-        }
-    }
-
-    let filteredReportActions: ReportAction[] = [];
-    if (!reportActions) {
-        return [];
-    }
-
-    if (shouldIncludeInvisibleActions) {
-        filteredReportActions = Object.values(reportActions).filter(Boolean);
-    } else {
-        filteredReportActions = getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID);
-    }
-
-    const baseURLAdjustedReportActions = filteredReportActions.map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
-    const sortedActions = getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
-    // Do not retain placeholder URLs while the asynchronous environment lookup is pending.
-    if (canCache && environmentURL) {
-        sortedReportActionsWithInvisibleCache.set(reportActions, {environmentURL, actions: sortedActions});
-    }
-    return sortedActions;
 }
 
 /** Returns display-visible stored actions without sorting or adding synthetic workflow actions. */
@@ -137,4 +82,4 @@ function doesReportHaveVisibleActions(reportID: string, reportActionsParam: Onyx
     return visibleReportActionsWithoutTaskSystemMessage.length > 0;
 }
 
-export {doesReportHaveVisibleActions, getLastVisibleActionIncludingTransactionThread, getSortedReportActionsForDisplay, getVisibleReportActionsForDisplay};
+export {doesReportHaveVisibleActions, getLastVisibleActionIncludingTransactionThread, getVisibleReportActionsForDisplay};

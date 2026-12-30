@@ -1,5 +1,4 @@
-import {getSortedReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
-import {getIOUActionForTransactionID, getIOUActionsByTransactionID} from '@libs/ReportActionsUtils';
+import {getIOUActionForTransactionID, getIOUActionsByTransactionID, getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
 import {getLastVisibleAction, getLastVisibleActionMessage} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -140,7 +139,7 @@ describe('ReportActionsUtils', () => {
 
     test('[ReportActionsUtils] getSortedReportActionsForDisplay on 10k ReportActions', async () => {
         await waitForBatchedUpdates();
-        await measureFunction(() => getSortedReportActionsForDisplay(reportActions, true));
+        await measureFunction(() => getSortedReportActionsForDisplay(reportActions));
     });
 
     test('[ReportActionsUtils] getLastClosedReportAction on 10k ReportActions', async () => {

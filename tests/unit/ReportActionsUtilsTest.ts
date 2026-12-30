@@ -7,7 +7,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import getReportURLForCurrentContext from '@libs/Navigation/helpers/getReportURLForCurrentContext';
 import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
-import {getSortedReportActionsForDisplay, doesReportHaveVisibleActions} from '@libs/ReportActionsDisplayUtils';
+import {doesReportHaveVisibleActions, getVisibleReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
 import {isExpenseReport, shouldReportActionBeVisible, isReportActionVisible, getLastVisibleAction, getLastVisibleActionMessage} from '@libs/ReportUtils';
 
 import IntlStore from '@src/languages/IntlStore';
@@ -97,6 +97,7 @@ import {
     isReportActionFromCurrentUser,
     shouldHideNewMarker,
     wasActionTakenByCurrentUser,
+    getSortedReportActionsForDisplay,
 } from '../../src/libs/ReportActionsUtils';
 import {buildOptimisticCreatedReportForUnapprovedAction} from '../../src/libs/ReportUtils';
 import ONYXKEYS from '../../src/ONYXKEYS';
@@ -954,28 +955,7 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getSortedReportActionsForDisplay', () => {
-        it('lists a whisper only for the account it is whispered to', () => {
-            const WHISPER_TARGET_ACCOUNT_ID = 959;
-            const whisper: ReportAction = {
-                created: '2022-11-09 22:27:01.825',
-                reportActionID: '9590',
-                reportID: '1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
-                message: [{html: 'whisper', type: 'COMMENT', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
-            };
-
-            // Given a report whose only action is a comment whispered to one account
-            // When the visible actions are sorted for display for a given account
-            const getListedIDsFor = (accountID: number) => getSortedReportActionsForDisplay([whisper], true, false, undefined, undefined, accountID).map((action) => action.reportActionID);
-
-            // Then the whisper's target gets the whisper
-            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toEqual([whisper.reportActionID]);
-
-            // Then anyone else does not, because the whisper is targeted to someone else
-            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
-        });
-
-        it('should filter out non-whitelisted actions', () => {
+        it('should sort the newest action first and keep the CREATED action last', () => {
             const input: ReportAction[] = [
                 {
                     created: '2022-11-13 22:27:01.825',
@@ -1083,8 +1063,31 @@ describe('ReportActionsUtils', () => {
             // eslint-disable-next-line rulesdir/prefer-at
             const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2), input[1]];
 
-            const result = getSortedReportActionsForDisplay(input, true);
+            const result = getSortedReportActionsForDisplay(input);
             expect(result).toStrictEqual(expectedOutput);
+        });
+    });
+
+    describe('getVisibleReportActionsForDisplay', () => {
+        it('lists a whisper only for the account it is whispered to', () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisper: ReportAction = {
+                created: '2022-11-09 22:27:01.825',
+                reportActionID: '9590',
+                reportID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                message: [{html: 'whisper', type: 'COMMENT', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a report whose only action is a comment whispered to one account
+            // When the visible actions are listed for a given account
+            const getListedIDsFor = (accountID: number) => getVisibleReportActionsForDisplay([whisper], true, undefined, undefined, accountID).map((action) => action.reportActionID);
+
+            // Then the whisper's target gets the whisper
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toEqual([whisper.reportActionID]);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
         });
 
         it('should not show moved transaction system message when expense is moved from personal space', () => {
@@ -1118,7 +1121,7 @@ describe('ReportActionsUtils', () => {
             };
 
             const input: ReportAction[] = [movedTransactionAction, addCommentAction];
-            const result = getSortedReportActionsForDisplay(input, true);
+            const result = getVisibleReportActionsForDisplay(input, true);
 
             expect(result).toStrictEqual([addCommentAction]);
         });
@@ -1215,11 +1218,10 @@ describe('ReportActionsUtils', () => {
                 },
             ];
 
-            // Expected output should have the `CREATED` action at last and `CLOSED` action removed
-            // eslint-disable-next-line rulesdir/prefer-at
-            const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2, -1), input[1]];
+            // Expected output should have the `CLOSED` action removed
+            const expectedOutput: ReportAction[] = input.slice(0, -1);
 
-            const result = getSortedReportActionsForDisplay(input, true);
+            const result = getVisibleReportActionsForDisplay(input, true);
             expect(result).toStrictEqual(expectedOutput);
         });
 
@@ -1266,7 +1268,7 @@ describe('ReportActionsUtils', () => {
                     message: [{html: '', type: 'Action type', text: 'Action text'}],
                 },
             ];
-            const result = getSortedReportActionsForDisplay(input, true);
+            const result = getVisibleReportActionsForDisplay(input, true);
             input.pop();
             expect(result).toStrictEqual(input);
         });
@@ -1354,8 +1356,8 @@ describe('ReportActionsUtils', () => {
                 },
             ];
 
-            // When the report actions are sorted for display with the second parameter (canUserPerformWriteAction) set to false (to simulate a report that has been archived)
-            const result = getSortedReportActionsForDisplay(input, false);
+            // When the report actions are filtered for display with the second parameter (canUserPerformWriteAction) set to false (to simulate a report that has been archived)
+            const result = getVisibleReportActionsForDisplay(input, false);
             // The output should correctly filter out the actionable whisper types for "join," "invite," and "create room" because the report is archived.
             // Taking these actions not only doesn't make sense from a UX standpoint,  but also leads to server errors since such actions are not possible.
             const expectedOutput: ReportAction[] = input.filter(
@@ -1413,8 +1415,8 @@ describe('ReportActionsUtils', () => {
                 },
             ];
 
-            // When sorted for display with write access enabled
-            const result = getSortedReportActionsForDisplay(input, true);
+            // When filtered for display with write access enabled
+            const result = getVisibleReportActionsForDisplay(input, true);
 
             // Then the whisper with deleted set should be filtered out, leaving only the ADD_COMMENT
             expect(result).toStrictEqual([input.at(0)]);

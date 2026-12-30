@@ -33,7 +33,6 @@ type PaginationConfig = PaginationCommonConfig & {
     initialCommand: ApiCommand;
     previousCommand: ApiCommand;
     nextCommand: ApiCommand;
-    additionalReadyPromise?: Promise<void>;
 };
 
 type PaginationConfigMapValue = PaginationCommonConfig & {
@@ -50,10 +49,10 @@ const resources = new Map<ReportActionsCollectionKey, OnyxCollection<ReportActio
 // Local cache of Onyx pages objects
 const pages = new Map<OnyxPagesKey, OnyxCollection<Pages>>();
 
-function registerPaginationConfig({initialCommand, previousCommand, nextCommand, additionalReadyPromise = Promise.resolve(), ...config}: PaginationConfig): Promise<void> {
+function registerPaginationConfig({initialCommand, previousCommand, nextCommand, ...config}: PaginationConfig): Promise<void> {
     const resourceSnapshot = Promise.withResolvers<void>();
     const pageSnapshot = Promise.withResolvers<void>();
-    const readyPromise = Promise.all([resourceSnapshot.promise, pageSnapshot.promise, additionalReadyPromise]).then(() => undefined);
+    const readyPromise = Promise.all([resourceSnapshot.promise, pageSnapshot.promise]).then(() => undefined);
 
     const commonConfig = {...config, readyPromise};
     paginationConfigs.set(initialCommand, {...commonConfig, type: 'initial'});
