@@ -1326,6 +1326,47 @@ describe('CreateBillPage', () => {
         expect(discardReceiptSpy).toHaveBeenCalledWith(corruptedPDF.uri);
     });
 
+    it('lets the user dismiss a PDF attachment error without removing an existing valid PDF', async () => {
+        // Given the Create bill page with a valid PDF attached and a password-protected PDF error shown
+        const validPDF: FileObject = {
+            name: 'valid.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/valid.pdf',
+        };
+        const protectedPDF: FileObject = {
+            name: 'locked.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/locked.pdf',
+        };
+
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        mockPickedFiles = [validPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+        });
+
+        mockPDFValidationMode = 'password';
+        mockPickedFiles = [protectedPDF];
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+        await waitFor(() => {
+            expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+        });
+
+        // When the user presses the Dismiss button next to the PDF error
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the PDF error and its dismiss button disappear while the existing valid PDF stays attached
+        expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
+        expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'})).not.toBeOnTheScreen();
+        expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+    });
+
     it('deletes unused native durable copies on replace, remove, rejection, and discard, but keeps the submitted copy', async () => {
         // Given durable native PDF copies in the receipts folder
         const firstPDF: FileObject = {

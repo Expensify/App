@@ -4,10 +4,10 @@ import AttachmentPicker from '@components/AttachmentPicker';
 import AccountAvatar from '@components/Avatar/connected/AccountAvatar';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import DatePicker from '@components/DatePicker';
-import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
@@ -37,6 +37,7 @@ import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWith
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -64,7 +65,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
     const theme = useTheme();
-    const icons = useMemoizedLazyExpensifyIcons(['ReceiptPlus']);
+    const icons = useMemoizedLazyExpensifyIcons(['Close', 'ReceiptPlus']);
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const receiverAccountID = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.accountID);
     const receiverDisplayName = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.displayName);
@@ -85,6 +86,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
         canSubmitAttachment,
         openPDFPicker,
         removeAttachment,
+        dismissAttachmentError,
         acceptValidatedPDF,
         rejectPendingPDF,
         markAttachmentSubmitted,
@@ -241,11 +243,27 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                             />
                         )}
                         {!!attachmentError && (
-                            <DotIndicatorMessage
-                                style={[styles.formError, styles.mt3]}
-                                type="error"
-                                messages={{attachmentError}}
-                            />
+                            <View style={[styles.flexRow, styles.alignItemsCenter, formSpacingStyles.fieldMessage]}>
+                                <FormHelpMessage
+                                    message={attachmentError}
+                                    style={[styles.flex1, styles.mt0, styles.mb0]}
+                                />
+                                <Tooltip text={translate('common.dismiss')}>
+                                    <PressableWithFeedback
+                                        onPress={dismissAttachmentError}
+                                        style={styles.ml2}
+                                        role={CONST.ROLE.BUTTON}
+                                        accessibilityLabel={translate('common.dismiss')}
+                                        sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.DISMISS_PDF_ERROR}
+                                        shouldUseAutoHitSlop
+                                    >
+                                        <Icon
+                                            fill={theme.icon}
+                                            src={icons.Close}
+                                        />
+                                    </PressableWithFeedback>
+                                </Tooltip>
+                            </View>
                         )}
                     </View>
                     <InputWrapper
