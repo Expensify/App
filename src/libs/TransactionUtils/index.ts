@@ -1623,8 +1623,9 @@ function isTransactionOwner(transaction: OnyxEntry<Transaction>, cardList: OnyxE
     /**
      * The transaction should belong to the current user if its card is in Onyx. Note that cash transactions are also
      * linked to a "cash card".
+     * An admin who updates a member's card leaves a partial entry in their own card list, so only an entry that names its cardholder counts.
      */
-    return !!cardList?.[transaction?.cardID ?? CONST.DEFAULT_NUMBER_ID];
+    return !!cardList?.[transaction?.cardID ?? CONST.DEFAULT_NUMBER_ID]?.accountID;
 }
 
 export {

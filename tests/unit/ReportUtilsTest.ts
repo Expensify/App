@@ -9103,6 +9103,19 @@ describe('ReportUtils', () => {
             expect(canCardholderEdit).toBe(true);
         });
 
+        it('should not treat a card list entry without a cardholder as a card that the viewer holds', async () => {
+            // Given an unreported managed card expense of another member, and the entry that updating their card leaves in the card list of the admin
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98107, true);
+            const cardTransaction = {...transaction, cardID: 123};
+            const cardList = {123: {...createRandomExpensifyCard(123), accountID: undefined}};
+
+            // When the admin checks whether they can edit the expense
+            const canAdminEdit = canEditMoneyRequest(trackExpenseAction, cardTransaction, undefined, false, selfDMReport, workspace, undefined, false, undefined, cardList);
+
+            // Then editing is not offered, because only an entry that names its cardholder is a card of the viewer
+            expect(canAdminEdit).toBe(false);
+        });
+
         it('should let a card admin move an unreported managed card expense of another member to a report', async () => {
             // Given an unreported managed card expense with a track action in another member's self DM, and a viewer who is an admin of the card's workspace
             const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98102, true);
