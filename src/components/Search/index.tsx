@@ -146,6 +146,12 @@ import SortableColumnMenu from './SortableColumnMenu';
 import TaskSearchView from './TaskSearchView';
 import TripSearchView from './TripSearchView';
 
+/** The next page is loaded once this many rows or fewer are left below somebody who scrolls down, so that it is there before they get to the end */
+const NEXT_PAGE_LEAD_ROWS = 30;
+
+/** Moving by fewer rows than this is the list settling after it opened, not somebody scrolling down */
+const SCROLLED_DOWN_MIN_ROWS = 5;
+
 type SearchProps = {
     /**
      * The query whose results are on screen. While a new search loads, the page keeps showing the previous results, so until the new ones
@@ -1119,9 +1125,8 @@ function Search({
 
     // rebuilds report ends too, only a scroll moves the visible rows; not onScroll, it's a worklet on native
     const hasScrolledSinceLastEndRef = useRef(true);
-    const onViewableItemsChanged = () => {
-        hasScrolledSinceLastEndRef.current = true;
-    };
+    // The last row that was in view when this search opened
+    const openingRowRef = useRef<{hash: number; index: number} | undefined>(undefined);
 
     const fetchMoreResults = useCallback(() => {
         if (isShowingPreviousSnapshot) {
@@ -1224,6 +1229,26 @@ function Search({
         currentSearchKey,
         shouldCalculateNextPageTotals,
     ]);
+
+    const onViewableItemsChanged: CommonSearchViewProps['onViewableItemsChanged'] = ({viewableItems}) => {
+        hasScrolledSinceLastEndRef.current = true;
+
+        const lastVisibleRow = Math.max(...viewableItems.map((item) => item.index ?? -1));
+        if (lastVisibleRow < 0) {
+            return;
+        }
+        if (openingRowRef.current?.hash !== hash) {
+            openingRowRef.current = {hash, index: lastVisibleRow};
+        }
+
+        // The list itself asks for the next page less than one window before its end, which is too late for somebody who scrolls fast.
+        // A page that failed is left to the end of the list, so that it isn't asked for again on every row. So are grouped lists, because
+        // a group can be two rows of the list, so its rows can't be compared with the number of groups.
+        const hasScrolledDown = lastVisibleRow - openingRowRef.current.index >= SCROLLED_DOWN_MIN_ROWS;
+        if (hasScrolledDown && !validGroupBy && !didLastLivePageFail && stableSortedData.length - 1 - lastVisibleRow <= NEXT_PAGE_LEAD_ROWS) {
+            fetchMoreResults();
+        }
+    };
 
     // Ask again for a page that never arrived, either because a search was still running when the list hit
     // its end or because a first-page response replaced it. Both leave the request with nothing to retry it.
