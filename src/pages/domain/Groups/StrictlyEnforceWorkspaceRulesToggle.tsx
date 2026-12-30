@@ -1,6 +1,9 @@
+import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import {isInstantSubmitEnabled} from '@libs/PolicyUtils';
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
@@ -23,10 +26,15 @@ type StrictlyEnforceWorkspaceRulesToggleProps = {
 function StrictlyEnforceWorkspaceRulesToggle({domainAccountID, groupID}: StrictlyEnforceWorkspaceRulesToggleProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {showConfirmModal} = useConfirmModal();
 
     const [group] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
         selector: selectGroupByID(groupID),
     });
+
+    const preferredPolicyID = group?.restrictedPrimaryPolicyID;
+    const isPreferredPolicyEnabled = !!group?.enableRestrictedPrimaryPolicy && !!preferredPolicyID;
+    const [isPreferredPolicyInstantSubmit] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${preferredPolicyID}`, {selector: isInstantSubmitEnabled});
 
     const [enableStrictPolicyRulesPendingAction] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {
         selector: domainSecurityGroupSettingPendingActionSelector('enableStrictPolicyRules', groupID),
@@ -37,6 +45,8 @@ function StrictlyEnforceWorkspaceRulesToggle({domainAccountID, groupID}: Strictl
 
     const isEnabled = !!group?.enableStrictPolicyRules;
 
+    const isDisabled = isPreferredPolicyEnabled && !!isPreferredPolicyInstantSubmit && !isEnabled;
+
     return (
         <View style={styles.mv3}>
             <ToggleSettingOptionRow
@@ -45,6 +55,15 @@ function StrictlyEnforceWorkspaceRulesToggle({domainAccountID, groupID}: Strictl
                 switchAccessibilityLabel={translate('domain.groups.strictlyEnforceWorkspaceRules')}
                 switchSentryLabel={CONST.SENTRY_LABEL.DOMAIN.GROUPS.STRICTLY_ENFORCE_WORKSPACE_RULES_SWITCH}
                 shouldPlaceSubtitleBelowSwitch
+                disabled={isDisabled}
+                disabledAction={() => {
+                    showConfirmModal({
+                        title: translate('workspace.distanceRates.oopsNotSoFast'),
+                        prompt: translate('domain.groups.strictlyEnforceWorkspaceRulesDisabledMessage'),
+                        confirmText: translate('common.buttonConfirm'),
+                        shouldShowCancelButton: false,
+                    });
+                }}
                 isActive={isEnabled}
                 onToggle={(enabled) => {
                     if (!group) {
