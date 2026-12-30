@@ -1,8 +1,7 @@
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import blurElement from '@libs/blurElement';
-import DomUtils from '@libs/DomUtils';
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
 import getButtonState from '@libs/getButtonState';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 
@@ -71,7 +70,7 @@ function BaseMiniContextMenuItem({
                 onPress={onPress}
                 onMouseDown={(event) => {
                     if (!ReportActionComposeFocusManager.isFocused() && !ReportActionComposeFocusManager.isEditFocused()) {
-                        blurElement(DomUtils.getActiveElement());
+                        blurActiveElement();
                         return;
                     }
 
