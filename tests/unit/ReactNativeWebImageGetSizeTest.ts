@@ -68,7 +68,7 @@ describe('react-native-web ImageLoader.getSize', () => {
         finishLoading(4032, 3024);
         await waitForBatchedUpdates();
 
-        // Then only the success callback runs
+        // Then only the success callback runs, because react-native-image-size reads the size through these callbacks
         expect(onSuccess).toHaveBeenCalledWith(4032, 3024);
         expect(onFailure).not.toHaveBeenCalled();
         expect(decode).not.toHaveBeenCalled();

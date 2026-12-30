@@ -125,6 +125,6 @@
     0.22.0 makes `Image.getSize` wait for `image.decode()`, which unpacks the whole picture, before it returns the size. 0.21.4 returned it as soon as the size was known. The App asks for the size of picked and dropped photos one after another, so choosing several photos waited until each one was unpacked. The wait doesn't catch broken files either, because a failed decode counts as success. The patch returns the size when the file has loaded. `load` still waits for the decode, so pictures drawn by `Image` don't change.
     ```
   
-- Upstream PR/issue: 🛑
-- E/App issue: 🛑
-- PR introducing patch: TBD
+- Upstream PR/issue: 🛑, not reported yet. The library's `master` still waits for the decode
+- E/App issue: 🛑, to be linked once it exists
+- PR introducing patch: https://github.com/Expensify/App/pull/111553
