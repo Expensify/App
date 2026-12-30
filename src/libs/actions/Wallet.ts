@@ -133,11 +133,11 @@ function verifyIdentity(parameters: VerifyIdentityParams) {
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_WALLET_ONFIDO>> = [
         {
-            onyxMethod: Onyx.METHOD.MERGE,
+            // A completed session must not start again while either verification page waits for navigation.
+            onyxMethod: Onyx.METHOD.SET,
             key: ONYXKEYS.RAM_ONLY_WALLET_ONFIDO,
             value: {
                 isLoading: false,
-                errors: null,
             },
         },
     ];
