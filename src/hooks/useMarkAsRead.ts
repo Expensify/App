@@ -453,19 +453,22 @@ function useMarkAsRead({
             return;
         }
         const lastReadTime = report?.lastReadTime ?? '';
-        if (!isVisible || !Visibility.hasFocus() || !isFocused || isHiddenFromUser) {
-            heldOpeningReadRef.current = {readTimeAfterLoad: lastReadTime, ...heldRead};
+        const {openingTime, readTimeAfterLoad = lastReadTime} = heldRead;
+        const hasReadTimeChangedAfterLoad = readTimeAfterLoad !== lastReadTime;
+        const isAway = !isVisible || !Visibility.hasFocus() || !isFocused || isHiddenFromUser;
+        if (isAway && !hasReadTimeChangedAfterLoad) {
+            heldOpeningReadRef.current = {openingTime, readTimeAfterLoad};
             return;
         }
         heldOpeningReadRef.current = null;
-        // The load can show that the report was already read, for example on another device
+        // The load or another tab can show that the report was already read
         if (!isReportUnreadValue) {
+            readActionSkippedRef.current = false;
             return;
         }
-        const {openingTime, readTimeAfterLoad = lastReadTime} = heldRead;
         const isNewestMessageFromBeforeOpening = getReportLastVisibleActionCreated(report, transactionThreadReport) <= openingTime;
         // A read time that changed while the user was away wins, for example a comment marked as unread in another tab
-        if (readTimeAfterLoad !== lastReadTime) {
+        if (hasReadTimeChangedAfterLoad) {
             if (isNewestMessageFromBeforeOpening) {
                 readActionSkippedRef.current = false;
             }
@@ -486,12 +489,13 @@ function useMarkAsRead({
     });
 
     // The load can finish while the user is on another screen or in another window, so this runs again when the user is back.
+    // It also runs when the read time changes, because reading the report in another tab and marking the same comment as unread again ends at the same read time.
     useEffect(() => {
         if (hasUnloadedNewerActions) {
             return;
         }
         completeHeldOpeningRead();
-    }, [hasUnloadedNewerActions, isVisible, isFocused, isHiddenFromUser, appFocusCount]);
+    }, [hasUnloadedNewerActions, isVisible, isFocused, isHiddenFromUser, appFocusCount, report?.lastReadTime]);
 
     return {markNewestActionAsRead, completeSkippedMarkAsRead};
 }
