@@ -219,10 +219,10 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
                                     onInputChange={handleAmountChange}
                                     errorText={amountError}
                                     onSubmitEditing={saveCondition}
-                                    // Only when the admin asked for a condition, so opening a step's condition doesn't bring up the keyboard.
-                                    // Adding one focuses after the page has slid in, since focusing while it moves makes the slide jerky.
+                                    // The hook focuses an amount shown on open only after the page has slid in, since focusing while it moves
+                                    // makes the slide jerky. `autoFocus` covers picking the amount condition once the page is open.
                                     autoFocus={!!editedCondition}
-                                    ref={isAddingCondition ? (ref) => inputCallbackRef(isTextInputRef(ref) ? ref : null) : undefined}
+                                    ref={(ref) => inputCallbackRef(isTextInputRef(ref) ? ref : null)}
                                 />
                                 {!amountError && hasOverLimitAmount && (
                                     <FormHelpMessage
