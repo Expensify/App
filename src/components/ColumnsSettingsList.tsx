@@ -69,8 +69,8 @@ type ColumnsSettingsListProps<TColumnID extends string> = {
     /** The default columns for the active group-by mode when no customization has been applied */
     defaultGroupColumns?: TColumnID[];
 
-    /** Callback fired with the updated column list when the user saves changes */
-    onSave: (columns: TColumnID[]) => void;
+    /** Callback fired with the column list after and before the user's changes when they press Save */
+    onSave: (selectedColumns: TColumnID[], initialSelectedColumns: TColumnID[]) => void;
 
     /** Callback fired when the user resets the columns. When provided, it replaces resetting the selection in place */
     onReset?: () => void;
@@ -135,6 +135,7 @@ function ColumnsSettingsList<TColumnID extends string>({
     });
 
     const selectedColumnIds = columns.filter((col) => col.isSelected).map((col) => col.columnId);
+    const [initialSelectedColumnIds] = useState(selectedColumnIds);
 
     const allColumnsList = sortColumns(
         columns.map(({columnId, isSelected}) => {
@@ -240,7 +241,7 @@ function ColumnsSettingsList<TColumnID extends string>({
     };
 
     const handleSave = () => {
-        onSave(selectedColumnIds);
+        onSave(selectedColumnIds, initialSelectedColumnIds);
     };
 
     const isResetColumnsVisible = shouldShowResetColumns ?? !isDefaultState;

@@ -84,7 +84,7 @@ describe('ColumnsSettingsList search', () => {
         fireEvent.press(screen.getByText('Save'));
 
         // Then the save keeps both the earlier selection and the one made under the search
-        expect(onSave).toHaveBeenCalledWith([...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT]);
+        expect(onSave).toHaveBeenCalledWith([...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT], DEFAULT_COLUMNS);
     });
 
     it('shows a no results message when no column matches', () => {
@@ -137,7 +137,10 @@ describe('ColumnsSettingsList search', () => {
         fireEvent.press(screen.getByText('Save'));
 
         // Then the default expense columns the groups showed are saved with Merchant, instead of being dropped as if they were unchecked
-        expect(onSave).toHaveBeenCalledWith([CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL, ...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT]);
+        expect(onSave).toHaveBeenCalledWith(
+            [CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL, ...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT],
+            [CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL, ...DEFAULT_COLUMNS],
+        );
     });
 });
 
@@ -163,6 +166,6 @@ describe('ColumnsSettingsList reset link', () => {
 
         // Then the reset brings back the defaults in their order and hides the link, so saving keeps the table as it was
         expect(screen.queryByText('Reset columns')).not.toBeOnTheScreen();
-        expect(onSave).toHaveBeenCalledWith(tableColumns);
+        expect(onSave).toHaveBeenCalledWith(tableColumns, tableColumns);
     });
 });

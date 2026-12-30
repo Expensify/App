@@ -44,15 +44,15 @@ function getVisibleTableColumns<TColumn extends string>({availableColumns, defau
  * Returns the columns to save, or undefined when the user changed nothing.
  * It keeps previously saved columns that this workspace doesn't offer, since other workspaces may offer them.
  *
- * @param currentColumns - what the table already shows
+ * @param initialSelectedColumns - the column list before the changes
  */
 function getTableColumnsToSave(
     selectedColumns: readonly string[],
-    currentColumns: readonly string[],
+    initialSelectedColumns: readonly string[],
     savedColumns: readonly string[] | undefined,
     availableColumns: readonly string[],
 ): string[] | undefined {
-    if (arraysEqual(selectedColumns, currentColumns)) {
+    if (arraysEqual(selectedColumns, initialSelectedColumns)) {
         return undefined;
     }
 

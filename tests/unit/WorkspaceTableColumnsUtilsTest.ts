@@ -67,8 +67,8 @@ describe('TableColumnsUtils', () => {
     });
 
     describe('getTableColumnsToSave', () => {
-        it('saves nothing when the pick matches what the table shows', () => {
-            // Given the columns settings page shows the table's current columns
+        it('saves nothing when the user saves without changes', () => {
+            // Given no saved selection
             // When the user saves without changes
             const columnsToSave = getTableColumnsToSave(['status', 'name'], ['status', 'name'], undefined, AVAILABLE_COLUMNS);
 

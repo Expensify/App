@@ -24,11 +24,11 @@ describe('useWorkspaceTableColumns', () => {
         jest.clearAllMocks();
     });
 
-    it('saves nothing when the user saves the columns the table shows', () => {
-        // Given no saved selection, so the table shows its defaults
+    it('saves nothing when the user saves without changes', () => {
+        // Given no saved selection
         const columns = renderColumns(undefined);
 
-        // When the user saves the columns the table already shows
+        // When the user saves without changes
         columns.saveColumns(['member', 'customField1', 'role'], ['member', 'customField1', 'role'], AVAILABLE_COLUMNS);
 
         // Then nothing is saved

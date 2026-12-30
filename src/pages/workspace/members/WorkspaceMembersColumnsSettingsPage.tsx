@@ -55,8 +55,8 @@ function WorkspaceMembersColumnsSettingsPage({route}: WorkspaceMembersColumnsSet
                 currentColumns={visibleColumns}
                 requiredColumns={new Set(WORKSPACE_MEMBERS_REQUIRED_COLUMNS)}
                 getColumnLabel={(column) => getWorkspaceMembersColumnLabel(column, translate, toLocaleOrdinalWithWords, shouldUseOrdinalApproverLabel)}
-                onSave={(selectedColumns) => {
-                    saveColumns(selectedColumns, visibleColumns, availableColumns);
+                onSave={(selectedColumns, initialSelectedColumns) => {
+                    saveColumns(selectedColumns, initialSelectedColumns, availableColumns);
                     Navigation.goBack();
                 }}
                 onReset={() => {

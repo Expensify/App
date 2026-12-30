@@ -15,11 +15,11 @@ function useWorkspaceTableColumns(tableID: WorkspaceCustomColumnsTableID) {
     /**
      * Saves the user's selection if they changed it.
      *
-     * @param currentColumns - what the table already shows
+     * @param initialSelectedColumns - the column list before the changes
      * @param availableColumns - the columns this workspace supports
      */
-    const saveColumns = (selectedColumns: readonly string[], currentColumns: readonly string[], availableColumns: readonly string[]) => {
-        const columnsToSave = getTableColumnsToSave(selectedColumns, currentColumns, savedColumns, availableColumns);
+    const saveColumns = (selectedColumns: readonly string[], initialSelectedColumns: readonly string[], availableColumns: readonly string[]) => {
+        const columnsToSave = getTableColumnsToSave(selectedColumns, initialSelectedColumns, savedColumns, availableColumns);
         if (columnsToSave) {
             setTableColumns(tableID, columnsToSave, savedColumns);
         }
