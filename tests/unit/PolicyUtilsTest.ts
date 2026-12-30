@@ -4446,6 +4446,42 @@ describe('PolicyUtils', () => {
                 expect(findPolicyTagAtLevel(dependentLevelTags, '30', 'California:100:South')?.name).toBe('30');
             });
 
+            it('lists the tags of a level once, however many tags that are not stored under their name are looked up', () => {
+                // Given a dependent level whose tags are stored under their full path and count how many times they are listed
+                let listedCount = 0;
+                const countedLevelTags = new Proxy<PolicyTags>(
+                    {
+                        'California:100:North:20': {name: '20', enabled: true, rules: {parentTagsFilter: '^California\\:100\\:North$'}},
+                        'California:100:South:20': {name: '20', enabled: true, 'GL Code': '2222', rules: {parentTagsFilter: '^California\\:100\\:South$'}},
+                        'California:100:South:30': {name: '30', enabled: true, rules: {parentTagsFilter: '^California\\:100\\:South$'}},
+                    },
+                    {
+                        ownKeys: (target) => {
+                            listedCount++;
+                            return Reflect.ownKeys(target);
+                        },
+                    },
+                );
+
+                // When the tags of several expenses are looked up
+                const glCodes = [
+                    findPolicyTagAtLevel(countedLevelTags, '20', 'California:100:South'),
+                    findPolicyTagAtLevel(countedLevelTags, '20', 'California:100:North'),
+                    findPolicyTagAtLevel(countedLevelTags, '30', 'California:100:South'),
+                    findPolicyTagAtLevel(countedLevelTags, '30', 'California:100:North'),
+                    findPolicyTagAtLevel(countedLevelTags, 'Nonexistent', 'California:100:North'),
+                ].map((tag) => (tag ? `${tag.name}/${tag['GL Code'] ?? ''}` : undefined));
+
+                // Then every lookup is right, the first stored tag with the name and the parent wins, and the level was listed once
+                expect(glCodes).toEqual(['20/2222', '20/', '30/', undefined, undefined]);
+                expect(listedCount).toBe(1);
+
+                // And a tag change that saves a new tags object is read again
+                const changedLevelTags: PolicyTags = {'California:100:North:40': {name: '40', enabled: true, rules: {parentTagsFilter: '^California\\:100\\:North$'}}};
+                expect(findPolicyTagAtLevel(changedLevelTags, '40', 'California:100:North')?.name).toBe('40');
+                expect(findPolicyTagAtLevel(changedLevelTags, '20', 'California:100:North')).toBeUndefined();
+            });
+
             it('returns undefined when the name exists at the level but under a different parent', () => {
                 expect(findPolicyTagAtLevel(dependentLevelTags, '20', 'California:100:South')).toBeUndefined();
                 expect(findPolicyTagAtLevel(dependentLevelTags, '30', 'California:100:North')).toBeUndefined();
