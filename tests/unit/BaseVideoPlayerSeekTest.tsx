@@ -92,7 +92,7 @@ describe('BaseVideoPlayer seek and replay', () => {
         jest.mocked(useVolumeState).mockReturnValue(createMock<ReturnType<typeof useVolumeState>>({}));
     });
 
-    it('follows replay from zero after seeking backward from the end', () => {
+    it('plays from the dropped position after seeking backward from the end', () => {
         // Given a finished video followed by an unacknowledged paused seek
         const view = render(
             <BaseVideoPlayer
@@ -108,18 +108,24 @@ describe('BaseVideoPlayer seek and replay', () => {
         act(() => getControls().onSeek?.(35));
         expect(getControls().position).toBe(35);
 
-        // When Play restarts the finished video before the seek is acknowledged
+        // When Play is pressed before the paused player reports the seek
         act(() => getControls().togglePlayCurrentVideo());
-        expect(replayVideo).toHaveBeenCalledTimes(1);
-        expect(playVideo).not.toHaveBeenCalled();
 
-        // Then the old seek cannot freeze the controls while the replay advances from zero
-        for (const currentTime of [0, 0.1, 1]) {
+        // Then playback continues from the dropped position instead of replaying from zero
+        expect(playVideo).toHaveBeenCalledTimes(1);
+        expect(replayVideo).not.toHaveBeenCalled();
+
+        // And the controls follow the player once it reports times from the dropped position
+        for (const currentTime of [35, 35.1, 36]) {
             mockUseEvent.mockImplementation((_player, eventName) => {
                 if (eventName === 'timeUpdate') {
                     return {currentTime};
                 }
                 return eventName === 'playingChange' ? {isPlaying: true} : {status: 'readyToPlay'};
+            });
+            const timeUpdateListener = mockUseEventListener.mock.calls.findLast((call) => call[1] === 'timeUpdate')?.[2];
+            act(() => {
+                timeUpdateListener?.({currentTime, bufferedPosition: 0, currentLiveTimestamp: null, currentOffsetFromLive: null});
             });
             view.rerender(
                 <BaseVideoPlayer

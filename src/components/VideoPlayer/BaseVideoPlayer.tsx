@@ -207,7 +207,8 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         // finished and should be replayed. We rely on the position rather than the `isEnded` flag because
         // changing the playback speed can spuriously clear `isEnded` on iOS (the playbackRate write briefly
         // resumes playback and fires `playingChange`), which would otherwise make Play a no-op at the end.
-        if (duration > 0 && currentTime >= duration - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS) {
+        // A paused player sends no time updates, so `position` is used to include a seek made after the video ended.
+        if (duration > 0 && position >= duration - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS) {
             allowSharedAutoPlayRef.current = true;
             // Replay starts a new timeline, so a seek made after the video ended must not hide its updates.
             setSeekTargetPosition(null);
@@ -217,7 +218,7 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
 
         allowSharedAutoPlayRef.current = true;
         playVideo();
-    }, [isOffline, isCurrentlyURLSet, isLoading, currentTime, duration, playVideo, updateCurrentURLAndReportID, url, report, reportID, pauseVideo, replayVideo, setSeekTargetPosition]);
+    }, [isOffline, isCurrentlyURLSet, isLoading, position, duration, playVideo, updateCurrentURLAndReportID, url, report, reportID, pauseVideo, replayVideo, setSeekTargetPosition]);
 
     const hideControl = useCallback(() => {
         if (isEnded || isSeeking) {
@@ -332,12 +333,13 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         onSourceLoaded?.(event);
     });
 
+    // `position` includes a paused seek, which the player has not reported yet, so moving the element keeps it.
     useEffect(() => {
-        if (currentTime <= 0) {
+        if (position <= 0) {
             return;
         }
-        savedCurrentTimeRef.current = currentTime;
-    }, [currentTime]);
+        savedCurrentTimeRef.current = position;
+    }, [position]);
 
     useEffect(() => {
         if (!videoPlayerRef.current.duration) {
