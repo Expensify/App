@@ -10,7 +10,6 @@ import useVerticalScrollbarWidth from '@hooks/useVerticalScrollbarWidth';
 import {turnOffMobileSelectionMode, turnOnMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {canUseCssPositionSticky} from '@libs/DeviceCapabilities';
 import {canMeasureText} from '@libs/measureTextWidth';
-import {hasKey} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import type {StoredTableColumnWidths} from '@src/types/onyx/TableColumnWidths';
@@ -67,14 +66,8 @@ function isTableListHeaderElement(child: React.ReactNode): child is ReactElement
 }
 
 /**
- * Builds the Proxy exposed through the Table's ref, forwarding to `tableMethods` first and
- * falling back to FlashList's own methods (e.g. `scrollToIndex`).
- *
- * This is a standalone top-level function (rather than being inlined in the `useImperativeHandle`
- * callback) because OXC's React Compiler currently fails to compile a component when a generic type
- * cast referencing the component's own type parameters (e.g. `as TableHandle<DataType, ColumnKey, FilterKey>`)
- * appears inside a nested closure. That bailout is silent (no build warning) and disables automatic
- * memoization for the entire file, which is what previously caused an infinite FlashList re-render.
+ * Builds the handle exposed through the Table's ref: the table methods, plus the FlashList methods callers use.
+ * Row indexes are shifted past the sticky column header row, which the list renders before the data.
  */
 function createTableHandle<DataType extends TableData, ColumnKey extends string = string, FilterKey extends string = string>(
     tableMethods: TableMethods<ColumnKey, FilterKey>,
@@ -82,67 +75,30 @@ function createTableHandle<DataType extends TableData, ColumnKey extends string 
     getProcessedData: () => Array<TableRow<DataType>>,
     tableListMetadata: TableListMetadata,
 ): TableHandle<DataType, ColumnKey, FilterKey> {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the Proxy also forwards FlashList's members, which the type of its tableMethods target cannot express
-    return new Proxy(tableMethods, {
-        get: (target, property) => {
-            if (hasKey(target, property)) {
-                return target[property];
+    const hasSyntheticRows = tableListMetadata.listDataRowOffset !== 0;
+
+    return {
+        ...tableMethods,
+        getProcessedData,
+        scrollToIndex: (params) => listRef.current?.scrollToIndex(hasSyntheticRows ? {...params, index: getListIndex(params.index, tableListMetadata)} : params),
+        scrollToItem: (params) => listRef.current?.scrollToItem(params),
+        scrollToOffset: (params) => listRef.current?.scrollToOffset(params),
+        getLayout: (index) => listRef.current?.getLayout(hasSyntheticRows ? getListIndex(index, tableListMetadata) : index),
+        computeVisibleIndices: () => {
+            const visibleIndices = listRef.current?.computeVisibleIndices();
+            if (!visibleIndices || !hasSyntheticRows) {
+                return visibleIndices;
             }
-
-            if (property === 'getProcessedData') {
-                return getProcessedData;
-            }
-
-            if (property === 'scrollToIndex') {
-                const scrollToIndex = listRef.current?.scrollToIndex;
-                if (tableListMetadata.listDataRowOffset === 0 || !scrollToIndex) {
-                    return scrollToIndex;
-                }
-
-                return (params: Parameters<FlashListRef<DataType>['scrollToIndex']>[0]) =>
-                    scrollToIndex({
-                        ...params,
-                        index: getListIndex(params.index, tableListMetadata),
-                    });
-            }
-
-            if (property === 'getLayout') {
-                const getLayout = listRef.current?.getLayout;
-                if (tableListMetadata.listDataRowOffset === 0 || !getLayout) {
-                    return getLayout;
-                }
-
-                return (index: number) => getLayout(getListIndex(index, tableListMetadata));
-            }
-
-            if (property === 'computeVisibleIndices') {
-                const computeVisibleIndices = listRef.current?.computeVisibleIndices;
-                if (tableListMetadata.listDataRowOffset === 0 || !computeVisibleIndices) {
-                    return computeVisibleIndices;
-                }
-
-                return () => getDataVisibleIndices(computeVisibleIndices(), tableListMetadata);
-            }
-
-            if (property === 'getFirstVisibleIndex') {
-                const computeVisibleIndices = listRef.current?.computeVisibleIndices;
-                const getFirstVisibleIndex = listRef.current?.getFirstVisibleIndex;
-                if (tableListMetadata.listDataRowOffset === 0 || !computeVisibleIndices) {
-                    return getFirstVisibleIndex;
-                }
-
-                return () => {
-                    const {startIndex} = getDataVisibleIndices(computeVisibleIndices(), tableListMetadata);
-                    return startIndex;
-                };
-            }
-
-            // FlashListRef uses ScrollView as a type, which the Strict API does not provide, so this lookup is untyped.
-            const list = listRef.current;
-            const listValue: unknown = list ? Reflect.get(list, property) : undefined;
-            return listValue;
+            return getDataVisibleIndices(visibleIndices, tableListMetadata);
         },
-    }) as TableHandle<DataType, ColumnKey, FilterKey>;
+        getFirstVisibleIndex: () => {
+            const list = listRef.current;
+            if (!list || !hasSyntheticRows) {
+                return list?.getFirstVisibleIndex();
+            }
+            return getDataVisibleIndices(list.computeVisibleIndices(), tableListMetadata).startIndex;
+        },
+    };
 }
 
 type TableContentProps<DataType extends TableData, ColumnKey extends string, FilterKey extends string> = TableProps<DataType, ColumnKey, FilterKey> & {
@@ -379,8 +335,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         canStickColumnHeaderInScroller,
     });
     /**
-     * Exposes table control methods through the ref.
-     * Uses a Proxy to also forward FlashList methods (like scrollToIndex).
+     * Exposes table control methods through the ref, along with the FlashList methods callers use (like scrollToIndex).
      */
     useImperativeHandle(ref, () => createTableHandle(tableMethods, listRef, () => processedData, tableListMetadata));
 

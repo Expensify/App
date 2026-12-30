@@ -562,6 +562,7 @@ describe('SearchActions', () => {
             delegateAccountID?: number,
         ) {
             return rejectMoneyRequestsOnSearch({
+                personalDetailsByLogins: {},
                 hash: 123,
                 selectedTransactions,
                 comment: 'rejecting',
@@ -723,6 +724,7 @@ describe('SearchActions', () => {
                 allReportsTransactionsAndViolations,
                 allTransactions,
                 rules: undefined,
+                personalDetailsByLogins: {},
             });
 
             // Then the bulk reject still sends the expense, because the report index alone would miss it and drop its ID

@@ -239,27 +239,12 @@ function DynamicReviewPage() {
         // module mirror synchronously, so reading it afterwards would only ever return our own write back.
         if (!displacedCarouselRef.current) {
             const active = getActiveTransactionIDs();
-            if (active.ids) {
-                displacedCarouselRef.current = {
-                    ids: active.ids,
-                    source: active.source ?? undefined,
-                    snapshotHash: active.snapshotHash ?? undefined,
-                    descriptors: active.descriptors ?? undefined,
-                };
-            } else {
-                // The mirror wins as this tab's own carousel, but it's empty here, so take another web tab's stored carousel with its hash and descriptors.
-                const [storedTransactionIDs, storedSnapshotHash, storedSiblingDescriptors] = await Onyx.multiGet([
-                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
-                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
-                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
-                ]);
-                displacedCarouselRef.current = {
-                    ids: storedTransactionIDs ?? [],
-                    source: undefined,
-                    snapshotHash: storedSnapshotHash,
-                    descriptors: storedSiblingDescriptors,
-                };
-            }
+            displacedCarouselRef.current = {
+                ids: active.ids ?? [],
+                source: active.source ?? undefined,
+                snapshotHash: active.snapshotHash ?? undefined,
+                descriptors: active.descriptors ?? undefined,
+            };
         }
 
         const siblingTransactionIDsList = transactions.map((transaction) => transaction.transactionID);

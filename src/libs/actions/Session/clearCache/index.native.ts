@@ -1,6 +1,6 @@
 import Log from '@libs/Log';
 
-import {CachesDirectoryPath, readDir, unlink} from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 
 import type ClearCache from './types';
 
@@ -8,15 +8,16 @@ import type ClearCache from './types';
 const clearStorage: ClearCache = async () => {
     // iOS restricts deletion of the entire caches directory, requiring us to individually remove its contents
     // For additional context, see: https://github.com/Expensify/App/pull/75894
-    const files = await readDir(CachesDirectoryPath);
-    const results = await Promise.allSettled(files.map((file) => unlink(file.path)));
+    const cacheDir = ReactNativeBlobUtil.fs.dirs.CacheDir;
+    const paths = (await ReactNativeBlobUtil.fs.ls(cacheDir)).map((name) => `${cacheDir}/${name}`);
+    const results = await Promise.allSettled(paths.map((path) => ReactNativeBlobUtil.fs.unlink(path)));
 
     for (const [index, result] of results.entries()) {
         if (result.status === 'fulfilled') {
             continue;
         }
 
-        const fileName = files.at(index)?.path ?? 'unknown path';
+        const fileName = paths.at(index) ?? 'unknown path';
         Log.warn(`Failed to delete cache file: ${fileName}`, String(result.reason));
     }
 };

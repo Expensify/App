@@ -7,6 +7,7 @@ import TransactionItemRow from '@components/TransactionItemRow';
 import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
@@ -17,25 +18,35 @@ import useRowHighlightAnimation from '@hooks/useRowHighlightAnimation';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
+import useTransactionRBRMessages from '@hooks/useTransactionRBRMessages';
 
 import {getCardDescription} from '@libs/CardUtils';
 import ControlSelection from '@libs/ControlSelection';
 import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
-import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
-import {getReportRowCards, getReportRowPolicyCategories, getTransactionRejectErrorKey, getVisibleReportRowViolations, isSelectableReportTransaction} from '@libs/MoneyRequestReportUtils';
+import {isTranslationKeyError} from '@libs/ErrorUtils';
+import getTransactionMissingFieldError from '@libs/getTransactionMissingFieldError';
+import getTransactionRowAccessibilityLabel from '@libs/getTransactionRowAccessibilityLabel';
+import {
+    getReportRowCards,
+    getReportRowErrors,
+    getReportRowPolicyCategories,
+    getVisibleReportRowViolations,
+    isSelectableReportTransaction,
+    isTransactionShowingScanErrorOnly,
+} from '@libs/MoneyRequestReportUtils';
+import type {ReportRowErrors} from '@libs/MoneyRequestReportUtils';
 import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
-import {getTransactionAccessibilityName, getTransactionPendingAction} from '@libs/TransactionUtils';
+import {getTransactionPendingAction} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
-import {clearError} from '@userActions/Transaction';
+import {clearError, clearScanError} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardList, Policy, PolicyCategories, PolicyTagLists, Report, TransactionViolations} from '@src/types/onyx';
+import type {Card, CardList, Policy, PolicyCategories, PolicyTagLists, Report, TransactionViolations} from '@src/types/onyx';
 import type {Errors, TranslationKeyErrors} from '@src/types/onyx/OnyxCommon';
-import type {ReceiptError, ReceiptErrors} from '@src/types/onyx/Transaction';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -107,11 +118,17 @@ type MoneyRequestReportTransactionItemBodyProps = Omit<MoneyRequestReportTransac
     /** Violations of this transaction the current user can see */
     violations: TransactionViolations;
 
+    /** The transaction's errors, split between the error under the row and the red text inside it */
+    rowErrors: ReportRowErrors<TransactionWithOptionalHighlight>;
+
     /** The transaction's category from the policy categories */
     policyCategories?: PolicyCategories;
 
     /** The transaction's card from the card list */
     nonPersonalAndWorkspaceCards: CardList;
+
+    /** The transaction's card, which decides the expense type the row reads */
+    card: OnyxEntry<Card>;
 
     /** Inline-edit values from `useTransactionInlineEdit`. Undefined on narrow layouts where the hook is skipped. */
     inlineEdit?: InlineEditValues;
@@ -125,6 +142,7 @@ type MoneyRequestReportTransactionItemBodyProps = Omit<MoneyRequestReportTransac
 function MoneyRequestReportTransactionItemBody({
     transaction,
     violations,
+    rowErrors,
     report,
     policy,
     policyCategories,
@@ -141,6 +159,7 @@ function MoneyRequestReportTransactionItemBody({
     taxAmountColumnSize,
     onArrowRightPress,
     nonPersonalAndWorkspaceCards,
+    card,
     isLastItem = false,
     shouldShowTableAtMediumWidth = false,
     transactionThreadReportID,
@@ -148,7 +167,8 @@ function MoneyRequestReportTransactionItemBody({
     animatedHighlightStyle,
     shouldSkipDeferRBR = false,
 }: MoneyRequestReportTransactionItemBodyProps) {
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
+    const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {isEditingCell, wasRecentlyEditingCell} = useEditingCellState();
@@ -156,6 +176,15 @@ function MoneyRequestReportTransactionItemBody({
     const {isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const {shouldUseNarrowLayout} = useResponsiveLayoutOnWideRHP();
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowPress} = useCopyableTextRowPress();
+    // The row's name replaces what screen readers would read inside it, so it ends with the same red text the row shows,
+    // then the error under it
+    const rowErrorHTML = useTransactionRBRMessages({
+        transaction: rowErrors.rowTransaction,
+        violations,
+        report,
+        missingFieldError: getTransactionMissingFieldError(rowErrors.rowTransaction, report, translate),
+        transactionThreadReportID,
+    });
 
     const [shouldDisableHoverStyle, setShouldDisableHoverStyle] = useState(false);
     // Keep this ref local so React Compiler can prove the after-render event mutations are safe.
@@ -176,46 +205,24 @@ function MoneyRequestReportTransactionItemBody({
     }
     const pendingAction = getTransactionPendingAction(transaction);
 
-    // `Transaction.errors` also carries receipt errors, which are objects rendered by their own save/delete UI, so
-    // keep only the plain message errors here.
-    const messageErrorEntries = Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null);
-    const messageErrors: Errors = Object.fromEntries(messageErrorEntries);
-
-    const rejectErrorKey = getTransactionRejectErrorKey(transaction);
-    const rejectError: TranslationKeyErrors = rejectErrorKey ? {[rejectErrorKey]: {translationKey: 'iou.rejectReport.couldNotRejectExpense'}} : {};
     // Same check Select All and shift+click ranges use, so this checkbox is disabled exactly for the rows they skip.
     const isSelectable = isSelectableReportTransaction(transaction);
-
-    // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
-    const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
-    const transactionErrors: Errors | TranslationKeyErrors = latestMessageErrors ?? rejectError;
+    const {transactionErrors, rowTransaction, isDismissingScanErrorOnly} = rowErrors;
     const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
-    const coveredErrorMessages = new Set(
-        [...messageErrorEntries.map((entry) => entry[1]), ...Object.values(latestMessageErrors ?? {})]
-            .filter((error): error is string => typeof error === 'string')
-            .map((error) => error.trim())
-            .filter(Boolean),
-    );
 
-    // The error row below owns transaction.errors messages, so the row's own red line keeps only receipt errors
-    // whose message isn't already represented in messageErrors.
-    const receiptErrors: ReceiptErrors = Object.fromEntries(
-        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => {
-            const errorValue: unknown = entry[1];
-            if (!isReceiptError(errorValue)) {
-                return false;
-            }
-            const receiptMessage = errorValue.message?.trim();
-            return !receiptMessage || !coveredErrorMessages.has(receiptMessage);
-        }),
-    );
-    const rowTransaction = hasTransactionErrors && !rejectErrorKey ? {...transaction, errors: receiptErrors} : transaction;
+    // The expense finished moving even when its scan did not start, so a skipped scan must not dim the row the
+    // way a pending action does.
+    const isShowingScanErrorOnly = isTransactionShowingScanErrorOnly(transaction);
 
     // The last row keeps its bottom border but hides it, so the row height stays the same when a row is added below it.
     // FlashList ignores size changes of 1px or less, so a border that appears later would be covered by the next row.
     const lastRowBorderStyle = isLastItem && styles.borderTransparent;
 
     const dismissTransactionError = () => {
+        if (isDismissingScanErrorOnly) {
+            clearScanError(transaction.transactionID);
+            return;
+        }
         clearError(transaction.transactionID);
     };
 
@@ -291,11 +298,20 @@ function MoneyRequestReportTransactionItemBody({
         queueMicrotask(() => setShouldDisableHoverStyle(true));
     }, [wasRecentlyEditingCell]);
 
-    const transactionAccessibilityName = getTransactionAccessibilityName(transaction, translate);
+    const errorMessageRowText = Object.values<Errors[string] | TranslationKeyErrors[string]>(transactionErrors)
+        .map((error) => (isTranslationKeyError(error) ? translate(error.translationKey) : error))
+        .filter(Boolean)
+        .join(' ');
+    const transactionAccessibilityLabel = getTransactionRowAccessibilityLabel(transaction, report, policy, card, {
+        translate,
+        dateFnsLocale,
+        convertToDisplayString,
+        errorHTML: [rowErrorHTML, errorMessageRowText].filter(Boolean).join(' '),
+    });
     // Web has no accessibility hint, so "View details" is read at the end of the row's name there
     const {accessibilityLabel: rowAccessibilityLabel, accessibilityHint: rowAccessibilityHint} = getContextMenuAccessibilityProps({
-        accessibilityLabel: transactionAccessibilityName || translate('iou.viewDetails'),
-        accessibilityHint: transactionAccessibilityName ? translate('iou.viewDetails') : undefined,
+        accessibilityLabel: transactionAccessibilityLabel || translate('iou.viewDetails'),
+        accessibilityHint: transactionAccessibilityLabel ? translate('iou.viewDetails') : undefined,
     });
 
     return (
@@ -354,7 +370,7 @@ function MoneyRequestReportTransactionItemBody({
                             checkboxSentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REQUEST_REPORT_TRANSACTION_ITEM_CHECKBOX}
                             columns={columns}
                             isDisabled={!isSelectable}
-                            style={[transactionRowStyle, hasTransactionErrors && styles.offlineFeedbackPending]}
+                            style={[transactionRowStyle, hasTransactionErrors && !isShowingScanErrorOnly && styles.offlineFeedbackPending]}
                             onButtonPress={() => {
                                 handleOnPress(transaction.transactionID);
                             }}
@@ -468,6 +484,7 @@ function MoneyRequestReportTransactionItem({
         <Body
             transaction={transaction}
             violations={violations}
+            rowErrors={getReportRowErrors(transaction)}
             report={report}
             policy={policy}
             policyCategories={policyCategories}
@@ -484,6 +501,7 @@ function MoneyRequestReportTransactionItem({
             columns={columns}
             onArrowRightPress={onArrowRightPress}
             nonPersonalAndWorkspaceCards={cards}
+            card={card}
             isLastItem={isLastItem}
             shouldShowTableAtMediumWidth={shouldShowTableAtMediumWidth}
             transactionThreadReportID={transactionThreadReportID}

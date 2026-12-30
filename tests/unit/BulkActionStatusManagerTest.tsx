@@ -123,14 +123,14 @@ describe('BulkActionStatusManager', () => {
 
     it('opens over a report in the RHP, and waits for a menu on top of it to close', async () => {
         // Given a report open in the RHP, with the menu that starts the bulk action open on top of it
-        await Onyx.set(ONYXKEYS.MODAL, {isVisible: true, type: CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED, willAlertModalBecomeVisible: true, isPopover: true});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: true, isModalComponentVisible: true, isPopover: true});
         await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.APPROVE});
         render(<BulkActionStatusManager />);
         await waitForBatchedUpdatesWithAct();
         expect(screen.queryByText('bulkAction.approvingTitle')).toBeNull();
 
         // When the menu closes and the report stays open
-        await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: false});
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {isModalComponentVisible: false});
         await waitForBatchedUpdatesWithAct();
 
         // Then the modal shows, because the user is still on the report they ran it from
@@ -263,7 +263,7 @@ describe('BulkActionStatusManager', () => {
 
     it('waits for the menu that started the bulk action to close before showing it', async () => {
         // Given a bulk pay that just started while the Pay menu is still closing
-        await Onyx.set(ONYXKEYS.MODAL, {isVisible: true, isPopover: true});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: true, isModalComponentVisible: true, isPopover: true});
         await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.PAY});
 
         render(<BulkActionStatusManager />);
@@ -273,7 +273,7 @@ describe('BulkActionStatusManager', () => {
         expect(screen.queryByText('bulkAction.payingTitle')).toBeNull();
 
         // When the menu has closed
-        await Onyx.set(ONYXKEYS.MODAL, {isVisible: false});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: false});
         await waitForBatchedUpdatesWithAct();
 
         // Then the bulk pay shows
