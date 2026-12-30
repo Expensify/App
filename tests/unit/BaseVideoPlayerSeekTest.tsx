@@ -6,6 +6,8 @@ import VideoPlayerControls from '@components/VideoPlayer/VideoPlayerControls';
 import {usePlaybackActionsContext, usePlaybackStateContext} from '@components/VideoPlayerContexts/PlaybackContext';
 import {useVolumeState} from '@components/VideoPlayerContexts/VolumeContext';
 
+import CONST from '@src/CONST';
+
 import type {VideoPlayer} from 'expo-video';
 import type {ReactNode} from 'react';
 
@@ -92,7 +94,7 @@ describe('BaseVideoPlayer seek and replay', () => {
         jest.mocked(useVolumeState).mockReturnValue(createMock<ReturnType<typeof useVolumeState>>({}));
     });
 
-    it('follows replay from zero after seeking backward from the end', () => {
+    it('returns to the end after releasing a seek, then follows replay from zero', () => {
         // Given a finished video followed by an unacknowledged paused seek
         const view = render(
             <BaseVideoPlayer
@@ -105,8 +107,13 @@ describe('BaseVideoPlayer seek and replay', () => {
         act(() => {
             endListener?.();
         });
+        // When the user releases a backward drag before the player reports the seek
+        act(() => getControls().onSeekStart?.());
         act(() => getControls().onSeek?.(35));
-        expect(getControls().position).toBe(35);
+        act(() => getControls().onSeekEnd?.(false));
+
+        // Then the controls return to the end before Play, matching the pending replay
+        expect(getControls().position).toBe(60);
 
         // When Play restarts the finished video before the seek is acknowledged
         act(() => getControls().togglePlayCurrentVideo());
@@ -130,5 +137,89 @@ describe('BaseVideoPlayer seek and replay', () => {
             );
             expect(getControls().position).toBe(currentTime);
         }
+
+        // When the user seeks again after replay has advanced
+        act(() => getControls().onSeekStart?.());
+        act(() => getControls().onSeek?.(35));
+        act(() => getControls().onSeekEnd?.(false));
+
+        // Then ordinary seeks still retain their target while awaiting a player update
+        expect(getControls().position).toBe(35);
+    });
+
+    it.each([
+        {duration: 0, currentTime: 0, expectedPosition: 35},
+        {duration: 60, currentTime: 20, expectedPosition: 35},
+        {duration: 60, currentTime: 60 - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS - 0.01, expectedPosition: 35},
+        {duration: 60, currentTime: 60 - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS, expectedPosition: 60 - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS},
+    ])('uses replay eligibility for a paused seek at $currentTime with duration $duration', ({duration, currentTime, expectedPosition}) => {
+        // Given a paused player without a playToEnd event
+        jest.mocked(useVideoPlayer).mockReturnValue(createMock<VideoPlayer>({playing: false, duration}));
+        mockUseEvent.mockImplementation((_player, eventName) => {
+            if (eventName === 'timeUpdate') {
+                return {currentTime};
+            }
+            return eventName === 'playingChange' ? {isPlaying: false} : {status: 'readyToPlay'};
+        });
+        render(
+            <BaseVideoPlayer
+                url="https://example.com/video.mp4"
+                reportID="1"
+                videoDuration={duration}
+            />,
+        );
+
+        // When a paused drag ends before the player acknowledges the target
+        act(() => getControls().onSeekStart?.());
+        act(() => getControls().onSeek?.(35));
+        act(() => getControls().onSeekEnd?.(false));
+
+        // Then only a position eligible for replay suppresses the optimistic seek
+        expect(getControls().position).toBe(expectedPosition);
+    });
+
+    it('allows ordinary seeks after a completed player reports a backward seek', () => {
+        // Given a completed player whose ended flag has not been cleared by playback
+        const view = render(
+            <BaseVideoPlayer
+                url="https://example.com/video.mp4"
+                reportID="1"
+                videoDuration={60}
+            />,
+        );
+        const endListener = mockUseEventListener.mock.calls.findLast((call) => call[1] === 'playToEnd')?.[2];
+        act(() => {
+            endListener?.();
+        });
+        act(() => getControls().onSeek?.(35));
+
+        // When the player acknowledges the backward seek while still paused
+        mockUseEvent.mockImplementation((_player, eventName) => {
+            if (eventName === 'timeUpdate') {
+                return {currentTime: 35};
+            }
+            return eventName === 'playingChange' ? {isPlaying: false} : {status: 'readyToPlay'};
+        });
+        view.rerender(
+            <BaseVideoPlayer
+                url="https://example.com/video.mp4"
+                reportID="1"
+                videoDuration={60}
+            />,
+        );
+
+        // Then the controls follow the acknowledged position and Play does not replay
+        expect(getControls().position).toBe(35);
+        act(() => getControls().togglePlayCurrentVideo());
+        expect(playVideo).toHaveBeenCalledTimes(1);
+        expect(replayVideo).not.toHaveBeenCalled();
+
+        // When another paused drag ends before its target is acknowledged
+        act(() => getControls().onSeekStart?.());
+        act(() => getControls().onSeek?.(45));
+        act(() => getControls().onSeekEnd?.(false));
+
+        // Then the stale ended flag does not prevent an ordinary optimistic seek
+        expect(getControls().position).toBe(45);
     });
 });
