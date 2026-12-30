@@ -17,7 +17,6 @@ jest.mock('@hooks/useAccessibilityAnnouncement', () => jest.fn());
 
 let mockIsScreenReaderActive = false;
 jest.mock('@libs/Accessibility', () => ({
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- __esModule is the interop flag Jest's module mocks need
     __esModule: true,
     default: {useScreenReaderStatus: () => mockIsScreenReaderActive},
 }));
