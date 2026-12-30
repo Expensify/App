@@ -24,7 +24,7 @@ type BaseImageProps = {
     /** The static asset or URI source of the image */
     source: ExpoImageSource | Omit<ImageURISource, 'cache'> | ImageRequireSource | undefined;
 
-    /** Local URL of a cached copy to show instead of loading `source`. Only set on web. */
+    /** Local URL of a cached copy to show instead of loading `source`. On native it is the plain address, which finds the copy in the disk cache. */
     cachedUri?: string;
 
     /** Event for when the image is fully loaded and returns the natural dimensions of the image */

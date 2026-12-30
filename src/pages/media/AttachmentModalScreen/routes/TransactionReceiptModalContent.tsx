@@ -686,7 +686,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={saveCrop}
                     isLoading={isCropSaving}
-                    isDisabled={!cropRect || isCropSaving}
+                    // Native edits a downloaded copy, which can arrive after the photo is shown
+                    isDisabled={!cropRect || isCropSaving || (isNative && !sourceUri)}
                     style={styles.transactionReceiptButton}
                 >
                     <Button.Icon src={expensifyIcons.Checkmark} />

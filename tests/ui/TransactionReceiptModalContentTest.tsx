@@ -442,6 +442,33 @@ describe('TransactionReceiptModalContent', () => {
             expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]);
         });
 
+        it('keeps Save off until the copy it edits has arrived', async () => {
+            // Given a receipt that is already shown while its copy for editing still downloads
+            const download = Promise.withResolvers<string>();
+            jest.mocked(fetchImage).mockReturnValueOnce(download.promise);
+            jest.mocked(cropOrRotateImage).mockResolvedValue({uri: manipulatedUri, width: 640, height: 480, size: 12, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+            render(receiptViewer(remoteSourceA));
+            await waitFor(() => expect(fetchImage).toHaveBeenCalledTimes(1));
+
+            // When the user selects a crop and presses Save too early
+            fireEvent.press(screen.getByText('receipt.crop'));
+            fireEvent.press(screen.getByText('Select crop'));
+            fireEvent.press(screen.getByText('common.save'));
+
+            // Then the editor stays open, because closing it would lose the selection without saving it
+            expect(screen.getByText('common.save')).toBeOnTheScreen();
+            expect(cropOrRotateImage).not.toHaveBeenCalled();
+
+            // When the copy arrives and the user presses Save again
+            download.resolve(blobUrl1);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('common.save'));
+
+            // Then that copy is cropped
+            await waitFor(() => expect(cropOrRotateImage).toHaveBeenCalledTimes(1));
+            expect(jest.mocked(cropOrRotateImage).mock.calls.at(0)?.[0]).toBe(blobUrl1);
+        });
+
         it('discards a late download without replacing or revoking a local receipt', async () => {
             // Given the viewer is still waiting for the original image
             const download = Promise.withResolvers<string>();
