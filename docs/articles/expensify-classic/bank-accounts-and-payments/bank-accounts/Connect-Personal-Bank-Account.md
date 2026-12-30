@@ -36,12 +36,12 @@ After clicking **Add Deposit-Only Bank Account**, under **Settings > Accounts > 
 
 ## Why do I see a message asking me to add my bank account address?
 
-The message "We need your bank account address for compliance" appears when a U.S. deposit-only bank account you own is missing its address.
+The message "We need your bank account address for compliance" appears when a U.S. deposit-only bank account you own, usually your personal bank account, is missing its address.
 
 To add the address:
 
 1. Go to **Settings > Account > Wallet > Bank Accounts**.
-2. Find the deposit-only bank account with the message "In order to comply with our bank regulatory requirements, please update your bank account address."
+2. Find the bank account labeled **Deposit-only** with the message "In order to comply with our bank regulatory requirements, please update your bank account address."
 3. Select **Update**.
 4. Enter the street, city, state, and zip code in the **Address on Bank Account (PO Boxes not allowed)** fields.
 5. Save your changes.
