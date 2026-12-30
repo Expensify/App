@@ -89,6 +89,19 @@ describe('useInsightsExport', () => {
         expect(screen.getByLabelText('ready')).toBeTruthy();
     });
 
+    it('keeps the capture context through renders that change no capture', () => {
+        // Given a dashboard whose charts all read the capture context
+        const {result, rerender} = renderHook(() => useInsightsExport(CONST.INSIGHTS.DASHBOARD.SPEND, filters));
+        const {captureContext} = result.current;
+
+        // When the dashboard renders again and a chart reports that it is loading
+        rerender({});
+        act(() => result.current.captureContext.reportLoading('data', true));
+
+        // Then the context is the same object, because a new one would render every chart again
+        expect(result.current.captureContext).toBe(captureContext);
+    });
+
     it('waits for every chart and removes unmounted loading charts', async () => {
         // Given two charts still loading their data or renderer
         const {result} = renderHook(() => useInsightsExport(CONST.INSIGHTS.DASHBOARD.SPEND, filters));

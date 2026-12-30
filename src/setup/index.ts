@@ -111,6 +111,9 @@ export default function () {
             ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS,
             ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW,
             ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES,
+            ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+            ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
+            ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
             ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS,
             ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN,
             ONYXKEYS.RAM_ONLY_WALLET_ONFIDO,
@@ -165,6 +168,7 @@ export default function () {
         // The rest describe what one tab has on screen or has searched for, or what it has selected or filled in for an action it has not saved yet.
         ramOnlyKeysExcludedFromSync: [
             ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED,
+            ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED,
             ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE,
             ONYXKEYS.RAM_ONLY_DOMAIN_MEMBERS_SELECTED_FOR_MOVE,
             ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_BULK_EDIT,
@@ -176,6 +180,9 @@ export default function () {
             ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED,
             ONYXKEYS.RAM_ONLY_MODAL,
             ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW,
+            ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+            ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
+            ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
             ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS,
             ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL,
             ONYXKEYS.RAM_ONLY_MEMBERS_NEED_CATEGORY_MODAL,
@@ -213,7 +220,7 @@ export default function () {
 
     ReceiptStorage.sweepLeftovers();
 
-    // Runs before anything can read the carousel, so no screen sees the list left over from before the reload
+    // Runs before anything can read the carousel, so the first screen already has the restored Home "Review X expenses" list
     resetActiveTransactionIDsAfterReload();
 
     restoreHomeTodoReview();
