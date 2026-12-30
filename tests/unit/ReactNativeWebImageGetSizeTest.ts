@@ -1,13 +1,14 @@
+/** Verifies that the patched react-native-web returns the size of an image without waiting for the browser to decode it. */
 import type {Image as RNImage} from 'react-native';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-// Jest resolves react-native by default, so the patched react-native-web Image is loaded by its path
-const Image = jest.requireActual<{default: typeof RNImage}>('react-native-web/dist/exports/Image').default;
+// On web, react-native-image-size gets the size from this patched react-native-web module. Jest resolves the native variant by default, so the module is loaded by its path
+const ImageLoader = jest.requireActual<{default: Pick<typeof RNImage, 'getSize'>}>('react-native-web/dist/modules/ImageLoader').default;
 
 const PHOTO_URL = 'blob:http://localhost/photo';
 
-describe('react-native-web Image.getSize', () => {
+describe('react-native-web ImageLoader.getSize', () => {
     const originalDecode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
     let loadingImages: HTMLImageElement[];
     let decode: jest.Mock;
@@ -46,7 +47,7 @@ describe('react-native-web Image.getSize', () => {
     it('returns the size when the photo has loaded, without decoding it', async () => {
         // Given a photo whose size is requested
         const onSize = jest.fn();
-        Image.getSize(PHOTO_URL).then(onSize);
+        ImageLoader.getSize(PHOTO_URL).then(onSize);
 
         // When the file has loaded
         finishLoading(4032, 3024);
@@ -61,7 +62,7 @@ describe('react-native-web Image.getSize', () => {
         // Given a photo whose size is requested with callbacks
         const onSuccess = jest.fn();
         const onFailure = jest.fn();
-        Image.getSize(PHOTO_URL, onSuccess, onFailure);
+        ImageLoader.getSize(PHOTO_URL, onSuccess, onFailure);
 
         // When the file has loaded
         finishLoading(4032, 3024);
@@ -76,7 +77,7 @@ describe('react-native-web Image.getSize', () => {
     it('fails when the loaded file has no size', async () => {
         // Given a file the browser loads but can't read a size from
         const onFailure = jest.fn();
-        Image.getSize(PHOTO_URL).catch(onFailure);
+        ImageLoader.getSize(PHOTO_URL).catch(onFailure);
 
         // When it has loaded
         finishLoading(0, 0);
@@ -89,7 +90,7 @@ describe('react-native-web Image.getSize', () => {
     it('fails when the file cannot be loaded', async () => {
         // Given a file that is not an image
         const onFailure = jest.fn();
-        Image.getSize(PHOTO_URL).catch(onFailure);
+        ImageLoader.getSize(PHOTO_URL).catch(onFailure);
 
         // When loading fails
         loadingImages.at(0)?.dispatchEvent(new Event('error'));
