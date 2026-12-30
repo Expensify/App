@@ -14692,9 +14692,9 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         saveWorkflow: 'Workflow speichern',
         removeAdvancedSettingsTitle: 'Erweiterte Einstellungen entfernen?',
         removeAdvancedSettingsPrompt:
-            'Das Speichern in Einfach entfernt die Bedingungen dieses Workflows. Schritte, die bisher nur für Berichte über einem bestimmten Betrag galten, werden auf jeden Bericht angewendet.',
+            'Speichern in Einfach entfernt die Bedingungen dieses Workflows. Schritte, die bisher nur für Berichte über einem bestimmten Betrag galten, werden auf jeden Bericht angewendet.',
         saveAndRemove: 'Speichern und entfernen',
-        enterAmountError: 'Bitte gib einen gültigen Betrag ein',
+        enterAmountError: 'Gib einen Betrag größer als null ein.',
     },
 };
 export default translations;

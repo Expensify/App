@@ -4005,8 +4005,8 @@ ${amount} per ${merchant} - ${date}`,
         enterAmountError: 'Inserisci un importo valido',
         addCondition: 'Aggiungi condizione',
         editCondition: 'Modifica condizione',
-        whenShouldStepApprove: 'Quando dovrebbe approvare questo passaggio?',
-        stepApprovesOverAmount: ({amount}: {amount: string}) => `Questo passaggio approva solo i report superiori a ${amount}.`,
+        whenShouldStepApprove: 'Quando dovrebbe essere approvato questo passaggio?',
+        stepApprovesOverAmount: ({amount}: {amount: string}) => `Questo passaggio approva solo le note spese superiori a ${amount}.`,
     },
     workflowsApprovalForkPage: {
         title: 'Biforcazione di approvazione',
@@ -14624,9 +14624,9 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         saveWorkflow: 'Salva workflow',
         removeAdvancedSettingsTitle: 'Rimuovere le impostazioni avanzate?',
         removeAdvancedSettingsPrompt:
-            'Salvando in Semplice, le condizioni di questo flusso di lavoro vengono rimosse. I passaggi che si applicavano solo ai report sopra un determinato importo si applicheranno a ogni report.',
+            'Salvando in Semplice rimuoverai le condizioni di questo flusso di lavoro. I passaggi che si applicavano solo ai report oltre un certo importo si applicheranno a ogni report.',
         saveAndRemove: 'Salva e rimuovi',
-        enterAmountError: 'Inserisci un importo valido',
+        enterAmountError: 'Inserisci un importo maggiore di zero.',
     },
 };
 export default translations;
