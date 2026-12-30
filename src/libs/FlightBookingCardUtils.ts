@@ -11,6 +11,7 @@ import type FlightBookingCard from '@src/types/onyx/FlightBookingCard';
 import type {
     FlightBookingCardCheckout,
     FlightBookingCardFare,
+    FlightBookingCardFareRules,
     FlightBookingCardFee,
     FlightBookingCardFlight,
     FlightBookingCardItinerary,
@@ -457,6 +458,17 @@ function getAirportChanges(flights: FlightBookingCardFlight[]): Array<{arrival: 
     return changes;
 }
 
+/** Lists the bags a fare or leg includes, or says it includes none */
+function getBagsDescription(rules: FlightBookingCardFareRules, translate: LocalizedTranslate): string {
+    const bags = [...rules.carryOn, ...rules.checkedBags];
+    return bags.length > 0 ? bags.join(` ${CONST.DOT_SEPARATOR} `) : translate('flightBookingCard.noBagsIncluded');
+}
+
+/** The airline's change and refund rules, leaving out any it did not state */
+function getFareRulesDescription(rules: FlightBookingCardFareRules): string {
+    return [rules.change, rules.refund].filter((rule) => !!rule).join(` ${CONST.DOT_SEPARATOR} `);
+}
+
 /** Whether every leg has the same bags, change rule and refund rule, so the card can state them once for the whole trip */
 function doLegsShareRules(legs: FlightBookingCardLeg[]): boolean {
     const firstLeg = legs.at(0);
@@ -464,7 +476,8 @@ function doLegsShareRules(legs: FlightBookingCardLeg[]): boolean {
         return true;
     }
     const getRules = (leg: FlightBookingCardLeg) => JSON.stringify([leg.carryOn, leg.checkedBags, leg.change, leg.refund]);
-    return legs.every((leg) => getRules(leg) === getRules(firstLeg));
+    const firstLegRules = getRules(firstLeg);
+    return legs.every((leg) => getRules(leg) === firstLegRules);
 }
 
 /** Names a leg of a trip: outbound or return on a round trip, else its number. A one-way trip's only leg has no name. */
@@ -542,6 +555,7 @@ function getFlightTimeRange(times: FlightTimes, translate: LocalizedTranslate): 
 export {
     doLegsShareRules,
     getAirportChanges,
+    getBagsDescription,
     getDurationInSeconds,
     getFlightBookingCard,
     getFlightBookingCardData,
@@ -551,6 +565,7 @@ export {
     getFlightNumbers,
     getFlightRoute,
     getFlightTimeRange,
+    getFareRulesDescription,
     getFlightTimes,
     getOperatingAirlines,
     parseFlightBookingCard,

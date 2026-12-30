@@ -13,7 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getFlightDescription, getFlightTimeRange, getFlightTimes} from '@libs/FlightBookingCardUtils';
+import {getBagsDescription, getFareRulesDescription, getFlightDescription, getFlightTimeRange, getFlightTimes} from '@libs/FlightBookingCardUtils';
 
 import variables from '@styles/variables';
 
@@ -54,7 +54,7 @@ function FlightItineraryRow({itinerary, outboundFareName, isExpanded, canPickFar
     return (
         <View style={[styles.border, styles.borderRadiusComponentNormal, styles.overflowHidden]}>
             <PressableWithFeedback
-                accessibilityRole="button"
+                role={CONST.ROLE.BUTTON}
                 accessible
                 accessibilityLabel={`${timeRange.accessibilityLabel}, ${flightDescription}, ${fromPrice}`}
                 accessibilityState={{expanded: isExpanded}}
@@ -108,8 +108,7 @@ function FareRow({fare, isSameFareAsOutbound, canPickFare, onPickFare}: FareRowP
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
 
-    const bags = [...fare.carryOn, ...fare.checkedBags];
-    const rules = [fare.change, fare.refund].filter((rule) => !!rule).join(` ${CONST.DOT_SEPARATOR} `);
+    const rules = getFareRulesDescription(fare);
     const price = convertToDisplayString(fare.total, fare.currency);
     const isOverPolicy = fare.policyViolations.length > 0;
 
@@ -117,7 +116,7 @@ function FareRow({fare, isSameFareAsOutbound, canPickFare, onPickFare}: FareRowP
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.p3, styles.borderTop]}>
             <View style={[styles.flex1, styles.gap1]}>
                 <Text style={[styles.textLabel, styles.textStrong]}>{fare.fareName}</Text>
-                <Text style={[styles.textMicroSupporting]}>{bags.length > 0 ? bags.join(` ${CONST.DOT_SEPARATOR} `) : translate('flightBookingCard.noBagsIncluded')}</Text>
+                <Text style={[styles.textMicroSupporting]}>{getBagsDescription(fare, translate)}</Text>
                 {!!rules && <Text style={[styles.textMicroSupporting]}>{rules}</Text>}
                 {(isSameFareAsOutbound || isOverPolicy) && (
                     <View style={[styles.flexRow, styles.flexWrap, styles.gap1]}>

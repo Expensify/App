@@ -102,7 +102,7 @@ function ChatMessageContent({
                 />
             ) : (
                 <View style={displayAsGroup && hasBeenFlagged ? styles.blockquote : {}}>
-                    {/* A message moderation has hidden shows as hidden, so its card stays hidden too */}
+                    {/* Moderation can hide a message, and ReportActionItemMessage then shows it as hidden, so a hidden message never shows its card */}
                     {getFlightBookingCardData(action) === undefined || isHidden ? (
                         reportActionItemMessage
                     ) : (

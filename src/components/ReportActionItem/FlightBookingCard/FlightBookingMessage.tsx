@@ -102,7 +102,7 @@ function FlightBookingCardWithMessage({card, action, reportID, originalReportID,
             <TextLink
                 style={[styles.textLabel, styles.link, styles.mt2, styles.alignSelfStart]}
                 onPress={() => setIsFullMessageShown(!isFullMessageShown)}
-                accessibilityRole="button"
+                role={CONST.ROLE.BUTTON}
                 accessibilityState={{expanded: isFullMessageShown}}
                 sentryLabel={CONST.SENTRY_LABEL.REPORT.FLIGHT_BOOKING_FULL_MESSAGE_TOGGLE}
             >

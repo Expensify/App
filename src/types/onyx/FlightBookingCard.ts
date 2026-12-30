@@ -99,7 +99,10 @@ type FlightBookingCardLeg = FlightBookingCardFareRules & {
 
 /** The card the trip is paid with. Only its last four digits are sent. */
 type FlightBookingCardPaymentCard = {
+    /** The card's display name, such as Expensify Card. Not the cardholder's name. */
     name: string;
+
+    /** The card's network, such as Visa */
     network: string;
     lastFour: string;
     isCompanyCard: boolean;
@@ -167,6 +170,7 @@ type FlightBookingCard = FlightBookingCardResults | FlightBookingCardCheckout | 
 export default FlightBookingCard;
 export type {
     FlightBookingCardCheckout,
+    FlightBookingCardFareRules,
     FlightBookingCardFare,
     FlightBookingCardFee,
     FlightBookingCardFlight,
