@@ -195,6 +195,48 @@ describe('CloseAccountPage', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
     });
 
+    it('calculates the final bill before closing an unvalidated account', async () => {
+        // Given an unvalidated owner of one paid workspace on a pay-per-use subscription, whose workspace can't be deleted until its final bill is paid
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When they submit the close account form
+        await submitCloseAccountForm();
+
+        // Then the final bill is calculated first, and the account isn't closed until it comes back
+        await waitFor(() => expect(calculateBillNewDot).toHaveBeenCalledTimes(1));
+        expect(TestHelper.getFetchMockCalls(WRITE_COMMANDS.CLOSE_ACCOUNT)).toHaveLength(0);
+    });
+
+    it('closes an unvalidated account without a code when there is no final bill to pay', async () => {
+        // Given the final bill is being calculated after an unvalidated account submits the close account form
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
+        });
+        jest.mocked(calculateBillNewDot).mockImplementation(() => {
+            Onyx.merge(ONYXKEYS.IS_LOADING_BILL_WHEN_DOWNGRADE, true);
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        await submitCloseAccountForm();
+        await waitFor(() => expect(calculateBillNewDot).toHaveBeenCalledTimes(1));
+
+        // When it comes back with nothing to bill
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SHOULD_BILL_WHEN_DOWNGRADING, false);
+            await Onyx.merge(ONYXKEYS.IS_LOADING_BILL_WHEN_DOWNGRADE, false);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the account closes with the saved reason and an empty code, since there is no confirmed login to send a code to
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.CLOSE_ACCOUNT).at(-1)?.[1]?.body;
+        expect(body instanceof FormData ? Object.fromEntries(body) : {}).toEqual(expect.objectContaining({message: 'Leaving', validateCode: ''}));
+    });
+
     it('requests the close-account code at the primary contact', async () => {
         // Given a valid close-account draft and a primary contact that differs from the session login
         const primaryLogin = 'work@example.com';
