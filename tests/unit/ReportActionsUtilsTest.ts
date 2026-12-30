@@ -952,6 +952,28 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getSortedReportActionsForDisplay', () => {
+        it('lists a whisper only for the account it is whispered to', () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisper: ReportAction = {
+                created: '2022-11-09 22:27:01.825',
+                reportActionID: '9590',
+                reportID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                message: [{html: 'whisper', type: 'COMMENT', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a report whose only action is a comment whispered to one account
+            // When the visible actions are sorted for display for a given account
+            const getListedIDsFor = (accountID: number) =>
+                ReportActionsUtils.getSortedReportActionsForDisplay([whisper], true, false, undefined, undefined, accountID).map((action) => action.reportActionID);
+
+            // Then the whisper's target gets the whisper
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toEqual([whisper.reportActionID]);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
+        });
+
         it('should filter out non-whitelisted actions', () => {
             const input: ReportAction[] = [
                 {
@@ -1748,6 +1770,23 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says an export that created no record found the existing one', () => {
+            // Given a NetSuite export whose expense report already existed, so NetSuite kept the earlier record
+            const reimbursableUrl = 'https://system.netsuite.com/app/accounting/transactions/exprept.nl?id=5512';
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, [], [reimbursableUrl]);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), didReuseExistingRecords: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it links the existing record and does not say a record was created
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite}`, url: ''},
+                {text: 'and found the existing record for', url: ''},
+                {text: 'out-of-pocket expenses.', url: reimbursableUrl},
+            ]);
+        });
+
         it('keeps URL-based company card export records linked', () => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(
                 translateLocal,
@@ -1804,6 +1843,21 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('links several COUNT card transactions to their COUNT list instead of QuickBooks Online', () => {
+            // Given a COUNT export that created a record for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.COUNT, ['https://app.getcount.com/transactions/txn-1', 'https://app.getcount.com/transactions/txn-2']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the COUNT list the records are in, instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.COUNT}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://app.getcount.com/transactions'},
+            ]);
+        });
+
         it('does not link Business Central export record IDs', () => {
             // Given an export with one out-of-pocket record and multiple company card records stored as IDs
             const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.BUSINESS_CENTRAL, ['card-record-1', 'card-record-2'], ['reimbursable-record-1']);
@@ -1843,6 +1897,54 @@ describe('ReportActionsUtils', () => {
             expect(html).toBe(
                 `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses</a>`,
             );
+        });
+
+        it('renders View bill link for a bill report exported with a reimbursable URL', () => {
+            // Given a bill report exported to QuickBooks Online with a single bill URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const billUrl = 'https://app.qbo.intuit.com/app/bill?txnId=42';
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.QBO, [], [billUrl]);
+
+            // When formatting fragments, HTML, and last message text for the bill report
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action, undefined, false, billReport);
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, false, billReport);
+            const lastMessageText = ReportActionsUtils.getExportIntegrationLastMessageText(translateLocal, action, undefined, billReport);
+
+            // Then the message ends the export phrase with a period and links directly with View bill
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.QBO}.`, url: ''},
+                {text: 'View bill', url: billUrl},
+            ]);
+            expect(html).toBe(`exported to ${CONST.EXPORT_LABELS.QBO}. <a href="${billUrl}">View bill</a>`);
+            expect(lastMessageText).toBe(` exported to ${CONST.EXPORT_LABELS.QBO}. View bill`);
+        });
+
+        it('renders View bill link after accounting settings for an automatic bill export with reasoning', () => {
+            // Given an automatic export action on a bill report with a single accounting URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const billUrl = 'https://app.qbo.intuit.com/app/bill?txnId=42';
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.QBO, [], [billUrl]);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), automaticAction: true}});
+
+            // When building HTML with shouldOmitTrailingPeriod set for ReportActionItemMessageWithExplain
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, true, billReport);
+
+            // Then accounting settings ends the first sentence and View bill links without a trailing period
+            expect(html).toBe(
+                `exported to ${CONST.EXPORT_LABELS.QBO} via <a href="${CONST.HELP_DOC_LINKS[CONST.EXPORT_LABELS.QBO]}">accounting settings.</a> <a href="${billUrl}">View bill</a>`,
+            );
+        });
+
+        it('omits View bill when a bill report export stores an ID instead of a URL', () => {
+            // Given a bill report exported to an integration that stores a record ID rather than an https URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.SAGE_INTACCT, [], ['SI-BILL-123']);
+
+            // When formatting fragments for the bill report
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action, undefined, false, billReport);
+
+            // Then neither out-of-pocket expenses nor an unlinked View bill label is rendered
+            expect(fragments).toEqual([{text: `exported to ${CONST.EXPORT_LABELS.SAGE_INTACCT}`, url: ''}]);
         });
     });
 
@@ -4463,7 +4565,7 @@ describe('ReportActionsUtils', () => {
                 },
             };
 
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             const expected = translateLocal('report.actions.type.updatedCustomField1', formatPhoneNumber(email), newValue, previousValue);
             expect(actual).toBe(expected);
         });
@@ -4505,7 +4607,7 @@ describe('ReportActionsUtils', () => {
                 translateLocal('workspace.common.roleName', newRole).toLowerCase(),
             );
 
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(actual).toBe(`${expectedCustomFieldMessage}, ${expectedRoleMessage}`);
         });
 
@@ -4528,7 +4630,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it describes the approver change, because the user's role did not change
             expect(actual).toBe(translateLocal('workspaceActions.changedSubmitsToApprover', {members: email, approver: newApprover, previousApprover}));
@@ -4552,7 +4654,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it says reports now go to the default approver, because an empty submitsTo means the member uses the default approver
             expect(actual).toBe(translateLocal('workspaceActions.changedSubmitsToDefault', {members: email, previousApprover}));
@@ -4576,7 +4678,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it says forwarding stopped, because there is no new forwardsTo approver
             expect(actual).toBe(translateLocal('workspaceActions.removedForwardsTo', {approver: email, previousForwardsTo}));
@@ -4600,7 +4702,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then the server message is used, so the unknown field is not reported as a role change or silently dropped
             expect(actual).toBe(serverText);
@@ -4624,7 +4726,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it describes the new and previous limits in the saved currency, so the log doesn't change when the workspace currency changes later
             expect(actual).toBe(
@@ -4651,7 +4753,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then the server message is used, because guessing the currency could show the wrong amount
             expect(actual).toBe(serverText);
@@ -4677,7 +4779,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it describes the new over-limit approver with the saved limit, without a previous limit because it didn't change
             expect(actual).toBe(
@@ -4712,7 +4814,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then the cleared limit is folded into a single message, because the removed over-limit approver already names the previous limit
             expect(actual).toBe(
@@ -4742,7 +4844,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it shows a single "set" message with the new limit saved on the action
             expect(actual).toBe(
@@ -4765,7 +4867,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then the server message is used, because the over-limit copy needs a limit and we should not invent one
             expect(actual).toBe(serverText);
@@ -4787,7 +4889,7 @@ describe('ReportActionsUtils', () => {
                 },
             };
 
-            const actual = ReportActionsUtils.getPolicyChangeLogDeleteMemberMessage(translateLocal, action);
+            const actual = ReportActionsUtils.getPolicyChangeLogDeleteMemberMessage(translateLocal, formatPhoneNumber, action);
             const expected = translateLocal('report.actions.type.removeMember', formatPhoneNumber(email), translateLocal('workspace.common.roleName', role).toLowerCase());
             expect(actual).toBe(expected);
         });
@@ -6114,7 +6216,7 @@ describe('ReportActionsUtils', () => {
                 created: '',
                 originalMessage: {member, overLimitForwardsTo: approver, limit: 10000, currency: 'USD'},
             } as ReportAction;
-            const result = getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe('set the approval workflow for member@example.com to forward reports over $100.00 to approver@example.com');
         });
 
@@ -6125,7 +6227,7 @@ describe('ReportActionsUtils', () => {
                 created: '',
                 originalMessage: {member, overLimitForwardsTo: approver, previousOverLimitForwardsTo: previousApprover, limit: 10000, previousLimit: 10000, currency: 'USD'},
             } as ReportAction;
-            const result = getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe(
                 'changed the approval workflow for member@example.com to forward reports over $100.00 to approver@example.com (previously forwarded to oldapprover@example.com)',
             );
@@ -6138,7 +6240,7 @@ describe('ReportActionsUtils', () => {
                 created: '',
                 originalMessage: {member, overLimitForwardsTo: approver, previousOverLimitForwardsTo: previousApprover, limit: 20000, previousLimit: 10000, currency: 'USD'},
             } as ReportAction;
-            const result = getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe(
                 'changed the approval workflow for member@example.com to forward reports over $200.00 to approver@example.com (previously forwarded reports over $100.00 to oldapprover@example.com)',
             );
@@ -6151,7 +6253,7 @@ describe('ReportActionsUtils', () => {
                 created: '',
                 originalMessage: {member, previousOverLimitForwardsTo: previousApprover, previousLimit: 10000, currency: 'USD'},
             } as ReportAction;
-            const result = getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe('changed the approval workflow for member@example.com to stop forwarding reports over $100.00 (previously forwarded to oldapprover@example.com)');
         });
 
@@ -6164,7 +6266,7 @@ describe('ReportActionsUtils', () => {
             } as ReportAction;
             const translate: LocalizedTranslate = jest.fn().mockReturnValue('translated');
 
-            getOverLimitForwardsToUpdateMessage(translate, action, convertToDisplayString);
+            getOverLimitForwardsToUpdateMessage(translate, formatPhoneNumber, action, convertToDisplayString);
 
             expect(translate).toHaveBeenCalledWith('workspaceActions.changedOverLimitForwardsTo', {
                 member: 'member@example.com',
@@ -6189,7 +6291,7 @@ describe('ReportActionsUtils', () => {
                     currency: 'USD',
                 },
             } as ReportAction;
-            const result = getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getApprovalLimitUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe('changed the approval workflow for member@example.com to forward reports over $200.00 (previously $100.00)');
         });
 
@@ -6204,7 +6306,7 @@ describe('ReportActionsUtils', () => {
                     currency: 'USD',
                 },
             } as ReportAction;
-            const result = getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getApprovalLimitUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe('fallback text');
         });
     });
@@ -6800,8 +6902,8 @@ describe('ReportActionsUtils', () => {
 
             // When the message is built
             // Then it falls back to the text the server sent
-            expect(getUpdatedMemberTravelAccessMessage(translateLocal, otherAction)).toBe(ReportActionsUtils.getReportActionText(otherAction));
-            expect(getUpdatedMemberTravelAccessMessage(translateLocal, malformedAction)).toBe(ReportActionsUtils.getReportActionText(malformedAction));
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, otherAction)).toBe(ReportActionsUtils.getReportActionText(otherAction));
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, malformedAction)).toBe(ReportActionsUtils.getReportActionText(malformedAction));
         });
 
         it('names the member, falling back to their formatted email', () => {
@@ -6812,10 +6914,10 @@ describe('ReportActionsUtils', () => {
 
             // When the messages are built
             // Then each says whether travel booking was turned on or off for that member
-            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOff)).toBe(
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, turnedOff)).toBe(
                 translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: 'Member One', canUseTravel: false}),
             );
-            expect(getUpdatedMemberTravelAccessMessage(translateLocal, turnedOn)).toBe(
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, turnedOn)).toBe(
                 translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: true}),
             );
         });
@@ -6828,10 +6930,10 @@ describe('ReportActionsUtils', () => {
 
             // When the messages are built
             // Then the empty name falls back to the email, and an action naming no member keeps the server's text
-            expect(getUpdatedMemberTravelAccessMessage(translateLocal, emptyName)).toBe(
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, emptyName)).toBe(
                 translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: false}),
             );
-            expect(getUpdatedMemberTravelAccessMessage(translateLocal, noMember)).toBe(ReportActionsUtils.getReportActionText(noMember));
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, noMember)).toBe(ReportActionsUtils.getReportActionText(noMember));
         });
     });
 
@@ -6848,19 +6950,19 @@ describe('ReportActionsUtils', () => {
         it('falls back to the report action text for another action type', () => {
             const action = buildAction({newValue: true, oldValue: false}, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_HARVESTING);
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(ReportActionsUtils.getReportActionText(action));
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(ReportActionsUtils.getReportActionText(action));
         });
 
         it('falls back to the report action text when arrangement values are not booleans', () => {
             const action = buildAction({newValue: 'office', oldValue: false});
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(ReportActionsUtils.getReportActionText(action));
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(ReportActionsUtils.getReportActionText(action));
         });
 
         it('uses the member name when available', () => {
             const action = buildAction({name: 'Member One', newValue: true, oldValue: false});
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(
                 translateLocal('workspaceActions.updatedMemberWorkArrangement', {
                     displayName: 'Member One',
                     newArrangement: translateLocal('workspace.people.officeBased'),
@@ -6873,7 +6975,7 @@ describe('ReportActionsUtils', () => {
             const email = '+919383833920@expensify.sms';
             const action = buildAction({email, newValue: true, oldValue: false});
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(
                 translateLocal('workspaceActions.updatedMemberWorkArrangement', {
                     displayName: formatPhoneNumber(email),
                     newArrangement: translateLocal('workspace.people.officeBased'),
@@ -6885,7 +6987,7 @@ describe('ReportActionsUtils', () => {
         it('uses the default arrangement message when no member name or email is present', () => {
             const action = buildAction({name: '', newValue: true, oldValue: false});
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(
                 translateLocal('workspaceActions.updatedDefaultWorkArrangement', {
                     newArrangement: translateLocal('workspace.people.officeBased'),
                     oldArrangement: translateLocal('workspace.people.noRegularWorkspace'),
@@ -6985,7 +7087,7 @@ describe('ReportActionsUtils', () => {
 
             // When the change log is rendered
             // Then it reads the same as the message Auth stores for it
-            expect(getUpdatedEmployeeOfficeLocationMessage(translateLocal, action)).toBe(expected);
+            expect(getUpdatedEmployeeOfficeLocationMessage(translateLocal, formatPhoneNumber, action)).toBe(expected);
         });
     });
 
@@ -8335,6 +8437,23 @@ describe('ReportActionsUtils', () => {
 
             const result = getRequiresTagMessage(translateLocal, action);
             expect(result).toBe('disabled the expense tagging requirement');
+        });
+
+        it('should resolve user mentions in the fallback text with the passed names', () => {
+            // Given an action of another type, so the message falls back to the server text, which mentions a user by accountID
+            const mentionedAccountID = 123456;
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                reportActionID: '1',
+                created: '',
+                message: [{html: `hello <mention-user accountID="${mentionedAccountID}"></mention-user>`, text: '', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
+            } as ReportAction;
+
+            // When building the message with the name of that user
+            const result = getRequiresTagMessage(translateLocal, action, {[mentionedAccountID]: 'mentioned@expensify.com'});
+
+            // Then the wrapper passes the names down, so the user name is shown instead of @Hidden
+            expect(result).toBe('hello @mentioned@expensify.com');
         });
     });
 
@@ -9739,6 +9858,31 @@ describe('ReportActionsUtils', () => {
 
     describe('getIntegrationSyncFailedMessage', () => {
         const testPolicyID = 'test-policy-123';
+
+        it.each([false, true])('only includes settings links when Connections is accessible (Classic: %s)', (shouldShowOldDotLink) => {
+            // Given a sync failure with an error and repeated attempts
+            const getConnectionsRoute = jest.spyOn(ROUTES.WORKSPACE_CONNECTIONS, 'getRoute');
+            const action = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
+                originalMessage: {label: 'QuickBooks Online', source: 'AUTOSYNC', errorMessage: 'Invalid &lt;token&gt; &amp; credentials', recurrenceCount: 3},
+            });
+
+            // When formatting for viewers with and without access to Connections
+            const accessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, testPolicyID, shouldShowOldDotLink);
+            getConnectionsRoute.mockClear();
+            const inaccessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, undefined, shouldShowOldDotLink);
+
+            // Then authorized admins keep their preferred destination and everyone else receives readable text
+            expect(getConnectionsRoute).not.toHaveBeenCalled();
+            getConnectionsRoute.mockRestore();
+            expect(accessibleMessage).toContain('<a href=');
+            expect(accessibleMessage).toContain(
+                shouldShowOldDotLink ? '#connections' : ROUTES.WORKSPACE_CONNECTIONS.getRoute(testPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),
+            );
+            expect(inaccessibleMessage).toBe(
+                'there was a problem syncing with QuickBooks Online ("Invalid &lt;token&gt; &amp; credentials"). Please fix the issue in workspace settings. (Repeated 3 times.)',
+            );
+        });
 
         it('should render message without recurrence text when recurrenceCount is absent', () => {
             const action = {
@@ -11146,6 +11290,54 @@ describe('ReportActionsUtils', () => {
 
             // Then the fragment, whose HTML holds text the message was already converted to, names the room instead of showing #Hidden
             expect(fragment.html).toBe('<muted-text>removed the description (previously #announce)</muted-text>');
+        });
+    });
+
+    describe('canReportActionTriggerUnreadMarker', () => {
+        const CURRENT_USER_ACCOUNT_ID = 1;
+        const OTHER_USER_ACCOUNT_ID = 2;
+
+        function buildReportPreview(actionableForAccountIDs?: number[]) {
+            return createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2025-01-01 00:00:00.000',
+                message: [{type: 'COMMENT', html: 'preview', text: 'preview'}],
+                originalMessage: {linkedReportID: '2', actionableForAccountIDs},
+            });
+        }
+
+        it('does not let an ordinary submission preview trigger the marker', () => {
+            // Given a report preview with no actionable recipients, as an ordinary submission produces
+            const reportAction = buildReportPreview();
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot, matching the backend keeping the chat read
+            expect(result).toBe(false);
+        });
+
+        it('lets a preview actionable for the current user trigger the marker', () => {
+            // Given a report preview actionable for the current user
+            const reportAction = buildReportPreview([CURRENT_USER_ACCOUNT_ID]);
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it can
+            expect(result).toBe(true);
+        });
+
+        it('does not let a preview actionable only for another user trigger the marker', () => {
+            // Given a report preview actionable only for a different user
+            const reportAction = buildReportPreview([OTHER_USER_ACCOUNT_ID]);
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot
+            expect(result).toBe(false);
         });
     });
 });

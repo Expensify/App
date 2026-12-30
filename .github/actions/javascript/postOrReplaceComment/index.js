@@ -26554,36 +26554,36 @@ function getTestBuildMessage(appPr, mobileExpensifyPr, mobileExpensifyRef) {
     [inputs[1]]: "iOS",
     [inputs[2]]: "Web"
   };
-  const result = inputs.reduce(
-    (acc, platform2) => {
-      const input = getInput(platform2, { required: false });
-      if (!input) {
-        acc[platform2] = { link: "N/A", qrCode: "N/A" };
-        return acc;
-      }
-      let link = "";
-      let qrCode = "";
-      switch (input) {
-        case "success":
-          link = getInput(`${platform2}_LINK`);
-          qrCode = `![${names[platform2]}](https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${link})`;
-          break;
-        case "skipped":
-          link = "\u23E9 SKIPPED \u23E9";
-          qrCode = `The build for ${names[platform2]} was skipped`;
-          break;
-        default:
-          link = "\u274C FAILED \u274C";
-          qrCode = `The QR code can't be generated, because the ${names[platform2]} build failed`;
-      }
-      acc[platform2] = {
-        link,
-        qrCode
-      };
-      return acc;
-    },
-    {}
-  );
+  const getBuildLinks = (platform2) => {
+    const input = getInput(platform2, { required: false });
+    if (!input) {
+      return { link: "N/A", qrCode: "N/A" };
+    }
+    let link = "";
+    let qrCode = "";
+    switch (input) {
+      case "success":
+        link = getInput(`${platform2}_LINK`);
+        qrCode = `![${names[platform2]}](https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${link})`;
+        break;
+      case "skipped":
+        link = "\u23E9 SKIPPED \u23E9";
+        qrCode = `The build for ${names[platform2]} was skipped`;
+        break;
+      default:
+        link = "\u274C FAILED \u274C";
+        qrCode = `The QR code can't be generated, because the ${names[platform2]} build failed`;
+    }
+    return {
+      link,
+      qrCode
+    };
+  };
+  const result = {
+    ANDROID: getBuildLinks("ANDROID"),
+    IOS: getBuildLinks("IOS"),
+    WEB: getBuildLinks("WEB")
+  };
   const message = `:test_tube::test_tube: Use the links below to test this adhoc build on Android, iOS${appPr ? ", and Web" : ""}. Happy testing! :test_tube::test_tube:
 Built from${appPr ? ` App PR Expensify/App#${appPr} with` : ""} ${getMobileExpensifySource(mobileExpensifyPr, mobileExpensifyRef)}.
 | Android :robot:  | iOS :apple: |

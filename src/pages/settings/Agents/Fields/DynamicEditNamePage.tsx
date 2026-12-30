@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
@@ -16,6 +17,7 @@ import {updateAgentName} from '@libs/actions/Agent';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -35,7 +37,7 @@ function DynamicEditNamePage({route, navigation}: DynamicEditNamePageProps) {
     const displayName = personalDetails?.displayName ?? fallbackDisplayName;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_EDIT_NAME.path);
 
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     const handleSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_AGENT_NAME_FORM>) => {
         // A save while the agent is settling would write from an incomplete copy of its data.
@@ -58,25 +60,33 @@ function DynamicEditNamePage({route, navigation}: DynamicEditNamePageProps) {
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />
             <FormProvider
+                shouldConstrainWebContentHeight
+                submitFlexEnabled={false}
                 formID={ONYXKEYS.FORMS.EDIT_AGENT_NAME_FORM}
-                onSubmit={handleSubmit}
+                onSubmit={(values) => handleSubmit({...values, [INPUT_IDS.FIRST_NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.FIRST_NAME])})}
                 submitButtonText={translate('common.save')}
                 style={[styles.flex1, styles.ph5]}
                 enabledWhenOffline
                 isSubmitDisabled={isSettling}
                 shouldHideFixErrorsAlert
             >
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={INPUT_IDS.FIRST_NAME}
-                    label={translate('editAgentPage.agentName')}
-                    accessibilityLabel={translate('editAgentPage.agentName')}
-                    role={CONST.ROLE.PRESENTATION}
-                    autoCapitalize="words"
-                    spellCheck={false}
-                    defaultValue={displayName ?? ''}
-                    ref={inputCallbackRef}
-                />
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                    {(maxAutoGrowHeight) => (
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.FIRST_NAME}
+                            label={translate('editAgentPage.agentName')}
+                            accessibilityLabel={translate('editAgentPage.agentName')}
+                            role={CONST.ROLE.PRESENTATION}
+                            autoCapitalize="words"
+                            spellCheck={false}
+                            defaultValue={displayName ?? ''}
+                            ref={inputCallbackRef}
+                            maxAutoGrowHeight={maxAutoGrowHeight}
+                            autoGrowSingleLine
+                        />
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </ScreenWrapper>
     );

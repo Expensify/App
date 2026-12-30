@@ -18,10 +18,7 @@ import CONST from '@src/CONST';
 import React from 'react';
 import {View} from 'react-native';
 
-type SupportalSwitcherButtonProps = {
-    /** Whether the pointer is currently over the navigation sidebar */
-    isSidebarHovered: boolean;
-};
+import type SupportalSwitcherButtonProps from './types';
 
 function SupportalSwitcherButton({isSidebarHovered}: SupportalSwitcherButtonProps) {
     const styles = useThemeStyles();

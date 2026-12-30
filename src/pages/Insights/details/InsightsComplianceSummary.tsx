@@ -20,11 +20,10 @@ type InsightsComplianceSummaryProps = {
     query: InsightsDetailsQuery;
     summary: InsightsDetailsSummary | undefined;
     state: InsightsDetailsSectionState;
-    onRetry: () => void;
     children?: ReactNode;
 };
 
-function InsightsComplianceSummary({query, summary, state, onRetry, children}: InsightsComplianceSummaryProps) {
+function InsightsComplianceSummary({query, summary, state, children}: InsightsComplianceSummaryProps) {
     const {translate, preferredLocale} = useLocalize();
 
     const getContent = (loadedSummary: InsightsDetailsSummary) => {
@@ -68,7 +67,6 @@ function InsightsComplianceSummary({query, summary, state, onRetry, children}: I
             <InsightsSummary.Content
                 query={query}
                 state={state}
-                onRetry={onRetry}
             >
                 {!!summary && getContent(summary)}
             </InsightsSummary.Content>

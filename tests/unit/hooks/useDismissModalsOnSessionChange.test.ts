@@ -2,6 +2,9 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useDismissModalsOnSessionChange from '@components/Modal/Global/useDismissModalsOnSessionChange';
 
+import updateSessionAuthTokens from '@userActions/Session/updateSessionAuthTokens';
+
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -73,6 +76,39 @@ describe('useDismissModalsOnSessionChange', () => {
 
         // Then each account change dismisses its outgoing dialogs.
         expect(dismissModals).toHaveBeenCalledTimes(2);
+    });
+
+    it('dismisses as soon as the token of a delegated account replaces the original one', async () => {
+        // Given an authenticated session observed by the hook.
+        const dismissModals = jest.fn();
+        renderHook(() => useDismissModalsOnSessionChange(dismissModals));
+        await act(waitForBatchedUpdates);
+
+        // When Copilot entry stores the new token, while the session still has the original account ID.
+        await act(async () => {
+            await updateSessionAuthTokens('delegate-token', 'encrypted-token', CONST.AUTH_TOKEN_TYPES.DELEGATE);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the dialogs are dismissed at once, because every request from here on runs in the delegated account.
+        expect(dismissModals).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not dismiss when the token of a delegated account is refreshed', async () => {
+        // Given a session that is already in a delegated account.
+        await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE});
+        const dismissModals = jest.fn();
+        renderHook(() => useDismissModalsOnSessionChange(dismissModals));
+        await act(waitForBatchedUpdates);
+
+        // When its token is refreshed, which doesn't pass a token type.
+        await act(async () => {
+            await updateSessionAuthTokens('refreshed-token', 'encrypted-token');
+            await waitForBatchedUpdates();
+        });
+
+        // Then existing dialogs remain unaffected, because the account is still the same.
+        expect(dismissModals).not.toHaveBeenCalled();
     });
 
     it('does not dismiss on same-account token refresh or unrelated session updates', async () => {

@@ -355,3 +355,19 @@
 - E/App issue: https://github.com/Expensify/App/issues/104772
 - PR introducing patch: follow-up to https://github.com/Expensify/App/pull/106742
 - Removal: drop this patch once React Native can convert a pasted HTML item before insertion and return the result to the originating view.
+
+### [react-native+0.88.1+042+text-measure-cache-padding.patch](react-native+0.88.1+042+text-measure-cache-padding.patch)
+
+- Reason: `+030` and `+031` make `borderLeftWidth` / `borderRightWidth` (falling back to `borderWidth`) and `paddingLeft` / `paddingRight` of a nested `<Text>` reserve horizontal advance on Android (`ReactInlinePaddingSpan` in `TextLayoutManager.kt`) and iOS (`NSKernAttributeName` / `firstLineHeadIndent` in `RCTAttributedTextUtils.mm`), for spans that draw a background or border. However, `areTextAttributesEquivalentLayoutWise` / `textAttributesHashLayoutWise` in `TextMeasureCache.h` only compares standard text layout attributes (font properties, `allowFontScaling`, `dynamicTypeRamp`, `alignment`, `letterSpacing`, `lineHeight`). When a span gains padding or border width without its text changing, `TextLayoutManager::measure` gets a cache hit and returns the narrower size, causing the last word to wrap and clip or overlap the next message (e.g., a room mention right after "Yes" creates the room). The patch adds resolved `paddingLeft` / `paddingRight` and resolved left / right border widths to the layout-wise equality and hash; for spans that draw a background or border, unset reads as 0 and `borderLeftWidth` / `borderRightWidth` fall back to `borderWidth` (matching `+030`), so equivalent shorthand, per-side, and unset-versus-0 values share a cache entry. The key does not check `drawsCustomBackground` from `+031`: a span that draws no background or border reserves no width, so its padding or border difference only causes an extra cache miss, never a wrong size.
+- Upstream PR/issue: 🛑 (the attributes come from our own `+030` / `+031` patches)
+- E/App issue: https://github.com/Expensify/App/issues/108504
+- PR introducing patch: https://github.com/Expensify/App/pull/109579
+- Removal: drop together with `+030` and `+031`.
+
+### [react-native+0.88.1+043+lazy-view-manager-getters.patch](react-native+0.88.1+043+lazy-view-manager-getters.patch)
+
+- Reason: On Android with bridgeless mode, `BridgelessUIManager` defines a lazy getter for each native view manager. `UIManager.js` builds its export by spreading that object, which calls every getter when the module loads, so each cold start fetches the constants of all view managers from native. The patch copies the property descriptors instead, so the constants of a view manager are fetched only when something reads them.
+- Upstream PR/issue: [react-native#58097](https://github.com/facebook/react-native/pull/58097) ([react-native@da7c29f](https://github.com/facebook/react-native/commit/da7c29f6d7))
+- E/App issue: https://github.com/Expensify/App/issues/77171
+- PR introducing patch: https://github.com/Expensify/App/pull/111063
+- Removal: drop this patch when React Native is upgraded to 0.88.2 or newer, which contains the change.
