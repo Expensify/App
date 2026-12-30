@@ -33,7 +33,7 @@ import {
 import getTransactionRevertValues from '@libs/TransactionUtils/getTransactionRevertValues';
 
 import CONST from '@src/CONST';
-import {isDistanceRequest, isTransactionPendingDelete} from '@src/libs/TransactionUtils';
+import {isDistanceRequest, isExpenseUnreported, isTransactionPendingDelete} from '@src/libs/TransactionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {
@@ -181,7 +181,8 @@ function getTransactionsForMergingFromAPI(transactionID: string) {
 
 /**
  * Fetches eligible transactions for merging locally.
- * This is the offline FE equivalent of the READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING API call.
+ * This is the FE equivalent of the READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING API call. Offline it is the final list,
+ * online it is a preview that the server's list replaces.
  * Per-candidate admin access is checked against each candidate report’s own workspace so that
  * cross-workspace admin merges are not granted based on the target’s workspace alone.
  * When the candidate’s policy is not in the local cache the candidate is excluded rather than
@@ -197,7 +198,10 @@ function getTransactionsForMergingLocally(
     allPolicies: OnyxCollection<Policy>,
     currentUserLogin: string | undefined,
     allReports?: OnyxCollection<Report>,
+    targetReport?: OnyxEntry<Report>,
+    isWaitingForServer = false,
 ) {
+    const isTargetFromCurrentUser = isExpenseUnreported(targetTransaction) || isCurrentUserSubmitter(targetReport);
     const transactionsArray = Object.values(transactions ?? {});
 
     const eligibleTransactions = transactionsArray.filter((transaction): transaction is Transaction => {
@@ -207,6 +211,10 @@ function getTransactionsForMergingLocally(
 
         const isUnreportedExpense = !transaction?.reportID || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
         if (isUnreportedExpense) {
+            // Unreported expenses always belong to the current user, so don't preview them for another submitter's expense
+            if (isWaitingForServer && !isTargetFromCurrentUser) {
+                return false;
+            }
             return areTransactionsEligibleForMerge(targetTransaction, transaction) && !isTransactionPendingDelete(transaction);
         }
 
@@ -218,6 +226,15 @@ function getTransactionsForMergingLocally(
         if (!candidateReport) {
             return false;
         }
+
+        // Only preview expenses from the same submitter, otherwise an admin would briefly see expenses that the server's list leaves out
+        const isSameSubmitter = isTargetFromCurrentUser
+            ? isCurrentUserSubmitter(candidateReport)
+            : !!targetReport?.ownerAccountID && candidateReport.ownerAccountID === targetReport.ownerAccountID;
+        if (isWaitingForServer && !isSameSubmitter) {
+            return false;
+        }
+
         const candidatePolicyKey = `${ONYXKEYS.COLLECTION.POLICY}${candidateReport?.policyID}`;
         const candidatePolicy = candidateReport?.policyID ? (allPolicies?.[candidatePolicyKey] ?? null) : null;
         const isCandidatePolicyMissing = !!candidateReport?.policyID && candidatePolicy === null;
@@ -238,6 +255,11 @@ function getTransactionsForMergingLocally(
             )
         );
     });
+
+    // An empty preview only means that nothing is stored on this device yet, so keep the loading state until the server answers
+    if (isWaitingForServer && eligibleTransactions.length === 0) {
+        return;
+    }
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, {
         eligibleTransactions,
@@ -303,9 +325,9 @@ function getTransactionsForMerging({
         return;
     }
 
-    if (isOffline) {
-        getTransactionsForMergingLocally(transactionID, targetTransaction, transactions, rules, personalDetails, allPolicies, currentUserLogin, allReports);
-    } else {
+    // Show the expenses already on the device right away. When online, the server's list replaces them once it arrives.
+    getTransactionsForMergingLocally(transactionID, targetTransaction, transactions, rules, personalDetails, allPolicies, currentUserLogin, allReports, report, !isOffline);
+    if (!isOffline) {
         getTransactionsForMergingFromAPI(transactionID);
     }
 }

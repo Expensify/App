@@ -2,7 +2,7 @@ import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilde
 import {areTransactionsEligibleForMerge, getTransactionsForMerging, mergeTransactionRequest, setMergeTransactionKey, setupMergeTransactionData} from '@libs/actions/MergeTransaction';
 import {addComment, openReport} from '@libs/actions/Report';
 import * as API from '@libs/API';
-import {WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMergeFieldUpdatedValues} from '@libs/MergeTransactionUtils';
 import {getOriginalMessage, getReportAction, isActionOfType} from '@libs/ReportActionsUtils';
 import {buildTransactionThread} from '@libs/ReportUtils';
@@ -2535,6 +2535,125 @@ describe('getTransactionsForMerging', () => {
         // pending-delete transaction, keeping only the transaction that is actually eligible for merge
         const mergeTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${targetTransaction.transactionID}`);
         expect(mergeTransaction?.eligibleTransactions).toStrictEqual([eligibleTransaction]);
+    });
+
+    describe('when online', () => {
+        const SUBMITTER_ACCOUNT_ID = TEST_ACCOUNT_ID + 1;
+        const OTHER_SUBMITTER_ACCOUNT_ID = TEST_ACCOUNT_ID + 2;
+        const adminPolicy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), id: 'workspace-online', role: CONST.POLICY.ROLE.ADMIN};
+
+        const buildCashExpense = (transactionID: string, reportID: string): Transaction => ({
+            ...createRandomTransaction(1),
+            transactionID,
+            reportID,
+            amount: 1000,
+            managedCard: false,
+            cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME,
+            cardNumber: undefined,
+            bank: undefined,
+        });
+
+        const buildOpenReport = (reportID: string, ownerAccountID: number): Report => ({
+            ...createExpenseReport(1),
+            reportID,
+            policyID: adminPolicy.id,
+            ownerAccountID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+
+        let readSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            // The server never answers here, so anything saved comes from the expenses on the device
+            readSpy = jest.spyOn(API, 'read').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            readSpy.mockRestore();
+        });
+
+        const getPreviewedIDs = async (targetTransaction: Transaction, candidates: Transaction[], reports: Report[] = []) => {
+            getTransactionsForMerging({
+                isOffline: false,
+                targetTransaction,
+                transactions: Object.fromEntries([targetTransaction, ...candidates].map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction])),
+                reportTransactions: [],
+                policy: reports.length ? adminPolicy : undefined,
+                report: reports.find((report) => report.reportID === targetTransaction.reportID),
+                currentUserLogin: 'admin@test.com',
+                rules: undefined,
+                personalDetails: undefined,
+                allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${adminPolicy.id}`]: adminPolicy},
+                allReports: Object.fromEntries(reports.map((report) => [`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report])),
+            });
+            await waitForBatchedUpdates();
+
+            const mergeTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${targetTransaction.transactionID}`);
+            return mergeTransaction?.eligibleTransactions?.map((transaction) => transaction.transactionID);
+        };
+
+        it('should show the expenses on the device before the server answers, and still ask the server', async () => {
+            // Given an unreported expense and another one that is already on the device
+            const targetTransaction = buildCashExpense('target', CONST.REPORT.UNREPORTED_REPORT_ID);
+            const candidate = buildCashExpense('candidate', CONST.REPORT.UNREPORTED_REPORT_ID);
+
+            // When we request merge candidates
+            const previewedIDs = await getPreviewedIDs(targetTransaction, [candidate]);
+
+            // Then the local expense is listed right away and the full list is still requested once
+            expect(previewedIDs).toEqual(['candidate']);
+            expect(readSpy).toHaveBeenCalledTimes(1);
+            expect(readSpy).toHaveBeenCalledWith(READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING, {transactionID: 'target'});
+        });
+
+        it('should keep the loading state when no eligible expense is on the device', async () => {
+            // Given an expense with no other expense on the device
+            const targetTransaction = buildCashExpense('target', CONST.REPORT.UNREPORTED_REPORT_ID);
+
+            // When we request merge candidates
+            const previewedIDs = await getPreviewedIDs(targetTransaction, []);
+
+            // Then no empty list is saved, because it would show "no eligible expenses" before the server answers
+            expect(previewedIDs).toBeUndefined();
+            expect(readSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("should only preview the same submitter's expenses when an admin merges another member's expense", async () => {
+            // Given an admin and open reports from two members, plus an unreported expense of the admin
+            const reports = [
+                buildOpenReport('target-report', SUBMITTER_ACCOUNT_ID),
+                buildOpenReport('same-submitter-report', SUBMITTER_ACCOUNT_ID),
+                buildOpenReport('other-submitter-report', OTHER_SUBMITTER_ACCOUNT_ID),
+            ];
+            const candidates = [
+                buildCashExpense('same-submitter', 'same-submitter-report'),
+                buildCashExpense('other-submitter', 'other-submitter-report'),
+                buildCashExpense('admin-unreported', CONST.REPORT.UNREPORTED_REPORT_ID),
+            ];
+
+            // When the admin requests merge candidates for the first member's expense
+            const previewedIDs = await getPreviewedIDs(buildCashExpense('target', 'target-report'), candidates, reports);
+
+            // Then expenses of anyone else are not shown while waiting for the server
+            expect(previewedIDs).toEqual(['same-submitter']);
+        });
+
+        it("should not preview members' expenses when an admin merges their own expense", async () => {
+            // Given an admin's own expense, and expenses on the admin's and on a member's open report
+            const reports = [buildOpenReport('own-report', TEST_ACCOUNT_ID), buildOpenReport('member-report', SUBMITTER_ACCOUNT_ID)];
+            const candidates = [
+                buildCashExpense('own-reported', 'own-report'),
+                buildCashExpense('member-reported', 'member-report'),
+                buildCashExpense('own-unreported', CONST.REPORT.UNREPORTED_REPORT_ID),
+            ];
+
+            // When the admin requests merge candidates
+            const previewedIDs = await getPreviewedIDs(buildCashExpense('target', 'own-report'), candidates, reports);
+
+            // Then only the admin's own expenses are shown while waiting for the server
+            expect(previewedIDs).toEqual(['own-reported', 'own-unreported']);
+        });
     });
 });
 

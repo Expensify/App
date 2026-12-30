@@ -147,7 +147,11 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
                   keyForList: eligibleTransaction.transactionID,
                   isSelected: eligibleTransaction.transactionID === mergeTransaction?.sourceTransactionID,
               }))
-              .sort((a, b) => localeCompare(getCreated(b.transaction), getCreated(a.transaction)));
+              // Expenses from the same day are ordered by ID, so rows don't move when the server's list replaces the local one
+              .sort((a, b) => localeCompare(getCreated(b.transaction), getCreated(a.transaction)) || localeCompare(b.keyForList, a.keyForList));
+
+    // The server's list can leave out an expense that was picked from the local one, so only a listed expense counts as selected
+    const hasSelectedTransaction = data.some((item) => item.isSelected);
 
     const shouldShowTextInput = data.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
 
@@ -238,7 +242,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         showButton: true,
         text: translate('common.continue'),
         style: styles.justifyContentCenter,
-        isDisabled: !mergeTransaction?.sourceTransactionID,
+        isDisabled: !hasSelectedTransaction,
         onConfirm: handleConfirm,
     };
 
