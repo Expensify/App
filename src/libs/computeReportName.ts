@@ -22,6 +22,7 @@ import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMes
 import {isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {isBillReport} from './BillUtils';
 import getBillPayHistoryText, {getBillPayHistoryParticipant} from './getBillPayHistoryText';
+import getWorkspaceCategoryUpdateMessage from './getWorkspaceCategoryUpdateMessage';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getCurrentUserEmail} from './Network/NetworkStore';
@@ -114,7 +115,6 @@ import {
     getUpdatedOfficeLocationMessage,
     getUpdatedProhibitedExpensesMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,
-    getWorkspaceCategoryUpdateMessage,
     getWorkspaceCurrencyUpdateMessage,
     getWorkspaceCustomUnitRateAddedMessage,
     getWorkspaceCustomUnitRateDeletedMessage,
@@ -152,10 +152,13 @@ import {
     isUnapprovedAction,
     wasActionTakenByCurrentUser,
 } from './ReportActionsUtils';
+import {buildReportNameFromParticipantNames, getInvoicesChatName, getPolicyExpenseChatName} from './ReportChatNameUtils';
 import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
-import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
 import {isThread} from './ReportTypeAndStatus';
 import {
+    getGroupChatName,
+    getInvoiceReportName,
+    getMoneyRequestReportName,
     formatReportLastMessageText,
     getDisplayNameForParticipant,
     getInvoiceReceiverPolicyID,

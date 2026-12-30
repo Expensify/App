@@ -72,6 +72,7 @@ import {getConnectionCompanyID} from '@libs/CopyPolicySettingsUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import {getExpensifyCardStatementSelection} from '@libs/ExpensifyCardStatementUtils';
 import formatReportNamesAsBulletList from '@libs/formatReportNamesAsBulletList';
+import getSubmitBlockReason from '@libs/getSubmitBlockReason';
 import Log from '@libs/Log';
 import {getTransactionsAndReportsFromSearch} from '@libs/MergeTransactionUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -139,8 +140,6 @@ import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {
     getDeleteConfirmationPrompt,
     getDeleteExpenseTitle,
-    getOriginalTransactionWithSplitInfo,
-    getSubmitBlockReason,
     getTransactionViolations,
     hasCustomUnitOutOfPolicyViolation,
     hasReceipt as hasReceiptTransactionUtils,
@@ -152,6 +151,7 @@ import {
     isPerDiemRequest,
     isScanning,
 } from '@libs/TransactionUtils';
+import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils/splitInfo';
 import confirmApproveViolationsThenProceed from '@libs/Violations/confirmApproveViolationsThenProceed';
 import confirmSubmitViolationsThenProceed from '@libs/Violations/confirmSubmitViolationsThenProceed';
 import getReportApprovalWarningData from '@libs/Violations/getReportApprovalWarningData';

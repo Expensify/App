@@ -7,7 +7,8 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import getReportURLForCurrentContext from '@libs/Navigation/helpers/getReportURLForCurrentContext';
 import {setHasRadio} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
-import {isExpenseReport} from '@libs/ReportUtils';
+import {doesReportHaveVisibleActions, getVisibleReportActionsForDisplay} from '@libs/ReportActionsDisplayUtils';
+import {isExpenseReport, shouldReportActionBeVisible, isReportActionVisible, getLastVisibleAction, getLastVisibleActionMessage} from '@libs/ReportUtils';
 
 import IntlStore from '@src/languages/IntlStore';
 import ROUTES from '@src/ROUTES';
@@ -31,6 +32,7 @@ import type {Reservation} from '../../src/types/onyx/Transaction';
 import {actionR14932 as mockIOUAction, originalMessageR14932 as mockOriginalMessage} from '../../__mocks__/reportData/actions';
 import {chatReportR14932 as mockChatReport, iouReportR14932 as mockIOUReport} from '../../__mocks__/reportData/reports';
 import CONST from '../../src/CONST';
+import getWorkspaceCategoryUpdateMessage from '../../src/libs/getWorkspaceCategoryUpdateMessage';
 import * as ReportActionsUtils from '../../src/libs/ReportActionsUtils';
 import {
     getAddedCardFeedMessage,
@@ -95,6 +97,7 @@ import {
     isReportActionFromCurrentUser,
     shouldHideNewMarker,
     wasActionTakenByCurrentUser,
+    getSortedReportActionsForDisplay,
 } from '../../src/libs/ReportActionsUtils';
 import {buildOptimisticCreatedReportForUnapprovedAction} from '../../src/libs/ReportUtils';
 import ONYXKEYS from '../../src/ONYXKEYS';
@@ -952,29 +955,8 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getSortedReportActionsForDisplay', () => {
-        it('lists a whisper only for the account it is whispered to', () => {
-            const WHISPER_TARGET_ACCOUNT_ID = 959;
-            const whisper: ReportAction = {
-                created: '2022-11-09 22:27:01.825',
-                reportActionID: '9590',
-                reportID: '1',
-                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
-                message: [{html: 'whisper', type: 'COMMENT', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
-            };
-
-            // Given a report whose only action is a comment whispered to one account
-            // When the visible actions are sorted for display for a given account
-            const getListedIDsFor = (accountID: number) =>
-                ReportActionsUtils.getSortedReportActionsForDisplay([whisper], true, false, undefined, undefined, accountID).map((action) => action.reportActionID);
-
-            // Then the whisper's target gets the whisper
-            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toEqual([whisper.reportActionID]);
-
-            // Then anyone else does not, because the whisper is targeted to someone else
-            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
-        });
-
-        it('should filter out non-whitelisted actions', () => {
+        it('should sort the newest action first and keep the CREATED action last', () => {
+            // Given report actions where CREATED is not the oldest one
             const input: ReportAction[] = [
                 {
                     created: '2022-11-13 22:27:01.825',
@@ -1078,11 +1060,35 @@ describe('ReportActionsUtils', () => {
                 },
             ];
 
-            // Expected output should have the `CREATED` action at last
-            const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2), input[1]];
+            // When they are sorted for display
+            const result = getSortedReportActionsForDisplay(input);
 
-            const result = ReportActionsUtils.getSortedReportActionsForDisplay(input, true);
+            // Then CREATED still comes last, because it marks the start of the chat
+            const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2), input[1]];
             expect(result).toStrictEqual(expectedOutput);
+        });
+    });
+
+    describe('getVisibleReportActionsForDisplay', () => {
+        it('lists a whisper only for the account it is whispered to', () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisper: ReportAction = {
+                created: '2022-11-09 22:27:01.825',
+                reportActionID: '9590',
+                reportID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                message: [{html: 'whisper', type: 'COMMENT', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a report whose only action is a comment whispered to one account
+            // When the visible actions are listed for a given account
+            const getListedIDsFor = (accountID: number) => getVisibleReportActionsForDisplay([whisper], true, undefined, undefined, accountID).map((action) => action.reportActionID);
+
+            // Then the whisper's target gets the whisper
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toEqual([whisper.reportActionID]);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
         });
 
         it('should not show moved transaction system message when expense is moved from personal space', () => {
@@ -1116,12 +1122,13 @@ describe('ReportActionsUtils', () => {
             };
 
             const input: ReportAction[] = [movedTransactionAction, addCommentAction];
-            const result = ReportActionsUtils.getSortedReportActionsForDisplay(input, true);
+            const result = getVisibleReportActionsForDisplay(input, true);
 
             expect(result).toStrictEqual([addCommentAction]);
         });
 
         it('should filter out closed actions', () => {
+            // Given report actions that end with a CLOSED action
             const input: ReportAction[] = [
                 {
                     created: '2022-11-13 22:27:01.825',
@@ -1213,10 +1220,11 @@ describe('ReportActionsUtils', () => {
                 },
             ];
 
-            // Expected output should have the `CREATED` action at last and `CLOSED` action removed
-            const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2, -1), input[1]];
+            // When the visible actions are listed
+            const result = getVisibleReportActionsForDisplay(input, true);
 
-            const result = ReportActionsUtils.getSortedReportActionsForDisplay(input, true);
+            // Then CLOSED is left out, because a footer already explains why the report was closed
+            const expectedOutput: ReportAction[] = input.slice(0, -1);
             expect(result).toStrictEqual(expectedOutput);
         });
 
@@ -1263,7 +1271,7 @@ describe('ReportActionsUtils', () => {
                     message: [{html: '', type: 'Action type', text: 'Action text'}],
                 },
             ];
-            const result = ReportActionsUtils.getSortedReportActionsForDisplay(input, true);
+            const result = getVisibleReportActionsForDisplay(input, true);
             input.pop();
             expect(result).toStrictEqual(input);
         });
@@ -1351,8 +1359,8 @@ describe('ReportActionsUtils', () => {
                 },
             ];
 
-            // When the report actions are sorted for display with the second parameter (canUserPerformWriteAction) set to false (to simulate a report that has been archived)
-            const result = ReportActionsUtils.getSortedReportActionsForDisplay(input, false);
+            // When the report actions are filtered for display with the second parameter (canUserPerformWriteAction) set to false (to simulate a report that has been archived)
+            const result = getVisibleReportActionsForDisplay(input, false);
             // The output should correctly filter out the actionable whisper types for "join," "invite," and "create room" because the report is archived.
             // Taking these actions not only doesn't make sense from a UX standpoint,  but also leads to server errors since such actions are not possible.
             const expectedOutput: ReportAction[] = input.filter(
@@ -1410,8 +1418,8 @@ describe('ReportActionsUtils', () => {
                 },
             ];
 
-            // When sorted for display with write access enabled
-            const result = ReportActionsUtils.getSortedReportActionsForDisplay(input, true);
+            // When filtered for display with write access enabled
+            const result = getVisibleReportActionsForDisplay(input, true);
 
             // Then the whisper with deleted set should be filtered out, leaving only the ADD_COMMENT
             expect(result).toStrictEqual([input.at(0)]);
@@ -1586,7 +1594,7 @@ describe('ReportActionsUtils', () => {
                                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
                                     callback: () => {
                                         connection.unsubscribe();
-                                        const res = ReportActionsUtils.getLastVisibleAction(report.reportID);
+                                        const res = getLastVisibleAction(report.reportID);
                                         expect(res).toEqual(action2);
                                         resolve();
                                     },
@@ -1603,7 +1611,7 @@ describe('ReportActionsUtils', () => {
             const actions = {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}tie`]: {first, second}};
 
             // When selecting the newest visible action in insertion order
-            const result = ReportActionsUtils.getLastVisibleAction('tie', true, {}, actions);
+            const result = getLastVisibleAction('tie', true, {}, actions);
 
             // Then the original first-match tie behavior is preserved
             expect(result).toBe(first);
@@ -1648,14 +1656,14 @@ describe('ReportActionsUtils', () => {
             await waitForBatchedUpdates();
 
             // When the user is the one the whisper targets, the whisper is the last visible action
-            expect(ReportActionsUtils.getLastVisibleAction(reportID, true, {}, undefined, undefined, whisperTargetAccountID)?.reportActionID).toBe(whisper.reportActionID);
+            expect(getLastVisibleAction(reportID, true, {}, undefined, undefined, whisperTargetAccountID)?.reportActionID).toBe(whisper.reportActionID);
 
             // When the whisper targets somebody else, it is invisible and the older comment wins
-            expect(ReportActionsUtils.getLastVisibleAction(reportID, true, {}, undefined, undefined, whisperTargetAccountID + 1)?.reportActionID).toBe(comment.reportActionID);
+            expect(getLastVisibleAction(reportID, true, {}, undefined, undefined, whisperTargetAccountID + 1)?.reportActionID).toBe(comment.reportActionID);
         });
     });
 
-    describe('getLastVisibleMessage', () => {
+    describe('getLastVisibleActionMessage', () => {
         const REPORT_ID = '90301';
         const WHISPER_TARGET_ACCOUNT_ID = 111;
 
@@ -1687,11 +1695,11 @@ describe('ReportActionsUtils', () => {
 
         it.each([WHISPER_TARGET_ACCOUNT_ID, WHISPER_TARGET_ACCOUNT_ID + 1])('reuses the last visible action for the rollback preview of account %s', (accountID) => {
             // Given a newer whisper that only the targeted account can see
-            const expectedMessage = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, undefined, {}, undefined, undefined, accountID);
+            const expectedMessage = getLastVisibleActionMessage(REPORT_ID, undefined, {}, undefined, undefined, accountID);
 
             // When sending passes the action it already resolved for the same account
-            const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(REPORT_ID, undefined, {}, undefined, undefined, accountID);
-            const result = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, undefined, {}, lastVisibleAction, undefined, accountID);
+            const lastVisibleAction = getLastVisibleAction(REPORT_ID, undefined, {}, undefined, undefined, accountID);
+            const result = getLastVisibleActionMessage(REPORT_ID, undefined, {}, lastVisibleAction, undefined, accountID);
 
             // Then the rollback preview matches a fresh lookup, so the second scan is unnecessary
             expect(result).toEqual(expectedMessage);
@@ -1700,7 +1708,7 @@ describe('ReportActionsUtils', () => {
         it('should take the message from the whisper when the user is the one it targets', () => {
             // Given a report whose newest action is a whisper aimed at the user
             // When the last visible message is resolved for that user
-            const result = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, true, {}, undefined, undefined, WHISPER_TARGET_ACCOUNT_ID);
+            const result = getLastVisibleActionMessage(REPORT_ID, true, {}, undefined, undefined, WHISPER_TARGET_ACCOUNT_ID);
 
             // Then the whisper supplies the message
             expect(result.lastMessageText).toBe('changed the amount');
@@ -1709,7 +1717,7 @@ describe('ReportActionsUtils', () => {
         it('should skip the whisper and fall back to the older comment when it targets somebody else', () => {
             // Given the same report, seen by an account the whisper does not target
             // When the last visible message is resolved for that account
-            const result = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, true, {}, undefined, undefined, WHISPER_TARGET_ACCOUNT_ID + 1);
+            const result = getLastVisibleActionMessage(REPORT_ID, true, {}, undefined, undefined, WHISPER_TARGET_ACCOUNT_ID + 1);
 
             // Then the whisper is invisible and the older comment supplies the message
             expect(result.lastMessageText).toBe('Older comment');
@@ -2214,7 +2222,7 @@ describe('ReportActionsUtils', () => {
             const action = buildConciergeAutoSelectDistanceRateAction({policyName: "Hal's Burgers"});
 
             // Then the action should not be filtered out as an unsupported action type
-            expect(ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true)).toBe(true);
+            expect(shouldReportActionBeVisible(action, action.reportActionID, true)).toBe(true);
         });
     });
 
@@ -2797,7 +2805,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When visibility is checked
-            const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const isVisible = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
 
             // Then the employee sees it in the report
             expect(isVisible).toBe(true);
@@ -3220,7 +3228,7 @@ describe('ReportActionsUtils', () => {
 
             // When the live action is checked before OpenReport supplies rendered message fragments
             const isDeleted = ReportActionsUtils.isDeletedAction(reportAction);
-            const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID);
+            const isVisible = shouldReportActionBeVisible(reportAction, reportAction.reportActionID);
 
             // Then the system message must remain visible without reopening the report
             expect(isDeleted).toBe(false);
@@ -3820,28 +3828,28 @@ describe('ReportActionsUtils', () => {
         };
 
         it('returns false when reportActions is undefined', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, undefined)).toBe(false);
+            expect(doesReportHaveVisibleActions(reportID, undefined)).toBe(false);
         });
 
         it('returns false when reportActions is empty', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {})).toBe(false);
+            expect(doesReportHaveVisibleActions(reportID, {})).toBe(false);
         });
 
         it('returns true when there is a visible comment action', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {[visibleComment.reportActionID]: visibleComment})).toBe(true);
+            expect(doesReportHaveVisibleActions(reportID, {[visibleComment.reportActionID]: visibleComment})).toBe(true);
         });
 
         it('returns false when the only action is the CREATED system message', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {[createdAction.reportActionID]: createdAction})).toBe(false);
+            expect(doesReportHaveVisibleActions(reportID, {[createdAction.reportActionID]: createdAction})).toBe(false);
         });
 
         it('returns false when the only action is a task system message', () => {
-            expect(ReportActionsUtils.doesReportHaveVisibleActions(reportID, {[taskCompletedAction.reportActionID]: taskCompletedAction})).toBe(false);
+            expect(doesReportHaveVisibleActions(reportID, {[taskCompletedAction.reportActionID]: taskCompletedAction})).toBe(false);
         });
 
         it('returns true when a visible comment coexists with system messages', () => {
             expect(
-                ReportActionsUtils.doesReportHaveVisibleActions(reportID, {
+                doesReportHaveVisibleActions(reportID, {
                     [createdAction.reportActionID]: createdAction,
                     [taskCompletedAction.reportActionID]: taskCompletedAction,
                     [visibleComment.reportActionID]: visibleComment,
@@ -3869,8 +3877,8 @@ describe('ReportActionsUtils', () => {
             });
 
             // When the chat checks whether to show the preview, with and without the cached visibility
-            const visibility = ReportActionsUtils.shouldReportActionBeVisible(reportPreviewAction, reportPreviewAction.reportActionID, true);
-            const cachedVisibility = ReportActionsUtils.isReportActionVisible(reportPreviewAction, '9102', true, {});
+            const visibility = shouldReportActionBeVisible(reportPreviewAction, reportPreviewAction.reportActionID, true);
+            const cachedVisibility = isReportActionVisible(reportPreviewAction, '9102', true, {});
 
             // Then the bill receiver doesn't see the invoice preview, so the whole message row stays out of the chat
             expect(visibility).toBe(expectedVisibility);
@@ -3888,8 +3896,8 @@ describe('ReportActionsUtils', () => {
                 },
             };
 
-            expect(ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true)).toBe(false);
-            expect(ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, undefined, true)).toBe(true);
+            expect(shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true)).toBe(false);
+            expect(shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, undefined, true)).toBe(true);
         });
 
         it('should return false for moved transaction if the report destination is unavailable', () => {
@@ -3904,7 +3912,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // Then the action should not be visible
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(false);
         });
 
@@ -3922,7 +3930,7 @@ describe('ReportActionsUtils', () => {
                 created: '2025-09-29',
             };
 
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, false);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, false);
             expect(actual).toBe(false);
         });
 
@@ -3946,7 +3954,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // Then the action should be visible
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(true);
         });
 
@@ -3966,7 +3974,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // Then the action should be visible
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(true);
         });
 
@@ -3988,7 +3996,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // Then the action should NOT be visible (IOU PAY action is shown instead)
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(false);
         });
 
@@ -3999,7 +4007,7 @@ describe('ReportActionsUtils', () => {
                 automaticAction: true,
             });
 
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(false);
         });
 
@@ -4020,7 +4028,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // Then the action should be visible
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(true);
         });
 
@@ -4034,7 +4042,7 @@ describe('ReportActionsUtils', () => {
                 [{html: 'took control', type: 'COMMENT', text: 'took control'}],
             );
 
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(true);
         });
 
@@ -4056,7 +4064,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // Then the action should NOT be visible (IOU PAY action is shown instead)
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(false);
         });
 
@@ -4072,7 +4080,7 @@ describe('ReportActionsUtils', () => {
             } as ReportAction;
 
             // When the action's visibility is checked
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
 
             // Then it shows, because App follows shouldShow instead of isNewDot
             expect(actual).toBe(true);
@@ -4119,7 +4127,7 @@ describe('ReportActionsUtils', () => {
             });
 
             // When the action's visibility is checked for the invoice
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(markedReimbursedAction, markedReimbursedAction.reportActionID, true, undefined, reportID);
+            const actual = shouldReportActionBeVisible(markedReimbursedAction, markedReimbursedAction.reportActionID, true, undefined, reportID);
 
             // Then it stays hidden, because the IOU PAY action already shows the payment
             expect(actual).toBe(false);
@@ -4151,7 +4159,7 @@ describe('ReportActionsUtils', () => {
             });
 
             // Then the MARKED_REIMBURSED action should NOT be visible (the IOU PAY action represents the same event)
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(markedReimbursedAction, markedReimbursedAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(markedReimbursedAction, markedReimbursedAction.reportActionID, true);
             expect(actual).toBe(false);
         });
 
@@ -4200,7 +4208,7 @@ describe('ReportActionsUtils', () => {
                 await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID)]);
 
                 // When the REIMBURSED action's visibility is checked
-                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+                const isVisible = shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
 
                 // Then it is hidden, because the PAY message already says the same thing
                 expect(isVisible).toBe(false);
@@ -4213,7 +4221,7 @@ describe('ReportActionsUtils', () => {
                 await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID, {creditedAmount: undefined, creditedCurrency: undefined})]);
 
                 // When the REIMBURSED action's visibility is checked
-                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+                const isVisible = shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
 
                 // Then it stays visible, because only REIMBURSED names the bank accounts of a domestic payment
                 expect(isVisible).toBe(true);
@@ -4226,7 +4234,7 @@ describe('ReportActionsUtils', () => {
                 await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID)]);
 
                 // When the REIMBURSED action's visibility is checked
-                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+                const isVisible = shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
 
                 // Then it stays visible, because the actions are matched by entry ID, not by their order on the report
                 expect(isVisible).toBe(true);
@@ -4239,7 +4247,7 @@ describe('ReportActionsUtils', () => {
                 await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID, {creditBankAccountLast4: undefined})]);
 
                 // When the REIMBURSED action's visibility is checked
-                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+                const isVisible = shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
 
                 // Then it stays visible, because hiding it would lose the account the money went to
                 expect(isVisible).toBe(true);
@@ -4255,7 +4263,7 @@ describe('ReportActionsUtils', () => {
                 await setReportActions(reportID, [reimbursedAction, deletedPayAction]);
 
                 // When the REIMBURSED action's visibility is checked
-                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+                const isVisible = shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
 
                 // Then it stays visible, because no visible PAY message shows the payment
                 expect(isVisible).toBe(true);
@@ -4270,7 +4278,7 @@ describe('ReportActionsUtils', () => {
 
                 // When the visibility is checked against a collection, such as a Search snapshot, that has the Wise details
                 const snapshotActions = {[reimbursedAction.reportActionID]: reimbursedAction, [stalePayAction.reportActionID]: buildPayAction(reportID)};
-                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true, undefined, reportID, false, snapshotActions);
+                const isVisible = shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true, undefined, reportID, false, snapshotActions);
 
                 // Then it is hidden, because the snapshot's PAY message already shows the same payment
                 expect(isVisible).toBe(false);
@@ -4293,7 +4301,7 @@ describe('ReportActionsUtils', () => {
             });
 
             // Then the MARKED_REIMBURSED action should remain visible (there is no IOU PAY action to fall back on)
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(markedReimbursedAction, markedReimbursedAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(markedReimbursedAction, markedReimbursedAction.reportActionID, true);
             expect(actual).toBe(true);
         });
 
@@ -4323,7 +4331,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When visibility is checked with the caller's collection
-            const actual = ReportActionsUtils.isReportActionVisible(markedReimbursedAction, reportID, true, undefined, undefined, snapshotReportActions);
+            const actual = isReportActionVisible(markedReimbursedAction, reportID, true, undefined, undefined, snapshotReportActions);
 
             // Then the MARKED_REIMBURSED action should NOT be visible, because the sibling is found in the passed collection
             expect(actual).toBe(false);
@@ -4358,7 +4366,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When visibility is checked with the caller's collection
-            const actual = ReportActionsUtils.isReportActionVisible(markedReimbursedAction, reportID, true, undefined, undefined, snapshotReportActions);
+            const actual = isReportActionVisible(markedReimbursedAction, reportID, true, undefined, undefined, snapshotReportActions);
 
             // Then the MARKED_REIMBURSED action should NOT be visible, because Onyx can't answer and the caller's collection holds the sibling
             expect(actual).toBe(false);
@@ -4403,7 +4411,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When visibility is checked with the caller's collection
-            const actual = ReportActionsUtils.isReportActionVisible(markedReimbursedAction, reportID, true, undefined, undefined, snapshotReportActions);
+            const actual = isReportActionVisible(markedReimbursedAction, reportID, true, undefined, undefined, snapshotReportActions);
 
             // Then the MARKED_REIMBURSED action should stay visible, because the complete Onyx history shows it belongs to a new payment attempt
             expect(actual).toBe(true);
@@ -4422,7 +4430,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When visibility is checked with a caller-provided collection that only contains the MARKED_REIMBURSED action
-            const actual = ReportActionsUtils.isReportActionVisible(markedReimbursedAction, reportID, true, undefined, undefined, {
+            const actual = isReportActionVisible(markedReimbursedAction, reportID, true, undefined, undefined, {
                 [markedReimbursedAction.reportActionID]: markedReimbursedAction,
             });
 
@@ -4440,7 +4448,7 @@ describe('ReportActionsUtils', () => {
                 [{html: 'took control', type: 'COMMENT', text: 'took control'}],
             );
 
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(true);
         });
 
@@ -4453,7 +4461,7 @@ describe('ReportActionsUtils', () => {
                 [{html: 'took control', type: 'COMMENT', text: 'took control'}],
             );
 
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
             expect(actual).toBe(true);
         });
 
@@ -4468,7 +4476,7 @@ describe('ReportActionsUtils', () => {
                 originalMessage: {html: 'secret', whisperedTo: [OTHER_USER_ACCOUNT_ID]},
             } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>;
 
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, CURRENT_USER_ACCOUNT_ID);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, CURRENT_USER_ACCOUNT_ID);
             expect(actual).toBe(false);
         });
 
@@ -4482,7 +4490,7 @@ describe('ReportActionsUtils', () => {
                 originalMessage: {html: 'secret', whisperedTo: [CURRENT_USER_ACCOUNT_ID]},
             } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT>;
 
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, CURRENT_USER_ACCOUNT_ID);
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, CURRENT_USER_ACCOUNT_ID);
             expect(actual).toBe(true);
         });
 
@@ -4509,7 +4517,7 @@ describe('ReportActionsUtils', () => {
             } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER>;
 
             // When checking visibility of the room creation whisper
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID, false, undefined, policy, 'member@test.com');
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID, false, undefined, policy, 'member@test.com');
 
             // Then it is hidden because approve-only members cannot create policy rooms
             expect(actual).toBe(false);
@@ -4538,7 +4546,7 @@ describe('ReportActionsUtils', () => {
             } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER>;
 
             // When checking visibility of the room creation whisper
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID, false, undefined, policy, 'member@test.com');
+            const actual = shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID, false, undefined, policy, 'member@test.com');
 
             // Then it is visible because regular members can create policy rooms
             expect(actual).toBe(true);
@@ -4929,7 +4937,7 @@ describe('ReportActionsUtils', () => {
             });
 
             expect(ReportActionsUtils.isDeletedAction(action)).toBe(false);
-            expect(ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true)).toBe(true);
+            expect(shouldReportActionBeVisible(action, action.reportActionID, true)).toBe(true);
         });
 
         it('should keep a merged expense deleted action with an empty message visible', () => {
@@ -4942,7 +4950,7 @@ describe('ReportActionsUtils', () => {
 
             // When checking whether the action is deleted and whether it is visible
             const isDeleted = ReportActionsUtils.isDeletedAction(action);
-            const isVisible = ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true);
+            const isVisible = shouldReportActionBeVisible(action, action.reportActionID, true);
 
             // Then it is not treated as deleted and is shown in the report
             expect(isDeleted).toBe(false);
@@ -10328,7 +10336,7 @@ describe('ReportActionsUtils', () => {
                 const action = buildRenameAction(oldName, newName);
 
                 // When formatting the audit message
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then numeric names and HTML entities remain readable without losing leading zeroes in strings
                 expect(actual).toBe(`renamed the category "${expectedOldName}" to "${expectedNewName}"`);
@@ -10339,7 +10347,7 @@ describe('ReportActionsUtils', () => {
                 const actions = [buildRenameAction(name, 'Marketing'), buildRenameAction('Advertising', name)];
 
                 // When formatting each audit message
-                const messages = actions.map((action) => ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action));
+                const messages = actions.map((action) => getWorkspaceCategoryUpdateMessage(translateLocal, action));
 
                 // Then the existing text is preserved instead of decoding malformed values
                 expect(messages).toEqual(['Existing category rename message', 'Existing category rename message']);
@@ -10350,7 +10358,7 @@ describe('ReportActionsUtils', () => {
                 const action = buildRenameAction('Advertising', 'Marketing', {});
 
                 // When formatting the audit message
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then the unused field does not prevent the rename from rendering
                 expect(actual).toBe('renamed the category "Advertising" to "Marketing"');
@@ -10374,7 +10382,7 @@ describe('ReportActionsUtils', () => {
             });
 
             // When formatting the audit message
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
             // Then numeric names are supported and malformed names preserve the existing text
             expect(actual).toBe(expected);
@@ -10397,7 +10405,7 @@ describe('ReportActionsUtils', () => {
                 oldValue: '',
                 newValue: true,
             });
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
             expect(actual).toBe('changed the "Advertising" category attendees to required (previously not required)');
         });
 
@@ -10408,7 +10416,7 @@ describe('ReportActionsUtils', () => {
                 oldValue: true,
                 newValue: false,
             });
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
             expect(actual).toBe('changed the "Advertising" category attendees to not required (previously required)');
         });
 
@@ -10419,7 +10427,7 @@ describe('ReportActionsUtils', () => {
                 oldValue: false,
                 newValue: true,
             });
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
             expect(actual).toBe('changed the "Advertising" category description to required (previously not required)');
         });
 
@@ -10430,7 +10438,7 @@ describe('ReportActionsUtils', () => {
                 oldValue: true,
                 newValue: false,
             });
-            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+            const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
             expect(actual).toBe('changed the "Advertising" category description to not required (previously required)');
         });
 
@@ -10479,8 +10487,8 @@ describe('ReportActionsUtils', () => {
                 action.message = [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category visibility message'}];
 
                 // When formatting the restriction in the chat and at the top of its thread
-                const chatMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
-                const threadMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const chatMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const threadMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then malformed entries preserve the stored message rather than claiming the restriction was cleared
                 expect(chatMessage).toBe(expected);
@@ -10497,7 +10505,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When formatting the restriction at the top of its thread
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then the count and full list retain the numeric category instead of crashing or dropping it
                 expect(actual).toBe(
@@ -10517,7 +10525,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it uses "set" and quotes each category, so admins can tell which categories Bob now sees
                 expect(actual).toBe('set Bob Sterling to only see the "Meals" and "Fuel" categories');
@@ -10533,7 +10541,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it uses "changed" and the singular category wording
                 expect(actual).toBe('changed Bob Sterling to only see the "Meals" category');
@@ -10549,7 +10557,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it says Bob can see all categories
                 expect(actual).toBe('changed Bob Sterling to see all categories');
@@ -10565,7 +10573,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it names everyone instead of listing members
                 expect(actual).toBe('set everyone to only see the "Meals" and "Fuel" categories');
@@ -10581,8 +10589,8 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built for #admins and for the top of the thread
-                const adminsMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
-                const threadMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const adminsMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const threadMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then #admins shows a count so the entry stays short, and the thread repeats that message and then names every category
                 expect(adminsMessage).toBe('changed Cathy Parker to only see 14 categories');
@@ -10603,8 +10611,8 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built for #admins and for the top of the thread
-                const adminsMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
-                const threadMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const adminsMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const threadMessage = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then #admins shows a count, and the thread repeats that message and then names every member
                 expect(adminsMessage).toBe('set 12 members to only see the "Fees" category');
@@ -10625,7 +10633,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built for the top of the thread
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
 
                 // Then it is the same as in #admins, since there is no hidden list to show
                 expect(actual).toBe('set Bob Sterling to only see the "Meals" and "Fuel" categories');
@@ -10644,7 +10652,7 @@ describe('ReportActionsUtils', () => {
                 };
 
                 // When the message is built with those details
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, false, subscribedPersonalDetails);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, false, subscribedPersonalDetails);
 
                 // Then it uses the subscribed name, so a name change shows without waiting for an unrelated render
                 expect(actual).toBe('set Robert Sterling to only see the "Meals" category');
@@ -10663,7 +10671,7 @@ describe('ReportActionsUtils', () => {
                 });
 
                 // When the message is built
-                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const actual = getWorkspaceCategoryUpdateMessage(translateLocal, action);
 
                 // Then it tells the admin why, so they know to review Bob's category visibility
                 expect(actual).toBe(`changed Bob Sterling to see all categories, since their only category was ${verb}. Update their category visibility if needed.`);
@@ -11070,7 +11078,7 @@ describe('ReportActionsUtils', () => {
                 const action = buildReportPreview(true, {[PAY_FAILURE_KEY]: PAY_FAILURE_MESSAGE});
 
                 // When the report decides what to render
-                const result = ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true);
+                const result = shouldReportActionBeVisible(action, action.reportActionID, true);
 
                 // Then it stays, or the payer would have nowhere to read why the payment failed
                 expect(result).toBe(true);
@@ -11081,7 +11089,7 @@ describe('ReportActionsUtils', () => {
                 const action = buildReportPreview(true);
 
                 // When the report decides what to render
-                const result = ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true);
+                const result = shouldReportActionBeVisible(action, action.reportActionID, true);
 
                 // Then it is hidden as before, so the new rule only brings back previews that have something to say
                 expect(result).toBe(false);

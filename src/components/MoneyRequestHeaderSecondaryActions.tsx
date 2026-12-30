@@ -74,13 +74,8 @@ import {
 } from '@libs/ReportUtils';
 import getShouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
-import {
-    getOriginalTransactionWithSplitInfo,
-    hasCustomUnitOutOfPolicyViolation as hasCustomUnitOutOfPolicyViolationTransactionUtils,
-    isDistanceRequest,
-    isPending,
-    isPerDiemRequest,
-} from '@libs/TransactionUtils';
+import {hasCustomUnitOutOfPolicyViolation as hasCustomUnitOutOfPolicyViolationTransactionUtils, isDistanceRequest, isPending, isPerDiemRequest} from '@libs/TransactionUtils';
+import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils/splitInfo';
 
 import {getMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 import {dismissRejectUseExplanation} from '@userActions/IOU/RejectMoneyRequest';

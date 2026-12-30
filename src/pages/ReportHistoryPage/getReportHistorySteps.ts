@@ -24,8 +24,8 @@ import {
     isSubmittedAction,
     isSubmittedAndClosedAction,
     isUnapprovedAction,
-    shouldReportActionBeVisible,
 } from '@libs/ReportActionsUtils';
+import {shouldReportActionBeVisible} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import type {ReportAction, ReportActions, ReportMetadata} from '@src/types/onyx';

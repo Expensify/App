@@ -2,6 +2,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import PendingCardSubmitBlockPrompt from '@components/PendingCardSubmitBlockPrompt';
 
 import DateUtils from '@libs/DateUtils';
+import getSubmitBlockReason from '@libs/getSubmitBlockReason';
 import {translate as translateWithLocale} from '@libs/Localize';
 import {
     doesMoneyRequestDraftHaveUserInput,
@@ -19,6 +20,7 @@ import {
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 import hasDistanceRouteErrors from '@libs/TransactionUtils/hasDistanceRouteErrors';
 import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
+import {isExpenseSplit} from '@libs/TransactionUtils/splitInfo';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -2069,9 +2071,9 @@ describe('TransactionUtils', () => {
 
             // When checking a statement and an ordinary report
             // Then only the statement is blocked, and all-pending still takes precedence
-            expect(TransactionUtils.getSubmitBlockReason([pending, posted], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT);
-            expect(TransactionUtils.getSubmitBlockReason([pending, posted], false)).toBeUndefined();
-            expect(TransactionUtils.getSubmitBlockReason([pending], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+            expect(getSubmitBlockReason([pending, posted], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT);
+            expect(getSubmitBlockReason([pending, posted], false)).toBeUndefined();
+            expect(getSubmitBlockReason([pending], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
         });
 
         it('allows personal liability and posted corporate expenses', () => {
@@ -2081,7 +2083,7 @@ describe('TransactionUtils', () => {
 
             // When checking the statement
             // Then no locked pending corporate expense would move
-            expect(TransactionUtils.getSubmitBlockReason([pending, posted], true)).toBeUndefined();
+            expect(getSubmitBlockReason([pending, posted], true)).toBeUndefined();
         });
 
         it('does not block a stale pending authorization whose posted counterpart is present', () => {
@@ -2097,7 +2099,7 @@ describe('TransactionUtils', () => {
 
             // When checking the statement
             // Then a superseded pending row does not prevent submission
-            expect(TransactionUtils.getSubmitBlockReason([pending, posted], true)).toBeUndefined();
+            expect(getSubmitBlockReason([pending, posted], true)).toBeUndefined();
         });
 
         it('returns the pending card reason when every expense is a pending card transaction', () => {
@@ -2106,7 +2108,7 @@ describe('TransactionUtils', () => {
 
             // When checking whether Submit is blocked
             // Then it is blocked because pending card transactions can't be submitted
-            expect(TransactionUtils.getSubmitBlockReason([pendingTransaction], false)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+            expect(getSubmitBlockReason([pendingTransaction], false)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
         });
 
         it('returns the all held reason when every expense is held', () => {
@@ -2115,7 +2117,7 @@ describe('TransactionUtils', () => {
 
             // When checking whether Submit is blocked
             // Then the all held reason wins, because nothing would be left to submit
-            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
+            expect(getSubmitBlockReason([heldCardTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
         });
 
         it('returns the held corporate card reason only for a card statement report', () => {
@@ -2125,8 +2127,8 @@ describe('TransactionUtils', () => {
 
             // When checking whether Submit is blocked on a statement report and on a regular report
             // Then only the statement report is blocked, because only there the held expense can't be moved off the report
-            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT);
-            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], false)).toBeUndefined();
+            expect(getSubmitBlockReason([heldCardTransaction, unheldTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT);
+            expect(getSubmitBlockReason([heldCardTransaction, unheldTransaction], false)).toBeUndefined();
         });
     });
 
@@ -2710,7 +2712,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(false);
+            expect(isExpenseSplit(transaction)).toBe(false);
         });
 
         it('should return true when transaction is in split report and has split comment', () => {
@@ -2721,7 +2723,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(true);
+            expect(isExpenseSplit(transaction)).toBe(true);
         });
 
         it('should return true when transaction is unreported and has split comment', () => {
@@ -2732,7 +2734,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(true);
+            expect(isExpenseSplit(transaction)).toBe(true);
         });
 
         it('should return true when transaction has no reportID and has split comment', () => {
@@ -2743,7 +2745,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(true);
+            expect(isExpenseSplit(transaction)).toBe(true);
         });
 
         it('should return true when transaction is on expense report (regression: still treat as split)', () => {
@@ -2754,7 +2756,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(true);
+            expect(isExpenseSplit(transaction)).toBe(true);
         });
 
         it('should return false when transaction comment source is not split', () => {
@@ -2765,7 +2767,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(false);
+            expect(isExpenseSplit(transaction)).toBe(false);
         });
 
         it('should return false when transaction comment is missing originalTransactionID', () => {
@@ -2775,7 +2777,7 @@ describe('TransactionUtils', () => {
                     source: CONST.IOU.TYPE.SPLIT,
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(false);
+            expect(isExpenseSplit(transaction)).toBe(false);
         });
     });
 

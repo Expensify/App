@@ -128,7 +128,6 @@ import {
     getEnabledTaxRateCount,
     getFormattedCreated,
     getOriginalAmountForDisplay,
-    getOriginalTransactionWithSplitInfo,
     getReimbursable,
     getReservationNights,
     getTagForDisplay,
@@ -155,6 +154,7 @@ import {
     isTimeRequest as isTimeRequestTransactionUtils,
     shouldShowAttendees as shouldShowAttendeesTransactionUtils,
 } from '@libs/TransactionUtils';
+import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils/splitInfo';
 import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 

@@ -14,6 +14,7 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getSubmitBlockReason from '@libs/getSubmitBlockReason';
 import {hasDynamicExternalWorkflow, isSubmitPolicy} from '@libs/PolicyUtils';
 import {
     hasViolations as hasViolationsReportUtils,
@@ -23,7 +24,7 @@ import {
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
-import {getSubmitBlockReason, getTransactionsByID, getTransactionViolations} from '@libs/TransactionUtils';
+import {getTransactionsByID, getTransactionViolations} from '@libs/TransactionUtils';
 import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';

@@ -1,6 +1,7 @@
 import {getEnvironmentURL} from '@libs/Environment/Environment';
 import {getForReportAction, getMovedFromOrToReportMessage, getMovedReportID} from '@libs/ModifiedExpenseMessage';
 import {escapeTagName, isPolicyAdmin} from '@libs/PolicyUtils';
+import * as ReportChatNameUtils from '@libs/ReportChatNameUtils';
 import * as ReportNameUtils from '@libs/ReportNameUtils';
 
 import CONST from '@src/CONST';
@@ -23,9 +24,9 @@ jest.mock('@libs/PolicyUtils', () => ({
     isPolicyAdmin: jest.fn<ReturnType<typeof isPolicyAdmin>, Parameters<typeof isPolicyAdmin>>(),
 }));
 
-// Mock ReportNameUtils so buildReportNameFromParticipantNames is controllable.
-jest.mock('@libs/ReportNameUtils', () => ({
-    ...jest.requireActual<typeof ReportNameUtils>('@libs/ReportNameUtils'),
+// Mock ReportChatNameUtils so buildReportNameFromParticipantNames is controllable.
+jest.mock('@libs/ReportChatNameUtils', () => ({
+    ...jest.requireActual<typeof ReportChatNameUtils>('@libs/ReportChatNameUtils'),
     buildReportNameFromParticipantNames: jest.fn(),
 }));
 
@@ -338,7 +339,7 @@ describe('ModifiedExpenseMessage', () => {
                 const dmReportName = 'John Doe';
                 const dmReport = createRandomReport(1, undefined);
 
-                jest.mocked(ReportNameUtils.buildReportNameFromParticipantNames).mockImplementation(({currentUserAccountID}) => {
+                jest.mocked(ReportChatNameUtils.buildReportNameFromParticipantNames).mockImplementation(({currentUserAccountID}) => {
                     if (currentUserAccountID === CURRENT_USER_ACCOUNT_ID) {
                         return dmReportName;
                     }

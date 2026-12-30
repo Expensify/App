@@ -44,7 +44,6 @@ import {
     getWaypoints,
     hasCustomUnitOutOfPolicyViolation,
     isDistanceRequest,
-    isExpenseSplit,
     isFromCreditCardImport,
     isGPSDistanceRequest,
     isMapDistanceRequest,
@@ -54,6 +53,7 @@ import {
     isScanning,
 } from '@libs/TransactionUtils';
 import type {MergeDuplicatesTransactionParams} from '@libs/TransactionUtils/duplicates';
+import {isExpenseSplit} from '@libs/TransactionUtils/splitInfo';
 
 import type {CurrentUser} from '@userActions/Policy/Policy';
 import {createNewReport} from '@userActions/Report';

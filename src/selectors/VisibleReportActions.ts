@@ -7,9 +7,8 @@ import {
     isActionOfType,
     isConciergeCategoryOptions,
     isPaymentRecordedByReimbursedAction,
-    shouldReportActionBeVisible,
 } from '@libs/ReportActionsUtils';
-import {isSupportTicket} from '@libs/ReportUtils';
+import {isSupportTicket, shouldReportActionBeVisible} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

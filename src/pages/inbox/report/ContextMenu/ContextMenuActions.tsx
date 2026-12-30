@@ -21,6 +21,7 @@ import {getDownloadFileName} from '@libs/fileDownload/FileUtils';
 import getAttachmentDetails from '@libs/fileDownload/getAttachmentDetails';
 import getBillPayHistoryText, {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import getPlatform from '@libs/getPlatform';
+import getWorkspaceCategoryUpdateMessage from '@libs/getWorkspaceCategoryUpdateMessage';
 import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -143,7 +144,6 @@ import {
     getUpdateRoomDescriptionMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,
     getWorkspaceCategoriesUpdatedMessage,
-    getWorkspaceCategoryUpdateMessage,
     getWorkspaceCurrencyUpdateMessage,
     getWorkspaceCustomUnitRateAddedMessage,
     getWorkspaceCustomUnitRateDeletedMessage,
@@ -228,7 +228,8 @@ import {
 } from '@libs/ReportUtils';
 import {getAddExpensifyCardRuleMessage, getRemoveExpensifyCardRuleMessage, getUpdateExpensifyCardRuleMessage} from '@libs/SpendRuleChangeLogUtils';
 import {getTaskCreatedMessage, getTaskReportActionMessage} from '@libs/TaskUtils';
-import {isExpenseSplit, isPerDiemRequest} from '@libs/TransactionUtils';
+import {isPerDiemRequest} from '@libs/TransactionUtils';
+import {isExpenseSplit} from '@libs/TransactionUtils/splitInfo';
 
 import {startAttachmentDownload} from '@userActions/Download';
 import toggleEmojiReaction from '@userActions/EmojiReactions';

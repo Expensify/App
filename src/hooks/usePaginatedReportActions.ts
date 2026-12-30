@@ -1,19 +1,14 @@
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getContinuousChain} from '@libs/PaginationUtils';
 import {getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
-import {canUserPerformWriteAction} from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction, ReportActions} from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {useState} from 'react';
 
 import useInitial from './useInitial';
 import useOneTransactionThreadLinkedAction from './useOneTransactionThreadLinkedAction';
 import useOnyx from './useOnyx';
-import useReportIsArchived from './useReportIsArchived';
 
 type UsePaginatedReportActionsOptions = {
     /** Whether to link to the oldest unread report action, if no other report action id is provided. */
@@ -39,15 +34,8 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
 
     const nonEmptyStringReportID = getNonEmptyStringOnyxID(reportID);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${nonEmptyStringReportID}`);
-    const isReportArchived = useReportIsArchived(report?.reportID);
-    const hasWriteAccess = canUserPerformWriteAction(report, isReportArchived);
-
-    const getSortedAllReportActionsSelector = (allReportActions: OnyxEntry<ReportActions>): ReportAction[] => {
-        return getSortedReportActionsForDisplay(allReportActions, hasWriteAccess, true, undefined, nonEmptyStringReportID);
-    };
-
     const [sortedAllReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${nonEmptyStringReportID}`, {
-        selector: getSortedAllReportActionsSelector,
+        selector: getSortedReportActionsForDisplay,
     });
     const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${nonEmptyStringReportID}`);
 

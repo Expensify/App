@@ -4,7 +4,7 @@ import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
 
 import type * as Localize from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
-import {isReportActionVisible} from '@libs/ReportActionsUtils';
+import {isReportActionVisible} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -47,6 +47,10 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 
 jest.mock('@libs/ReportActionsUtils', () => ({
     getReportAction: jest.fn(() => undefined),
+}));
+
+jest.mock('@libs/ReportUtils', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/ReportUtils'),
     isReportActionVisible: jest.fn(() => false),
 }));
 

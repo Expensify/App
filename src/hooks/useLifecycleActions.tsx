@@ -9,6 +9,7 @@ import Text from '@components/Text';
 
 import {isBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getSubmitBlockReason from '@libs/getSubmitBlockReason';
 import {getSelectedReportTransactionCountUpTo, SUBMIT_POLICY_BLOCKING_SELECTION_COUNT} from '@libs/MoneyRequestReportUtils';
 import {getValidConnectedIntegration, isSubmitPolicy} from '@libs/PolicyUtils';
 import {getFilteredReportActionsForReportView} from '@libs/ReportActionsUtils';
@@ -26,7 +27,6 @@ import {
 } from '@libs/ReportUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
 import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
-import {getSubmitBlockReason} from '@libs/TransactionUtils';
 import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {cancelPayment, markReportPaymentReceived} from '@userActions/IOU/PayMoneyRequest';

@@ -1,4 +1,5 @@
-import {getIOUActionForTransactionID, getIOUActionsByTransactionID, getLastVisibleAction, getLastVisibleMessage, getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
+import {getIOUActionForTransactionID, getIOUActionsByTransactionID, getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
+import {getLastVisibleAction, getLastVisibleActionMessage} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -105,12 +106,12 @@ describe('ReportActionsUtils', () => {
         await measureFunction(() => getLastVisibleAction(reportId, true, actionsToMerge));
     });
 
-    test('[ReportActionsUtils] getLastVisibleMessage on 10k ReportActions', async () => {
+    test('[ReportUtils] getLastVisibleActionMessage on 10k ReportActions', async () => {
         await waitForBatchedUpdates();
-        await measureFunction(() => getLastVisibleMessage(reportId));
+        await measureFunction(() => getLastVisibleActionMessage(reportId));
     });
 
-    test('[ReportActionsUtils] getLastVisibleMessage on 10k ReportActions with actionsToMerge', async () => {
+    test('[ReportUtils] getLastVisibleActionMessage on 10k ReportActions with actionsToMerge', async () => {
         const parentReportActionId = '1';
         const fakeParentAction = reportActions[parentReportActionId];
         const actionsToMerge: ActionsToMerge = {
@@ -133,12 +134,14 @@ describe('ReportActionsUtils', () => {
         };
 
         await waitForBatchedUpdates();
-        await measureFunction(() => getLastVisibleMessage(reportId, true, actionsToMerge));
+        await measureFunction(() => getLastVisibleActionMessage(reportId, true, actionsToMerge));
     });
 
     test('[ReportActionsUtils] getSortedReportActionsForDisplay on 10k ReportActions', async () => {
         await waitForBatchedUpdates();
-        await measureFunction(() => getSortedReportActionsForDisplay(reportActions, true));
+        // Arrays skip the cache, so every run sorts
+        const reportActionsList = Object.values(reportActions);
+        await measureFunction(() => getSortedReportActionsForDisplay(reportActionsList));
     });
 
     test('[ReportActionsUtils] getLastClosedReportAction on 10k ReportActions', async () => {

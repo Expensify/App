@@ -17,7 +17,6 @@ import {getTransactionDetails, isSettled} from '@libs/ReportUtils';
 import {getReviewNavigationRoute, getTransactionPreviewParticipantIDs} from '@libs/TransactionPreviewUtils';
 import {
     getExpenseTypeTranslationKey,
-    getOriginalTransactionWithSplitInfo,
     getTransactionAccessibilityName,
     getTransactionType,
     hasLocallyKnownDistance,
@@ -26,6 +25,7 @@ import {
     isScanning,
 } from '@libs/TransactionUtils';
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
+import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils/splitInfo';
 
 import type {PlatformStackRouteProp} from '@navigation/PlatformStackNavigation/types';
 import type {TransactionDuplicateNavigatorParamList} from '@navigation/types';

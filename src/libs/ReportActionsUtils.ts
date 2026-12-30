@@ -3,9 +3,6 @@ import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleCon
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import usePrevious from '@hooks/usePrevious';
 
-// eslint-disable-next-line @dword-design/import-alias/prefer-alias
-import {getDisplayNameForParticipant, getReportOrDraftReport} from '@libs/ReportUtils';
-
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -22,7 +19,6 @@ import type {
     ReportMetadata,
     ReportNameValuePairs,
     Transaction,
-    VisibleReportActions,
 } from '@src/types/onyx';
 import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {DecisionName, OriginalMessageMergedReports, OriginalMessageReimbursed} from '@src/types/onyx/OriginalMessage';
@@ -34,12 +30,12 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
-import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable max-lines */
 import {format, parseJSON} from 'date-fns';
-import {fastMerge, Str} from 'expensify-common';
+import {Str} from 'expensify-common';
 import clone from 'lodash/clone';
 import isEmpty from 'lodash/isEmpty';
 import Onyx from 'react-native-onyx';
@@ -51,7 +47,7 @@ import {isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {isBillReport} from './BillUtils';
 import {getBankName, getCustomOrFormattedFeedName, getEffectiveFeedReimbursable, isCardPendingActivate} from './CardUtils';
 import {getDecodedCategoryName, normalizeCategoryAuditName} from './CategoryUtils';
-import {convertAmountToDisplayString, convertToBackendAmount, convertToShortDisplayString} from './CurrencyUtils';
+import {convertAmountToDisplayString, convertToBackendAmount} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getFormattedDistanceInUnits} from './DistanceDisplayUtils';
 import {getEnvironmentURL, getOldDotEnvironmentURL} from './Environment/Environment';
@@ -59,14 +55,13 @@ import getBase62ReportID from './getBase62ReportID';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {toLocaleOrdinal} from './LocaleDigitUtils';
 import {formatPhoneNumber as legacyFormatPhoneNumber} from './LocalePhoneNumber';
-import {formatList, formatMessageElementList} from './Localize';
+import {formatMessageElementList} from './Localize';
 import Log from './Log';
 import getReportURLForCurrentContext from './Navigation/helpers/getReportURLForCurrentContext';
 import {getIsOffline, subscribe as subscribeNetworkState} from './NetworkState';
 import {hasKey} from './ObjectUtils';
 import Parser from './Parser';
 import {arePersonalDetailsMissing, getEffectiveDisplayName, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
-import {canCreateRoomsOnPolicy} from './PolicyUtils/permissions';
 import {formatTaxRateName} from './PolicyUtils/tax';
 import stripFollowupListFromHtml from './ReportActionFollowupUtils/stripFollowupListFromHtml';
 import {getOriginalMessage, getReportActionHtml, getReportActionMessage, getReportActionText, getTextFromHtml} from './ReportActionMessageUtils';
@@ -1725,147 +1720,6 @@ function getVisibleReportActionErrors(reportAction: OnyxEntry<ReportAction>): Re
     return rest;
 }
 
-/**
- * Whether the action previews a vendor invoice that the current user pays through its linked bill. The bill receiver
- * must not see that invoice in chats, but can still open it directly.
- */
-function isReportPreviewHiddenForBillReceiver(reportAction: OnyxEntry<ReportAction>): boolean {
-    const linkedReportID = getIOUReportIDFromReportActionPreview(reportAction);
-    return !!linkedReportID && !!getReportOrDraftReport({reportID: linkedReportID})?.isHiddenForBillReceiver;
-}
-
-/**
- * Checks if a reportAction is fit for display, meaning that it's not deprecated, is of a valid
- * and supported type, it's not deleted and also not closed.
- */
-// TODO: Remove optional (?) on currentUserAccountID once all callers pass it. Refactor issue: https://github.com/Expensify/App/issues/66408
-function shouldReportActionBeVisible(
-    reportAction: OnyxEntry<ReportAction>,
-    key: string | number,
-    canUserPerformWriteAction?: boolean,
-    currentUserAccountID?: number,
-    reportID?: string,
-    isSupportTicketReport = false,
-    reportActions?: OnyxEntry<ReportActions>,
-    policy?: OnyxEntry<Policy>,
-    currentUserEmail?: string,
-): boolean {
-    if (!reportAction) {
-        return false;
-    }
-
-    const actionName = reportAction.actionName;
-
-    if (isReportActionDeprecated(reportAction, key)) {
-        return false;
-    }
-
-    // Filter out any unsupported reportAction types
-    if (!supportedActionTypes.has(actionName)) {
-        return false;
-    }
-
-    if (isMovedTransactionAction(reportAction)) {
-        const movedTransactionOriginalMessage = getOriginalMessage(reportAction);
-        const fromReportID = movedTransactionOriginalMessage?.fromReportID;
-
-        if (fromReportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
-            return false;
-        }
-    }
-
-    // Ignore closed action here since we're already displaying a footer that explains why the report was closed
-    if (actionName === CONST.REPORT.ACTIONS.TYPE.CLOSED && !isMarkAsClosedAction(reportAction) && !isSupportTicketReport) {
-        return false;
-    }
-
-    // Queued-for-export is a backend bookkeeping action with no user-facing message. Hide it explicitly so a future
-    // backend change that adds message text does not surface it in chat. Matches Auth's Report::HIDDEN_ACTIONS.
-    if (actionName === CONST.REPORT.ACTIONS.TYPE.QUEUED_FOR_EXPORT) {
-        return false;
-    }
-
-    // Hide automatic TAKE_CONTROL actions created by OldDot's auto-pay workflow.
-    // When automaticAction is true and there are no mentionedAccountIDs, this indicates
-    // the TAKE_CONTROL was a side effect of auto-pay rather than a manual approver change.
-    if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL)) {
-        const originalMessage = getOriginalMessage(reportAction);
-        if (originalMessage?.automaticAction && !originalMessage?.mentionedAccountIDs?.length) {
-            return false;
-        }
-    }
-
-    if (isWhisperActionTargetedToOthers(reportAction, currentUserAccountID)) {
-        return false;
-    }
-
-    if (isPendingRemove(reportAction) && !reportAction.childVisibleActionCount) {
-        return false;
-    }
-
-    if (
-        (isActionableReportMentionWhisper(reportAction) ||
-            isActionableJoinRequestPendingReportAction(reportAction) ||
-            isActionableMentionWhisper(reportAction) ||
-            isActionableCardFraudAlert(reportAction)) &&
-        !canUserPerformWriteAction
-    ) {
-        return false;
-    }
-
-    if (isActionableReportMentionWhisper(reportAction) && policy && !canCreateRoomsOnPolicy(policy, currentUserEmail ?? '')) {
-        return false;
-    }
-
-    if (isTripPreview(reportAction) || isTravelUpdate(reportAction) || isTravelNudge(reportAction)) {
-        return true;
-    }
-
-    // If action is actionable whisper and resolved by user, then we don't want to render anything
-    if (isActionableWhisper(reportAction) && isResolvedActionableWhisper(reportAction)) {
-        return false;
-    }
-
-    // Auth sets shouldShow to false on REIMBURSED and MARKED_REIMBURSED actions created from NewDot, because NewDot shows an IOU PAY action instead.
-    // Invoices keep them visible, because paying a linked bill adds no IOU PAY action to the invoice.
-    if (isPaymentRecordedByReimbursedAction(reportAction)) {
-        if (reportAction.shouldShow === false) {
-            return false;
-        }
-
-        // The isNewDot/shouldShow are baked at write time and can be stale for actions created outside NewDot (e.g OldDot or a background job).
-        // Not applied to REIMBURSED in general, which carries bank account details a domestic PAY doesn't replace.
-        if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) && hasSiblingPayReportAction(reportAction, reportAction.reportID ?? reportID, reportActions)) {
-            return false;
-        }
-
-        // The update that adds the Wise transfer details rewrites REIMBURSED with shouldShow true. The PAY action of a Wise payment
-        // already names the amount and both accounts, so REIMBURSED would repeat it.
-        if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) && hasCrossBorderPayForReimbursement(reportAction, reportAction.reportID ?? reportID, reportActions)) {
-            return false;
-        }
-    }
-
-    if (isSupportTicketReport && actionName === CONST.REPORT.ACTIONS.TYPE.CLOSED) {
-        return true;
-    }
-
-    if (!isVisiblePreviewOrMoneyRequest(reportAction)) {
-        return false;
-    }
-
-    if (isReportPreviewHiddenForBillReceiver(reportAction)) {
-        return false;
-    }
-
-    if (isDeletedReportPreviewWithError(reportAction)) {
-        return true;
-    }
-
-    // All other actions are displayed except thread parents, deleted, or non-pending actions
-    return !!reportAction.pendingAction || !isDeletedAction(reportAction) || isDeletedParentAction(reportAction) || isReversedTransaction(reportAction);
-}
-
 /** Whether an action can automatically create an unread divider for this account. */
 function canReportActionTriggerUnreadMarker(reportAction: ReportAction, currentUserAccountID: number): boolean {
     if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED)) {
@@ -1896,87 +1750,6 @@ function shouldHideNewMarker(reportAction: OnyxEntry<ReportAction>, isOffline: b
 }
 
 /**
- * Checks if a report action is visible using the pre-computed derived value when available,
- * falling back to runtime calculation if not.
- */
-function isReportActionVisible(
-    reportAction: OnyxEntry<ReportAction>,
-    reportID: string | undefined,
-    canUserPerformWriteAction?: boolean,
-    visibleReportActions?: VisibleReportActions,
-    // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
-    currentUserAccountID?: number,
-    reportActions?: OnyxEntry<ReportActions>,
-): boolean {
-    if (!reportAction?.reportActionID) {
-        return false;
-    }
-
-    const isSupportTicketReport = getReportOrDraftReport({reportID})?.type === CONST.REPORT.TYPE.SUPPORT_TICKET;
-
-    // Actions with pendingAction are optimistic or in-flight, so their visibility may differ
-    // from what's cached in visibleReportActions (which reflects persisted Onyx data).
-    // We must recalculate visibility at runtime to ensure accuracy for these transient states.
-    if (reportAction.pendingAction) {
-        return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
-    }
-
-    if (visibleReportActions && reportID) {
-        const reportCache = visibleReportActions[reportID];
-        if (!reportCache) {
-            return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
-        }
-        const staticVisibility = reportCache[reportAction.reportActionID];
-        // If action is not in derived value cache, fall back to runtime calculation
-        if (staticVisibility === undefined) {
-            return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
-        }
-        if (!staticVisibility) {
-            return false;
-        }
-        if (!canUserPerformWriteAction && isActionableWhisperRequiringWritePermission(reportAction)) {
-            return false;
-        }
-        return true;
-    }
-    return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
-}
-
-/**
- * Checks if a report action is visible as last action using the pre-computed derived value when available,
- * falling back to runtime calculation if not.
- */
-function isReportActionVisibleAsLastAction(
-    reportAction: OnyxInputOrEntry<ReportAction>,
-    canUserPerformWriteAction?: boolean,
-    visibleReportActions?: VisibleReportActions,
-    reportID?: string,
-    // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
-    currentUserAccountID?: number,
-): boolean {
-    if (!reportAction) {
-        return false;
-    }
-
-    if (Object.keys(getVisibleReportActionErrors(reportAction) ?? {}).length > 0) {
-        return false;
-    }
-
-    const actionReportID = reportAction.reportID ?? reportID;
-    if (!actionReportID) {
-        return false;
-    }
-
-    return (
-        (!(isWhisperAction(reportAction) && !isReportPreviewAction(reportAction) && !isMoneyRequestAction(reportAction) && !isModifiedExpenseAction(reportAction)) ||
-            isActionableMentionWhisper(reportAction)) &&
-        isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActions, currentUserAccountID) &&
-        reportAction.actionName !== CONST.REPORT.ACTIONS.TYPE.CREATED &&
-        reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE
-    );
-}
-
-/**
  * For policy change logs, report URLs are generated in the server,
  * which includes a baseURL placeholder that's replaced in the client.
  */
@@ -1995,73 +1768,6 @@ function replaceBaseURLInPolicyChangeLogAction(reportAction: ReportAction): Repo
     return updatedReportAction;
 }
 
-function getLastVisibleAction(
-    reportID: string | undefined,
-    canUserPerformWriteAction?: boolean,
-    actionsToMerge: Record<string, NullishDeep<ReportAction> | null> = {},
-    reportActionsParam: OnyxCollection<ReportActions> = allReportActions,
-    visibleReportActionsData?: VisibleReportActions,
-    // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
-    currentUserAccountID?: number,
-): OnyxEntry<ReportAction> {
-    let reportActions: Array<ReportAction | null | undefined> = [];
-    if (!isEmpty(actionsToMerge)) {
-        // fastMerge returns the merged type of a full action and a partial update, which TypeScript cannot prove to be a whole action without a field-by-field rebuild
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        reportActions = Object.values(fastMerge(reportActionsParam?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {}, actionsToMerge ?? {}, true)) as Array<
-            ReportAction | null | undefined
-        >;
-    } else {
-        reportActions = Object.values(reportActionsParam?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] ?? {});
-    }
-
-    // Skip visibility work for older actions, but keep forward traversal so equal actions retain the first match.
-    let newest: ReportAction | undefined;
-    for (const action of reportActions) {
-        if (!action || (newest && !isNewerReportAction(action, newest))) {
-            continue;
-        }
-        if (isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID)) {
-            newest = action;
-        }
-    }
-    return newest;
-}
-
-/**
- * Gets the last visible action for a report, including checking transaction thread for one-transaction reports.
- * This ensures LHN preview shows the most recent action whether it's on the parent report or transaction thread.
- */
-function getLastVisibleActionIncludingTransactionThread(
-    reportID: string | undefined,
-    canUserPerformWriteAction?: boolean,
-    reportActionsParam: OnyxCollection<ReportActions> = allReportActions,
-    visibleReportActionsData?: VisibleReportActions,
-    transactionThreadReportID?: string,
-    // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
-    currentUserAccountID?: number,
-): OnyxEntry<ReportAction> {
-    const parentLastAction = getLastVisibleAction(reportID, canUserPerformWriteAction, {}, reportActionsParam, visibleReportActionsData, currentUserAccountID);
-
-    if (!transactionThreadReportID) {
-        return parentLastAction;
-    }
-
-    const childLastAction = getLastVisibleAction(transactionThreadReportID, canUserPerformWriteAction, {}, reportActionsParam, visibleReportActionsData, currentUserAccountID);
-
-    if (
-        childLastAction &&
-        !isCreatedAction(childLastAction) &&
-        (!parentLastAction ||
-            (childLastAction.created && parentLastAction.created && childLastAction.created > parentLastAction.created) ||
-            (childLastAction.created && !parentLastAction.created))
-    ) {
-        return childLastAction;
-    }
-
-    return parentLastAction;
-}
-
 function formatLastMessageText(lastMessageText: string | undefined) {
     const trimmedMessage = String(lastMessageText).trim();
 
@@ -2075,46 +1781,6 @@ function formatLastMessageText(lastMessageText: string | undefined) {
     }
 
     return StringUtils.lineBreaksToSpaces(trimmedMessage).substring(0, CONST.REPORT.LAST_MESSAGE_TEXT_MAX_LENGTH).trim();
-}
-
-/**
- * @param reportIDToName - names for the rooms the last visible message mentions by reportID, so they aren't shown as #Hidden
- * @param accountIDToName - names for the users the last visible message mentions by accountID
- */
-function getLastVisibleMessage(
-    reportID: string | undefined,
-    canUserPerformWriteAction?: boolean,
-    actionsToMerge: Record<string, NullishDeep<ReportAction> | null> = {},
-    reportAction: OnyxInputOrEntry<ReportAction> | undefined = undefined,
-    visibleReportActionsData?: VisibleReportActions,
-    // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
-    currentUserAccountID?: number,
-    reportIDToName?: Record<string, string>,
-    accountIDToName?: Record<string, string>,
-): LastVisibleMessage {
-    const lastVisibleAction = reportAction ?? getLastVisibleAction(reportID, canUserPerformWriteAction, actionsToMerge, undefined, visibleReportActionsData, currentUserAccountID);
-    const message = getReportActionMessage(lastVisibleAction);
-
-    if (message && isReportMessageAttachment(message)) {
-        return {
-            lastMessageText: CONST.ATTACHMENT_MESSAGE_TEXT,
-            lastMessageHtml: CONST.TRANSLATION_KEYS.ATTACHMENT,
-        };
-    }
-
-    if (isCreatedAction(lastVisibleAction)) {
-        return {
-            lastMessageText: '',
-        };
-    }
-
-    let messageText = getReportActionMessageText(lastVisibleAction, reportIDToName, accountIDToName) ?? '';
-    if (messageText) {
-        messageText = formatLastMessageText(messageText);
-    }
-    return {
-        lastMessageText: messageText,
-    };
 }
 
 /**
@@ -2187,77 +1853,37 @@ function withDEWRoutedActionsObject(reportActions: OnyxEntry<ReportActions>): On
 }
 
 // Onyx replaces report values on writes. Arrays supplied by callers can be mutable and must bypass this cache.
-const sortedReportActionsWithInvisibleCache = new WeakMap<ReportActions, {environmentURL: string; actions: ReportAction[]}>();
+const sortedReportActionsCache = new WeakMap<ReportActions, {environmentURL: string; actions: ReportAction[]}>();
 
 /**
- * This method returns the report actions that are ready for display in the ReportActionsList.
- * Unfiltered results for immutable Onyx objects are shared. Callers must not mutate the returned array.
+ * This method returns all the report actions, including invisible ones, sorted for the ReportActionsList.
+ * Results for immutable Onyx objects are shared. Callers must not mutate the returned array.
  * The report actions need to be sorted by created timestamp first, and reportActionID second
  * to ensure they will always be displayed in the same order (in case multiple actions have the same timestamp).
  * This is all handled with getSortedReportActions() which is used by several other methods to keep the code DRY.
  */
-function getSortedReportActionsForDisplay(
-    reportActions: OnyxEntry<ReportActions> | ReportAction[],
-    canUserPerformWriteAction?: boolean,
-    shouldIncludeInvisibleActions = false,
-    visibleReportActionsData?: VisibleReportActions,
-    reportID?: string,
-    currentUserAccountID?: number,
-): ReportAction[] {
-    const canCache = shouldIncludeInvisibleActions && reportActions && !Array.isArray(reportActions);
+function getSortedReportActionsForDisplay(reportActions: OnyxEntry<ReportActions> | ReportAction[]): ReportAction[] {
+    const canCache = reportActions && !Array.isArray(reportActions);
     if (canCache) {
-        const cached = sortedReportActionsWithInvisibleCache.get(reportActions);
+        const cached = sortedReportActionsCache.get(reportActions);
         if (cached && cached.environmentURL === environmentURL) {
             return cached.actions;
         }
     }
 
-    let filteredReportActions: ReportAction[] = [];
     if (!reportActions) {
         return [];
     }
 
-    if (shouldIncludeInvisibleActions) {
-        filteredReportActions = Object.values(reportActions).filter(Boolean);
-    } else {
-        filteredReportActions = getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID);
-    }
-
-    const baseURLAdjustedReportActions = filteredReportActions.map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
+    const baseURLAdjustedReportActions = Object.values(reportActions)
+        .filter(Boolean)
+        .map((reportAction) => replaceBaseURLInPolicyChangeLogAction(reportAction));
     const sortedActions = getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
     // Do not retain placeholder URLs while the asynchronous environment lookup is pending.
     if (canCache && environmentURL) {
-        sortedReportActionsWithInvisibleCache.set(reportActions, {environmentURL, actions: sortedActions});
+        sortedReportActionsCache.set(reportActions, {environmentURL, actions: sortedActions});
     }
     return sortedActions;
-}
-
-/** Returns display-visible stored actions without sorting or adding synthetic workflow actions. */
-function getVisibleReportActionsForDisplay(
-    reportActions: NonNullable<OnyxEntry<ReportActions>> | ReportAction[],
-    canUserPerformWriteAction?: boolean,
-    visibleReportActionsData?: VisibleReportActions,
-    reportID?: string,
-    currentUserAccountID?: number,
-): ReportAction[] {
-    const visibleReportActions: ReportAction[] = [];
-
-    for (const [collectionKey, reportAction] of Object.entries(reportActions)) {
-        if (isReportActionDeprecated(reportAction, collectionKey)) {
-            continue;
-        }
-
-        const actionReportID = reportAction?.reportID ?? reportID;
-        if (!actionReportID) {
-            continue;
-        }
-
-        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData, currentUserAccountID)) {
-            visibleReportActions.push(reportAction);
-        }
-    }
-
-    return visibleReportActions;
 }
 
 /**
@@ -2847,18 +2473,6 @@ function getTransactionThreadReportIDFromAction(reportAction: ReportAction<'IOU'
  */
 function getOneTransactionThreadReportID(...args: Parameters<typeof getOneTransactionThreadReportAction>): string | undefined {
     return getTransactionThreadReportIDFromAction(getOneTransactionThreadReportAction(...args));
-}
-
-/**
- * When we delete certain reports, we want to check whether there are any visible actions left to display.
- * If there are no visible actions left (including system messages), we can hide the report from view entirely
- */
-function doesReportHaveVisibleActions(reportID: string, reportActionsParam: OnyxEntry<ReportActions>, canUserPerformWriteAction?: boolean): boolean {
-    const visibleReportActions = Object.values(reportActionsParam ?? {}).filter((action) => isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, undefined, reportID));
-
-    // Exclude the task system message and the created message
-    const visibleReportActionsWithoutTaskSystemMessage = visibleReportActions.filter((action) => !isTaskAction(action) && !isCreatedAction(action));
-    return visibleReportActionsWithoutTaskSystemMessage.length > 0;
 }
 
 function getAllReportActions(reportID: string | undefined): ReportActions {
@@ -4281,212 +3895,6 @@ function getWorkspaceFrequencyUpdateMessage(translate: LocalizedTranslate, actio
         return getReportActionText(action, undefined, accountIDToName);
     }
     return translate('workspaceActions.updatedWorkspaceFrequencyAction', oldFrequencyTranslation, newFrequencyTranslation);
-}
-
-/**
- * Builds the message for a category visibility change, e.g. "set Bob Sterling to only see the "Meals" and "Fuel" categories".
- * Lists that are too long to read inline show a count, and when shouldShowFullList is true (the action is shown at the top of its thread),
- * those lists are also listed in full below the message.
- * Pass personalDetails from a subscription so member names update when their details load or change.
- */
-function getCategoryVisibilityUpdateMessage(
-    translate: LocalizedTranslate,
-    action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY>,
-    shouldShowFullList: boolean,
-    personalDetails?: OnyxEntry<PersonalDetailsList>,
-): string | undefined {
-    const {categoryNames, accountIDs, hadRestriction, reason} = getOriginalMessage(action) ?? {};
-    if (!Array.isArray(categoryNames) || !Array.isArray(accountIDs)) {
-        return undefined;
-    }
-
-    const normalizedCategoryNames = categoryNames.map(normalizeCategoryAuditName);
-    if (!normalizedCategoryNames.every((name) => name !== undefined)) {
-        return undefined;
-    }
-
-    const maxListedItems = CONST.POLICY.CATEGORY_VISIBILITY.MAX_LISTED_ITEMS;
-    const getQuotedCategoryNames = () => normalizedCategoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
-    const getMemberNames = () => {
-        const hiddenTranslation = translate('common.hidden');
-        return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber: legacyFormatPhoneNumber, hiddenTranslation}));
-    };
-
-    let members: string;
-    if (accountIDs.length === 0) {
-        members = translate('workspaceActions.everyone');
-    } else if (accountIDs.length >= maxListedItems) {
-        members = translate('workspaceActions.memberCount', {count: accountIDs.length});
-    } else {
-        members = formatList(getMemberNames());
-    }
-
-    let message: string;
-    if (categoryNames.length === 0) {
-        message = translate('workspaceActions.clearedCategoryVisibility', members);
-    } else {
-        let categories: string;
-        if (categoryNames.length >= maxListedItems) {
-            categories = translate('workspaceActions.categoryCount', {count: categoryNames.length});
-        } else if (categoryNames.length === 1) {
-            categories = translate('workspaceActions.oneCategory', getQuotedCategoryNames().at(0) ?? '');
-        } else {
-            categories = translate('workspaceActions.someCategories', formatList(getQuotedCategoryNames()));
-        }
-        message = hadRestriction ? translate('workspaceActions.changedCategoryVisibility', members, categories) : translate('workspaceActions.setCategoryVisibility', members, categories);
-    }
-
-    if (reason === CONST.POLICY.CATEGORY_VISIBILITY.REASON.CATEGORIES_DELETED) {
-        message = `${message}${translate('workspaceActions.categoryVisibilityReasonDeleted')}`;
-    } else if (reason === CONST.POLICY.CATEGORY_VISIBILITY.REASON.CATEGORIES_DISABLED) {
-        message = `${message}${translate('workspaceActions.categoryVisibilityReasonDisabled')}`;
-    }
-
-    if (!shouldShowFullList) {
-        return message;
-    }
-
-    // The top of the thread repeats the message, then lists in full whatever it only counted
-    const lines = [message];
-    if (categoryNames.length >= maxListedItems) {
-        lines.push(translate('workspaceActions.categoryVisibilityCategoriesList', formatList(getQuotedCategoryNames())));
-    }
-    if (accountIDs.length >= maxListedItems) {
-        lines.push(translate('workspaceActions.categoryVisibilityMembersList', formatList(getMemberNames())));
-    }
-    return lines.join('\n');
-}
-
-function getWorkspaceCategoryUpdateMessage(
-    translate: LocalizedTranslate,
-    action: ReportAction,
-    policy?: OnyxEntry<Policy>,
-    shouldShowFullList = false,
-    personalDetails?: OnyxEntry<PersonalDetailsList>,
-    accountIDToName?: Record<string, string>,
-): string {
-    const categoryOriginalMessage =
-        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY) ||
-        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY) ||
-        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY) ||
-        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME)
-            ? getOriginalMessage(action)
-            : undefined;
-    const {categoryName, oldValue, newName, oldName, updatedField, newValue, currency} = categoryOriginalMessage ?? {};
-
-    const normalizedCategoryName = normalizeCategoryAuditName(categoryName);
-    const decodedOptionName = normalizedCategoryName ? getDecodedCategoryName(normalizedCategoryName) : '';
-
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY && normalizedCategoryName) {
-        return translate('workspaceActions.addCategory', decodedOptionName);
-    }
-
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY && normalizedCategoryName) {
-        return translate('workspaceActions.deleteCategory', decodedOptionName);
-    }
-
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY && normalizedCategoryName) {
-        if (updatedField === 'commentHint') {
-            // Description hints are stored as HTML, so they have to be converted back to plain text to read correctly in a message
-            const newHint = typeof newValue === 'string' && newValue ? Parser.htmlToText(newValue, {accountIDToName}) : undefined;
-            const oldHint = typeof oldValue === 'string' && oldValue ? Parser.htmlToText(oldValue, {accountIDToName}) : undefined;
-            return translate('workspaceActions.updatedDescriptionHint', decodedOptionName, newHint, oldHint);
-        }
-
-        if (updatedField === 'enabled') {
-            return translate('workspaceActions.updateCategory', decodedOptionName, !!oldValue);
-        }
-
-        if (updatedField === 'areCommentsRequired' && typeof oldValue === 'boolean') {
-            return translate('workspaceActions.updateAreCommentsRequired', decodedOptionName, oldValue);
-        }
-
-        // oldValue is an empty string the first time attendees are required on a category, so key off newValue
-        if (updatedField === 'areAttendeesRequired' && typeof newValue === 'boolean') {
-            return translate('workspaceActions.updateAreAttendeesRequired', decodedOptionName, newValue);
-        }
-
-        if (updatedField === 'Payroll Code' && typeof oldValue === 'string' && typeof newValue === 'string') {
-            return translate('workspaceActions.updateCategoryPayrollCode', decodedOptionName, newValue, oldValue);
-        }
-
-        if (updatedField === 'GL Code' && typeof oldValue === 'string' && typeof newValue === 'string') {
-            return translate('workspaceActions.updateCategoryGLCode', decodedOptionName, newValue, oldValue);
-        }
-
-        if (updatedField === 'maxExpenseAmount' && (typeof oldValue === 'string' || typeof oldValue === 'number')) {
-            return translate(
-                'workspaceActions.updateCategoryMaxExpenseAmount',
-                decodedOptionName,
-                Number(newValue ?? 0) ? convertAmountToDisplayString(Number(newValue), currency) : undefined,
-                Number(oldValue) ? convertAmountToDisplayString(Number(oldValue), currency) : undefined,
-            );
-        }
-
-        if (
-            updatedField === 'expenseLimitType' &&
-            (newValue === CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE || newValue === CONST.POLICY.EXPENSE_LIMIT_TYPES.DAILY) &&
-            (oldValue === '' || oldValue === CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE || oldValue === CONST.POLICY.EXPENSE_LIMIT_TYPES.DAILY)
-        ) {
-            return translate(
-                'workspaceActions.updateCategoryExpenseLimitType',
-                decodedOptionName,
-                translate(`workspace.rules.categoryRules.expenseLimitTypes.${newValue}`),
-                oldValue ? translate(`workspace.rules.categoryRules.expenseLimitTypes.${oldValue}`) : undefined,
-            );
-        }
-
-        if (updatedField === 'maxAmountNoReceipt' && typeof oldValue !== 'boolean' && typeof newValue !== 'boolean') {
-            const maxExpenseAmountToDisplay = policy?.maxExpenseAmountNoReceipt === CONST.DISABLED_MAX_EXPENSE_VALUE ? 0 : policy?.maxExpenseAmountNoReceipt;
-
-            const formatAmount = () => convertToShortDisplayString(maxExpenseAmountToDisplay, policy?.outputCurrency ?? CONST.CURRENCY.USD);
-            const getTranslation = (field: 'oldValue' | 'newValue') => {
-                const value = categoryOriginalMessage?.[field];
-                if (value === CONST.DISABLED_MAX_EXPENSE_VALUE) {
-                    return translate('workspace.rules.categoryRules.requireReceiptsOverList.never');
-                }
-                if (value === 0 || value === undefined) {
-                    return translate('workspace.rules.categoryRules.requireReceiptsOverList.always');
-                }
-                return translate('workspace.rules.categoryRules.requireReceiptsOverList.default', formatAmount());
-            };
-            return translate('workspaceActions.updateCategoryMaxAmountNoReceipt', decodedOptionName, getTranslation('newValue'), getTranslation('oldValue'));
-        }
-
-        if (updatedField === 'maxAmountNoItemizedReceipt' && typeof oldValue !== 'boolean' && typeof newValue !== 'boolean') {
-            const maxExpenseAmountToDisplay = policy?.maxExpenseAmountNoItemizedReceipt === CONST.DISABLED_MAX_EXPENSE_VALUE ? 0 : policy?.maxExpenseAmountNoItemizedReceipt;
-
-            const formatAmount = () => convertToShortDisplayString(maxExpenseAmountToDisplay, policy?.outputCurrency ?? CONST.CURRENCY.USD);
-            const getTranslation = (field: 'oldValue' | 'newValue') => {
-                const value = categoryOriginalMessage?.[field];
-                if (value === CONST.DISABLED_MAX_EXPENSE_VALUE) {
-                    return translate('workspace.rules.categoryRules.requireItemizedReceiptsOverList.never');
-                }
-                if (value === 0) {
-                    return translate('workspace.rules.categoryRules.requireItemizedReceiptsOverList.always');
-                }
-                return translate('workspace.rules.categoryRules.requireItemizedReceiptsOverList.default', formatAmount());
-            };
-            return translate('workspaceActions.updateCategoryMaxAmountNoItemizedReceipt', decodedOptionName, getTranslation('oldValue'), getTranslation('newValue'));
-        }
-    }
-
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME) {
-        const normalizedOldName = normalizeCategoryAuditName(oldName);
-        const normalizedNewName = normalizeCategoryAuditName(newName);
-        if (normalizedOldName && normalizedNewName) {
-            return translate('workspaceActions.setCategoryName', getDecodedCategoryName(normalizedOldName), getDecodedCategoryName(normalizedNewName));
-        }
-    }
-
-    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY)) {
-        const categoryVisibilityMessage = getCategoryVisibilityUpdateMessage(translate, action, shouldShowFullList, personalDetails);
-        if (categoryVisibilityMessage) {
-            return categoryVisibilityMessage;
-        }
-    }
-
-    return getReportActionText(action, undefined, accountIDToName);
 }
 
 function getWorkspaceCategoriesUpdatedMessage(translate: LocalizedTranslate, action: ReportAction, accountIDToName?: Record<string, string>): string {
@@ -6855,7 +6263,14 @@ function isPolicyCopyReportAction(action: OnyxInputOrEntry<ReportAction>): actio
 }
 
 export {
-    doesReportHaveVisibleActions,
+    hasCrossBorderPayForReimbursement,
+    hasSiblingPayReportAction,
+    isActionableWhisper,
+    isReportActionDeprecated,
+    isTravelNudge,
+    isTravelUpdate,
+    isVisiblePreviewOrMoneyRequest,
+    supportedActionTypes,
     formatLastMessageText,
     isReportActionUnread,
     getHtmlWithAttachmentID,
@@ -6877,9 +6292,6 @@ export {
     getSentMoneyReportActionForTransactionID,
     getExpenseCreationTransactionID,
     getIOUReportIDFromReportActionPreview,
-    getLastVisibleAction,
-    getLastVisibleActionIncludingTransactionThread,
-    getLastVisibleMessage,
     getLatestReportActionFromOnyxData,
     getLinkedTransactionID,
     resolveTransactionThreadReport,
@@ -6917,7 +6329,6 @@ export {
     getSystemMessageDisplayState,
     getSortedReportActions,
     getSortedReportActionsForDisplay,
-    getVisibleReportActionsForDisplay,
     replaceBaseURLInPolicyChangeLogAction,
     isCardBrokenConnectionAction,
     getCardConnectionBrokenMessage,
@@ -7015,9 +6426,6 @@ export {
     shouldHideNewMarker,
     canReportActionTriggerUnreadMarker,
     isActionVisibleForUnreadMark,
-    shouldReportActionBeVisible,
-    isReportActionVisible,
-    isReportActionVisibleAsLastAction,
     wasActionTakenByCurrentUser,
     isReportActionFromCurrentUser,
     isInviteOrRemovedAction,
@@ -7046,7 +6454,6 @@ export {
     getActionableCardFraudAlertResolutionMessage,
     getJoinRequestMessage,
     getTravelUpdateMessage,
-    getWorkspaceCategoryUpdateMessage,
     getWorkspaceUpdateFieldMessage,
     getWorkspaceFeatureEnabledMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,

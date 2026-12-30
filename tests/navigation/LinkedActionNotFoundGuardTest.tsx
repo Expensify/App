@@ -99,13 +99,13 @@ function updateOnyx(update: () => void) {
 
 jest.mock('@libs/ReportActionsUtils', () => ({
     __esModule: true,
-    isReportActionVisible: () => mockIsReportActionVisible,
     isWhisperAction: () => false,
 }));
 
 jest.mock('@libs/ReportUtils', () => ({
     ...jest.requireActual('@libs/ReportUtils'),
     canUserPerformWriteAction: () => true,
+    isReportActionVisible: () => mockIsReportActionVisible,
 }));
 
 // Mock useOnyx to control linked action, report, metadata, and derived values

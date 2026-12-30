@@ -24,16 +24,8 @@ import {
 import type {RuleDependent} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 import {hasEnabledTags} from '@libs/TagsOptionsListUtils';
-import {
-    calculateTaxAmount,
-    getCurrency,
-    getOriginalTransactionWithSplitInfo,
-    getTaxValue,
-    isDistanceRequest,
-    isExpenseUnreported,
-    isPerDiemRequest,
-    isScanning,
-} from '@libs/TransactionUtils';
+import {calculateTaxAmount, getCurrency, getTaxValue, isDistanceRequest, isExpenseUnreported, isPerDiemRequest, isScanning} from '@libs/TransactionUtils';
+import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils/splitInfo';
 import {getInlineMerchantErrorMessage} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';

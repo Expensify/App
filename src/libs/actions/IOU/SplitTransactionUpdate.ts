@@ -23,7 +23,6 @@ import {getDistanceRateCustomUnitRate, resolveCurrentTaxCode} from '@libs/Policy
 import {
     getIOUActionForReportID,
     getIOUActionForTransactionID,
-    getLastVisibleAction,
     getOriginalMessage,
     getReportAction,
     getTrackExpenseActionableWhisper,
@@ -49,6 +48,7 @@ import {
     isReportTotalPending,
     isSelfDM,
     updateOptimisticParentReportAction,
+    getLastVisibleAction,
 } from '@libs/ReportUtils';
 import {buildSearchQueryJSON, getDateFilterRange} from '@libs/SearchQueryUtils';
 import {isTagMissing} from '@libs/TagUtils';

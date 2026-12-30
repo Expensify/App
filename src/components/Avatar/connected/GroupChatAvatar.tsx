@@ -6,8 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
 import useStyleUtils from '@hooks/useStyleUtils';
 
-import {getGroupChatName} from '@libs/ReportNameUtils';
-import {getDefaultGroupAvatar} from '@libs/ReportUtils';
+import {getGroupChatName, getDefaultGroupAvatar} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

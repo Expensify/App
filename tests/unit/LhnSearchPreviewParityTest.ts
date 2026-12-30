@@ -6,7 +6,8 @@ import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 
 import {getMovedReportID} from '@libs/ModifiedExpenseMessage';
 import {clearFilteredOptionListCache, createFilteredOptionList, getSearchOptions} from '@libs/OptionsListUtils';
-import {getLastVisibleActionIncludingTransactionThread, getOriginalMessage, isInviteOrRemovedAction} from '@libs/ReportActionsUtils';
+import {getLastVisibleActionIncludingTransactionThread} from '@libs/ReportActionsDisplayUtils';
+import {getOriginalMessage, isInviteOrRemovedAction} from '@libs/ReportActionsUtils';
 import {getExpensifyCardFromReportAction} from '@libs/ReportAlternateTextUtils';
 import {canUserPerformWriteAction} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';

@@ -17,7 +17,8 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Permissions from '@libs/Permissions';
 import {getTrackExpenseActionableWhisper} from '@libs/ReportActionsUtils';
 import {getOriginalReportID} from '@libs/ReportUtils';
-import {getOriginalTransactionWithSplitInfo, isPerDiemRequest, isTimeRequest} from '@libs/TransactionUtils';
+import {isPerDiemRequest, isTimeRequest} from '@libs/TransactionUtils';
+import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils/splitInfo';
 
 import {createDraftTransactionAndNavigateToParticipantSelector} from '@userActions/IOU/StartExpenseFlows';
 

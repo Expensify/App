@@ -1,4 +1,5 @@
-import {createUnreportedExpenses, getEligibleTransactionsToAdd} from '@libs/TransactionUtils';
+import getEligibleTransactionsToAdd from '@libs/getEligibleTransactionsToAdd';
+import {createUnreportedExpenses} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

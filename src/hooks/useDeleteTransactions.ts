@@ -15,13 +15,8 @@ import {getIOUActionsByTransactionID, isActionableTrackExpense, isMoneyRequestAc
 import {isArchivedReport, isExpenseReport, isInvoiceReport, isIOUReport, isSelfDM} from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import {getActiveGroupSearchHashes} from '@libs/SearchUIUtils';
-import {
-    getChildTransactions,
-    getOriginalTransactionWithSplitInfo,
-    isPerDiemRequest as isPerDiemRequestTransactionUtils,
-    isSplitChildTransaction,
-    shouldRedirectDeleteToSplitExpenseEdit,
-} from '@libs/TransactionUtils';
+import {getChildTransactions, isPerDiemRequest as isPerDiemRequestTransactionUtils, isSplitChildTransaction} from '@libs/TransactionUtils';
+import {getOriginalTransactionWithSplitInfo, shouldRedirectDeleteToSplitExpenseEdit} from '@libs/TransactionUtils/splitInfo';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

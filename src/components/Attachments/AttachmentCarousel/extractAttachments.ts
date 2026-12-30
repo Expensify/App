@@ -9,9 +9,8 @@ import {
     getSortedReportActions,
     isModifiedExpenseAction,
     isMoneyRequestAction,
-    isReportActionVisible,
 } from '@libs/ReportActionsUtils';
-import {canUserPerformWriteAction} from '@libs/ReportUtils';
+import {canUserPerformWriteAction, isReportActionVisible} from '@libs/ReportUtils';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
 import CONST from '@src/CONST';

@@ -4,9 +4,10 @@ import SubmitActionButton from '@components/ReportActionItem/MoneyRequestReportP
 
 import useOnyx from '@hooks/useOnyx';
 
+import getSubmitBlockReason from '@libs/getSubmitBlockReason';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasViolations, shouldBlockSubmitDueToPreventSelfApproval, shouldBlockSubmitDueToStrictPolicyRules} from '@libs/ReportUtils';
-import {getSubmitBlockReason, getTransactionViolations} from '@libs/TransactionUtils';
+import {getTransactionViolations} from '@libs/TransactionUtils';
 import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
@@ -97,12 +98,16 @@ jest.mock('@libs/PolicyUtils', () => {
     };
 });
 
+jest.mock('@libs/getSubmitBlockReason', () => ({
+    __esModule: true,
+    default: jest.fn(() => undefined),
+}));
+
 // Fully mocked (no requireActual): loading the real TransactionUtils barrel pulls in platform-specific modules that
 // are unavailable in the jest environment, and the component only uses the functions listed here.
 jest.mock('@libs/TransactionUtils', () => ({
     __esModule: true,
     getTransactionViolations: jest.fn(),
-    getSubmitBlockReason: jest.fn(() => undefined),
     // Same first-match indexing as the real helper, so the violations filter sees the transactions the test supplies
     getTransactionsByID: jest.fn((transactions: Transaction[]) => {
         const transactionsByID = new Map<string, Transaction>();

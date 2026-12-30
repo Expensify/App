@@ -6,7 +6,7 @@ import {write} from '@libs/API';
 import type {CancelTaskParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
-import {doesReportHaveVisibleActions} from '@libs/ReportActionsUtils';
+import {doesReportHaveVisibleActions} from '@libs/ReportActionsDisplayUtils';
 import type {Ancestor, OptimisticTaskReportAction} from '@libs/ReportUtils';
 import {buildOptimisticTaskReportAction, canUserPerformWriteAction as canUserPerformWriteActionReportUtils, getOptimisticDataForAncestors} from '@libs/ReportUtils';
 

@@ -1,7 +1,6 @@
 import useLocalize from '@hooks/useLocalize';
 
-import {getInvoicePayerName} from '@libs/ReportNameUtils';
-import {getDisplayNameForParticipant, getPolicyName} from '@libs/ReportUtils';
+import {getInvoicePayerName, getDisplayNameForParticipant, getPolicyName} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
