@@ -214,69 +214,71 @@ function getMerchantRulesTableData({
 
     const {FIELD} = CONST.RULES.EXPENSE_DEFAULT;
 
-    return policyRules
-        .filter(({rule}) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-        // Newest first. Copying a workspace stamps one `created` onto every copy, so ties are normal and have
-        // to return 0 rather than a fixed 1, which would order equal rules differently depending on the sort.
-        .sort((first, second) => {
-            const firstCreated = first.rule.created ?? '';
-            const secondCreated = second.rule.created ?? '';
-            if (firstCreated === secondCreated) {
-                return 0;
-            }
-            return secondCreated < firstCreated ? -1 : 1;
-        })
-        .map(({ruleID, rule}): ExpenseDefaultTableItem | undefined => {
-            const visibleFields = getVisibleExpenseDefaultRuleSummaryFields(rule, policy);
-            if (visibleFields.length === 0) {
-                return undefined;
-            }
-
-            // The backend keeps a deleted tag on the rule so it applies again if the tag is recreated, so hide it here.
-            // Tags that haven't loaded yet are kept to avoid flicker.
-            const summaryFields = visibleFields.filter(({field, value}) => field !== FIELD.TAG || !policyTags || typeof value !== 'string' || isTagInPolicy(value, policyTags));
-            const {merchants, categories, tags, others} = getExpenseDefaultConditionSummary(rule.filters);
-            const merchantNames = merchants.map(({value}) => value).join(', ');
-            const categoryNames = categories.map(getDecodedCategoryName).join(', ');
-            const tagNames = tags.map(getCommaSeparatedTagNameWithSanitizedColons).join(', ');
-            const conditionText = getExpenseDefaultConditionText(rule.filters, translate, convertToDisplayStringWithoutCurrency, false, policy, conditionNames);
-
-            const hasOnlyMerchantRename = summaryFields.length === 1 && summaryFields.at(0)?.field === FIELD.MERCHANT;
-            const typeLabel = hasOnlyMerchantRename ? translate('workspace.rules.expenseDefaultsTable.rename') : translate('workspace.rules.expenseDefaultsTable.update');
-
-            const ruleDescription = getExpenseDefaultRuleDescription(summaryFields, policy, translate, convertToDisplayString);
-            const pendingAction = rule.pendingAction;
-
-            // A rule the editor can't represent would lose whatever the form can't show if it were saved back,
-            // so the row summarizes it but doesn't open it. See `getExpenseDefaultFormValues`. It stays selectable
-            // either way, because deleting it is the only thing an admin can still do with it.
-            const isEditable = isEditableExpenseDefaultRule(rule);
-            const openEditor = () => {
-                if (!isEditable) {
-                    return;
+    return (
+        policyRules
+            .filter(({rule}) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+            // Newest first. Copying a workspace stamps one `created` onto every copy, so ties are normal and have
+            // to return 0 rather than a fixed 1, which would order equal rules differently depending on the sort.
+            .sort((first, second) => {
+                const firstCreated = first.rule.created ?? '';
+                const secondCreated = second.rule.created ?? '';
+                if (firstCreated === secondCreated) {
+                    return 0;
                 }
-                onNavigate(ROUTES.RULES_MERCHANT_EDIT.getRoute(policyID, ruleID));
-            };
+                return secondCreated < firstCreated ? -1 : 1;
+            })
+            .map(({ruleID, rule}): ExpenseDefaultTableItem | undefined => {
+                const visibleFields = getVisibleExpenseDefaultRuleSummaryFields(rule, policy);
+                if (visibleFields.length === 0) {
+                    return undefined;
+                }
 
-            return {
-                keyForList: ruleID,
-                ruleID,
-                section: getExpenseDefaultSection(merchants.length > 0, categories.length > 0, tags.length > 0, others.length > 0),
-                isRename: hasOnlyMerchantRename,
-                typeLabel,
-                conditionText,
-                ruleDescription,
-                // The condition text carries the other conditions' own values, so searching finds a rule by a
-                // currency or a card the three named fields never mention.
-                searchTokens: [merchantNames, categoryNames, tagNames, conditionText, ruleDescription].filter(Boolean),
-                pendingAction,
-                errors: rule.errors,
-                onCloseError: () => clearMerchantRuleErrors(ruleID, rule),
-                disabled: rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                action: openEditor,
-            };
-        })
-        .filter((item) => item !== undefined);
+                // The backend keeps a deleted tag on the rule so it applies again if the tag is recreated, so hide it here.
+                // Tags that haven't loaded yet are kept to avoid flicker.
+                const summaryFields = visibleFields.filter(({field, value}) => field !== FIELD.TAG || !policyTags || typeof value !== 'string' || isTagInPolicy(value, policyTags));
+                const {merchants, categories, tags, others} = getExpenseDefaultConditionSummary(rule.filters);
+                const merchantNames = merchants.map(({value}) => value).join(', ');
+                const categoryNames = categories.map(getDecodedCategoryName).join(', ');
+                const tagNames = tags.map(getCommaSeparatedTagNameWithSanitizedColons).join(', ');
+                const conditionText = getExpenseDefaultConditionText(rule.filters, translate, convertToDisplayStringWithoutCurrency, false, policy, conditionNames);
+
+                const hasOnlyMerchantRename = summaryFields.length === 1 && summaryFields.at(0)?.field === FIELD.MERCHANT;
+                const typeLabel = hasOnlyMerchantRename ? translate('workspace.rules.expenseDefaultsTable.rename') : translate('workspace.rules.expenseDefaultsTable.update');
+
+                const ruleDescription = getExpenseDefaultRuleDescription(summaryFields, policy, translate, convertToDisplayString);
+                const pendingAction = rule.pendingAction;
+
+                // A rule the editor can't represent would lose whatever the form can't show if it were saved back,
+                // so the row summarizes it but doesn't open it. See `getExpenseDefaultFormValues`. It stays selectable
+                // either way, because deleting it is the only thing an admin can still do with it.
+                const isEditable = isEditableExpenseDefaultRule(rule);
+                const openEditor = () => {
+                    if (!isEditable) {
+                        return;
+                    }
+                    onNavigate(ROUTES.RULES_MERCHANT_EDIT.getRoute(policyID, ruleID));
+                };
+
+                return {
+                    keyForList: ruleID,
+                    ruleID,
+                    section: getExpenseDefaultSection(merchants.length > 0, categories.length > 0, tags.length > 0, others.length > 0),
+                    isRename: hasOnlyMerchantRename,
+                    typeLabel,
+                    conditionText,
+                    ruleDescription,
+                    // The condition text carries the other conditions' own values, so searching finds a rule by a
+                    // currency or a card the three named fields never mention.
+                    searchTokens: [merchantNames, categoryNames, tagNames, conditionText, ruleDescription].filter(Boolean),
+                    pendingAction,
+                    errors: rule.errors,
+                    onCloseError: () => clearMerchantRuleErrors(ruleID, rule),
+                    disabled: rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    action: openEditor,
+                };
+            })
+            .filter((item) => item !== undefined)
+    );
 }
 
 /** Names a rule holds for the members and cards it matches on, which the policy alone cannot resolve. */

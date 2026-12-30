@@ -94,15 +94,17 @@ describe('StartupData.Apply / StartupData.Render placement', () => {
             data: {authToken: 'testToken', apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
         };
 
-        return Request.processWithMiddleware(request, true)
-            // SequentialQueue flushes the staged updates once the request promise has settled.
-            .then(() => flushQueue())
-            .then(() => waitForBatchedUpdates())
-            .then(() => {
-                expect(hasLoadedApp).toBe(true);
-                expect(hasLoadedAppWhenApplyEnded).toBe(true);
-                expect(hasLoadedAppWhenRenderTrackingStarted).toBe(true);
-            });
+        return (
+            Request.processWithMiddleware(request, true)
+                // SequentialQueue flushes the staged updates once the request promise has settled.
+                .then(() => flushQueue())
+                .then(() => waitForBatchedUpdates())
+                .then(() => {
+                    expect(hasLoadedApp).toBe(true);
+                    expect(hasLoadedAppWhenApplyEnded).toBe(true);
+                    expect(hasLoadedAppWhenRenderTrackingStarted).toBe(true);
+                })
+        );
     });
 
     it('records a single apply and render phase when a 407 forces reauthentication', () => {

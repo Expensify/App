@@ -929,323 +929,325 @@ describe('actions/IOU', () => {
                 formatPhoneNumber,
                 rules: undefined,
             });
-            return waitForBatchedUpdates()
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: ONYXKEYS.COLLECTION.REPORT,
-                                callback: (allReports) => {
-                                    connection.unsubscribe();
+            return (
+                waitForBatchedUpdates()
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: ONYXKEYS.COLLECTION.REPORT,
+                                    callback: (allReports) => {
+                                        connection.unsubscribe();
 
-                                    // A chat report, transaction thread and an iou report should be created
-                                    const chatReports = Object.values(allReports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.CHAT);
-                                    const iouReports = Object.values(allReports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.IOU);
-                                    expect(Object.values(chatReports).length).toBe(2);
-                                    expect(Object.values(iouReports).length).toBe(1);
-                                    const chatReport = chatReports.at(0);
-                                    chatReportID = chatReport?.reportID;
-                                    transactionThreadReport = chatReports.at(1);
+                                        // A chat report, transaction thread and an iou report should be created
+                                        const chatReports = Object.values(allReports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.CHAT);
+                                        const iouReports = Object.values(allReports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.IOU);
+                                        expect(Object.values(chatReports).length).toBe(2);
+                                        expect(Object.values(iouReports).length).toBe(1);
+                                        const chatReport = chatReports.at(0);
+                                        chatReportID = chatReport?.reportID;
+                                        transactionThreadReport = chatReports.at(1);
 
-                                    const iouReport = iouReports.at(0);
-                                    iouReportID = iouReport?.reportID;
+                                        const iouReport = iouReports.at(0);
+                                        iouReportID = iouReport?.reportID;
 
-                                    // Scope the reports to the IOU report's ancestor chain, the same data ReportActionItem passes when an error is dismissed
-                                    iouReportParentHierarchy = reportParentChainSelector(iouReportID)(allReports);
+                                        // Scope the reports to the IOU report's ancestor chain, the same data ReportActionItem passes when an error is dismissed
+                                        iouReportParentHierarchy = reportParentChainSelector(iouReportID)(allReports);
 
-                                    expect(chatReport?.participants).toStrictEqual({[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT});
+                                        expect(chatReport?.participants).toStrictEqual({[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT});
 
-                                    // They should be linked together
-                                    expect(chatReport?.participants).toStrictEqual({[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT});
-                                    expect(chatReport?.iouReportID).toBe(iouReport?.reportID);
+                                        // They should be linked together
+                                        expect(chatReport?.participants).toStrictEqual({[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT});
+                                        expect(chatReport?.iouReportID).toBe(iouReport?.reportID);
 
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
-                                callback: (reportActionsForIOUReport) => {
-                                    connection.unsubscribe();
-
-                                    // The chat report should have a CREATED action and IOU action
-                                    expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(2);
-                                    const createdActions =
-                                        Object.values(reportActionsForIOUReport ?? {}).filter((reportAction) => reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED) ?? null;
-                                    const iouActions =
-                                        Object.values(reportActionsForIOUReport ?? {}).filter((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
-                                            isMoneyRequestAction(reportAction),
-                                        ) ?? null;
-                                    expect(Object.values(createdActions).length).toBe(1);
-                                    expect(Object.values(iouActions).length).toBe(1);
-                                    createdAction = createdActions.at(0);
-                                    iouAction = iouActions.at(0);
-                                    const originalMessage = getOriginalMessage(iouAction);
-
-                                    // The CREATED action should not be created after the IOU action
-                                    expect(Date.parse(createdAction?.created ?? '')).toBeLessThan(Date.parse(iouAction?.created ?? ''));
-
-                                    // The action's reportID should be the IOU report
-                                    expect(iouAction?.reportID).toBe(iouReportID);
-
-                                    // The comment should be included in the IOU action
-                                    expect(originalMessage?.comment).toBe(comment);
-
-                                    // The amount in the IOU action should be correct
-                                    expect(originalMessage?.amount).toBe(amount);
-
-                                    // The type should be correct
-                                    expect(originalMessage?.type).toBe(CONST.IOU.REPORT_ACTION_TYPE.CREATE);
-
-                                    // Both actions should be pending
-                                    expect(createdAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
-                                    expect(iouAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
-
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: ONYXKEYS.COLLECTION.TRANSACTION,
-                                callback: (allTransactions) => {
-                                    connection.unsubscribe();
-
-                                    // There should be one transaction
-                                    expect(Object.values(allTransactions ?? {}).length).toBe(1);
-                                    const transaction = Object.values(allTransactions ?? {}).find((t) => !isEmptyObject(t));
-                                    transactionID = transaction?.transactionID;
-
-                                    expect(transaction?.reportID).toBe(iouReportID);
-                                    expect(transaction?.amount).toBe(amount);
-                                    expect(transaction?.comment?.comment).toBe(comment);
-                                    expect(transaction?.merchant).toBe(CONST.TRANSACTION.DEFAULT_MERCHANT);
-                                    expect(transaction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
-
-                                    // The transactionID on the iou action should match the one from the transactions collection
-                                    expect(iouAction && getOriginalMessage(iouAction)?.IOUTransactionID).toBe(transactionID);
-
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
-                .then((): Promise<unknown> => {
-                    mockFetch?.fail?.();
-                    return mockFetch?.resume?.() as Promise<unknown>;
-                })
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
-                                callback: (reportActionsForIOUReport) => {
-                                    connection.unsubscribe();
-                                    expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(2);
-                                    iouAction = Object.values(reportActionsForIOUReport ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
-                                        isMoneyRequestAction(reportAction),
-                                    );
-                                    expect(iouAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
-                                callback: (reportActionsForTransactionThread) => {
-                                    connection.unsubscribe();
-                                    expect(Object.values(reportActionsForTransactionThread ?? {}).length).toBe(3);
-                                    transactionThreadAction = Object.values(
-                                        reportActionsForTransactionThread?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport?.reportID}`] ?? {},
-                                    ).find((reportAction) => reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
-                                    expect(transactionThreadAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-                                callback: (transaction) => {
-                                    connection.unsubscribe();
-                                    expect(transaction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
-                                    expect(transaction?.errors).toBeTruthy();
-                                    expect(Object.values(transaction?.errors ?? {}).at(0)).toEqual(translateLocal('iou.error.genericCreateFailureMessage'));
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
-
-                // Read every report's actions on dismissal, the same data ReportActionItem passes
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- mirrors ReportActionItem's read, which replaced a module-level Onyx.connect that never read a Search snapshot
-                .then(() => Onyx.get(ONYXKEYS.COLLECTION.REPORT_ACTIONS))
-
-                // If the user clears the errors on the IOU action
-                .then(
-                    (allReportActions) =>
-                        new Promise<void>((resolve) => {
-                            if (iouReportID) {
-                                clearAllRelatedReportActionErrors({
-                                    reportID: iouReportID,
-                                    reportAction: iouAction ?? null,
-                                    originalReportID: iouReportID,
-                                    isOffline: false,
-                                    reports: iouReportParentHierarchy,
-                                    reportActions: allReportActions,
+                                        resolve();
+                                    },
                                 });
-                            }
-                            resolve();
-                        }),
-                )
+                            }),
+                    )
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
+                                    callback: (reportActionsForIOUReport) => {
+                                        connection.unsubscribe();
 
-                // Then the reportAction from chat report should be removed from Onyx
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`,
-                                callback: (reportActionsForReport) => {
-                                    connection.unsubscribe();
-                                    iouAction = Object.values(reportActionsForReport ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
-                                        isMoneyRequestAction(reportAction),
-                                    );
-                                    expect(iouAction).toBeFalsy();
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
+                                        // The chat report should have a CREATED action and IOU action
+                                        expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(2);
+                                        const createdActions =
+                                            Object.values(reportActionsForIOUReport ?? {}).filter((reportAction) => reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED) ?? null;
+                                        const iouActions =
+                                            Object.values(reportActionsForIOUReport ?? {}).filter((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
+                                                isMoneyRequestAction(reportAction),
+                                            ) ?? null;
+                                        expect(Object.values(createdActions).length).toBe(1);
+                                        expect(Object.values(iouActions).length).toBe(1);
+                                        createdAction = createdActions.at(0);
+                                        iouAction = iouActions.at(0);
+                                        const originalMessage = getOriginalMessage(iouAction);
 
-                // Then the reportAction from iou report should be removed from Onyx
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
-                                callback: (reportActionsForReport) => {
-                                    connection.unsubscribe();
-                                    iouAction = Object.values(reportActionsForReport ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
-                                        isMoneyRequestAction(reportAction),
-                                    );
-                                    expect(iouAction).toBeFalsy();
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
+                                        // The CREATED action should not be created after the IOU action
+                                        expect(Date.parse(createdAction?.created ?? '')).toBeLessThan(Date.parse(iouAction?.created ?? ''));
 
-                // Then the reportAction from transaction report should be removed from Onyx
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport?.reportID}`,
-                                callback: (reportActionsForReport) => {
-                                    connection.unsubscribe();
-                                    expect(reportActionsForReport).toMatchObject({});
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
+                                        // The action's reportID should be the IOU report
+                                        expect(iouAction?.reportID).toBe(iouReportID);
 
-                // Along with the associated transaction
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-                                callback: (transaction) => {
-                                    connection.unsubscribe();
-                                    expect(transaction).toBeFalsy();
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
+                                        // The comment should be included in the IOU action
+                                        expect(originalMessage?.comment).toBe(comment);
 
-                // If a user clears the errors on the CREATED action (which, technically are just errors on the report)
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            if (chatReportID) {
-                                deleteReport(chatReportID);
-                            }
-                            if (transactionThreadReport?.reportID) {
-                                deleteReport(transactionThreadReport?.reportID);
-                            }
-                            resolve();
-                        }),
-                )
+                                        // The amount in the IOU action should be correct
+                                        expect(originalMessage?.amount).toBe(amount);
 
-                // Then the report should be deleted
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: ONYXKEYS.COLLECTION.REPORT,
-                                callback: (allReports) => {
-                                    connection.unsubscribe();
-                                    for (const report of Object.values(allReports ?? {})) {
-                                        expect(report).toBeFalsy();
-                                    }
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
+                                        // The type should be correct
+                                        expect(originalMessage?.type).toBe(CONST.IOU.REPORT_ACTION_TYPE.CREATE);
 
-                // All reportActions should also be deleted
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
-                                callback: (allReportActions) => {
-                                    connection.unsubscribe();
-                                    for (const reportAction of Object.values(allReportActions ?? {})) {
-                                        expect(reportAction).toBeFalsy();
-                                    }
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
+                                        // Both actions should be pending
+                                        expect(createdAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+                                        expect(iouAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
 
-                // All transactions should also be deleted
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: ONYXKEYS.COLLECTION.TRANSACTION,
-                                callback: (allTransactions) => {
-                                    connection.unsubscribe();
-                                    for (const transaction of Object.values(allTransactions ?? {})) {
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: ONYXKEYS.COLLECTION.TRANSACTION,
+                                    callback: (allTransactions) => {
+                                        connection.unsubscribe();
+
+                                        // There should be one transaction
+                                        expect(Object.values(allTransactions ?? {}).length).toBe(1);
+                                        const transaction = Object.values(allTransactions ?? {}).find((t) => !isEmptyObject(t));
+                                        transactionID = transaction?.transactionID;
+
+                                        expect(transaction?.reportID).toBe(iouReportID);
+                                        expect(transaction?.amount).toBe(amount);
+                                        expect(transaction?.comment?.comment).toBe(comment);
+                                        expect(transaction?.merchant).toBe(CONST.TRANSACTION.DEFAULT_MERCHANT);
+                                        expect(transaction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+
+                                        // The transactionID on the iou action should match the one from the transactions collection
+                                        expect(iouAction && getOriginalMessage(iouAction)?.IOUTransactionID).toBe(transactionID);
+
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+                    .then((): Promise<unknown> => {
+                        mockFetch?.fail?.();
+                        return mockFetch?.resume?.() as Promise<unknown>;
+                    })
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
+                                    callback: (reportActionsForIOUReport) => {
+                                        connection.unsubscribe();
+                                        expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(2);
+                                        iouAction = Object.values(reportActionsForIOUReport ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
+                                            isMoneyRequestAction(reportAction),
+                                        );
+                                        expect(iouAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
+                                    callback: (reportActionsForTransactionThread) => {
+                                        connection.unsubscribe();
+                                        expect(Object.values(reportActionsForTransactionThread ?? {}).length).toBe(3);
+                                        transactionThreadAction = Object.values(
+                                            reportActionsForTransactionThread?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport?.reportID}`] ?? {},
+                                        ).find((reportAction) => reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
+                                        expect(transactionThreadAction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+                                    callback: (transaction) => {
+                                        connection.unsubscribe();
+                                        expect(transaction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+                                        expect(transaction?.errors).toBeTruthy();
+                                        expect(Object.values(transaction?.errors ?? {}).at(0)).toEqual(translateLocal('iou.error.genericCreateFailureMessage'));
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+
+                    // Read every report's actions on dismissal, the same data ReportActionItem passes
+                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- mirrors ReportActionItem's read, which replaced a module-level Onyx.connect that never read a Search snapshot
+                    .then(() => Onyx.get(ONYXKEYS.COLLECTION.REPORT_ACTIONS))
+
+                    // If the user clears the errors on the IOU action
+                    .then(
+                        (allReportActions) =>
+                            new Promise<void>((resolve) => {
+                                if (iouReportID) {
+                                    clearAllRelatedReportActionErrors({
+                                        reportID: iouReportID,
+                                        reportAction: iouAction ?? null,
+                                        originalReportID: iouReportID,
+                                        isOffline: false,
+                                        reports: iouReportParentHierarchy,
+                                        reportActions: allReportActions,
+                                    });
+                                }
+                                resolve();
+                            }),
+                    )
+
+                    // Then the reportAction from chat report should be removed from Onyx
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`,
+                                    callback: (reportActionsForReport) => {
+                                        connection.unsubscribe();
+                                        iouAction = Object.values(reportActionsForReport ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
+                                            isMoneyRequestAction(reportAction),
+                                        );
+                                        expect(iouAction).toBeFalsy();
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+
+                    // Then the reportAction from iou report should be removed from Onyx
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
+                                    callback: (reportActionsForReport) => {
+                                        connection.unsubscribe();
+                                        iouAction = Object.values(reportActionsForReport ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
+                                            isMoneyRequestAction(reportAction),
+                                        );
+                                        expect(iouAction).toBeFalsy();
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+
+                    // Then the reportAction from transaction report should be removed from Onyx
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport?.reportID}`,
+                                    callback: (reportActionsForReport) => {
+                                        connection.unsubscribe();
+                                        expect(reportActionsForReport).toMatchObject({});
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+
+                    // Along with the associated transaction
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
+                                    callback: (transaction) => {
+                                        connection.unsubscribe();
                                         expect(transaction).toBeFalsy();
-                                    }
-                                    resolve();
-                                },
-                            });
-                        }),
-                )
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
 
-                // Cleanup
-                .then(mockFetch?.succeed);
+                    // If a user clears the errors on the CREATED action (which, technically are just errors on the report)
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                if (chatReportID) {
+                                    deleteReport(chatReportID);
+                                }
+                                if (transactionThreadReport?.reportID) {
+                                    deleteReport(transactionThreadReport?.reportID);
+                                }
+                                resolve();
+                            }),
+                    )
+
+                    // Then the report should be deleted
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: ONYXKEYS.COLLECTION.REPORT,
+                                    callback: (allReports) => {
+                                        connection.unsubscribe();
+                                        for (const report of Object.values(allReports ?? {})) {
+                                            expect(report).toBeFalsy();
+                                        }
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+
+                    // All reportActions should also be deleted
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
+                                    callback: (allReportActions) => {
+                                        connection.unsubscribe();
+                                        for (const reportAction of Object.values(allReportActions ?? {})) {
+                                            expect(reportAction).toBeFalsy();
+                                        }
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+
+                    // All transactions should also be deleted
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: ONYXKEYS.COLLECTION.TRANSACTION,
+                                    callback: (allTransactions) => {
+                                        connection.unsubscribe();
+                                        for (const transaction of Object.values(allTransactions ?? {})) {
+                                            expect(transaction).toBeFalsy();
+                                        }
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+
+                    // Cleanup
+                    .then(mockFetch?.succeed)
+            );
         });
 
         it('correctly implements RedBrickRoad error handling for ShareTrackedExpense when inviting new user to workspace', async () => {

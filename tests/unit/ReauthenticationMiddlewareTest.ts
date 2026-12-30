@@ -908,13 +908,15 @@ describe('Reauthentication middleware', () => {
             };
 
             // When the queue sends it
-            return expect(Request.processWithMiddleware(request, true))
-                // Then the second rejection is handed to the queue's backoff instead of reauthenticating and replaying again
-                .rejects.toThrow(CONST.ERROR.REAUTH_REPLAY_REJECTED)
-                .then(() => {
-                    expect(reauthenticate).toHaveBeenCalledTimes(1);
-                    expect(xhr).toHaveBeenCalledTimes(2);
-                });
+            return (
+                expect(Request.processWithMiddleware(request, true))
+                    // Then the second rejection is handed to the queue's backoff instead of reauthenticating and replaying again
+                    .rejects.toThrow(CONST.ERROR.REAUTH_REPLAY_REJECTED)
+                    .then(() => {
+                        expect(reauthenticate).toHaveBeenCalledTimes(1);
+                        expect(xhr).toHaveBeenCalledTimes(2);
+                    })
+            );
         });
 
         test('rejects the same way when the replay gets an HTTP 407', () => {
@@ -931,13 +933,15 @@ describe('Reauthentication middleware', () => {
             };
 
             // When the queue sends it
-            return expect(Request.processWithMiddleware(request, true))
-                // Then the second rejection is handed to the queue's backoff instead of reauthenticating and replaying again
-                .rejects.toThrow(CONST.ERROR.REAUTH_REPLAY_REJECTED)
-                .then(() => {
-                    expect(reauthenticate).toHaveBeenCalledTimes(1);
-                    expect(xhr).toHaveBeenCalledTimes(2);
-                });
+            return (
+                expect(Request.processWithMiddleware(request, true))
+                    // Then the second rejection is handed to the queue's backoff instead of reauthenticating and replaying again
+                    .rejects.toThrow(CONST.ERROR.REAUTH_REPLAY_REJECTED)
+                    .then(() => {
+                        expect(reauthenticate).toHaveBeenCalledTimes(1);
+                        expect(xhr).toHaveBeenCalledTimes(2);
+                    })
+            );
         });
 
         test('resolves a side-effect request with the 407 when the replay is rejected again', () => {
