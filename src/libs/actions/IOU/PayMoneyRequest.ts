@@ -622,7 +622,7 @@ function buildWaitingOnBankAccountUpdate(reportID: string, value: boolean | null
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`,
         value: {
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
             expensify_waitingOnEmployeeBankAccount: value,
         },
     };

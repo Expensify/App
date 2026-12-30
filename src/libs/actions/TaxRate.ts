@@ -578,7 +578,7 @@ function setPolicyTaxCode(
             return rule;
         }
 
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         return {...rule, tax: {field_id_TAX: {...rule.tax.field_id_TAX, externalID: newTaxCode}}};
     });
 

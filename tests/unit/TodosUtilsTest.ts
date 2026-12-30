@@ -1045,7 +1045,7 @@ describe('TodosUtils export bucket', () => {
 
         it('excludes a report waiting on a bank account', () => {
             // Given an approved report that is waiting on a bank account
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
             const waitingNVPs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${EXPORT_REPORT_ID}`]: {expensify_waitingOnEmployeeBankAccount: true}};
 
             // When the export to-do is built

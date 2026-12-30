@@ -422,9 +422,10 @@ describe('ReportActionItem', () => {
         });
 
         it.each([
-            ['hides the inline report header when a single-expense bill uses table view', CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, false],
-            ['shows the inline report header when a single-expense bill uses expense view', CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, true],
-        ] as const)('%s', async (_label, viewPreference, shouldRenderHeader) => {
+            ['hides the inline report header when a single-expense bill uses table view', [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, false],
+            ['shows the inline report header when a single-expense bill uses expense view', [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, true],
+            ['shows the inline report header when the single-expense table view beta is off', [], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, true],
+        ] as const)('%s', async (_label, betas, viewPreference, shouldRenderHeader) => {
             // Given a bill with one transaction, where the table view renders its own report header above the action list.
             const senderAccountID = 321;
             const bill: Report = {
@@ -445,6 +446,7 @@ describe('ReportActionItem', () => {
                 created: '2025-07-12 08:03:17.653',
             };
             await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [...betas]);
                 await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, viewPreference);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
@@ -490,6 +492,7 @@ describe('ReportActionItem', () => {
                 created: '2025-07-12 08:03:17.653',
             };
             await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
                 await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`, {billID: 9886});
@@ -2769,7 +2772,7 @@ describe('ReportActionItem', () => {
 
         it('IOU PAY VBBA manual renders business bank account message with last 4 digits', async () => {
             await act(async () => {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, createMock<BankAccountList>({12345: {accountData: {accountNumber: '000098765'}}}));
             });
             await waitForBatchedUpdatesWithAct();
@@ -3014,7 +3017,7 @@ describe('ReportActionItem', () => {
 
         it('IOU PAY VBBA automatic renders auto-paid message', async () => {
             await act(async () => {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, createMock<BankAccountList>({12345: {accountData: {accountNumber: '000098765'}}}));
             });
             await waitForBatchedUpdatesWithAct();
@@ -3051,7 +3054,7 @@ describe('ReportActionItem', () => {
 
         it('IOU PAY with bankAccountID and payAsBusiness renders settleInvoiceBusiness message', async () => {
             await act(async () => {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, createMock<BankAccountList>({55555: {accountData: {accountNumber: '000012345'}}}));
             });
             await waitForBatchedUpdatesWithAct();
@@ -3092,7 +3095,7 @@ describe('ReportActionItem', () => {
 
         it('IOU PAY with bankAccountID and no payAsBusiness renders settleInvoicePersonal message', async () => {
             await act(async () => {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, createMock<BankAccountList>({77777: {accountData: {accountNumber: '000067890'}}}));
             });
             await waitForBatchedUpdatesWithAct();
@@ -3310,7 +3313,7 @@ describe('ReportActionItem', () => {
             // Given a report whose payment waits for the payee to add a bank account
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}testReport`, {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+                    // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
                     expensify_waitingOnEmployeeBankAccount: true,
                 });
             });
@@ -3782,7 +3785,7 @@ describe('ReportActionItem', () => {
             const {unmount} = renderItemWithAction(action, false, report);
             await waitForBatchedUpdatesWithAct();
             expect(openReport).not.toHaveBeenCalled();
-            fireEvent.press(screen.getByText(translateLocal('bulkAction.viewFailedReports')));
+            fireEvent.press(screen.getByText(translateLocal('common.viewReports')));
             await waitForBatchedUpdatesWithAct();
 
             // Then they can search reports from both chats by name or ID and open the result they choose

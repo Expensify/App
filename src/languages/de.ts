@@ -143,6 +143,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Brieftasche',
         preferences: 'Einstellungen',
         view: 'Anzeigen',
+        viewReports: 'Berichte anzeigen',
         review: (amount?: string) => `Prüfen${amount ? ` ${amount}` : ''}`,
         not: 'Nicht',
         signIn: 'Anmelden',
@@ -2115,6 +2116,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Sie können diesen Bericht nicht als erledigt markieren, weil alle Transaktionen ausstehen. Es kann einige Tage dauern, bis sie gebucht werden.',
             allExpensesOnHoldDescription: 'Sie können diesen Bericht nicht einreichen, da alle Ausgaben angehalten wurden. Entfernen Sie die Sperre, um ihn einzureichen.',
             allExpensesOnHoldMarkAsDoneDescription: 'Sie können diesen Bericht nicht als erledigt markieren, da alle Ausgaben angehalten wurden. Entfernen Sie die Sperre, um fortzufahren.',
+            pendingStatementCardExpensesDescription: 'Warte, bis ausstehende Kartentransaktionen gebucht wurden, und reiche dann die Abrechnung erneut ein.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Warte, bis ausstehende Kartentransaktionen gebucht wurden, und markiere die Abrechnung dann als erledigt.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Bitte einen Workspace-Admin, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen aktualisiert werden können, bevor du die Abrechnung als erledigt markierst.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Repariere die Kartenverbindung unter <a href="${companyCardsRoute}">Firmenkarten</a>, damit ausstehende Transaktionen aktualisiert werden können, bevor du die Abrechnung als erledigt markierst.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Bitte einen Workspace-Admin, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen vor dem erneuten Einreichen aktualisiert werden können.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Repariere die Kartenverbindung unter <a href="${companyCardsRoute}">Firmenkarten</a>, damit ausstehende Transaktionen vor dem erneuten Einreichen aktualisiert werden können.`,
             heldCorporateCardExpensesDescription:
                 'Sie können diesen Bericht nicht einreichen, da seine angehaltenen Firmenkartenausgaben nicht aus dieser Kartenabrechnung entfernt werden können. Entfernen Sie die Sperre, um ihn einzureichen.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3980,6 +3991,7 @@ ${amount} für ${merchant} – ${date}`,
         companyPays: 'Unternehmen zahlt',
         employeePays: 'Mitarbeitende zahlen',
         errorMessage: 'Die Einstellung für Währungsumrechnungsgebühren konnte nicht geändert werden. Bitte versuche es erneut oder kontaktiere den Support.',
+        employeePaysDisabledDescription: 'Der Workspace muss Umrechnungsgebühren zahlen, wenn das Bankkonto eine andere Währung verwendet.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Bestätigen',
@@ -14520,7 +14532,6 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         }),
         noReportsTitle: 'Keine übereinstimmenden Berichte',
         noReportsBody: 'Keiner der von Ihnen ausgewählten Berichte benötigte diese Aktion.',
-        viewFailedReports: 'Berichte anzeigen',
         viewUnreportedExpenses: 'Nicht gemeldete Ausgaben anzeigen',
         failedTitle: 'Es ist ein Fehler aufgetreten',
         failedBody: 'Diese Aktion konnte nicht gestartet werden. Bitte versuchen Sie es später noch einmal.',

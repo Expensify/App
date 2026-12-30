@@ -23,7 +23,7 @@ const REPORT_KEY = `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const;
 const WAITING_SEARCH_REPORT: SearchReport = {reportID: REPORT_ID, isWaitingOnBankAccount: true};
 
 const CASES_WITHOUT_WAITING_ENTRY: Array<[string, ReportNameValuePairs]> = [
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+    // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
     ['null', {expensify_waitingOnEmployeeBankAccount: null}],
     ['missing', {}],
 ];
@@ -52,7 +52,7 @@ describe('useReportIsWaitingOnBankAccount', () => {
 
     it('returns true while the report waits on a bank account', async () => {
         // Given name value pairs that mark the report as waiting on a bank account
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+        // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
         await setNameValuePairs({expensify_waitingOnEmployeeBankAccount: true});
 
         // When the hook reads the report
@@ -127,7 +127,7 @@ describe('useReportIsWaitingOnBankAccount', () => {
     it('reads the Search snapshot name value pairs on Search', async () => {
         // Given a Search snapshot whose name value pairs hold the waiting entry
         await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
             data: {[NAME_VALUE_PAIRS_KEY]: {expensify_waitingOnEmployeeBankAccount: true}},
         });
         await waitForBatchedUpdates();

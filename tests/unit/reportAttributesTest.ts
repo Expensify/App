@@ -348,7 +348,7 @@ describe('reportAttributes compute — policy change code flow', () => {
         // Given a waiting report whose preview was cached before the payment was canceled.
         const args = buildArgs();
         const key = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}r1` as const;
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth defines this report name value pair key
+        // eslint-disable-next-line hosted/naming-convention -- Auth defines this report name value pair key
         args[5] = {[key]: {expensify_waitingOnEmployeeBankAccount: true}};
         const currentValue = config.compute(args, {
             currentValue: undefined,

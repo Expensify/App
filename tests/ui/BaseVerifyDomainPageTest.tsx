@@ -183,7 +183,7 @@ describe('BaseVerifyDomainPage', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
                 accountID: DOMAIN_ACCOUNT_ID,
                 email: DOMAIN_EMAIL,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[TEST_USER_ACCOUNT_ID]: 'read'},
             });
         });
@@ -211,7 +211,7 @@ describe('BaseVerifyDomainPage', () => {
                 accountID: DOMAIN_ACCOUNT_ID,
                 email: DOMAIN_EMAIL,
                 validated: true,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[TEST_USER_ACCOUNT_ID]: 'read'},
             });
         });
@@ -223,7 +223,7 @@ describe('BaseVerifyDomainPage', () => {
         // When an admin approves the request, which makes the requester an admin
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[TEST_USER_ACCOUNT_ID]: null},
                 ...DOMAIN_ADMIN_ACCESS,
             });

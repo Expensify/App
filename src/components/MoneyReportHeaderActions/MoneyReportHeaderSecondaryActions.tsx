@@ -166,7 +166,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
-    const {singleExpenseReportView, shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
+    const {singleExpenseReportView, isSingleExpenseTableViewEnabled, shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const {transactions: reportTransactions, violations} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
     // While offline, keep pending-delete transactions so a queued-for-delete expense still counts as a real transaction until the delete syncs.
@@ -315,7 +315,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         bankAccountList,
         currentUserLogin ?? '',
         accountID,
-        undefined,
+        Object.values(reportTransactions),
         false,
         isChatReportArchived,
         isWaitingOnBankAccount,
@@ -330,7 +330,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             bankAccountList,
             currentUserLogin ?? '',
             accountID,
-            undefined,
+            Object.values(reportTransactions),
             true,
             isChatReportArchived,
             isWaitingOnBankAccount,
@@ -458,6 +458,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const secondaryActions = moneyRequestReport
         ? getSecondaryReportActions({
               areStrictPolicyRulesEnabled,
+              isSingleExpenseTableViewEnabled,
               currentUserLogin: currentUserLogin ?? '',
               currentUserAccountID: accountID,
               submitterLogin,

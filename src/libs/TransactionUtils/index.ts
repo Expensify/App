@@ -4,8 +4,6 @@ import utils from '@components/MapView/utils';
 import type {UnreportedExpenseListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
-import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
-
 import {convertAttendeesToArray, normalizeAttendees} from '@libs/AttendeeUtils';
 import {isTravelCardTransaction} from '@libs/CardUtils';
 import type {MachineDateFormat} from '@libs/DateUtils';
@@ -78,7 +76,7 @@ import {
 import getDistanceInMeters from './getDistanceInMeters';
 import getSelectedRouteKey from './getSelectedRouteKey';
 import getTagArrayFromName from './getTagArrayFromName';
-import {getClearedPendingFields, getDistanceMerchantForTransaction, getUpdatedTransaction} from './getUpdatedTransaction';
+import {getClearedPendingFields, getUpdatedTransaction} from './getUpdatedTransaction';
 import hasCreateFailed from './hasCreateFailed';
 import isCategoryBeingAnalyzed from './isCategoryBeingAnalyzed';
 import {
@@ -190,65 +188,6 @@ function isMapDistanceRequest(transaction: OnyxEntry<Transaction>): boolean {
 
 function isGPSDistanceRequest(transaction: OnyxEntry<Transaction>): boolean {
     return transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE_GPS;
-}
-
-function getDisplayTransactionWithoutInvalidCommuterExclusion({
-    transaction,
-    isPolicyExpenseChat,
-    policy,
-    policies,
-    translate,
-    getCurrencySymbol,
-}: {
-    transaction: OnyxEntry<Transaction>;
-    isPolicyExpenseChat: boolean;
-    policy?: OnyxEntry<Policy>;
-    policies?: OnyxCollection<Policy>;
-    translate: LocaleContextProps['translate'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
-}): OnyxEntry<Transaction> {
-    const hasCommuterExclusion = hasAppliedCommuterExclusion(transaction);
-    if (!transaction || (hasCommuterExclusion && isPolicyExpenseChat)) {
-        return transaction;
-    }
-
-    const customUnit = transaction.comment?.customUnit;
-    const fullDistance = customUnit?.quantity;
-    if (!hasCommuterExclusion || typeof fullDistance !== 'number') {
-        return transaction;
-    }
-
-    const mileageRate = DistanceRequestUtils.getRateByCustomUnitRateIDAcrossPolicies({customUnitRateID: customUnit?.customUnitRateID, policy, policies});
-    const rate = mileageRate?.rate;
-    const unit = customUnit?.distanceUnit ?? mileageRate?.unit;
-    if (!unit || rate === undefined) {
-        return transaction;
-    }
-
-    const fullDistanceInMeters = DistanceRequestUtils.convertToDistanceInMeters(fullDistance, unit);
-    const fullDistanceAmount = DistanceRequestUtils.getDistanceRequestAmount(fullDistanceInMeters, unit, rate);
-    const storedAmount = hasValidModifiedAmount(transaction) ? Number(transaction.modifiedAmount) : (transaction.amount ?? 0);
-    const normalizedAmount = storedAmount < 0 ? -fullDistanceAmount : fullDistanceAmount;
-    const currency = mileageRate?.currency ?? getCurrency(transaction);
-    const normalizedMerchant = getDistanceMerchantForTransaction({
-        transaction,
-        distanceInMeters: fullDistanceInMeters,
-        unit,
-        rate,
-        currency,
-        translate,
-        getCurrencySymbol,
-    });
-
-    return {
-        ...transaction,
-        amount: normalizedAmount,
-        convertedAmount: undefined,
-        modifiedAmount: undefined,
-        merchant: normalizedMerchant,
-        modifiedMerchant: undefined,
-        currency,
-    };
 }
 
 /**
@@ -1003,6 +942,18 @@ function hasHeldCorporateCardExpenses(transactions: Array<OnyxEntry<Transaction>
 
 type SubmitBlockReason = ValueOf<typeof CONST.REPORT.SUBMIT_BLOCK_REASON>;
 
+/** Pending corporate card expenses cannot move off their statement when the other expenses are submitted. */
+function getPendingCorporateCardTransactions(transactions: Transaction[]): Transaction[] {
+    const supersededPendingIDs = getSupersededPendingCardTransactionIDs(transactions);
+    return transactions.filter(
+        (transaction) =>
+            isPending(transaction) &&
+            isManagedCardTransaction(transaction) &&
+            transaction.comment?.liabilityType !== CONST.TRANSACTION.LIABILITY_TYPE.ALLOW &&
+            !supersededPendingIDs.has(transaction.transactionID),
+    );
+}
+
 /**
  * Get the reason the backend would reject submitting a report with these expenses, or undefined when Submit can go ahead.
  * Every Submit entry point calls this so they block the same reports.
@@ -1017,41 +968,10 @@ function getSubmitBlockReason(transactions: Transaction[], isCardStatementReport
     if (isCardStatementReport && hasHeldCorporateCardExpenses(transactions)) {
         return CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT;
     }
+    if (isCardStatementReport && getPendingCorporateCardTransactions(transactions).length > 0) {
+        return CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT;
+    }
     return undefined;
-}
-
-const SUBMIT_BLOCK_PROMPTS = {
-    [CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD]: {
-        submit: 'iou.error.allTransactionsPendingDescription',
-        markAsDone: 'iou.error.allTransactionsPendingMarkAsDoneDescription',
-    },
-    [CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD]: {
-        submit: 'iou.error.allExpensesOnHoldDescription',
-        markAsDone: 'iou.error.allExpensesOnHoldMarkAsDoneDescription',
-    },
-    [CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT]: {
-        submit: 'iou.error.heldCorporateCardExpensesDescription',
-        markAsDone: 'iou.error.heldCorporateCardExpensesMarkAsDoneDescription',
-    },
-} as const satisfies Record<SubmitBlockReason, {submit: TranslationPaths; markAsDone: TranslationPaths}>;
-
-/**
- * Show the confirm modal that explains a Submit block reason from getSubmitBlockReason.
- * Pass shouldShowMarkAsDoneCopy when the triggering button uses the "Mark as done" copy so the modal matches it.
- */
-function showSubmitBlockModal(
-    submitBlockReason: SubmitBlockReason,
-    showConfirmModal: (options: {title: string; prompt: string; confirmText: string; shouldShowCancelButton: boolean}) => void | Promise<unknown>,
-    translate: LocaleContextProps['translate'],
-    shouldShowMarkAsDoneCopy = false,
-) {
-    const prompts = SUBMIT_BLOCK_PROMPTS[submitBlockReason];
-    showConfirmModal({
-        title: translate(shouldShowMarkAsDoneCopy ? 'iou.error.unableToMarkAsDone' : 'iou.error.unableToSubmitReport'),
-        prompt: translate(shouldShowMarkAsDoneCopy ? prompts.markAsDone : prompts.submit),
-        confirmText: translate('common.buttonConfirm'),
-        shouldShowCancelButton: false,
-    });
 }
 
 /**
@@ -1696,7 +1616,6 @@ export {
     isManualDistanceRequest,
     isOdometerDistanceRequest,
     hasAppliedCommuterExclusion,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     isDistanceExpenseType,
     isFetchingWaypointsFromServer,
     hasLocallyKnownDistance,
@@ -1710,8 +1629,8 @@ export {
     hasOnlyPendingCardTransactions,
     getSupersededPendingCardTransactionIDs,
     hasHeldCorporateCardExpenses,
+    getPendingCorporateCardTransactions,
     getSubmitBlockReason,
-    showSubmitBlockModal,
     isOnHold,
     getWaypoints,
     isAmountMissing,

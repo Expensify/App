@@ -277,7 +277,6 @@ import {
     getConvertedAmount,
     getCurrency,
     getDescription,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     getDistanceInMeters,
     getExchangeRate,
     getFormattedCreated,
@@ -2611,12 +2610,12 @@ function isOneTransactionReport(report: OnyxEntry<Report>): boolean {
 /*
  * Whether the report contains only one expense and the expense should be paid later
  */
-function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[] | undefined): boolean {
-    if ((!!transactions && transactions.length !== 1) || !isOneTransactionReport(report)) {
+function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[]): boolean {
+    if (transactions.length !== 1 || !isOneTransactionReport(report)) {
         return false;
     }
 
-    return isPayAtEndExpense(transactions?.[0] ?? getReportTransactions(report?.reportID).at(0));
+    return isPayAtEndExpense(transactions.at(0));
 }
 
 /**
@@ -3169,7 +3168,7 @@ function canIOUBePaid(
     bankAccountList: OnyxEntry<BankAccountList>,
     currentUserLogin: string,
     currentUserAccountID: number,
-    transactions: Transaction[] | undefined,
+    transactions: Transaction[],
     onlyShowPayElsewhere: boolean,
     isChatReportArchived: boolean,
     isIOUReportWaitingOnBankAccount: boolean,
@@ -3340,7 +3339,19 @@ function getBadgeFromIOUReport({
     const isReportPayer = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, false);
     const canBePaidNow =
         (isInvoiceReport(iouReport) || isReportPayer) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, false, isChatReportArchived, isWaitingOnBankAccount, invoiceReceiverPolicy);
+        canIOUBePaid(
+            iouReport,
+            chatReport,
+            policy,
+            undefined,
+            currentUserLogin,
+            currentUserAccountID,
+            reportTransactions,
+            false,
+            isChatReportArchived,
+            isWaitingOnBankAccount,
+            invoiceReceiverPolicy,
+        );
     if (canBePaidNow) {
         return CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -3350,7 +3361,19 @@ function getBadgeFromIOUReport({
     const canPayElsewhereActor = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, true);
     const canBePaidElsewhere =
         (isInvoiceReport(iouReport) || canPayElsewhereActor) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, true, isChatReportArchived, isWaitingOnBankAccount, invoiceReceiverPolicy);
+        canIOUBePaid(
+            iouReport,
+            chatReport,
+            policy,
+            undefined,
+            currentUserLogin,
+            currentUserAccountID,
+            reportTransactions,
+            true,
+            isChatReportArchived,
+            isWaitingOnBankAccount,
+            invoiceReceiverPolicy,
+        );
     if (canBePaidElsewhere) {
         return isPayOptional(iouReport) ? undefined : CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -6912,14 +6935,12 @@ function shouldShowRBRForMissingSmartscanFields(
 function getTransactionReportName({
     translate,
     convertToDisplayString,
-    getCurrencySymbol,
     reportAction,
     linkedTransaction,
     report,
 }: {
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     reportAction: OnyxEntry<ReportAction | OptimisticIOUReportAction>;
     linkedTransaction: OnyxEntry<Transaction>;
     report: OnyxEntry<Report>;
@@ -6959,17 +6980,9 @@ function getTransactionReportName({
         return getIOUReportActionDisplayMessage(translate, reportAction, convertToDisplayString, undefined, linkedTransaction);
     }
 
-    const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
-        transaction: linkedTransaction,
-        isPolicyExpenseChat: isFromExpenseReport,
-        policies: allPolicies,
-        translate,
-        getCurrencySymbol,
-    });
-
-    const amount = getTransactionAmount(displayTransaction, isFromExpenseReport, displayTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
-    const formattedAmount = convertToDisplayString(amount, getCurrency(displayTransaction)) ?? '';
-    const comment = getMerchantOrDescription(displayTransaction);
+    const amount = getTransactionAmount(linkedTransaction, isFromExpenseReport, linkedTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
+    const formattedAmount = convertToDisplayString(amount, getCurrency(linkedTransaction)) ?? '';
+    const comment = getMerchantOrDescription(linkedTransaction);
     return translate('iou.threadExpenseReportName', formattedAmount, Parser.htmlToText(comment));
 }
 
@@ -12646,7 +12659,7 @@ function getMoneyRequestOptions(
  * This function will be removed once the transition occurs in oldDot to new links.
  */
 // TODO: currentUserAccountID will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
-// eslint-disable-next-line @typescript-eslint/naming-convention
+// eslint-disable-next-line hosted/naming-convention
 function temporary_getMoneyRequestOptions(
     report: OnyxEntry<Report>,
     policy: OnyxEntry<Policy>,
@@ -15934,6 +15947,8 @@ function isSearchRelevantReportAction(action: OnyxInputOrEntry<ReportAction>): a
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.UNAPPROVED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.RETRACTED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REOPENED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARK_REIMBURSED_FROM_INTEGRATION) ||

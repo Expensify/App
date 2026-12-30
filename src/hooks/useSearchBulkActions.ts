@@ -707,6 +707,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         const firstPolicyID = payScopedPolicyIDs.at(0);
         const selectedPolicy = firstPolicyID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${firstPolicyID}`] : undefined;
         const transactionsByReportID = getTransactionsByReportID(currentSearchResults?.data ?? {});
+        const onyxTransactionsByReportID = getTransactionsByReportID(allTransactions ?? {});
         // Bulk pay pays whole reports, and a selection can hold reports, single expenses or both, so every report behind it has to agree on the payment type
         const reportIDsToCheck = [...new Set([...payScopedReportIDs, ...selectedTransactionReportIDs])];
         return reportIDsToCheck.some((reportID) => {
@@ -716,8 +717,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const invoiceReceiverPolicyID = chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined;
             const invoiceReceiverPolicy = invoiceReceiverPolicyID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${invoiceReceiverPolicyID}`] : undefined;
             const isChatReportArchived = isArchivedReport(chatReportID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReportID}`] : undefined);
-            // The snapshot can hold a row whose expenses never reached Onyx, where an empty list reads as a report that can't be paid, so prefer the snapshot and fall back to Onyx
-            const reportTransactions = transactionsByReportID.get(reportID);
+            // The snapshot can hold a row whose expenses never reached it. canIOUBePaid needs the report's expenses for more than pay-at-end (zero reimbursable spend,
+            // non-reimbursable-only payout blocking), and an empty list reads as "no expenses" there, so prefer the snapshot and fall back to Onyx
+            const reportTransactions = transactionsByReportID.get(reportID) ?? onyxTransactionsByReportID.get(reportID) ?? [];
             const isWaitingOnBankAccount = isSearchReportWaitingOnBankAccount(currentSearchResults?.data, reportID);
             return (
                 report &&
@@ -760,6 +762,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         currentUserPersonalDetails.login,
         currentUserPersonalDetails.accountID,
         policies,
+        allTransactions,
     ]);
 
     const selectedBulkPayReportID = payScopedReportIDs.at(0) ?? selectedTransactionReportIDs.at(0);
@@ -1730,7 +1733,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 payReportsViaABA(
                     reportIDs.map((reportID) => ({reportID, ownerAccountID: getReportFromSearchSnapshot(reportID, searchData, allReports)?.ownerAccountID})),
                     bulkPayPolicy,
-                    bankPaySkippedReportsByID.size > 0 ? {onPaid: showBankPaySkippedReports} : undefined,
+                    bankPaySkippedReportsByID.size > 0 ? {skippedBeforePaymentReportIDs: [...bankPaySkippedReportsByID.keys()]} : undefined,
                 );
                 clearSelectedTransactions();
                 return;

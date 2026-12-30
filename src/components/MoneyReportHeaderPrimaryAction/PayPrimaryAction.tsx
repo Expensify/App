@@ -70,7 +70,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
-    const {moneyRequestReport, chatReport, transaction} = useTransactionThreadData(reportID, chatReportID);
+    const {moneyRequestReport, chatReport} = useTransactionThreadData(reportID, chatReportID);
 
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
@@ -101,7 +101,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
         bankAccountList,
         currentUserLogin ?? '',
         accountID,
-        transaction ? [transaction] : undefined,
+        transactions,
         false,
         isChatReportArchived,
         isWaitingOnBankAccount,
@@ -116,7 +116,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
             bankAccountList,
             currentUserLogin ?? '',
             accountID,
-            transaction ? [transaction] : undefined,
+            transactions,
             true,
             isChatReportArchived,
             isWaitingOnBankAccount,

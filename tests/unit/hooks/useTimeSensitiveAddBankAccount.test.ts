@@ -19,7 +19,7 @@ function makeReport(reportID: string, ownerAccountID = ACCOUNT_ID): Report {
 }
 
 const WAITING_ON_BANK_ACCOUNT_NAME_VALUE_PAIRS: ReportNameValuePairs = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+    // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
     expensify_waitingOnEmployeeBankAccount: true,
 };
 

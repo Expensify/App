@@ -112,7 +112,7 @@ describe('HomeTodoReviewUtils', () => {
             // Given a reimbursed report and one whose payment waits on the payee's bank account
             const paid = buildReport({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
             const waiting = buildReport({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED});
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
             const waitingNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: true};
 
             // When the pay row checks them

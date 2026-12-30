@@ -18,6 +18,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useSelfDMReport from '@hooks/useSelfDMReport';
@@ -38,6 +39,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
@@ -47,7 +49,7 @@ import Onyx from 'react-native-onyx';
 
 type DynamicConfirmationPageProps = PlatformStackScreenProps<MergeTransactionNavigatorParamList, typeof SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE>;
 
-function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
+function DynamicConfirmationPage({route, navigation}: DynamicConfirmationPageProps) {
     const {translate} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const styles = useThemeStyles();
@@ -113,12 +115,6 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
         if (!targetTransaction || !mergeTransaction || !sourceTransaction) {
             return;
         }
-        const sourceActionsForDeleteCheck = [...Object.values(sourceReportActions ?? {}), ...Object.values(selfDMReportActions ?? {})];
-        if (isMergeSourceDeleted(sourceTransaction.transactionID, isSourcePendingDelete, sourceActionsForDeleteCheck)) {
-            setMergeErrorMessage(translate('transactionMerge.confirmationPage.sourceExpenseDeleted'));
-            return;
-        }
-        setMergeErrorMessage('');
         const reportID = mergeTransaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? (findSelfDMReportID() ?? CONST.REPORT.UNREPORTED_REPORT_ID) : mergeTransaction.reportID;
 
         // When the surviving expense is moved off its original report and that report held only this one expense,
@@ -171,6 +167,9 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
             isSourceActionIOUReportArchived,
         });
 
+        // On a busy device the user can leave the merge before this runs. The screen under it is then already on top, and dismissing again would close it too
+        const hasLeftMerge = navigation.getParent()?.isFocused() === false;
+
         const reportIDToDismiss = reportID !== CONST.REPORT.UNREPORTED_REPORT_ID ? reportID : undefined;
 
         const searchReportIDToOpen = targetTransactionThreadReportID ?? reportIDToDismiss;
@@ -198,13 +197,17 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
                     if (!willTargetReportBeOneTransactionReport) {
                         if (isTargetThreadTopmost) {
                             // The target's own thread is already the RHP underneath, so just close the merge modal to reveal it.
-                            Navigation.dismissToPreviousRHP();
+                            if (!hasLeftMerge) {
+                                Navigation.dismissToPreviousRHP();
+                            }
                             return;
                         }
 
                         // The target's report is underneath but another thread may sit on top, so dismiss to that shared
                         // report to clear the stale thread, then open the merged expense's thread over it.
-                        Navigation.dismissToSuperWideRHP();
+                        if (!hasLeftMerge) {
+                            Navigation.dismissToSuperWideRHP();
+                        }
 
                         // Without a thread to open, searchReportIDToOpen falls back to the report we just revealed,
                         // so navigating would stack it on top of itself.
@@ -228,11 +231,30 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
         }
 
         if (reportIDToDismiss && reportID !== targetTransaction.reportID) {
+            if (hasLeftMerge && Navigation.getTopmostSuperWideRHPReportID() === reportIDToDismiss) {
+                return;
+            }
             Navigation.dismissModalWithReport({reportID: reportIDToDismiss}, undefined, {forceReplace: willDeleteTargetTransactionReport});
             return;
         }
 
-        Navigation.dismissToSuperWideRHP();
+        if (!hasLeftMerge) {
+            Navigation.dismissToSuperWideRHP();
+        }
+    };
+
+    // The checks run before the spinner starts, so a blocked merge shows its error without a flash of the spinner
+    const validateAndMerge = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
+        if (!targetTransaction || !mergeTransaction || !sourceTransaction) {
+            return;
+        }
+        const sourceActionsForDeleteCheck = [...Object.values(sourceReportActions ?? {}), ...Object.values(selfDMReportActions ?? {})];
+        if (isMergeSourceDeleted(sourceTransaction.transactionID, isSourcePendingDelete, sourceActionsForDeleteCheck)) {
+            setMergeErrorMessage(translate('transactionMerge.confirmationPage.sourceExpenseDeleted'));
+            return;
+        }
+        setMergeErrorMessage('');
+        return startWithLoading ? startWithLoading(mergeExpenses) : mergeExpenses();
     };
 
     return (
@@ -265,7 +287,7 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.MERGE_EXPENSE.CONFIRM_BUTTON}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
-                        onPress={mergeExpenses}
+                        onPress={validateAndMerge}
                         size={CONST.BUTTON_SIZE.LARGE}
                     >
                         <Button.Text>{translate('transactionMerge.confirmationPage.confirmButton')}</Button.Text>

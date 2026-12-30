@@ -51,8 +51,8 @@ function MoneyReportHeaderModalsContent({reportID, children}: MoneyReportHeaderM
 
     const {convertToDisplayString} = useCurrencyListActions();
     const {transactions: reportTransactions} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
-    const transactions = Object.values(reportTransactions);
     const {accountID, login: currentUserLogin} = useCurrentUserPersonalDetails();
+    const transactions = Object.values(reportTransactions);
 
     // Derive data for hold menu
     const canIOUBePaid = canIOUBePaidAction(
@@ -62,14 +62,14 @@ function MoneyReportHeaderModalsContent({reportID, children}: MoneyReportHeaderM
         bankAccountList,
         currentUserLogin ?? '',
         accountID,
-        undefined,
+        transactions,
         false,
         isChatReportArchived,
         isWaitingOnBankAccount,
     );
     const onlyShowPayElsewhere =
         !canIOUBePaid &&
-        canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, undefined, true, isChatReportArchived, isWaitingOnBankAccount);
+        canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, transactions, true, isChatReportArchived, isWaitingOnBankAccount);
     const shouldShowPayButton = canIOUBePaid || onlyShowPayElsewhere;
 
     // Imperative modals

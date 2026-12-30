@@ -2594,14 +2594,14 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 const onyxData = getRequiredWriteCall(writeSpy.mock.calls, 0)[2];
                 const nameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingBill.reportID}`;
                 const optimisticNameValuePairs = getRequiredOnyxUpdate(onyxData, 'optimisticData', nameValuePairsKey, Onyx.METHOD.MERGE, true).value;
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+                // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
                 expect(optimisticNameValuePairs).toEqual({expensify_waitingOnEmployeeBankAccount: null});
 
                 // And a failed cancellation puts back the bill's status, next step and waiting state instead of showing it as paid
                 const reportRollback = getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.REPORT}${waitingBill.reportID}`, Onyx.METHOD.MERGE, true).value;
                 expect(reportRollback).toMatchObject({statusNum: CONST.REPORT.STATUS_NUM.APPROVED, nextStep});
                 const nameValuePairsRollback = getRequiredOnyxUpdate(onyxData, 'failureData', nameValuePairsKey, Onyx.METHOD.MERGE, true).value;
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+                // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
                 expect(nameValuePairsRollback).toEqual({expensify_waitingOnEmployeeBankAccount: waitingOnEmployeeBankAccount});
             } finally {
                 writeSpy.mockRestore();
@@ -2843,7 +2843,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const waitingOnEmployeeBankAccount = true;
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_waitingOnEmployeeBankAccount: waitingOnEmployeeBankAccount});
             await waitForBatchedUpdates();
 

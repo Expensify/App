@@ -23,9 +23,9 @@ import {NetworkOnly, StaleWhileRevalidate} from 'workbox-strategies';
 declare const self: ServiceWorkerGlobalScope;
 
 // Both are defined at build time by config/rsbuild/rsbuild.common.ts, so their names follow the build's define convention
-// eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
+// eslint-disable-next-line hosted/naming-convention, no-underscore-dangle
 declare const __SHARED_PRODUCT_HOST__: string;
-// eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
+// eslint-disable-next-line hosted/naming-convention, no-underscore-dangle
 declare const __ROUTE_FIRST_SEGMENTS__: string[];
 
 const APP_SHELL_URL = '/index.html';

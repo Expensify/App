@@ -31,7 +31,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 const REPORT_ID = '100001';
 const POLICY_ID = 'FAKE_POLICY_001';
 const WAITING_ON_BANK_ACCOUNT_NAME_VALUE_PAIRS: ReportNameValuePairs = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+    // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
     expensify_waitingOnEmployeeBankAccount: true,
 };
 const ACCOUNT_ID = 15593135;

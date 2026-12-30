@@ -1213,6 +1213,7 @@ function getSecondaryReportActions({
     policyApprovalRules,
     cardList,
     areStrictPolicyRulesEnabled = true,
+    isSingleExpenseTableViewEnabled = false,
     isWaitingOnBankAccount,
 }: {
     currentUserLogin: string;
@@ -1240,6 +1241,7 @@ function getSecondaryReportActions({
     policyApprovalRules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;
+    isSingleExpenseTableViewEnabled?: boolean;
 
     /** Whether the report was paid and the payment waits for the payee to add a bank account. `moveExpenseReportNameValuePairs` only keeps the archived state, so it can't tell. */
     isWaitingOnBankAccount: boolean;
@@ -1450,7 +1452,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_APPROVER);
     }
 
-    if (canUseSingleExpenseTableView(report, reportTransactions, reportActions ?? [])) {
+    if (isSingleExpenseTableViewEnabled && canUseSingleExpenseTableView(report, reportTransactions, reportActions ?? [])) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
     }
 

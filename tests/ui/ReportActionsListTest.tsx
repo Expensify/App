@@ -311,7 +311,7 @@ const mockReportActions: OnyxTypes.ReportAction[] = [
 // The name value pairs of mockReport. Tests set them to simulate a report state stored there, such as a payment waiting on a bank account.
 let mockReportNameValuePairs: OnyxTypes.ReportNameValuePairs | undefined;
 const waitingOnBankAccountNameValuePairs: OnyxTypes.ReportNameValuePairs = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+    // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
     expensify_waitingOnEmployeeBankAccount: true,
 };
 

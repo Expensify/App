@@ -7,10 +7,14 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type PDFThumbnailProps from '@components/PDFThumbnail/types';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
+import Accessibility from '@libs/Accessibility';
 import * as BillPay from '@libs/actions/BillPay';
+import * as HadTabNavigation from '@libs/hadTabNavigation';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {resetCycle} from '@libs/ScreenFocusArbiter';
+import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
+import * as SuppressFocusRing from '@libs/suppressFocusRing';
 import type * as ValidateAttachmentFileModule from '@libs/validateAttachmentFile';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
@@ -18,8 +22,10 @@ import CreateBillPage from '@pages/bills/CreateBillPage';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type SCREENS from '@src/SCREENS';
+import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import {useSplashScreenState} from '@src/SplashScreenStateContext';
 import type {Domain} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -49,6 +55,7 @@ const mockHardwareBackPressEvent: HardwareBackPressEvent = {
 const mockCreatedReportID = '999';
 const mockRootKey = 'root';
 const mockRHPRouteKey = 'rhp-route';
+let mockRootState: Record<string, unknown> = {key: mockRootKey, routes: [{key: mockRHPRouteKey}]};
 const mockPreventRemoveFlags: boolean[] = [];
 let mockLastPreventRemoveCallback: ((e: MockBeforeRemoveEvent) => void) | undefined;
 
@@ -117,7 +124,7 @@ jest.mock('@libs/Navigation/navigationRef', () => {
                 };
             },
             isReady: () => true,
-            getRootState: () => ({key: mockRootKey, routes: [{key: mockRHPRouteKey}]}),
+            getRootState: () => mockRootState,
             getCurrentRoute: () => ({name: screensMock.MONEY_REQUEST.CREATE_BILL, params: {}}),
         },
     };
@@ -1326,6 +1333,79 @@ describe('CreateBillPage', () => {
         expect(discardReceiptSpy).toHaveBeenCalledWith(corruptedPDF.uri);
     });
 
+    it('lets the user dismiss a PDF attachment error without removing an existing valid PDF and restores focus to the PDF button', async () => {
+        // Given the Create bill page with a valid PDF attached and a password-protected PDF error shown
+        const moveAccessibilityFocusSpy = jest.spyOn(Accessibility, 'moveAccessibilityFocus').mockImplementation(jest.fn());
+        const hadTabNavigationSpy = jest.spyOn(HadTabNavigation, 'default').mockReturnValue(false);
+        const suppressFocusRingSpy = jest.spyOn(SuppressFocusRing, 'default').mockImplementation(jest.fn());
+        const validPDF: FileObject = {
+            name: 'valid.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/valid.pdf',
+        };
+        const protectedPDF: FileObject = {
+            name: 'locked.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/locked.pdf',
+        };
+
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            mockPickedFiles = [validPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            });
+
+            mockPDFValidationMode = 'password';
+            mockPickedFiles = [protectedPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+            });
+
+            // When the user dismisses the PDF error without keyboard Tab navigation
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the PDF error disappears, focus moves back to the PDF button with the focus ring suppressed, and the valid PDF stays attached
+            expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
+            expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'})).not.toBeOnTheScreen();
+            expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            const pdfButtonTarget = moveAccessibilityFocusSpy.mock.calls.at(0)?.at(0);
+            expect(moveAccessibilityFocusSpy).toHaveBeenCalledTimes(1);
+            expect(pdfButtonTarget).toBeTruthy();
+            expect(suppressFocusRingSpy).toHaveBeenCalledWith(pdfButtonTarget);
+
+            // When another PDF error appears and the user dismisses it during keyboard Tab navigation
+            moveAccessibilityFocusSpy.mockClear();
+            suppressFocusRingSpy.mockClear();
+            hadTabNavigationSpy.mockReturnValue(true);
+            mockPDFValidationMode = 'password';
+            mockPickedFiles = [protectedPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+            });
+
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then focus moves back to the PDF button without suppressing the keyboard focus ring
+            expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
+            expect(moveAccessibilityFocusSpy).toHaveBeenCalledWith(pdfButtonTarget);
+            expect(suppressFocusRingSpy).not.toHaveBeenCalled();
+        } finally {
+            moveAccessibilityFocusSpy.mockRestore();
+            hadTabNavigationSpy.mockRestore();
+            suppressFocusRingSpy.mockRestore();
+        }
+    });
+
     it('deletes unused native durable copies on replace, remove, rejection, and discard, but keeps the submitted copy', async () => {
         // Given durable native PDF copies in the receipts folder
         const firstPDF: FileObject = {
@@ -1468,32 +1548,112 @@ describe('CreateBillPage', () => {
         expect(discardReceiptSpy).toHaveBeenCalledWith(latePickedPDF.uri);
     });
 
-    it('keeps the user on Spend when the bill is created from Spend', async () => {
+    it('keeps the user on Spend when the bill is created from Spend > Bills', async () => {
         const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
         const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const revealRouteSpy = jest.spyOn(Navigation, 'revealRouteBeforeDismissingModal').mockImplementation(() => {});
         mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockRootState = {
+            key: mockRootKey,
+            routes: [
+                {
+                    key: 'tab-nav',
+                    name: NAVIGATORS.TAB_NAVIGATOR,
+                    state: {
+                        routes: [
+                            {
+                                key: 'search-nav',
+                                name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+                                state: {
+                                    routes: [{key: 'search-root', name: SCREENS.SEARCH.ROOT, params: {q: 'type:bill status:processing'}}],
+                                },
+                            },
+                        ],
+                    },
+                },
+                {key: mockRHPRouteKey, name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR},
+            ],
+        };
 
         try {
-            // Given the Create bill page opened over Spend, where opening the bill report would switch the user to Inbox
+            // Given the Create bill page opened over Spend > Bills with an active filter
             renderCreateBillPage();
             await waitForBatchedUpdatesWithAct();
 
-            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
-            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
-            fireEvent.changeText(screen.getByLabelText('Merchant'), 'Acme Supplies');
+            fillRequiredBillFields();
 
             // When the user submits the form
             fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
             await waitForBatchedUpdatesWithAct();
 
-            // Then the bill is created and only the form closes, so the user stays on Spend instead of going to Inbox
+            // Then the bill is created and only the form closes, so the user stays on their filtered bill search
             expect(createBillSpy).toHaveBeenCalledTimes(1);
             expect(dismissModalSpy).toHaveBeenCalledTimes(1);
+            expect(revealRouteSpy).not.toHaveBeenCalled();
             expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
         } finally {
+            mockRootState = {key: mockRootKey, routes: [{key: mockRHPRouteKey}]};
             mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
             createBillSpy.mockRestore();
             dismissModalSpy.mockRestore();
+            revealRouteSpy.mockRestore();
+        }
+    });
+
+    it('opens the Bills search when the bill is created from Spend > Expenses', async () => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const revealRouteSpy = jest.spyOn(Navigation, 'revealRouteBeforeDismissingModal').mockImplementation(() => {});
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockRootState = {
+            key: mockRootKey,
+            routes: [
+                {
+                    key: 'tab-nav',
+                    name: NAVIGATORS.TAB_NAVIGATOR,
+                    state: {
+                        routes: [
+                            {
+                                key: 'search-nav',
+                                name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+                                state: {
+                                    routes: [{key: 'search-root', name: SCREENS.SEARCH.ROOT, params: {q: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE})}}],
+                                },
+                            },
+                        ],
+                    },
+                },
+                {key: mockRHPRouteKey, name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR},
+            ],
+        };
+
+        try {
+            // Given the Create bill page opened over Spend > Expenses
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fillRequiredBillFields();
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill is created and Spend switches to the Bills search before dismissing the form
+            expect(createBillSpy).toHaveBeenCalledTimes(1);
+            expect(revealRouteSpy).toHaveBeenCalledWith(
+                ROUTES.SEARCH_ROOT.getRoute({
+                    query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL}),
+                    searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS,
+                }),
+            );
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+            expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
+        } finally {
+            mockRootState = {key: mockRootKey, routes: [{key: mockRHPRouteKey}]};
+            mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+            revealRouteSpy.mockRestore();
         }
     });
 
