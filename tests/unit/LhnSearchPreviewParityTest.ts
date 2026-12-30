@@ -413,7 +413,6 @@ async function computeBothSurfaces({
         undefined,
         undefined,
         isTrackIntentUser,
-        sortedData?.sortedActions,
     );
 
     const {options: searchResults} = getSearchOptions({

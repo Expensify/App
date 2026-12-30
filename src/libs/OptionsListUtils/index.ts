@@ -411,8 +411,6 @@ type CreateOptionParams = {
     convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] | undefined;
     isTrackIntentUser?: boolean;
     conciergeReportID: string | undefined;
-    // TODO: Remove optional (?) once all callers pass sortedActions. Refactor issue: https://github.com/Expensify/App/issues/66381
-    sortedActions?: Record<string, ReportAction[]>;
     currentUserAccountID: number;
     transactionThreadIDs?: Record<string, string | undefined>;
     lastActions: Record<string, ReportAction> | undefined;
@@ -688,9 +686,6 @@ function getReportOption({
         policyTags: reportPolicyTags,
         visibleReportActionsData: {},
         conciergeReportID,
-        // `sortedActions` is only read to build the report preview last message. These options are static (`showChatPreviewLine: false`) and their
-        // consumers don't render `lastMessageText`, so we verified nothing in this flow depends on it and pass undefined instead of threading it from every caller.
-        sortedActions: undefined,
         // `lastActions` is only read to build the chat preview line, which `showChatPreviewLine: false` disables, so we pass undefined.
         lastActions: undefined,
         // `transactionThreadIDs` is only read to resolve the chat preview's last action. With `showChatPreviewLine: false` the preview is never built
@@ -777,9 +772,6 @@ function getReportDisplayOption({
         reportAttributesDerived,
         policyTags,
         visibleReportActionsData,
-        // `sortedActions` is only read to build the report preview last message. These options are static (`showChatPreviewLine: false`) and their
-        // consumers don't render `lastMessageText`, so we verified nothing in this flow depends on it and pass undefined instead of threading it from every caller.
-        sortedActions: undefined,
         // `lastActions` is only read to build the chat preview line, which `showChatPreviewLine: false` disables, so we pass undefined.
         lastActions: undefined,
         // `transactionThreadIDs` is only read to resolve the chat preview's last action. With `showChatPreviewLine: false` the preview is never built,
@@ -1022,7 +1014,6 @@ function processReport(
         policyTags,
         visibleReportActionsData = {},
         isTrackIntentUser,
-        sortedActions,
         transactionThreadIDs,
         lastActions,
         currentUserAccountID,
@@ -1039,8 +1030,6 @@ function processReport(
         policyTags?: OnyxEntry<PolicyTagLists>;
         visibleReportActionsData?: VisibleReportActions;
         isTrackIntentUser?: boolean;
-        // TODO: Remove optional (?) once all callers pass sortedActions. Refactor issue: https://github.com/Expensify/App/issues/66381
-        sortedActions?: Record<string, ReportAction[]>;
         transactionThreadIDs?: Record<string, string | undefined>;
         lastActions: Record<string, ReportAction> | undefined;
         currentUserLogin?: string;
@@ -1089,7 +1078,6 @@ function processReport(
                 policyTags,
                 visibleReportActionsData,
                 isTrackIntentUser,
-                sortedActions,
                 transactionThreadIDs,
                 lastActions,
                 currentUserAccountID,
@@ -1329,8 +1317,6 @@ function createFilteredOptionList(
     policyTags?: OnyxCollection<PolicyTagLists>,
     visibleReportActionsData: VisibleReportActions = EMPTY_VISIBLE_REPORT_ACTIONS,
     isTrackIntentUser?: boolean,
-    // TODO: Remove optional (?) once all callers pass sortedActions. Refactor issue: https://github.com/Expensify/App/issues/66381
-    sortedActions?: Record<string, ReportAction[]>,
 ): OptionList {
     const {
         currentUserAccountID,
@@ -1381,9 +1367,8 @@ function createFilteredOptionList(
         // Money-request previews format amounts with this function; the provider memoizes it on the
         // currency list and locale, so a new reference signals the formatting inputs changed.
         options.convertToDisplayString,
-        // The RAM_ONLY_SORTED_REPORT_ACTIONS derived value produces a new object on every recompute,
-        // so its reference signals that the underlying report actions changed.
-        sortedActions,
+        // The RAM_ONLY_SORTED_REPORT_ACTIONS derived value produces new `transactionThreadIDs` and `lastActions`
+        // objects on every recompute, so their references signal that the underlying report actions changed.
         transactionThreadIDs,
         lastActions,
         currentUserAccountID,
@@ -1462,7 +1447,6 @@ function createFilteredOptionList(
                 policyTags: reportPolicyTags,
                 visibleReportActionsData,
                 isTrackIntentUser,
-                sortedActions,
                 transactionThreadIDs,
                 lastActions,
                 currentUserAccountID,
@@ -1551,7 +1535,6 @@ type CreateOptionFromReportParams = {
     privateIsArchived: boolean | undefined;
     rules: OnyxCollection<Rule>;
     policy: OnyxEntry<Policy>;
-    sortedActions: Record<string, ReportAction[]> | undefined;
     transactionThreadIDs?: Record<string, string | undefined>;
     lastActions: Record<string, ReportAction> | undefined;
     currentUserAccountID: number;
@@ -1577,7 +1560,6 @@ function createOptionFromReport({
     privateIsArchived,
     rules,
     policy,
-    sortedActions,
     transactionThreadIDs,
     lastActions,
     currentUserAccountID,
@@ -1614,7 +1596,6 @@ function createOptionFromReport({
             reportAttributesDerived,
             policyTags,
             visibleReportActionsData,
-            sortedActions,
             transactionThreadIDs,
             lastActions,
             currentUserAccountID,

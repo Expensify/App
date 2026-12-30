@@ -113,7 +113,6 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
                     privateIsArchived,
                     rules,
                     policy: reportPolicy,
-                    sortedActions,
                     transactionThreadIDs,
                     lastActions,
                     currentUserAccountID,

@@ -7771,7 +7771,6 @@ describe('OptionsListUtils', () => {
                     privateIsArchived: undefined,
                     rules: undefined,
                     policy: undefined,
-                    sortedActions: undefined,
                     conciergeReportID: undefined,
                     pendingDeleteMemberAccountIDs: undefined,
                     formatPhoneNumber,
@@ -12377,7 +12376,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: undefined,
-                sortedActions: undefined,
                 conciergeReportID: report.reportID,
                 pendingDeleteMemberAccountIDs: undefined,
                 formatPhoneNumber,
@@ -12397,7 +12395,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: undefined,
-                sortedActions: undefined,
                 conciergeReportID: 'a-different-report-id',
                 pendingDeleteMemberAccountIDs: undefined,
                 formatPhoneNumber,
@@ -12419,8 +12416,6 @@ describe('OptionsListUtils', () => {
                     },
                 },
             };
-            const reportAction = createRandomReportAction(1);
-            const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
                 personalDetailsByLogin: undefined,
@@ -12434,7 +12429,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: undefined,
-                sortedActions,
                 conciergeReportID: undefined,
                 pendingDeleteMemberAccountIDs: undefined,
                 formatPhoneNumber,
@@ -12459,8 +12453,6 @@ describe('OptionsListUtils', () => {
                     },
                 },
             };
-            const reportAction = createRandomReportAction(1);
-            const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
                 personalDetailsByLogin: undefined,
@@ -12474,7 +12466,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: true,
                 rules: undefined,
                 policy: undefined,
-                sortedActions,
                 conciergeReportID: undefined,
                 pendingDeleteMemberAccountIDs: undefined,
                 formatPhoneNumber,
@@ -12498,8 +12489,6 @@ describe('OptionsListUtils', () => {
                     },
                 },
             };
-            const reportAction = createRandomReportAction(1);
-            const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
                 personalDetailsByLogin: undefined,
@@ -12513,7 +12502,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: undefined,
-                sortedActions,
                 conciergeReportID: undefined,
                 pendingDeleteMemberAccountIDs: undefined,
                 formatPhoneNumber,
@@ -12537,8 +12525,6 @@ describe('OptionsListUtils', () => {
                     },
                 },
             };
-            const reportAction = createRandomReportAction(1);
-            const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
                 personalDetailsByLogin: undefined,
@@ -12552,7 +12538,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: undefined,
-                sortedActions,
                 conciergeReportID: undefined,
                 pendingDeleteMemberAccountIDs: undefined,
                 formatPhoneNumber,
@@ -12576,8 +12561,6 @@ describe('OptionsListUtils', () => {
                     },
                 },
             };
-            const reportAction = createRandomReportAction(1);
-            const sortedActions = {[report.reportID]: [reportAction]};
 
             const config = {showPersonalDetails: true};
             const result = createOptionFromReport({
@@ -12592,7 +12575,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: undefined,
-                sortedActions,
                 conciergeReportID: undefined,
                 config,
                 pendingDeleteMemberAccountIDs: undefined,
@@ -12619,8 +12601,6 @@ describe('OptionsListUtils', () => {
                     },
                 },
             };
-            const reportAction = createRandomReportAction(1);
-            const sortedActions = {[report.reportID]: [reportAction]};
 
             // The participant's display name is resolved from Onyx, so seed it to keep the assertion below deterministic.
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
@@ -12637,7 +12617,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: POLICY,
-                sortedActions,
                 conciergeReportID: undefined,
                 pendingDeleteMemberAccountIDs: undefined,
                 formatPhoneNumber,
@@ -12654,7 +12633,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: POLICY,
-                sortedActions,
                 conciergeReportID: undefined,
                 config: {showPersonalDetails: true},
                 pendingDeleteMemberAccountIDs: undefined,
@@ -13667,8 +13645,6 @@ describe('OptionsListUtils', () => {
                     },
                 },
             };
-            const reportAction = createRandomReportAction(1);
-            const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
                 personalDetailsByLogin: undefined,
@@ -13682,7 +13658,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: POLICY,
-                sortedActions,
                 conciergeReportID: undefined,
                 pendingDeleteMemberAccountIDs: undefined,
                 formatPhoneNumber,
@@ -14690,7 +14665,6 @@ describe('OptionsListUtils', () => {
                 privateIsArchived: undefined,
                 rules: undefined,
                 policy: undefined,
-                sortedActions: undefined,
                 conciergeReportID: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 pendingDeleteMemberAccountIDs: ['4'],
