@@ -9147,6 +9147,18 @@ describe('SearchUIUtils', () => {
                     ['another member giving a final approval recorded as closed', null, {actionName: CLOSED, actorAccountID: approverAccountID}, 'Independent'],
                     ['the submitter approving', null, {actionName: APPROVED, actorAccountID: submitterAccountID}, 'Self'],
                     ['the submitter approving as a copilot', null, {actionName: APPROVED, actorAccountID: approverAccountID, delegateAccountID: submitterAccountID}, 'Self'],
+                    [
+                        "the submitter approving as an admin in another member's account",
+                        null,
+                        {actionName: APPROVED, actorAccountID: approverAccountID, adminAccountID: submitterAccountID},
+                        'Self',
+                    ],
+                    [
+                        "an agent approving another member's step for the submitter",
+                        null,
+                        {actionName: APPROVED, actorAccountID: approverAccountID, adminAccountID: submitterAccountID, originalMessage: {isAgentAction: true}},
+                        'Self',
+                    ],
                     ['an automatic approval', null, {actionName: APPROVED, actorAccountID: approverAccountID, originalMessage: {automaticAction: true}}, 'Automatic'],
                     ['an agent approving for the approver', null, {actionName: APPROVED, actorAccountID: approverAccountID, originalMessage: {isAgentAction: true}}, 'Automatic'],
                     ['an agent approving for the submitter', null, {actionName: APPROVED, actorAccountID: submitterAccountID, originalMessage: {agentZeroRequestID: 'request'}}, 'Self'],
