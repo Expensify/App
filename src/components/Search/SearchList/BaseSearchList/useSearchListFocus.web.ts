@@ -46,7 +46,7 @@ function useSearchListFocus({data, resultsHash, onSelectRow, ref, scrollToIndex,
     const [focusSearch, setFocusSearch] = useState({currentSearchHash, resultsHash});
     const {isActive: isTableEditActive} = useExpenseTableEditMode();
 
-    const [isModalVisible] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
+    const [isModalVisible] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: isModalActiveSelector});
 
     const setHasKeyBeenPressed = () => {
         if (hasKeyBeenPressed.current) {
