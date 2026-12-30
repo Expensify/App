@@ -13,6 +13,7 @@ type PopoverProps = ForwardedFSClassProps &
     Pick<
         BaseModalProps,
         | 'avoidKeyboard'
+        | 'containerAnimatedStyle'
         | 'enableEdgeToEdgeBottomSafeAreaPadding'
         | 'innerContainerStyle'
         | 'modalId'

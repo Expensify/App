@@ -75,6 +75,7 @@ function CurrencyPopup({
             closeOverlay={closeOverlay}
             onChange={onChange}
             isSearchable
+            autoFocus={false}
             searchPlaceholder={searchPlaceholder}
             defaultValue={defaultValue}
             shouldShowList={shouldShowList}
