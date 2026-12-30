@@ -29,7 +29,6 @@ import type {MergeATSApprovalNavigatorParamList, MergeATSFiltersNavigatorParamLi
 
 import QuickBooksDesktopSetupPage from '@pages/workspace/accounting/qbd/QuickBooksDesktopSetupPage';
 import CopyPolicySettingsConfirmPage from '@pages/workspace/copyPolicySettings/CopyPolicySettingsConfirmPage';
-import PolicyCommuterExclusionsPage from '@pages/workspace/distanceRates/PolicyCommuterExclusionsPage';
 import MergeHRGroupsPage from '@pages/workspace/hr/merge/MergeHRGroupsPage';
 import DynamicWorkspaceOwnerChangeErrorPage from '@pages/workspace/members/DynamicWorkspaceOwnerChangeErrorPage';
 import WorkArrangementPage from '@pages/workspace/members/WorkArrangementPage';
@@ -42,7 +41,6 @@ import {MergeATSApprovalDraftProvider} from '@pages/workspace/recruiting/approve
 import MergeATSApprovalModePage from '@pages/workspace/recruiting/approver/MergeATSApprovalModePage';
 import {MergeATSFiltersDraftProvider} from '@pages/workspace/recruiting/merge/filters/MergeATSFiltersDraftContext';
 import MergeATSFiltersPage from '@pages/workspace/recruiting/merge/filters/MergeATSFiltersPage';
-import RulesProhibitedDefaultPage from '@pages/workspace/rules/RulesProhibitedDefaultPage';
 import RulesRequireFieldsPage from '@pages/workspace/rules/RulesRequireFieldsPage';
 import ValuePage from '@pages/workspace/taxes/ValuePage';
 
@@ -93,12 +91,9 @@ jest.mock('@libs/actions/Policy/DistanceRate', () => ({
     ...jest.requireActual<typeof DistanceRateActions>('@libs/actions/Policy/DistanceRate'),
     updateEmployeeOfficeLocation: () => mockAction() as unknown,
     setEmployeeWorkArrangement: () => mockAction() as unknown,
-    disablePolicyCommuterExclusions: () => mockAction() as unknown,
-    setPolicyCommuterExclusions: () => mockAction() as unknown,
 }));
 jest.mock('@libs/actions/Policy/Policy', () => ({
     ...jest.requireActual<typeof PolicyActions>('@libs/actions/Policy/Policy'),
-    setPolicyProhibitedExpenses: () => mockAction() as unknown,
     enablePolicyTaxes: jest.fn(),
 }));
 jest.mock('@libs/actions/Policy/CopyPolicySettings', () => ({
@@ -218,7 +213,6 @@ const member = {accountID: String(MEMBER_ACCOUNT_ID)};
 
 const SAVE_CASES: SpinnerCase[] = [
     {name: 'Require fields', screenName: SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS, buttonText: () => translate('workspace.rules.requireFields.save'), makeChange: pressFirstSwitch},
-    {name: 'Prohibited expenses', screenName: SCREENS.WORKSPACE.RULES_PROHIBITED_DEFAULT, buttonText: save, makeChange: pressFirstSwitch},
     {
         name: 'Role of a member',
         screenName: SCREENS.WORKSPACE.MEMBER_DETAILS_ROLE,
@@ -269,22 +263,6 @@ const SAVE_CASES: SpinnerCase[] = [
     },
     {name: 'Failed owner change', screenName: SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_ERROR, backTo: 'Workspace', buttonText: () => translate('common.buttonConfirm')},
     {name: 'HR groups', screenName: SCREENS.WORKSPACE.HR_MERGE_GROUPS, buttonText: save, policyData: connectedHR},
-    {
-        name: 'Commuter exclusions',
-        screenName: SCREENS.WORKSPACE.DISTANCE_RATES_COMMUTER_EXCLUSIONS,
-        backTo: ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(POLICY_ID),
-        buttonText: save,
-        makeChange: () => pressText(translate('workspace.distanceRates.commuterExclusions.optionDisabledTitle'))(),
-    },
-    {
-        name: 'Commuter exclusions from home to office',
-        screenName: SCREENS.WORKSPACE.DISTANCE_RATES_COMMUTER_EXCLUSIONS,
-        backTo: ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(POLICY_ID),
-        buttonText: save,
-        policyData: {commuterExclusions: undefined},
-        onyxData: {[ONYXKEYS.BETAS]: [CONST.BETAS.COMMUTER_EXCLUSIONS]},
-        makeChange: () => pressText(translate('workspace.distanceRates.commuterExclusions.optionHomeAndOfficeTitle'))(),
-    },
     {name: 'Recruiting approval mode', screenName: SCREENS.WORKSPACE.RECRUITING_MERGE_APPROVAL_MODE, buttonText: save, policyData: connectedATS},
     {name: 'Recruiting filters', screenName: SCREENS.WORKSPACE.RECRUITING_MERGE_IMPORT_SETTINGS, buttonText: save, policyData: connectedATS},
     {
@@ -340,10 +318,6 @@ const openPage = async ({screenName, params, policyData, onyxData, makeChange}: 
                         component={RulesRequireFieldsPage}
                     />
                     <Stack.Screen
-                        name={SCREENS.WORKSPACE.RULES_PROHIBITED_DEFAULT}
-                        component={RulesProhibitedDefaultPage}
-                    />
-                    <Stack.Screen
                         name={SCREENS.WORKSPACE.MEMBER_DETAILS_ROLE}
                         component={WorkspaceMemberDetailsRolePage}
                     />
@@ -378,10 +352,6 @@ const openPage = async ({screenName, params, policyData, onyxData, makeChange}: 
                     <Stack.Screen
                         name={SCREENS.WORKSPACE.HR_MERGE_GROUPS}
                         component={MergeHRGroupsPage}
-                    />
-                    <Stack.Screen
-                        name={SCREENS.WORKSPACE.DISTANCE_RATES_COMMUTER_EXCLUSIONS}
-                        component={PolicyCommuterExclusionsPage}
                     />
                     <Stack.Screen
                         name={SCREENS.WORKSPACE.RECRUITING_MERGE_APPROVAL_MODE}
@@ -448,7 +418,7 @@ describe('Workspace settings buttons spinner', () => {
             await Onyx.multiSet({
                 [ONYXKEYS.SESSION]: {accountID: ADMIN_ACCOUNT_ID, email: ADMIN_EMAIL},
                 [ONYXKEYS.IS_LOADING_APP]: false,
-                [ONYXKEYS.BETAS]: [CONST.BETAS.COMMUTER_EXCLUSIONS, CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS, CONST.BETAS.MERGE_ATS],
+                [ONYXKEYS.BETAS]: [CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS, CONST.BETAS.MERGE_ATS],
                 [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
                     [ADMIN_ACCOUNT_ID]: {accountID: ADMIN_ACCOUNT_ID, login: ADMIN_EMAIL},
                     [MEMBER_ACCOUNT_ID]: {accountID: MEMBER_ACCOUNT_ID, login: MEMBER_EMAIL},
@@ -553,8 +523,6 @@ describe('Workspace settings buttons spinner', () => {
 
     it.each([
         'Require fields',
-        'Prohibited expenses',
-        'Commuter exclusions',
         'Tax value',
         'Office of a member',
         'Office of the selected members',
@@ -593,36 +561,7 @@ describe('Workspace settings buttons spinner', () => {
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_WORK_ARRANGEMENT_DRAFT}${POLICY_ID}`)).toBe(true);
     });
 
-    it('Commuter exclusions shows the spinner and saves once for Enter in the distance field and the button', async () => {
-        // Given a new fixed distance
-        const spinnerCase = {
-            ...findCase('Commuter exclusions'),
-            makeChange: async () => {
-                await pressText(translate('workspace.distanceRates.commuterExclusions.optionFixedDistanceTitle'))();
-                fireEvent.changeText(screen.getByDisplayValue(''), '10');
-                await waitForBatchedUpdatesWithAct();
-            },
-        };
-        await openPage(spinnerCase);
-
-        // When the user presses Enter in the field and then the button, before the save has started
-        stopTimers();
-        fireEvent(screen.getByDisplayValue('10'), 'submitEditing');
-        pressButton(spinnerCase);
-
-        // Then the button spins for Enter too, and the distance is saved once
-        expect(isSpinning()).toBe(true);
-        expect(mockAction).not.toHaveBeenCalled();
-        await restartTimers();
-        expect(mockAction).toHaveBeenCalledTimes(1);
-    });
-
     it.each([
-        {
-            name: 'Commuter exclusions',
-            changes: {makeChange: () => pressText(translate('workspace.distanceRates.commuterExclusions.optionFixedDistanceTitle'))()},
-            error: () => translate('workspace.distanceRates.commuterExclusions.errors.distanceMustBePositive'),
-        },
         {
             name: 'Tax value',
             changes: {

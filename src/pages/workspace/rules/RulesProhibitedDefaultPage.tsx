@@ -7,7 +7,6 @@ import ScrollView from '@components/ScrollView';
 import Switch from '@components/Switch';
 import Text from '@components/Text';
 
-import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -67,7 +66,6 @@ function RulesProhibitedDefaultPage({
 
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const goBackIfFocused = useGoBackIfFocused();
 
     const initialProhibitedExpenses = getProhibitedExpensesState(policy?.prohibitedExpenses);
     const [draftProhibitedExpenses, setDraftProhibitedExpenses] = useState(initialProhibitedExpenses);
@@ -97,7 +95,7 @@ function RulesProhibitedDefaultPage({
         const prohibitedExpensesToSave = buildProhibitedExpensesToSave(draftProhibitedExpenses);
 
         setPolicyProhibitedExpenses(policyID, prohibitedExpensesToSave, policy?.prohibitedExpenses);
-        Navigation.setNavigationActionToMicrotaskQueue(goBackIfFocused);
+        Navigation.setNavigationActionToMicrotaskQueue(Navigation.goBack);
     };
 
     const handleToggle = (prohibitedExpense: ProhibitedExpenseKey) => {
@@ -165,7 +163,6 @@ function RulesProhibitedDefaultPage({
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={handleSave}
-                        shouldShowLoadingImmediatelyOnPress={hasChanges}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.FLAG_RECEIPT_LINE_ITEMS_SAVE}
                     >
                         <Button.Text>{translate('common.save')}</Button.Text>

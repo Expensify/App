@@ -14,11 +14,9 @@ import TextInput from '@components/TextInput';
 import TextLink from '@components/TextLink';
 
 import useConfirmModal from '@hooks/useConfirmModal';
-import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import usePressLoading from '@hooks/usePressLoading';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -61,9 +59,6 @@ type ExclusionOption = {
 function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps) {
     const policyID = route.params.policyID;
     const styles = useThemeStyles();
-    const goBackIfFocused = useGoBackIfFocused();
-    // Shared by the button and Enter in the distance input
-    const {isLoading: isSaving, startWithLoading} = usePressLoading();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
@@ -153,19 +148,12 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
         setInlineError('');
     };
 
-    const saveAndGoBack = (saveExclusions: () => void) =>
-        startWithLoading(() => {
-            saveExclusions();
-            goBackIfFocused(ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(policyID));
-        });
-
     const onSave = () => {
         if (selectedKey === CONST.POLICY.COMMUTER_EXCLUSION_TYPE.DISABLED) {
-            if (!existingMethod) {
-                goBackToSettings();
-                return;
+            if (existingMethod) {
+                disablePolicyCommuterExclusions(policyID, existingCommuterExclusions);
             }
-            saveAndGoBack(() => disablePolicyCommuterExclusions(policyID, existingCommuterExclusions));
+            goBackToSettings();
             return;
         }
 
@@ -177,7 +165,8 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
                 goBackToSettings();
                 return;
             }
-            saveAndGoBack(() => setPolicyCommuterExclusions(policyID, CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE, undefined, undefined, existingCommuterExclusions));
+            setPolicyCommuterExclusions(policyID, CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE, undefined, undefined, existingCommuterExclusions);
+            goBackToSettings();
             return;
         }
 
@@ -201,7 +190,8 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
             return;
         }
 
-        saveAndGoBack(() => setPolicyCommuterExclusions(policyID, CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE, numeric, workspaceUnit, existingCommuterExclusions));
+        setPolicyCommuterExclusions(policyID, CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE, numeric, workspaceUnit, existingCommuterExclusions);
+        goBackToSettings();
     };
 
     const isFixedDistanceSelected = selectedKey === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE;
@@ -244,7 +234,6 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 size={CONST.BUTTON_SIZE.LARGE}
                 onPress={onSave}
-                isLoading={isSaving}
             >
                 <Button.Text>{translate('common.save')}</Button.Text>
             </Button>
