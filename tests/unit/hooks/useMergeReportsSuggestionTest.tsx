@@ -278,13 +278,13 @@ describe('useMergeReportsSuggestion', () => {
             [destinationReportNameValuePairsKey]: liveDestinationReportNameValuePairs,
             [destinationParentReportNameValuePairsKey]: liveDestinationParentReportNameValuePairs,
         };
-        expect(mockCanMergeReports).toHaveBeenNthCalledWith(1, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy);
+        expect(mockCanMergeReports).toHaveBeenNthCalledWith(1, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy, searchData);
         if (didWorkflowChange) {
             expect(mockCanMergeReports).toHaveBeenCalledTimes(1);
             expect(mockMergeReports).not.toHaveBeenCalled();
             return;
         }
-        expect(mockCanMergeReports).toHaveBeenNthCalledWith(2, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy);
+        expect(mockCanMergeReports).toHaveBeenNthCalledWith(2, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy, searchData);
         expect(mockMergeReports).toHaveBeenCalledTimes(1);
     });
 

@@ -219,6 +219,23 @@ describe('shouldSuggestMergeReports', () => {
         expect(result).toBe(false);
     });
 
+    it.each([SOURCE_REPORT_ID, DESTINATION_REPORT_ID])('blocks a merge when only the snapshot shows a pending payment for %s', (reportID) => {
+        // Given an admin can merge both approved reports until Search reveals a pending payment
+        const params = createParams();
+        const approved = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+        params.sourceReport = createReport(SOURCE_REPORT_ID, approved);
+        params.destinationReport = createReport(DESTINATION_REPORT_ID, approved);
+        expect(shouldSuggestMergeReports(params)).toBe(true);
+        const searchData: SearchResults['data'] = {};
+        searchData[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = {...createReport(reportID, approved), isWaitingOnBankAccount: true};
+
+        // When moving all expenses triggers the merge suggestion check
+        const result = shouldSuggestMergeReports({...params, searchData});
+
+        // Then the pending payment prevents the suggestion even without a live name value pair
+        expect(result).toBe(false);
+    });
+
     it('does not suggest merging when only the snapshot contains export history', () => {
         // Given live actions are present but only the snapshot retains the legacy export action
         const params = createParams();

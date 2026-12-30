@@ -17135,8 +17135,11 @@ describe('SearchUIUtils', () => {
         });
 
         it('Should mark the optimistic parent report as waiting on a bank account when its snapshot report is waiting', async () => {
+            // Given only the Search snapshot indicates that payment is pending
             const transactionListItem = getTransactionListItem(0);
             const waitingReport: SearchReport = {...report1, isWaitingOnBankAccount: true};
+
+            // When opening the thread hydrates its missing parent report
             setOptimisticDataForTransactionThreadPreview(
                 {...transactionListItem, report: waitingReport},
                 {...transactionPreviewData, hasParentReport: false},
@@ -17146,6 +17149,7 @@ describe('SearchUIUtils', () => {
 
             await waitForBatchedUpdates();
 
+            // Then live views can read the waiting state from the parent report name value pairs
             const reportNameValuePairs = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionListItem.reportID}`);
             expect(reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount).toBe(true);
         });
