@@ -16,10 +16,13 @@ import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 
+import * as App from '@libs/actions/App';
+import {restoreDelegateSession} from '@libs/actions/Delegate';
 import {openPolicyAccountingPage} from '@libs/actions/PolicyConnections';
 import {dismissMarketingWindow} from '@libs/actions/User';
 import Navigation from '@libs/Navigation/Navigation';
 import openExternalLink from '@libs/openExternalLink';
+import clearPrefetchOnAppStart from '@libs/Prefetch/clearPrefetchOnAppStart';
 import {getActiveProductMarketingAnnouncement, getProductMarketingAnnouncementEligibleAt} from '@libs/ProductMarketingWindowUtils';
 import * as ProductMarketingWindowUtils from '@libs/ProductMarketingWindowUtils';
 
@@ -58,12 +61,14 @@ jest.mock('@libs/actions/PolicyConnections', () => ({
 }));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
+    clearSessionNavigationState: jest.fn(),
     navigate: jest.fn(),
     goBack: jest.fn(),
     isNavigationReady: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock('@libs/openExternalLink', () => jest.fn());
+jest.mock('@libs/Prefetch/clearPrefetchOnAppStart', () => jest.fn().mockResolvedValue(undefined));
 
 // The manager derives whether the 2FA setup flow is focused from the root navigation state, which the bare
 // NavigationContainer below never populates. These tests cover the other visibility conditions, so the flag stays false.
@@ -329,6 +334,46 @@ describe('ProductMarketingWindowManager', () => {
             await waitForBatchedUpdatesWithAct();
         });
         expect(!!screen.queryByText(windowHeading)).toBe(!isFirstSession);
+        expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
+    });
+
+    it('shows the announcement again when an admin returns from an agent with incomplete onboarding', async () => {
+        // Given an eligible admin who enters Copilot without dismissing the announcement
+        const admin = {accountID: USER_ACCOUNT_ID, email: USER_EMAIL};
+        await setupOnyxBaseline();
+        renderManager();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText(windowHeading)).toBeTruthy();
+        await act(async () => {
+            await Onyx.multiSet({
+                [ONYXKEYS.STASHED_SESSION]: admin,
+                [ONYXKEYS.SESSION]: {accountID: SECOND_USER_ACCOUNT_ID, email: SECOND_USER_EMAIL},
+                [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: USER_EMAIL}},
+                [ONYXKEYS.NVP_ONBOARDING]: {hasCompletedGuidedSetupFlow: false},
+            });
+        });
+        expect(screen.queryByText(windowHeading)).toBeNull();
+
+        // When the delegate flag clears and the admin session returns before the agent's data is cleared
+        const prefetch = Promise.withResolvers<void>();
+        jest.mocked(clearPrefetchOnAppStart).mockReturnValueOnce(prefetch.promise);
+        jest.spyOn(App, 'openApp').mockResolvedValue(undefined);
+        let restore: Promise<void>;
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ACCOUNT, {});
+            restore = restoreDelegateSession({...admin, stashedSession: admin});
+            await waitForBatchedUpdatesWithAct();
+        });
+        expect(screen.queryByText(windowHeading)).toBeNull();
+
+        // Then the agent's onboarding must not suppress the announcement once the admin's data loads
+        await act(async () => {
+            prefetch.resolve();
+            await restore;
+            await setupOnyxBaseline();
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText(windowHeading)).toBeTruthy();
         expect(mockDismissMarketingWindow).not.toHaveBeenCalled();
     });
 
