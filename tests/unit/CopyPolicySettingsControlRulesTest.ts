@@ -98,6 +98,7 @@ describe('getControlOnlyCopyReasons', () => {
         ['categories.codes', makeSource({connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {config: {realmId: '1'}}}}, category({'Payroll Code': 'P1'}))],
         ['categories.limitsAndRequirements', makeSource({}, category({maxExpenseAmount: 5000}))],
         ['categories.limitsAndRequirements', makeSource({}, category({maxAmountNoReceipt: 0}))],
+        ['categories.limitsAndRequirements', makeSource({}, category({maxAmountNoItemizedReceipt: 0}))],
         ['categories.limitsAndRequirements', makeSource({}, category({areCommentsRequired: true}))],
         ['categories.limitsAndRequirements', makeSource({}, category({areAttendeesRequired: true}))],
         ['categories.limitsAndRequirements', makeSource({}, category({commentHint: 'Add a note'}))],
@@ -190,6 +191,15 @@ describe('getControlOnlyCopyReasons', () => {
         ],
         ['a tax with no rename history', makeSource({taxRates: {taxes: {A: {name: 'Rate', value: '5%', code: 'A', previousTaxCodes: []}}}})],
         ['report fields while they are off', makeSource({areReportFieldsEnabled: false, fieldList: projectField})],
+        [
+            'a custom role holder removed while offline',
+            makeSource({
+                employeeList: {
+                    'a@test.com': {role: CONST.POLICY.ROLE.USER},
+                    'b@test.com': {role: CONST.POLICY.ROLE.AUDITOR, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                },
+            }),
+        ],
         ['report fields deleted while offline', makeSource({fieldList: {P: {...projectField.expensify_field_id_PROJECT, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}})],
         ['invoice fields, which the reports part leaves out', makeSource({fieldList: {I: {fieldID: 'field_id_I', target: CONST.REPORT_FIELD_TARGETS.INVOICE, deletable: true}}})],
     ])('ignores %s', (_description, source) => {
