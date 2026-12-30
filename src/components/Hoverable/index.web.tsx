@@ -1,6 +1,7 @@
 import {hasHoverSupport} from '@libs/DeviceCapabilities';
-import getReturnValue from '@libs/getReturnValue';
 import mergeRefs from '@libs/mergeRefs';
+
+import callOrReturn from '@src/types/utils/callOrReturn';
 
 import type HoverableProps from './types';
 
@@ -15,7 +16,7 @@ function Hoverable({isDisabled, ref, ...props}: HoverableProps) {
     // If Hoverable is disabled, just render the child without additional logic or event listeners.
 
     if (isDisabled || !hasHoverSupport()) {
-        const child = getReturnValue(props.children, false);
+        const child = callOrReturn(props.children, false);
         return (
             <child.type
                 {...child.props}

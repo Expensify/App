@@ -4,11 +4,15 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
 import {calculateBillNewDot} from '@libs/actions/Policy/Policy';
+import {requestValidateCodeAction} from '@libs/actions/User';
+import type * as UserActions from '@libs/actions/User';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CloseAccountPage from '@pages/settings/Security/CloseAccount/CloseAccountPage';
+import CloseAccountValidateCodePage from '@pages/settings/Security/CloseAccount/CloseAccountValidateCodePage';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -65,6 +69,11 @@ jest.mock(
             children,
 );
 jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => jest.fn(() => null));
+jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
+jest.mock('@libs/actions/User', () => ({
+    ...jest.requireActual<typeof UserActions>('@libs/actions/User'),
+    requestValidateCodeAction: jest.fn(),
+}));
 jest.mock('@hooks/useSafeAreaInsets', () => ({
     __esModule: true,
     default: () => ({top: 0, right: 0, bottom: 0, left: 0}),
@@ -142,6 +151,25 @@ describe('CloseAccountPage', () => {
 
         // Then the flow continues to the validate code page, as it does when no bill is needed
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
+    });
+
+    it('requests the close-account code at the primary contact', async () => {
+        // Given a valid close-account draft and a primary contact that differs from the session login.
+        const primaryLogin = 'work@example.com';
+        await Onyx.set(ONYXKEYS.ACCOUNT, {primaryLogin});
+        await Onyx.set(ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM_DRAFT, {reasonForLeaving: 'Leaving'});
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <CloseAccountValidateCodePage />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the confirmation screen requests a code.
+        act(() => jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].sendValidateCode());
+
+        // Then the code goes to the primary contact without a reason code.
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: primaryLogin, reasonCode: null});
     });
 
     it('does not keep the close account button loading when the bill flag was left on before the page opened', async () => {

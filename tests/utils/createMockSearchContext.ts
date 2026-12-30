@@ -48,6 +48,7 @@ function createMockSearchContext(): {state: SearchStateContextValue; actions: Se
         setSortedReportIDs: jest.fn(),
         loadNextPage: jest.fn(),
         getSearchKeyForQuery: jest.fn(),
+        getCurrentSearchKey: jest.fn(),
     };
 
     return {state, actions};

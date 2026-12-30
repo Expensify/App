@@ -242,6 +242,7 @@ type SearchDatePreset = ValueOf<typeof CONST.SEARCH.DATE_PRESETS>;
 type SearchWithdrawalType = ValueOf<typeof CONST.SEARCH.WITHDRAWAL_TYPE>;
 type SearchWithdrawalStatus = Array<ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS>>;
 type SearchPaidStatus = Array<ValueOf<typeof CONST.SEARCH.PAID_STATUS>>;
+type SearchApprovalChange = Array<ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE>>;
 type SyntaxFilterKey = ValueOf<typeof CONST.SEARCH.SYNTAX_FILTER_KEYS>;
 
 type SearchCustomColumnIds =
@@ -279,6 +280,11 @@ type SearchQueryContextValue = {
 type SearchQueryActionsValue = {
     setShouldResetSearchQuery: (shouldReset: boolean) => void;
     getSearchKeyForQuery: (queryJSON: SearchQueryJSON | undefined) => SearchKey | undefined;
+    /**
+     * Lets event handlers read the current search key without re-rendering the component when it changes.
+     * Call only from event handlers, as a value read during render can be stale. Use `useSearchQueryContext().currentSearchKey` when rendering.
+     */
+    getCurrentSearchKey: () => SearchKey | undefined;
 };
 
 type SearchResultsContextValue = {
@@ -709,6 +715,7 @@ export type {
     SearchWithdrawalType,
     SearchWithdrawalStatus,
     SearchPaidStatus,
+    SearchApprovalChange,
     SelectedReports,
     SearchTextFilterKeys,
     BankAccountMenuItem,
