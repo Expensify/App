@@ -120,4 +120,36 @@ describe('StrictlyEnforceWorkspaceRulesToggle', () => {
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
+
+    it('turns strict rules on when the preferred workspace does not submit instantly', async () => {
+        // Given the same group with a preferred workspace that submits weekly
+        await seedGroup();
+        await seedPreferredPolicy(CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY);
+
+        // When the toggle renders
+        const {unmount} = renderToggle();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it is not locked, since weekly reports still go through the strict check when they are submitted
+        await waitFor(() => {
+            expect(screen.getByRole(CONST.ROLE.SWITCH)).toBeOnTheScreen();
+        });
+        expect(screen.getByRole(CONST.ROLE.SWITCH).props.accessibilityLabel).not.toContain(getLockedSuffix());
+
+        // When the admin presses the toggle
+        fireEvent.press(screen.getByRole(CONST.ROLE.SWITCH));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then strict rules are written as true through the normal update action
+        expect(updateDomainSecurityGroup).toHaveBeenCalledWith(
+            domainAccountID,
+            groupID,
+            expect.objectContaining({enableStrictPolicyRules: false}),
+            {enableStrictPolicyRules: true},
+            'enableStrictPolicyRules',
+        );
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 });
