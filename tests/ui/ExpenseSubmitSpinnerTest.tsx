@@ -1034,4 +1034,26 @@ describe('Creating an expense', () => {
         expect(updateSplitTransactionsFromSplitExpensesFlow).toHaveBeenCalledTimes(1);
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SPLIT_TRANSACTION, 1);
     });
+
+    it('Create leaves a newly opened expense flow alone', async () => {
+        // Given a confirmation opened from Spend
+        await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+        await openConfirmation(CONST.IOU.TYPE.SUBMIT, workspaceDraft);
+
+        // When the user confirms, closes the panel and starts another expense
+        stopTimers();
+        pressButton('Create expense');
+        act(() => Navigation.dismissModal());
+        await flushPromises();
+
+        openPanel(SCREENS.RIGHT_MODAL.MONEY_REQUEST, {
+            screen: SCREENS.MONEY_REQUEST.CREATE,
+        });
+        const next = getOpenScreens();
+        await settle();
+
+        // Then the first expense is created without closing the second flow, because it only closes its own
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.REQUEST_MONEY, 1);
+        expect(getOpenScreens()).toEqual(next);
+    });
 });

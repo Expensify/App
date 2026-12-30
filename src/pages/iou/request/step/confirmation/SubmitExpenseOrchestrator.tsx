@@ -460,9 +460,10 @@ function SubmitExpenseOrchestrator({
 
     const dispatchSubmitHandler = (locationPermissionGranted: boolean) => {
         const rootState = navigationRef.getRootState();
-        // On a busy device the user can leave the flow before this runs. The report they went back to is then on top, and
-        // dismissing would close it.
-        if (hasLeftFlow() && isReportOpenInRHP(rootState) && !Navigation.getIsFullscreenPreInsertedUnderRHP()) {
+        // On a busy device the user can leave the flow before this runs. If the side panel is still open, it shows something else
+        // by then, such as the report they went back to, and dismissing would close that.
+        const isPanelOpen = rootState?.routes.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
+        if (hasLeftFlow() && isPanelOpen && !Navigation.getIsFullscreenPreInsertedUnderRHP()) {
             createTransaction({locationPermissionGranted, shouldHandleNavigation: false});
             setIsConfirming(false);
             return;

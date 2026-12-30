@@ -44,7 +44,7 @@ function DynamicIOURequestStepAttendees({
     const {updateAttendees} = useUpdateTransactionAttendees({transactionID, transaction, updateParams, isEditing});
     const reportOwnerAsAttendee = useReportOwnerAsAttendee(transaction);
     const [attendees, setAttendees] = useState<Attendee[]>(() => getOriginalAttendees(transaction, reportOwnerAsAttendee));
-    // The page renders again between the pick and the save, for example for the spinner, so the previous render can't tell what changed
+    // The page can render again between the pick and the save, so the previous render can't tell what changed
     const [initialAttendees] = useState(attendees);
     const {translate} = useLocalize();
     useRestartOnReceiptFailure(transaction, reportID, iouType, action);
