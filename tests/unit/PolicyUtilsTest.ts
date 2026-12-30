@@ -9423,7 +9423,12 @@ describe('PolicyUtils', () => {
                 // And a key never answers for a contact with another ID
                 expect(getMatchingVendorByID(policy, 'otherKey')).toBeUndefined();
                 // And a name that every object has is not taken for a contact
-                expect(getMatchingVendorByID(policy, 'constructor')).toBeUndefined();
+                expect(['constructor', '__proto__', 'toString', 'hasOwnProperty'].map((inheritedKey) => getMatchingVendorByID(policy, inheritedKey))).toEqual([
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                ]);
                 // And the contacts are not searched for an ID under another key, which would mean a scan of all contacts for each expense whose supplier is gone
                 expect(getMatchingVendorByID(policy, 'xc9')).toBeUndefined();
             });

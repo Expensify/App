@@ -520,9 +520,9 @@ function getMatchingVendorByID(policy: OnyxEntry<Policy>, vendorID: string | und
     }
     // Xero stores its contacts by their ID, so the contact is read by its key and no list is built or kept
     if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.XERO) {
-        const contacts = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.XERO]?.data?.contacts;
-        const contact = contacts && Object.hasOwn(contacts, vendorID) ? contacts[vendorID] : undefined;
-        return contact?.id === vendorID ? {id: contact.id, name: contact.name, currency: '', email: contact.email} : undefined;
+        // Only a contact stored under its own ID counts, which also rejects inherited keys such as `constructor`
+        const supplier = getXeroSupplierByID(policy, vendorID);
+        return supplier?.id === vendorID ? supplier : undefined;
     }
     return getActiveVendorsByID(policy, activeIntegration)?.get(vendorID);
 }
