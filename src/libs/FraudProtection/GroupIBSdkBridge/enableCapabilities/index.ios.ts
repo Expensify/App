@@ -5,6 +5,9 @@ import {Capability} from 'group-ib-fp';
 import logCapability from './log';
 
 function enableCapabilities(fp: FP) {
+    fp.enableCapability(Capability.Swizzle, (e: string, isRun: boolean) => {
+        logCapability('Swizzle', e, isRun);
+    });
     fp.enableCapability(Capability.BatteryStatus, (e: string, isRun: boolean) => {
         logCapability('BatteryStatus', e, isRun);
     });
@@ -19,9 +22,6 @@ function enableCapabilities(fp: FP) {
     });
     fp.enableCapability(Capability.WebView, (e: string, isRun: boolean) => {
         logCapability('WebView', e, isRun);
-    });
-    fp.enableCapability(Capability.Swizzle, (e: string, isRun: boolean) => {
-        logCapability('Swizzle', e, isRun);
     });
     fp.enableCapability(Capability.Network, (e: string, isRun: boolean) => {
         logCapability('Network', e, isRun);
