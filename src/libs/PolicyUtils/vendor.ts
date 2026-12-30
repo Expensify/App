@@ -378,29 +378,47 @@ function addVendorsByID<TVendor extends {id: string}>(vendorsByID: Map<string, V
 }
 
 /**
- * Indexes the active integration's vendors by ID, once per connection object. Violations, rule tables and lists of expenses
- * look a vendor up for every row, so rebuilding or scanning the list on every lookup would cost rows × vendors. A sync or a
- * settings change saves a new connection object, which gets its own entry. Any other change to the workspace keeps the
- * connection object, and its entry. Returns undefined until the vendor list has loaded. Xero and COUNT are not read from
- * here: Xero contacts are stored by ID, and COUNT has its own index.
+ * Returns the index by ID of one connection's vendors, and builds it at the first lookup. The index is kept in `indexes`,
+ * once per connection object: looking a vendor up for every expense row would otherwise rebuild or scan the list each time,
+ * at a cost of rows × vendors. A sync or a settings change saves a new connection object, which gets its own entry. Any
+ * other change to the workspace keeps the connection object, and its entry. While `getVendors` has no list yet, nothing is
+ * kept and undefined is returned.
  */
-function getActiveVendorsByID(policy: OnyxEntry<Policy>, activeIntegration: ConnectionName | undefined): Map<string, Vendor> | undefined {
-    const connection = activeIntegration ? policy?.connections?.[activeIntegration] : undefined;
+function getVendorsByID<TVendor extends {id: string}>(
+    indexes: WeakMap<AccountingConnection, Map<string, Vendor>>,
+    connection: AccountingConnection | undefined,
+    getVendors: () => TVendor[] | undefined,
+    toVendor: (vendor: TVendor) => Vendor,
+): Map<string, Vendor> | undefined {
     if (!connection) {
         return undefined;
     }
-    const cachedVendorsByID = activeVendorIndexes.get(connection);
+    const cachedVendorsByID = indexes.get(connection);
     if (cachedVendorsByID) {
         return cachedVendorsByID;
     }
-    const vendors = getActiveVendorMatchingVendors(policy);
+    const vendors = getVendors();
     if (vendors === undefined) {
         return undefined;
     }
     const vendorsByID = new Map<string, Vendor>();
-    addVendorsByID(vendorsByID, vendors, (vendor) => vendor);
-    activeVendorIndexes.set(connection, vendorsByID);
+    addVendorsByID(vendorsByID, vendors, toVendor);
+    indexes.set(connection, vendorsByID);
     return vendorsByID;
+}
+
+/**
+ * The active integration's vendors by ID, for the lookups that violations, rule tables and lists of expenses make for every
+ * row. Returns undefined until the vendor list has loaded. Xero and COUNT are not read from here: Xero contacts are stored
+ * by ID, and COUNT has its own index.
+ */
+function getActiveVendorsByID(policy: OnyxEntry<Policy>, activeIntegration: ConnectionName | undefined): Map<string, Vendor> | undefined {
+    return getVendorsByID(
+        activeVendorIndexes,
+        activeIntegration ? policy?.connections?.[activeIntegration] : undefined,
+        () => getActiveVendorMatchingVendors(policy),
+        (vendor) => vendor,
+    );
 }
 
 /**
@@ -527,30 +545,17 @@ function getMatchingVendorByID(policy: OnyxEntry<Policy>, vendorID: string | und
     return getActiveVendorsByID(policy, activeIntegration)?.get(vendorID);
 }
 
+// Kept apart from the active vendors: the active list leaves some vendors of its connection out, such as blocked Business Central ones
 const connectionVendorIndexes = new WeakMap<AccountingConnection, Map<string, Vendor>>();
 
-/**
- * Looks a vendor up in one connection, for `findVendorByID`. The connection's vendors are indexed by ID once per connection
- * object: an expense whose vendor has left the active list is looked up for every row, so rebuilding or scanning the
- * connection's vendors on every lookup would cost rows × vendors. A sync or a settings change saves a new connection object,
- * which gets its own entry. Any other change to the workspace keeps the connection object, and its entry.
- */
+/** Looks a vendor up in all the vendors of one connection, for an expense whose vendor has left the active list */
 function getConnectionVendorByID<TVendor extends {id: string}>(
     connection: AccountingConnection | undefined,
     vendorID: string,
     getVendors: () => TVendor[] | undefined,
     toVendor: (vendor: TVendor) => Vendor,
 ): Vendor | undefined {
-    if (!connection) {
-        return undefined;
-    }
-    let vendorsByID = connectionVendorIndexes.get(connection);
-    if (!vendorsByID) {
-        vendorsByID = new Map<string, Vendor>();
-        addVendorsByID(vendorsByID, getVendors(), toVendor);
-        connectionVendorIndexes.set(connection, vendorsByID);
-    }
-    return vendorsByID.get(vendorID);
+    return getVendorsByID(connectionVendorIndexes, connection, getVendors, toVendor)?.get(vendorID);
 }
 
 /**

@@ -9663,6 +9663,32 @@ describe('PolicyUtils', () => {
                 expect(findVendorByID(buildPolicy(['rillet']), 'shared')?.name).toBe('Rillet');
             });
 
+            it('keeps the active vendors of a connection apart from all its vendors', () => {
+                // Given an active Business Central list with a vendor that is blocked for every transaction
+                const policy = buildBusinessCentralPolicy([
+                    businessCentralVendor('bc-1', 'Contoso Supplies'),
+                    businessCentralVendor('bc-blocked', 'Blocked Vendor', '', CONST.BUSINESS_CENTRAL_VENDOR_BLOCKED.ALL),
+                ]);
+
+                // When the blocked vendor is looked up in the active list, then for display, then in the active list again
+                // Then it stays out of the active list, and an expense coded to it earlier still shows its name
+                expect(getMatchingVendorByID(policy, 'bc-blocked')).toBeUndefined();
+                expect(findVendorByID(policy, 'bc-blocked')?.name).toBe('Blocked Vendor');
+                expect(getMatchingVendorByID(policy, 'bc-blocked')).toBeUndefined();
+                expect(getMatchingVendorByID(policy, 'bc-1')?.name).toBe('Contoso Supplies');
+            });
+
+            it('keeps nothing for an active list that has not loaded', () => {
+                // Given an active Business Central connection whose vendors have not synced yet
+                const policy = buildBusinessCentralPolicy(BUSINESS_CENTRAL_VENDORS_UNSYNCED);
+
+                // When the list is asked for twice
+                // Then it is reported as not loaded both times, so the first answer left no empty index behind
+                expect(isMatchingVendorListLoaded(policy)).toBe(false);
+                expect(getMatchingVendorByID(policy, 'bc-1')).toBeUndefined();
+                expect(isMatchingVendorListLoaded(policy)).toBe(false);
+            });
+
             it('does not read the vendors of a connection that the search does not reach', () => {
                 // Given a vendor in a QBO list that no longer matches vendors, and two later connections whose vendor data is broken
                 const policy = createMock<Policy>({
