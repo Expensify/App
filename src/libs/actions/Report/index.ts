@@ -166,6 +166,7 @@ import {
     getReportOrDraftReport,
     getReportPreviewReportActionMessage,
     getUploadingAttachmentHtmlFromComment,
+    hasNoExpenses,
     hasOutstandingChildRequest,
     isAdminRoom,
     isChatThread as isChatThreadReportUtils,
@@ -295,10 +296,12 @@ import deleteReport from './DeleteReport';
 import {
     buildDistanceRatePolicyChangeData,
     buildIOUReportPolicyChangeData,
+    getKeptCurrencySuccessData,
     getPolicyChangeReportTotals,
     getPolicyChangeReportTotalsOnyxValues,
     getReportTotalsRollbackValue,
     getStaleConversionOnyxData,
+    isEveryExpenseInWorkspaceCurrency,
 } from './PolicyChange';
 import {notifyNewAction} from './reportActionSubscribers';
 
@@ -9618,23 +9621,34 @@ function buildOptimisticChangePolicyData({
 
     // 6. Invalidate stale conversions after workspace currency changes or expense repricing.
     const sourceCurrency = report.currency;
-    const destinationCurrency = policy.outputCurrency;
-    const isReportCurrencyChanged = !!sourceCurrency && !!destinationCurrency && sourceCurrency !== destinationCurrency;
+    const workspaceCurrency = policy.outputCurrency;
+    const isWorkspaceCurrencyDifferent = !!sourceCurrency && !!workspaceCurrency && sourceCurrency !== workspaceCurrency;
+    // The report keeps its currency and total until the server responds when an expense needs converting or isn't loaded, so the total doesn't leave it out.
+    // A report with no expenses can always switch. One created offline has no expense count yet.
+    const isReportCurrencyChanged =
+        isWorkspaceCurrencyDifferent &&
+        (hasNoExpenses(report, reportTransactions.length, activeReportTransactions.length > 0) ||
+            isEveryExpenseInWorkspaceCurrency(report, reportTransactions, updatedReportTransactions, workspaceCurrency));
+    const shouldKeepReportCurrency = isWorkspaceCurrencyDifferent && !isReportCurrencyChanged;
+    const reportCurrency = shouldKeepReportCurrency ? sourceCurrency : workspaceCurrency;
     const staleConversionData = getStaleConversionOnyxData(activeReportTransactions, updatedReportTransactions, isReportCurrencyChanged);
     optimisticData.push(...staleConversionData.optimisticData);
     successData.push(...staleConversionData.successData);
     failureData.push(...staleConversionData.failureData);
+    if (shouldKeepReportCurrency) {
+        successData.push(...getKeptCurrencySuccessData(reportID, activeReportTransactions, updatedReportTransactions, !!distanceRateUpdatedReportActionID));
+    }
 
-    // 7. Repricing can change totals even when the report's output currency stays the same.
-    if (destinationCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
+    // 7. Repricing can change totals even when the report's output currency stays the same. A report that keeps its currency until the server responds shows its total as pending.
+    if (reportCurrency && (isWorkspaceCurrencyDifferent || hasRepricedTransaction)) {
         const newTotals = getPolicyChangeReportTotals({
             report,
             originalTransactions: activeReportTransactions,
             updatedTransactions: updatedReportTransactions,
             sourceCurrency,
-            destinationCurrency,
+            destinationCurrency: reportCurrency,
         });
-        const {optimisticValue, successValue, failureValue} = getPolicyChangeReportTotalsOnyxValues(report, destinationCurrency, newTotals);
+        const {optimisticValue, successValue, failureValue} = getPolicyChangeReportTotalsOnyxValues(report, reportCurrency, newTotals);
         optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: optimisticValue});
         successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: successValue});
         failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: failureValue});
@@ -9644,7 +9658,7 @@ function buildOptimisticChangePolicyData({
                     ...report,
                     policyID: policy.id,
                     parentReportID: newPolicyExpenseChatReportID,
-                    currency: destinationCurrency,
+                    currency: reportCurrency,
                     ...newTotals,
                 },
                 policy,

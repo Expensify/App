@@ -57,6 +57,19 @@ function isEveryReportTransactionLoaded(report: Pick<Report, 'transactionCount'>
     return report.transactionCount !== undefined && transactions.length >= report.transactionCount;
 }
 
+/**
+ * Whether a moved report can switch to the workspace currency before the server responds. The app has no exchange rates, so it can only
+ * total the report in that currency when every expense is loaded and already in it. Queued deletions count as loaded but aren't totaled.
+ */
+function isEveryExpenseInWorkspaceCurrency(
+    report: Pick<Report, 'transactionCount'>,
+    reportTransactions: Transaction[],
+    updatedTransactions: Transaction[],
+    workspaceCurrency: string,
+): boolean {
+    return isEveryReportTransactionLoaded(report, reportTransactions) && updatedTransactions.every((transaction) => getCurrency(transaction) === workspaceCurrency);
+}
+
 /** Adds a signed amount to each report total that counts the transaction. Totals that aren't cached stay unknown. */
 function addTransactionAmountToReportTotals(totals: ReportTotals, transaction: Transaction, amount: number): ReportTotals {
     const isUnheld = !isOnHold(transaction);
@@ -195,6 +208,31 @@ function getStaleConversionOnyxData(originalTransactions: Transaction[], updated
         });
     }
     return {optimisticData, successData, failureData};
+}
+
+/**
+ * Builds the updates that run once the server has moved a report that kept its old currency until then. The server always sends the new currency and total,
+ * but the subtotals only when an expense falls back to another distance rate, and the conversions only of some expenses. Any left from before the move would show
+ * an old currency amount in the new currency. Clearing one the server did send only hides it until the report is loaded again.
+ * The original and updated transactions must be in the same order.
+ */
+function getKeptCurrencySuccessData(reportID: string, originalTransactions: Transaction[], updatedTransactions: Transaction[], hasFallbackDistanceRate: boolean) {
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    if (!hasFallbackDistanceRate) {
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+            value: {unheldTotal: null, reimbursableTotal: null, unheldReimbursableTotal: null, nonReimbursableTotal: null, unheldNonReimbursableTotal: null},
+        });
+    }
+    for (const [index, transaction] of updatedTransactions.entries()) {
+        const originalTransaction = originalTransactions[index];
+        if (originalTransaction.convertedAmount == null || hasPolicyMoveChangedPrice(originalTransaction, transaction)) {
+            continue;
+        }
+        successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, value: {convertedAmount: null}});
+    }
+    return successData;
 }
 
 /**
@@ -482,11 +520,8 @@ function buildIOUReportPolicyChangeData({
 
     // The report moves to the workspace currency with the repriced expenses totaled in it. Converting the other expenses needs exchange
     // rates the app doesn't have, so the report keeps its currency and total until the server responds unless every expense is already in the workspace currency.
-    const isEveryExpenseInWorkspaceCurrency =
-        isEveryReportTransactionLoaded(iouReport, reportTransactions) &&
-        updatedTransactions.length > 0 &&
-        updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
-    const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
+    const canUseWorkspaceCurrency = updatedTransactions.length > 0 && isEveryExpenseInWorkspaceCurrency(iouReport, reportTransactions, updatedTransactions, policy.outputCurrency);
+    const reportCurrency = canUseWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
     const isReportCurrencyChanged = reportCurrency !== iouReport.currency;
     let reportTotalsValue: ReturnType<typeof getPolicyChangeReportTotalsOnyxValues>['optimisticValue'] | undefined;
     if (reportCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
@@ -520,9 +555,11 @@ function buildIOUReportPolicyChangeData({
 export {
     buildDistanceRatePolicyChangeData,
     buildIOUReportPolicyChangeData,
+    getKeptCurrencySuccessData,
     getPolicyChangeReportTotals,
     getPolicyChangeReportTotalsOnyxValues,
     getReportTotalsRollbackValue,
     getStaleConversionOnyxData,
+    isEveryExpenseInWorkspaceCurrency,
 };
 export type {ChangePolicyExpenseData, MoveIOUReportExpenseData};

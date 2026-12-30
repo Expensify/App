@@ -6422,96 +6422,6 @@ describe('actions/Report', () => {
             expect(expenseReport2?.parentReportID).toBe(MOCKED_POLICY_EXPENSE_CHAT_REPORT_ID);
         });
 
-        it('should update report currency and reset totals when changing to workspace with different currency', async () => {
-            // Given an expense report with AUD currency and a transaction in USD
-            const oldPolicy = {
-                ...createRandomPolicy(1),
-                outputCurrency: 'AUD',
-            };
-            const expenseReport: OnyxTypes.Report = {
-                ...createRandomReport(1, undefined),
-                type: CONST.REPORT.TYPE.EXPENSE,
-                policyID: oldPolicy.id,
-                currency: 'AUD',
-                total: -1503,
-                nonReimbursableTotal: 0,
-                unheldNonReimbursableTotal: 0,
-            };
-            const transaction: OnyxTypes.Transaction = {
-                transactionID: '1',
-                reportID: expenseReport.reportID,
-                currency: 'USD',
-                amount: -1000,
-                convertedAmount: -1503,
-                reimbursable: true,
-                comment: {},
-                created: '',
-                merchant: '',
-            };
-
-            await Promise.all([
-                Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${oldPolicy.id}`, oldPolicy),
-                Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport),
-                Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction),
-            ]);
-
-            // When moving to a workspace with AED currency
-            const newPolicy = {
-                ...createRandomPolicy(2),
-                outputCurrency: 'AED',
-            };
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${newPolicy.id}`, newPolicy);
-
-            Report.changeReportPolicy({
-                ...emptyChangePolicyExpenseData,
-                report: expenseReport,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
-                rules: undefined,
-                delegateAccountID: undefined,
-                personalDetailsByLogins: {},
-                parentReport: undefined,
-                policy: newPolicy,
-                currentUserAccountID: 1,
-                email: '',
-                managerLogin: '',
-                hasViolationsParam: false,
-                isChangePolicyTrainingModalDismissed: false,
-                ownerLogin: undefined,
-                isASAPSubmitBetaEnabled: false,
-                reportPreviewAction: undefined,
-                isTrackIntentUser: false,
-                reportTransactions: [transaction],
-            });
-            await waitForBatchedUpdates();
-
-            const updatedReport = await new Promise<OnyxEntry<OnyxTypes.Report>>((resolve) => {
-                const connection = Onyx.connectWithoutView({
-                    key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
-                    callback: (report) => {
-                        connection.unsubscribe();
-                        resolve(report);
-                    },
-                });
-            });
-
-            // Report currency should update to destination
-            expect(updatedReport?.currency).toBe('AED');
-            // Total should be 0 (USD transaction doesn't match AED)
-            expect(updatedReport?.total).toBe(0);
-
-            // Transaction's convertedAmount should be cleared
-            const updatedTransaction = await new Promise<OnyxEntry<OnyxTypes.Transaction>>((resolve) => {
-                const connection = Onyx.connectWithoutView({
-                    key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                    callback: (txn) => {
-                        connection.unsubscribe();
-                        resolve(txn);
-                    },
-                });
-            });
-            expect(updatedTransaction?.convertedAmount).toBeFalsy();
-        });
-
         it('should correctly calculate totals with refund transactions (positive amounts)', async () => {
             // Given an expense report with a mix of expense and refund transactions
             const oldPolicy = {
@@ -6526,6 +6436,7 @@ describe('actions/Report', () => {
                 total: -500, // Net of -1000 expense + 500 refund
                 nonReimbursableTotal: 0,
                 unheldNonReimbursableTotal: 0,
+                transactionCount: 2,
             };
             // Regular expense (negative rawAmount)
             const expenseTransaction: OnyxTypes.Transaction = {
@@ -6598,95 +6509,8 @@ describe('actions/Report', () => {
             });
             // Expense: -1000 → getAmount(true) = 1000 → total -= 1000 = -1000
             // Refund: +500 → getAmount(true) = -500 → total -= (-500) = -1000 + 500 = -500
+            expect(updatedReport?.currency).toBe(CONST.CURRENCY.AUD);
             expect(updatedReport?.total).toBe(-500);
-        });
-
-        it('should only include matching currency transactions in total with mixed currencies', async () => {
-            // Given an expense report with transactions in different currencies
-            const oldPolicy = {
-                ...createRandomPolicy(1),
-                outputCurrency: 'USD',
-            };
-            const expenseReport: OnyxTypes.Report = {
-                ...createRandomReport(1, undefined),
-                type: CONST.REPORT.TYPE.EXPENSE,
-                policyID: oldPolicy.id,
-                currency: 'USD',
-                total: -3000,
-                nonReimbursableTotal: 0,
-                unheldNonReimbursableTotal: 0,
-            };
-            // AUD transaction - should be included when moving to AUD workspace
-            const audTransaction: OnyxTypes.Transaction = {
-                transactionID: '1',
-                reportID: expenseReport.reportID,
-                currency: 'AUD',
-                amount: -1000,
-                reimbursable: true,
-                comment: {},
-                created: '',
-                merchant: '',
-            };
-            // USD transaction - should NOT be included when moving to AUD workspace
-            const usdTransaction: OnyxTypes.Transaction = {
-                transactionID: '2',
-                reportID: expenseReport.reportID,
-                currency: 'USD',
-                amount: -2000,
-                convertedAmount: -2000,
-                reimbursable: true,
-                comment: {},
-                created: '',
-                merchant: '',
-            };
-
-            await Promise.all([
-                Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${oldPolicy.id}`, oldPolicy),
-                Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport),
-                Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${audTransaction.transactionID}`, audTransaction),
-                Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${usdTransaction.transactionID}`, usdTransaction),
-            ]);
-
-            // When moving to a workspace with AUD currency
-            const newPolicy = {
-                ...createRandomPolicy(2),
-                outputCurrency: 'AUD',
-            };
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${newPolicy.id}`, newPolicy);
-
-            Report.changeReportPolicy({
-                ...emptyChangePolicyExpenseData,
-                report: expenseReport,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
-                rules: undefined,
-                delegateAccountID: undefined,
-                personalDetailsByLogins: {},
-                parentReport: undefined,
-                policy: newPolicy,
-                currentUserAccountID: 1,
-                email: '',
-                managerLogin: '',
-                hasViolationsParam: false,
-                isChangePolicyTrainingModalDismissed: false,
-                ownerLogin: undefined,
-                isASAPSubmitBetaEnabled: false,
-                reportPreviewAction: undefined,
-                isTrackIntentUser: false,
-                reportTransactions: [audTransaction, usdTransaction],
-            });
-            await waitForBatchedUpdates();
-
-            // Then only AUD transaction should contribute to total (-1000), USD is excluded
-            const updatedReport = await new Promise<OnyxEntry<OnyxTypes.Report>>((resolve) => {
-                const connection = Onyx.connectWithoutView({
-                    key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
-                    callback: (report) => {
-                        connection.unsubscribe();
-                        resolve(report);
-                    },
-                });
-            });
-            expect(updatedReport?.total).toBe(-1000); // Only AUD transaction included
         });
     });
 
@@ -7907,6 +7731,144 @@ describe('actions/Report', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.USD, total: -2800, unheldTotal: -2800});
         });
 
+        describe('to a workspace in another currency', () => {
+            const createEURPolicy = () => ({...createDistancePolicy('destination', 80, CONST.CURRENCY.EUR), outputCurrency: CONST.CURRENCY.EUR});
+            const createManualExpense = (transactionID: string, amount: number, currency: string, convertedAmount: number): OnyxTypes.Transaction => ({
+                transactionID,
+                reportID,
+                created: '2026-03-15',
+                amount,
+                currency,
+                convertedAmount,
+                merchant: transactionID,
+                reimbursable: true,
+                comment: {},
+            });
+            const euroExpense = createManualExpense('euroExpense', -500, CONST.CURRENCY.EUR, -543);
+            const dollarExpense = createManualExpense('dollarExpense', -1000, CONST.CURRENCY.USD, -1000);
+            const originalTotals = {total: -1543, unheldTotal: -1543, reimbursableTotal: -1543, unheldReimbursableTotal: -1543, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0};
+            const readReport = () => getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            const readTransaction = (transactionID: string) => getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            const mockServerReport = (value: Partial<OnyxTypes.Report>) =>
+                mockFetch.mockAPICommand(inviteSubmitter ? WRITE_COMMANDS.CHANGE_REPORT_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.CHANGE_REPORT_POLICY, () => ({
+                    onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value}],
+                }));
+            const finishRequest = async () => {
+                await mockFetch.resume();
+                await waitForNetworkPromises();
+                await waitForBatchedUpdates();
+            };
+
+            it('keeps the old currency and total until the server responds when an expense needs converting', async () => {
+                // Given a $15.43 report with a €5.00 and a $10.00 expense
+                // When it moves to a EUR workspace, which needs an exchange rate the app doesn't have for the $10.00 expense
+                const {params} = await changeWorkspace({
+                    policy: createEURPolicy(),
+                    transactions: [euroExpense, dollarExpense],
+                    reportOverrides: {...originalTotals, transactionCount: 2},
+                });
+
+                // Then the report still shows $15.43 as pending, because switching to EUR would leave the $10.00 expense out of the total
+                const movedReport = await readReport();
+                expect(movedReport).toMatchObject({policyID: 'destination', currency: CONST.CURRENCY.USD, ...originalTotals});
+                expect(movedReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                expect(await readTransaction('euroExpense')).toEqual(euroExpense);
+                expect(await readTransaction('dollarExpense')).toEqual(dollarExpense);
+                const previews = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${movedReport?.parentReportID}`);
+                expect(getReportActionMessage(previews?.[params.reportPreviewReportActionID])?.text).toContain('$15.43');
+
+                // When the server responds with the new currency and total, but no subtotals or conversions
+                mockServerReport({currency: CONST.CURRENCY.EUR, total: -1420});
+                await finishRequest();
+
+                // Then the report shows €14.20, and no USD subtotal or conversion is left to show as EUR
+                const finalReport = await readReport();
+                expect(finalReport?.currency).toBe(CONST.CURRENCY.EUR);
+                expect(finalReport?.pendingFields?.total).toBeUndefined();
+                expect(ReportUtils.getMoneyRequestSpendBreakdown(finalReport).totalDisplaySpend).toBe(1420);
+                expect((await readTransaction('euroExpense'))?.convertedAmount).toBeUndefined();
+                expect((await readTransaction('dollarExpense'))?.convertedAmount).toBeUndefined();
+            });
+
+            it('keeps the currency, total and conversions when the move fails', async () => {
+                // Given a $15.43 report waiting to move to a EUR workspace with its old total
+                await changeWorkspace({policy: createEURPolicy(), transactions: [euroExpense, dollarExpense], reportOverrides: {...originalTotals, transactionCount: 2}});
+
+                // When the server rejects the move, so none of its values arrive
+                mockFetch.fail();
+                await finishRequest();
+
+                // Then the report is back as it was with nothing left pending, because no other request would clear a pending total
+                const finalReport = await readReport();
+                expect(finalReport).toMatchObject({policyID: 'source', currency: CONST.CURRENCY.USD, ...originalTotals});
+                expect(finalReport?.pendingFields?.total).toBeUndefined();
+                expect(await readTransaction('euroExpense')).toEqual(euroExpense);
+                expect(await readTransaction('dollarExpense')).toEqual(dollarExpense);
+            });
+
+            it('keeps the old currency and total when only some of the expenses are loaded', async () => {
+                // Given a $15.43 report with only its €5.00 expense loaded
+                // When it moves to a EUR workspace, where the loaded expense alone needs no conversion
+                await changeWorkspace({policy: createEURPolicy(), transactions: [euroExpense], reportOverrides: {...originalTotals, transactionCount: 2}});
+
+                // Then the total stays $15.43, because €5.00 would leave out the expense that isn't loaded
+                expect(await readReport()).toMatchObject({currency: CONST.CURRENCY.USD, ...originalTotals});
+            });
+
+            it('switches to the workspace currency right away when every expense is already in it', async () => {
+                // Given a $5.43 report whose only remaining expense is €5.00, since its $10.00 expense is waiting to be deleted
+                const deletedExpense = {...dollarExpense, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+
+                // When it moves to a EUR workspace
+                await changeWorkspace({policy: createEURPolicy(), transactions: [euroExpense, deletedExpense], reportOverrides: {total: -543, transactionCount: 2}});
+
+                // Then it shows €5.00 right away, because nothing needs converting
+                expect(await readReport()).toMatchObject({currency: CONST.CURRENCY.EUR, total: -500, unheldTotal: -500, reimbursableTotal: -500});
+                expect((await readTransaction('euroExpense'))?.convertedAmount).toBeUndefined();
+            });
+
+            it('switches an empty report created offline to the workspace currency right away', async () => {
+                // Given an empty report created offline, which has no expense count yet
+                // When it moves to a EUR workspace
+                await changeWorkspace({policy: createEURPolicy(), transactions: [], reportOverrides: {total: 0, nonReimbursableTotal: 0, transactionCount: undefined}});
+
+                // Then it uses EUR, so a EUR expense added to it offline counts in its total
+                expect(await readReport()).toMatchObject({currency: CONST.CURRENCY.EUR, total: 0});
+            });
+
+            it.each([
+                {scenario: 'a new price', rate: 80, currency: CONST.CURRENCY.EUR, modifiedAmount: -800},
+                {scenario: 'the same price', rate: 50, currency: CONST.CURRENCY.USD, modifiedAmount: -500},
+            ])('keeps the subtotals the server sends when an expense falls back to a rate with $scenario', async ({rate, currency, modifiedAmount}) => {
+                // Given a $15.00 report with a $5.00 distance expense and a $10.00 expense
+                const distance = {...createDistanceTransaction(), convertedAmount: -500};
+                if (distance.comment?.customUnit) {
+                    distance.comment.customUnit.customUnitRateID = 'deletedRate';
+                }
+                const reportTotals = {total: -1500, unheldTotal: -1500, reimbursableTotal: -1500, unheldReimbursableTotal: -1500, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0};
+
+                // When it moves to a EUR workspace, which changes the distance rate but can't convert the $10.00 expense
+                const {params} = await changeWorkspace({
+                    policy: {...createDistancePolicy('destination', rate, currency), outputCurrency: CONST.CURRENCY.EUR},
+                    transactions: [distance, dollarExpense],
+                    reportOverrides: {...reportTotals, transactionCount: 2},
+                });
+
+                // Then the total stays $15.00 while the distance expense already uses the workspace rate
+                expect(params.distanceRateUpdatedReportActionID).toBeDefined();
+                expect(await readReport()).toMatchObject({currency: CONST.CURRENCY.USD, ...reportTotals});
+                expect(await readTransaction(distance.transactionID)).toMatchObject({modifiedAmount, modifiedCurrency: currency});
+
+                // When the server responds with every subtotal, which it does after a rate fallback
+                const serverTotals = {total: -1720, unheldTotal: -1720, reimbursableTotal: -1720, unheldReimbursableTotal: -1720, nonReimbursableTotal: 0, unheldNonReimbursableTotal: 0};
+                mockServerReport({currency: CONST.CURRENCY.EUR, ...serverTotals});
+                await finishRequest();
+
+                // Then they stay, because they are already in EUR
+                expect(await readReport()).toMatchObject({currency: CONST.CURRENCY.EUR, ...serverTotals});
+            });
+        });
+
         if (!inviteSubmitter) {
             it.each([200, 400])('clears the total marker after two offline workspace moves finish with second response %s', async (secondResponse) => {
                 // Given a first queued move reprices the report and marks its total pending
@@ -8455,7 +8417,7 @@ describe('actions/Report', () => {
                 transactions: [deletedDistance, deletedOrdinary, distance],
                 policy,
                 reportActions: {[deletedIOUAction.reportActionID]: deletedIOUAction},
-                reportOverrides: originalTotals,
+                reportOverrides: {...originalTotals, transactionCount: 3},
             });
 
             // Then only the active expense is repriced and counted, and no phase of the move writes to the deleted expenses
@@ -9365,7 +9327,7 @@ describe('actions/Report', () => {
                 ...createRandomTransaction(1),
                 transactionID,
                 reportID,
-                currency: 'AUD',
+                currency: CONST.CURRENCY.USD,
                 convertedAmount: 15000, // Has a converted amount from old workspace
             };
 
@@ -9375,6 +9337,7 @@ describe('actions/Report', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 type: CONST.REPORT.TYPE.EXPENSE,
                 currency: 'AUD', // Source report currency
+                transactionCount: 1,
             };
 
             const policy = {
@@ -9561,23 +9524,23 @@ describe('actions/Report', () => {
             expect(transactionOptimisticData).toBeUndefined();
         });
 
-        it('should clear convertedAmount of every expense when the report currency changes, including expenses already in the new currency', async () => {
-            // Given an AUD report with conversions cached in AUD, one of a USD expense and one of an AUD expense
+        it('should clear convertedAmount of every expense when the report currency changes', async () => {
+            // Given an AUD report with two USD expenses whose conversions are cached in AUD
             const reportID = 'testReport999';
-            const matchingTransactionID = 'matchingTransaction';
-            const nonMatchingTransactionID = 'nonMatchingTransaction';
-            const matchingTransaction = {
+            const firstTransactionID = 'firstTransaction';
+            const secondTransactionID = 'secondTransaction';
+            const firstTransaction = {
                 ...createRandomTransaction(1),
-                transactionID: matchingTransactionID,
+                transactionID: firstTransactionID,
                 reportID,
                 currency: CONST.CURRENCY.USD,
                 convertedAmount: 10000,
             };
-            const nonMatchingTransaction = {
+            const secondTransaction = {
                 ...createRandomTransaction(2),
-                transactionID: nonMatchingTransactionID,
+                transactionID: secondTransactionID,
                 reportID,
-                currency: 'AUD',
+                currency: CONST.CURRENCY.USD,
                 convertedAmount: 15000,
             };
             const report: OnyxTypes.Report = {
@@ -9586,13 +9549,14 @@ describe('actions/Report', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 type: CONST.REPORT.TYPE.EXPENSE,
                 currency: 'AUD',
+                transactionCount: 2,
             };
             const policy = {
                 ...createRandomPolicy(Number(1)),
                 outputCurrency: CONST.CURRENCY.USD,
             };
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${matchingTransactionID}`, matchingTransaction);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${nonMatchingTransactionID}`, nonMatchingTransaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransactionID}`, firstTransaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${secondTransactionID}`, secondTransaction);
             await waitForBatchedUpdates();
 
             // When the report moves to a USD workspace
@@ -9613,14 +9577,14 @@ describe('actions/Report', () => {
                 isReportLastVisibleArchived: undefined,
                 reportPreviewAction: undefined,
                 isTrackIntentUser: false,
-                reportTransactions: [matchingTransaction, nonMatchingTransaction],
+                reportTransactions: [firstTransaction, secondTransaction],
                 personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
             // Then both conversions are cleared, because a cached conversion is in the old report currency and the Total column would show it as USD
             for (const {transactionID, convertedAmount} of [
-                {transactionID: matchingTransactionID, convertedAmount: 10000},
-                {transactionID: nonMatchingTransactionID, convertedAmount: 15000},
+                {transactionID: firstTransactionID, convertedAmount: 10000},
+                {transactionID: secondTransactionID, convertedAmount: 15000},
             ]) {
                 const optimisticUpdate = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
                 const optimisticMerge = isTransactionMergeUpdate(optimisticUpdate) ? optimisticUpdate : undefined;
@@ -9746,6 +9710,7 @@ describe('actions/Report', () => {
                 currency: 'AUD',
                 total: -99999,
                 unheldTotal: -88888,
+                transactionCount: 2,
             };
 
             const policy = {

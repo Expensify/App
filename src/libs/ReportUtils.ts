@@ -16837,6 +16837,7 @@ export {
     hasReportBeenForwardedSinceLastSubmit,
     hasAutomatedExpensifyAccountIDs,
     hasEmptyReportsForPolicy,
+    hasNoExpenses,
     hasEnabledListValue,
     hasHeldExpenses,
     hasOnlyHeldExpenses,
