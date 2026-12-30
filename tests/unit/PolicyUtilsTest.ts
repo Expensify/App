@@ -4447,6 +4447,11 @@ describe('PolicyUtils', () => {
                 expect(findPolicyTagAtLevel(dependentLevelTags, '30', 'California:100:South')?.name).toBe('30');
             });
 
+            it('finds no tag, and does not throw, in a level that is not stored as an object', () => {
+                // @ts-expect-error - Defensively handles malformed Onyx data that violates the tags type.
+                expect(findPolicyTagAtLevel('Engineering', 'Engineering', '')).toBeUndefined();
+            });
+
             it('lists the tags of a level once, however many tags that are not stored under their name are looked up', () => {
                 // Given a dependent level whose tags are stored under their full path and count how many times they are listed
                 let listedCount = 0;

@@ -120,7 +120,10 @@ function getLevelTagsByName(levelTags: PolicyTags): Map<string, Array<ValueOf<Po
             tagsByName.set(levelTag.name, [levelTag]);
         }
     }
-    levelTagsByName.set(levelTags, tagsByName);
+    // Only an object can be a key. A level that is stored as anything else is grouped again on every lookup, and still doesn't throw
+    if (typeof levelTags === 'object') {
+        levelTagsByName.set(levelTags, tagsByName);
+    }
     return tagsByName;
 }
 
