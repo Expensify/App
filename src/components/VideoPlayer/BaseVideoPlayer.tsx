@@ -17,7 +17,7 @@ import {isSafari} from '@libs/Browser';
 import {canUseTouchScreen as canUseTouchScreenLib} from '@libs/DeviceCapabilities';
 
 import CONST from '@src/CONST';
-import type {WebElement, WebWheelEvent} from '@src/types/utils/PlatformTypes';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {MutedChangeEventPayload, PlayingChangeEventPayload, StatusChangeEventPayload, VideoPlayer} from 'expo-video';
 import type {ComponentRef} from 'react';
@@ -32,8 +32,18 @@ import {scheduleOnRN} from 'react-native-worklets';
 
 import type VideoPlayerProps from './types';
 
+import {addFullScreenChangeListener, isVideoFullScreen} from './FullScreenUtils';
 import useHandleNativeVideoControls from './useHandleNativeVideoControls';
 import {buildVideoSourceURL} from './utils';
+import {
+    attachSharedVideoElement,
+    getVideoElement,
+    reloadVideoElement,
+    removeLeftoverElement,
+    resumeWheelPropagation,
+    returnSharedVideoElement,
+    stopWheelPropagation,
+} from './VideoElementUtils';
 import VideoErrorIndicator from './VideoErrorIndicator';
 import VideoPlayerControls from './VideoPlayerControls';
 
@@ -273,8 +283,6 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         debouncedHideControl();
     }, [canUseTouchScreen, controlStatusState, debouncedHideControl, isPlaying, isPopoverVisible]);
 
-    const stopWheelPropagation = useCallback((ev: WebWheelEvent) => ev.stopPropagation(), []);
-
     const toggleControl = useCallback(() => {
         if (controlStatusState === CONST.VIDEO_PLAYER.CONTROLS_STATUS.SHOW) {
             hideControl();
@@ -343,26 +351,9 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         setDuration(videoPlayerRef.current.duration);
     }, [videoPlayerRef.current.duration]);
 
-    const isActuallyFullScreen = useCallback(() => {
-        if (typeof document === 'undefined') {
-            return isFullScreen;
-        }
-
-        if (document.fullscreenElement) {
-            return true;
-        }
-
-        if (videoViewRef.current?.nativeRef?.current instanceof HTMLVideoElement) {
-            return Reflect.get(videoViewRef.current.nativeRef.current, 'webkitDisplayingFullscreen') === true;
-        }
-        return false;
-    }, [isFullScreen, videoViewRef]);
+    const isActuallyFullScreen = useCallback(() => isVideoFullScreen({videoView: videoViewRef.current, isFullScreen}), [isFullScreen, videoViewRef]);
 
     useEffect(() => {
-        if (typeof document === 'undefined') {
-            return;
-        }
-
         const syncFullScreenState = () => {
             if (isActuallyFullScreen()) {
                 return;
@@ -370,13 +361,7 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
             setIsFullScreen(false);
         };
 
-        document.addEventListener('fullscreenchange', syncFullScreenState);
-        document.addEventListener('webkitfullscreenchange', syncFullScreenState);
-
-        return () => {
-            document.removeEventListener('fullscreenchange', syncFullScreenState);
-            document.removeEventListener('webkitfullscreenchange', syncFullScreenState);
-        };
+        return addFullScreenChangeListener(syncFullScreenState);
     }, [isActuallyFullScreen, setIsFullScreen]);
 
     useEffect(() => {
@@ -494,48 +479,30 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         const newParentRef = sharedVideoPlayerParentRef.current;
 
         if (!shouldUseSharedVideoElement) {
-            if (newParentRef && 'childNodes' in newParentRef && newParentRef.childNodes[0]) {
-                const child = newParentRef.childNodes[0];
-                if (child && 'remove' in child) {
-                    child.remove();
-                }
-            }
+            removeLeftoverElement(newParentRef);
             return;
         }
         if (currentVideoPlayerRef.current) {
             videoPlayerRef.current = currentVideoPlayerRef.current;
             videoViewRef.current = currentVideoViewRef.current;
         }
-        // Native players never share their element, so this branch runs only on web, where the DOM classes exist.
-        if (currentlyPlayingURL === url && newParentRef && 'appendChild' in newParentRef && sharedElement instanceof HTMLVideoElement) {
-            if (newParentRef.hasChildNodes()) {
-                newParentRef.firstElementChild?.replaceWith(sharedElement);
-            } else {
-                newParentRef.appendChild(sharedElement);
-            }
-        }
+        attachSharedVideoElement(sharedElement, newParentRef);
         // Restore the playback position after moving the video element in the DOM.
         // Moving elements can reset currentTime to 0 in some browsers/video implementations.
         if (videoPlayerRef.current && savedCurrentTimeRef.current > 0 && videoPlayerRef.current.currentTime === 0) {
             videoPlayerRef.current.currentTime = savedCurrentTimeRef.current;
         }
         return () => {
-            if (!originalParent || !('appendChild' in originalParent) || !(sharedElement instanceof HTMLVideoElement)) {
+            if (!originalParent) {
                 return;
             }
-            originalParent.appendChild(sharedElement);
+            returnSharedVideoElement(sharedElement, originalParent);
 
-            if (!newParentRef || !('childNodes' in newParentRef)) {
-                return;
-            }
             const mountedVideoPlayersCurrentRef = mountedVideoPlayersRef;
             if (mountedVideoPlayersCurrentRef.current.includes(url)) {
                 return;
             }
-            const child = newParentRef.childNodes[0];
-            if (child && 'remove' in child) {
-                child.remove();
-            }
+            removeLeftoverElement(newParentRef);
         };
     }, [currentVideoPlayerRef, currentVideoViewRef, currentlyPlayingURL, isFullScreenRef, mountedVideoPlayersRef, originalParent, reportID, sharedElement, shouldUseSharedVideoElement, url]);
 
@@ -548,12 +515,10 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
 
     // ensure that video loads after page refresh on iOS Safari
     useEffect(() => {
-        const videoElement: unknown = videoViewRef.current?.nativeRef?.current;
-        // `isSafari()` is false on native, so the DOM class is only read on web.
-        if (hasError || !isSafari() || sharedElement || !(videoElement instanceof HTMLVideoElement)) {
+        if (hasError || !isSafari() || sharedElement) {
             return;
         }
-        videoElement.load();
+        reloadVideoElement(videoViewRef.current);
     }, [hasError, sharedElement]);
 
     return (
@@ -611,12 +576,9 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
                                             if (!el) {
                                                 return;
                                             }
-                                            // DOM classes exist only on web, where the View is a div that holds Expo's video element.
-                                            if (typeof HTMLDivElement !== 'undefined' && el instanceof HTMLDivElement) {
-                                                const child = el.childNodes[0];
-                                                if (child instanceof HTMLVideoElement) {
-                                                    videoPlayerElementRef.current = child;
-                                                }
+                                            const videoElement = getVideoElement(el);
+                                            if (videoElement) {
+                                                videoPlayerElementRef.current = videoElement;
                                             }
                                             videoPlayerElementParentRef.current = el;
                                         }}
@@ -632,18 +594,13 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
                                             contentFit="contain"
                                             onFullscreenEnter={() => {
                                                 setIsFullScreen(true);
-                                                if (typeof HTMLDivElement === 'undefined' || !(videoPlayerElementParentRef.current instanceof HTMLDivElement)) {
-                                                    return;
-                                                }
                                                 // When the video is in fullscreen, we don't want the scroll to be captured by the InvertedFlashList of report screen.
                                                 // This will also allow the user to scroll the video playback speed.
-                                                videoPlayerElementParentRef.current.addEventListener('wheel', stopWheelPropagation);
+                                                stopWheelPropagation(videoPlayerElementParentRef.current);
                                             }}
                                             onFullscreenExit={() => {
                                                 setIsFullScreen(false);
-                                                if (typeof HTMLDivElement !== 'undefined' && videoPlayerElementParentRef.current instanceof HTMLDivElement) {
-                                                    videoPlayerElementParentRef.current.removeEventListener('wheel', stopWheelPropagation);
-                                                }
+                                                resumeWheelPropagation(videoPlayerElementParentRef.current);
                                                 updateVolume(videoPlayerRef.current.muted ? 0 : videoPlayerRef.current.volume || 1);
                                             }}
                                         />
