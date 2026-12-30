@@ -16,6 +16,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePendingAccountMergeApprovals from '@hooks/usePendingAccountMergeApprovals';
 import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -67,6 +68,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
     const [domainPendingActions] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`);
     const {isBetaEnabled} = usePermissions();
     const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
+    const {domainAccountIDs: pendingAccountMergeDomainAccountIDs} = usePendingAccountMergeApprovals();
     const [reviewableMergeRequestIDs] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`, {selector: reviewableMergeRequestIDsSelector});
     const requesterAccountIDs = pendingAdminRequesterAccountIDsSelector(domain);
     const previousRequesterAccountIDs = usePrevious(requesterAccountIDs);
@@ -80,6 +82,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
         domainAccountID,
         domainErrors,
         hasPendingAdminRequests,
+        hasPendingMergeRequests: pendingAccountMergeDomainAccountIDs.includes(Number(domainAccountID)),
         domain,
         reviewableMergeRequestIDs: canUseMergeDomainAccounts ? reviewableMergeRequestIDs : undefined,
         icons,
