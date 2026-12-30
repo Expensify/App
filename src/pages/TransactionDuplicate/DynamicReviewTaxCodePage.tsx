@@ -70,7 +70,9 @@ function DynamicReviewTaxCodePage() {
     const getTaxAmount = (taxID: string) => {
         const taxPercentage = getTaxValue(policy, transaction, taxID);
         const decimals = getCurrencyDecimals(transaction?.currency);
-        return convertToBackendAmount(calculateTaxAmount(taxPercentage ?? '', getAmount(transaction), decimals));
+        // Duplicate review keeps tax with the stored amount's sign, opposite to the displayed sign.
+        const storedAmount = -getAmount(transaction, true);
+        return convertToBackendAmount(calculateTaxAmount(taxPercentage ?? '', storedAmount, decimals));
     };
 
     const setTaxCode = (data: FieldItemType<'taxCode'>) => {

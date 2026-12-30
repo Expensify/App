@@ -518,6 +518,33 @@ describe('ModifiedExpenseMessage', () => {
             });
         });
 
+        describe('when the tax amount of a negative expense is changed', () => {
+            it('keeps the sign of the previous tax amount', () => {
+                // Given a tax edit message with the stored expense report signs
+                const reportAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                    originalMessage: {taxAmount: -100, oldTaxAmount: 95, currency: CONST.CURRENCY.USD},
+                };
+
+                // When the message is built for display
+                const result = getForReportAction({
+                    convertToDisplayString,
+                    translate: translateLocal,
+                    reportAction,
+                    policy: undefined,
+                    policyTags: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    movedFromReportName: undefined,
+                });
+
+                // Then the previous refund tax remains negative
+                expect(result).toEqual('changed the tax amount to $1.00 (previously -$0.95)');
+            });
+        });
+
         describe('when the amount is changed from zero', () => {
             const reportAction = {
                 ...createRandomReportAction(1),

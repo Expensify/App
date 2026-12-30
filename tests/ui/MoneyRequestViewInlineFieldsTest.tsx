@@ -956,6 +956,7 @@ describe('saved expense inline fields', () => {
                     updateParams={updateParams}
                     policy={taxPolicy}
                     taxAmount={300}
+                    expenseAmount={5500}
                     currency={CONST.CURRENCY.USD}
                     label="Tax amount"
                 />,

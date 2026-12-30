@@ -742,6 +742,55 @@ describe('TransactionUtils', () => {
     });
 
     describe('getUpdatedTransaction', () => {
+        it.each([
+            {storedAmount: -100, editedAmount: undefined, reportID: '1', isFromExpenseReport: true, expectedTaxAmount: -5},
+            {storedAmount: 100, editedAmount: undefined, reportID: '1', isFromExpenseReport: true, expectedTaxAmount: 5},
+            {storedAmount: -100, editedAmount: undefined, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, isFromExpenseReport: false, expectedTaxAmount: -5},
+            {storedAmount: 100, editedAmount: undefined, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, isFromExpenseReport: false, expectedTaxAmount: 5},
+            {storedAmount: -100, editedAmount: -200, reportID: '1', isFromExpenseReport: true, expectedTaxAmount: 10},
+            {storedAmount: 100, editedAmount: 200, reportID: '1', isFromExpenseReport: true, expectedTaxAmount: -10},
+        ])('stores category tax with the amount sign: %o', ({storedAmount, editedAmount, reportID, isFromExpenseReport, expectedTaxAmount}) => {
+            // Given a category tax rule and an expense stored with the opposite sign to its displayed amount
+            const category = 'Advertising';
+            const policy: Policy = {...createRandomPolicy(0), taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}, areRulesEnabled: true};
+            const transaction = generateTransaction({amount: storedAmount, reportID});
+
+            // When the category changes, possibly together with the amount
+            const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
+                transaction,
+                isFromExpenseReport,
+                policy,
+                rules: createCategoryTaxRulesCollection(policy.id, category, 'id_TAX_RATE_1'),
+                transactionChanges: {category, ...(editedAmount !== undefined ? {amount: editedAmount} : {})},
+                personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then the tax uses the edited amount and keeps its stored sign
+            expect(updatedTransaction.taxAmount).toBe(expectedTaxAmount);
+        });
+
+        it('stores an edited unreported tax amount with the opposite sign', () => {
+            // Given an unreported expense that stores tax with the opposite sign
+            const transaction = generateTransaction({reportID: CONST.REPORT.UNREPORTED_REPORT_ID, amount: -10000, taxAmount: -476});
+
+            // When the tax amount is edited from the self DM
+            const updatedTransaction = TransactionUtils.getUpdatedTransaction({
+                translate: translateLocal,
+                transaction,
+                isFromExpenseReport: false,
+                transactionChanges: {taxAmount: 300},
+                personalPolicyOutputCurrency: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then reading it back returns the displayed value entered by the user
+            expect(updatedTransaction.taxAmount).toBe(-300);
+            expect(TransactionUtils.getTaxAmount(updatedTransaction, false, true)).toBe(300);
+        });
         it('uses the supplied translator for a pending route instead of the global locale', () => {
             // Given a translator whose output differs from the global locale
             const translate = jest.fn(() => 'Injected pending label');
@@ -2498,6 +2547,28 @@ describe('TransactionUtils', () => {
         it('is false for odometer and non-distance expenses, which keep their own receipt', () => {
             expect(TransactionUtils.isMapBasedDistanceRequest(generateMapDistanceTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER}))).toBe(false);
             expect(TransactionUtils.isMapBasedDistanceRequest(generateTransaction({receipt: undefined}))).toBe(false);
+        });
+    });
+
+    describe('getCalculatedTaxAmount', () => {
+        it.each([
+            {amount: -10500, modifiedAmount: undefined, taxableAmount: undefined, expected: 500},
+            {amount: 10500, modifiedAmount: undefined, taxableAmount: undefined, expected: 500},
+            {amount: 10500, modifiedAmount: undefined, taxableAmount: -10500, expected: -500},
+            {amount: -10500, modifiedAmount: undefined, taxableAmount: 10500, expected: 500},
+            {amount: 10500, modifiedAmount: -21000, taxableAmount: undefined, expected: 1000},
+            {amount: -10500, modifiedAmount: 21000, taxableAmount: -21000, expected: -1000},
+            {amount: 10500, modifiedAmount: undefined, taxableAmount: 0, expected: 0},
+        ])('calculates the bound from the supplied display amount or defaults to a magnitude: %o', ({amount, modifiedAmount, taxableAmount, expected}) => {
+            // Given a transaction with 5% inclusive tax and an optional displayed amount
+            const policy = {...createRandomPolicy(1), taxRates: CONST.DEFAULT_TAX};
+            const transaction = generateTransaction({amount, modifiedAmount, currency: CONST.CURRENCY.USD, taxCode: 'id_TAX_RATE_1'});
+
+            // When calculating the bound with or without display-sign context
+            const calculatedTax = TransactionUtils.getCalculatedTaxAmount(policy, transaction, CONST.CURRENCY.USD, 2, taxableAmount);
+
+            // Then explicit amounts retain their sign and zero, while existing callers retain the magnitude default
+            expect(calculatedTax).toBe(expected);
         });
     });
 
@@ -4651,6 +4722,28 @@ describe('TransactionUtils', () => {
 
             // Then it is plain zero, so the cell never shows -0
             expect(Object.is(displayAmount, 0)).toBe(true);
+        });
+    });
+
+    describe('tax amount display signs', () => {
+        it.each([
+            {isFromExpenseReport: false, isFromTrackedExpense: false, storedTax: -100, expected: 100},
+            {isFromExpenseReport: true, isFromTrackedExpense: false, storedTax: 182, expected: -182},
+            {isFromExpenseReport: true, isFromTrackedExpense: false, storedTax: -182, expected: 182},
+            {isFromExpenseReport: false, isFromTrackedExpense: true, storedTax: 182, expected: -182},
+            {isFromExpenseReport: true, isFromTrackedExpense: false, storedTax: 0, expected: 0},
+            {isFromExpenseReport: true, isFromTrackedExpense: false, storedTax: undefined, expected: 0},
+        ])('normalizes original and converted tax: %o', ({isFromExpenseReport, isFromTrackedExpense, storedTax, expected}) => {
+            // Given original and converted taxes with the stored sign
+            const transaction = generateTransaction({taxAmount: storedTax, convertedTaxAmount: storedTax});
+
+            // When both amounts are read for display
+            const tax = TransactionUtils.getTaxAmount(transaction, isFromExpenseReport, isFromTrackedExpense);
+            const convertedTax = TransactionUtils.getConvertedTaxAmount(transaction, isFromExpenseReport, isFromTrackedExpense);
+
+            // Then they share the displayed sign and never produce negative zero
+            expect(tax).toBe(expected);
+            expect(convertedTax).toBe(expected);
         });
     });
 
