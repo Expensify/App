@@ -44,7 +44,7 @@ To add the address:
 2. Find the bank account labeled **Deposit-only** with the message "In order to comply with our bank regulatory requirements, please update your bank account address."
 3. Select **Update**.
 4. Enter the street, city, state, and zip code in the **Address on Bank Account (PO Boxes not allowed)** fields.
-5. Save your changes.
+5. Select **Save & Continue**.
 
 ## I connected my deposit-only bank account. Why haven’t I received my reimbursement?
 
