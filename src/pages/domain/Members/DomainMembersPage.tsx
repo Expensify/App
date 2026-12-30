@@ -197,7 +197,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         return <FullscreenLoadingIndicator shouldUseGoBackButton />;
     }
 
-    const resolveMergeRequest = (requestID: string, shouldApprove: boolean) => {
+    const resolveMergeRequest = (requestID: string, isApproval: boolean) => {
         const submissionKey = `${domainAccountID}-${requestID}`;
         if (!canUseMergeDomainAccounts || submittingMergeRequests.has(submissionKey) || !!mergeRequestPendingActions?.[requestID]?.pendingAction) {
             return;
@@ -207,8 +207,8 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         const rowKey = getMergeRequestRowKey(requestID);
         setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
         // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome; track the submission so only this tab toasts it.
-        submittedResolutions.current.set(requestID, shouldApprove);
-        const resolveRequest = shouldApprove ? approveDomainAccountMergeRequest : denyDomainAccountMergeRequest;
+        submittedResolutions.current.set(requestID, isApproval);
+        const resolveRequest = isApproval ? approveDomainAccountMergeRequest : denyDomainAccountMergeRequest;
         resolveRequest(domainAccountID, requestID).finally(() => submittingMergeRequests.delete(submissionKey));
     };
 
