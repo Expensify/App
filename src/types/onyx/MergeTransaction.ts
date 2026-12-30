@@ -16,6 +16,9 @@ type MergeTransaction = {
     /** API will set this to contain eligible transactions */
     eligibleTransactions: Transaction[];
 
+    /** Set while eligibleTransactions was built on the device and the server hasn't confirmed it yet. Unset for the server's list and the offline list. */
+    isEligibleTransactionsPreview?: boolean;
+
     /** Track which transaction was selected for each field (for persistence across page reloads) */
     selectedTransactionByField?: Partial<Record<string, string>>;
 

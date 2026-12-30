@@ -77,6 +77,17 @@ function setMergeTransactionKey(transactionID: string, values: MergeTransactionU
     Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, values);
 }
 
+/**
+ * Picks the expense to merge with and clears what was chosen for the previous one.
+ * The list of eligible expenses isn't written, because the server's list can arrive just before the press and would be overwritten.
+ */
+function selectTransactionToMerge(transactionID: string, selectedTransactionID: string, mergeTransaction: OnyxEntry<MergeTransaction>) {
+    const {eligibleTransactions, isEligibleTransactionsPreview, ...previousChoices}: Partial<MergeTransaction> = mergeTransaction ?? {};
+    const clearedChoices = Object.fromEntries(Object.keys(previousChoices).map((key) => [key, null]));
+
+    setMergeTransactionKey(transactionID, {...clearedChoices, targetTransactionID: transactionID, sourceTransactionID: selectedTransactionID});
+}
+
 const MERGE_TRANSACTION_DYNAMIC_PATHS: ReadonlySet<string> = new Set([
     DYNAMIC_ROUTES.MERGE_TRANSACTION_LIST.path,
     DYNAMIC_ROUTES.MERGE_TRANSACTION_RECEIPT.path,
@@ -177,7 +188,16 @@ function getTransactionsForMergingFromAPI(transactionID: string) {
         transactionID,
     };
 
-    API.read(READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING, parameters);
+    // successData is applied after the server's list, so the list is never marked as confirmed before it is replaced
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.MERGE_TRANSACTION>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`,
+            value: {isEligibleTransactionsPreview: null},
+        },
+    ];
+
+    API.read(READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING, parameters, {successData});
 }
 
 type ExpenseOwnerData = {
@@ -237,6 +257,9 @@ function getTransactionsForMergingLocally(
 ) {
     const targetOwnerAccountID = previewData ? getExpenseOwnerAccountID(targetTransaction, previewData.targetReport, previewData) : undefined;
 
+    // The server may leave out another member's unreported card expenses, so an admin only sees them if its list has them
+    const isFromOtherMember = !!previewData && targetOwnerAccountID !== previewData.currentUserAccountID;
+
     // Only preview expenses from the same owner, otherwise an admin would briefly see expenses that the server's list leaves out
     const isHiddenFromPreview = (transaction: Transaction, report?: OnyxEntry<Report>) =>
         !!previewData && (targetOwnerAccountID === undefined || getExpenseOwnerAccountID(transaction, report, previewData) !== targetOwnerAccountID);
@@ -250,8 +273,6 @@ function getTransactionsForMergingLocally(
 
         const isUnreportedExpense = !transaction?.reportID || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
         if (isUnreportedExpense) {
-            // The server may leave out another member's unreported card expenses, so an admin only sees them if its list has them
-            const isFromOtherMember = !!previewData && targetOwnerAccountID !== previewData.currentUserAccountID;
             if (isFromOtherMember || isHiddenFromPreview(transaction)) {
                 return false;
             }
@@ -299,6 +320,7 @@ function getTransactionsForMergingLocally(
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, {
         eligibleTransactions,
+        isEligibleTransactionsPreview: previewData ? true : null,
     });
 }
 
@@ -362,6 +384,7 @@ function getTransactionsForMerging({
 
         Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, {
             eligibleTransactions,
+            isEligibleTransactionsPreview: null,
         });
         return;
     }
@@ -956,4 +979,12 @@ function mergeTransactionRequest({
     API.write(WRITE_COMMANDS.MERGE_TRANSACTION, params, {optimisticData, failureData, successData});
 }
 
-export {areTransactionsEligibleForMerge, setupMergeTransactionData, setupMergeTransactionDataAndNavigate, setMergeTransactionKey, getTransactionsForMerging, mergeTransactionRequest};
+export {
+    areTransactionsEligibleForMerge,
+    selectTransactionToMerge,
+    setupMergeTransactionData,
+    setupMergeTransactionDataAndNavigate,
+    setMergeTransactionKey,
+    getTransactionsForMerging,
+    mergeTransactionRequest,
+};

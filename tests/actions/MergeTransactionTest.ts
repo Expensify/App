@@ -1,5 +1,12 @@
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
-import {areTransactionsEligibleForMerge, getTransactionsForMerging, mergeTransactionRequest, setMergeTransactionKey, setupMergeTransactionData} from '@libs/actions/MergeTransaction';
+import {
+    areTransactionsEligibleForMerge,
+    getTransactionsForMerging,
+    mergeTransactionRequest,
+    selectTransactionToMerge,
+    setMergeTransactionKey,
+    setupMergeTransactionData,
+} from '@libs/actions/MergeTransaction';
 import {addComment, openReport} from '@libs/actions/Report';
 import * as API from '@libs/API';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
@@ -10,6 +17,7 @@ import {buildTransactionThread} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
+    CardList,
     MergeTransaction as MergeTransactionType,
     OriginalMessageIOU,
     Policy,
@@ -22,12 +30,13 @@ import type {
 } from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
 import type {MockFetch} from '../utils/TestHelper';
 
+import createRandomCard from '../utils/collections/card';
 import createRandomMergeTransaction from '../utils/collections/mergeTransaction';
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
@@ -2562,6 +2571,19 @@ describe('getTransactionsForMerging', () => {
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
         });
 
+        const buildUnreportedCardExpense = (transactionID: string, cardID: number): Transaction => ({
+            ...buildCashExpense(transactionID, CONST.REPORT.UNREPORTED_REPORT_ID),
+            managedCard: true,
+            cardID,
+        });
+
+        const OWN_CARD_ID = 1;
+        const MEMBER_CARD_ID = 2;
+        const cards: CardList = {
+            [OWN_CARD_ID]: {...createRandomCard(OWN_CARD_ID), accountID: TEST_ACCOUNT_ID},
+            [MEMBER_CARD_ID]: {...createRandomCard(MEMBER_CARD_ID), accountID: SUBMITTER_ACCOUNT_ID},
+        };
+
         let readSpy: jest.SpyInstance;
 
         beforeEach(() => {
@@ -2573,9 +2595,9 @@ describe('getTransactionsForMerging', () => {
             readSpy.mockRestore();
         });
 
-        const getPreviewedIDs = async (targetTransaction: Transaction, candidates: Transaction[], reports: Report[] = []) => {
+        const getPreviewedIDs = async (targetTransaction: Transaction, candidates: Transaction[], reports: Report[] = [], cardList?: CardList, isOffline = false) => {
             getTransactionsForMerging({
-                isOffline: false,
+                isOffline,
                 targetTransaction,
                 transactions: Object.fromEntries([targetTransaction, ...candidates].map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction])),
                 reportTransactions: [],
@@ -2583,6 +2605,7 @@ describe('getTransactionsForMerging', () => {
                 report: reports.find((report) => report.reportID === targetTransaction.reportID),
                 currentUserLogin: 'admin@test.com',
                 currentUserAccountID: TEST_ACCOUNT_ID,
+                cardList,
                 rules: undefined,
                 personalDetails: undefined,
                 allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${adminPolicy.id}`]: adminPolicy},
@@ -2605,7 +2628,38 @@ describe('getTransactionsForMerging', () => {
             // Then the local expense is listed right away and the full list is still requested once
             expect(previewedIDs).toEqual(['candidate']);
             expect(readSpy).toHaveBeenCalledTimes(1);
-            expect(readSpy).toHaveBeenCalledWith(READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING, {transactionID: 'target'});
+            expect(readSpy).toHaveBeenCalledWith(READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING, {transactionID: 'target'}, expect.anything());
+        });
+
+        it("should mark the list as a preview until the server's response is applied", async () => {
+            // Given a list built from the expenses on the device
+            const targetTransaction = buildCashExpense('target', CONST.REPORT.UNREPORTED_REPORT_ID);
+            await getPreviewedIDs(targetTransaction, [buildCashExpense('candidate', CONST.REPORT.UNREPORTED_REPORT_ID)]);
+            const mergeTransactionKey = `${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}target` as const;
+            expect((await getOnyxValue(mergeTransactionKey))?.isEligibleTransactionsPreview).toBe(true);
+
+            // When the server answers successfully
+            readSpy.mockImplementation((command: string, params: unknown, onyxData: {successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.MERGE_TRANSACTION>>}) => {
+                Onyx.update(onyxData.successData);
+            });
+            await getPreviewedIDs(targetTransaction, [buildCashExpense('candidate', CONST.REPORT.UNREPORTED_REPORT_ID)]);
+
+            // Then the list counts as confirmed, so the user can continue with it
+            expect((await getOnyxValue(mergeTransactionKey))?.isEligibleTransactionsPreview).toBeUndefined();
+        });
+
+        it('should save the full list without marking it as a preview when offline', async () => {
+            // Given a preview that hides a member's unreported card expense from an admin
+            const targetTransaction = buildCashExpense('target', CONST.REPORT.UNREPORTED_REPORT_ID);
+            const candidates = [buildUnreportedCardExpense('own-card', OWN_CARD_ID), buildUnreportedCardExpense('member-card', MEMBER_CARD_ID)];
+            await getPreviewedIDs(targetTransaction, candidates, [], cards);
+
+            // When the list is built again after the connection drops
+            const offlineIDs = await getPreviewedIDs(targetTransaction, candidates, [], cards, true);
+
+            // Then the final offline list replaces the preview, because no server answer will confirm it
+            expect(offlineIDs).toEqual(['own-card', 'member-card']);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}target`))?.isEligibleTransactionsPreview).toBeUndefined();
         });
 
         it('should keep the loading state when no eligible expense is on the device', async () => {
@@ -2655,6 +2709,41 @@ describe('getTransactionsForMerging', () => {
             // Then only the admin's own expenses are shown while waiting for the server
             expect(previewedIDs).toEqual(['own-reported', 'own-unreported']);
         });
+
+        it("should not preview unreported expenses when an admin merges another member's unreported card expense", async () => {
+            // Given a member's unreported company card expense, which an admin can see, and expenses of both of them
+            const reports = [buildOpenReport('member-report', SUBMITTER_ACCOUNT_ID)];
+            const candidates = [buildCashExpense('member-reported', 'member-report'), buildCashExpense('admin-unreported', CONST.REPORT.UNREPORTED_REPORT_ID)];
+
+            // When the admin requests merge candidates
+            const previewedIDs = await getPreviewedIDs(buildUnreportedCardExpense('target', MEMBER_CARD_ID), candidates, reports, cards);
+
+            // Then the cardholder counts as the owner, so the admin's own unreported expense isn't offered
+            expect(previewedIDs).toEqual(['member-reported']);
+        });
+
+        it("should keep the loading state when the card of an unreported card expense isn't loaded", async () => {
+            // Given an unreported company card expense that could belong to anyone, because its card isn't on the device
+            const candidates = [buildCashExpense('admin-unreported', CONST.REPORT.UNREPORTED_REPORT_ID)];
+
+            // When we request merge candidates
+            const previewedIDs = await getPreviewedIDs(buildUnreportedCardExpense('target', MEMBER_CARD_ID), candidates);
+
+            // Then nothing is saved, because we can't tell whose expenses to show before the server answers
+            expect(previewedIDs).toBeUndefined();
+            expect(readSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("should leave out another member's unreported card expense when an admin merges their own expense", async () => {
+            // Given an admin's own cash expense, and unreported card expenses of the admin and of a member
+            const candidates = [buildUnreportedCardExpense('own-card', OWN_CARD_ID), buildUnreportedCardExpense('member-card', MEMBER_CARD_ID)];
+
+            // When the admin requests merge candidates
+            const previewedIDs = await getPreviewedIDs(buildCashExpense('target', CONST.REPORT.UNREPORTED_REPORT_ID), candidates, [], cards);
+
+            // Then only the card expense of the admin is shown, because expenses of two members can't be merged
+            expect(previewedIDs).toEqual(['own-card']);
+        });
     });
 });
 
@@ -2685,6 +2774,35 @@ describe('setupMergeTransactionData', () => {
         expect(mergeTransaction).toEqual({
             targetTransactionID: transactionID,
         });
+    });
+});
+
+describe('selectTransactionToMerge', () => {
+    it('should clear the previous choices without touching the list of eligible expenses', async () => {
+        // Given a merge where the user went back after choosing details
+        await Onyx.clear();
+        const previewTransactions = [createRandomTransaction(1)];
+        const serverTransactions = [createRandomTransaction(1), createRandomTransaction(2)];
+        const mergeTransactionKey = `${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}target` as const;
+        const renderedMergeTransaction: MergeTransactionType = {
+            ...createRandomMergeTransaction(1),
+            targetTransactionID: 'previous',
+            sourceTransactionID: 'target',
+            eligibleTransactions: previewTransactions,
+            isEligibleTransactionsPreview: true,
+            merchant: 'Previous merchant',
+            comment: {comment: 'Previous description'},
+            selectedTransactionByField: {merchant: 'previous'},
+        };
+        await Onyx.set(mergeTransactionKey, renderedMergeTransaction);
+
+        // When the server's list arrives and the user picks another expense before the page renders it
+        Onyx.merge(mergeTransactionKey, {eligibleTransactions: serverTransactions, isEligibleTransactionsPreview: null});
+        selectTransactionToMerge('target', 'picked', renderedMergeTransaction);
+        await waitForBatchedUpdates();
+
+        // Then only the choices are reset, because writing the list again could replace the server's list with an older one
+        expect(await getOnyxValue(mergeTransactionKey)).toEqual({targetTransactionID: 'target', sourceTransactionID: 'picked', eligibleTransactions: serverTransactions});
     });
 });
 

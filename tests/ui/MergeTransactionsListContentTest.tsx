@@ -4,6 +4,8 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {setForceOffline} from '@libs/NetworkState';
+
 import MergeTransactionsListContent from '@pages/TransactionMerge/MergeTransactionsListContent';
 
 import CONST from '@src/CONST';
@@ -37,6 +39,10 @@ const buildExpense = (transactionID: string): Transaction => ({
     merchant: `Merchant ${transactionID}`,
     modifiedMerchant: '',
     amount: -1000,
+    managedCard: false,
+    cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME,
+    cardNumber: undefined,
+    bank: undefined,
     created: '2026-08-01',
 });
 
@@ -79,9 +85,13 @@ describe('MergeTransactionsListContent', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    afterEach(() => {
+        act(() => setForceOffline(false));
+    });
+
     const receiveServerList = async (eligibleTransactions: Transaction[]) => {
         await act(async () => {
-            await Onyx.merge(MERGE_TRANSACTION_KEY, {eligibleTransactions});
+            await Onyx.merge(MERGE_TRANSACTION_KEY, {eligibleTransactions, isEligibleTransactionsPreview: null});
         });
         await waitForBatchedUpdatesWithAct();
     };
@@ -127,5 +137,58 @@ describe('MergeTransactionsListContent', () => {
         // Then the user has to pick another expense, because the picked one can no longer be merged
         expect(screen.queryByText('Merchant B')).toBeNull();
         expect(getContinueButton()).toBeDisabled();
+    });
+
+    it("should keep Continue disabled until the server's list arrives", async () => {
+        // Given an expense picked from the preview
+        await act(async () => {
+            await Onyx.merge(MERGE_TRANSACTION_KEY, {isEligibleTransactionsPreview: true});
+        });
+        await selectExpenseB();
+        expect(getContinueButton()).toBeDisabled();
+
+        // When the server's list includes that expense
+        await receiveServerList([expenseA, expenseB]);
+
+        // Then the user can continue, because the server confirmed that it can be merged
+        expect(getContinueButton()).toBeEnabled();
+    });
+
+    it('should replace the preview with the offline list when the connection drops', async () => {
+        // Given a preview that has fewer expenses than the device
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}A`, expenseA);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}B`, expenseB);
+            await Onyx.merge(MERGE_TRANSACTION_KEY, {eligibleTransactions: [expenseA], isEligibleTransactionsPreview: true});
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(getMerchants()).toEqual(['A']);
+
+        // When the connection drops before the server answers
+        act(() => setForceOffline(true));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user gets the same list as when opening the page offline, and can continue with it
+        // Rows added later can be rendered in another order than they are displayed, so only the content is compared
+        expect(getMerchants().toSorted()).toEqual(['A', 'B']);
+        await selectExpenseB();
+        expect(getContinueButton()).toBeEnabled();
+
+        // And a late answer still replaces that list, because the server has the final say
+        await receiveServerList([expenseB, expenseC]);
+        expect(getMerchants().toSorted()).toEqual(['B', 'C']);
+    });
+
+    it('should keep the picked expense selected after going back from a step that swapped the two expenses', async () => {
+        // Given a picked card or split expense, which becomes the target because it is the one to keep
+        await act(async () => {
+            await Onyx.merge(MERGE_TRANSACTION_KEY, {targetTransactionID: 'B', sourceTransactionID: TARGET_ID});
+        });
+
+        // When the user is back on the list
+        await waitForBatchedUpdatesWithAct();
+
+        // Then they can continue without picking it again
+        expect(getContinueButton()).toBeEnabled();
     });
 });

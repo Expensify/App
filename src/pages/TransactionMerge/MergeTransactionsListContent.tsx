@@ -16,7 +16,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getTransactionsForMerging, setupMergeTransactionData, setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
+import {getTransactionsForMerging, selectTransactionToMerge, setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
 import {fillMissingReceiptSource} from '@libs/MergeTransactionUtils';
 import {getReportOrDraftReport, getTransactionReportName, isIOUReport} from '@libs/ReportUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
@@ -97,14 +97,18 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     const {convertToDisplayString, getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
 
     const eligibleTransactions = mergeTransaction?.eligibleTransactions;
+    const isPreview = !!mergeTransaction?.isEligibleTransactionsPreview;
     const {targetTransaction, sourceTransaction, targetTransactionReport, sourceTransactionReport, targetTransactionPolicy, sourceTransactionPolicy} = useMergeTransactions({
         mergeTransaction,
     });
     const targetReportTransactions = useReportTransactions(targetTransactionReport?.reportID);
 
     useEffect(() => {
+        // The server can't confirm the preview once the user is offline, so replace it with the offline list, which can have more expenses
+        const shouldReplacePreview = isPreview && isOffline;
+
         // If the eligible transactions are already loaded, don't fetch them again
-        if (Array.isArray(mergeTransaction?.eligibleTransactions) || !targetTransaction) {
+        if ((Array.isArray(mergeTransaction?.eligibleTransactions) && !shouldReplacePreview) || !targetTransaction) {
             return;
         }
 
@@ -127,6 +131,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     }, [
         transactions,
         isOffline,
+        isPreview,
         mergeTransaction?.eligibleTransactions,
         targetTransactionPolicy,
         targetTransactionReport,
@@ -198,12 +203,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     };
 
     const handleSelectRow = (item: MergeTransactionListItemType) => {
-        // Clear the merge transaction data when select a new source transaction to merge
-        setupMergeTransactionData(transactionID, {
-            targetTransactionID: transactionID,
-            sourceTransactionID: item.transaction.transactionID,
-            eligibleTransactions: mergeTransaction?.eligibleTransactions,
-        });
+        selectTransactionToMerge(transactionID, item.transaction.transactionID, mergeTransaction);
     };
 
     const transactionDisplayName = targetTransaction
@@ -255,7 +255,8 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         showButton: true,
         text: translate('common.continue'),
         style: styles.justifyContentCenter,
-        isDisabled: !hasSelectedTransaction,
+        // The server can still leave out an expense from the preview, so wait for its list before moving on
+        isDisabled: !hasSelectedTransaction || (isPreview && !isOffline),
         onConfirm: handleConfirm,
     };
 
