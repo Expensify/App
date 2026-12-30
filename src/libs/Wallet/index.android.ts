@@ -36,12 +36,12 @@ function createPaymentCredentialsHandler(card: Card, walletData: AndroidWalletDa
             }
 
             // A partial pair can mix IDs from different devices.
-            if (!walletProvisioningToken && !!walletId !== !!stableHardwareId) {
+            if (!!walletId !== !!stableHardwareId) {
                 throw new Error('Google Wallet returned incomplete device IDs');
             }
 
-            // Without target IDs, reuse the first pair. UK/EU tokens are bound to that pair.
-            const targetDeviceIDs = !walletProvisioningToken && walletId && stableHardwareId ? {walletAccountID: walletId, deviceID: stableHardwareId} : walletData;
+            // Without target IDs, reuse the phone IDs from the first call.
+            const targetDeviceIDs = walletId && stableHardwareId ? {walletAccountID: walletId, deviceID: stableHardwareId} : walletData;
             const isTokenRequestorIDSupported = !!tokenRequestorId && TOKEN_REQUESTOR_ID_REGEX.test(tokenRequestorId);
 
             // The backend tracks token requestor IDs it can't accept through this log, the ID itself is left out

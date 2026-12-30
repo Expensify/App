@@ -143,6 +143,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Portefeuille',
         preferences: 'Préférences',
         view: 'Afficher',
+        viewReports: 'Afficher les notes de frais',
         review: (amount?: string) => `Examiner${amount ? ` ${amount}` : ''}`,
         not: 'Non',
         signIn: 'Se connecter',
@@ -2119,6 +2120,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Vous ne pouvez pas soumettre cette note de frais, car toutes les dépenses sont en attente. Supprimez le blocage pour soumettre.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Vous ne pouvez pas marquer cette note de frais comme terminée, car toutes les dépenses sont en attente. Supprimez le blocage pour continuer.',
+            pendingStatementCardExpensesDescription: 'Attendez que les transactions par carte en attente soient comptabilisées, puis soumettez à nouveau le rapport.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Attendez que les transactions par carte en attente soient comptabilisées, puis marquez la note de frais comme terminée.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Demandez à un administrateur de l’espace de travail de rétablir la connexion de la carte afin que les transactions en attente puissent être mises à jour avant de marquer la note de frais comme terminée.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Rétablissez la connexion de la carte dans <a href="${companyCardsRoute}">Cartes d’entreprise</a> afin que les transactions en attente puissent être mises à jour avant de marquer la note de frais comme terminée.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Demandez à un administrateur de l’espace de travail de rétablir la connexion de la carte afin que les transactions en attente puissent être mises à jour avant de soumettre à nouveau le rapport.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Rétablissez la connexion de la carte dans <a href="${companyCardsRoute}">Cartes d’entreprise</a> afin que les transactions en attente puissent être mises à jour avant de soumettre à nouveau le rapport.`,
             heldCorporateCardExpensesDescription:
                 'Vous ne pouvez pas soumettre cette note de frais, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour soumettre.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3981,6 +3992,7 @@ ${amount} pour ${merchant} - ${date}`,
         companyPays: "L'entreprise paie",
         employeePays: "L'employé paie",
         errorMessage: "La préférence de frais de conversion de devise n'a pas pu être modifiée. Veuillez réessayer ou contacter l'assistance.",
+        employeePaysDisabledDescription: 'L’espace de travail doit payer des frais de conversion lorsque le compte bancaire utilise une autre devise.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmer',
@@ -9238,6 +9250,10 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 one: 'Voulez-vous vraiment supprimer ce taux ?',
                 other: 'Êtes-vous sûr de vouloir supprimer ces taux ?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'La suppression de ce taux désactivera la mise à jour automatique des taux gouvernementaux. Voulez-vous continuer ?',
+                other: 'La suppression de ces taux désactivera la mise à jour automatique des taux gouvernementaux. Êtes-vous sûr ?',
+            }),
             errors: {
                 rateNameRequired: 'Le nom du taux est obligatoire',
                 existingRateName: 'Un taux kilométrique portant ce nom existe déjà',
@@ -10344,6 +10360,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 findSuggestion: 'Trouver une règle',
                 emptySuggestionsTitle: 'Aucune suggestion disponible',
                 emptySuggestionsSubtitle: 'Essayez d’écrire votre propre règle.',
+                noMatchingSuggestions: '<muted-text-label>Nous n’avons trouvé aucune règle correspondante. <a>Créez la vôtre</a>.</muted-text-label>',
                 revampSubtitle: 'Décrivez des règles flexibles qui s’exécutent quand vous en avez besoin.',
                 describeRuleForConcierge: 'Décrivez votre règle et Concierge la créera',
                 gotIt: 'Compris',
@@ -12440,6 +12457,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Autre',
+            },
+            approvalChange: {
+                label: 'Modification d’approbation',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Ignorer',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Ajouter',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Réattribuer',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Aucune',
             },
         },
         display: {
@@ -14545,7 +14569,6 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         }),
         noReportsTitle: 'Aucune note de frais correspondante',
         noReportsBody: 'Aucune des notes de frais que vous avez sélectionnées n’avait besoin de cette action.',
-        viewFailedReports: 'Afficher les notes de frais',
         viewUnreportedExpenses: 'Afficher les dépenses non déclarées',
         failedTitle: 'Un problème est survenu',
         failedBody: 'Cette action n’a pas pu être démarrée. Veuillez réessayer plus tard.',

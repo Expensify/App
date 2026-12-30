@@ -366,7 +366,8 @@ function updateTravelBillingSettlementFrequency(workspaceAccountID: number, freq
                     monthlySettlementDate: null,
                 },
                 errorFields: {
-                    monthlySettlementDate: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                    // Keyed at 0 so the server's more specific message, keyed by microtime, is the latest one whenever there is one
+                    monthlySettlementDate: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage', 0),
                 },
             },
         },

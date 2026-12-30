@@ -10,6 +10,7 @@ import Text from '@components/Text';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDocumentTitle from '@hooks/useDocumentTitle';
+import {useIsAppLoadPending} from '@hooks/useInFlightRequests';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -44,6 +45,7 @@ function ExpenseRulesPage() {
 
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
+    const isAppLoadPending = useIsAppLoadPending();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {pageGutter} = useLayoutSpacing();
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
@@ -193,6 +195,7 @@ function ExpenseRulesPage() {
         <Button
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             onPress={navigateToNewRulePage}
+            isDisabled={isAppLoadPending}
             style={shouldDisplayButtonsInSeparateLine && styles.mb3}
             sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.NEW_RULE}
         >

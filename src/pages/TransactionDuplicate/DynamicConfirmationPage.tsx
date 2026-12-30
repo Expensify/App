@@ -56,11 +56,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
-import {useRoute} from '@react-navigation/native';
+import {useNavigation, useRoute} from '@react-navigation/native';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
 function DynamicConfirmationPage() {
+    const navigation = useNavigation();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const route = useRoute<PlatformStackRouteProp<TransactionDuplicateNavigatorParamList, typeof SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_CONFIRMATION>>();
@@ -124,6 +125,14 @@ function DynamicConfirmationPage() {
     const delegateAccountID = useDelegateAccountID();
     const childReportID = reportAction?.childReportID;
 
+    const dismissToReport = () => {
+        // On a busy device the user can leave the review before this runs. The report is then already on top, and dismissing again would close it too
+        if (navigation.getParent()?.isFocused() === false) {
+            return;
+        }
+        Navigation.dismissToSuperWideRHP();
+    };
+
     const handleMergeDuplicates = () => {
         if (!transactionsMergeParams) {
             return;
@@ -153,7 +162,7 @@ function DynamicConfirmationPage() {
                 allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${superWideRHPReportID}`]?.transactionCount ?? 0,
             );
         if (isSuperWideRHPDisplayed && !isDeletedReportInSuperWideRHP) {
-            Navigation.dismissToSuperWideRHP();
+            dismissToReport();
             return;
         }
         // From Search, dismiss back to the results (backTo is always set here, so it can't detect Search).
@@ -186,7 +195,7 @@ function DynamicConfirmationPage() {
             return;
         }
         resolveDuplicates({...transactionsMergeParams, ...taxData, transactionThreadReportIDMap, allTransactionViolations, allReportActionsList: allReportActions, delegateAccountID});
-        Navigation.dismissToSuperWideRHP();
+        dismissToReport();
     };
 
     const contextMenuStateValue = {
@@ -288,7 +297,7 @@ function DynamicConfirmationPage() {
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.CONFIRM_BUTTON}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
-                            onPress={() => {
+                            onPress={(event, startWithLoading) => {
                                 // With every duplicate filtered out (e.g. all on approved/closed/reimbursed reports) there
                                 // is nothing to act on: merging would be rejected by Auth and resolving would only clear
                                 // the kept transaction, leaving the duplicate violation one-sided. Guard both paths.
@@ -296,28 +305,30 @@ function DynamicConfirmationPage() {
                                     setMergeErrorMessage(translate('violations.cannotMergeDuplicates'));
                                     return;
                                 }
-                                if (!isReportOwner) {
-                                    setMergeErrorMessage('');
-                                    setIsDismissing(true);
-                                    handleResolveDuplicates();
-                                    return;
-                                }
                                 // The review page already blocks this merge, but a deep link can open this page directly.
                                 // Auth rejects a merge that deletes a card expense, so a card expense can only be kept.
-                                if (wouldDeleteCardExpense(duplicatedTransaction?.transactionID, transactionsMergeParams.transactionList)) {
+                                if (isReportOwner && wouldDeleteCardExpense(duplicatedTransaction?.transactionID, transactionsMergeParams.transactionList)) {
                                     const isEveryChoiceBlocked = hasMultipleCardImports([duplicatedTransaction, ...transactionsMergeParams.transactionList]);
                                     setMergeErrorMessage(translate(isEveryChoiceBlocked ? 'violations.cannotMergeCardDuplicates' : 'violations.cannotRemoveCardDuplicate'));
                                     return;
                                 }
                                 // Auth's MergeTransactions also rejects a merge when the kept expense's report is no
                                 // longer editable, so block it here and explain rather than failing server-side.
-                                if (!canMergeDuplicates(iouReport, newTransaction.reportID, transactionIDList)) {
+                                if (isReportOwner && !canMergeDuplicates(iouReport, newTransaction.reportID, transactionIDList)) {
                                     setMergeErrorMessage(translate('violations.cannotMergeDuplicates'));
                                     return;
                                 }
                                 setMergeErrorMessage('');
-                                setIsDismissing(true);
-                                handleMergeDuplicates();
+                                // The checks above run before the spinner starts, so a blocked merge shows its error without a flash of the spinner
+                                const sendDuplicatesAndClose = () => {
+                                    setIsDismissing(true);
+                                    if (isReportOwner) {
+                                        handleMergeDuplicates();
+                                        return;
+                                    }
+                                    handleResolveDuplicates();
+                                };
+                                return startWithLoading ? startWithLoading(sendDuplicatesAndClose) : sendDuplicatesAndClose();
                             }}
                             size={CONST.BUTTON_SIZE.LARGE}
                         >
