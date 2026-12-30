@@ -200,9 +200,10 @@ describe('actions/Subscription', () => {
             expect(await getOnyxValue(ONYXKEYS.VERIFY_3DS_SUBSCRIPTION)).toBe('');
 
             // And the source is recorded in failureData, because a charge that needs 3DS comes back as a 409
+            // And so is the retry payment flag, so the challenge page verifies the Payment Intent instead of a Setup Intent
             expect(mockWrite).toHaveBeenCalledWith(
                 WRITE_COMMANDS.CLEAR_OUTSTANDING_BALANCE,
-                null,
+                {isVerifying: false},
                 expect.objectContaining({
                     failureData: expect.arrayContaining([
                         {
@@ -210,9 +211,32 @@ describe('actions/Subscription', () => {
                             key: ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE,
                             value: SCREENS.SETTINGS.SUBSCRIPTION.ROOT,
                         },
+                        {
+                            onyxMethod: Onyx.METHOD.SET,
+                            key: ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT,
+                            value: true,
+                        },
                     ]),
                 }),
             );
+        });
+
+        it('verifies the Payment Intent after the 3DS challenge without starting a new challenge', async () => {
+            // Given the challenge page is showing the link of a retry payment
+            const authenticationLink = 'https://hooks.stripe.com/3d_secure_2/hosted?payment_intent=pi_123';
+            await Onyx.set(ONYXKEYS.VERIFY_3DS_SUBSCRIPTION, authenticationLink);
+
+            // When the challenge finishes and the page verifies the payment
+            clearOutstandingBalance(undefined, true);
+            await waitForBatchedUpdates();
+
+            // Then the link stays, since the challenge page still owns it
+            expect(await getOnyxValue(ONYXKEYS.VERIFY_3DS_SUBSCRIPTION)).toBe(authenticationLink);
+
+            // And Auth is asked to only check the Payment Intent the customer authenticated, so it is never confirmed or charged again
+            expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.CLEAR_OUTSTANDING_BALANCE, {isVerifying: true}, expect.anything());
+            const failureData = mockWrite.mock.calls.at(0)?.[2]?.failureData ?? [];
+            expect(failureData.some((update) => update.key === ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE)).toBe(false);
         });
     });
 });

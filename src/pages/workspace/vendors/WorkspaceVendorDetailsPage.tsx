@@ -28,6 +28,7 @@ import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React, {useContext, useState} from 'react';
@@ -60,7 +61,11 @@ function WorkspaceVendorDetailsPage({route}: WorkspaceVendorDetailsPageProps) {
     const isDefaultVendor = isDefaultVendorUtil(vendorID, vendor.externalID, defaultVendorID);
     const isDefaultVendorLocked = vendor.enabled && isDefaultVendor;
     const isReadOnlyVendor = isVendorReadOnly(vendor);
-    const accountingExportRoute = getAccountingExportRoute(policyID, vendor.origin ?? getActiveVendorMatchingIntegration(policy));
+    const accountingExportRoute = getAccountingExportRoute(
+        policyID,
+        vendor.origin ?? getActiveVendorMatchingIntegration(policy),
+        ROUTES.WORKSPACE_VENDOR_DETAILS.getRoute(policyID, vendorID),
+    );
 
     const toggleVendorEnabled = (enabled: boolean) => {
         if (!canWriteVendors) {

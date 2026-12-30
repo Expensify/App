@@ -19,12 +19,15 @@ import {
     renamePolicyTagList,
     setPolicyRequiresTag,
     setPolicyShowTagGLCodes,
+    clearPolicyMemberTagVisibilityError,
+    setPolicyMemberTagVisibility,
     setPolicyTagApprover,
     setPolicyTagGLCode,
     setPolicyTagLevelsRequired,
     setPolicyTagsRequired,
     setWorkspaceTagEnabled,
 } from '@libs/actions/Policy/Tag';
+import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -1952,7 +1955,7 @@ describe('actions/Policy', () => {
             });
 
             expect(result).toEqual({
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '': ['Engineering'],
             });
         });
@@ -2456,9 +2459,9 @@ describe('actions/Policy', () => {
         // Their Onyx keys and orderWeights stay unique.
         const buildTagListsWithDuplicateNames = (): PolicyTagLists => ({
             Clients: {name: 'Clients', required: false, orderWeight: 0, tags: {Engineering: {name: 'Engineering', enabled: true}}},
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'Sub-projects': {name: 'Sub-projects', required: false, orderWeight: 1, tags: {'North America': {name: 'North America', enabled: true}}},
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'Sub-projects_2': {name: 'Sub-projects', required: false, orderWeight: 2, tags: {'Project Apollo': {name: 'Project Apollo', enabled: true}}},
         });
 
@@ -2496,7 +2499,7 @@ describe('actions/Policy', () => {
             const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
 
             // When a tag of the list at index 2 is disabled
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             setWorkspaceTagEnabled(policyData.current, {'Project Apollo': {name: 'Project Apollo', enabled: false}}, 2, false);
             await waitForBatchedUpdates();
 
@@ -2535,7 +2538,7 @@ describe('actions/Policy', () => {
             const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
 
             // When the list at orderWeight 2 is made required and the list at orderWeight 1 stays optional in one save
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             setPolicyTagLevelsRequired(policyData.current, {1: false, 2: true}, false);
             await waitForBatchedUpdates();
 
@@ -2577,7 +2580,7 @@ describe('actions/Policy', () => {
             // Set initial GL Code
             fakePolicyTags[tagListName].tags[tagName] = {
                 ...fakePolicyTags[tagListName].tags[tagName],
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'GL Code': 'OLD_GL_CODE_456',
             };
 
@@ -2618,7 +2621,7 @@ describe('actions/Policy', () => {
 
             fakePolicyTags[tagListName].tags[tagName] = {
                 ...fakePolicyTags[tagListName].tags[tagName],
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'GL Code': 'EXISTING_GL_CODE',
             };
 
@@ -2651,7 +2654,7 @@ describe('actions/Policy', () => {
 
             fakePolicyTags[tagListName].tags[tagName] = {
                 ...fakePolicyTags[tagListName].tags[tagName],
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'GL Code': originalGLCode,
             };
 
@@ -2684,7 +2687,7 @@ describe('actions/Policy', () => {
 
             fakePolicyTags[tagListName].tags[tagName] = {
                 ...fakePolicyTags[tagListName].tags[tagName],
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'GL Code': 'OLD_GL_CODE',
             };
 
@@ -2992,6 +2995,118 @@ describe('actions/Policy', () => {
 
             await mockFetch?.resume?.();
             await waitForBatchedUpdates();
+        });
+    });
+    describe('setPolicyMemberTagVisibility', () => {
+        const policyID = 'FE51B783319C2F40';
+        const alice = 111;
+        const bob = 222;
+        const carol = 333;
+        const policyMemberAccountIDs = [alice, bob, carol];
+        const buildVisibleTo = (...accountIDs: number[]): Record<string, boolean> => Object.fromEntries(accountIDs.map((accountID) => [accountID, true]));
+
+        // The Onyx key of the Department list differs from its name, so the action has to send the name and write under the key
+        const policyTags: PolicyTagLists = {
+            DepartmentKey: {
+                name: 'Department',
+                orderWeight: 0,
+                required: false,
+                tags: {
+                    Sales: {name: 'Sales', enabled: true, visibleTo: null},
+                    Engineering: {name: 'Engineering', enabled: true, visibleTo: buildVisibleTo(alice, bob)},
+                    Marketing: {name: 'Marketing', enabled: true, visibleTo: buildVisibleTo(alice)},
+                },
+            },
+            Project: {
+                name: 'Project',
+                orderWeight: 1,
+                required: false,
+                tags: {Apollo: {name: 'Apollo', enabled: true, visibleTo: null}},
+            },
+        };
+
+        it('optimistically gives the member the tag, sends the list name, and clears the pending state on success', async () => {
+            // Given Carol can only use Sales in Department
+            mockFetch?.pause?.();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`, policyTags);
+
+            // When the admin checks Marketing as well
+            setPolicyMemberTagVisibility(policyID, [carol], 0, ['Sales', 'Marketing'], policyTags, policyMemberAccountIDs, ['carol@example.com']);
+            await waitForBatchedUpdates();
+
+            // Then the API gets the list's name, not its Onyx key or orderWeight
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.SET_POLICY_MEMBER_TAG_VISIBILITY, 0, {
+                policyID,
+                accountIDList: JSON.stringify([carol]),
+                tagListName: 'Department',
+                tags: JSON.stringify(['Sales', 'Marketing']),
+            });
+
+            // And Marketing gains Carol under the list's Onyx key, while Sales stays open and Project is untouched
+            let updatedTags = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
+            expect(updatedTags?.DepartmentKey?.tags?.Marketing?.visibleTo).toEqual(buildVisibleTo(alice, carol));
+            expect(updatedTags?.DepartmentKey?.tags?.Marketing?.pendingFields?.visibleTo).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(updatedTags?.DepartmentKey?.tags?.Sales?.visibleTo).toBeUndefined();
+            expect(updatedTags?.Project?.tags?.Apollo?.pendingFields?.visibleTo).toBeUndefined();
+
+            // And the change is pending on Carol's Department field only
+            let updatedPolicy = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.employeeList?.['carol@example.com']?.pendingFields?.tagVisibility_0).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(updatedPolicy?.employeeList?.['carol@example.com']?.pendingFields?.tagVisibility_1).toBeUndefined();
+
+            // When the request succeeds
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then nothing is pending anymore
+            updatedTags = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
+            expect(updatedTags?.DepartmentKey?.tags?.Marketing?.pendingFields?.visibleTo).toBeFalsy();
+            updatedPolicy = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.employeeList?.['carol@example.com']?.pendingFields?.tagVisibility_0).toBeFalsy();
+        });
+
+        it('restricts an open tag to every other member', async () => {
+            // Given Sales is open to everyone
+            mockFetch?.pause?.();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`, policyTags);
+
+            // When the admin unchecks Sales for Bob
+            setPolicyMemberTagVisibility(policyID, [bob], 0, ['Engineering'], policyTags, policyMemberAccountIDs, ['bob@example.com']);
+            await waitForBatchedUpdates();
+
+            // Then Sales is limited to every member but Bob
+            const updatedTags = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
+            expect(updatedTags?.DepartmentKey?.tags?.Sales?.visibleTo).toEqual(buildVisibleTo(alice, carol));
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+        });
+
+        it('restores the previous visibility and sets the error on the member on failure', async () => {
+            // Given a request that will fail
+            mockFetch?.fail?.();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`, policyTags);
+
+            // When the admin unchecks Sales for Bob
+            setPolicyMemberTagVisibility(policyID, [bob], 0, ['Engineering'], policyTags, policyMemberAccountIDs, ['bob@example.com']);
+            await waitForBatchedUpdates();
+
+            // Then Sales is open to everyone again, with no error on the tag itself
+            const updatedTags = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
+            expect(updatedTags?.DepartmentKey?.tags?.Sales?.visibleTo).toBeFalsy();
+            expect(updatedTags?.DepartmentKey?.tags?.Sales?.pendingFields?.visibleTo).toBeFalsy();
+            expect(updatedTags?.DepartmentKey?.tags?.Sales?.errors).toBeFalsy();
+
+            // And the error shows on Bob's Department field
+            let updatedPolicy = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.employeeList?.['bob@example.com']?.errorFields?.tagVisibility_0).toBeTruthy();
+
+            // When the admin dismisses it
+            clearPolicyMemberTagVisibilityError(policyID, 'bob@example.com', 0);
+            await waitForBatchedUpdates();
+
+            // Then the error is gone
+            updatedPolicy = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.employeeList?.['bob@example.com']?.errorFields?.tagVisibility_0).toBeFalsy();
         });
     });
 });

@@ -2,9 +2,11 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateNetSuiteCreditCardAccount} from '@libs/actions/connections/NetSuiteCommands';
@@ -41,6 +43,7 @@ function DynamicNetSuiteCreditCardAccountSelectPage({policy}: WithPolicyConnecti
     const creditCardAccountOptions: SelectorType[] = getNetSuiteCreditCardAccountOptions(policy ?? undefined, currentCreditCardAccountID);
 
     const initiallyFocusedOptionKey = creditCardAccountOptions?.find((mode) => mode.isSelected)?.keyForList;
+    const {filteredData, textInputOptions} = useSelectionListSearch(creditCardAccountOptions, translate('common.noResultsFound'), false, true);
 
     const goBack = () => {
         Navigation.goBack(backPath);
@@ -64,12 +67,18 @@ function DynamicNetSuiteCreditCardAccountSelectPage({policy}: WithPolicyConnecti
         />
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateCreditCardAccount, creditCardAccountOptions);
+
     return (
         <SelectionScreen
             displayName="DynamicNetSuiteCreditCardAccountSelectPage"
             title="workspace.netsuite.creditCardAccount"
-            data={creditCardAccountOptions}
-            onSelectRow={updateCreditCardAccount}
+            data={draft.data}
+            textInputOptions={textInputOptions}
+            shouldShowListEmptyContent={!textInputOptions.value}
+            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}

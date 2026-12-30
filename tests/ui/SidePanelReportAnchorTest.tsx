@@ -27,8 +27,8 @@ describe('SidePanelReport anchor', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
     afterEach(() => Onyx.clear());
 
-    it('drops a cached-reply anchor when the optimistic answer rolls back', async () => {
-        // Given a pane opened at its preloaded answer.
+    it('drops the anchor when the selected comment is removed', async () => {
+        // Given a pane opened at a specific comment.
         const navigation = createMock<ComponentProps<typeof SidePanelReport>['navigation']>({});
         const answerID = '901';
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}100`, {[answerID]: getFakeReportAction(901, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT})});
@@ -42,7 +42,7 @@ describe('SidePanelReport anchor', () => {
         await waitForBatchedUpdatesWithAct();
         expect(screen.getByText('901')).toBeOnTheScreen();
 
-        // When sending the question fails and its optimistic reply is removed.
+        // When the selected comment is removed.
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}100`, {[answerID]: null});
         });

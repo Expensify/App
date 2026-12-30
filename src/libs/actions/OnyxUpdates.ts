@@ -1,5 +1,6 @@
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
+import {buildReadPaginationUpdates, isPaginatedRequest} from '@libs/Middleware/Pagination';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 import reconcileFailureDataWithServerErrors from '@libs/reconcileFailureDataWithServerErrors';
@@ -11,7 +12,7 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnyOnyxUpdatesFromServer, OnyxUpdateEvent, OnyxUpdatesFromServer, Request} from '@src/types/onyx';
-import type {AnyOnyxUpdate, AnyRequest} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, AnyRequest, PaginatedRequest} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -22,7 +23,7 @@ import Onyx from 'react-native-onyx';
 
 import {getResetSignInFlowUpdate, signOutFromOldDot} from './HybridApp';
 import notifySearchOfTransactionWrites from './notifySearchOfTransactionWrites';
-import {getCurrentFlushPromise, isEmpty as isQueuedOnyxUpdatesEmpty, queueOnyxUpdates} from './QueuedOnyxUpdates';
+import {getCurrentFlushPromise, isEmpty as isQueuedOnyxUpdatesEmpty, getOngoingFlushPromise, queueOnyxUpdates} from './QueuedOnyxUpdates';
 
 // This key needs to be separate from ONYXKEYS.ONYX_UPDATES_FROM_SERVER so that it can be updated without triggering the callback when the server IDs are updated. If that
 // callback were triggered it would lead to duplicate processing of server updates.
@@ -109,6 +110,8 @@ function signOutFromOldDotAfterServerClear(source: string) {
     }
 }
 
+const SINGLE_UPDATE_COMMANDS = new Set<string>([READ_COMMANDS.SEARCH, READ_COMMANDS.GET_INSIGHTS, READ_COMMANDS.GET_INSIGHTS_DETAILS]);
+
 /** The request's success or failure data for this response, then its finally data. All of it runs after the request, so it is applied together. */
 function getRequestUpdates<TKey extends OnyxKey>(request: Request<TKey>, response: Response<TKey>): Array<OnyxUpdate<TKey>> {
     const finallyData = request.finallyData ?? [];
@@ -137,7 +140,33 @@ function getRequestUpdates<TKey extends OnyxKey>(request: Request<TKey>, respons
     });
     logReceiptRolledBack({command: request.command, data: request.data, failureData: request.failureData, trigger: 'serverError'});
 
-    return [...reconcileFailureDataWithServerErrors(request.command, request.failureData, response.onyxData), ...finallyData];
+    return [...reconcileFailureDataWithServerErrors(request.command, request.failureData, response.onyxData, response.message), ...finallyData];
+}
+
+// READs write their pages one after another, because each page list has to build on the previous one.
+let paginationUpdatesPromise: Promise<void> = Promise.resolve();
+
+async function writePaginationUpdates<TKey extends OnyxKey>(request: PaginatedRequest<TKey>, response: Response<TKey>): Promise<void> {
+    // The pages of a flush that is still being written are in neither the queue nor Onyx.
+    const ongoingFlushPromise = getOngoingFlushPromise();
+    if (ongoingFlushPromise) {
+        await ongoingFlushPromise;
+        // Another flush can have started in the meantime.
+        return writePaginationUpdates(request, response);
+    }
+
+    const {updates, queuedUpdates} = buildReadPaginationUpdates(request, response);
+    if (queuedUpdates) {
+        queueOnyxUpdates(queuedUpdates);
+    }
+    await Onyx.update(updates);
+}
+
+/** Writes a READ's pages. Call it only after the items are stored, because pages without their items would hide that the items are missing. */
+function applyPaginationUpdates<TKey extends OnyxKey>(request: PaginatedRequest<TKey>, response: Response<TKey>): Promise<void> {
+    const writePromise = paginationUpdatesPromise.then(() => writePaginationUpdates(request, response));
+    paginationUpdatesPromise = writePromise.catch(() => {});
+    return writePromise;
 }
 
 function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
@@ -162,8 +191,8 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     const onyxDataWithSignInFlowReset = getUpdatesWithSignInFlowReset(response.onyxData);
     const onyxData: AnyOnyxUpdate[] | undefined = onyxDataWithSignInFlowReset ?? response.onyxData;
 
-    // Search writes its results and its request's data to the same snapshot, so one update renders and stores it once
-    if (request.command === READ_COMMANDS.SEARCH && !onyxDataWithSignInFlowReset && !response.paginationOnyxData) {
+    // Search, GetInsights and GetInsightsDetails write their results and their request's data to the same snapshots, so one update renders and stores them once
+    if (SINGLE_UPDATE_COMMANDS.has(request.command) && !onyxDataWithSignInFlowReset) {
         return updateHandler([...(onyxData ?? []), ...getRequestUpdates(request, response)]).then(finishApplying);
     }
 
@@ -180,8 +209,9 @@ function applyHTTPSOnyxUpdates<TKey extends OnyxKey>(
     return onyxDataUpdatePromise
         .then(() => {
             // Onyx applies the updates of one batch concurrently, so pages sent together with their items could be written first.
-            if (response.paginationOnyxData) {
-                return updateHandler(response.paginationOnyxData);
+            // Pages are skipped whenever onyxData is, and a WRITE already carries them in its onyxData.
+            if (response.onyxData && !shouldQueueUpdates && isPaginatedRequest(request)) {
+                return applyPaginationUpdates(request, response);
             }
             return Promise.resolve();
         })
@@ -243,6 +273,29 @@ function hasRequestOnyxData(request: Pick<AnyRequest, 'successData' | 'failureDa
     return !!request && (!isEmptyObject(request.successData) || !isEmptyObject(request.failureData) || !isEmptyObject(request.finallyData));
 }
 
+/** Writes the request's responseStoredData. Call it only once the response's data is stored, so other tabs receive it after that data. */
+function writeResponseStoredData<TKey extends OnyxKey>(request: Request<TKey>, response: Response<TKey>): Promise<void> {
+    if (response.jsonCode !== CONST.JSON_CODE.SUCCESS || !request.responseStoredData?.length) {
+        return Promise.resolve();
+    }
+    return Onyx.update(request.responseStoredData);
+}
+
+/** Writes the requests' failure values for the keys of their responseStoredData, which tell a waiting tab that the response's data never landed */
+function writeResponseStoredDataFailures(requests: Array<Pick<AnyRequest, 'failureData' | 'responseStoredData'> | undefined>) {
+    const failureUpdates = requests.flatMap((request) => {
+        const responseStoredData = request?.responseStoredData;
+        if (!responseStoredData?.length || !request?.failureData) {
+            return [];
+        }
+        return request.failureData.filter((failureUpdate) => responseStoredData.some((update) => update.key === failureUpdate.key));
+    });
+    if (failureUpdates.length === 0) {
+        return;
+    }
+    Onyx.update(failureUpdates);
+}
+
 /**
  * @param [updateParams.request] Exists if updateParams.type === 'https'
  * @param [updateParams.response] Exists if updateParams.type === 'https'
@@ -286,9 +339,11 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
         if (type === CONST.ONYX_UPDATE_TYPES.HTTPS && request && response && hasRequestOnyxData(request)) {
             Log.info('[OnyxUpdateManager] Applying success or failure data from request without onyxData from response');
 
+            // The response's data is skipped, so record that it never landed
+            writeResponseStoredDataFailures([request]);
+
             // We use a spread here instead of delete because we don't want to change the response for other middlewares
-            // The pages describe the skipped onyxData, so writing them without it would mark items as loaded that were never stored.
-            const {onyxData, paginationOnyxData, ...responseWithoutOnyxData} = response;
+            const {onyxData, ...responseWithoutOnyxData} = response;
             return applyHTTPSOnyxUpdates(request, responseWithoutOnyxData, Number(lastUpdateID));
         }
 
@@ -383,14 +438,34 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
             if (shouldAdvanceLastUpdateID) {
                 lastUpdateIDPendingWriteFlush = Math.max(lastUpdateIDPendingWriteFlush, Number(lastUpdateID));
             }
-            advanceLastUpdateIDAfterApply(applyPromise.then(() => getCurrentFlushPromise())).catch(() => {
-                // The staged updates never applied, so stop counting them as pending — the next gap check
-                // then sees the missing range against the persisted watermark and triggers recovery.
-                lastUpdateIDPendingWriteFlush = 0;
-            });
+            advanceLastUpdateIDAfterApply(applyPromise.then(() => getCurrentFlushPromise()))
+                .then(
+                    // One Onyx.update reaches other tabs in several batches, so a result written in the same update as the
+                    // response's data could reach another tab before that data
+                    () => writeResponseStoredData(request, response),
+                    () => {
+                        // The staged updates never applied, so stop counting them as pending — the next gap check
+                        // then sees the missing range against the persisted watermark and triggers recovery.
+                        lastUpdateIDPendingWriteFlush = 0;
+
+                        // The response's data failed with the flush, so record that it never landed
+                        writeResponseStoredDataFailures([request]);
+                    },
+                )
+                .catch((error: unknown) => {
+                    Log.alert('[OnyxUpdateManagerError] Writing the data stored after a response failed', {
+                        command: request.command,
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                    // A tab waiting for the result would otherwise wait until it expires
+                    writeResponseStoredDataFailures([request]);
+                });
             return applyPromise;
         }
-        return advanceLastUpdateIDAfterApply(applyPromise);
+        return advanceLastUpdateIDAfterApply(applyPromise).then(async (appliedResponse) => {
+            await writeResponseStoredData(request, response);
+            return appliedResponse;
+        });
     }
     if (type === CONST.ONYX_UPDATE_TYPES.PUSHER && updates) {
         if (shouldAdvanceLastUpdateID) {
@@ -464,7 +539,7 @@ function doesClientNeedToBeUpdated({previousUpdateID, clientLastUpdateID, update
     return false;
 }
 
-export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getPersistedLastUpdateID, hasRequestOnyxData, saveUpdateInformation};
+export {apply, doesClientNeedToBeUpdated, getEffectiveLastUpdateID, getPersistedLastUpdateID, hasRequestOnyxData, saveUpdateInformation, writeResponseStoredDataFailures};
 /** @public Read only through `jest.requireActual` in tests, which knip cannot see. Remove this tag together with the last such call. */
 export {applyHTTPSOnyxUpdates as INTERNAL_DO_NOT_USE_applyHTTPSOnyxUpdates};
 export type {DoesClientNeedToBeUpdatedParams as ManualOnyxUpdateCheckIds};

@@ -11,7 +11,6 @@ import type {Route} from './ROUTES';
 
 import {useInitialURLActions} from './components/InitialURLContextProvider';
 import AppleAuthWrapper from './components/SignInButtons/AppleAuthWrapper';
-import SplashScreenHider from './components/SplashScreenHider';
 import UnreadIndicatorUpdater from './components/UnreadIndicatorUpdater';
 import CONFIG from './CONFIG';
 import CONST from './CONST';
@@ -37,15 +36,15 @@ import './libs/NetworkState';
 import Navigation from './libs/Navigation/Navigation';
 import NavigationRoot from './libs/Navigation/NavigationRoot';
 import PushNotification from './libs/Notification/PushNotification';
+import {shouldRedirectToSharedProductHost} from './libs/SharedProductHostRedirect';
 import {endSpan, getSpan, startSpan} from './libs/telemetry/activeSpans';
 import {startBootsplashMonitor} from './libs/telemetry/bootsplashTelemetry';
-import {scheduleInitialDatabaseSizeMeasurement} from './libs/telemetry/databaseSizeTracker';
-import reportFullyDrawn from './libs/telemetry/reportFullyDrawn';
 import {cleanupTelemetryTrackers, initializeTelemetryTrackers} from './libs/telemetry/TelemetrySynchronizer';
 import Visibility from './libs/Visibility';
 import ONYXKEYS from './ONYXKEYS';
 import PriorityModeHandler from './PriorityModeHandler';
-import {useSplashScreenActions, useSplashScreenState} from './SplashScreenStateContext';
+import SharedProductHostRedirectHandler from './SharedProductHostRedirectHandler';
+import {useSplashScreenState} from './SplashScreenStateContext';
 
 Onyx.registerLogger(({level, message, parameters}) => {
     if (level === 'alert') {
@@ -63,13 +62,16 @@ function Expensify() {
     const [isNavigationReady, setIsNavigationReady] = useState(false);
     const [isOnyxMigrated, setIsOnyxMigrated] = useState(false);
     const {splashScreenState} = useSplashScreenState();
-    const {setSplashScreenState} = useSplashScreenActions();
     const [hasAttemptedToOpenPublicRoom, setAttemptedToOpenPublicRoom] = useState(false);
     const {preferredLocale} = useLocalize();
     const [lastRoute] = useOnyx(ONYXKEYS.LAST_ROUTE);
     const [isCheckingPublicRoom = true] = useOnyx(ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM);
     const [updateRequired] = useOnyx(ONYXKEYS.RAM_ONLY_UPDATE_REQUIRED);
     const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
+
+    // Navigation waits while the page may move to the shared host, so the app doesn't show and then leave
+    const [isRedirectingToSharedProductHost, setIsRedirectingToSharedProductHost] = useState(shouldRedirectToSharedProductHost);
+    const stayOnThisHost = useCallback(() => setIsRedirectingToSharedProductHost(false), []);
     useDebugShortcut();
     useSaveMarketingAttribution();
     useRevealFocusedInputAfterRotation();
@@ -144,11 +146,7 @@ function Expensify() {
         endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.LOCALE);
     }, [preferredLocale]);
 
-    const isSplashReadyToBeHidden = splashScreenState === CONST.BOOT_SPLASH_STATE.READY_TO_BE_HIDDEN;
-    const isSplashVisible = splashScreenState === CONST.BOOT_SPLASH_STATE.VISIBLE;
-
     const shouldInit = isNavigationReady && hasAttemptedToOpenPublicRoom && !!preferredLocale;
-    const shouldHideSplash = shouldInit && (CONFIG.IS_HYBRID_APP ? isSplashReadyToBeHidden : isSplashVisible);
 
     // We store this in a ref to get the latest values in BootsplashMonitor callback
     const gateStatusRef = useRef<BootsplashGateStatus | null>(null);
@@ -160,23 +158,10 @@ function Expensify() {
         isNavigationReady,
         preferredLocale,
         shouldInit,
-        shouldHideSplash,
         isAuthenticated,
         updateRequired,
         lastVisitedPath,
     };
-
-    useEffect(() => {
-        if (!shouldHideSplash) {
-            return;
-        }
-
-        startSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER, {
-            name: CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER,
-            op: CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER,
-            parentSpan: bootsplashSpan.current,
-        });
-    }, [shouldHideSplash]);
 
     useEffect(() => {
         if (!shouldInit || splashScreenState !== CONST.BOOT_SPLASH_STATE.HIDDEN) {
@@ -208,16 +193,6 @@ function Expensify() {
         // Navigate to any pending routes now that the NavigationContainer is ready
         Navigation.setIsNavigationReady();
     }, []);
-
-    const onSplashHide = useCallback(() => {
-        setSplashScreenState(CONST.BOOT_SPLASH_STATE.HIDDEN);
-        endSpan(CONST.TELEMETRY.SPAN_OD_ND_TRANSITION);
-        endSpan(CONST.TELEMETRY.SPAN_APP_STARTUP);
-        reportFullyDrawn();
-        endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
-        endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.SPLASH_HIDER);
-        scheduleInitialDatabaseSizeMeasurement();
-    }, [setSplashScreenState]);
 
     useLayoutEffect(() => {
         // Initialize this client as being an active client
@@ -285,6 +260,7 @@ function Expensify() {
         // which can crash with "Unable to find node on an unmounted component" when the card unmounts mid-transition.
         // Defer the restore by one frame so the card is not mounted-then-unmounted mid-animation.
         const restoreAnimationFrame = requestAnimationFrame(() => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- lastRoute is a route path saved as a string in Onyx, and nothing checks a string against Route at runtime
             Navigation.navigate(lastRoute as Route);
         });
         return () => cancelAnimationFrame(restoreAnimationFrame);
@@ -310,22 +286,17 @@ function Expensify() {
             <FullstoryUserContextHandler />
             <DeepLinkHandler onInitialUrl={setInitialUrl} />
             <AppleAuthWrapper />
+            {isRedirectingToSharedProductHost && <SharedProductHostRedirectHandler onStay={stayOnThisHost} />}
             {splashScreenState === CONST.BOOT_SPLASH_STATE.HIDDEN && <UnreadIndicatorUpdater />}
             {/* Wait for the initial URL to resolve before mounting NavigationRoot, because its initialState
                 is computed once on mount. In HybridApp, getInitialURL() may never resolve (OldDot native
                 bridge), so we skip this guard to avoid blocking the app. */}
-            {hasAttemptedToOpenPublicRoom && (CONFIG.IS_HYBRID_APP || initialUrl !== undefined) && (
+            {hasAttemptedToOpenPublicRoom && !isRedirectingToSharedProductHost && (CONFIG.IS_HYBRID_APP || initialUrl !== undefined) && (
                 <NavigationRoot
                     onReady={setNavigationReady}
                     authenticated={isAuthenticated}
-                    lastVisitedPath={lastVisitedPath as Route}
+                    lastVisitedPath={lastVisitedPath}
                     initialUrl={initialUrl ?? null}
-                />
-            )}
-            {(isSplashVisible || isSplashReadyToBeHidden) && (
-                <SplashScreenHider
-                    shouldHideSplash={shouldHideSplash}
-                    onHide={onSplashHide}
                 />
             )}
         </>

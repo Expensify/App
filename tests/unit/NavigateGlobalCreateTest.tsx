@@ -9,6 +9,7 @@ import {setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport} from
 import {setTransactionReport} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import React from 'react';
@@ -22,7 +23,13 @@ const OTHER_WORKSPACE_CHAT_ID = 'otherWorkspaceChat';
 jest.mock('@hooks/useDefaultExpensePolicy', () => ({__esModule: true, default: () => ({id: 'defaultPolicy', autoReporting: true})}));
 jest.mock('@hooks/usePersonalPolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useSelfDMReport', () => ({__esModule: true, default: () => ({reportID: 'selfDM'})}));
-jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [undefined]}));
+let mockDraftTransaction: Partial<Transaction> | undefined;
+
+// The subscriber reads the draft by its key, so the mock returns the test's draft for that key and nothing for any other
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: (key: string) => [key === `${jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS').default.COLLECTION.TRANSACTION_DRAFT}t1` ? mockDraftTransaction : undefined],
+}));
 jest.mock('@libs/shouldUseDefaultExpensePolicy', () => ({__esModule: true, default: () => true}));
 jest.mock('@libs/ReportUtils', () => ({
     getPolicyExpenseChat: () => ({reportID: 'defaultWorkspaceChat', policyID: 'defaultPolicy'}),
@@ -40,19 +47,20 @@ jest.mock('@userActions/Transaction', () => ({setTransactionReport: jest.fn()}))
 type NavigateGlobalCreateFn = ReturnType<typeof useNavigateGlobalCreate>;
 
 async function renderProvider(transaction: Partial<Transaction> | undefined): Promise<NavigateGlobalCreateFn> {
+    mockDraftTransaction = transaction;
     const props = {
         iouType: CONST.IOU.TYPE.CREATE,
         // The camera button starts the scan with the default workspace chat as the route reportID
         reportID: DEFAULT_WORKSPACE_CHAT_ID,
         transactionID: 't1',
-        transaction,
+        transactionKey: `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}t1`,
         backToReport: undefined,
         currentUserPersonalDetails: {accountID: 1, login: 'a@b.com'},
     } as unknown as WithCurrentUserPersonalDetailsProps & {
         iouType: typeof CONST.IOU.TYPE.CREATE;
         reportID: string;
         transactionID: string;
-        transaction: Transaction | undefined;
+        transactionKey: `${typeof ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${string}`;
         backToReport: undefined;
     };
 

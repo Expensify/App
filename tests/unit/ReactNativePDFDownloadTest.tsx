@@ -87,7 +87,6 @@ jest.mock('react-native-pdf/PdfView', () => () => null);
 
 type PdfInternals = {
     state: {path: string; isDownloaded: boolean};
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- react-native-pdf's own method name
     _downloadFile: (...args: unknown[]) => Promise<void>;
 };
 

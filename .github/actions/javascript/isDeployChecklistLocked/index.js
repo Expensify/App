@@ -3406,7 +3406,13 @@ var require_CONST = __commonJS({
         UPDATE_PERSONAL_DETAILS: "update_personal_details",
         ADD_DELEGATE: "add_delegate",
         UPDATE_DELEGATE: "update_delegate",
-        CHANGE_PRIMARY_LOGIN: "change_primary_login"
+        CHANGE_PRIMARY_LOGIN: "change_primary_login",
+        CHANGE_ALERT_LOGIN: "change_alert_login",
+        CAN_CLOSE_ACCOUNT: "can_close_account",
+        CLOSE_ACCOUNT: "close_account",
+        CAN_ADD_LOGIN: "can_add_login",
+        ADD_LOGIN: "add_login",
+        MERGE_ACCOUNT: "merge_account"
       },
       EXPENSIFY_CARD: {
         FEED_NAME: "Expensify Card",
@@ -4451,11 +4457,7 @@ var require_Cookie = __commonJS({
       /**
        * Cookie set that denotes a mobile request
        */
-      MOBILE_APP_VERSION: "appversion",
-      /**
-       * Two-Factor Auth device token
-       */
-      TWO_FACTOR_DEVICE_TOKEN: "stashedTwoFactorLogin"
+      MOBILE_APP_VERSION: "appversion"
     };
     function remove(name) {
       const date = /* @__PURE__ */ new Date();
@@ -53084,6 +53086,7 @@ var GithubUtils = class {
         }
       })
     );
+    return this.internalOctokit;
   }
   /**
    * Default initialize method assuming running in CI, getting the token from an input.
@@ -53096,7 +53099,7 @@ var GithubUtils = class {
       console.error("GitHubUtils could not find GITHUB_TOKEN");
       process.exit(1);
     }
-    this.initOctokitWithToken(token);
+    return this.initOctokitWithToken(token);
   }
   /**
    * Either give an existing instance of Octokit rest or create a new one
@@ -53105,10 +53108,7 @@ var GithubUtils = class {
    * @static
    */
   static get octokit() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.rest;
+    return (this.internalOctokit ?? this.initOctokit()).rest;
   }
   /**
    * Get the graphql instance from internal octokit.
@@ -53116,10 +53116,7 @@ var GithubUtils = class {
    * @static
    */
   static get graphql() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.graphql;
+    return (this.internalOctokit ?? this.initOctokit()).graphql;
   }
   /**
    * Either give an existing instance of Octokit paginate or create a new one
@@ -53128,10 +53125,7 @@ var GithubUtils = class {
    * @static
    */
   static get paginate() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.paginate;
+    return (this.internalOctokit ?? this.initOctokit()).paginate;
   }
   /**
    * Fetch all pull requests given a list of PR numbers.
@@ -53456,10 +53450,7 @@ var GithubUtils = class {
     }
   }
   static async getPullRequestDiff(pullRequestNumber) {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    const response = await this.internalOctokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+    const response = await (this.internalOctokit ?? this.initOctokit()).request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
       pull_number: pullRequestNumber,
@@ -53467,7 +53458,11 @@ var GithubUtils = class {
         format: "diff"
       }
     });
-    return response.data;
+    const diff = response.data;
+    if (typeof diff !== "string") {
+      throw new Error(`Expected a text diff for PR #${pullRequestNumber}, got ${typeof diff}`);
+    }
+    return diff;
   }
 };
 var GithubUtils_default = GithubUtils;

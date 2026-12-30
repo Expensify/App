@@ -191,6 +191,9 @@ type ListItemPressableProps<TItem extends ListItem> = PropsWithChildren<{
     shouldShowTooltip: boolean;
     shouldPreventEnterKeySubmit?: boolean;
     shouldSyncFocus?: boolean;
+
+    /** Set it for rows in a list that reuses its cells (FlashList), so a reused cell doesn't keep the focus ring of the item it showed before */
+    shouldHandBackFocusOnRecycle?: boolean;
     shouldHighlightSelectedItem?: boolean;
     shouldDisableHoverStyle?: boolean;
 
@@ -212,6 +215,9 @@ type ListItemPressableProps<TItem extends ListItem> = PropsWithChildren<{
 
     /** Overrides the row's screen-reader name. Defaults to the item's derived label when omitted. */
     accessibilityLabel?: string;
+
+    /** Native ID of the element that describes the row, read after its name on the web */
+    accessibilityDescribedBy?: string;
 
     /** Accessibility role for the list item (e.g. 'checkbox' for multi-select options so screen readers announce checked state) */
     accessibilityRole?: Role;

@@ -66,24 +66,22 @@ type SearchFooterConversion = {
     searchTotals?: Record<string, ConvertedTotalByCurrency>;
 
     /**
-     * Target currencies whose most recent conversion request failed. Set when a `GetTransactionsConvertedAmount` read
-     * errors and cleared when a fresh request for that currency is issued; lets the footer drop the loading state and
-     * fall back to the default total instead of a skeleton that would never resolve.
-     */
-    failedCurrencies?: Record<string, boolean>;
-
-    /**
      * Totals of one query whose most recent request failed, keyed by the query's hash then by target currency, such as the union of the violation
-     * groups the footer shows. Kept apart from `failedCurrencies`, which any later request in the currency clears, so the failure holds until that
-     * query is asked again.
+     * groups the footer shows. The failure holds until that query is asked again.
      */
     failedSearchTotals?: Record<string, Record<string, boolean>>;
 
     /**
-     * Transactions whose most recent conversion request failed, keyed by transaction ID then by target currency. Kept apart from `failedCurrencies` for
-     * the same reason, so a failure holds until that transaction is asked for again.
+     * Transactions whose most recent conversion request failed, keyed by transaction ID then by target currency. The failure holds until that
+     * transaction is asked for again.
      */
     failedTransactions?: Record<string, Record<string, boolean>>;
+
+    /** Reports whose most recent conversion request failed, keyed by report ID then by target currency, held the same way as `failedTransactions`. */
+    failedReports?: Record<string, Record<string, boolean>>;
+
+    /** Groups whose most recent conversion request failed, keyed by group key then by target currency, held the same way as `failedTransactions`. */
+    failedGroups?: Record<string, Record<string, boolean>>;
 
     /**
      * Source figures the footer stamps the above conversions against, mirroring their keys (transaction ID / report ID /

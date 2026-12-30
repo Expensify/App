@@ -90,7 +90,7 @@ function ProductTrainingContextProvider({children}: ChildrenProps) {
 
     const {shouldUseNarrowLayout} = useResponsiveLayout();
 
-    const [activeModalKind = 'none'] = useOnyx(ONYXKEYS.MODAL, {selector: activeModalKindSelector});
+    const [activeModalKind = 'none'] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: activeModalKindSelector});
     const isModalVisible = activeModalKind !== 'none';
 
     const [activeTooltips, setActiveTooltips] = useState<Map<ProductTrainingTooltipName, number>>(() => new Map());

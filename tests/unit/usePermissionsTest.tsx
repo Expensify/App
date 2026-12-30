@@ -58,7 +58,7 @@ describe('usePermissions', () => {
     });
 
     it('should react to updates in Betas context via Onyx and give correct value for isBetaEnabled', async () => {
-        const initialBetas = [CONST.BETAS.DEFAULT_ROOMS, CONST.BETAS.PER_DIEM, CONST.BETAS.PREVENT_SPOTNANA_TRAVEL];
+        const initialBetas = [CONST.BETAS.DEFAULT_ROOMS, CONST.BETAS.PREVENT_SPOTNANA_TRAVEL];
         const updatedBetas = [CONST.BETAS.ALL];
 
         Onyx.set(ONYXKEYS.BETAS, initialBetas);
@@ -147,18 +147,18 @@ describe('usePermissions', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(result.current.isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS)).toBe(true);
-        expect(result.current.isBetaEnabled(CONST.BETAS.PER_DIEM)).toBe(false);
+        expect(result.current.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING)).toBe(false);
 
         // When: Overrides force-disable the enabled beta and force-enable the disabled one
-        Onyx.set(ONYXKEYS.BETA_OVERRIDES, {[CONST.BETAS.DEFAULT_ROOMS]: false, [CONST.BETAS.PER_DIEM]: true});
+        Onyx.set(ONYXKEYS.BETA_OVERRIDES, {[CONST.BETAS.DEFAULT_ROOMS]: false, [CONST.BETAS.VENDOR_MATCHING]: true});
         await waitForBatchedUpdatesWithAct();
 
         // Then: The overrides win over the server state, and untouched betas keep their server state
         expect(result.current.isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS)).toBe(false);
-        expect(result.current.isBetaEnabled(CONST.BETAS.PER_DIEM)).toBe(true);
+        expect(result.current.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING)).toBe(true);
         expect(result.current.isBetaEnabled(CONST.BETAS.PREVENT_SPOTNANA_TRAVEL)).toBe(false);
 
-        expect(Permissions.isBetaEnabled(CONST.BETAS.PER_DIEM, [], undefined, undefined, CONST.ENVIRONMENT.DEV)).toBe(false);
+        expect(Permissions.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING, [], undefined, undefined, CONST.ENVIRONMENT.DEV)).toBe(false);
         expect(Permissions.isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS, [CONST.BETAS.DEFAULT_ROOMS], undefined, undefined, CONST.ENVIRONMENT.DEV)).toBe(true);
 
         // When: The overrides are cleared
@@ -167,7 +167,7 @@ describe('usePermissions', () => {
 
         // Then: Everything falls back to the server state
         expect(result.current.isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS)).toBe(true);
-        expect(result.current.isBetaEnabled(CONST.BETAS.PER_DIEM)).toBe(false);
+        expect(result.current.isBetaEnabled(CONST.BETAS.VENDOR_MATCHING)).toBe(false);
     });
 
     it('should force-disable a beta granted by the "all" beta when overridden off', async () => {

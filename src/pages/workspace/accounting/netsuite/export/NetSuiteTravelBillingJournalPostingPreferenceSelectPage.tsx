@@ -1,7 +1,7 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
-import type {SelectorType} from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -55,12 +55,15 @@ function NetSuiteTravelBillingJournalPostingPreferenceSelectPage({policy}: WithP
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(data, selectPostingPreference);
+
     return (
         <SelectionScreen
             displayName="NetSuiteTravelBillingJournalPostingPreferenceSelectPage"
             title="workspace.netsuite.journalPostingPreference.label"
-            data={data}
-            onSelectRow={(selection: SelectorType) => selectPostingPreference(selection as MenuListItem)}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}

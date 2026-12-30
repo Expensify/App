@@ -5,7 +5,7 @@ import type {SearchQueryJSON, SearchQueryString} from '@components/Search/types'
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {isValidDate} from '@libs/ValidationUtils';
 
-import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
+import type {InsightsChartSpec, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
 import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
@@ -41,6 +41,9 @@ type BuildInsightsDetailsQueriesParams = {
     asOf: string | undefined;
 
     biggestChangesGroupBy: InsightsBiggestChangesGroupBy;
+
+    /** Whether a Compliance graph counts violations at submission or approval */
+    violationStage?: InsightsViolationStage;
 };
 
 type InsightsDetailsQueries = {
@@ -69,6 +72,7 @@ function buildInsightsDetailsQueries({
     periodGroupBy,
     asOf,
     biggestChangesGroupBy,
+    violationStage,
 }: BuildInsightsDetailsQueriesParams): InsightsDetailsQueries {
     const lastDay = getInsightsLastDay(asOf);
 
@@ -77,7 +81,8 @@ function buildInsightsDetailsQueries({
     const requestFilters: InsightsFilters = isNarrowedToPeriod ? {...filters, date: {from: periodStart, to: periodEnd}} : filters;
 
     // Search queries for the item's expenses, through the dashboard's last day
-    const queryJSONThroughToday = buildSearchQueryJSON(applyInsightsFilters(chartSpec, {...requestFilters, policyIDs: compliancePolicyIDs ?? requestFilters.policyIDs}, undefined, lastDay));
+    const searchFilters: InsightsFilters = {...requestFilters, policyIDs: compliancePolicyIDs ?? requestFilters.policyIDs};
+    const queryJSONThroughToday = buildSearchQueryJSON(applyInsightsFilters(chartSpec, searchFilters, undefined, lastDay));
     const drillDownQuery = queryJSONThroughToday ? buildChartDrillDownQuery(queryJSONThroughToday, item.filterQuery) : undefined;
     const topExpensesQueryJSON = drillDownQuery ? withInsightsSnapshotHash(buildTopExpensesQueryJSON(drillDownQuery), chartSpec.graphKey) : undefined;
     const topExpensesSnapshotHash = topExpensesQueryJSON?.hash;
@@ -97,6 +102,8 @@ function buildInsightsDetailsQueries({
                   periodEnd,
                   topExpensesSnapshotHash,
                   lastDay,
+                  violationStage,
+                  compliancePolicyIDs,
               });
 
     const detailsQuery = buildDetailsQuery(chartSpec.detailsSections);
@@ -105,7 +112,7 @@ function buildInsightsDetailsQueries({
         drillDownQuery,
         topExpensesQueryJSON,
         recentHistoryQueryJSON: detailsQuery
-            ? buildSearchQueryJSON(buildRecentHistoryQueryString(requestFilters, detailsQuery.periodGroupBy, detailsQuery.period.end, item.filterQuery))
+            ? buildSearchQueryJSON(buildRecentHistoryQueryString(chartSpec, searchFilters, detailsQuery.periodGroupBy, detailsQuery.period.end, item.filterQuery))
             : undefined,
         detailsQuery,
         biggestChangesQuery: chartSpec.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES)

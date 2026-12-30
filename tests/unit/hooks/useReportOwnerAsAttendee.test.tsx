@@ -37,7 +37,7 @@ describe('useReportOwnerAsAttendee', () => {
 
         // When the workspace card becomes available in the combined card list
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}workspace_123`, {
                 [cardID]: createRandomCompanyCard(cardID, {accountID: cardHolderAccountID}),
             });
         });

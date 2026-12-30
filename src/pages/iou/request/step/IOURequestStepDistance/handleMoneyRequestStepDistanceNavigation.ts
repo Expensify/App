@@ -47,6 +47,7 @@ import type {
     QuickAction,
     RecentWaypoint,
     Report,
+    ReportActions,
     Rule,
     Transaction,
     TransactionViolation,
@@ -128,8 +129,14 @@ type MoneyRequestStepDistanceNavigationParams = {
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: ReusableDistanceRoute[];
 
-    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request */
+    /** Report preview actions of the chat report of `report`, where a skipped confirmation adds the expense */
+    chatReportPreviewActions: OnyxEntry<ReportActions>;
+
+    /** The draft transaction at CONST.IOU.OPTIMISTIC_TRANSACTION_ID, merged into the optimistic split transaction of a split distance request and used to build a tracked expense when no transaction is given */
     existingTransactionDraft: OnyxEntry<Transaction>;
+
+    /** Draft of the chat's workspace, used when a split distance expense creates an expense report for a workspace that isn't saved yet. */
+    policyDraft: OnyxEntry<Policy>;
 };
 
 /** Amount + merchant for a manual-distance submit; pending placeholders otherwise (waypoint/GPS distance is computed server-side). */
@@ -240,7 +247,9 @@ function handleMoneyRequestStepDistanceNavigation({
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
     reusableDistanceRoutes,
+    chatReportPreviewActions,
     existingTransactionDraft,
+    policyDraft,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
     const isOdometerDistance = odometerDistance !== undefined;
@@ -329,6 +338,7 @@ function handleMoneyRequestStepDistanceNavigation({
                             isDraftPolicy: false,
                             isDraftChatReport,
                             existingTransaction: transaction,
+                            existingTransactionDraft,
                             participantParams: {
                                 payeeEmail: currentUserLogin,
                                 payeeAccountID: currentUserAccountID,
@@ -383,6 +393,7 @@ function handleMoneyRequestStepDistanceNavigation({
                             reportActionsList: undefined,
                             getCurrencyDecimals,
                             rules,
+                            personalDetailsByLogins,
                             reusableDistanceRoutes,
                         });
                         cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
@@ -423,6 +434,7 @@ function handleMoneyRequestStepDistanceNavigation({
                         participants,
                         currentUserLogin: currentUserLogin ?? '',
                         currentUserAccountID,
+                        currentUserPersonalDetails,
                         iouType,
                         existingTransaction: transaction,
                         transactionParams: {
@@ -474,7 +486,11 @@ function handleMoneyRequestStepDistanceNavigation({
                         rules,
                         personalDetailsByLogins,
                         reusableDistanceRoutes,
+                        parentChatReportPreviewActions: chatReportPreviewActions,
+                        // The participants are built from the chat of `report`, so getMoneyRequestInformation always adds the expense to that chat
+                        participantChatReportPreviewActions: undefined,
                         existingTransactionDraft,
+                        policyDraft,
                     });
                     commitDistanceRequest(distanceRequestPlan);
                     cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {

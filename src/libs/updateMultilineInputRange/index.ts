@@ -10,14 +10,15 @@ import type UpdateMultilineInputRange from './types';
  * See https://github.com/Expensify/App/issues/20836 for more details.
  */
 const updateMultilineInputRange: UpdateMultilineInputRange = (input, shouldAutoFocus = true) => {
-    if (!input) {
+    // BaseTextInputRef also allows HTMLFormElement (which has `elements`); exclude it here so the check below narrows both input and textarea elements without a cast.
+    if (!input || 'elements' in input) {
         return;
     }
 
-    if ('value' in input && typeof input.value === 'string' && input.setSelectionRange) {
+    if ('value' in input && typeof input.value === 'string' && 'setSelectionRange' in input && typeof input.setSelectionRange === 'function') {
         const length = input.value.length;
         if (shouldAutoFocus) {
-            (input as HTMLInputElement).setSelectionRange(length, length);
+            input.setSelectionRange(length, length);
         }
         // eslint-disable-next-line no-param-reassign
         input.scrollTop = input.scrollHeight;

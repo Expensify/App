@@ -1,0 +1,10 @@
+{
+    "frameworks": {
+        "debug": "reactnative-core-debug",
+        "release": "reactnative-core-release"
+    },
+    "symbols": {
+        "debug": "reactnative-core-dSYM-debug",
+        "release": "reactnative-core-dSYM-release"
+    }
+}

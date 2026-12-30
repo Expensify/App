@@ -7,11 +7,21 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransactionsAndViolations';
 
 import {putOnHold} from '@libs/actions/IOU/Hold';
-import {addReportApprover, approveMoneyRequest, getReportOriginalCreationTimestamp, retractReport, submitReport, unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
+import {
+    addReportApprover,
+    approveMoneyRequest,
+    assignReportToMe,
+    getReportOriginalCreationTimestamp,
+    retractReport,
+    submitReport,
+    unapproveExpenseReport,
+} from '@libs/actions/IOU/ReportWorkflow';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, deleteWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
 import {submitMoneyRequestOnSearch} from '@libs/actions/Search';
+import {WRITE_COMMANDS} from '@libs/API/types';
+import {getLatestErrorMessageField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage, isSubmittedAction} from '@libs/ReportActionsUtils';
 import getReportPreviewAction from '@libs/ReportPreviewActionUtils';
@@ -34,10 +44,12 @@ import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
+import {resetQueue} from '@src/libs/Network/SequentialQueue';
 import {generateAccountID} from '@src/libs/UserUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Policy, Report, ReportAction, ReportNameValuePairs, TransactionViolation, TransactionViolations} from '@src/types/onyx';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
 import type {ReportActions, ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
 import type {AnyOnyxData} from '@src/types/onyx/Request';
@@ -68,6 +80,7 @@ import {
     getRequiredOnyxUpdates,
     getRequiredWriteCall,
     localeCompare,
+    translateLocal,
 } from '../../utils/TestHelper';
 import {isObject} from '../../utils/typeGuards';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
@@ -304,7 +317,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                             userBillingGracePeriodEnds: undefined,
                             amountOwed: 0,
                             ownerBillingGracePeriodEnd: undefined,
-                            delegateEmail: undefined,
                             delegateAccountID: undefined,
                             isTrackIntentUser: false,
                         });
@@ -445,7 +457,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -594,7 +605,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -726,7 +736,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -861,7 +870,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -1220,7 +1228,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                                 userBillingGracePeriodEnds: undefined,
                                 amountOwed: 0,
                                 ownerBillingGracePeriodEnd: undefined,
-                                delegateEmail: undefined,
                                 delegateAccountID: undefined,
                                 isTrackIntentUser: false,
                             });
@@ -1548,7 +1555,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                                 userBillingGracePeriodEnds: undefined,
                                 amountOwed: 0,
                                 ownerBillingGracePeriodEnd: undefined,
-                                delegateEmail: undefined,
                                 delegateAccountID: undefined,
                                 isTrackIntentUser: false,
                             });
@@ -1738,7 +1744,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                             userBillingGracePeriodEnds: undefined,
                             amountOwed: 0,
                             ownerBillingGracePeriodEnd: undefined,
-                            delegateEmail: undefined,
                             delegateAccountID: undefined,
                             isTrackIntentUser: false,
                         });
@@ -1819,7 +1824,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 100,
                 ownerBillingGracePeriodEnd: pastDate,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -1958,7 +1962,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                     userBillingGracePeriodEnds: undefined,
                     amountOwed: 0,
                     ownerBillingGracePeriodEnd,
-                    delegateEmail: undefined,
                     delegateAccountID: undefined,
                     isTrackIntentUser: false,
                 });
@@ -2024,7 +2027,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -2113,7 +2115,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -2189,7 +2190,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -2244,7 +2244,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 submitterLogin: submitterEmail,
                 personalDetailsByLogins: {},
@@ -2252,7 +2251,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             });
 
             const pdfNvpKey = `${ONYXKEYS.COLLECTION.NVP_EXPENSIFY_REPORT_PDF_FILENAME}${expenseReport.reportID}`;
-            const [, , onyxData] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+            const [, parameters, onyxData] = getRequiredWriteCall(apiWriteSpy.mock.calls);
             const optimisticPdfUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', pdfNvpKey, Onyx.METHOD.SET);
             expect(optimisticPdfUpdate.onyxMethod).toBe(Onyx.METHOD.SET);
             expect(optimisticPdfUpdate.value).toBeNull();
@@ -2260,6 +2259,20 @@ describe('actions/IOU/ReportWorkflow', () => {
             const failurePdfUpdate = getRequiredOnyxUpdate(onyxData, 'failureData', pdfNvpKey, Onyx.METHOD.MERGE);
             expect(failurePdfUpdate.onyxMethod).toBe(Onyx.METHOD.MERGE);
             expect(failurePdfUpdate.value).toBe(CONST.REPORT_DETAILS_MENU_ITEM.ERROR);
+
+            // Given submission feedback starts with a pending, request-scoped outcome
+            const requestData = apiWriteSpy.mock.calls.at(-1)?.[2];
+            const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${expenseReport.reportID}` as const;
+            const attemptID = String(parameters.reportActionID);
+            await Onyx.update(requestData?.optimisticData ?? []);
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]?.isSettled).toBe(false);
+
+            // When the server confirms the PDF submission
+            await Onyx.update(requestData?.successData ?? []);
+            await Onyx.update(requestData?.finallyData ?? []);
+
+            // Then feedback receives explicit success, independently of PDF download completion
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]).toEqual({isSettled: true, isSuccessful: true});
         });
 
         it('does not touch the PDF-filename NVP when shouldExportToPDF is not set', async () => {
@@ -2303,7 +2316,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 submitterLogin: submitterEmail,
                 personalDetailsByLogins: {},
@@ -2378,7 +2390,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -2472,7 +2483,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 submitterLogin: undefined,
                 personalDetailsByLogins,
@@ -2570,7 +2580,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -2649,7 +2658,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -2834,7 +2842,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -2907,7 +2914,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -2974,7 +2980,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -3021,7 +3026,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -3081,6 +3085,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 personalDetailsByLogins,
+                delegateAccountID: undefined,
             });
 
             // The client route isn't reliable here, so we let the server route the report by the live workflow.
@@ -3135,6 +3140,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 personalDetailsByLogins,
+                delegateAccountID: undefined,
                 managerEmail: chosenManagerEmail,
             });
 
@@ -3212,6 +3218,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 personalDetailsByLogins,
+                delegateAccountID: undefined,
                 managerEmail: chosenManagerEmail,
             });
 
@@ -3273,6 +3280,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 personalDetailsByLogins,
+                delegateAccountID: undefined,
                 managerEmail: chosenManagerEmail,
             });
 
@@ -3313,6 +3321,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 personalDetailsByLogins: {},
+                delegateAccountID: undefined,
             });
 
             expect(apiWriteSpy).toHaveBeenCalledTimes(1);
@@ -3338,6 +3347,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 personalDetailsByLogins: {},
+                delegateAccountID: undefined,
             });
 
             expect(apiWriteSpy).toHaveBeenCalledTimes(1);
@@ -3368,6 +3378,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 personalDetailsByLogins: {},
+                delegateAccountID: undefined,
             });
 
             const [, parameters, onyxData] = getRequiredWriteCall(apiWriteSpy.mock.calls);
@@ -3420,6 +3431,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 personalDetailsByLogins: {},
+                delegateAccountID: undefined,
             });
 
             // Then the old errors are cleared optimistically, so the Search row no longer says the report has errors
@@ -3468,7 +3480,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
@@ -3482,24 +3493,16 @@ describe('actions/IOU/ReportWorkflow', () => {
     });
 
     describe('delegateAccountID forwarding', () => {
-        const DELEGATE_EMAIL = 'delegate@example.com';
         const DELEGATE_ACCOUNT_ID = 99;
 
-        beforeEach(async () => {
+        beforeEach(() => {
             jest.clearAllMocks();
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting API.write calls in each delegate forwarding test.
             jest.spyOn(API, 'write');
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                [DELEGATE_ACCOUNT_ID]: {
-                    accountID: DELEGATE_ACCOUNT_ID,
-                    login: DELEGATE_EMAIL,
-                    displayName: 'Delegate User',
-                },
-            });
-            await waitForBatchedUpdates();
         });
 
-        it('submitReport includes delegateAccountID when delegateEmail is provided', () => {
+        it('submitReport includes delegateAccountID when delegateAccountID is provided', () => {
+            // Given an open expense report and no personal details for the copilot, so only the passed accountID can identify them
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3508,6 +3511,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
 
+            // When the copilot submits the report
             submitReport({
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3523,11 +3527,11 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: DELEGATE_EMAIL,
-                delegateAccountID: undefined,
+                delegateAccountID: DELEGATE_ACCOUNT_ID,
                 isTrackIntentUser: false,
             });
 
+            // Then the optimistic SUBMITTED action carries the copilot's accountID
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3540,7 +3544,8 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(reportAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
 
-        it('submitReport sets delegateAccountID to undefined when delegateEmail is undefined', () => {
+        it('submitReport sets delegateAccountID to undefined when delegateAccountID is undefined', () => {
+            // Given an open expense report and no copilot
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3549,6 +3554,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
 
+            // When the owner submits the report
             submitReport({
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3564,11 +3570,11 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
 
+            // Then the optimistic SUBMITTED action has no copilot
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3580,7 +3586,8 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(reportAction.delegateAccountID).toBeUndefined();
         });
 
-        it('unapproveExpenseReport includes delegateAccountID when delegateEmail is provided', () => {
+        it('unapproveExpenseReport includes delegateAccountID when delegateAccountID is provided', () => {
+            // Given an approved expense report and no personal details for the copilot
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3589,6 +3596,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
             };
 
+            // When the copilot unapproves the report
             unapproveExpenseReport({
                 expenseReport,
                 policy: undefined,
@@ -3596,12 +3604,13 @@ describe('actions/IOU/ReportWorkflow', () => {
                 currentUserEmailParam: CARLOS_EMAIL,
                 hasViolations: false,
                 isASAPSubmitBetaEnabled: false,
-                delegateEmail: DELEGATE_EMAIL,
+                delegateAccountID: DELEGATE_ACCOUNT_ID,
                 isTrackIntentUser: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
             });
 
+            // Then the optimistic UNAPPROVED action carries the copilot's accountID
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3614,7 +3623,8 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(reportAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
 
-        it('retractReport includes delegateAccountID when delegateEmail is provided', () => {
+        it('retractReport includes delegateAccountID when delegateAccountID is provided', () => {
+            // Given a submitted expense report and no personal details for the copilot
             const chatReport: Report = {
                 ...createRandomReport(0, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
             };
@@ -3626,8 +3636,10 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             };
 
-            retractReport(expenseReport, chatReport, undefined, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, DELEGATE_EMAIL, false, undefined);
+            // When the copilot retracts the report
+            retractReport(expenseReport, chatReport, undefined, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, DELEGATE_ACCOUNT_ID, false, undefined);
 
+            // Then the optimistic RETRACTED action carries the copilot's accountID
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3640,7 +3652,45 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(reportAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
 
-        it('approveMoneyRequest includes delegateAccountID when delegateEmail is provided', () => {
+        it('submitMoneyRequestOnSearch includes delegateAccountID when delegateAccountID is provided', () => {
+            // Given an open expense report submitted from Search by a copilot
+            const expenseReport: Report = {
+                ...createRandomReport(1, undefined),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                total: 10000,
+                currency: CONST.CURRENCY.USD,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const policy = {
+                ...createRandomPolicy(Number(expenseReport.policyID), CONST.POLICY.TYPE.TEAM),
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+
+            // When the report is submitted with the copilot's accountID
+            submitMoneyRequestOnSearch({
+                hash: 1,
+                reportList: [expenseReport],
+                policy: [policy],
+                submitterLogin: CARLOS_EMAIL,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+                personalDetailsByLogins: {},
+                delegateAccountID: DELEGATE_ACCOUNT_ID,
+                currentUserAccountID: CARLOS_ACCOUNT_ID,
+            });
+
+            // Then the optimistic SUBMITTED action is attributed to the copilot
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
+            const calls = jest.mocked(API.write).mock.calls;
+            const [, , onyxData] = getRequiredWriteCall(calls, 0);
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`;
+            const reportActionsUpdate = getRequiredOnyxUpdate(onyxData, 'optimisticData', reportActionsKey, Onyx.METHOD.MERGE, true);
+            const reportAction = getRequiredReportAction(reportActionsUpdate);
+            expect(reportAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
+        });
+
+        it('approveMoneyRequest includes delegateAccountID when delegateAccountID is provided', () => {
+            // Given a submitted expense report on a basic approval policy and no personal details for the copilot
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3653,6 +3703,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
             };
 
+            // When the copilot approves the report
             approveMoneyRequest({
                 personalDetailsByLogins: {},
                 rules: undefined,
@@ -3667,14 +3718,14 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: DELEGATE_EMAIL,
-                delegateAccountID: undefined,
+                delegateAccountID: DELEGATE_ACCOUNT_ID,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
                 ownerLogin: undefined,
                 isChatReportArchived: false,
             });
 
+            // Then the optimistic APPROVED action carries the copilot's accountID
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3687,7 +3738,8 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(reportAction.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         });
 
-        it('approveMoneyRequest sets delegateAccountID to undefined when delegateEmail is undefined', () => {
+        it('approveMoneyRequest sets delegateAccountID to undefined when delegateAccountID is undefined', () => {
+            // Given a submitted expense report on a basic approval policy and no copilot
             const expenseReport: Report = {
                 ...createRandomReport(1, undefined),
                 type: CONST.REPORT.TYPE.EXPENSE,
@@ -3700,6 +3752,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
             };
 
+            // When the approver approves the report
             approveMoneyRequest({
                 personalDetailsByLogins: {},
                 rules: undefined,
@@ -3714,7 +3767,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -3722,6 +3774,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 isChatReportArchived: false,
             });
 
+            // Then the optimistic APPROVED action has no copilot
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
             const calls = jest.mocked(API.write).mock.calls;
             const [, , onyxData] = getRequiredWriteCall(calls, 0);
@@ -3772,7 +3825,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -3875,7 +3927,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5152,6 +5203,92 @@ describe('actions/IOU/ReportWorkflow', () => {
         });
     });
 
+    describe('failed approver change', () => {
+        const newApproverAccountID = 4;
+        const policy = createRandomPolicy(1);
+        const report: Report = {
+            ...createRandomReport(1, undefined),
+            reportID: 'failed-approver-change-report',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: policy.id,
+            managerID: CARLOS_ACCOUNT_ID,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+
+        // Earlier tests can leave a request waiting for a response, which would hold up the ones sent here
+        beforeEach(() => resetQueue());
+
+        it.each([
+            {
+                name: 'bypassing the approvers',
+                expectedManagerID: RORY_ACCOUNT_ID,
+                changeApprover: () => assignReportToMe(report, RORY_ACCOUNT_ID, RORY_EMAIL, policy, false, false, false, formatPhoneNumber, undefined),
+            },
+            {
+                name: 'adding an approver',
+                expectedManagerID: newApproverAccountID,
+                changeApprover: () =>
+                    addReportApprover({
+                        report,
+                        newApproverEmail: 'new-approver@expensifail.com',
+                        newApproverAccountID,
+                        accountID: RORY_ACCOUNT_ID,
+                        email: RORY_EMAIL,
+                        policy,
+                        rules: undefined,
+                        hasViolations: false,
+                        isASAPSubmitBetaEnabled: false,
+                        isTrackIntentUser: false,
+                        formatPhoneNumber,
+                    }),
+            },
+        ])('restores the approver and shows an error on the action when $name fails', async ({expectedManagerID, changeApprover}) => {
+            const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const;
+
+            // Given a submitted report and a server that will reject the change
+            await Onyx.set(reportKey, report);
+            mockFetch.pause();
+            mockFetch.fail();
+
+            // When the approver is changed, the action shows before the server answers
+            changeApprover();
+            await waitForBatchedUpdates();
+            expect((await getOnyxValue(reportKey))?.managerID).toBe(expectedManagerID);
+            expect(Object.values((await getOnyxValue(reportActionsKey)) ?? {})).toHaveLength(1);
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the approver is restored and the action has an error, because without one it would look like the change went through
+            expect((await getOnyxValue(reportKey))?.managerID).toBe(CARLOS_ACCOUNT_ID);
+            const reportAction = Object.values((await getOnyxValue(reportActionsKey)) ?? {}).at(0);
+            expect(Object.values(reportAction?.errors ?? {})).toEqual([translateLocal('iou.error.other')]);
+        });
+
+        it('shows the reason the server gives instead of the generic error', async () => {
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const;
+            const serverError = "You don't have permission to change the approver on this report.";
+
+            // Given a server that rejects the change and puts the reason on the action, timestamped after the request was made
+            const serverErrorKey = DateUtils.getMicroseconds() + CONST.MICROSECONDS_PER_MS * CONST.MILLISECONDS_PER_SECOND;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            mockFetch.mockAPICommand(WRITE_COMMANDS.ASSIGN_REPORT_TO_ME, ({reportActionID}) => ({
+                jsonCode: CONST.JSON_CODE.BAD_REQUEST,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: reportActionsKey, value: {[reportActionID]: {errors: {[serverErrorKey]: serverError}}}}],
+            }));
+
+            // When the user bypasses the approvers
+            assignReportToMe(report, RORY_ACCOUNT_ID, RORY_EMAIL, policy, false, false, false, formatPhoneNumber, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the server's reason is the error shown, because it tells the user why the change failed
+            const reportAction = Object.values((await getOnyxValue(reportActionsKey)) ?? {}).at(0);
+            const errors: Errors = Object.fromEntries(Object.entries(reportAction?.errors ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+            expect(Object.values(getLatestErrorMessageField({errors}))).toEqual([serverError]);
+        });
+    });
+
     describe('approveMoneyRequest Submit workspace upgrade', () => {
         const submitPolicyID = 'submit-policy-id';
         const teamPolicyID = 'team-policy-id';
@@ -5165,6 +5302,7 @@ describe('actions/IOU/ReportWorkflow', () => {
         const teamPolicy: Policy = {
             ...createRandomPolicy(Number(teamPolicyID), CONST.POLICY.TYPE.TEAM),
             id: teamPolicyID,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
         };
 
         const createSubmittedExpenseReport = (policyID = submitPolicyID): Report => ({
@@ -5191,7 +5329,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             userBillingGracePeriodEnds: undefined,
             amountOwed: 0,
             ownerBillingGracePeriodEnd: undefined,
-            delegateEmail: undefined,
             delegateAccountID: undefined,
             ownerLogin: undefined,
             allTransactionViolations: undefined,
@@ -5255,6 +5392,50 @@ describe('actions/IOU/ReportWorkflow', () => {
             });
 
             expect(onApproved).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([true, false])('records explicit approval completion (API success: %s)', async (isSuccessful) => {
+            // Given approval feedback has an identity independent of pendingExpenseAction
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Capture the request's outcome updates without sending a request.
+            const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+            const expenseReport = createSubmittedExpenseReport(teamPolicyID);
+            const onApproved = jest.fn();
+            approveMoneyRequest({...createApproveMoneyRequestParams(expenseReport, teamPolicy), onApproved});
+            const [, parameters] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+            const attemptID = String(parameters.approvedReportActionID);
+            const requestData = apiWriteSpy.mock.calls.at(-1)?.[2];
+            const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${expenseReport.reportID}` as const;
+            await Onyx.update(requestData?.optimisticData ?? []);
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]?.isSettled).toBe(false);
+            expect(onApproved).toHaveBeenCalledWith({reportActionID: attemptID, requiresServerValidation: false});
+
+            // When success data or only finally data is applied (ADMIN_REQUIRED skips failureData)
+            if (isSuccessful) {
+                await Onyx.update(requestData?.successData ?? []);
+            }
+            await Onyx.update(requestData?.finallyData ?? []);
+
+            // Then completion cannot mistake a cleared pending action for success
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]).toEqual({isSettled: true, isSuccessful});
+        });
+
+        it('settles approval feedback when the queue gives up and applies only failure data', async () => {
+            // Given a pending approval outcome
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Capture the request's outcome updates without sending a request.
+            const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+            const expenseReport = createSubmittedExpenseReport(teamPolicyID);
+            approveMoneyRequest(createApproveMoneyRequestParams(expenseReport, teamPolicy));
+            const [, parameters] = getRequiredWriteCall(apiWriteSpy.mock.calls);
+            const attemptID = String(parameters.approvedReportActionID);
+            const requestData = apiWriteSpy.mock.calls.at(-1)?.[2];
+            const metadataKey = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${expenseReport.reportID}` as const;
+            await Onyx.update(requestData?.optimisticData ?? []);
+
+            // When the sequential queue abandons the request, which skips finallyData
+            await Onyx.update(requestData?.failureData ?? []);
+
+            // Then the header stops waiting for validation and treats the attempt as failed
+            expect((await getOnyxValue(metadataKey))?.actionFeedback?.[attemptID]).toEqual({isSettled: true, isSuccessful: false});
         });
     });
 
@@ -5394,7 +5575,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5452,7 +5632,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5509,7 +5688,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5559,7 +5737,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5695,7 +5872,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5732,7 +5908,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5767,7 +5942,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5832,7 +6006,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5897,7 +6070,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                         userBillingGracePeriodEnds: undefined,
                         amountOwed: 0,
                         ownerBillingGracePeriodEnd: undefined,
-                        delegateEmail: undefined,
                         delegateAccountID: undefined,
                         isTrackIntentUser: false,
                         allTransactionViolations: undefined,
@@ -5973,7 +6145,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -5986,6 +6157,47 @@ describe('actions/IOU/ReportWorkflow', () => {
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportWithAutoExport.reportID}`);
             expect(updatedReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.APPROVED);
             expect(updatedReport?.nextStep?.autoExport).toEqual(expectedAutoExport);
+        });
+
+        it.each([
+            {approvedAccountIDs: [], expectedStateNum: CONST.REPORT.STATE_NUM.SUBMITTED, expectedManagerID: managerAccountID},
+            {approvedAccountIDs: [managerAccountID], expectedStateNum: CONST.REPORT.STATE_NUM.APPROVED, expectedManagerID: adminAccountID},
+        ])('should predict the approval from who Auth says is done with the report: $approvedAccountIDs', async ({approvedAccountIDs, expectedStateNum, expectedManagerID}) => {
+            // Given the admin, last in the chain, holds the report, while Auth says whether the manager ahead of them
+            // has approved it. A manager who hasn't approved yet can be ahead of the admin when a category rule adds
+            // them after the report reached the admin.
+            const reportHeldByAdmin: Report = {...expenseReport, managerID: adminAccountID, approvedAccountIDs};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportHeldByAdmin.reportID}`, reportHeldByAdmin);
+            await Onyx.set(ONYXKEYS.SESSION, {email: adminEmail, accountID: adminAccountID});
+
+            // When the admin approves it
+            approveMoneyRequest({
+                personalDetailsByLogins,
+                rules: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                expenseReport: reportHeldByAdmin,
+                expenseReportTransactions: [],
+                expenseReportPolicy: policy,
+                currentUserAccountIDParam: adminAccountID,
+                currentUserEmailParam: adminEmail,
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                userBillingGracePeriodEnds: undefined,
+                amountOwed: 0,
+                ownerBillingGracePeriodEnd: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                allTransactionViolations: undefined,
+                ownerLogin: undefined,
+                isChatReportArchived: false,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the report goes on to the manager while they still have to approve it, so the admin isn't offered
+            // Pay on a report that isn't fully approved, and it's approved once the manager is done with it
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportHeldByAdmin.reportID}`);
+            expect(updatedReport?.stateNum).toBe(expectedStateNum);
+            expect(updatedReport?.managerID).toBe(expectedManagerID);
         });
     });
 
@@ -6073,13 +6285,20 @@ describe('actions/IOU/ReportWorkflow', () => {
             await Onyx.clear();
         });
 
+        const getNewExpenseReport = async () => {
+            const allReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+            return Object.values(allReports ?? {}).find((report) => report?.chatReportID === expenseReport.chatReportID && report?.reportID !== expenseReport.reportID);
+        };
+
         it('the new expense report should be an outstanding report when approving partially', async () => {
+            // Given a submitted expense report on a workspace that requires approval
             await Onyx.set(ONYXKEYS.SESSION, {
                 email: adminEmail,
                 accountID: adminAccountID,
             });
 
-            const newExpenseReportID = approveMoneyRequest({
+            // When only part of the report is approved, which moves the rest to a new report
+            approveMoneyRequest({
                 personalDetailsByLogins: {},
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -6094,7 +6313,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 amountOwed: 0,
                 full: false,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -6103,7 +6321,8 @@ describe('actions/IOU/ReportWorkflow', () => {
             });
             await waitForBatchedUpdates();
 
-            const newExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${newExpenseReportID}`);
+            // Then the new report is outstanding, because it still has to be approved
+            const newExpenseReport = await getNewExpenseReport();
             expect(newExpenseReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
             expect(newExpenseReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
         });
@@ -6156,7 +6375,7 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // When only the unheld expenses are approved
             const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReportWithHeldAmount.reportID);
-            const newExpenseReportID = approveMoneyRequest({
+            approveMoneyRequest({
                 expenseReportTransactions,
                 personalDetailsByLogins: {},
                 rules: undefined,
@@ -6171,7 +6390,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 amountOwed: 0,
                 full: false,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 allTransactionViolations: undefined,
@@ -6185,7 +6403,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(approvedReport?.total).toBe(-600);
             expect(approvedReport?.reimbursableTotal).toBe(-600);
 
-            const heldReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${newExpenseReportID}`);
+            const heldReport = await getNewExpenseReport();
             expect(heldReport?.type).toBe(CONST.REPORT.TYPE.EXPENSE);
             expect(heldReport?.total).toBe(-400);
             expect(heldReport?.chatReportID).toBe(expenseReport.chatReportID);
@@ -6325,7 +6543,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 ownerLogin: CURRENT_USER_EMAIL,
@@ -6937,6 +7154,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                     derivedIsEmptyReport: undefined,
                     pendingExpenseActionMetadata: undefined,
                     hasGuidesEmails: false,
+                    isOffline: false,
                 }),
             ).not.toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
         });

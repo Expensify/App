@@ -1,4 +1,4 @@
-/** Returns what Biggest changes groups by, the groupings the user can pick, and a function to pick one, from the saved choice and the workspaces in scope. */
+/** Returns what Biggest changes groups by, the options the user can pick, and a function to pick one, from the saved choice and the workspaces in scope. */
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useInitialOnyxValue from '@hooks/useInitialOnyxValue';
 import useOnyx from '@hooks/useOnyx';
@@ -9,46 +9,57 @@ import INSIGHTS_DASHBOARD_SPECS, {getPoliciesInScope, getVisibleCharts} from '@p
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {InsightsBiggestChangesGroupBy} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDashboardID, InsightsGraphKey} from '@src/types/onyx';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import {useState} from 'react';
 
-type BiggestChangesGroupBy = {
-    groupBy: InsightsBiggestChangesGroupBy;
+import type {InsightsBiggestChangesGroupByOption} from './getInsightsBiggestChangesGroupByOptions';
 
-    /** The user's pick, sent even when it isn't offered, so the backend falls back on its own instead of saving the fallback */
+import getInsightsBiggestChangesGroupByOptions from './getInsightsBiggestChangesGroupByOptions';
+
+type BiggestChangesGroupBy = {
+    option: InsightsBiggestChangesGroupByOption;
+
+    /** The shown grouping, or on Spend the picked or saved one even when it isn't offered, since its backend falls back on its own and would save the fallback over it */
     requestedGroupBy: InsightsBiggestChangesGroupBy;
 
-    options: InsightsBiggestChangesGroupBy[];
+    options: InsightsBiggestChangesGroupByOption[];
 
-    /** Also writes the grouping to the NVP, which panels opened later start with */
+    /** Also writes the grouping to the dashboard's NVP, which panels opened later start with */
     setGroupBy: (groupBy: InsightsBiggestChangesGroupBy) => void;
 };
 
-function useBiggestChangesGroupBy(policyIDs: string[]): BiggestChangesGroupBy {
+function useBiggestChangesGroupBy(dashboardID: InsightsDashboardID, policyIDs: string[]): BiggestChangesGroupBy {
+    const savedGroupByKey = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY : ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY;
     // Read once loaded, so a pick made in another session doesn't switch the open panel
-    const savedGroupBy = useInitialOnyxValue(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY);
+    const savedGroupBy = useInitialOnyxValue(savedGroupByKey);
     const [pickedGroupBy, setPickedGroupBy] = useState<InsightsBiggestChangesGroupBy>();
     const {login} = useCurrentUserPersonalDetails();
-    // Spenders is offered only to people who can see Top spenders in one of the workspaces in scope
-    const [canSeeSpenders = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+    const groupByOptions = getInsightsBiggestChangesGroupByOptions(dashboardID);
+
+    // A grouping is offered only to people who can see its chart in one of the workspaces in scope
+    const optionGraphKeys = new Set(groupByOptions.map((option) => option.graphKey));
+    const [visibleGraphKeys = getEmptyArray<InsightsGraphKey>()] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => {
-            const {supportingCharts, isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND];
-            const topSpenders = supportingCharts.filter(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS);
-            return getVisibleCharts(topSpenders, getPoliciesInScope(policies, policyIDs), login, isPolicyEligible).length > 0;
+            const {supportingCharts, isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+            const optionCharts = supportingCharts.filter(({graphKey}) => optionGraphKeys.has(graphKey));
+            return getVisibleCharts(optionCharts, getPoliciesInScope(policies, policyIDs), login, isPolicyEligible).map(({graphKey}) => graphKey);
         },
     });
-    const options: InsightsBiggestChangesGroupBy[] = canSeeSpenders
-        ? [CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.GROUP_BY.FROM]
-        : [CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT];
+    // Spend requests the saved grouping even when it's hidden, and its backend answers with Categories,
+    // so Categories stays offered for the card to show the rows that load
+    const options = groupByOptions.filter((option) => option.groupBy === CONST.SEARCH.GROUP_BY.CATEGORY || visibleGraphKeys.includes(option.graphKey));
+    const defaultOption = options.at(0) ?? groupByOptions[0];
 
-    const requestedGroupBy = pickedGroupBy ?? savedGroupBy ?? CONST.SEARCH.GROUP_BY.CATEGORY;
-    const groupBy = options.includes(requestedGroupBy) ? requestedGroupBy : CONST.SEARCH.GROUP_BY.CATEGORY;
+    const pickedOrSavedGroupBy = pickedGroupBy ?? savedGroupBy;
+    const option = options.find((visibleOption) => visibleOption.groupBy === pickedOrSavedGroupBy) ?? defaultOption;
+    const requestedGroupBy = dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND ? (pickedOrSavedGroupBy ?? option.groupBy) : option.groupBy;
     const setGroupBy = (newGroupBy: InsightsBiggestChangesGroupBy) => {
         setPickedGroupBy(newGroupBy);
-        setInsightsBiggestChangesGroupBy(newGroupBy);
+        setInsightsBiggestChangesGroupBy(savedGroupByKey, newGroupBy);
     };
-    return {groupBy, requestedGroupBy, options, setGroupBy};
+    return {option, requestedGroupBy, options, setGroupBy};
 }
 
 export default useBiggestChangesGroupBy;

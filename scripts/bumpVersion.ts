@@ -2,7 +2,6 @@ import * as versionUpdater from '@github/libs/versionUpdater';
 import type {SemverLevel} from '@github/libs/versionUpdater';
 
 import type {SemVer} from 'semver';
-import type {PackageJson} from 'type-fest';
 
 import {execSync, exec as originalExec} from 'child_process';
 import {promises as fs} from 'fs';
@@ -15,12 +14,6 @@ import getBuildVersion from 'semver/functions/prerelease';
 import {promisify} from 'util';
 
 const exec = promisify(originalExec);
-
-type ConfigJSON = {
-    meta: {
-        version: string;
-    };
-};
 
 // PlistBuddy executable path
 const PLIST_BUDDY = '/usr/libexec/PlistBuddy';
@@ -41,7 +34,7 @@ function getRepoRoot(): string {
 // Filepath constants
 const ROOT_DIR = getRepoRoot();
 const PACKAGE_JSON_PATH = path.resolve(ROOT_DIR, 'package.json');
-const BUILD_GRADLE_PATH = path.resolve(ROOT_DIR, 'android/app/build.gradle');
+const BUILD_GRADLE_PATH = path.resolve(ROOT_DIR, 'android/app/build.gradle.kts');
 const PLIST_PATH = path.resolve(ROOT_DIR, 'ios/NewExpensify/Info.plist');
 const PLIST_PATH_NSE = path.resolve(ROOT_DIR, 'ios/NotificationServiceExtension/Info.plist');
 const PLIST_PATH_SHARE = path.resolve(ROOT_DIR, 'ios/ShareViewController/Info.plist');
@@ -88,14 +81,14 @@ async function updateAndroid(version: string) {
         const versionNamePattern = '([0-9.-]*)';
         const versionCodePattern = '([0-9]*)';
         const updateBuildGradle = async () => {
-            // build.gradle versions will be prefixed with '10' due to previous versioning
+            // build.gradle.kts versions will be prefixed with '10' due to previous versioning
             const versionCode = generateAndroidVersionCode(version, '10');
 
             console.log(`Updating ${BUILD_GRADLE_PATH}:`, {version, versionCode});
             const fileContent = await fs.readFile(BUILD_GRADLE_PATH, {encoding: 'utf8'});
             const updatedContent = fileContent
-                .replace(new RegExp(`versionName "${versionNamePattern}"`), `versionName "${version}"`)
-                .replace(new RegExp(`versionCode ${versionCodePattern}`), `versionCode ${versionCode}`);
+                .replace(new RegExp(`versionName = "${versionNamePattern}"`), `versionName = "${version}"`)
+                .replace(new RegExp(`versionCode = ${versionCodePattern}`), `versionCode = ${versionCode}`);
             await fs.writeFile(BUILD_GRADLE_PATH, updatedContent, {encoding: 'utf8'});
             console.log(`Updated ${BUILD_GRADLE_PATH}`);
         };
@@ -178,22 +171,26 @@ async function updateNPM(version: string) {
 async function updateConfigJSON(version: string) {
     try {
         console.log(`Updating ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} to ${version}`);
-        const fileContent = JSON.parse(await fs.readFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, {encoding: 'utf8'})) as ConfigJSON;
-        fileContent.meta.version = version;
-        await fs.writeFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, JSON.stringify(fileContent, null, 4), {encoding: 'utf8'});
-        console.log(`Updated ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH}`);
+        const fileContent: unknown = JSON.parse(await fs.readFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, {encoding: 'utf8'}));
+        if (typeof fileContent === 'object' && fileContent !== null && 'meta' in fileContent && typeof fileContent.meta === 'object' && fileContent.meta !== null) {
+            Object.assign(fileContent.meta, {version});
+            await fs.writeFile(MOBILE_EXPENSIFY_CONFIG_JSON_PATH, JSON.stringify(fileContent, null, 4), {encoding: 'utf8'});
+            console.log(`Updated ${MOBILE_EXPENSIFY_CONFIG_JSON_PATH}`);
+            return;
+        }
+        console.error('Error:', `${MOBILE_EXPENSIFY_CONFIG_JSON_PATH} has no meta object`);
     } catch (err) {
         // Log errors and fail gracefully
         if (err instanceof Error) {
             console.error('Error:', err.message);
         }
-        throw new Error('Error updating Mobile-Expensify config.json');
     }
+    throw new Error('Error updating Mobile-Expensify config.json');
 }
 
 async function run(semanticVersionLevel: SemverLevel) {
     // Parse the current version from package.json
-    const {version: previousVersion} = JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, {encoding: 'utf8'})) as PackageJson;
+    const previousVersion = versionUpdater.getPackageJsonVersion(JSON.parse(await fs.readFile(PACKAGE_JSON_PATH, {encoding: 'utf8'})));
     if (!previousVersion) {
         throw new Error('Could not read package.json');
     }

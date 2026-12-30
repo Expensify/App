@@ -17,11 +17,14 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {AnchorPosition} from '@src/styles';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
-import type {ActivityProps, ComponentRef, RefObject} from 'react';
+import type {ComponentRef, RefObject} from 'react';
 
-import React, {Activity, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
+
+import type {FABMenuContextType} from './FABMenuContext';
 
 import {FABMenuContext} from './FABMenuContext';
 
@@ -29,6 +32,7 @@ const FAB_ITEM_ORDER = [
     CONST.FAB_MENU_ITEM_IDS.EXPENSE,
     CONST.FAB_MENU_ITEM_IDS.CREATE_REPORT,
     CONST.FAB_MENU_ITEM_IDS.TRACK_DISTANCE,
+    CONST.FAB_MENU_ITEM_IDS.CREATE_BILL,
     CONST.FAB_MENU_ITEM_IDS.NEW_CHAT,
     CONST.FAB_MENU_ITEM_IDS.INVOICE,
     CONST.FAB_MENU_ITEM_IDS.TRAVEL,
@@ -43,7 +47,7 @@ type FABPopoverMenuProps = {
     onClose: () => void;
 
     /** The button that opened the menu, which gets focus back when it closes */
-    anchorRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    anchorRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     /** Replaces the default placement above a floating action button at the bottom of the sidebar */
     anchorPosition?: AnchorPosition;
@@ -95,8 +99,6 @@ function FABPopoverMenu({
         style: menuPaddingTopStyle,
         additionalPaddingBottom: menuPaddingBottom,
     });
-    const [contentActivityMode, setContentActivityMode] = useState<ActivityProps['mode']>(isVisible ? 'visible' : 'hidden');
-
     const [registeredSet, setRegisteredSet] = useState<ReadonlySet<string>>(new Set());
 
     const registeredItems = FAB_ITEM_ORDER.filter((id) => registeredSet.has(id));
@@ -135,9 +137,15 @@ function FABPopoverMenu({
         onClose();
     };
 
-    const onItemPress = (onSelected: () => void | Promise<void>, options?: {shouldCallAfterModalHide?: boolean}) => {
+    const onItemPress: FABMenuContextType['onItemPress'] = (onSelected, options) => {
         onClose();
-        if (options?.shouldCallAfterModalHide && !isSafari()) {
+        // On a narrow layout an item opens its page or modal only after the menu hides, so iOS shows it (#47341). Safari doesn't wait, so file pickers keep the user gesture (#47991).
+        const shouldWaitForMenuToHide = shouldUseNarrowLayout && !isSafari();
+        if (shouldWaitForMenuToHide && options?.shouldPassMenuHidden) {
+            const {promise: menuHidden, resolve} = Promise.withResolvers<void>();
+            close(resolve);
+            onSelected(menuHidden);
+        } else if (shouldWaitForMenuToHide) {
             close(() => {
                 onSelected();
             });
@@ -166,12 +174,7 @@ function FABPopoverMenu({
                 anchorAlignment={anchorAlignment}
                 onClose={handleClose}
                 isVisible={isVisible}
-                onModalWillShow={() => setContentActivityMode('visible')}
-                onModalHide={() => {
-                    setContentActivityMode('hidden');
-                    onModalHide?.();
-                }}
-                fromSidebarMediumScreen={!shouldUseNarrowLayout}
+                onModalHide={onModalHide}
                 animationIn="fadeIn"
                 animationOut="fadeOut"
                 animationInTiming={CONST.MODAL.ANIMATION_TIMING.FAB_IN}
@@ -187,17 +190,15 @@ function FABPopoverMenu({
                     launcherRef={anchorRef}
                 >
                     <CompactMenuContext.Provider value>
-                        <Activity mode={contentActivityMode}>
-                            <View
-                                style={
-                                    shouldUseNarrowLayout
-                                        ? styles.flexGrow1
-                                        : [styles.createMenuContainer, shouldShowIconTiles && StyleUtils.getWidthStyle(variables.flatNavigationBarCreateMenuWidth), styles.pv0, styles.flex1]
-                                }
-                            >
-                                <View style={bottomSafeAreaPaddingStyle}>{children}</View>
-                            </View>
-                        </Activity>
+                        <View
+                            style={
+                                shouldUseNarrowLayout
+                                    ? styles.flexGrow1
+                                    : [styles.createMenuContainer, shouldShowIconTiles && StyleUtils.getWidthStyle(variables.flatNavigationBarCreateMenuWidth), styles.pv0, styles.flex1]
+                            }
+                        >
+                            <View style={bottomSafeAreaPaddingStyle}>{children}</View>
+                        </View>
                     </CompactMenuContext.Provider>
                 </FocusTrapForModal>
             </PopoverWithMeasuredContent>

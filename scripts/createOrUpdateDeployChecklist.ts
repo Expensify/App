@@ -5,10 +5,9 @@ import type {ChecklistItem, DeployChecklistData} from '@github/libs/DeployCheckl
 import GithubUtils from '@github/libs/GithubUtils';
 import GitUtils from '@github/libs/GitUtils';
 import type {MergedPR, SubmoduleUpdate} from '@github/libs/GitUtils';
+import {getPackageJsonVersion} from '@github/libs/versionUpdater';
 
-import {isRecord} from '@libs/ObjectUtils';
-
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import * as core from '@actions/core';
 import {format} from 'date-fns/format';
 import fs from 'fs';
@@ -192,12 +191,11 @@ async function buildUpdateChecklistParams({
 
 async function run(): Promise<IssuesCreateResponse | void> {
     // Read version at runtime (not via static import) so tests can mock different versions per test case
-    const packageJson: unknown = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-    if (!isRecord(packageJson) || typeof packageJson.version !== 'string') {
+    const newVersion = getPackageJsonVersion(JSON.parse(fs.readFileSync('package.json', 'utf8')));
+    if (!newVersion) {
         core.setFailed('Could not read the version from package.json');
         return;
     }
-    const newVersion = packageJson.version;
     // e.g. '1.2.3-4-staging'
     const newStagingTag = `${newVersion}-staging`;
 

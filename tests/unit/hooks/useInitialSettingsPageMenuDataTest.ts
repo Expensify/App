@@ -32,7 +32,7 @@ jest.mock('@hooks/usePrivateSubscription', () => () => undefined);
 jest.mock('@hooks/useSignOut', () => () => ({signOut: jest.fn(), signOutImmediately: jest.fn()}));
 jest.mock('@libs/actions/ExitSurvey', () => ({resetExitSurveyForm: jest.fn()}));
 jest.mock('@libs/actions/HybridApp', () => ({closeReactNativeApp: jest.fn()}));
-jest.mock('@libs/BankAccountUtils', () => ({hasPartiallySetupBankAccount: jest.fn(), hasPersonalBankAccountMissingInfo: jest.fn()}));
+jest.mock('@libs/BankAccountUtils', () => ({hasPartiallySetupBankAccount: jest.fn(), hasPersonalBankAccountMissingInfo: jest.fn(), hasValidationFailedBankAccount: jest.fn()}));
 jest.mock('@libs/CardUtils', () => ({
     hasCardPendingDigitalWalletApproval: jest.fn(),
     hasPendingExpensifyCardAction: jest.fn(),
@@ -44,7 +44,12 @@ jest.mock('@libs/TryNewDotUtils', () => {
     const actual = jest.requireActual<typeof TryNewDotUtils>('@libs/TryNewDotUtils');
     return {...actual, isTryNewDotLoading: jest.fn(actual.isTryNewDotLoading)};
 });
-jest.mock('@libs/UserUtils', () => ({expensifyLoginsSelector: jest.fn(), getProfilePageBrickRoadIndicator: jest.fn(), hasDeviceManagementError: jest.fn()}));
+jest.mock('@libs/UserUtils', () => ({
+    expensifyLoginsSelector: jest.fn(),
+    getProfilePageBrickRoadIndicator: jest.fn(),
+    hasDeviceManagementError: jest.fn(),
+    hasMissingDisplayName: jest.fn(() => false),
+}));
 jest.mock('@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress', () => () => ({shouldShowAddHomeAddress: false}));
 jest.mock('@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveWiseMoreInfoNeeded', () => () => ({wiseMoreInfoNeededBankAccounts: []}));
 jest.mock('@pages/settings/useSettingsNavigationMenuData', () => () => ({accountMenuItemsData: {items: []}, generalMenuItemsData: {items: []}}));

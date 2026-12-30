@@ -73,7 +73,6 @@ import {getMicroSecondOnyxErrorWithTranslationKey, getMicroSecondTranslationErro
 import fileDownload from '@libs/fileDownload';
 import {getExportFileName} from '@libs/fileDownload/FileUtils';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
-import getDistanceTransactionForPolicyChange from '@libs/getDistanceTransactionForPolicyChange';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import HttpUtils from '@libs/HttpUtils';
 import Log from '@libs/Log';
@@ -86,11 +85,13 @@ import type {LinkToOptions} from '@libs/Navigation/helpers/linkTo/types';
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {getDBTimeWithSkew, getIsOffline as isOfflineNetwork, getServerAnchoredDBTime} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import LocalNotification from '@libs/Notification/LocalNotification';
 import {rand64} from '@libs/NumberUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 import capturePageHTML from '@libs/PageHTMLCapture';
 import {prunePagesToNewestWindow} from '@libs/PaginationUtils';
@@ -102,7 +103,6 @@ import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {isMapOrGPSRequired} from '@libs/PolicyDistanceRatesUtils';
 import {
     getDefaultApprover,
-    hasDependentTags,
     isGroupPolicy,
     getMemberAccountIDsForWorkspace,
     getReimbursementChoice,
@@ -126,13 +126,12 @@ import {
     buildOptimisticChangeFieldAction,
     buildOptimisticChangePolicyReportAction,
     buildOptimisticChatReport,
-    buildOptimisticConciergeAutoSelectDistanceRateReportAction,
-    buildOptimisticModifiedExpenseReportAction,
     buildOptimisticCreatedReportAction,
     buildOptimisticEmptyReport,
     buildOptimisticExportIntegrationAction,
     buildOptimisticGroupChatReport,
     buildOptimisticIOUReportAction,
+    buildOptimisticMergedReportsAction,
     buildOptimisticMovedReportAction,
     buildOptimisticRenamedRoomReportAction,
     buildOptimisticReportPreview,
@@ -173,6 +172,7 @@ import {
     isConciergeChatReport,
     isCurrentUserSubmitter,
     isExpenseReport,
+    isExportInProgress,
     isGroupChat as isGroupChatReportUtils,
     isHiddenForCurrentUser,
     isInvoiceReport,
@@ -184,6 +184,7 @@ import {
     isReportManuallyReimbursed,
     isReportNotFound,
     isSelfDM,
+    isTripRoom,
     getUploadingAttachmentIDsRemovedFromDraft,
     getUploadingAttachmentLabelsRenamedInDraft,
     isValidReportIDFromPath,
@@ -195,21 +196,9 @@ import {
 import {buildOptimisticSnapshotData, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {startSendMessagePhase} from '@libs/telemetry/sendMessageSpans';
-import {
-    getAmount,
-    getCurrency,
-    getConvertedAmount,
-    getNegatedAmountTransaction,
-    hasValidModifiedAmount,
-    isOnHold,
-    isManualDistanceRequest,
-    isOdometerDistanceRequest,
-    recalculateUnreportedTransactionDetails,
-    shouldClearConvertedAmount,
-} from '@libs/TransactionUtils';
+import {getNegatedAmountTransaction, isOnHold, isManualDistanceRequest, isOdometerDistanceRequest, recalculateUnreportedTransactionDetails} from '@libs/TransactionUtils';
 import {appendParam, getSearchParamFromPath} from '@libs/Url';
 import {buildSecureDownloadURL} from '@libs/UrlUtils';
-import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 import Visibility from '@libs/Visibility';
 
 import {showSupportalPermissionDenied} from '@userActions/App';
@@ -218,7 +207,7 @@ import {clearByKey} from '@userActions/CachedPDFPaths';
 import {setDownload} from '@userActions/Download';
 import {close} from '@userActions/Modal';
 import navigateFromNotification from '@userActions/navigateFromNotification';
-import {getAll} from '@userActions/PersistedRequests';
+import {getAll, getAllIncludingOngoing, getClientRequestIndex, onOngoingRequestFinishedByOtherTab, update as updatePersistedRequest} from '@userActions/PersistedRequests';
 import {buildAddMembersToWorkspaceOnyxData, buildRoomMembersOnyxData} from '@userActions/Policy/Member';
 import {createPolicyExpenseChats} from '@userActions/Policy/Policy';
 import type {CurrentUser} from '@userActions/Policy/Policy';
@@ -230,6 +219,7 @@ import {
     resolveOpenReportDuplicationConflictAction,
 } from '@userActions/RequestConflictUtils';
 import {isAnonymousUser} from '@userActions/Session';
+import {buildTaskData} from '@userActions/Task';
 import {getChangeTransactionsReportOnyxData} from '@userActions/Transaction';
 import {onServerDataReady} from '@userActions/Welcome';
 import {getIntroSelectedCompanySize, getOnboardingMessages, markOnboardingCompletedByThisClient} from '@userActions/Welcome/OnboardingFlow';
@@ -251,7 +241,6 @@ import type {
     IntroSelected,
     InvitedEmailsToAccountIDs,
     NewGroupChatDraft,
-    Onboarding,
     OnboardingPurpose,
     OnboardingRHPVariant,
     Pages,
@@ -265,6 +254,7 @@ import type {
     RecentlyUsedReportFields,
     Report,
     ReportAction,
+    ReportLoadingState,
     ReportUserIsTyping,
     Rule,
     Session,
@@ -272,7 +262,7 @@ import type {
     Transaction,
     TransactionViolation,
     TransactionViolations,
-    VisibleReportActionsDerivedValue,
+    VisibleReportActions,
 } from '@src/types/onyx';
 import type {DeferredAttachmentEdit} from '@src/types/onyx/DeferredAttachmentEdits';
 import type {Decision} from '@src/types/onyx/OriginalMessage';
@@ -287,7 +277,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {Dimensions} from '@src/types/utils/Layout';
 
-import type {NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {Connection, NullishDeep, OnyxCollection, OnyxCollectionInputValue, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {isConciergeDescendantSelector} from '@selectors/Report';
@@ -298,8 +288,19 @@ import isEmpty from 'lodash/isEmpty';
 import {DeviceEventEmitter, Linking} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import type {ChangePolicyExpenseData, MoveIOUReportExpenseData} from './PolicyChange';
+
 import {clearDeferredAttachmentEdit, deferAttachmentEdit, startDeferredAttachmentEditReplays} from './DeferredAttachmentEdits';
 import deleteReport from './DeleteReport';
+import {
+    buildDistanceRatePolicyChangeData,
+    buildIOUReportPolicyChangeData,
+    getPolicyChangeReportTotals,
+    getPolicyChangeReportTotalsOnyxValues,
+    getReportTotalsRollbackValue,
+    getStaleConversionOnyxData,
+    isEveryReportTransactionLoaded,
+} from './PolicyChange';
 import {notifyNewAction} from './reportActionSubscribers';
 
 type Video = Dimensions & {
@@ -404,9 +405,8 @@ type OpenReportActionBaseParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean;
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
+    hasCompletedGuidedSetupFlow: boolean | undefined;
 
     hasReportActions: boolean | undefined;
 
@@ -431,6 +431,12 @@ type OpenReportActionBaseParams = {
     /** The accountID of the copilot acting on behalf of the current user, if any */
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number;
+
+    /** Whether the guided setup should create the "Review your workspace settings" task already completed */
+    shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean;
+
+    /** Records the result under this ID in OPEN_REPORT_RESULT, once the response is stored in Onyx or the request failed */
+    openReportResultID?: string;
 };
 
 type OpenReportActionParams = OpenReportActionBaseParams &
@@ -463,15 +469,13 @@ type AddCommentParams = {
     isInSidePanel?: boolean;
     sidePanelContext?: SidePanelContext;
     pregeneratedResponseParams?: PregeneratedResponseParams;
-    /** Sanitized HTML answer to show immediately in the Concierge reply thread. */
-    preloadedResponse?: string;
     reportActionID?: string;
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type AddActionsParams = {
@@ -486,15 +490,13 @@ type AddActionsParams = {
     isInSidePanel?: boolean;
     sidePanelContext?: SidePanelContext;
     pregeneratedResponseParams?: PregeneratedResponseParams;
-    /** Sanitized HTML answer to show immediately in the Concierge reply thread. */
-    preloadedResponse?: string;
     reportActionID?: string;
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -513,7 +515,7 @@ type AddAttachmentWithCommentParams = {
     conciergeThreadReportID?: string;
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
-    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
+    openInSidePanel?: (reportID: string) => void;
 };
 
 type MergeReportsProps = {
@@ -648,22 +650,127 @@ Linking.getInitialURL().then((url) => {
     reportIDDeeplinkedFromOldDot = processReportIDDeeplink(url ?? '');
 });
 
-let onboarding: OnyxEntry<Onboarding>;
-Onyx.connect({
-    key: ONYXKEYS.NVP_ONBOARDING,
-    callback: (val) => {
-        if (Array.isArray(val)) {
-            return;
-        }
-        onboarding = val;
-    },
-});
-
 // We use connectWithoutView because `allAttachments` doesn't affect the UI rendering, it's only used to retrieve attachment local source when deleting a comment
 let allAttachments: OnyxCollection<Attachment> = {};
 Onyx.connectWithoutView({
     key: ONYXKEYS.COLLECTION.ATTACHMENT,
     callback: (value) => (allAttachments = value),
+});
+
+// We use connectWithoutView because these loading states are only read by the handler below, not rendered
+let allReportLoadingStates: OnyxCollection<ReportLoadingState> = {};
+Onyx.connectWithoutView({
+    key: ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE,
+    callback: (value) => (allReportLoadingStates = value),
+});
+
+// Far longer than a waiting tab needs, since `created` is when the request was made and it can sit in the offline queue before it runs
+const OPEN_REPORT_RESULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** The result IDs the leader will record for this OpenReport, read from the updates it writes once the response is stored */
+function getExpectedOpenReportResultIDs(request: AnyRequest): string[] {
+    const resultIDs: string[] = [];
+    for (const update of request.responseStoredData ?? []) {
+        const value: unknown = update.value;
+        if (typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT) && isRecord(value) && typeof value.id === 'string') {
+            resultIDs.push(value.id);
+        }
+    }
+    return resultIDs;
+}
+
+/** The result ID the leader will record for this OpenReport on a linked message, which records only one */
+function getExpectedOpenReportResultID(request: AnyRequest): string | undefined {
+    return getExpectedOpenReportResultIDs(request).at(0);
+}
+
+// In a tab that isn't the leader, the leader sends OpenReport and applies the response only in its own memory, so the
+// RAM-only loading state never clears here. Settle it once the leader is done.
+onOngoingRequestFinishedByOtherTab((request, wasQueuedAgain) => {
+    if (request.command !== WRITE_COMMANDS.OPEN_REPORT) {
+        return;
+    }
+    const reportID = typeof request.data?.reportID === 'string' ? request.data.reportID : undefined;
+    if (!reportID) {
+        return;
+    }
+
+    // Settle only while this tab is still loading the report and no other OpenReport for it is pending, since that one
+    // settles the report when it finishes. Ignore this tab's own copy of the request that just finished.
+    const finishedRequestIndex = getClientRequestIndex(request);
+    const canSettleReportLoading = () =>
+        allReportLoadingStates?.[`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`]?.isLoadingInitialReportActions === true &&
+        !getAllIncludingOngoing().some(
+            (pendingRequest) =>
+                pendingRequest.command === WRITE_COMMANDS.OPEN_REPORT && pendingRequest.data?.reportID === reportID && getClientRequestIndex(pendingRequest) !== finishedRequestIndex,
+        );
+    if (!canSettleReportLoading()) {
+        return;
+    }
+
+    const linkedReportActionID = typeof request.data?.reportActionID === 'string' ? request.data.reportActionID : undefined;
+    if (!linkedReportActionID) {
+        // The leader retries a request it put back in the queue, so wait for it to finish
+        if (!wasQueuedAgain) {
+            markLocalReportActionsAsLoaded(reportID);
+        }
+        return;
+    }
+
+    // The response lands a moment after the request clears. Wait for the linked message, so the list doesn't treat it as
+    // missing and jump to the end. Check again when it arrives, since the user may have reopened the report or signed out.
+    // We use connectWithoutView because this is a one-time wait in action code.
+    // The message may never come (deleted, hidden, or the request failed), so also stop once the leader records the result.
+    // A request put back in the queue starts waiting too, since running out of retries won't clear the ongoing request again.
+    const expectedResultID = getExpectedOpenReportResultID(request);
+    const connections: Connection[] = [];
+    let isSettled = false;
+    const settle = (hasFailed = false) => {
+        if (isSettled) {
+            return;
+        }
+        isSettled = true;
+        for (const connection of connections) {
+            connection.unsubscribe();
+        }
+        // Only this tab reads the result, so drop it once settled. One written after this expires at a later startup.
+        if (expectedResultID) {
+            Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${expectedResultID}`, null);
+        }
+        if (!canSettleReportLoading()) {
+            return;
+        }
+        // Match the leader's failure data, which stops loading without marking the actions as loaded
+        if (hasFailed) {
+            Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false});
+            return;
+        }
+        markLocalReportActionsAsLoaded(reportID);
+    };
+    connections.push(
+        Onyx.connectWithoutView({
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+            callback: (reportActions) => {
+                if (!reportActions?.[linkedReportActionID]) {
+                    return;
+                }
+                settle();
+            },
+        }),
+    );
+    if (expectedResultID) {
+        connections.push(
+            Onyx.connectWithoutView({
+                key: `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${expectedResultID}`,
+                callback: (result) => {
+                    if (result?.id !== expectedResultID) {
+                        return;
+                    }
+                    settle(result.hasFailed);
+                },
+            }),
+        );
+    }
 });
 
 // We use connectWithoutView because the currency list here only feeds the optimistic IOU action that openReport builds
@@ -962,7 +1069,6 @@ function addActions({
     isInSidePanel = false,
     sidePanelContext,
     pregeneratedResponseParams,
-    preloadedResponse,
     reportActionID,
     delegateAccountID,
     conciergeReportID,
@@ -1039,28 +1145,6 @@ function addActions({
         // And the API command needs to go to the new API which supports combining both text and attachments in a single report action
         commandName = WRITE_COMMANDS.ADD_TEXT_AND_ATTACHMENT;
     }
-
-    const replyReportID = conciergeThreadReportID ?? reportID;
-    const preloadedConciergeAction =
-        preloadedResponse && isConciergeChat && !file
-            ? buildOptimisticAddCommentReportAction({
-                  text: preloadedResponse,
-                  isHTML: true,
-                  actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-                  reportID: replyReportID,
-                  currentUserAccountID,
-                  delegateAccountIDParam: delegateAccountID,
-                  anchorCreatedToServer: true,
-                  lastActionCreated: reportCommentAction?.created,
-              })
-            : undefined;
-    const resolvedPregeneratedResponseParams = preloadedConciergeAction
-        ? {
-              optimisticConciergeReportActionID: preloadedConciergeAction.reportAction.reportActionID,
-              optimisticConciergeCreated: preloadedConciergeAction.reportAction.created,
-              pregeneratedResponse: preloadedConciergeAction.commentText,
-          }
-        : pregeneratedResponseParams;
 
     // Store all markdown text attachments i.e `![](https://images.unsplash.com/...)`
     const resolvedReportActionID = file ? attachmentAction?.reportActionID : reportCommentAction?.reportActionID;
@@ -1146,7 +1230,7 @@ function addActions({
 
     // FullStory can't capture keyboard events, so emit a custom event to track every Concierge message, including Enter-key sends
     if (isConciergeChat) {
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys.
+        // eslint-disable-next-line hosted/naming-convention -- FullStory schema uses external snake_case keys.
         trackFullstoryEvent(CONST.FULLSTORY.EVENT.CONCIERGE_MESSAGE_SENT, {has_attachment: !!file});
     }
 
@@ -1180,7 +1264,7 @@ function addActions({
         isConciergeChat ||
         (!!conciergeReportID && (reportForAction.parentReportID === conciergeReportID || isConciergeDescendantSelector(reportForAction.parentReportID, conciergeReportID)(allReports)));
     const isConciergeConversation = isConciergeDMOrThread || isAdminRoom(reportForAction);
-    if (isConciergeConversation && !resolvedPregeneratedResponseParams && resolvedReportActionID) {
+    if (isConciergeConversation && !pregeneratedResponseParams && resolvedReportActionID) {
         parameters.optimisticConciergeReportActionID = rand64();
         trackConciergeResponse({
             accountID: currentUserAccountID,
@@ -1191,10 +1275,10 @@ function addActions({
     }
 
     // Add pregenerated params
-    if (resolvedPregeneratedResponseParams) {
-        parameters.optimisticConciergeReportActionID = resolvedPregeneratedResponseParams.optimisticConciergeReportActionID;
-        parameters.optimisticConciergeCreated = resolvedPregeneratedResponseParams.optimisticConciergeCreated;
-        parameters.pregeneratedResponse = resolvedPregeneratedResponseParams.pregeneratedResponse;
+    if (pregeneratedResponseParams) {
+        parameters.optimisticConciergeReportActionID = pregeneratedResponseParams.optimisticConciergeReportActionID;
+        parameters.optimisticConciergeCreated = pregeneratedResponseParams.optimisticConciergeCreated;
+        parameters.pregeneratedResponse = pregeneratedResponseParams.pregeneratedResponse;
     }
 
     const optimisticData: Array<
@@ -1263,8 +1347,8 @@ function addActions({
     }
 
     // In case of error, remove the optimistic Concierge response
-    if (resolvedPregeneratedResponseParams && !preloadedConciergeAction) {
-        failureReportActions[resolvedPregeneratedResponseParams.optimisticConciergeReportActionID] = null;
+    if (pregeneratedResponseParams) {
+        failureReportActions[pregeneratedResponseParams.optimisticConciergeReportActionID] = null;
     }
 
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
@@ -1325,10 +1409,7 @@ function addActions({
             {
                 onyxMethod: Onyx.METHOD.SET,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeThreadReportID}`,
-                value: {
-                    [optimisticThreadCreatedAction.reportActionID]: optimisticThreadCreatedAction,
-                    ...(preloadedConciergeAction && {[preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction}),
-                },
+                value: {[optimisticThreadCreatedAction.reportActionID]: optimisticThreadCreatedAction},
             },
             {
                 onyxMethod: Onyx.METHOD.SET,
@@ -1392,33 +1473,13 @@ function addActions({
         );
     }
 
-    if (preloadedConciergeAction) {
-        // Keep the answer in the same optimistic write as its question and thread, so failures roll them back together.
-        if (!conciergeThreadReportID) {
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`,
-                value: {[preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction},
-            });
-        }
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`,
-            value: {[preloadedConciergeAction.reportAction.reportActionID]: null},
-        });
-        snapshotDataToStore[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`] = {
-            ...snapshotDataToStore[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}`],
-            [preloadedConciergeAction.reportAction.reportActionID]: preloadedConciergeAction.reportAction,
-        };
-    }
-
     const optimisticSnapshotUpdate = buildOptimisticSnapshotData(CONST.SEARCH.DATA_TYPES.CHAT, snapshotDataToStore);
     if (optimisticSnapshotUpdate) {
         optimisticData.push(optimisticSnapshotUpdate);
     }
 
-    // Pregenerated and preloaded replies already show their own answer, so only questions waiting on Concierge track a turn here.
-    const conciergeProcessingReportID = isConciergeDMOrThread && !resolvedPregeneratedResponseParams ? (conciergeThreadReportID ?? reportID) : undefined;
+    // Pregenerated replies already show their own answer, so only questions waiting on Concierge track a turn here.
+    const conciergeProcessingReportID = isConciergeDMOrThread && !pregeneratedResponseParams ? (conciergeThreadReportID ?? reportID) : undefined;
     if (conciergeProcessingReportID && resolvedReportActionID && parameters.optimisticConciergeReportActionID) {
         AgentZeroOptimisticStore.addTurn(conciergeProcessingReportID, CONST.ACCOUNT_ID.CONCIERGE, conciergeThreadReportID ? null : (lastVisibleAction?.reportActionID ?? null), {
             questionReportActionID: resolvedReportActionID,
@@ -1436,16 +1497,14 @@ function addActions({
 
     if (conciergeThreadReportID && resolvedReportActionID) {
         Onyx.update(conciergeThreadOnyxData).then(() => {
-            const conciergeReportActionID = preloadedConciergeAction?.reportAction.reportActionID;
             if (openInSidePanel) {
-                openInSidePanel(conciergeThreadReportID, conciergeReportActionID);
+                openInSidePanel(conciergeThreadReportID);
                 return;
             }
-            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: conciergeReportActionID}));
+            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID}));
         });
     }
     notifyNewAction(resolvedNotifyReportID, lastAction, lastAction?.actorAccountID === currentUserAccountID);
-    return preloadedConciergeAction?.reportAction.reportActionID;
 }
 
 /** Add an attachment with an optional comment to a report */
@@ -1545,7 +1604,6 @@ function addComment({
     isInSidePanel,
     sidePanelContext,
     pregeneratedResponseParams,
-    preloadedResponse,
     reportActionID,
     delegateAccountID,
     conciergeReportID,
@@ -1555,7 +1613,7 @@ function addComment({
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
     }
-    return addActions({
+    addActions({
         report,
         notifyReportID,
         ancestors,
@@ -1564,7 +1622,6 @@ function addComment({
         text,
         isInSidePanel,
         pregeneratedResponseParams,
-        preloadedResponse,
         reportActionID,
         delegateAccountID,
         sidePanelContext,
@@ -1750,7 +1807,7 @@ type GuidedSetupReportOnyxKey = typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXK
 type GuidedSetupOptimisticOnyxUpdate = OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.NVP_INTRO_SELECTED | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.COLLECTION.POLICY>;
 
 type GuidedSetupSuccessOnyxUpdate =
-    | OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING>
+    | OnyxUpdate<GuidedSetupReportOnyxKey | typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_ONBOARDING | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY>
     | PersonalDetailsUtils.PersonalDetailsOnyxUpdate;
 
 type GuidedSetupFailureOnyxUpdate =
@@ -1777,6 +1834,15 @@ function buildParticipantInfoFromAccountIDs(accountIDs: number[], personalDetail
     });
 }
 
+function isOpenReportWithGuidedSetupData(request: AnyRequest): boolean {
+    return request.command === WRITE_COMMANDS.OPEN_REPORT && !!request.data?.guidedSetupData;
+}
+
+/** Returns a copy of the tasks with the task of the given type marked as already completed */
+function markTaskAsAutoCompleted(tasks: OnboardingMessage['tasks'], taskType: OnboardingMessage['tasks'][number]['type']): OnboardingMessage['tasks'] {
+    return tasks.map((task) => (task.type === taskType ? {...task, autoCompleted: true} : task));
+}
+
 /**
  * Prepares guided setup data for an OpenReport request when onboarding is not yet completed.
  * Returns the onyx data arrays and guidedSetupData string to include in the API parameters,
@@ -1787,21 +1853,20 @@ function getGuidedSetupDataForOpenReport(
     // TODO: undefined will be removed once all openReport callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID: number | undefined,
     conciergeChat: OnyxEntry<Report>,
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    isSelfTourViewed?: boolean,
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean,
+    isSelfTourViewed: boolean | undefined,
+    hasCompletedGuidedSetupFlow: boolean | undefined,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
+    shouldAutoCompleteReviewWorkspaceSettingsTask?: boolean,
 ): GuidedSetupDataForOpenReport | undefined {
     const isInviteOnboardingComplete = introSelected?.isInviteOnboardingComplete ?? false;
-    const isOnboardingCompleted = hasCompletedGuidedSetupFlow ?? onboarding?.hasCompletedGuidedSetupFlow ?? false;
+    const isOnboardingCompleted = hasCompletedGuidedSetupFlow ?? false;
     const isPendingInviteOnboarding = isSupportedPendingInviteOnboarding(introSelected);
 
     // Some cases we can have two open report requests with guide setup data because isInviteOnboardingComplete is not updated completely.
     // Then we need to check the list request and prevent the guided setup data from being duplicated.
     const allPersistedRequests = getAll();
-    const hasOpenReportWithGuidedSetupData = allPersistedRequests.some((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.guidedSetupData);
+    const hasOpenReportWithGuidedSetupData = allPersistedRequests.some(isOpenReportWithGuidedSetupData);
 
     // Prepare guided setup data only when nvp_introSelected is set and regular onboarding is pending or a supported invite onboarding flow still needs to run.
     // OldDot users will never have nvp_introSelected set, so they will not see guided setup messages.
@@ -1817,8 +1882,12 @@ function getGuidedSetupDataForOpenReport(
 
     const onboardingMessage = getOnboardingMessages().onboardingMessages[choice];
     if (choice === CONST.ONBOARDING_CHOICES.CHAT_SPLIT) {
-        const updatedTasks = onboardingMessage.tasks.map((task) => (task.type === 'startChat' ? {...task, autoCompleted: true} : task));
-        onboardingMessage.tasks = updatedTasks;
+        onboardingMessage.tasks = markTaskAsAutoCompleted(onboardingMessage.tasks, CONST.ONBOARDING_TASK_TYPE.START_CHAT);
+    }
+
+    // The user already reviewed their workspace settings before this guided setup ran, so create that task already completed.
+    if (shouldAutoCompleteReviewWorkspaceSettingsTask) {
+        onboardingMessage.tasks = markTaskAsAutoCompleted(onboardingMessage.tasks, CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
     }
 
     const onboardingData = prepareOnboardingOnyxData({
@@ -1849,9 +1918,86 @@ function getGuidedSetupDataForOpenReport(
             },
         ],
         successData: onboardingData.successData,
-        failureData: onboardingData.failureData as GuidedSetupFailureOnyxUpdate[],
+        failureData: [
+            ...onboardingData.failureData,
+            // Lets a later OpenReport run the guided setup again when this one fails.
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.NVP_INTRO_SELECTED,
+                value: {
+                    isInviteOnboardingComplete: false,
+                },
+            },
+        ] as GuidedSetupFailureOnyxUpdate[],
         guidedSetupData: JSON.stringify(onboardingData.guidedSetupData),
     };
+}
+
+function isGuidedSetupTask(item: unknown): item is GuidedSetupTask {
+    return typeof item === 'object' && item !== null && 'type' in item && item.type === 'task';
+}
+
+/**
+ * Completes the "Review your workspace settings" task inside an OpenReport that is already queued with guided setup data.
+ * No other OpenReport gets that data while it waits, so the queued one is what creates the task.
+ */
+function completeReviewWorkspaceSettingsTaskInQueuedGuidedSetup() {
+    const persistedRequests = getAll();
+    const requestIndex = persistedRequests.findIndex(isOpenReportWithGuidedSetupData);
+    if (requestIndex === -1) {
+        return;
+    }
+
+    const request = persistedRequests.at(requestIndex);
+    const queuedGuidedSetupData = request?.data?.guidedSetupData;
+    if (!request || typeof queuedGuidedSetupData !== 'string') {
+        return;
+    }
+
+    // This runs inside a settings save, so unreadable queued data must not stop the save
+    let guidedSetupData: unknown;
+    try {
+        guidedSetupData = JSON.parse(queuedGuidedSetupData);
+    } catch (error) {
+        Log.warn('[Report] Could not read the queued guided setup data', {error});
+        return;
+    }
+    if (!Array.isArray(guidedSetupData)) {
+        return;
+    }
+
+    const tasks = guidedSetupData.filter(isGuidedSetupTask);
+    const reviewWorkspaceSettingsTask = tasks.find((task) => task.task === CONST.ONBOARDING_TASK_TYPE.REVIEW_WORKSPACE_SETTINGS);
+    if (!reviewWorkspaceSettingsTask || reviewWorkspaceSettingsTask.completedTaskReportActionID) {
+        return;
+    }
+
+    const {taskReportID, parentReportID, parentReportActionID} = reviewWorkspaceSettingsTask;
+    const hasOtherOpenTask = tasks.some((task) => task !== reviewWorkspaceSettingsTask && !task.completedTaskReportActionID);
+    const {optimisticData, successData, failureData, parameters} = buildTaskData(
+        {reportID: taskReportID, parentReportID, parentReportActionID},
+        taskReportID,
+        // The queued guided setup already marked Concierge as having open tasks, this one included
+        true,
+        hasOtherOpenTask,
+        undefined,
+        undefined,
+        // The guided setup posts its tasks as Concierge, so the backend attributes this completion to Concierge too.
+        CONST.ACCOUNT_ID.CONCIERGE,
+    );
+    const updatedGuidedSetupData = guidedSetupData.map((item: unknown) =>
+        item === reviewWorkspaceSettingsTask ? {...reviewWorkspaceSettingsTask, completedTaskReportActionID: parameters.completedTaskReportActionID} : item,
+    );
+    // The queued request's own failure data already removes the task, so only its preview in Concierge needs undoing
+    const taskPreviewFailureData = failureData.filter((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`);
+
+    Onyx.update(optimisticData);
+    updatePersistedRequest(requestIndex, {
+        ...request,
+        data: {...request.data, guidedSetupData: JSON.stringify(updatedGuidedSetupData)},
+        successData: [...(request.successData ?? []), ...successData],
+        failureData: [...(request.failureData ?? []), ...taskPreviewFailureData],
+    });
 }
 
 /**
@@ -1889,6 +2035,8 @@ function openReport(params: OpenReportActionParams) {
         conciergeChat,
         fullPolicySnapshot,
         delegateAccountID,
+        shouldAutoCompleteReviewWorkspaceSettingsTask,
+        openReportResultID: requestedResultID,
     } = params;
     if (!reportID) {
         return;
@@ -1965,6 +2113,7 @@ function openReport(params: OpenReportActionParams) {
               | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
               | typeof ONYXKEYS.COLLECTION.POLICY
               | typeof ONYXKEYS.NVP_ONBOARDING
+              | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY
               | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
@@ -1998,6 +2147,7 @@ function openReport(params: OpenReportActionParams) {
               | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
               | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
               | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+              | typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [
@@ -2009,6 +2159,30 @@ function openReport(params: OpenReportActionParams) {
             },
         },
     ];
+
+    // A request for the newest page replaces a queued one, so it also has to record the results that the queued one's callers wait for. They can be in another tab.
+    const replacedRequest = reportActionID
+        ? undefined
+        : getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === reportID && !request.data?.reportActionID);
+    const openReportResultIDs = replacedRequest ? getExpectedOpenReportResultIDs(replacedRequest) : [];
+    if (requestedResultID) {
+        openReportResultIDs.push(requestedResultID);
+    } else if (reportActionID) {
+        // Keyed by the request, so a later write for another OpenReport of the same report can't overwrite this one's result
+        openReportResultIDs.push(rand64());
+    }
+
+    // Lets a tab that isn't the leader stop waiting for a message that never comes. On success it lands after the response's data is stored.
+    let responseStoredData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT>> | undefined;
+    if (openReportResultIDs.length > 0) {
+        const created = Date.now();
+        responseStoredData = [];
+        for (const openReportResultID of openReportResultIDs) {
+            const openReportResultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${openReportResultID}` as const;
+            responseStoredData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created}});
+            failureData.push({onyxMethod: Onyx.METHOD.SET, key: openReportResultKey, value: {id: openReportResultID, created, hasFailed: true}});
+        }
+    }
 
     if (isNewThread) {
         failureData.push({
@@ -2173,12 +2347,23 @@ function openReport(params: OpenReportActionParams) {
         });
     }
 
-    const guidedSetup = getGuidedSetupDataForOpenReport(introSelected, currentUserAccountID, conciergeChat, isSelfTourViewed, hasCompletedGuidedSetupFlow, delegateAccountID);
+    const guidedSetup = getGuidedSetupDataForOpenReport(
+        introSelected,
+        currentUserAccountID,
+        conciergeChat,
+        isSelfTourViewed,
+        hasCompletedGuidedSetupFlow,
+        delegateAccountID,
+        shouldAutoCompleteReviewWorkspaceSettingsTask,
+    );
     if (guidedSetup) {
         optimisticData.push(...guidedSetup.optimisticData);
         successData.push(...guidedSetup.successData);
         failureData.push(...guidedSetup.failureData);
         parameters.guidedSetupData = guidedSetup.guidedSetupData;
+    } else if (shouldAutoCompleteReviewWorkspaceSettingsTask) {
+        // A guided setup already in the queue is the one that creates the task, so it has to create it completed
+        completeReviewWorkspaceSettingsTaskInQueuedGuidedSetup();
     }
 
     if (isFromDeepLink) {
@@ -2344,10 +2529,10 @@ function openReport(params: OpenReportActionParams) {
             value: false,
         });
 
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData}, paginationConfig);
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, responseStoredData}, paginationConfig);
     } else {
         // eslint-disable-next-line rulesdir/no-multiple-api-calls
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData}, paginationConfig, {
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData, responseStoredData}, paginationConfig, {
             checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters),
         });
     }
@@ -2453,6 +2638,7 @@ function createGroupChat({
               | typeof ONYXKEYS.COLLECTION.POLICY
               | typeof ONYXKEYS.NVP_ONBOARDING
               | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
+              | typeof ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [
@@ -2666,9 +2852,8 @@ type CreateTransactionThreadReportParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
-    // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
-    hasCompletedGuidedSetupFlow?: boolean;
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
+    hasCompletedGuidedSetupFlow: boolean | undefined;
 
     conciergeChat: OnyxEntry<Report>;
 
@@ -3560,10 +3745,24 @@ function readNewestAction(reportID: string | undefined, isReportActionsLoaded: b
     }
 }
 
+type MarkCommentAsUnreadParams = {
+    reportID: string | undefined;
+
+    /** The report to mark unread. Its last visible action sets the new read time, and its current read state is restored if the request fails */
+    report: OnyxEntry<Report>;
+
+    /** The report's one-transaction thread, if it has one, whose last visible action and read state count as the report's */
+    oneTransactionThreadReport: OnyxEntry<Report>;
+
+    reportActions: OnyxEntry<ReportActions>;
+    reportAction: ReportAction;
+    currentUserAccountID: number;
+};
+
 /**
  * Sets the last read time on a report
  */
-function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEntry<ReportActions>, reportAction: ReportAction, currentUserAccountID: number, isOffline: boolean) {
+function markCommentAsUnread({reportID, report, oneTransactionThreadReport: transactionThreadReport, reportActions, reportAction, currentUserAccountID}: MarkCommentAsUnreadParams) {
     if (!reportID) {
         Log.warn('7339cd6c-3263-4f89-98e5-730f0be15784 Invalid report passed to MarkCommentAsUnread. Not calling the API because it wil fail.');
         return;
@@ -3583,10 +3782,7 @@ function markCommentAsUnread(reportID: string | undefined, reportActions: OnyxEn
     const unreadCandidates = eligibleReportActions.length > 0 ? eligibleReportActions : reportActionsFromOtherUsers;
     const latestReportActionFromOtherUsers = unreadCandidates.reduce((latest: ReportAction | null, current) => (!latest || current.created > latest.created ? current : latest), null);
 
-    const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-    const chatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];
-    const transactionThreadReportID = ReportActionsUtils.getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline);
-    const transactionThreadReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`];
+    const transactionThreadReportID = transactionThreadReport?.reportID;
 
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(report, transactionThreadReport);
     const otherUserActionTime = latestReportActionFromOtherUsers?.created;
@@ -3826,7 +4022,7 @@ type DeleteReportCommentParams = {
     currentEmail: string;
     isOffline: boolean;
     currentUserAccountID: number;
-    visibleReportActionsData?: VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: VisibleReportActions;
 };
 
 /** Deletes a comment from the report, basically sets it as empty string */
@@ -3951,13 +4147,13 @@ function deleteReportComment({
         ...optimisticLastReportData,
     };
 
-    const didCommentMentionCurrentUser = ReportActionsUtils.didMessageMentionCurrentUser(reportAction, currentEmail);
+    const didCommentMentionCurrentUser = ReportActionsUtils.didMessageMentionCurrentUser(reportAction, currentEmail, currentUserAccountID);
     if (didCommentMentionCurrentUser && reportAction.created === report?.lastMentionedTime) {
         const latestMentionedReportAction = Object.values(originalReportActions ?? {}).find(
             (action) =>
                 action.reportActionID !== reportAction.reportActionID &&
-                ReportActionsUtils.didMessageMentionCurrentUser(action, currentEmail) &&
-                ReportActionsUtils.isReportActionVisible(action, reportID, undefined, visibleReportActionsData),
+                ReportActionsUtils.didMessageMentionCurrentUser(action, currentEmail, currentUserAccountID) &&
+                ReportActionsUtils.isReportActionVisible(action, reportID, undefined, visibleReportActionsData, currentUserAccountID),
         );
         optimisticReport.lastMentionedTime = latestMentionedReportAction?.created ?? null;
     }
@@ -5117,6 +5313,8 @@ type BuildNewReportOptimisticDataParams = {
     rules: OnyxCollection<Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;
     reportName?: string;
+    /** Hashes of other searches whose results should also get the new report, e.g. a cached one the user is sent to next. */
+    additionalSnapshotHashes?: number[];
 };
 
 function buildNewReportOptimisticData({
@@ -5132,6 +5330,7 @@ function buildNewReportOptimisticData({
     rules,
     personalDetailsByLogins,
     reportName,
+    additionalSnapshotHashes,
 }: BuildNewReportOptimisticDataParams) {
     const {accountID, login, email} = ownerPersonalDetails;
     const timeOfCreation = DateUtils.getDBTime();
@@ -5271,18 +5470,21 @@ function buildNewReportOptimisticData({
     }
 
     const currentSearchQueryJSON = getCurrentSearchQueryJSON();
-    if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+    const reportsSnapshotHashes = [...(currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? [currentSearchQueryJSON.hash] : []), ...(additionalSnapshotHashes ?? [])];
+    for (const snapshotHash of reportsSnapshotHashes) {
         // Initializing as an empty typed object to allow dynamic key assignment resolves TypeScript type inference issue
         const optimisticSnapshotData: SearchResultDataType = {};
         optimisticSnapshotData[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = optimisticReportData;
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${currentSearchQueryJSON.hash}` as const,
+            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}` as const,
             value: {
                 data: optimisticSnapshotData,
             },
         });
-    } else if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.CHAT) {
+    }
+
+    if (currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.CHAT) {
         // Building this object sequentially resolves TypeScript type inference issues
         const optimisticSnapshotData: SearchResultDataType = {};
         if (parentReport) {
@@ -5383,6 +5585,7 @@ type CreateNewReportParams = {
     shouldDismissEmptyReportsConfirmation?: boolean;
     managedCardTransactionID?: string;
     reportName?: string;
+    additionalSnapshotHashes?: number[];
 };
 
 function createNewReport({
@@ -5398,6 +5601,7 @@ function createNewReport({
     shouldDismissEmptyReportsConfirmation,
     managedCardTransactionID,
     reportName,
+    additionalSnapshotHashes,
 }: CreateNewReportParams) {
     const optimisticReportID = generateReportID();
     const reportActionID = rand64();
@@ -5416,6 +5620,7 @@ function createNewReport({
         rules,
         personalDetailsByLogins,
         reportName,
+        additionalSnapshotHashes,
     });
 
     if (shouldDismissEmptyReportsConfirmation) {
@@ -5940,7 +6145,7 @@ function shouldShowReportActionNotification(
     }
 
     // If this is a whisper targeted to someone else, don't show it
-    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action)) {
+    if (action && ReportActionsUtils.isWhisperActionTargetedToOthers(action, currentUserAccountID)) {
         Log.info(`${tag} No notification because the action is whispered to someone else`, false);
         return false;
     }
@@ -6283,6 +6488,12 @@ function leaveRoom(
     };
 
     API.write(WRITE_COMMANDS.LEAVE_ROOM, parameters, {optimisticData, successData, failureData});
+
+    // Trip rooms appear directly in Search, so leaving should not open their parent workspace chat.
+    if (isTripRoom(report) && isSearchTopmostFullScreenRoute()) {
+        Navigation.dismissModal();
+        return;
+    }
 
     const searchThreadLeaveRoute = getSearchThreadLeaveRoute(report, activeRoute);
     if (searchThreadLeaveRoute) {
@@ -6985,7 +7196,7 @@ async function completeOnboarding({
  * to avoid a race condition where the Onyx callback hasn't fired yet when navigateAfterOnboarding is called.
  */
 function extractRHPVariantFromResponse(response: Awaited<ReturnType<typeof completeOnboarding>>): OnboardingRHPVariant | undefined {
-    const raw = response?.onyxData?.find((update) => (update.key as string) === ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT)?.value;
+    const raw: unknown = response?.onyxData?.find((update) => (update.key as string) === ONYXKEYS.NVP_ONBOARDING_RHP_VARIANT)?.value;
     return typeof raw === 'string' ? Object.values(CONST.ONBOARDING_RHP_VARIANT).find((v) => v === raw) : undefined;
 }
 
@@ -7131,13 +7342,35 @@ function updateLoadingInitialReportAction(reportID: string | undefined, isLoadin
 /**
  * Marks a report's initial actions as loaded without a server round-trip. Used for optimistic reports whose local
  * actions are the complete truth (openReport is intentionally never called for them), so the RAM-only loading state
- * can be reconstructed after an app restart drops the stamp written at creation.
+ * can be reconstructed after an app restart drops the stamp written at creation. Also used in a tab that isn't the
+ * leader, once the leader tab has finished this tab's OpenReport.
  */
 function markLocalReportActionsAsLoaded(reportID: string | undefined) {
     if (!isValidReportIDFromPath(reportID)) {
         return;
     }
     Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {isLoadingInitialReportActions: false, hasOnceLoadedReportActions: true});
+}
+
+/**
+ * Removes OpenReport results nobody picked up, such as the ones a single tab writes with no other tab waiting.
+ * Only old ones go: a fresh result may still be on its way to a waiting tab through shared storage.
+ */
+function clearExpiredOpenReportResults() {
+    // We use connectWithoutView for a one-time read at startup, since Onyx.get is only allowed in components, pages and hooks, and nothing renders this.
+    const connection = Onyx.connectWithoutView({
+        key: ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT,
+        callback: (results) => {
+            connection.unsubscribe();
+            const now = Date.now();
+            for (const result of Object.values(results)) {
+                if (!result || now - result.created < OPEN_REPORT_RESULT_MAX_AGE_MS) {
+                    continue;
+                }
+                Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${result.id}`, null);
+            }
+        },
+    });
 }
 
 function setNewRoomFormLoading(isLoading = true) {
@@ -7528,6 +7761,121 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
     API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, failureData});
 }
 
+type FailedExportReport = {
+    reportID: string;
+    reportActions?: OnyxEntry<ReportActions>;
+    isExportPending?: boolean;
+};
+
+async function fetchReportNames(reportIDs: string[]): Promise<Record<string, string>> {
+    if (!reportIDs.length) {
+        return {};
+    }
+
+    try {
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Get returns report names outside onyxData.
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.GET_REPORT_NAMES, {
+            returnValueList: 'reportNames',
+            reportIDList: reportIDs.join(','),
+        });
+        return response?.reportNames ?? {};
+    } catch {
+        // The picker still works with report IDs when names cannot be loaded.
+        return {};
+    }
+}
+
+/**
+ * Retry failed reports listed in the workspace alert, including those the client has yet to load.
+ *
+ * Keep the retry status with the workspace alert so feedback stays in the room where the admin started the retry.
+ */
+function reExportFailedReports(reports: FailedExportReport[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string, exportLabel: string) {
+    const reportIDs = reports.filter(({reportActions, isExportPending}) => !isExportPending && !isExportInProgress(reportActions)).map(({reportID}) => reportID);
+    if (!reportIDs.length) {
+        return false;
+    }
+
+    const optimisticReportActions: Record<string, string> = {};
+    const retryStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${adminsRoomReportID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: true, hasError: false}}},
+        },
+    ];
+    const failureData: typeof optimisticData = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: false, hasError: true}}},
+        },
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: null}},
+        },
+    ];
+
+    const exportStartedAt = getServerAnchoredDBTime();
+    for (const reportID of reportIDs) {
+        const action = {...buildOptimisticExportIntegrationAction(connectionName, false, exportLabel), created: exportStartedAt};
+        const optimisticReportActionID = action.reportActionID;
+        optimisticReportActions[reportID] = optimisticReportActionID;
+
+        optimisticData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: {
+                    [optimisticReportActionID]: action,
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    pendingFields: {
+                        export: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                    },
+                },
+            },
+        );
+
+        failureData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
+                value: {
+                    [optimisticReportActionID]: null,
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                value: {
+                    pendingFields: {
+                        export: null,
+                    },
+                },
+            },
+        );
+    }
+
+    const params = {
+        reportIDList: reportIDs,
+        connectionName,
+        type: 'MANUAL',
+        optimisticReportActions: JSON.stringify(optimisticReportActions),
+    } satisfies ReportExportParams;
+
+    API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, successData, failureData});
+    return true;
+}
+
 /** A report to mark as exported, with the export state it had before, so a failed request can restore it */
 type ReportToMarkAsExported = Pick<Report, 'reportID' | 'isExportedToIntegration'>;
 
@@ -7620,14 +7968,7 @@ function exportReportToCSV({reportID, transactionIDList}: ExportReportCSVParams,
         transactionIDList,
     });
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        if (Array.isArray(value)) {
-            formData.append(key, value.join(','));
-        } else {
-            formData.append(key, String(value));
-        }
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_REPORT_TO_CSV}), finalParameters);
 
     fileDownload(
         translate,
@@ -8303,8 +8644,10 @@ function moveIOUReportToPolicy(
     iouReport: OnyxEntry<Report>,
     policy: Policy,
     reportPreviewAction: OnyxEntry<ReportAction>,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    currentUserAccountID: number,
+    submitterLogin: string | undefined,
     rules: OnyxCollection<Rule>,
+    expenseData: MoveIOUReportExpenseData,
     isFromSettlementButton?: boolean,
     reportTransactions: Transaction[] = [],
 ): {policyExpenseChatReportID?: string; useTemporaryOptimisticExpenseChatReportID: boolean} | undefined {
@@ -8326,16 +8669,19 @@ function moveIOUReportToPolicy(
     const useTemporaryOptimisticExpenseChatReportID = !expenseChatReportId;
     const optimisticExpenseChatReportID = expenseChatReportId ?? generateReportID();
 
-    const {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction} = convertIOUReportToExpenseReport(
-        iouReport,
-        policy,
-        policyID,
-        optimisticExpenseChatReportID,
-        reportPreviewAction,
-        getCurrencyDecimals,
-        rules,
-        reportTransactions,
-    );
+    const {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction, distanceRateUpdatedReportActionID, transactionIDToReportActionAndThreadData} =
+        convertIOUReportToExpenseReport(
+            iouReport,
+            policy,
+            policyID,
+            optimisticExpenseChatReportID,
+            reportPreviewAction,
+            currentUserAccountID,
+            submitterLogin,
+            rules,
+            expenseData,
+            reportTransactions,
+        );
 
     const parameters: MoveIOUReportToExistingPolicyParams = {
         iouReportID,
@@ -8343,6 +8689,8 @@ function moveIOUReportToPolicy(
         changePolicyReportActionID: movedExpenseReportAction.reportActionID,
         dmMovedReportActionID: movedReportAction.reportActionID,
         optimisticReportID: optimisticExpenseChatReportID,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData: JSON.stringify(transactionIDToReportActionAndThreadData),
     };
 
     API.write(WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY, parameters, {optimisticData, successData, failureData});
@@ -8360,8 +8708,8 @@ function moveIOUReportToPolicyAndInviteSubmitter(
     currentUserAccountID: number,
     submitterLogin: string | undefined,
     doesSubmitterPersonalDetailExist: boolean,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     rules: OnyxCollection<Rule>,
+    expenseData: MoveIOUReportExpenseData,
     reportTransactions: Transaction[] = [],
 ): {policyExpenseChatReportID?: string} | undefined {
     if (!policy || !iouReport) {
@@ -8393,11 +8741,18 @@ function moveIOUReportToPolicyAndInviteSubmitter(
               | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
               | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
               | typeof ONYXKEYS.COLLECTION.TRANSACTION
+              | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
           >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [];
     const successData: Array<
-        | OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_METADATA | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>
+        | OnyxUpdate<
+              | typeof ONYXKEYS.COLLECTION.POLICY
+              | typeof ONYXKEYS.COLLECTION.REPORT
+              | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
+              | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
+              | typeof ONYXKEYS.COLLECTION.TRANSACTION
+          >
         | PersonalDetailsUtils.PersonalDetailsOnyxUpdate
     > = [];
     const failureData: Array<
@@ -8409,6 +8764,7 @@ function moveIOUReportToPolicyAndInviteSubmitter(
             | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
             | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE
             | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
         >
     > = [];
 
@@ -8489,7 +8845,20 @@ function moveIOUReportToPolicyAndInviteSubmitter(
         failureData: convertedFailureData,
         movedExpenseReportAction,
         movedReportAction,
-    } = convertIOUReportToExpenseReport(iouReport, policy, policyID, optimisticPolicyExpenseChatReportID, reportPreviewAction, getCurrencyDecimals, rules, reportTransactions);
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+    } = convertIOUReportToExpenseReport(
+        iouReport,
+        policy,
+        policyID,
+        optimisticPolicyExpenseChatReportID,
+        reportPreviewAction,
+        currentUserAccountID,
+        submitterLogin,
+        rules,
+        expenseData,
+        reportTransactions,
+    );
 
     optimisticData.push(...convertedOptimisticData);
     successData.push(...convertedSuccessData);
@@ -8502,6 +8871,8 @@ function moveIOUReportToPolicyAndInviteSubmitter(
         policyExpenseCreatedReportActionID: optimisticPolicyExpenseChatCreatedReportActionID ?? String(CONST.DEFAULT_NUMBER_ID),
         changePolicyReportActionID: movedExpenseReportAction.reportActionID,
         dmMovedReportActionID: movedReportAction.reportActionID,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData: JSON.stringify(transactionIDToReportActionAndThreadData),
     };
 
     API.write(WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER, parameters, {optimisticData, successData, failureData});
@@ -8514,13 +8885,19 @@ function convertIOUReportToExpenseReport(
     policyID: string,
     optimisticPolicyExpenseChatReportID: string,
     reportPreviewAction: OnyxEntry<ReportAction>,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    currentUserAccountID: number,
+    submitterLogin: string | undefined,
     rules: OnyxCollection<Rule>,
+    expenseData: MoveIOUReportExpenseData,
     reportTransactions: Transaction[] = [],
 ) {
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
+    const optimisticData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
+    > = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    const failureData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
+    > = [];
 
     const expenseReport = {
         ...iouReport,
@@ -8541,6 +8918,31 @@ function convertIOUReportToExpenseReport(
         expenseReport.managerID = nextApproverAccountID;
     }
 
+    const reportID = iouReport.reportID;
+
+    // Create MOVED report action and add it to the expense report which indicates to the user where the report has been moved
+    const movedExpenseReportAction = buildOptimisticMovedReportAction(iouReport.policyID, policyID, optimisticPolicyExpenseChatReportID, reportID, policy.name, true);
+
+    const {
+        optimisticData: distanceRateOptimisticData,
+        successData: distanceRateSuccessData,
+        failureData: distanceRateFailureData,
+        reportTotalsValue,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+    } = buildIOUReportPolicyChangeData({
+        iouReport,
+        expenseReport,
+        policy,
+        reportTransactions,
+        movedReportActionCreated: movedExpenseReportAction.created,
+        currentUserAccountID,
+        ownerLogin: submitterLogin,
+        rules,
+        expenseData,
+    });
+    Object.assign(expenseReport, reportTotalsValue);
+
     // Convert transactions array to Record<string, Transaction> for computeOptimisticReportName
     const transactionsRecord: Record<string, Transaction> = {};
     for (const transaction of reportTransactions) {
@@ -8549,13 +8951,11 @@ function convertIOUReportToExpenseReport(
         }
     }
 
-    // Compute optimistic report name if applicable
-    const computedName = computeOptimisticReportName(expenseReport, policy, policyID, transactionsRecord, getCurrencyDecimals);
+    // Compute the optimistic report name after repricing, since a title formula can use the total
+    const computedName = computeOptimisticReportName(expenseReport, policy, policyID, transactionsRecord, expenseData.getCurrencyDecimals);
     if (computedName !== null) {
         expenseReport.reportName = computedName;
     }
-
-    const reportID = iouReport.reportID;
 
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,
@@ -8565,7 +8965,7 @@ function convertIOUReportToExpenseReport(
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-        value: iouReport,
+        value: {...iouReport, ...getReportTotalsRollbackValue(iouReport)},
     });
 
     // For performance reasons, we are going to compose a merge collection data for transactions
@@ -8582,6 +8982,11 @@ function convertIOUReportToExpenseReport(
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}`,
         value: transactionsOptimisticData,
     });
+    // The repriced values apply on top of the negated amounts.
+    optimisticData.push(...distanceRateOptimisticData);
+    successData.push(...distanceRateSuccessData);
+    // The rollback restores the original IOU transactions last, because the repricing and conversion rollbacks hold negated amounts.
+    failureData.push(...distanceRateFailureData);
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}`,
@@ -8616,8 +9021,6 @@ function convertIOUReportToExpenseReport(
         });
     }
 
-    // Create MOVED report action and add it to the expense report which indicates to the user where the report has been moved
-    const movedExpenseReportAction = buildOptimisticMovedReportAction(iouReport.policyID, policyID, optimisticPolicyExpenseChatReportID, reportID, policy.name, true);
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
@@ -8675,7 +9078,7 @@ function convertIOUReportToExpenseReport(
         value: {[movedReportAction.reportActionID]: null},
     });
 
-    return {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction};
+    return {optimisticData, successData, failureData, movedExpenseReportAction, movedReportAction, distanceRateUpdatedReportActionID, transactionIDToReportActionAndThreadData};
 }
 
 /**
@@ -8776,19 +9179,6 @@ function navigateToTrainingModal(isChangePolicyTrainingModalDismissed: boolean) 
     Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CHANGE_POLICY_EDUCATIONAL.path), {waitForTransition: true});
 }
 
-type ChangePolicyExpenseData = {
-    sourcePolicy: OnyxEntry<Policy>;
-    policies: OnyxCollection<Policy>;
-    policyCategories: OnyxEntry<PolicyCategories>;
-    policyTagList: OnyxEntry<PolicyTagLists>;
-    transactionViolations: OnyxCollection<TransactionViolations>;
-    reportActions: OnyxEntry<ReportActions>;
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
-    isVendorMatchingBetaEnabled: boolean;
-};
-
-type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
-
 function buildOptimisticChangePolicyData({
     report,
     parentReport,
@@ -8830,7 +9220,6 @@ function buildOptimisticChangePolicyData({
     optimisticPolicyExpenseChatReport?: Report;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     delegateAccountID: number | undefined;
@@ -9162,182 +9551,39 @@ function buildOptimisticChangePolicyData({
         },
     });
 
-    // Auth checks the original status before this move can reopen or close the report.
-    const isDestinationGroupPolicy = isGroupPolicy(policy);
-    const shouldMigrateDistanceRates = isOpenOrSubmitted && isDestinationGroupPolicy;
-    // Keep the expense explanation before the move so the combined single-expense timeline does not reorder after sync.
-    const modifiedExpenseActionCreated = DateUtils.subtractMillisecondsFromDateTime(optimisticMovedReportAction.created, 1);
-    const distanceRateUpdatedActionCreated = DateUtils.addMillisecondsFromDateTime(optimisticMovedReportAction.created, 1);
-    const transactionIDToReportActionAndThreadData: Record<string, DistanceRateThreadData> = {};
-    const expenseActions = Object.values(reportActions ?? {});
-    const policyHasDependentTags = hasDependentTags(policy, policyTagList);
-    let hasFallbackDistanceRate = false;
-    let hasRepricedTransaction = false;
     // Queued deletions retain their report ID, but moving the report must not revive or count them.
     const activeReportTransactions = reportTransactions.filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
-    const updatedReportTransactions = activeReportTransactions.map((transaction) => {
-        const {updatedTransaction, repricedTransaction, isFallback, isRepriced, commuterExclusionUpdate} = shouldMigrateDistanceRates
-            ? getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, isExpenseReport: true, getCurrencySymbol, getCurrencyDecimals})
-            : {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
-        hasFallbackDistanceRate ||= isFallback;
-        hasRepricedTransaction ||= !!repricedTransaction;
-        if (updatedTransaction !== transaction) {
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: {
-                    comment: {customUnit: {...updatedTransaction.comment?.customUnit, ...commuterExclusionUpdate, defaultP2PRate: null}},
-                    ...(isRepriced
-                        ? {
-                              amount: updatedTransaction.amount,
-                              modifiedAmount: updatedTransaction.modifiedAmount,
-                              modifiedMerchant: updatedTransaction.modifiedMerchant,
-                              modifiedCurrency: updatedTransaction.modifiedCurrency,
-                              taxCode: updatedTransaction.taxCode ?? null,
-                              taxValue: updatedTransaction.taxValue ?? null,
-                              taxAmount: updatedTransaction.taxAmount ?? null,
-                          }
-                        : {}),
-                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-            });
-            successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, value: {pendingAction: null}});
-            failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: {
-                    comment: {
-                        customUnit: {
-                            customUnitRateID: transaction.comment?.customUnit?.customUnitRateID ?? null,
-                            defaultP2PRate: transaction.comment?.customUnit?.defaultP2PRate ?? null,
-                            distanceUnit: transaction.comment?.customUnit?.distanceUnit ?? null,
-                            quantity: transaction.comment?.customUnit?.quantity ?? null,
-                            commuterExclusion: transaction.comment?.customUnit?.commuterExclusion ?? null,
-                            reimbursableDistance: transaction.comment?.customUnit?.reimbursableDistance ?? null,
-                            commuterExclusionType: transaction.comment?.customUnit?.commuterExclusionType ?? null,
-                            commuterExclusionMethod: transaction.comment?.customUnit?.commuterExclusionMethod ?? null,
-                        },
-                    },
-                    amount: transaction.amount,
-                    modifiedAmount: transaction.modifiedAmount ?? null,
-                    modifiedMerchant: transaction.modifiedMerchant ?? null,
-                    modifiedCurrency: transaction.modifiedCurrency ?? null,
-                    taxCode: transaction.taxCode ?? null,
-                    taxValue: transaction.taxValue ?? null,
-                    taxAmount: transaction.taxAmount ?? null,
-                    pendingAction: transaction.pendingAction ?? null,
-                },
-            });
-        }
-        if (isDestinationGroupPolicy) {
-            optimisticData.push(
-                ViolationsUtils.getViolationsOnyxData({
-                    updatedTransaction,
-                    transactionViolations: transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? [],
-                    policy,
-                    policyTagList: policyTagList ?? {},
-                    policyCategories: policyCategories ?? {},
-                    hasDependentTags: policyHasDependentTags,
-                    isInvoiceTransaction: false,
-                    shouldRemoveRejectedExpenseViolation: true,
-                    ownerLogin,
-                    isVendorMatchingBetaEnabled,
-                    iouReport: {...report, policyID: policy.id},
-                }),
-            );
-            failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`,
-                value: transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? null,
-            });
-        }
-        if (!repricedTransaction) {
-            return updatedTransaction;
-        }
-        const iouAction = ReportActionsUtils.getIOUActionForTransactionID(expenseActions, transaction.transactionID);
-        // Legacy expenses can store '0' instead of a real thread ID on either link.
-        const iouThreadReportID = iouAction?.childReportID === '0' ? undefined : iouAction?.childReportID;
-        const expenseThreadReportID = transaction.transactionThreadReportID === '0' ? undefined : transaction.transactionThreadReportID;
-        let transactionThreadReportID = iouThreadReportID || expenseThreadReportID;
-        let transactionThreadCreatedReportActionID: string | undefined;
-        if (!transactionThreadReportID && iouAction) {
-            // Construct local data only. Opening each thread would queue an API request per expense.
-            const thread = buildTransactionThread(iouAction, {...report, policyID: policy.id}, currentUserAccountID, undefined, generateReportID());
-            transactionThreadReportID = thread.reportID;
-            const createdAction = buildOptimisticCreatedReportAction({
-                currentUserAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-                emailCreatingAction: CONST.EMAIL.CONCIERGE,
-                created: optimisticMovedReportAction.created,
-            });
-            transactionThreadCreatedReportActionID = createdAction.reportActionID;
-            optimisticData.push(
-                {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`, value: thread},
-                {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.reportID}`, value: {[createdAction.reportActionID]: createdAction}},
-                {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, value: {transactionThreadReportID: thread.reportID}},
-            );
-            successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.reportID}`, value: {[createdAction.reportActionID]: {pendingAction: null}}});
-            failureData.push(
-                {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`, value: null},
-                {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${thread.reportID}`, value: null},
-                {
-                    onyxMethod: Onyx.METHOD.MERGE,
-                    key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                    value: {transactionThreadReportID: transaction.transactionThreadReportID ?? null},
-                },
-            );
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-                value: {[iouAction.reportActionID]: {childReportID: thread.reportID}},
-            });
-            failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-                value: {[iouAction.reportActionID]: {childReportID: iouAction.childReportID ?? null}},
-            });
-        }
-        if (!transactionThreadReportID) {
-            return updatedTransaction;
-        }
-        const modifiedAction = buildOptimisticModifiedExpenseReportAction(
-            {reportID: transactionThreadReportID},
-            transaction,
-            {customUnitRateID: repricedTransaction.comment?.customUnit?.customUnitRateID},
-            true,
-            policy,
-            undefined,
-            repricedTransaction,
-            false,
-            CONST.ACCOUNT_ID.CONCIERGE,
-        );
-        modifiedAction.created = modifiedExpenseActionCreated;
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
-            value: {[modifiedAction.reportActionID]: modifiedAction},
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
-            value: {[modifiedAction.reportActionID]: {pendingAction: null}},
-        });
-        if (!transactionThreadCreatedReportActionID) {
-            failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`, value: {[modifiedAction.reportActionID]: null}});
-        }
-        transactionIDToReportActionAndThreadData[transaction.transactionID] = {
-            modifiedExpenseReportActionID: modifiedAction.reportActionID,
-            ...(transactionThreadCreatedReportActionID ? {transactionThreadReportID, transactionThreadCreatedReportActionID} : {}),
-        };
-        return updatedTransaction;
+    const {
+        optimisticData: distanceRateOptimisticData,
+        successData: distanceRateSuccessData,
+        failureData: distanceRateFailureData,
+        updatedTransactions: updatedReportTransactions,
+        hasRepricedTransaction,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+    } = buildDistanceRatePolicyChangeData({
+        report,
+        policy,
+        transactions: activeReportTransactions,
+        // The status before this move, which can reopen or close the report, decides whether the expenses are repriced.
+        shouldMigrateDistanceRates: isOpenOrSubmitted && isGroupPolicy(policy),
+        movedReportActionCreated: optimisticMovedReportAction.created,
+        currentUserAccountID,
+        ownerLogin,
+        rules,
+        getCurrencyDecimals,
+        sourcePolicy,
+        policies,
+        policyCategories,
+        policyTagList,
+        transactionViolations,
+        reportActions,
+        getCurrencySymbol,
+        isVendorMatchingBetaEnabled,
     });
-    let distanceRateUpdatedReportActionID: string | undefined;
-    if (hasFallbackDistanceRate) {
-        const action = buildOptimisticConciergeAutoSelectDistanceRateReportAction(policy.name, distanceRateUpdatedActionCreated);
-        distanceRateUpdatedReportActionID = action.reportActionID;
-        optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: {[action.reportActionID]: action}});
-        successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: {[action.reportActionID]: {pendingAction: null}}});
-        failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: {[action.reportActionID]: null}});
-    }
+    optimisticData.push(...distanceRateOptimisticData);
+    successData.push(...distanceRateSuccessData);
+    failureData.push(...distanceRateFailureData);
 
     const currentSearchQueryJSON = getCurrentSearchQueryJSON();
 
@@ -9372,156 +9618,28 @@ function buildOptimisticChangePolicyData({
     });
 
     // 6. Invalidate stale conversions after workspace currency changes or expense repricing.
-    // A changed amount or expense currency invalidates convertedAmount even when the expense uses the destination currency.
-    // Unchanged expenses keep conversions that are still valid for the destination.
     const sourceCurrency = report.currency;
     const destinationCurrency = policy.outputCurrency;
-
-    for (const [index, transaction] of updatedReportTransactions.entries()) {
-        const originalTransaction = activeReportTransactions[index];
-        const hasChangedPrice = getAmount(transaction, true) !== getAmount(originalTransaction, true) || getCurrency(transaction) !== getCurrency(originalTransaction);
-        if (!shouldClearConvertedAmount(transaction, sourceCurrency, destinationCurrency) && !hasChangedPrice) {
-            continue;
-        }
-
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                convertedAmount: null,
-            },
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: null,
-            },
-        });
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: originalTransaction.pendingAction ?? null,
-                convertedAmount: originalTransaction.convertedAmount ?? null,
-            },
-        });
-    }
+    const isReportCurrencyChanged = !!sourceCurrency && !!destinationCurrency && sourceCurrency !== destinationCurrency;
+    const staleConversionData = getStaleConversionOnyxData(activeReportTransactions, updatedReportTransactions, isReportCurrencyChanged);
+    optimisticData.push(...staleConversionData.optimisticData);
+    successData.push(...staleConversionData.successData);
+    failureData.push(...staleConversionData.failureData);
 
     // 7. Repricing can change totals even when the report's output currency stays the same.
-    if (destinationCurrency && ((sourceCurrency && sourceCurrency !== destinationCurrency) || hasRepricedTransaction)) {
-        const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
-        const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
-            if (getCurrency(transaction) === destinationCurrency) {
-                if (transaction.amount == null && !hasValidModifiedAmount(transaction)) {
-                    return undefined;
-                }
-                return getAmount(transaction, true);
-            }
-            return canUseConversion && transaction.convertedAmount != null ? getConvertedAmount(transaction, true) : undefined;
-        };
-        const hasUnvaluedTransaction = updatedReportTransactions.some((transaction, index) => {
-            const originalTransaction = activeReportTransactions[index];
-            const isPriceUnchanged = getAmount(transaction, true) === getAmount(originalTransaction, true) && getCurrency(transaction) === getCurrency(originalTransaction);
-            return getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged) === undefined;
+    if (destinationCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
+        const newTotals = getPolicyChangeReportTotals({
+            report,
+            originalTransactions: activeReportTransactions,
+            updatedTransactions: updatedReportTransactions,
+            sourceCurrency,
+            destinationCurrency,
+            isEveryTransactionLoaded: isEveryReportTransactionLoaded(report, reportTransactions),
         });
-        // Unknown FX may already be included in cached totals, or excluded for an expense added offline.
-        // Apply only known differences to that baseline and leave absent subtotals unknown.
-        const shouldAdjustCachedTotals = isReportCurrencyUnchanged && hasUnvaluedTransaction;
-        let newTotal = shouldAdjustCachedTotals ? report.total : 0;
-        let newUnheldTotal = shouldAdjustCachedTotals ? report.unheldTotal : 0;
-        let newNonReimbursableTotal = shouldAdjustCachedTotals ? report.nonReimbursableTotal : 0;
-        let newUnheldNonReimbursableTotal = shouldAdjustCachedTotals ? report.unheldNonReimbursableTotal : 0;
-        let newReimbursableTotal = shouldAdjustCachedTotals ? report.reimbursableTotal : 0;
-        let newUnheldReimbursableTotal = shouldAdjustCachedTotals ? report.unheldReimbursableTotal : 0;
-
-        for (const [index, transaction] of updatedReportTransactions.entries()) {
-            const originalTransaction = activeReportTransactions[index];
-            const isPriceUnchanged = getAmount(transaction, true) === getAmount(originalTransaction, true) && getCurrency(transaction) === getCurrency(originalTransaction);
-            const updatedAmount = getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged);
-            let transactionAmount = updatedAmount;
-            if (shouldAdjustCachedTotals) {
-                if (isPriceUnchanged) {
-                    continue;
-                }
-                const originalAmount = getReportCurrencyAmount(originalTransaction, true);
-                if (originalAmount === undefined || updatedAmount === undefined) {
-                    continue;
-                }
-                transactionAmount = updatedAmount - originalAmount;
-            }
-            if (transactionAmount === undefined) {
-                continue;
-            }
-
-            if (newTotal !== undefined) {
-                newTotal -= transactionAmount;
-            }
-            // Keep the signed hold and reimbursement subtotals in step with the same contribution or delta.
-            if (!isOnHold(transaction) && newUnheldTotal !== undefined) {
-                newUnheldTotal -= transactionAmount;
-            }
-            if (!transaction.reimbursable) {
-                if (newNonReimbursableTotal !== undefined) {
-                    newNonReimbursableTotal -= transactionAmount;
-                }
-                if (!isOnHold(transaction) && newUnheldNonReimbursableTotal !== undefined) {
-                    newUnheldNonReimbursableTotal -= transactionAmount;
-                }
-            } else {
-                if (newReimbursableTotal !== undefined) {
-                    newReimbursableTotal -= transactionAmount;
-                }
-                if (!isOnHold(transaction) && newUnheldReimbursableTotal !== undefined) {
-                    newUnheldReimbursableTotal -= transactionAmount;
-                }
-            }
-        }
-
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-            value: {
-                currency: destinationCurrency,
-                total: newTotal,
-                unheldTotal: newUnheldTotal,
-                nonReimbursableTotal: newNonReimbursableTotal,
-                unheldNonReimbursableTotal: newUnheldNonReimbursableTotal,
-                reimbursableTotal: newReimbursableTotal,
-                unheldReimbursableTotal: newUnheldReimbursableTotal,
-                pendingFields: {
-                    ...(report.pendingFields ?? {}),
-                    total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-            },
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-            value: {
-                pendingFields: {
-                    total: null,
-                },
-            },
-        });
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-            value: {
-                currency: report.currency ?? null,
-                total: report.total ?? null,
-                unheldTotal: report.unheldTotal ?? null,
-                nonReimbursableTotal: report.nonReimbursableTotal ?? null,
-                unheldNonReimbursableTotal: report.unheldNonReimbursableTotal ?? null,
-                reimbursableTotal: report.reimbursableTotal ?? null,
-                unheldReimbursableTotal: report.unheldReimbursableTotal ?? null,
-                pendingFields: {
-                    ...(report.pendingFields ?? {}),
-                    total: null,
-                },
-            },
-        });
+        const {optimisticValue, successValue, failureValue} = getPolicyChangeReportTotalsOnyxValues(report, destinationCurrency, newTotals);
+        optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: optimisticValue});
+        successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: successValue});
+        failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: failureValue});
         const previewMessage = getReportPreviewReportActionMessage(
             {
                 reportOrID: {
@@ -9529,12 +9647,7 @@ function buildOptimisticChangePolicyData({
                     policyID: policy.id,
                     parentReportID: newPolicyExpenseChatReportID,
                     currency: destinationCurrency,
-                    total: newTotal,
-                    unheldTotal: newUnheldTotal,
-                    reimbursableTotal: newReimbursableTotal,
-                    nonReimbursableTotal: newNonReimbursableTotal,
-                    unheldReimbursableTotal: newUnheldReimbursableTotal,
-                    unheldNonReimbursableTotal: newUnheldNonReimbursableTotal,
+                    ...newTotals,
                 },
                 policy,
             },
@@ -9600,7 +9713,6 @@ function changeReportPolicy({
     isReportLastVisibleArchived?: boolean;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     delegateAccountID: number | undefined;
@@ -9693,7 +9805,6 @@ function changeReportPolicyAndInviteSubmitter({
     reportActionsList: OnyxCollection<ReportActions>;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;
@@ -10093,6 +10204,29 @@ function mergeReports({
     const successData = [...moveSuccessData, ...deleteSuccessData];
     const failureData = [...moveFailureData, ...deleteFailureData];
 
+    const mergedReportsAction = buildOptimisticMergedReportsAction(
+        destinationReportID,
+        allSourceReport.map((sourceReport) => ({reportID: sourceReport.reportID, reportName: sourceReport.reportName ?? ''})),
+        transactionIDsToMove.length,
+        currentUserPersonalDetails,
+        delegateAccountID,
+    );
+    optimisticData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReportID}`,
+        value: {[mergedReportsAction.reportActionID]: mergedReportsAction},
+    });
+    successData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReportID}`,
+        value: {[mergedReportsAction.reportActionID]: {pendingAction: null}},
+    });
+    failureData.push({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${destinationReportID}`,
+        value: {[mergedReportsAction.reportActionID]: null},
+    });
+
     if (hash) {
         const optimisticSnapshotData: NullishDeep<SearchResultDataType> = {};
         const failureSnapshotData: SearchResultDataType = {};
@@ -10151,6 +10285,7 @@ function mergeReports({
         reportID: destinationReportID,
         sourceReportIDList: sourceReportIDs,
         transactionIDToReportActionAndThreadData: JSON.stringify(transactionIDToReportActionAndThreadData),
+        mergedReportsReportActionID: mergedReportsAction.reportActionID,
     };
 
     API.write(WRITE_COMMANDS.MERGE_REPORTS, parameters, {
@@ -10181,6 +10316,7 @@ export {
     clearIOUError,
     clearReportErrors,
     clearNewRoomFormError,
+    clearExpiredOpenReportResults,
     setNewRoomFormLoading,
     clearPolicyRoomNameErrors,
     clearPrivateNotesError,
@@ -10206,8 +10342,11 @@ export {
     exportReportToPDF,
     shareReport,
     exportToIntegration,
+    fetchReportNames,
+    reExportFailedReports,
     joinReportViaSecureLink,
     flagComment,
+    getExpectedOpenReportResultID,
     getMostRecentReportID,
     getNewerActions,
     getOlderActions,

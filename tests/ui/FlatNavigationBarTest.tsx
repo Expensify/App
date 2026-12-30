@@ -40,8 +40,17 @@ let mockInboxIndicator = NO_INDICATOR;
 let mockWorkspacesIndicator = NO_INDICATOR;
 
 jest.mock('@components/Navigation/NavigationTabBar/useWideInboxNavigation', () => () => mockNavigateToInbox);
-jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => () => mockNavigateToInsights);
+let mockInsightsNavigationArgs: unknown[] = [];
+jest.mock('@components/Navigation/NavigationTabBar/useInsightsTabNavigation', () => (...args: unknown[]) => {
+    mockInsightsNavigationArgs = args;
+    return mockNavigateToInsights;
+});
 jest.mock('@hooks/useRestoreWorkspacesTabOnNavigate', () => () => mockNavigateToWorkspaces);
+let mockAccessibleDashboards: string[] = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.EFFICIENCY];
+jest.mock('@pages/Insights/useAccessibleDashboards', () => ({
+    __esModule: true,
+    default: () => [mockAccessibleDashboards],
+}));
 jest.mock('@hooks/useInboxTabIndicatorStatus', () => () => mockInboxIndicator);
 jest.mock('@hooks/useWorkspacesTabIndicatorStatus', () => () => mockWorkspacesIndicator);
 jest.mock('@react-navigation/native', () => ({
@@ -71,11 +80,11 @@ let mockSpendSectionsProps: MockSpendSectionsProps | undefined;
 // The section rows are tested in FlatNavSpendSectionsTest. The mock keeps their props and the peek hold a saved search menu uses.
 jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSpendSections', () => (props: MockSpendSectionsProps) => {
     // The factory is hoisted above the imports, so it loads what it needs itself.
-    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     const {useContext} = require('react');
     const PeekSurfaceContext = require('@components/Navigation/PeekSurfaceContext').default;
     mockPeekSurface = useContext(PeekSurfaceContext);
-    /* eslint-enable */
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     mockSpendSectionsProps = props;
     return null;
 });
@@ -88,7 +97,6 @@ jest.mock('@libs/isHTMLElement', () => ({
         if ((!mockIsElementHovered && !mockIsFocusMovingInside && !mockHasKeyboardFocusInside) || typeof val !== 'object' || val === null) {
             return false;
         }
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- attach DOM methods to the test instance for mock hover and focus verification
         const target = val as {matches?: (selector: string) => boolean; contains?: (other: unknown) => boolean; querySelector?: (selector: string) => unknown};
         target.matches = (selector: string) => mockIsElementHovered && selector === ':hover';
         target.contains = () => mockIsFocusMovingInside;
@@ -192,6 +200,7 @@ describe('FlatNavigationBar', () => {
         mockIsAccountAreaHoverNative = undefined;
         mockInboxIndicator = NO_INDICATOR;
         mockWorkspacesIndicator = NO_INDICATOR;
+        mockAccessibleDashboards = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.EFFICIENCY];
         setIsSearchTabHovered(false);
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'user@example.com'});
@@ -237,6 +246,50 @@ describe('FlatNavigationBar', () => {
         expect(getRow(rowName)).toBeSelected();
     });
 
+    it('opens Spend from the Insights row, whichever dashboard was last open', async () => {
+        // Given the bar on the Home tab
+        renderBar(NAVIGATION_TABS.HOME);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the bar hands the Insights row its navigation
+        // Then the row is asked for Spend, so it never restores the last dashboard
+        expect(mockInsightsNavigationArgs[1]).toBe(CONST.INSIGHTS.DASHBOARD.SPEND);
+    });
+
+    it('lists the dashboards under the Insights row only while Insights is selected', async () => {
+        // Given the bar on the Insights tab
+        const {rerender} = renderBar(NAVIGATION_TABS.INSIGHTS);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the rows are read
+        // Then the dashboards the user can open are listed as sub-items
+        expect(getRow('Spend')).toBeOnTheScreen();
+
+        // When another tab is selected
+        rerender(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
+                <FlatNavigationBar selectedTab={NAVIGATION_TABS.HOME} />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the sub-items go
+        expect(screen.queryByRole(CONST.ROLE.TAB, {name: 'Spend'})).toBeNull();
+    });
+
+    it('lists no dashboards under the Insights row when the user can open only Spend', async () => {
+        // Given a user without access to the workspace-wide dashboards
+        mockAccessibleDashboards = [CONST.INSIGHTS.DASHBOARD.SPEND];
+
+        // When the bar renders on the Insights tab
+        renderBar(NAVIGATION_TABS.INSIGHTS);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no Spend sub-item repeats what the Insights row opens, and the row is not marked expanded
+        expect(screen.queryByRole(CONST.ROLE.TAB, {name: 'Spend'})).toBeNull();
+        expect(getRow('Insights').props.accessibilityState).not.toMatchObject({expanded: true});
+    });
+
     it('drops the Spend hover when the bar goes away while hovered', async () => {
         // Given the pointer rests on a section row, which the preloaded Spend tab heard about
         const {unmount} = renderBar(NAVIGATION_TABS.HOME);
@@ -269,6 +322,7 @@ describe('FlatNavigationBar', () => {
 
         // When the Account row is pressed
         fireEvent.press(getRow('Account, My settings'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then it does not navigate, because the user is already in settings
         expect(Navigation.navigate).not.toHaveBeenCalled();
@@ -276,7 +330,7 @@ describe('FlatNavigationBar', () => {
 
     it('labels the Account row with the user name', async () => {
         // Given a user with a display name
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, displayName: 'John Doe'}});
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: 'John', lastName: 'Doe', displayName: 'John Doe'}});
 
         // When the bar renders
         renderBar(NAVIGATION_TABS.HOME);
@@ -287,9 +341,26 @@ describe('FlatNavigationBar', () => {
         expect(within(getRow('John Doe, My settings')).getByText('John Doe')).toBeOnTheScreen();
     });
 
+    it('labels the Account row with the formatted phone number for an SMS login', async () => {
+        // Given a phone signup that uses the login as the display name until the user adds a name
+        const login = '+15857527441@expensify.sms';
+        await Onyx.set(ONYXKEYS.COUNTRY_CODE, 1);
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: '', lastName: '', displayName: login, login}});
+
+        // When the bar renders
+        renderBar(NAVIGATION_TABS.HOME);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the visible and accessible labels use the same number without the internal SMS domain
+        const row = getRow(`(585) 752-7441, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+        expect(within(row).getByText('(585) 752-7441')).toBeOnTheScreen();
+    });
+
     it('shows the emoji status on the right of the Account row', async () => {
         // Given a user with an emoji status
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, displayName: 'John Doe', status: {emojiCode: '🥪', text: 'Lunch!'}}});
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            [ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: 'John', lastName: 'Doe', displayName: 'John Doe', status: {emojiCode: '🥪', text: 'Lunch!'}},
+        });
 
         // When the bar renders
         renderBar(NAVIGATION_TABS.HOME);
@@ -302,7 +373,7 @@ describe('FlatNavigationBar', () => {
 
     it('shows no status chip when the user has no emoji status', async () => {
         // Given a user without an emoji status
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, displayName: 'John Doe'}});
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: 'John', lastName: 'Doe', displayName: 'John Doe'}});
 
         // When the bar renders
         renderBar(NAVIGATION_TABS.HOME);
@@ -310,6 +381,24 @@ describe('FlatNavigationBar', () => {
 
         // Then the row keeps only the avatar and the name, so an empty chip never takes space next to the name
         expect(screen.queryByTestId('FlatNavAccountStatus')).not.toBeOnTheScreen();
+    });
+
+    it('clears the Account review label when only a first name is saved', async () => {
+        // Given loaded personal details without a first name, Account needs to direct the user to Profile
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: '', lastName: '', displayName: 'user@example.com'}});
+        renderBar(NAVIGATION_TABS.HOME);
+        await waitForBatchedUpdatesWithAct();
+        expect(getRow(`user@example.com, My settings. ${REVIEW_REQUIRED_SUFFIX}`)).toBeOnTheScreen();
+
+        // When the required first name is saved without the optional last name
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {firstName: 'Ada', displayName: 'Ada'}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Account no longer asks for review, because a first name is sufficient
+        expect(getRow('Ada, My settings')).toBeOnTheScreen();
+        expect(screen.queryByRole(CONST.ROLE.TAB, {name: new RegExp(REVIEW_REQUIRED_SUFFIX)})).not.toBeOnTheScreen();
     });
 
     it('flags Inbox and Workspaces when they need the user', async () => {
@@ -347,6 +436,7 @@ describe('FlatNavigationBar', () => {
 
         // When the Account row is pressed
         fireEvent.press(getRow('Account, My settings'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then it opens the Account tab, which no longer has a slot among the rows above
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS);
@@ -988,6 +1078,7 @@ describe('FlatNavigationBar', () => {
 
         // When the Account row is pressed
         fireEvent.press(getRow('Account, My settings'));
+        await waitForBatchedUpdatesWithAct();
 
         // Then the press goes through interceptAnonymousUser, as the icon bar's avatar does, so Account is never opened
         expect(signOutAndRedirectToSignIn).toHaveBeenCalledTimes(1);

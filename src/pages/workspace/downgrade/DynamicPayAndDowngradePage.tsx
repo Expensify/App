@@ -17,13 +17,17 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 
+import {closeAccount} from '@userActions/User';
+
 import CONST from '@src/CONST';
 import {clearBillingReceiptDetailsErrors, payAndDowngrade} from '@src/libs/actions/Policy/Policy';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useEffect} from 'react';
+import {isUserValidatedSelector} from '@selectors/Account';
+import {reasonForLeavingSelector} from '@selectors/CloseAccountForm';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 type BillingItem = {
@@ -35,13 +39,19 @@ type BillingItem = {
 function DynamicPayAndDowngradePage() {
     const styles = useThemeStyles();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_PAY_AND_DOWNGRADE.path);
+    // Closing the account opens this page to pay the final bill first, so it continues closing the account after paying instead of closing the page.
+    // The back path follows the focused URL and stops pointing at close account once the validate code page opens, so this is captured on mount.
+    const [isClosingAccount] = useState(backPath === ROUTES.SETTINGS_CLOSE);
 
     const {translate} = useLocalize();
+    const title = translate(isClosingAccount ? 'workspace.payAndDowngrade.payAndCloseAccount' : 'workspace.payAndDowngrade.title');
 
     const [billingDetails] = useOnyx(ONYXKEYS.BILLING_RECEIPT_DETAILS);
+    const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
+    const [reasonForLeaving] = useOnyx(ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM_DRAFT, {selector: reasonForLeavingSelector});
     const prevIsLoading = usePrevious(billingDetails?.isLoading);
 
-    const errorMessage = billingDetails?.errors;
+    const errorMessage = billingDetails?.errors ?? (billingDetails?.hasPaymentFailed ? translate('workspace.payAndDowngrade.genericFailureMessage') : undefined);
 
     let items: BillingItem[];
     if (isEmptyObject(billingDetails)) {
@@ -63,11 +73,26 @@ function DynamicPayAndDowngradePage() {
     }
 
     useEffect(() => {
-        if (billingDetails?.isLoading || !prevIsLoading || billingDetails?.errors) {
+        if (billingDetails?.isLoading || !prevIsLoading || errorMessage) {
+            return;
+        }
+        if (isClosingAccount) {
+            // An unvalidated account has no confirmed login to send a security code to, so it closes without one.
+            // It goes back to the close account form first, which shows the close request's loading state and errors.
+            if (isUserValidated === false) {
+                Navigation.goBack(ROUTES.SETTINGS_CLOSE);
+
+                // An empty reason means the close account form was never submitted, so its default contact method was never confirmed
+                if (reasonForLeaving) {
+                    closeAccount(reasonForLeaving, '');
+                }
+                return;
+            }
+            Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE, {forceReplace: true});
             return;
         }
         Navigation.dismissModal();
-    }, [billingDetails?.isLoading, prevIsLoading, billingDetails?.errors]);
+    }, [billingDetails?.isLoading, prevIsLoading, errorMessage, isClosingAccount, isUserValidated, reasonForLeaving]);
 
     useEffect(() => {
         clearBillingReceiptDetailsErrors();
@@ -81,7 +106,7 @@ function DynamicPayAndDowngradePage() {
         >
             <FullPageNotFoundView shouldShow={isEmptyObject(billingDetails)}>
                 <HeaderWithBackButtonAndTitle
-                    title={translate('workspace.payAndDowngrade.title')}
+                    title={title}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
                 <FullPageOfflineBlockingView>
@@ -122,7 +147,7 @@ function DynamicPayAndDowngradePage() {
                             isLoading={billingDetails?.isLoading}
                         >
                             <Button.KeyboardShortcut />
-                            <Button.Text>{translate('workspace.payAndDowngrade.title')}</Button.Text>
+                            <Button.Text>{title}</Button.Text>
                         </Button>
                     </FixedFooter>
                 </FullPageOfflineBlockingView>

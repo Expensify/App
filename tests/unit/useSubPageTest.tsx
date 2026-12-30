@@ -1,4 +1,4 @@
-import {renderHook} from '@testing-library/react-native';
+import {render, renderHook} from '@testing-library/react-native';
 
 import Text from '@components/Text';
 
@@ -693,6 +693,32 @@ describe('useSubPage hook', () => {
                     }),
                 );
             }).toThrow('All pages are skipped');
+        });
+
+        it('returns a fallback component that renders nothing when pages is empty and skipPages is non-empty', () => {
+            // Given an empty pages array paired with a non-empty skipPages list so the all-pages-skipped guard does not throw
+            const buildRoute = createBuildRoute();
+
+            // When useSubPage resolves CurrentPage without a matching page entry
+            const {result} = renderHook(() =>
+                useSubPage({
+                    pages: [],
+                    onFinished: mockOnFinished,
+                    skipPages: ['page1'],
+                    buildRoute,
+                }),
+            );
+            const {CurrentPage} = result.current;
+            const {toJSON} = render(
+                <CurrentPage
+                    isEditing={false}
+                    onNext={jest.fn()}
+                    onMove={jest.fn()}
+                />,
+            );
+
+            // Then CurrentPage is a valid component that renders null instead of undefined
+            expect(toJSON()).toBeNull();
         });
     });
 });

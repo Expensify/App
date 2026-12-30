@@ -1,7 +1,7 @@
 import type {Ref} from 'react';
 
 type RHPResizeHandleProps = {
-    /** The handle's focusable element, `null` where nothing renders one. */
+    /** See `PaneResizeHandle`'s `ref`. `null` where nothing renders one. */
     ref?: Ref<HTMLDivElement>;
 };
 

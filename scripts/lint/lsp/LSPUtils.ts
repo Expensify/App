@@ -17,6 +17,8 @@ type LSPPosition = {line: number; character: number};
 
 type LSPRange = {start: LSPPosition; end: LSPPosition};
 
+type LSPRelatedInformation = {location: {range: LSPRange}; message: string};
+
 type LSPDiagnostic = JSONObject & {
     range: LSPRange;
     message: string;
@@ -33,6 +35,7 @@ type DiagnosticLintMessage = LintMessage & {diagnostic: LSPDiagnostic};
 
 const LSP_SEVERITY = {ERROR: 1, WARNING: 2} as const;
 const ORIGINAL_DIAGNOSTIC_KEY = 'oxlintSeatbeltOriginal';
+const HINT_BACK_REFERENCE_MESSAGE = 'original diagnostic';
 const FILE_URI_SCHEME = 'file:';
 
 function isRecord(value: unknown): value is JSONObject {
@@ -53,6 +56,32 @@ function isDiagnostic(value: unknown): value is LSPDiagnostic {
 
 function isDiagnosticList(value: unknown): value is LSPDiagnostic[] {
     return Array.isArray(value) && value.every(isDiagnostic);
+}
+
+function isRelatedInformation(value: unknown): value is LSPRelatedInformation {
+    return isRecord(value) && typeof value.message === 'string' && isRecord(value.location) && isRange(value.location.range);
+}
+
+function getRelatedInformation(diagnostic: LSPDiagnostic): LSPRelatedInformation[] {
+    return Array.isArray(diagnostic.relatedInformation) ? diagnostic.relatedInformation.filter(isRelatedInformation) : [];
+}
+
+function isSameRange(first: LSPRange, second: LSPRange): boolean {
+    return first.start.line === second.start.line && first.start.character === second.start.character && first.end.line === second.end.line && first.end.character === second.end.character;
+}
+
+function isHint(diagnostic: LSPDiagnostic): boolean {
+    return getRelatedInformation(diagnostic).some((info) => info.message === HINT_BACK_REFERENCE_MESSAGE);
+}
+
+/** oxlint also publishes each label of a report as a hint at that label. Drops the hints whose report a processor dropped. */
+function dropOrphanHints(diagnostics: LSPDiagnostic[]): LSPDiagnostic[] {
+    const reports = diagnostics.filter((diagnostic) => !isHint(diagnostic));
+    return diagnostics.filter(
+        (diagnostic) =>
+            !isHint(diagnostic) ||
+            reports.some((report) => getRelatedInformation(report).some((info) => info.message === diagnostic.message && isSameRange(info.location.range, diagnostic.range))),
+    );
 }
 
 function hasDiagnostic(message: LintMessage): message is DiagnosticLintMessage {
@@ -130,6 +159,7 @@ function restoreDiagnostic(diagnostic: unknown): unknown {
 
 const LSPUtils = {
     applyContentChanges,
+    dropOrphanHints,
     hasDiagnostic,
     isDiagnosticList,
     isRecord,

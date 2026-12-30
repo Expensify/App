@@ -11,6 +11,8 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import useClickZoomPan from '@hooks/useClickZoomPan';
 import useImageLoadStall from '@hooks/useImageLoadStall';
 import type {ImageLoadStallReason} from '@hooks/useImageLoadStall';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
+import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -40,6 +42,9 @@ function calculateZoomScale(containerSize: Dimensions, imageSize: Dimensions) {
 const LOADING_CONTEXT = {context: 'ImageView'};
 
 function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageViewProps) {
+    // On the web, file names from a masked chat stay out of the label, which FullStory would record. The image has no text inside, so it keeps a generic name
+    const isFileNameMasked = useIsFSLabelMasked();
+    const {translate} = useLocalize();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {isOffline} = useNetwork();
@@ -163,7 +168,7 @@ function ImageView({isAuthTokenRequired = false, url, fileName, onError}: ImageV
                 onPressIn={onContainerPressIn}
                 onPress={onContainerPress}
                 role={CONST.ROLE.IMG}
-                accessibilityLabel={fileName}
+                accessibilityLabel={isFileNameMasked ? translate('common.attachment') : fileName}
                 sentryLabel={CONST.SENTRY_LABEL.ATTACHMENT_MODAL.IMAGE_ZOOM}
             >
                 {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}

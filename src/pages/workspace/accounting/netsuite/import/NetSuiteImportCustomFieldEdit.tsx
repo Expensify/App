@@ -10,15 +10,15 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateNetSuiteCustomLists, updateNetSuiteCustomSegments} from '@libs/actions/connections/NetSuiteCommands';
 import {addErrorMessage} from '@libs/ErrorUtils';
+import {translatePlainTextOrKey} from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
-import {isNetSuiteCustomFieldPropertyEditable, isNetSuiteCustomSegmentRecord} from '@libs/NetSuiteUtils';
+import {getNetSuiteCustomFieldUpdate, isNetSuiteCustomFieldPropertyEditable} from '@libs/NetSuiteUtils';
 import {settingsPendingAction} from '@libs/PolicyUtils';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
@@ -31,6 +31,9 @@ import NetSuiteCustomFieldMappingPicker from './NetSuiteImportCustomFieldNew/Net
 
 type CustomField = NetSuiteCustomList | NetSuiteCustomSegment;
 type ImportCustomFieldsKeys = ValueOf<typeof CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS>;
+
+/** Every custom field property and form value is a string, so the route's field name can read any of them */
+type CustomFieldValues = Partial<Record<string, string>>;
 
 type NetSuiteImportCustomFieldViewProps = WithPolicyConnectionsProps & {
     route: {
@@ -59,35 +62,34 @@ function NetSuiteImportCustomFieldEdit({
     const allRecords = config?.syncOptions?.[importCustomField] ?? [];
 
     const customField: CustomField | undefined = allRecords[valueIndex];
-    const fieldValue = customField?.[fieldName as keyof CustomField] ?? '';
+    const customFieldValues: CustomFieldValues | undefined = customField;
+    const fieldValue = customFieldValues?.[fieldName] ?? '';
+
+    // The field name comes from the route, so it may have no label; show the path then, as translate() does in production
+    const fieldLabelPath = `workspace.netsuite.import.importCustomFields.${importCustomField}.fields.${fieldName}`;
+    const fieldLabel = translatePlainTextOrKey(fieldLabelPath, translate);
 
     const updateRecord = (formValues: Partial<FormOnyxValues<typeof ONYXKEYS.FORMS.NETSUITE_CUSTOM_FIELD_FORM>>) => {
-        const newValue = formValues[fieldName as keyof typeof formValues];
+        const formFieldValues: CustomFieldValues = formValues;
+        const newValue = formFieldValues[fieldName];
 
         if (customField) {
-            const updatedRecords = allRecords.map((record, index) => {
-                if (index === Number(valueIndex)) {
-                    return {
-                        ...record,
-                        [fieldName]: newValue,
-                    };
-                }
-                return record;
-            });
-
-            if (isNetSuiteCustomSegmentRecord(customField)) {
+            const update = getNetSuiteCustomFieldUpdate(fieldName, newValue);
+            if (importCustomField === CONST.NETSUITE_CONFIG.IMPORT_CUSTOM_FIELDS.CUSTOM_SEGMENTS) {
+                const customSegments = config?.syncOptions?.customSegments ?? [];
                 updateNetSuiteCustomSegments(
                     policyID,
-                    updatedRecords as NetSuiteCustomSegment[],
-                    allRecords as NetSuiteCustomSegment[],
+                    customSegments.map((segment, index) => (update && index === Number(valueIndex) ? {...segment, ...update} : segment)),
+                    customSegments,
                     `${importCustomField}_${valueIndex}`,
                     CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 );
             } else {
+                const customLists = config?.syncOptions?.customLists ?? [];
                 updateNetSuiteCustomLists(
                     policyID,
-                    updatedRecords as NetSuiteCustomList[],
-                    allRecords as NetSuiteCustomList[],
+                    customLists.map((list, index) => (update && index === Number(valueIndex) ? {...list, ...update} : list)),
+                    customLists,
                     `${importCustomField}_${valueIndex}`,
                     CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 );
@@ -100,13 +102,13 @@ function NetSuiteImportCustomFieldEdit({
     const validate = (formValues: FormOnyxValues<typeof ONYXKEYS.FORMS.NETSUITE_CUSTOM_FIELD_FORM>) => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.NETSUITE_CUSTOM_FIELD_FORM> = {};
 
-        const key = fieldName as keyof typeof formValues;
-        const fieldLabel = translate(`workspace.netsuite.import.importCustomFields.${importCustomField}.fields.${fieldName}` as TranslationPaths);
-        if (!formValues[key]) {
+        const formFieldValues: CustomFieldValues = formValues;
+        const value = formFieldValues[fieldName];
+        if (!value) {
             addErrorMessage(errors, fieldName, translate('workspace.netsuite.import.importCustomFields.requiredFieldError', fieldLabel));
         } else if (
             policy?.connections?.netsuite?.options?.config?.syncOptions?.customSegments?.find(
-                (customSegment) => customSegment?.[fieldName as keyof typeof customSegment]?.toLowerCase() === formValues[key].toLowerCase(),
+                (customSegment: CustomFieldValues) => customSegment?.[fieldName]?.toLowerCase() === value.toLowerCase(),
             )
         ) {
             addErrorMessage(errors, fieldName, translate('workspace.netsuite.import.importCustomFields.customSegments.errors.uniqueFieldError', fieldLabel));
@@ -130,8 +132,8 @@ function NetSuiteImportCustomFieldEdit({
             <InputWrapper
                 InputComponent={TextInput}
                 inputID={fieldName}
-                label={translate(`workspace.netsuite.import.importCustomFields.${importCustomField}.fields.${fieldName}` as TranslationPaths)}
-                aria-label={translate(`workspace.netsuite.import.importCustomFields.${importCustomField}.fields.${fieldName}` as TranslationPaths)}
+                label={fieldLabel}
+                aria-label={fieldLabel}
                 role={CONST.ROLE.PRESENTATION}
                 spellCheck={false}
                 defaultValue={fieldValue ?? ''}
@@ -158,7 +160,7 @@ function NetSuiteImportCustomFieldEdit({
     return (
         <ConnectionLayout
             displayName="NetSuiteImportCustomFieldEdit"
-            headerTitle={`workspace.netsuite.import.importCustomFields.${importCustomField}.fields.${fieldName}` as TranslationPaths}
+            headerTitleAlreadyTranslated={fieldLabel}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}

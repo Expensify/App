@@ -8,6 +8,7 @@ import Log from '@libs/Log';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -29,7 +30,7 @@ type UseBulkDuplicateReportActionParams = {
     selectedReports: SelectedReports[];
     allReports: OnyxCollection<Report> | undefined;
     allTransactions: OnyxCollection<Transaction>;
-    searchData: Record<string, unknown> | undefined;
+    searchData: SearchResultDataType | undefined;
 };
 
 function useBulkDuplicateReportAction({selectedReports, allReports, allTransactions, searchData}: UseBulkDuplicateReportActionParams) {
@@ -56,7 +57,19 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
 
     const duplicateSelectedReports = async () => {
-        const [quickAction, policyRecentlyUsedCurrencies, onboarding, recentWaypoints, allPolicyCategories, allPolicyTags, introSelected, conciergeChat, rules] = await Onyx.multiGet([
+        const [
+            quickAction,
+            policyRecentlyUsedCurrencies,
+            onboarding,
+            recentWaypoints,
+            allPolicyCategories,
+            allPolicyTags,
+            introSelected,
+            conciergeChat,
+            rules,
+            allPolicyDrafts,
+            optimisticTransactionDraft,
+        ] = await Onyx.multiGet([
             ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
             ONYXKEYS.RECENTLY_USED_CURRENCIES,
             ONYXKEYS.NVP_ONBOARDING,
@@ -66,6 +79,8 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
             ONYXKEYS.NVP_INTRO_SELECTED,
             `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
             ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.POLICY_DRAFTS,
+            `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`,
         ]);
 
         bulkDuplicateReports({
@@ -75,6 +90,7 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
             allReports: allReports ?? {},
             searchData,
             allPolicies,
+            allPolicyDrafts,
             allTransactions,
             allPolicyCategories,
             allPolicyTags,
@@ -98,6 +114,7 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
             getCurrencyDecimals,
             conciergeChat,
             rules,
+            optimisticTransactionDraft,
         }).catch((error: unknown) => {
             Log.warn('[useBulkDuplicateReportAction] Failed to duplicate the selected reports', {error});
         });
