@@ -49,7 +49,6 @@ import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import {useReportNames} from '@hooks/useReportNames';
-import useReportTransactions from '@hooks/useReportTransactions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRestrictedActionPolicyID from '@hooks/useRestrictedActionPolicyID';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
@@ -174,7 +173,6 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {useRoute} from '@react-navigation/native';
-import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyTypeSelector} from '@selectors/Policy';
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
@@ -249,7 +247,6 @@ function MoneyRequestView({
     // When this component is used when merging from the search page, we might not have the parent report stored in the main collection
     const [parentReportFromOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
     const parentReport = parentReportFromOnyx ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`];
-    const parentReportTransactions = useReportTransactions(parentReport?.reportID);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
     const [iouReportManagerLogin] = usePersonalDetail(parentReport?.managerID, loginSelector);
     const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
@@ -635,7 +632,6 @@ function MoneyRequestView({
     const tripRoomDerivedName = tripRoomReportID ? derivedReportNames?.[tripRoomReportID] : undefined;
     const tripRoomName = tripRoomReport ? getReportName(tripRoomReport, tripRoomDerivedName) : undefined;
     const shouldShowTripRoomLink = !!tripRoomReportID && !!tripRoomName;
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
 
     const {getViolationsForField} = useViolations(transactionViolations ?? [], isTransactionScanning || !isGroupPolicyByType(reportPolicyType));
     const isMarkAsCash =
@@ -759,11 +755,12 @@ function MoneyRequestView({
         !getPendingFieldAction('amount') &&
         !pendingAction;
 
-    const saveBillable = (newBillable: boolean) => {
+    const saveBillable = async (newBillable: boolean) => {
         // If the value hasn't changed, don't request to save changes on the server and just close the modal
         if (newBillable === getBillable(transaction) || !transaction?.transactionID || !transactionThreadReport?.reportID) {
             return;
         }
+        const {iouReportTransactions, isTrackIntentUser} = await updateParams.readSaveOnlyParams();
         updateMoneyRequestBillable({
             translate,
             isVendorMatchingBetaEnabled,
@@ -771,7 +768,7 @@ function MoneyRequestView({
             transaction,
             transactionThreadReport,
             parentReport,
-            iouReportTransactions: parentReportTransactions,
+            iouReportTransactions,
             iouReportOwnerLogin,
             value: newBillable,
             policy,
@@ -791,11 +788,12 @@ function MoneyRequestView({
         });
     };
 
-    const saveReimbursable = (newReimbursable: boolean) => {
+    const saveReimbursable = async (newReimbursable: boolean) => {
         // If the value hasn't changed, don't request to save changes on the server and just close the modal
         if (newReimbursable === getReimbursable(transaction) || !transaction?.transactionID || !transactionThreadReport?.reportID) {
             return;
         }
+        const {iouReportTransactions, isTrackIntentUser} = await updateParams.readSaveOnlyParams();
         updateMoneyRequestReimbursable({
             translate,
             isVendorMatchingBetaEnabled,
@@ -803,7 +801,7 @@ function MoneyRequestView({
             transaction,
             transactionThreadReport,
             parentReport,
-            iouReportTransactions: parentReportTransactions,
+            iouReportTransactions,
             iouReportOwnerLogin,
             value: newReimbursable,
             policy,
@@ -964,10 +962,11 @@ function MoneyRequestView({
             prompt: isTaxEnabled ? translate('workspace.taxes.deleteTaxConfirmation') : translate('iou.taxDisabledAlert.prompt'),
             confirmText: translate('iou.taxDisabledAlert.confirmText'),
             cancelText: translate('common.cancel'),
-        }).then(({action}) => {
+        }).then(async ({action}) => {
             if (action !== ModalActions.CONFIRM || !canRemoveTax) {
                 return;
             }
+            const {iouReportTransactions, isTrackIntentUser} = await updateParams.readSaveOnlyParams();
 
             updateMoneyRequestTaxRate({
                 translate,
@@ -976,7 +975,7 @@ function MoneyRequestView({
                 transaction,
                 transactionThreadReport,
                 parentReport,
-                iouReportTransactions: parentReportTransactions,
+                iouReportTransactions,
                 iouReportOwnerLogin,
                 taxCode: '',
                 taxValue: '',
@@ -1009,10 +1008,11 @@ function MoneyRequestView({
             prompt: translate('iou.categoryDisabledAlert.prompt'),
             confirmText: translate('iou.categoryDisabledAlert.confirmText'),
             cancelText: translate('common.cancel'),
-        }).then(({action}) => {
+        }).then(async ({action}) => {
             if (action !== ModalActions.CONFIRM || !canEdit) {
                 return;
             }
+            const {iouReportTransactions, isTrackIntentUser} = await updateParams.readSaveOnlyParams();
 
             updateMoneyRequestCategory({
                 translate,
@@ -1021,7 +1021,7 @@ function MoneyRequestView({
                 transaction,
                 transactionThreadReport,
                 parentReport,
-                iouReportTransactions: parentReportTransactions,
+                iouReportTransactions,
                 iouReportOwnerLogin,
                 category: '',
                 policy,
@@ -1053,10 +1053,11 @@ function MoneyRequestView({
             prompt: translate('iou.tagDisabledAlert.prompt'),
             confirmText: translate('iou.tagDisabledAlert.confirmText'),
             cancelText: translate('common.cancel'),
-        }).then(({action}) => {
+        }).then(async ({action}) => {
             if (action !== ModalActions.CONFIRM || !canEdit) {
                 return;
             }
+            const {iouReportTransactions, isTrackIntentUser} = await updateParams.readSaveOnlyParams();
 
             // Clear only the pressed level so the other levels of a multi-level tag are kept.
             const updatedTag = insertTagIntoTransactionTagsString(transactionTag ?? '', '', tagListIndex, policy?.hasMultipleTagLists ?? false);
@@ -1067,7 +1068,7 @@ function MoneyRequestView({
                 transaction,
                 transactionThreadReport,
                 parentReport,
-                iouReportTransactions: parentReportTransactions,
+                iouReportTransactions,
                 iouReportOwnerLogin,
                 tag: updatedTag,
                 tagListIndex,
