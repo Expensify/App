@@ -1,7 +1,14 @@
-import {getCountCardProgramAccount, getCountCompanyCardAccount, isCountCardExportAccount} from '@pages/workspace/accounting/count/export/CountCardAccountUtils';
+import {
+    getCardFeedsWithCards,
+    getCardsListKey,
+    getCountCardProgramAccount,
+    getCountCompanyCardAccount,
+    isCountCardExportAccount,
+} from '@pages/workspace/accounting/count/export/CountCardAccountUtils';
 
 import CONST from '@src/CONST';
-import type {Policy} from '@src/types/onyx';
+import type {Card, Policy, WorkspaceCardsList} from '@src/types/onyx';
+import type {CombinedCardFeed} from '@src/types/onyx/CardFeeds';
 import type {CountAccount} from '@src/types/onyx/Policy';
 
 import createMock from '../../../../../utils/createMock';
@@ -12,6 +19,18 @@ const CARD_ACCOUNT: CountAccount = {id: 'card-1', name: 'Company Visa', type: 'L
 const BANK_ACCOUNT: CountAccount = {id: 'bank-1', name: 'Operating Checking', type: 'Assets', subType: 'Cash & Bank', isActive: true, isPhysicalAccount: true};
 const CLOSED_ACCOUNT: CountAccount = {id: 'closed-1', name: 'Closed Card', type: 'Liabilities', subType: 'Credit Cards', isActive: false, isPhysicalAccount: true};
 const PAYABLE_ACCOUNT: CountAccount = {id: 'payable-1', name: 'Accounts Payable', type: 'Liabilities', subType: 'Accounts Payable', isActive: true, isPhysicalAccount: false};
+
+const DOMAIN_ID = 9001;
+const OTHER_DOMAIN_ID = 9002;
+
+function buildCardFeed(feed: typeof FEED | typeof OTHER_FEED, domainID: number) {
+    return {[`${feed}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${domainID}`]: createMock<CombinedCardFeed>({feed, domainID})};
+}
+
+function buildCardsList(feed: typeof FEED | typeof OTHER_FEED, domainID: number, cardID: number) {
+    const card = createMock<Card>({cardID, bank: feed, fundID: String(domainID), state: CONST.EXPENSIFY_CARD.STATE.OPEN});
+    return {[`cards_${domainID}_${feed}`]: createMock<WorkspaceCardsList>({[String(cardID)]: card})};
+}
 
 function buildPolicy(creditCardAccountID: string | undefined, cardProgramAccounts?: Record<string, string>) {
     return createMock<Policy>({id: '1', connections: {count: {config: {export: {creditCardAccountID, cardProgramAccounts}}, data: {accounts: [CARD_ACCOUNT, BANK_ACCOUNT]}}}});
@@ -66,5 +85,30 @@ describe('CountCardAccountUtils', () => {
 
         // Then the feed follows the company card account again
         expect(account).toBe(CARD_ACCOUNT);
+    });
+
+    it("reads the Onyx key of a feed's cards in its own domain", () => {
+        // Given a card feed connected in a domain
+        // When the export pages build the key of the feed's card list
+        const key = getCardsListKey(`${FEED}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${DOMAIN_ID}`);
+
+        // Then it's the domain's card list for that feed, where the backend keeps the feed's cards
+        expect(key).toBe(`cards_${DOMAIN_ID}_${FEED}`);
+    });
+
+    it('pairs each card feed with its own cards and skips feeds without cards in their domain', () => {
+        // Given the same bank feed in two domains with cards only in the first, and another feed with cards
+        const cardFeeds = {...buildCardFeed(FEED, DOMAIN_ID), ...buildCardFeed(FEED, OTHER_DOMAIN_ID), ...buildCardFeed(OTHER_FEED, DOMAIN_ID)};
+        const cardLists = {...buildCardsList(FEED, DOMAIN_ID, 1), ...buildCardsList(OTHER_FEED, DOMAIN_ID, 2)};
+
+        // When the export pages list the feeds that have cards
+        const feedsWithCards = getCardFeedsWithCards(cardFeeds, cardLists);
+
+        // Then each listed feed carries only its own domain's card list, and the domain without cards is left out,
+        // because the card list page it would open shows only that domain's cards
+        expect(feedsWithCards.map(({feedWithDomainID, cardsList}) => [feedWithDomainID, Object.keys(cardsList ?? {})])).toEqual([
+            [`${FEED}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${DOMAIN_ID}`, ['1']],
+            [`${OTHER_FEED}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${DOMAIN_ID}`, ['2']],
+        ]);
     });
 });

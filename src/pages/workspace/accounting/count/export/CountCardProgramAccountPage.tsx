@@ -14,8 +14,8 @@ import useCardsLists from '@hooks/useCardsLists';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {findMatchingCards, getCardsUsingCustomExportCount} from '@libs/CardFeedUtils';
-import {getCardFeedWithDomainID, getCustomOrFormattedFeedName} from '@libs/CardUtils';
+import {getCardsUsingCustomExportCount} from '@libs/CardFeedUtils';
+import {getCustomOrFormattedFeedName} from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
 
@@ -26,22 +26,25 @@ import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
+import type {WorkspaceCardsList} from '@src/types/onyx';
 import type {CardFeedWithDomainID, CombinedCardFeed} from '@src/types/onyx/CardFeeds';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import {View} from 'react-native';
 
-import {getCountCardProgramAccount} from './CountCardAccountUtils';
+import {getCardFeedsWithCards, getCountCardProgramAccount} from './CountCardAccountUtils';
 
 type CountCardProgramAccountFeedRowProps = Pick<WithPolicyConnectionsProps, 'policy'> & {
     cardFeed: CombinedCardFeed;
     feedWithDomainID: CardFeedWithDomainID;
 
-    /** How many of the feed's cards export to an account of their own */
-    customCardsCount: number | undefined;
+    /** The feed's cards in its own domain, to count the ones that export to an account of their own */
+    cardsList: OnyxEntry<WorkspaceCardsList>;
 };
 
-function CountCardProgramAccountFeedRow({policy, cardFeed, feedWithDomainID, customCardsCount}: CountCardProgramAccountFeedRowProps) {
+function CountCardProgramAccountFeedRow({policy, cardFeed, feedWithDomainID, cardsList}: CountCardProgramAccountFeedRowProps) {
     const session = useSession();
     const {translate} = useLocalize();
     const policyID = policy?.id;
@@ -52,6 +55,11 @@ function CountCardProgramAccountFeedRow({policy, cardFeed, feedWithDomainID, cus
     const isUsingCustomAccount = !!countConfig?.export?.cardProgramAccounts?.[feedKey];
     const cardProgramAccount = getCountCardProgramAccount(policy, feedKey);
     const cardProgramAccountDisplayName = cardProgramAccount ? `${cardProgramAccount.name}${isUsingCustomAccount ? '' : ` (${translate('common.default').toLocaleLowerCase()})`}` : '';
+    const customCardsCount = getCardsUsingCustomExportCount(
+        {[feedWithDomainID]: cardFeed},
+        {[feedWithDomainID]: cardsList},
+        CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_COUNT_EXPORT_ACCOUNT,
+    ).totalCount;
 
     return (
         <OfflineWithFeedback pendingAction={settingsPendingAction([offlineFeedbackKey], countConfig?.pendingFields)}>
@@ -81,7 +89,6 @@ function CountCardProgramAccountPage({policy}: WithPolicyConnectionsProps) {
     const policyID = policy?.id;
     const [cardFeeds] = useCardFeeds(policyID);
     const [cardLists] = useCardsLists();
-    const cardsUsingCustomAccountsCount = getCardsUsingCustomExportCount(cardFeeds ?? {}, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_COUNT_EXPORT_ACCOUNT);
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID) : undefined;
 
     return (
@@ -100,20 +107,15 @@ function CountCardProgramAccountPage({policy}: WithPolicyConnectionsProps) {
             <View>
                 <Text style={[styles.ph5, styles.pb5]}>{translate('workspace.count.cardProgramAccount.description')}</Text>
             </View>
-            {Object.values(cardFeeds ?? {})
-                .filter((cardFeed) => findMatchingCards(cardFeeds ?? {}, cardLists, cardFeed.feed).length > 0)
-                .map((cardFeed) => {
-                    const feedWithDomainID = getCardFeedWithDomainID(cardFeed.feed, cardFeed.domainID ?? CONST.DEFAULT_MISSING_ID);
-                    return (
-                        <CountCardProgramAccountFeedRow
-                            key={feedWithDomainID}
-                            policy={policy}
-                            cardFeed={cardFeed}
-                            feedWithDomainID={feedWithDomainID}
-                            customCardsCount={cardsUsingCustomAccountsCount.perFeedCount[cardFeed.feed]}
-                        />
-                    );
-                })}
+            {getCardFeedsWithCards(cardFeeds, cardLists).map(({cardFeed, feedWithDomainID, cardsList}) => (
+                <CountCardProgramAccountFeedRow
+                    key={feedWithDomainID}
+                    policy={policy}
+                    cardFeed={cardFeed}
+                    feedWithDomainID={feedWithDomainID}
+                    cardsList={cardsList}
+                />
+            ))}
         </ConnectionLayout>
     );
 }

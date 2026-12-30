@@ -13,7 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {filterInactiveCards, getCardDescription, getCustomOrFormattedFeedName, isCard, splitCardFeedWithDomainID} from '@libs/CardUtils';
+import {filterInactiveCards, getCardDescription, getCustomOrFormattedFeedName, isCard} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -23,7 +23,6 @@ import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {WorkspaceCardsList} from '@src/types/onyx';
@@ -36,13 +35,7 @@ import {cardByIdSelector} from '@selectors/Card';
 import React from 'react';
 import {View} from 'react-native';
 
-import {getCountCardProgramAccount} from './CountCardAccountUtils';
-
-/** Builds the Onyx key that holds every card of one company card feed */
-function getCardsListKey(feedWithDomainID: CardFeedWithDomainID) {
-    const splitFeedName = splitCardFeedWithDomainID(feedWithDomainID);
-    return `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${splitFeedName?.domainID}_${splitFeedName?.feedName}` as const;
-}
+import {getCardsListKey, getCountCardProgramAccount} from './CountCardAccountUtils';
 
 /** Picks the IDs of the feed's active cards, so the page re-renders only when a card is added or removed */
 function activeCardIDsSelector(cardsList: OnyxEntry<WorkspaceCardsList>) {
