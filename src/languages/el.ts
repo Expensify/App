@@ -5751,7 +5751,6 @@ ${amount} για ${merchant} - ${date}`,
             one: 'Άφιξη 1 ημέρα αργότερα',
             other: `Άφιξη ${count} ημέρες αργότερα`,
         }),
-        noBagsIncluded: 'Δεν περιλαμβάνονται αποσκευές',
         showAllFlights: ({count}: {count: number}) => ({
             one: 'Εμφάνιση 1 πτήσης',
             other: `Εμφάνιση και των ${count} πτήσεων`,

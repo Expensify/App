@@ -5703,7 +5703,6 @@ ${amount} pour ${merchant} - ${date}`,
             one: `Arrivée ${count} jour plus tard`,
             other: `Arrivée ${count} jours plus tard`,
         }),
-        noBagsIncluded: 'Aucun bagage inclus',
         showAllFlights: ({count}: {count: number}) => ({
             one: `Afficher ${count} vol`,
             other: `Afficher les ${count} vols`,

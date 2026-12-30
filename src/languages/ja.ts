@@ -5615,7 +5615,6 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             one: '1日後に到着',
             other: `${count}日後に到着`,
         }),
-        noBagsIncluded: '手荷物なし',
         showAllFlights: ({count}: {count: number}) => ({
             one: '1便を表示',
             other: `全${count}便を表示`,

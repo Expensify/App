@@ -108,6 +108,7 @@ function FareRow({fare, isSameFareAsOutbound, canPickFare, onPickFare}: FareRowP
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
 
+    const bags = getBagsDescription(fare);
     const rules = getFareRulesDescription(fare);
     const price = convertToDisplayString(fare.total, fare.currency);
     const isOverPolicy = fare.policyViolations.length > 0;
@@ -116,7 +117,7 @@ function FareRow({fare, isSameFareAsOutbound, canPickFare, onPickFare}: FareRowP
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.p3, styles.borderTop]}>
             <View style={[styles.flex1, styles.gap1]}>
                 <Text style={[styles.textLabel, styles.textStrong]}>{fare.fareName}</Text>
-                <Text style={[styles.textMicroSupporting]}>{getBagsDescription(fare, translate)}</Text>
+                {!!bags && <Text style={[styles.textMicroSupporting]}>{bags}</Text>}
                 {!!rules && <Text style={[styles.textMicroSupporting]}>{rules}</Text>}
                 {(isSameFareAsOutbound || isOverPolicy) && (
                     <View style={[styles.flexRow, styles.flexWrap, styles.gap1]}>

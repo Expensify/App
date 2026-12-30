@@ -88,7 +88,7 @@ function DetailRow({label, value, isTotal = false, valueStyle, forwardedFSClass}
     const styles = useThemeStyles();
     return (
         <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsStart, styles.gap3]}>
-            <Text style={isTotal ? styles.textStrong : [styles.textLabelSupporting, styles.lh20]}>{label}</Text>
+            <Text style={[styles.flexShrink0, isTotal ? styles.textStrong : [styles.textLabelSupporting, styles.lh20]]}>{label}</Text>
             <Text
                 style={[styles.flexShrink1, styles.textAlignRight, isTotal ? styles.textStrong : [styles.textLabel, styles.lh20], valueStyle]}
                 fsClass={forwardedFSClass}

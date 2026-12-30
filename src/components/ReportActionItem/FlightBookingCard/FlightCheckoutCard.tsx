@@ -65,7 +65,7 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
                 <FlightBookingCardLayout.Title>{translate('flightBookingCard.route', firstLegRoute)}</FlightBookingCardLayout.Title>
             </FlightBookingCardLayout.Header>
             {card.previousTotal !== undefined && (
-                <View style={[styles.borderRadiusComponentNormal, styles.p3, styles.highlightBG]}>
+                <View style={[styles.border, styles.borderRadiusComponentNormal, styles.p3, StyleUtils.getBackgroundColorStyle(theme.appBG)]}>
                     <Text style={styles.textLabel}>{translate('flightBookingCard.priceChanged', {previousTotal: formatAmount(card.previousTotal), total})}</Text>
                 </View>
             )}
@@ -99,10 +99,12 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
                 />
                 {legsShareRules && !!firstLeg && (
                     <>
-                        <FlightBookingCardLayout.DetailRow
-                            label={translate('flightBookingCard.bags')}
-                            value={getBagsDescription(firstLeg, translate)}
-                        />
+                        {!!getBagsDescription(firstLeg) && (
+                            <FlightBookingCardLayout.DetailRow
+                                label={translate('flightBookingCard.bags')}
+                                value={getBagsDescription(firstLeg)}
+                            />
+                        )}
                         {!!firstLeg.change && (
                             <FlightBookingCardLayout.DetailRow
                                 label={translate('flightBookingCard.changes')}
@@ -214,12 +216,12 @@ type LegRulesProps = {
 /** A leg's own bags and rules, for a trip whose legs differ so the card can't state them once */
 function LegRules({leg}: LegRulesProps) {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const bags = getBagsDescription(leg);
     const rules = getFareRulesDescription(leg);
 
     return (
         <>
-            <Text style={styles.textMicroSupporting}>{getBagsDescription(leg, translate)}</Text>
+            {!!bags && <Text style={styles.textMicroSupporting}>{bags}</Text>}
             {!!rules && <Text style={styles.textMicroSupporting}>{rules}</Text>}
         </>
     );

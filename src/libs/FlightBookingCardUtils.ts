@@ -460,10 +460,12 @@ function getAirportChanges(flights: FlightBookingCardFlight[]): Array<{arrival: 
     return changes;
 }
 
-/** Lists the bags a fare or leg includes, or says it includes none */
-function getBagsDescription(rules: FlightBookingCardFareRules, translate: LocalizedTranslate): string {
-    const bags = [...rules.carryOn, ...rules.checkedBags];
-    return bags.length > 0 ? bags.join(` ${CONST.DOT_SEPARATOR} `) : translate('flightBookingCard.noBagsIncluded');
+/**
+ * Lists the bags a fare or leg includes. An empty list means the travel provider didn't say, not that no bag is included,
+ * so it gives no text and the card leaves the bags out.
+ */
+function getBagsDescription(rules: FlightBookingCardFareRules): string {
+    return [...rules.carryOn, ...rules.checkedBags].join(` ${CONST.DOT_SEPARATOR} `);
 }
 
 /** The airline's change and refund rules, leaving out any it did not state */

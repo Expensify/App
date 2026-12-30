@@ -5700,7 +5700,6 @@ ${amount} für ${merchant} – ${date}`,
             one: 'Ankunft 1 Tag später',
             other: `Ankunft ${count} Tage später`,
         }),
-        noBagsIncluded: 'Kein Gepäck inbegriffen',
         showAllFlights: ({count}: {count: number}) => ({
             one: '1 Flug anzeigen',
             other: `Alle ${count} Flüge anzeigen`,

@@ -5659,7 +5659,6 @@ ${amount} para ${merchant} - ${date}`,
             one: `Chega ${count} dia depois`,
             other: `Chega ${count} dias depois`,
         }),
-        noBagsIncluded: 'Nenhuma bagagem incluída',
         showAllFlights: ({count}: {count: number}) => ({
             one: `Mostrar ${count} voo`,
             other: `Mostrar todos os ${count} voos`,

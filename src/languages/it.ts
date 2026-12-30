@@ -5659,7 +5659,6 @@ ${amount} per ${merchant} - ${date}`,
             one: 'Arriva 1 giorno dopo',
             other: `Arriva ${count} giorni dopo`,
         }),
-        noBagsIncluded: 'Nessun bagaglio incluso',
         showAllFlights: ({count}: {count: number}) => ({
             one: 'Mostra 1 volo',
             other: `Mostra tutti i ${count} voli`,

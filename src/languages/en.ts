@@ -5946,7 +5946,6 @@ const translations = {
             one: 'Arrives 1 day later',
             other: `Arrives ${count} days later`,
         }),
-        noBagsIncluded: 'No bags included',
         showAllFlights: ({count}: {count: number}) => ({
             one: 'Show 1 flight',
             other: `Show all ${count} flights`,

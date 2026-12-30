@@ -5664,7 +5664,6 @@ ${amount} voor ${merchant} - ${date}`,
             one: 'Komt 1 dag later aan',
             other: `Komt ${count} dagen later aan`,
         }),
-        noBagsIncluded: 'Geen bagage inbegrepen',
         showAllFlights: ({count}: {count: number}) => ({
             one: '1 vlucht tonen',
             other: `Alle ${count} vluchten tonen`,

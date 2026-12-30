@@ -5475,7 +5475,6 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             one: '晚 1 天到达',
             other: `晚 ${count} 天到达`,
         }),
-        noBagsIncluded: '不含行李',
         showAllFlights: ({count}: {count: number}) => ({
             one: '显示 1 个航班',
             other: `显示全部 ${count} 个航班`,

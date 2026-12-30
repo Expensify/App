@@ -5757,7 +5757,6 @@ ${amount} dla ${merchant} - ${date}`,
             one: 'Przylot 1 dzień później',
             other: `Przylot później o ${count} dni`,
         }),
-        noBagsIncluded: 'Bagaż nie jest wliczony',
         showAllFlights: ({count}: {count: number}) => ({
             one: 'Pokaż 1 lot',
             other: `Pokaż wszystkie loty (${count})`,
