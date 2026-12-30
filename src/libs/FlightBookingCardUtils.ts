@@ -3,6 +3,8 @@
  * is trusted: anything missing, extra, oversized or of the wrong type makes the whole card unreadable, and the reply then
  * shows as the plain message it already is.
  */
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import CONST from '@src/CONST';
 import type {ReportAction} from '@src/types/onyx';
 import type FlightBookingCard from '@src/types/onyx/FlightBookingCard';
@@ -18,8 +20,10 @@ import type {
     FlightBookingCardResults,
 } from '@src/types/onyx/FlightBookingCard';
 
+import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import DateUtils from './DateUtils';
 import {getOriginalMessage, isAddCommentAction} from './ReportActionsUtils';
 
 type UnknownObject = Record<string, unknown>;
@@ -393,4 +397,43 @@ function getDurationInSeconds(duration: string): number | undefined {
     return days * CONST.DATE.SECONDS_PER_DAY + hours * CONST.DATE.SECONDS_PER_HOUR + minutes * CONST.DATE.SECONDS_PER_MINUTE + seconds;
 }
 
-export {getDurationInSeconds, getFlightBookingCard, getFlightBookingCardData, parseFlightBookingCard, parseLocalDateTime};
+/** Joins the flight numbers of an itinerary, such as "UA 2192 + UA 18" for a connection */
+function getFlightNumbers(flights: FlightBookingCardFlight[]): string {
+    return flights.map((flight) => flight.flightNumber).join(' + ');
+}
+
+/** The airports an itinerary starts and ends at. Parsed flight lists are never empty. */
+function getFlightRoute(flights: FlightBookingCardFlight[]): {origin: string; destination: string} {
+    return {origin: flights.at(0)?.origin ?? '', destination: flights.at(-1)?.destination ?? ''};
+}
+
+/** Describes an itinerary as its airline and flight numbers, how long it takes, and how many stops it makes */
+function getFlightDescription(flights: FlightBookingCardFlight[], duration: string, stops: number, translate: LocalizedTranslate): string {
+    const stopsText = stops === 0 ? translate('flightBookingCard.nonstop') : translate('flightBookingCard.stopCount', {count: stops});
+    return [`${flights.at(0)?.airline ?? ''} ${getFlightNumbers(flights)}`, DateUtils.getFormattedDuration(translate, getDurationInSeconds(duration) ?? 0), stopsText].join(
+        ` ${CONST.DOT_SEPARATOR} `,
+    );
+}
+
+/** The departure day and the departure and arrival times of an itinerary, in each airport's local time */
+function getFlightTimes(flights: FlightBookingCardFlight[], dateFnsLocale: DateFnsLocale | undefined): {date: string; departure: string; arrival: string} {
+    const departure = parseLocalDateTime(flights.at(0)?.departureTime ?? '');
+    const arrival = parseLocalDateTime(flights.at(-1)?.arrivalTime ?? '');
+    if (!departure || !arrival) {
+        return {date: '', departure: '', arrival: ''};
+    }
+    const formattedDeparture = DateUtils.getFormattedTransportDateAndHour(departure, dateFnsLocale);
+    return {date: formattedDeparture.date, departure: formattedDeparture.hour, arrival: DateUtils.getFormattedTransportDateAndHour(arrival, dateFnsLocale).hour};
+}
+
+export {
+    getDurationInSeconds,
+    getFlightBookingCard,
+    getFlightBookingCardData,
+    getFlightDescription,
+    getFlightNumbers,
+    getFlightRoute,
+    getFlightTimes,
+    parseFlightBookingCard,
+    parseLocalDateTime,
+};
