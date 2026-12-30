@@ -7,7 +7,7 @@ import CONST from '@src/CONST';
 import createMock from '../utils/createMock';
 
 // A build define that jest.config.js sets for tests, so its name follows the build's define convention
-// eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
+// eslint-disable-next-line hosted/naming-convention, no-underscore-dangle
 declare const __ROUTE_FIRST_SEGMENTS__: string[];
 
 type NavigationOptions = {
