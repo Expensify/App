@@ -190,7 +190,8 @@ function getStaleConversionOnyxData(originalTransactions: Transaction[], updated
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key,
-            value: {pendingAction: originalTransaction.pendingAction ?? null, convertedAmount: originalTransaction.convertedAmount ?? null},
+            // A pending marker from an earlier queued change would come back with nothing left to clear it, since that request has already finished.
+            value: {pendingAction: null, convertedAmount: originalTransaction.convertedAmount ?? null},
         });
     }
     return {optimisticData, successData, failureData};
@@ -296,7 +297,8 @@ function buildDistanceRatePolicyChangeData({
                     taxCode: transaction.taxCode ?? null,
                     taxValue: transaction.taxValue ?? null,
                     taxAmount: transaction.taxAmount ?? null,
-                    pendingAction: transaction.pendingAction ?? null,
+                    // A pending marker from an earlier queued change would come back with nothing left to clear it, since that request has already finished.
+                    pendingAction: null,
                 },
             });
         }
