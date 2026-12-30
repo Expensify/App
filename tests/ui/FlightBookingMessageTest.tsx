@@ -243,12 +243,26 @@ describe('FlightBookingMessage', () => {
 
         // Then the outbound arrival reads as the next day, the return names who flies it,
         // and each leg states its own bags instead of one line that implies both include a checked bag
-        expect(screen.getByText('9:30 PM SEA → 3:05 PM LHR +1')).toBeOnTheScreen();
+        expect(screen.getByText('9:30 PM SEA → 3:05\u00A0PM\u00A0LHR\u00A0+1')).toBeOnTheScreen();
         expect(screen.getByLabelText('9:30 PM SEA → 3:05 PM LHR, Arrives 1 day later')).toBeOnTheScreen();
         expect(screen.getByText('Operated by Virgin Atlantic')).toBeOnTheScreen();
         expect(screen.getByText('1 carry-on bag • 1 checked bag')).toBeOnTheScreen();
         expect(screen.getByText('1 carry-on bag')).toBeOnTheScreen();
         expect(screen.queryByText('Bags')).not.toBeOnTheScreen();
+    });
+
+    it('shows a repriced checkout with the change, the fees and the new total, and no empty rows', async () => {
+        // Given a checkout the airline repriced, which Auth sends without a fare or tax breakdown
+        renderMessage(buildAction({...checkoutCard, previousTotal: 45200}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the traveler sees what changed and what they now pay, with no rows for the amounts Auth left out
+        expect(screen.getByText('The airline changed the price from $452.00 to $467.00.')).toBeOnTheScreen();
+        expect(screen.getByText('Fees')).toBeOnTheScreen();
+        expect(screen.getByText('$15.00')).toBeOnTheScreen();
+        expect(screen.getByText('Book for $467.00')).toBeOnTheScreen();
+        expect(screen.queryByText('Fare')).not.toBeOnTheScreen();
+        expect(screen.queryByText('Taxes')).not.toBeOnTheScreen();
     });
 
     it('sends exactly one yes when Book is pressed twice', async () => {

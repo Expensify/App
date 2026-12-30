@@ -354,9 +354,9 @@ describe('FlightBookingCardUtils', () => {
             const times = getFlightTimes(overnight, undefined);
             const range = getFlightTimeRange(times, translateLocal);
 
-            // Then the arrival shows it is a day later, and the spoken label says so in words
+            // Then the arrival shows it is a day later, kept on one line with its time, and the spoken label says so in words
             expect(times.arrivalDayOffset).toBe(1);
-            expect(range.text).toBe('9:30 PM → 3:05 PM +1');
+            expect(range.text).toBe('9:30 PM → 3:05\u00A0PM\u00A0+1');
             expect(range.accessibilityLabel).toBe('9:30 PM → 3:05 PM, Arrives 1 day later');
         });
 
@@ -379,6 +379,17 @@ describe('FlightBookingCardUtils', () => {
             // Then the stop is named, and the operating airline is listed
             expect(getFlightDescription(flights, 'PT5H', 1, translateLocal)).toBe('AA100 + AA200 • 5h 0m • 1 stop in PHX');
             expect(getOperatingAirlines(flights)).toEqual(['Mesa Airlines']);
+        });
+
+        it('leaves the duration out of a connection that has none', () => {
+            // Given a connection through Phoenix, which Auth sends without a total duration
+            const flights = [buildFlight({airline: 'AA', flightNumber: 'AA100', destination: 'PHX'}), buildFlight({airline: 'AA', flightNumber: 'AA200', origin: 'PHX'})];
+            const results = buildResults({itineraries: [{option: 1, flights, stops: 1, fares: [buildFare()]}]});
+
+            // When it is parsed and described
+            // Then it is still a card, and its description has no duration and no empty separator
+            expect(parseFlightBookingCard(results)).toEqual(results);
+            expect(getFlightDescription(flights, undefined, 1, translateLocal)).toBe('AA100 + AA200 • 1 stop in PHX');
         });
 
         it('finds a connection that changes airports', () => {
