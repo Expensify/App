@@ -35,6 +35,8 @@ import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import getHadTabNavigation from '@libs/hadTabNavigation';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {getSearchKeyForDataType} from '@libs/SearchKeyUtils';
+import {buildCannedSearchQuery, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import suppressFocusRing from '@libs/suppressFocusRing';
 import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
@@ -45,6 +47,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/CreateBillForm';
 
 import type {ComponentRef} from 'react';
@@ -151,9 +154,15 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
             file: attachment,
         });
 
-        // Opening the bill report would switch to Inbox, so a bill created from Spend only closes the form and keeps the user on Spend.
+        // Opening the bill report would switch to Inbox, so a bill created from Spend keeps the user on Spend.
         if (isSearchTopmostFullScreenRoute()) {
-            Navigation.dismissModal();
+            if (getCurrentSearchQueryJSON()?.type === CONST.SEARCH.DATA_TYPES.BILL) {
+                Navigation.dismissModal();
+                return;
+            }
+            const query = buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL});
+            const searchKey = getSearchKeyForDataType(CONST.SEARCH.DATA_TYPES.BILL);
+            Navigation.revealRouteBeforeDismissingModal(ROUTES.SEARCH_ROOT.getRoute({query, searchKey}));
             return;
         }
         Navigation.dismissModalWithReport({reportID});

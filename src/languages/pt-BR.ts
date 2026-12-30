@@ -2104,6 +2104,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Você não pode marcar este relatório como concluído porque todas as transações estão pendentes. Elas podem levar alguns dias para serem lançadas.',
             allExpensesOnHoldDescription: 'Você não pode enviar este relatório porque todas as despesas estão em espera. Remova a espera para enviar.',
             allExpensesOnHoldMarkAsDoneDescription: 'Você não pode marcar este relatório como concluído porque todas as despesas estão em espera. Remova a espera para continuar.',
+            pendingStatementCardExpensesDescription: 'Aguarde a contabilização das transações pendentes do cartão e envie o relatório novamente.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Aguarde a contabilização das transações pendentes do cartão e marque o relatório como concluído.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Peça a um administrador do espaço de trabalho para corrigir a conexão do cartão, para que as transações pendentes possam ser atualizadas antes de marcar o relatório como concluído.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Corrija a conexão do cartão em <a href="${companyCardsRoute}">Cartões corporativos</a>, para que as transações pendentes possam ser atualizadas antes de marcar o relatório como concluído.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Peça a um administrador do espaço de trabalho para corrigir a conexão do cartão, para que as transações pendentes possam ser atualizadas antes de reenviar o relatório.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Corrija a conexão do cartão em <a href="${companyCardsRoute}">Cartões corporativos</a>, para que as transações pendentes possam ser atualizadas antes de reenviar o relatório.`,
             heldCorporateCardExpensesDescription:
                 'Você não pode enviar este relatório porque as despesas de cartão corporativo em espera não podem ser retiradas deste extrato do cartão. Remova a espera para enviar.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3956,6 +3966,7 @@ ${amount} para ${merchant} - ${date}`,
         companyPays: 'A empresa paga',
         employeePays: 'O funcionário paga',
         errorMessage: 'Não foi possível alterar a preferência de taxas de conversão de moeda. Tente novamente ou entre em contato com o suporte.',
+        employeePaysDisabledDescription: 'O workspace deve pagar taxas de conversão quando a conta bancária usa uma moeda diferente.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmar',
@@ -14231,6 +14242,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         members: {
             title: 'Membros',
             accountMergeRequestDenied: 'Mesclagem de conta negada.',
+            accountMergeRequestApproved: 'Fusão de conta aprovada.',
             findMember: 'Encontrar membro',
             addMember: 'Adicionar membro',
             allMembers: 'Todos os membros',

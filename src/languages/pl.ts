@@ -2198,6 +2198,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allTransactionsPendingMarkAsDoneDescription: 'Nie możesz oznaczyć tego raportu jako wykonanego, ponieważ wszystkie transakcje są w toku. Zaksięgowanie ich może zająć kilka dni.',
             allExpensesOnHoldDescription: 'Nie możesz przesłać tego raportu, ponieważ wszystkie wydatki są wstrzymane. Usuń wstrzymanie, aby przesłać.',
             allExpensesOnHoldMarkAsDoneDescription: 'Nie możesz oznaczyć tego raportu jako wykonanego, ponieważ wszystkie wydatki są wstrzymane. Usuń wstrzymanie, aby kontynuować.',
+            pendingStatementCardExpensesDescription: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie ponownie prześlij raport.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie oznacz raport jako wykonany.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Poproś administratora przestrzeni roboczej o naprawienie połączenia karty, aby oczekujące transakcje mogły zostać zaktualizowane przed oznaczeniem raportu jako wykonanego.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Napraw połączenie karty w sekcji <a href="${companyCardsRoute}">Karty firmowe</a>, aby oczekujące transakcje mogły zostać zaktualizowane przed oznaczeniem raportu jako wykonanego.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Poproś administratora przestrzeni roboczej o naprawienie połączenia karty, aby oczekujące transakcje mogły zostać zaktualizowane przed ponownym przesłaniem raportu.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Napraw połączenie karty w sekcji <a href="${companyCardsRoute}">Karty firmowe</a>, aby oczekujące transakcje mogły zostać zaktualizowane przed ponownym przesłaniem raportu.`,
             heldCorporateCardExpensesDescription:
                 'Nie możesz przesłać tego raportu, ponieważ jego wstrzymanych wydatków z kart firmowych nie można przenieść z tego wyciągu z karty. Usuń wstrzymanie, aby przesłać.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -4048,6 +4058,7 @@ ${amount} dla ${merchant} - ${date}`,
         companyPays: 'Płaci firma',
         employeePays: 'Płaci pracownik',
         errorMessage: 'Nie udało się zmienić preferencji dotyczącej opłat za przewalutowanie. Spróbuj ponownie lub skontaktuj się z pomocą techniczną.',
+        employeePaysDisabledDescription: 'W przestrzeni roboczej musisz płacić opłaty za przewalutowanie, gdy konto bankowe jest w innej walucie.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Potwierdź',
@@ -14358,6 +14369,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         members: {
             title: 'Członkowie',
             accountMergeRequestDenied: 'Scalenie konta odrzucone.',
+            accountMergeRequestApproved: 'Scalenie konta zatwierdzone.',
             findMember: 'Znajdź członka',
             addMember: 'Dodaj członka',
             allMembers: 'Wszyscy członkowie',

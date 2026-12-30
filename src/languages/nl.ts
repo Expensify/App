@@ -2106,6 +2106,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Je kunt dit rapport niet markeren als voltooid omdat alle transacties in behandeling zijn. Het kan een paar dagen duren voordat ze worden verwerkt.',
             allExpensesOnHoldDescription: 'Je kunt dit rapport niet indienen omdat alle uitgaven zijn gepauzeerd. Verwijder de pauzering om het in te dienen.',
             allExpensesOnHoldMarkAsDoneDescription: 'Je kunt dit rapport niet markeren als voltooid omdat alle uitgaven zijn gepauzeerd. Verwijder de pauzering om door te gaan.',
+            pendingStatementCardExpensesDescription: 'Wacht tot openstaande kaarttransacties zijn geboekt en dien het rapport daarna opnieuw in.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Wacht tot openstaande kaarttransacties zijn geboekt en markeer het rapport daarna als voltooid.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Vraag een werkruimtebeheerder om de kaartverbinding te herstellen, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport als voltooid markeert.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Herstel de kaartverbinding in <a href="${companyCardsRoute}">Bedrijfskaarten</a>, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport als voltooid markeert.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Vraag een werkruimtebeheerder om de kaartverbinding te herstellen, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport opnieuw indient.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Herstel de kaartverbinding in <a href="${companyCardsRoute}">Bedrijfskaarten</a>, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport opnieuw indient.`,
             heldCorporateCardExpensesDescription:
                 'Je kunt dit rapport niet indienen omdat de gepauzeerde bedrijfskaartuitgaven niet van dit kaartafschrift kunnen worden verplaatst. Verwijder de pauzering om het in te dienen.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3959,6 +3969,7 @@ ${amount} voor ${merchant} - ${date}`,
         companyPays: 'Bedrijf betaalt',
         employeePays: 'Werknemer betaalt',
         errorMessage: 'De voorkeur voor valutaomrekeningskosten kon niet worden gewijzigd. Probeer het opnieuw of neem contact op met support.',
+        employeePaysDisabledDescription: 'De workspace moet wisselkosten betalen wanneer de bankrekening een andere valuta gebruikt.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Bevestigen',
@@ -14221,6 +14232,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         members: {
             title: 'Leden',
             accountMergeRequestDenied: 'Samenvoegen van accounts geweigerd.',
+            accountMergeRequestApproved: 'Accountmerge goedgekeurd.',
             findMember: 'Lid zoeken',
             addMember: 'Lid toevoegen',
             allMembers: 'Alle leden',

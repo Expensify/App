@@ -35,6 +35,7 @@ import {accountIDSelector, emailSelector} from '@selectors/Session';
 import useCardFeedErrors from './useCardFeedErrors';
 import useOnyx from './useOnyx';
 import useOnyxState from './useOnyxState';
+import usePendingAccountMergeApprovals from './usePendingAccountMergeApprovals';
 import usePermissions from './usePermissions';
 import {getPoliciesWithCardFeedErrors} from './usePoliciesWithCardFeedErrors';
 
@@ -226,6 +227,8 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
         hasPendingDomainAdminRequestsToReview(domain, currentUserAccountID, allDomainPendingActions?.[key.replace(ONYXKEYS.COLLECTION.DOMAIN, ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS)]),
     );
 
+    const {count: pendingAccountMergeApprovalsCount} = usePendingAccountMergeApprovals();
+
     const {shouldShowRbrForWorkspaceAccountID} = useCardFeedErrors();
 
     // The checks run in the selector and return only their results, so a write to a policy field none of them read doesn't render the tab bar
@@ -243,7 +246,10 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
     });
 
     const domainChecks: Array<[IndicatorStatus, boolean]> = [[CONST.INDICATOR_STATUS.HAS_DOMAIN_ERRORS, hasDomainError]];
-    const domainInfoChecks: Array<[IndicatorStatus, boolean]> = [[CONST.INDICATOR_STATUS.HAS_PENDING_DOMAIN_ADMIN_REQUESTS, hasPendingDomainAdminRequests]];
+    const domainInfoChecks: Array<[IndicatorStatus, boolean]> = [
+        [CONST.INDICATOR_STATUS.HAS_PENDING_DOMAIN_ADMIN_REQUESTS, hasPendingDomainAdminRequests],
+        [CONST.INDICATOR_STATUS.HAS_PENDING_DOMAIN_ACCOUNT_MERGE_REQUESTS, pendingAccountMergeApprovalsCount > 0],
+    ];
 
     const activeDomainCheck = domainChecks.find(([, value]) => value);
     const activeDomainInfoCheck = domainInfoChecks.find(([, value]) => value);

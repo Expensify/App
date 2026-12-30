@@ -1,11 +1,14 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
 import useDomainsTabBadge from '@pages/home/ForYouSection/useDomainsTabBadge';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Domain, DomainErrors} from '@src/types/onyx';
+import type {Domain, DomainAccountMergeRequest, DomainErrors} from '@src/types/onyx';
 
+import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -36,11 +39,29 @@ const createDomainErrors = (): DomainErrors => ({
     },
 });
 
+// A reviewable account-merge request stored under the merge-requests-to-review collection the admin can approve.
+const createMergeRequest = (requestID: string, targetDomainAccountID: number): DomainAccountMergeRequest => ({
+    requestID,
+    requesterAccountID: REQUESTER_A,
+    sourceAccountID: 4,
+    targetAccountID: 5,
+    sourceDomainAccountID: 99,
+    targetDomainAccountID,
+    createdAt: '2026-11-20T00:00:00Z',
+});
+
 const setDomain = (accountID: number, domain: Domain) => Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN}${accountID}`, domain);
 const setDomainErrors = (accountID: number, errors: DomainErrors) => Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${accountID}`, errors);
+const setReviewableMergeRequests = (accountID: number, requests: Record<string, DomainAccountMergeRequest>) =>
+    Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${accountID}`, requests);
+
+// usePermissions reads the merge beta from React context, so the hook must render inside the Onyx provider that supplies it.
+function BetasWrapper({children}: {children: React.ReactNode}) {
+    return React.createElement(OnyxListItemProvider, null, children);
+}
 
 const renderDomainsTabBadge = async () => {
-    const hook = renderHook(() => useDomainsTabBadge());
+    const hook = renderHook(() => useDomainsTabBadge(), {wrapper: BetasWrapper});
     await act(async () => {
         await waitForBatchedUpdates();
     });
@@ -55,6 +76,7 @@ describe('useDomainsTabBadge', () => {
     beforeEach(async () => {
         await Onyx.clear();
         await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'tester@example.com'});
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
         await waitForBatchedUpdates();
     });
 
@@ -202,6 +224,49 @@ describe('useDomainsTabBadge', () => {
 
         // Then the domain is still counted for its request, but the badge reverts from red to green
         expect(result.current.badgeText).toBe('1');
+        expect(result.current.hasDomainErrors).toBe(false);
+    });
+
+    it('counts a domain with a reviewable account merge request and stays green', async () => {
+        // Given one administered domain with a reviewable account merge request and no admin requests or errors
+        await setDomain(40, createDomain(40));
+        await setReviewableMergeRequests(40, {request1: createMergeRequest('request1', 40)});
+        await waitForBatchedUpdates();
+
+        // When the badge hook renders
+        const {result} = await renderDomainsTabBadge();
+
+        // Then the merge approval marks the domain and, with no errors, the badge stays green
+        expect(result.current.badgeText).toBe('1');
+        expect(result.current.hasDomainErrors).toBe(false);
+    });
+
+    it('counts a domain once when it has both an admin request and a merge request', async () => {
+        // Given one administered domain that has both a pending admin request and a reviewable merge request
+        await setDomain(10, createDomain(10, {requesters: {[REQUESTER_A]: 'read'}}));
+        await setReviewableMergeRequests(10, {request1: createMergeRequest('request1', 10)});
+        await waitForBatchedUpdates();
+
+        // When the badge hook renders
+        const {result} = await renderDomainsTabBadge();
+
+        // Then the domain is counted once even though it qualifies on both fronts
+        expect(result.current.badgeText).toBe('1');
+        expect(result.current.hasDomainErrors).toBe(false);
+    });
+
+    it('sums distinct domains across admin requests and merge requests', async () => {
+        // Given one domain that qualifies via an admin request and a different domain that qualifies via a merge request
+        await setDomain(10, createDomain(10, {requesters: {[REQUESTER_A]: 'read'}}));
+        await setDomain(40, createDomain(40));
+        await setReviewableMergeRequests(40, {request1: createMergeRequest('request1', 40)});
+        await waitForBatchedUpdates();
+
+        // When the badge hook renders
+        const {result} = await renderDomainsTabBadge();
+
+        // Then both distinct domains are summed to 2 and, with no errors, the badge stays green
+        expect(result.current.badgeText).toBe('2');
         expect(result.current.hasDomainErrors).toBe(false);
     });
 });
