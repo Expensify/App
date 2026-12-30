@@ -1449,6 +1449,9 @@ type SageIntacctConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether employees should be imported from Sage Intacct */
         importEmployees: boolean;
 
+        /** Whether workspace admins can create Sage Intacct vendors from Expensify */
+        canCreateVendors?: boolean;
+
         approvalMode: ValueOf<typeof CONST.SAGE_INTACCT.APPROVAL_MODE.APPROVAL_MANUAL> | null;
 
         /** Configuration of automatic synchronization from Sage Intacct to the app */

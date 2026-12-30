@@ -23,12 +23,11 @@ import {createPolicyVendor, isOptimisticVendorID, openPolicyVendorsPage} from '@
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {withClearRow} from '@libs/ListUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {canCreatePolicyVendor, findVendorByName, getVendorEmptyState, hasVendorFeature, sortVendors} from '@libs/PolicyUtils';
+import {canCreatePolicyVendor, findVendorByName, getVendorCreationIntegrationName, getVendorEmptyState, hasVendorFeature, sortVendors} from '@libs/PolicyUtils';
 import {isSelfDM} from '@libs/ReportUtils';
 import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
 import {isExpenseUnreported, isPerDiemRequest} from '@libs/TransactionUtils';
 
-import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
 import VendorForm from '@pages/workspace/vendors/VendorForm';
 
 import variables from '@styles/variables';
@@ -90,7 +89,7 @@ function IOURequestStepVendor({
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
     const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
-    const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
+    const integrationName = getVendorCreationIntegrationName(policy, translate);
 
     // Stale sessions may never have received the policyVendors_ collection, so fetch it if missing.
     const fetchVendorsIfMissing = () => {

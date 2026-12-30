@@ -210,7 +210,6 @@ type ComputeReportName = {
     isTrackIntentUser: boolean | undefined;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     pendingDeleteMemberAccountIDs?: string[];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     rules: OnyxCollection<Rule>;
@@ -832,7 +831,6 @@ function computeChatThreadReportName({
     translate,
     formatPhoneNumber,
     convertToDisplayString,
-    getCurrencySymbol,
     isArchived,
     report,
     reports,
@@ -849,7 +847,6 @@ function computeChatThreadReportName({
     translate: LocalizedTranslate;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     isArchived: boolean;
     report: Report;
     reports: OnyxCollection<Report>;
@@ -880,7 +877,6 @@ function computeChatThreadReportName({
         let formattedName = getTransactionReportName({
             translate,
             convertToDisplayString,
-            getCurrencySymbol,
             reportAction: parentReportAction,
             linkedTransaction,
             report: linkedTransactionReport,
@@ -979,7 +975,6 @@ function computeReportName({
     isTrackIntentUser,
     convertToDisplayString,
     convertToDisplayStringWithoutCurrency,
-    getCurrencySymbol,
     pendingDeleteMemberAccountIDs,
     formatPhoneNumber,
     rules,
@@ -1050,7 +1045,6 @@ function computeReportName({
             isTrackIntentUser,
             convertToDisplayString,
             convertToDisplayStringWithoutCurrency,
-            getCurrencySymbol,
             // Not forwarded: these belong to `report`, and `originalReport` is an expense report, never a group chat.
             pendingDeleteMemberAccountIDs: undefined,
             formatPhoneNumber,
@@ -1076,7 +1070,6 @@ function computeReportName({
     const chatThreadReportName = computeChatThreadReportName({
         translate,
         convertToDisplayString,
-        getCurrencySymbol,
         isArchived: privateIsArchivedValue,
         report,
         reports: reports ?? {},
