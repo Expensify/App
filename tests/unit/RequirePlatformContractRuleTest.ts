@@ -47,12 +47,15 @@ const FIXTURE_FILES = [
     'basename/useWebCamera.ts',
     'basename/useWebCamera.native.ts',
     'basename/useWebCamera.types.ts',
+    'basename/types.ts',
     'basenameMissing/useFoo.ts',
     'basenameMissing/useFoo.ios.ts',
     'basenameMissing/useFoo.android.ts',
     'directoryTypes/getImageResolution.ts',
     'directoryTypes/getImageResolution.native.ts',
     'directoryTypes/types.ts',
+    'directoryTypes/index.ts',
+    'directoryTypes/index.native.ts',
     'constants/index.ts',
     'constants/index.android.ts',
     'sideEffect/index.ts',
@@ -124,6 +127,16 @@ describe('require-platform-contract', () => {
                 // Given a typed component wrapped in memo, When linted, Then it passes, since the wrapped component is checked
                 code: "import React from 'react'; import type Props from './types'; function Component({title}: Props) { return null; } export default React.memo(Component);",
                 filename: fixture('typed/index.native.ts'),
+            },
+            {
+                // Given a basename module typed with the directory's `types.ts`, When linted, Then it passes even though `index` is split too, since all its platform files share that contract
+                code: "import type {GetImageResolution} from './types'; const getImageResolution: GetImageResolution = () => Promise.resolve({width: 0, height: 0}); export default getImageResolution;",
+                filename: fixture('directoryTypes/getImageResolution.native.ts'),
+            },
+            {
+                // Given a basename module with only constants next to the directory's `types.ts`, When linted, Then it passes, since those types may belong to other files
+                code: 'export default false;',
+                filename: fixture('directoryTypes/getImageResolution.native.ts'),
             },
             {
                 // Given a basename module typed with its `<name>.types.ts` contract, When linted, Then it passes, since that file is the module's own contract
@@ -288,16 +301,22 @@ describe('require-platform-contract', () => {
                 errors: [{messageId: 'missingContract', data: {file: 'index.native.ts', exportName: 'default', expected: '`types.ts`'}}],
             },
             {
-                // Given a basename module with no contract, When linted, Then it is reported and names the module's own contract file
+                // Given a basename module with no contract, When linted, Then it is reported and names both files that could hold one
                 code: 'export default function useFoo() {}',
                 filename: fixture('basenameMissing/useFoo.ios.ts'),
-                errors: [{messageId: 'missingContract', data: {file: 'useFoo.ios.ts', exportName: 'default', expected: '`useFoo.types.ts`'}}],
+                errors: [{messageId: 'missingContract', data: {file: 'useFoo.ios.ts', exportName: 'default', expected: '`useFoo.types.ts` or `types.ts`'}}],
             },
             {
-                // Given a basename module with only the directory's `types.ts`, When linted, Then it is reported, since that file belongs to the directory's `index` module
-                code: "import type {GetImageResolution} from './types'; const getImageResolution: GetImageResolution = () => Promise.resolve({width: 0, height: 0}); export default getImageResolution;",
+                // Given an untyped basename module next to the directory's `types.ts`, When linted, Then it is reported and names both files, since either can hold its contract
+                code: 'export default function getImageResolution() {}',
                 filename: fixture('directoryTypes/getImageResolution.native.ts'),
-                errors: [{messageId: 'missingContract', data: {file: 'getImageResolution.native.ts', exportName: 'default', expected: '`getImageResolution.types.ts`'}}],
+                errors: [{messageId: 'untypedExport', data: {exportName: 'default', contract: '`getImageResolution.types.ts` or `types.ts`'}}],
+            },
+            {
+                // Given a basename module typed with the directory's `types.ts` although it has its own contract, When linted, Then it is reported, since platform files split between two contracts could drift
+                code: "import type UseWebCamera from './types'; const useWebCamera: UseWebCamera = () => undefined; export default useWebCamera;",
+                filename: fixture('basename/useWebCamera.native.ts'),
+                errors: [{messageId: 'untypedExport', data: {exportName: 'default', contract: '`useWebCamera.types.ts`'}}],
             },
             {
                 // Given a contract that exists but a default export typed inline, When linted, Then it is reported, since the contract isn't used

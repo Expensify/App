@@ -60,12 +60,12 @@ function parseFileName(fileName) {
     return {base, platform};
 }
 
-/** The contract of a module: `types` for `index`, `<name>.types` for a module named by its file, so each module owns one. */
+/** The contracts a module can use, its own first: `types` for `index`, `<name>.types` or the folder's `types` for a module named by its file. */
 function getContractNames(base) {
-    return base === 'index' ? ['types'] : [`${base}.types`];
+    return base === 'index' ? ['types'] : [`${base}.types`, 'types'];
 }
 
-/** Whether the file belongs to a module that has at least one platform variant, and which contract files exist next to it. */
+/** Whether the file belongs to a module that has at least one platform variant, and which contract next to it applies. */
 function getModuleInfo(filename) {
     const directory = path.dirname(filename);
     const parsed = parseFileName(path.basename(filename));
@@ -85,13 +85,13 @@ function getModuleInfo(filename) {
         return undefined;
     }
     const contractNames = getContractNames(parsed.base);
-    const existingContracts = contractNames.filter((contractName) =>
+    const existingContract = contractNames.find((contractName) =>
         CONTRACT_EXTENSIONS.some(
             (extension) => entries.includes(`${contractName}${extension}`) || (entries.includes(contractName) && fs.existsSync(path.join(directory, contractName, `index${extension}`))),
         ),
     );
     const moduleName = parsed.base === 'index' ? path.basename(directory) : parsed.base;
-    return {directory, moduleName, contractNames, existingContracts};
+    return {directory, moduleName, contractNames, existingContract, hasOwnContract: existingContract === contractNames.at(0)};
 }
 
 function formatContractNames(contractNames) {
@@ -177,19 +177,19 @@ function create(context) {
     if (!moduleInfo) {
         return {};
     }
-    const contractPaths = new Set(moduleInfo.contractNames.map((contractName) => path.join(moduleInfo.directory, contractName)));
-    const contractLabel = formatContractNames(moduleInfo.existingContracts.length > 0 ? moduleInfo.existingContracts : moduleInfo.contractNames);
+    const {directory, moduleName, contractNames: possibleContracts, existingContract, hasOwnContract} = moduleInfo;
+    const contractLabel = formatContractNames(hasOwnContract ? [existingContract] : possibleContracts);
 
-    /** Whether an import source resolves to one of the module's contract files. */
+    /** Whether an import source resolves to the module's contract. */
     function isContractSource(source) {
-        if (typeof source !== 'string' || !source.startsWith('.')) {
+        if (!existingContract || typeof source !== 'string' || !source.startsWith('.')) {
             return false;
         }
         const resolved = path
-            .resolve(moduleInfo.directory, source)
+            .resolve(directory, source)
             .replace(/\.tsx?$/, '')
             .replace(/[\\/]index$/, '');
-        return contractPaths.has(resolved);
+        return resolved === path.join(directory, existingContract);
     }
 
     return {
@@ -228,7 +228,7 @@ function create(context) {
                 if (statement.type === 'ExportDefaultDeclaration') {
                     // An overload signature or an interface has no runtime value; an overload's implementation is checked instead.
                     if (statement.declaration.type !== 'TSDeclareFunction' && statement.declaration.type !== 'TSInterfaceDeclaration') {
-                        runtimeExports.push({exportName: 'default', valueName: moduleInfo.moduleName, node: statement.declaration, reportNode: statement});
+                        runtimeExports.push({exportName: 'default', valueName: moduleName, node: statement.declaration, reportNode: statement});
                     }
                 } else if (statement.type === 'ExportNamedDeclaration' && statement.exportKind !== 'type') {
                     const declaration = statement.declaration;
@@ -357,17 +357,17 @@ function create(context) {
             };
 
             const results = runtimeExports.map((runtimeExport) => ({...runtimeExport, kind: classify(runtimeExport.node, runtimeExport.valueName)}));
-            if (moduleInfo.existingContracts.length === 0) {
-                if (results.every((result) => result.kind === 'constant')) {
-                    // No exports (a side-effect module) or only constants: nothing to keep in sync.
-                    return;
-                }
+            if (!hasOwnContract && results.every((result) => result.kind === 'constant')) {
+                // No exports (a side-effect module) or only constants: nothing to keep in sync.
+                return;
+            }
+            if (!existingContract) {
                 // One report per export, so the seatbelt count grows when a grandfathered module gains another export.
                 for (const result of results) {
                     context.report({
                         node: result.reportNode,
                         messageId: 'missingContract',
-                        data: {file: path.basename(filename), exportName: result.exportName, expected: formatContractNames(moduleInfo.contractNames)},
+                        data: {file: path.basename(filename), exportName: result.exportName, expected: contractLabel},
                     });
                 }
                 return;
