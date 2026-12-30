@@ -1345,36 +1345,42 @@ describe('getSecondaryAction', () => {
                 [MANAGER_EMAIL]: {email: MANAGER_EMAIL, submitsTo: EMPLOYEE_EMAIL},
             },
         });
-        const rules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
-            {},
-            {
-                ownKeys: () => {
-                    throw new Error('Approval rules should not be scanned');
-                },
-            },
-        );
+        const rules: OnyxCollection<Rule> = {};
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
-        // When the secondary actions are resolved, enumerating the approval rules would fail the test
-        const result = getSecondaryReportActions({
-            currentUserLogin: EMPLOYEE_EMAIL,
-            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
-            submitterLogin: MANAGER_EMAIL,
-            managerLogin: undefined,
-            report,
-            chatReport,
-            reportTransactions: [],
-            originalTransaction: createMock<Transaction>({}),
-            violations: {},
-            bankAccountList: {},
-            policy,
-            rules,
-            policyApprovalRules: rules,
-            cardList: undefined,
-        });
+        // And spies on the two approval rules scans that only the Submit checks run, so the scans that other actions may
+        // run don't affect this test
+        const policyUtils = jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils');
+        const isWorkflowApproverSpy = jest.spyOn(policyUtils, 'isWorkflowApprover');
+        const isSubmittingToSelfSpy = jest.spyOn(policyUtils, 'isSubmittingToSelf');
 
-        // Then SUBMIT is excluded without scanning the approval rules, because only an open report can be submitted
-        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
+        try {
+            // When the secondary actions are resolved
+            const result = getSecondaryReportActions({
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                submitterLogin: MANAGER_EMAIL,
+                managerLogin: undefined,
+                report,
+                chatReport,
+                reportTransactions: [],
+                originalTransaction: createMock<Transaction>({}),
+                violations: {},
+                bankAccountList: {},
+                policy,
+                rules,
+                policyApprovalRules: rules,
+                cardList: undefined,
+            });
+
+            // Then SUBMIT is excluded without scanning the approval rules, because only an open report can be submitted
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
+            expect(isWorkflowApproverSpy).not.toHaveBeenCalled();
+            expect(isSubmittingToSelfSpy).not.toHaveBeenCalled();
+        } finally {
+            isWorkflowApproverSpy.mockRestore();
+            isSubmittingToSelfSpy.mockRestore();
+        }
     });
 
     it('includes SUBMIT option for the next approver of an open report after scanning approval rules', async () => {
