@@ -246,6 +246,7 @@ describe('CloseAccountPage', () => {
         act(() => jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].sendValidateCode());
 
         // Then the code goes to the primary contact with the close account reason, since the server only accepts a close account code from that reason.
+        expect(jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].validateCodeReasonCode).toBe(COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT);
         expect(requestValidateCodeAction).toHaveBeenCalledWith({email: primaryLogin, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT});
     });
 
