@@ -113,7 +113,7 @@ describe('workspace default pages with a Save button', () => {
             const policy = createMock<Policy>({
                 id: POLICY_ID,
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- report field keys are prefixed with expensify_
+                    // eslint-disable-next-line hosted/naming-convention -- report field keys are prefixed with expensify_
                     expensify_region: {
                         fieldID: 'region',
                         name: 'Region',
