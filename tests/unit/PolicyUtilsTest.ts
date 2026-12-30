@@ -9199,6 +9199,35 @@ describe('PolicyUtils', () => {
                 expect(getMatchingVendors(policy)).toEqual(vendors);
             });
 
+            it('returns normalized Odoo vendors when Odoo is connected', () => {
+                // Given an Odoo-connected workspace with synced vendors
+                const policy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: createMock<Connections>({
+                        [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
+                            config: {sync: {syncOptions: {}}},
+                            data: {
+                                vendors: [
+                                    {id: 'odoo-1', name: 'John Doe', displayName: 'Acme, John Doe', email: 'john@acme.com', type: 'contact'},
+                                    {id: 'odoo-2', name: 'Fallback Name', displayName: '', type: 'contact'},
+                                ],
+                            },
+                        },
+                    }),
+                });
+
+                // When reading matching vendors and resolving by ID
+                const vendors = getMatchingVendors(policy);
+
+                // Then Odoo vendors are normalized using displayName with fallback to name
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.ODOO);
+                expect(vendors).toEqual([
+                    {id: 'odoo-1', name: 'Acme, John Doe', currency: '', email: 'john@acme.com'},
+                    {id: 'odoo-2', name: 'Fallback Name', currency: '', email: ''},
+                ]);
+                expect(findVendorByID(policy, 'odoo-1')).toEqual({id: 'odoo-1', name: 'Acme, John Doe', currency: '', email: 'john@acme.com'});
+            });
+
             it('returns the Intacct vendor list normalized to {id, name} using Intacct `value` for the display label (R2)', () => {
                 const intacctVendors = [
                     {id: 'iv-1', name: 'V001', value: 'Acme Intacct'},

@@ -282,6 +282,9 @@ function getActiveVendorMatchingIntegration(policy: OnyxEntry<Policy>): Connecti
     if (netsuiteConnection && netsuiteConnection.verified !== false) {
         return CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
     }
+    if (getConnectedIntegration(policy, [CONST.POLICY.CONNECTIONS.NAME.ODOO])) {
+        return CONST.POLICY.CONNECTIONS.NAME.ODOO;
+    }
     return undefined;
 }
 
@@ -373,6 +376,10 @@ function getActiveVendorMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] | u
             return undefined;
         }
         return vendors.filter((vendor) => !!vendor.id).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''}));
+    }
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
+        const vendors = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.ODOO]?.data?.vendors;
+        return Array.isArray(vendors) ? getOdooVendors(policy) : undefined;
     }
     return undefined;
 }
@@ -579,6 +586,10 @@ function findVendorByID(policy: OnyxEntry<Policy>, vendorID: string | undefined)
         if (netsuiteVendor) {
             return {id: netsuiteVendor.id, name: netsuiteVendor.name, currency: '', email: netsuiteVendor.email ?? ''};
         }
+    }
+    const odooVendor = getOdooVendors(policy).find((vendor) => vendor.id === vendorID);
+    if (odooVendor) {
+        return odooVendor;
     }
     return undefined;
 }
@@ -801,6 +812,21 @@ function getDualEntryVendors(policy: OnyxEntry<Policy>): Vendor[] {
 function getCertiniaVendors(policy: OnyxEntry<Policy>): Vendor[] {
     const vendors = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.CERTINIA]?.data?.vendors;
     return (vendors ?? []).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: ''}));
+}
+
+function getOdooVendors(policy: OnyxEntry<Policy>): Vendor[] {
+    const vendors = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.ODOO]?.data?.vendors;
+    if (!Array.isArray(vendors)) {
+        return [];
+    }
+    return vendors
+        .filter((vendor) => !!vendor.id)
+        .map((vendor) => ({
+            id: vendor.id,
+            name: vendor.displayName || vendor.name,
+            currency: '',
+            email: vendor.email ?? '',
+        }));
 }
 
 /**
