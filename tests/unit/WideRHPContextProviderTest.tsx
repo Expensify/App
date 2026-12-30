@@ -21,9 +21,11 @@ jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: () => [undefined],
 }));
-// Under jest both resolve to native no-ops, leaving the provider's Animated values undefined.
+// Fixed widths for the provider's Animated values, whatever the window size.
 jest.mock('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth', () => ({__esModule: true, default: () => 465}));
 jest.mock('@libs/Navigation/helpers/calculateSuperWideRHPWidth', () => ({__esModule: true, default: () => 1041}));
+// Jest would resolve index.native.ts, where the wide RHP has no width.
+jest.mock('@libs/Navigation/helpers/calculateWideRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/calculateWideRHPWidth/index.web.ts'));
 
 // Required by path: jest would resolve index.native.tsx, which has no wide RHP.
 const {default: WideRHPContextProvider, useWideRHPState, useWideRHPActions, getRHPRouteWidth, getDisplayedRHPRouteWidth} = require<

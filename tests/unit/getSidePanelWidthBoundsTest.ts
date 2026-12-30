@@ -7,7 +7,7 @@ import getSingleRHPWidthBounds from '@libs/Navigation/helpers/singleRHPWidth/get
 import variables from '@styles/variables';
 
 // jest-expo resolves bare specifiers to index.native.ts, where the wide RHP has no width, so the web module is loaded explicitly.
-jest.mock('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth/index.ts'));
+jest.mock('@libs/Navigation/helpers/calculateWideRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/calculateWideRHPWidth/index.web.ts'));
 
 describe('getSidePanelWidthBounds', () => {
     it.each([variables.sidePanelResponsiveWidthBreakpoint + 1, 1440, 1920, 2560])('keeps a single RHP beside the widest docked panel on screen in a %ipx window', (windowWidth) => {

@@ -5,7 +5,7 @@ const getActiveElement: GetActiveElement = () => null;
 
 const addCSS = () => {};
 
-const getAutofilledInputStyle = () => null;
+const getAutofilledInputStyle = () => '';
 
 const requestAnimationFrame = (callback: () => void) => {
     if (!callback) {
@@ -15,7 +15,7 @@ const requestAnimationFrame = (callback: () => void) => {
     callback();
 };
 
-const domUtils: DomUtils<null> = {
+const domUtils: DomUtils = {
     addCSS,
     getAutofilledInputStyle,
     getActiveElement,

@@ -66,7 +66,7 @@ const getAutofilledInputStyle = (inputTextColor: string, cssSelector = '') => `
     }
 `;
 
-const domUtils: DomUtils<string> = {
+const domUtils: DomUtils = {
     addCSS,
     getAutofilledInputStyle,
     getActiveElement,
