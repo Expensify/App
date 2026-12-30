@@ -15,8 +15,8 @@ function useControlOnlyCopyReasons(sourcePolicy: Policy | undefined, parts: read
     const sourceCurrency = sourcePolicy?.outputCurrency || CONST.CURRENCY.USD;
     const isCurrencyCopied = parts.includes('currency');
     return useOnyxState((state) => {
-        // Only a Control source is checked, so a Collect source skips reading and copying its categories and tags.
-        if (sourcePolicy?.type !== CONST.POLICY.TYPE.CORPORATE) {
+        // Only selected parts of a Control source are checked, so there is nothing to read otherwise.
+        if (sourcePolicy?.type !== CONST.POLICY.TYPE.CORPORATE || parts.length === 0) {
             return [];
         }
         const collectTargets = (targetPolicyIDs ?? []).flatMap((policyID) => {
