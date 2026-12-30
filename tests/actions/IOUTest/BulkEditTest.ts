@@ -126,7 +126,6 @@ describe('actions/IOU/BulkEdit', () => {
                 ...transactionOverrides,
             };
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When a bulk edit includes a value that could be mistaken for an ordinary no-op or a changed field
@@ -848,7 +847,7 @@ describe('actions/IOU/BulkEdit', () => {
                 reportActions: {},
                 policyCategories: {
                     [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`]: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         Food: {name: 'Food', enabled: true, 'GL Code': '', unencodedName: 'Food', externalID: '', areCommentsRequired: false, origin: ''},
                     },
                 },
@@ -1039,7 +1038,7 @@ describe('actions/IOU/BulkEdit', () => {
             };
 
             const policyCategories = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 Food: {name: 'Food', enabled: true, 'GL Code': '', unencodedName: 'Food', externalID: '', areCommentsRequired: false, origin: ''},
             };
 
@@ -1206,11 +1205,11 @@ describe('actions/IOU/BulkEdit', () => {
                 reportActions: {},
                 policyCategories: {
                     [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${bulkEditPolicyID}`]: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         Marketing: {name: 'Marketing', enabled: true, 'GL Code': '', unencodedName: 'Marketing', externalID: '', areCommentsRequired: false, origin: ''},
                     },
                     [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${transactionPolicyID}`]: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         Engineering: {name: 'Engineering', enabled: true, 'GL Code': '', unencodedName: 'Engineering', externalID: '', areCommentsRequired: false, origin: ''},
                     },
                 },
@@ -1284,7 +1283,7 @@ describe('actions/IOU/BulkEdit', () => {
                 reportActions: {},
                 policyCategories: {
                     [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`]: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         Food: {name: 'Food', enabled: true, 'GL Code': '', unencodedName: 'Food', externalID: '', areCommentsRequired: false, origin: ''},
                     },
                 },
@@ -2926,7 +2925,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn1ID}`, txn1);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn2ID}`, txn2);
@@ -3110,7 +3109,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txnID}`, txn);
             await waitForBatchedUpdates();
@@ -3209,7 +3208,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${currencyTxnID}`, currencyTxn);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${amountTxnID}`, amountTxn);
@@ -3298,7 +3297,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${onyxTxnID}`, onyxTxn);
             await waitForBatchedUpdates();
@@ -3465,7 +3464,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txnID}`, txn);
             await waitForBatchedUpdates();

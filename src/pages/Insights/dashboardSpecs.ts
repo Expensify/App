@@ -704,6 +704,7 @@ export type {
     InsightsDateFilterKey,
     InsightsDetailsSection,
     InsightsRankedItems,
+    InsightsScopeEligibility,
     InsightsTableSpec,
     InsightsViolationStage,
     InsightsViolationStages,

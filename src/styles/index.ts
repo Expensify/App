@@ -15,7 +15,7 @@ import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {MixedStyleDeclaration, MixedStyleRecord} from '@native-html/render';
 /* eslint-disable max-lines */
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {LineLayerStyle as LineLayerStyleProps} from '@rnmapbox/maps';
 import type {LineLayerSpecification} from 'react-map-gl/mapbox';
 // eslint-disable-next-line no-restricted-imports
@@ -692,11 +692,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         textHeadlineH1: {
             ...textVariants.h1,
-            color: theme.heading,
-        },
-
-        exportDownloadTitle: {
-            ...textVariants.pageHeader,
             color: theme.heading,
         },
 
@@ -3317,12 +3312,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         modalAnimatedContainer: {width: '100%'},
 
-        modalContainerBox: {
-            zIndex: 2,
-            opacity: 1,
-            backgroundColor: 'transparent',
-        },
-
         modalBackdrop: {
             position: 'absolute',
             top: 0,
@@ -3656,13 +3645,6 @@ const staticStyles = (theme: ThemeColors) =>
         invisible: {
             position: 'absolute',
             opacity: 0,
-        },
-
-        invisiblePopover: {
-            position: 'absolute',
-            opacity: 0,
-            left: -9999,
-            top: -9999,
         },
 
         containerWithSpaceBetween: {
@@ -5896,11 +5878,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         selectionListStickyHeader: {
             backgroundColor: theme.appBG,
-        },
-
-        draggableTopBar: {
-            height: 30,
-            width: '100%',
         },
 
         menuItemError: {

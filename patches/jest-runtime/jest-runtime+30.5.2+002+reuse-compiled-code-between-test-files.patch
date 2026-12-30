@@ -1,0 +1,25 @@
+diff --git a/node_modules/jest-runtime/build/index.js b/node_modules/jest-runtime/build/index.js
+index 266c330..6934dac 100644
+--- a/node_modules/jest-runtime/build/index.js
++++ b/node_modules/jest-runtime/build/index.js
+@@ -2979,6 +2979,9 @@ class CjsParseError extends SyntaxError {
+   }
+ }
+ exports.CjsParseError = CjsParseError;
++// Finds `import(`, `eval` and `Function(...)` in code. Not Istanbul's
++// `Function("return this")`, which is in every file with coverage.
++const REACHES_DYNAMIC_IMPORT = /\bimport\s*(?:\(|\/[*/]|\.\s*(?:source|defer)\b)|\beval\b(?![^\S\r\n]*[\w\\])|\bFunction\s*\((?!\s*(["'])return this\1\s*\))/;
+ class ModuleExecutor {
+   injectedModuleParameters;
+   resolution;
+@@ -3082,7 +3085,9 @@ class ModuleExecutor {
+         filename: scriptFilename,
+         // The fourth argument (the import phase) is missing from
+         // @types/node@18's callback type - hence the rest parameter.
+-        importModuleDynamically: async (specifier, _function, importAttributes, ...rest) => {
++        // Node keeps V8 from reusing the compiled code of a script with this
++        // callback, so only pass it to code that may need it.
++        importModuleDynamically: !REACHES_DYNAMIC_IMPORT.test(scriptSource) ? undefined : async (specifier, _function, importAttributes, ...rest) => {
+           (0, _jestUtil().invariant)(_nodeCapabilities.runtimeSupportsVmModules, 'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules');
+           return this.dynamicImport(specifier, scriptFilename, vmContext, importAttributes, rest[0]);
+         },
