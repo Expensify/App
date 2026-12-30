@@ -239,30 +239,12 @@ function DynamicReviewPage() {
         // module mirror synchronously, so reading it afterwards would only ever return our own write back.
         if (!displacedCarouselRef.current) {
             const active = getActiveTransactionIDs();
-            if (active.ids) {
-                displacedCarouselRef.current = {
-                    ids: active.ids,
-                    source: active.source ?? undefined,
-                    snapshotHash: active.snapshotHash ?? undefined,
-                    descriptors: active.descriptors ?? undefined,
-                };
-            } else {
-                // The module mirror is empty in a tab that never seeded a carousel, but the stored keys can still hold one that
-                // another web tab wrote, since Onyx syncs storage across tabs. The two are written together, so the stored copy
-                // adds nothing while the mirror is set. Rebuilding from the IDs alone would drop the hash and the descriptors,
-                // which is exactly the data a snapshot-backed carousel resolves its siblings from.
-                const [storedTransactionIDs, storedSnapshotHash, storedSiblingDescriptors] = await Onyx.multiGet([
-                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
-                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH,
-                    ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
-                ]);
-                displacedCarouselRef.current = {
-                    ids: storedTransactionIDs ?? [],
-                    source: undefined,
-                    snapshotHash: storedSnapshotHash,
-                    descriptors: storedSiblingDescriptors,
-                };
-            }
+            displacedCarouselRef.current = {
+                ids: active.ids ?? [],
+                source: active.source ?? undefined,
+                snapshotHash: active.snapshotHash ?? undefined,
+                descriptors: active.descriptors ?? undefined,
+            };
         }
 
         const siblingTransactionIDsList = transactions.map((transaction) => transaction.transactionID);

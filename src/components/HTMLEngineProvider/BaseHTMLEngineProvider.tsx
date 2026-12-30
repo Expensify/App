@@ -76,7 +76,7 @@ function BaseHTMLEngineProvider({textSelectable = false, children, enableExperim
     const styles = useThemeStyles();
 
     // Declare nonstandard tags and their content model here
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     const customHTMLElementModels = {
         edited: HTMLElementModel.fromCustomModel({
             tagName: 'edited',
@@ -213,6 +213,11 @@ function BaseHTMLEngineProvider({textSelectable = false, children, enableExperim
         'concierge-link': HTMLElementModel.fromCustomModel({tagName: 'concierge-link', contentModel: HTMLContentModel.textual}),
         'transaction-history-link': HTMLElementModel.fromCustomModel({tagName: 'transaction-history-link', contentModel: HTMLContentModel.textual}),
         'account-manager-link': HTMLElementModel.fromCustomModel({tagName: 'account-manager-link', contentModel: HTMLContentModel.textual}),
+        'explain-link': HTMLElementModel.fromCustomModel({
+            tagName: 'explain-link',
+            mixedUAStyles: {...styles.link},
+            contentModel: HTMLContentModel.textual,
+        }),
         'next-step': HTMLElementModel.fromCustomModel({
             tagName: 'next-step',
             mixedUAStyles: {...styles.textLabelSupporting, ...styles.lh16},
@@ -291,7 +296,7 @@ function BaseHTMLEngineProvider({textSelectable = false, children, enableExperim
         }),
         ...VICTORY_HTML_ELEMENT_MODELS,
     };
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     const defaultTextProps: TextProps = {selectable: textSelectable, allowFontScaling: false, textBreakStrategy: 'simple', style: styles.overflowVisible};
     const defaultViewProps = {style: [styles.alignItemsStart, styles.userSelectText, styles.mw100]};

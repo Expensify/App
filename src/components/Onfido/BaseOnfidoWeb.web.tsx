@@ -96,7 +96,7 @@ function initializeOnfido({sdkToken, onSuccess, onError, onUserExit, preferredLo
                     forceCrossDevice: true,
                     hideCountrySelection: true,
                     documentTypes: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         driving_licence: {
                             country: CONST.ONFIDO.DOCUMENT_COUNTRY_CODE,
                         },
@@ -136,7 +136,7 @@ function initializeOnfido({sdkToken, onSuccess, onError, onUserExit, preferredLo
             // https://github.com/Expensify/App/issues/17244
             // https://documentation.onfido.com/sdk/web/#custom-languages
             phrases: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'generic.back': translate('common.back'),
             },
         },

@@ -20,5 +20,5 @@ type UseScrollToFocusedInputResult = {
 
 type UseScrollToFocusedInput = (listRef: RefObject<Pick<FlashListRef<unknown>, 'scrollToOffset' | 'getNativeScrollRef'> | null>) => UseScrollToFocusedInputResult;
 
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export
 export type {UseScrollToFocusedInput};

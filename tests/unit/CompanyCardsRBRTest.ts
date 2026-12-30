@@ -1,17 +1,12 @@
-import type {DerivedValueContext} from '@libs/actions/OnyxDerived/types';
+import {computeCardFeedErrors} from '@hooks/useCardFeedErrors';
+
 import {getCardFeedWithDomainID} from '@libs/CardUtils';
 
 import CONST from '@src/CONST';
-import cardFeedErrorsConfig from '@src/libs/actions/OnyxDerived/configs/cardFeedErrors';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardFeeds, CardList, WorkspaceCardsList} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
-
-const DERIVED_VALUE_CONTEXT: DerivedValueContext<typeof cardFeedErrorsConfig.key, typeof cardFeedErrorsConfig.dependencies> = {
-    currentValue: undefined,
-    sourceValues: undefined,
-};
 
 const WORKSPACE_ACCOUNT_ID = 99999999;
 
@@ -22,8 +17,7 @@ const DIRECT_BANK_FEED = {
     feedNameWithDomainID: getCardFeedWithDomainID(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, WORKSPACE_ACCOUNT_ID),
 } as const;
 
-// Plaid connection feed (Plaid feed names are dynamically generated at runtime and not part of the static CardFeedWithNumber union)
-// @ts-expect-error -- Dynamic Plaid feed names are real server values not yet represented by CardFeedWithNumber.
+// Plaid connection feed
 const PLAID_FEED_NAME: Card['bank'] = 'plaid.chase_bank';
 const PLAID_FEED = {
     policyAccountID: WORKSPACE_ACCOUNT_ID,
@@ -62,7 +56,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
             });
 
             const globalCardList: CardList = {card1: card};
-            const result = cardFeedErrorsConfig.compute([globalCardList, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors(globalCardList, {}, {});
 
             expect(result.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(true);
             expect(result.all.isFeedConnectionBroken).toBe(true);
@@ -84,7 +78,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 }),
             };
 
-            const result = cardFeedErrorsConfig.compute([{}, allWorkspaceCards, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors({}, allWorkspaceCards, {});
 
             expect(result.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(true);
             expect(result.all.isFeedConnectionBroken).toBe(true);
@@ -100,7 +94,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
             });
 
             const globalCardList: CardList = {card1: card};
-            const result = cardFeedErrorsConfig.compute([globalCardList, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors(globalCardList, {}, {});
 
             expect(result.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(false);
             expect(result.all.isFeedConnectionBroken).toBe(false);
@@ -118,7 +112,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
             });
 
             const globalCardList: CardList = {card3: card};
-            const result = cardFeedErrorsConfig.compute([globalCardList, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors(globalCardList, {}, {});
 
             expect(result.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(true);
             expect(result.all.isFeedConnectionBroken).toBe(true);
@@ -138,7 +132,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${PLAID_FEED.policyAccountID}_${PLAID_FEED.feedNameWithDomainID}`]: createWorkspaceCardsList({card4: card}),
             };
 
-            const result = cardFeedErrorsConfig.compute([{}, allWorkspaceCards, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors({}, allWorkspaceCards, {});
 
             expect(result.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(true);
             expect(result.all.isFeedConnectionBroken).toBe(true);
@@ -154,7 +148,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
             });
 
             const globalCardList: CardList = {card3: card};
-            const result = cardFeedErrorsConfig.compute([globalCardList, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors(globalCardList, {}, {});
 
             expect(result.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(false);
             expect(result.all.isFeedConnectionBroken).toBe(false);
@@ -188,7 +182,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 },
             };
 
-            const result = cardFeedErrorsConfig.compute([globalCardList, {}, cardFeeds, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors(globalCardList, {}, cardFeeds);
 
             expect(result.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(true);
             expect(result.all.hasFeedErrors).toBe(true);
@@ -220,7 +214,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 },
             };
 
-            const result = cardFeedErrorsConfig.compute([globalCardList, {}, cardFeeds, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors(globalCardList, {}, cardFeeds);
 
             expect(result.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(true);
             expect(result.all.hasFeedErrors).toBe(true);
@@ -238,7 +232,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 lastScrapeResult: 403,
             });
 
-            const brokenResult = cardFeedErrorsConfig.compute([{card1: brokenCard}, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const brokenResult = computeCardFeedErrors({card1: brokenCard}, {}, {});
             expect(brokenResult.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(true);
 
             // Then: connection is fixed (lastScrapeResult returns to 200)
@@ -249,7 +243,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 lastScrapeResult: 200,
             });
 
-            const fixedResult = cardFeedErrorsConfig.compute([{card1: fixedCard}, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const fixedResult = computeCardFeedErrors({card1: fixedCard}, {}, {});
             expect(fixedResult.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(false);
             expect(fixedResult.all.shouldShowRBR).toBe(false);
             expect(fixedResult.cardsWithBrokenFeedConnection).toEqual({});
@@ -264,7 +258,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 lastScrapeResult: 401,
             });
 
-            const brokenResult = cardFeedErrorsConfig.compute([{card3: brokenCard}, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const brokenResult = computeCardFeedErrors({card3: brokenCard}, {}, {});
             expect(brokenResult.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(true);
 
             // Then: Plaid re-authenticated successfully
@@ -275,7 +269,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 lastScrapeResult: 200,
             });
 
-            const fixedResult = cardFeedErrorsConfig.compute([{card3: fixedCard}, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const fixedResult = computeCardFeedErrors({card3: fixedCard}, {}, {});
             expect(fixedResult.shouldShowRbrForWorkspaceAccountID[WORKSPACE_ACCOUNT_ID]).toBe(false);
             expect(fixedResult.all.shouldShowRBR).toBe(false);
             expect(fixedResult.cardsWithBrokenFeedConnection).toEqual({});
@@ -298,7 +292,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 }),
             };
 
-            const result = cardFeedErrorsConfig.compute([{}, allWorkspaceCards, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors({}, allWorkspaceCards, {});
 
             expect(result.cardsWithBrokenFeedConnection).not.toHaveProperty('1');
         });
@@ -318,7 +312,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 }),
             };
 
-            const result = cardFeedErrorsConfig.compute([{}, allWorkspaceCards, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors({}, allWorkspaceCards, {});
 
             expect(result.cardsWithBrokenFeedConnection).not.toHaveProperty('3');
         });
@@ -333,7 +327,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 lastScrapeResult: status,
             });
 
-            const result = cardFeedErrorsConfig.compute([{card1: card}, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors({card1: card}, {}, {});
 
             expect(result.all.isFeedConnectionBroken).toBe(false);
             expect(result.cardsWithBrokenFeedConnection).toEqual({});
@@ -347,7 +341,7 @@ describe('Company Cards RBR - broken bank/Plaid connection', () => {
                 lastScrapeResult: status,
             });
 
-            const result = cardFeedErrorsConfig.compute([{card3: card}, {}, {}, undefined], DERIVED_VALUE_CONTEXT);
+            const result = computeCardFeedErrors({card3: card}, {}, {});
 
             expect(result.all.isFeedConnectionBroken).toBe(false);
             expect(result.cardsWithBrokenFeedConnection).toEqual({});

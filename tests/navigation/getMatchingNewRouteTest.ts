@@ -879,4 +879,56 @@ describe('getBestMatchingPath', () => {
             '/workspaces/ABC/accounting/campfire/advanced/travel-billing-payable-account?backTo=/home',
         ]);
     });
+
+    describe('repeated calls', () => {
+        it('returns the same redirect when the same path is matched twice in a row', () => {
+            // Given a legacy workspace members path, resolved once
+            const path = '/settings/workspaces/ABC/members';
+            const firstRedirect = getMatchingNewRoute(path);
+
+            // When the same path is resolved again
+            const secondRedirect = getMatchingNewRoute(path);
+
+            // Then both calls redirect to the workspace members page
+            expect(firstRedirect).toBe('/workspaces/ABC/members');
+            expect(secondRedirect).toBe(firstRedirect);
+        });
+
+        it('still picks the longest matching pattern after a shorter pattern matched on the previous call', () => {
+            // Given a sub-page of the removed tags Settings page, resolved first
+            const shorterMatch = getMatchingNewRoute('/workspaces/p123/tags/tags-settings/workspace-edit-tags/10');
+
+            // When a tag edit link under the same Settings page is resolved next
+            const longerMatch = getMatchingNewRoute('/workspaces/p123/tags/tags-settings/edit/10');
+
+            // Then the first goes to the tags list and the second still goes to the tag edit page
+            expect(shorterMatch).toBe('/workspaces/p123/tags');
+            expect(longerMatch).toBe('/workspaces/p123/tags/workspace-edit-tags/10');
+        });
+
+        it('keeps the query string on every call', () => {
+            // Given a legacy path that carries a query string
+            const path = '/settings/p123/tags/settings?backTo=/home';
+
+            // When it is resolved twice
+            const redirects = [getMatchingNewRoute(path), getMatchingNewRoute(path)];
+
+            // Then the query is appended to the redirect both times
+            expect(redirects).toEqual(['/settings/p123/tags?backTo=/home', '/settings/p123/tags?backTo=/home']);
+        });
+
+        it('returns undefined for a path with no matching pattern, before and after a path that matches', () => {
+            // Given a path that matches no legacy pattern
+            const unmatchedPath = '/unrelated/path';
+
+            // When it is resolved before and after a path that does match
+            const before = getMatchingNewRoute(unmatchedPath);
+            getMatchingNewRoute('/settings/workspaces/ABC/members');
+            const after = getMatchingNewRoute(unmatchedPath);
+
+            // Then it has no redirect both times
+            expect(before).toBeUndefined();
+            expect(after).toBeUndefined();
+        });
+    });
 });

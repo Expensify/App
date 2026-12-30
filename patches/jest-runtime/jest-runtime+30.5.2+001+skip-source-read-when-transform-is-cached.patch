@@ -1,0 +1,32 @@
+diff --git a/node_modules/jest-runtime/build/index.js b/node_modules/jest-runtime/build/index.js
+index 710d495..266c330 100644
+--- a/node_modules/jest-runtime/build/index.js
++++ b/node_modules/jest-runtime/build/index.js
+@@ -3723,9 +3723,12 @@ class TransformCache {
+     this.getFullTransformationOptions = getFullTransformationOptions;
+   }
+   transform(filename, options) {
+-    const source = this.fileCache.readFile(filename);
+-    if (options?.isInternalModule) return source;
+-    const transformedFile = this.scriptTransformer.transform(filename, this.getFullTransformationOptions(options), source);
++    if (options?.isInternalModule) return this.fileCache.readFile(filename);
++
++    // ScriptTransformer reads the source itself, and only when the transform
++    // is not already cached for this process. Reading it here would hit the
++    // disk for every module in every test file.
++    const transformedFile = this.scriptTransformer.transform(filename, this.getFullTransformationOptions(options));
+     this.transforms.set(filename, transformedFile);
+     if (transformedFile.sourceMapPath) {
+       this.sourceMaps.set(filename, transformedFile.sourceMapPath);
+@@ -3733,9 +3736,8 @@ class TransformCache {
+     return transformedFile.code;
+   }
+   async transformAsync(filename, options) {
+-    const source = this.fileCache.readFile(filename);
+-    if (options?.isInternalModule) return source;
+-    const transformedFile = await this.scriptTransformer.transformAsync(filename, this.getFullTransformationOptions(options), source);
++    if (options?.isInternalModule) return this.fileCache.readFile(filename);
++    const transformedFile = await this.scriptTransformer.transformAsync(filename, this.getFullTransformationOptions(options));
+     this.transforms.set(filename, transformedFile);
+     if (transformedFile.sourceMapPath) {
+       this.sourceMaps.set(filename, transformedFile.sourceMapPath);

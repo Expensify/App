@@ -8,8 +8,9 @@ import type {ReportActionEditMessageState} from '@pages/inbox/report/ReportActio
 import CONST from '@src/CONST';
 import type {ReportAction} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
-import type {ComponentRef, RefObject} from 'react';
+import type {ComponentRef, KeyboardEvent, RefObject} from 'react';
 import type {BlurEvent, TextInputKeyPressEvent, View} from 'react-native';
 
 import {createContext, useContext} from 'react';
@@ -101,7 +102,7 @@ type ComposerMeta = {
     containerRef: RefObject<ComponentRef<typeof View> | null>;
     composerRef: RefObject<ComposerWithSuggestionsRef | null>;
     suggestionsRef: RefObject<SuggestionsRef | null>;
-    actionButtonRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    actionButtonRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
     isNextModalWillOpenRef: RefObject<boolean>;
     attachmentFileRef: RefObject<FileObject | FileObject[] | null>;
     textRef: RefObject<string>;

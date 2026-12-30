@@ -217,6 +217,95 @@ describe('actions/IOU/Receipt', () => {
             expect(updatedSnapshot?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.OPEN);
         });
 
+        it('should clear the scan error when the receipt is replaced', async () => {
+            // Given a moved expense whose receipt carries a skipped-scan message, keyed by the microsecond timestamp the backend uses
+            const scanErrorTimestamp = '1737000000000000';
+            const transaction = await setupTransactionWithSnapshot(transactionID, {receipt: {source: 'test1'}, errorFields: {scan: {[scanErrorTimestamp]: 'Receipt not scanned'}}});
+
+            // When replaceReceipt is called with a new file that starts its own scan
+            replaceReceipt({
+                transaction,
+                file: createFile(),
+                source,
+                transactionPolicy: undefined,
+                transactionPolicyTagList: undefined,
+                transactionReport: undefined,
+                isVendorMatchingBetaEnabled: false,
+                delegateAccountID: undefined,
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                transactionThreadReport: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the stale scan message is gone so it cannot look like it applies to the new receipt
+            const updatedTransaction = await getUpdatedTransaction(transactionID);
+            expect(updatedTransaction?.errorFields?.scan).toBeFalsy();
+        });
+
+        it('should keep the scan error when the receipt is only cropped or rotated', async () => {
+            // Given a moved expense with a skipped-scan message
+            const writeSpy = mockApiWrite();
+            const scanErrorTimestamp = '1737000000000000';
+            const scanError = {[scanErrorTimestamp]: 'Receipt not scanned'};
+            const transaction = await setupTransactionWithSnapshot(transactionID, {receipt: {source: 'test1'}, errorFields: {scan: scanError}});
+
+            try {
+                // When the same receipt is replaced by a crop or rotate, which starts no new scan
+                replaceReceipt({
+                    transaction,
+                    file: createFile(),
+                    source,
+                    isSameReceipt: true,
+                    transactionPolicy: undefined,
+                    transactionPolicyTagList: undefined,
+                    transactionReport: undefined,
+                    isVendorMatchingBetaEnabled: false,
+                    delegateAccountID: undefined,
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                    transactionThreadReport: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then the scan warning is left untouched, since it still describes the same receipt
+                const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+                const transactionOptimistic = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
+                expect(transactionOptimistic.value.errorFields).toBeUndefined();
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
+        it('should keep the scan error cleared on success', async () => {
+            // Given a moved expense whose receipt carries a skipped-scan message
+            const writeSpy = mockApiWrite();
+            const scanErrorTimestamp = '1737000000000000';
+            const transaction = await setupTransactionWithSnapshot(transactionID, {receipt: {source: 'test1'}, errorFields: {scan: {[scanErrorTimestamp]: 'Receipt not scanned'}}});
+
+            try {
+                // When the receipt is replaced
+                replaceReceipt({
+                    transaction,
+                    file: createFile(),
+                    source,
+                    transactionPolicy: undefined,
+                    transactionPolicyTagList: undefined,
+                    transactionReport: undefined,
+                    isVendorMatchingBetaEnabled: false,
+                    delegateAccountID: undefined,
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                    transactionThreadReport: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then the successData clears it again, so a queued move that re-applies it before this replacement flushes cannot resurrect it
+                const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+                const transactionSuccess = getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
+                expect(transactionSuccess.value.errorFields).toEqual({scan: null});
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
         it('should preserve receipt state when state is provided', async () => {
             // Given a transaction with a receipt in SCAN_READY state
             const transaction = await setupTransactionWithSnapshot(transactionID, {receipt: {source: 'test1', state: CONST.IOU.RECEIPT_STATE.SCAN_READY}});
@@ -600,10 +689,11 @@ describe('actions/IOU/Receipt', () => {
                 });
                 await waitForBatchedUpdates();
 
-                // Then the successData clears the pending field for the receipt
+                // Then the successData clears the pending field for the receipt, and clears any scan warning a queued move may re-apply
                 const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
                 const transactionSuccess = getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
                 expect(transactionSuccess.value).toEqual({
+                    errorFields: {scan: null},
                     pendingFields: {receipt: null},
                 });
             } finally {
@@ -1194,6 +1284,26 @@ describe('actions/IOU/Receipt', () => {
             }
         });
 
+        it('restores the scan warning with the original receipt when a coalesced replacement fails', async () => {
+            // Given a moved expense whose receipt carries a skipped-scan warning
+            const scanErrorTimestamp = '1737000000000000';
+            const scanError = {[scanErrorTimestamp]: 'Receipt not scanned'};
+            await Onyx.merge(transactionKey, {errorFields: {scan: scanError}});
+            await waitForBatchedUpdates();
+
+            // When it is replaced twice offline, so the surviving request captured scan: null after the first upload cleared it,
+            // and that surviving upload then fails
+            await replaceWithLatestState('first.jpg');
+            await replaceWithLatestState('second.jpg');
+            mockFetch.fail();
+            await reconnect();
+
+            // Then the original receipt returns together with the warning that explains why it was not scanned
+            const transaction = await getTransaction();
+            expect(transaction?.receipt?.source).toBe(originalReceipt.source);
+            expect(transaction?.errorFields?.scan).toEqual(scanError);
+        });
+
         it('preserves a successful intervening comment when the surviving receipt upload fails', async () => {
             // Given a comment queued between receipt replacements, with distinct timestamps for each activity
             const timeSpy = jest.spyOn(DateUtils, 'getDBTime').mockReturnValue('2026-01-01 00:00:01.000');
@@ -1440,6 +1550,39 @@ describe('actions/IOU/Receipt', () => {
                         pendingFields: {receipt: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                     }),
                 );
+            } finally {
+                writeSpy.mockRestore();
+            }
+        });
+
+        it('should clear the scan error optimistically and restore it on failure', async () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            // Given a moved expense whose receipt carries a skipped-scan message, keyed by the microsecond timestamp the backend uses
+            const scanErrorTimestamp = '1737000000000000';
+            const scanError = {[scanErrorTimestamp]: 'Receipt not scanned'};
+            const transactionWithScanError = {...transaction, errorFields: {scan: scanError}};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transactionWithScanError);
+            await waitForBatchedUpdates();
+
+            try {
+                // When the receipt is removed
+                detachReceipt({...baseParams, transaction: transactionWithScanError});
+                await waitForBatchedUpdates();
+
+                const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+
+                // Then the scan message is dropped with the receipt
+                const transactionOptimistic = getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
+                expect(transactionOptimistic.value.errorFields).toEqual({scan: null});
+
+                // And it stays cleared on success, so a queued move that re-applies it before this removal flushes cannot resurrect it
+                const transactionSuccess = getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
+                expect(transactionSuccess.value.errorFields).toEqual({scan: null});
+
+                // And it comes back if the removal fails, since the receipt is restored too
+                const transactionFailure = getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, Onyx.METHOD.MERGE, true);
+                expect(transactionFailure.value.errorFields).toEqual({scan: scanError});
             } finally {
                 writeSpy.mockRestore();
             }

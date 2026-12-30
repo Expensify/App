@@ -335,7 +335,7 @@ describe('Split Expense Auto-Adjustment', () => {
             await waitForBatchedUpdates();
 
             // Action: Remove split 3
-            removeSplitExpenseField(mockTransaction, 'split3', getCurrencyDecimalsLocal);
+            removeSplitExpenseField(mockTransaction, undefined, 'split3', getCurrencyDecimalsLocal);
             await waitForBatchedUpdates();
 
             // Verify: Should be 2 splits at $5/$5 (50/50)
@@ -375,7 +375,7 @@ describe('Split Expense Auto-Adjustment', () => {
             await waitForBatchedUpdates();
 
             // Action: Remove split 3
-            removeSplitExpenseField(mockTransaction, 'split3', getCurrencyDecimalsLocal);
+            removeSplitExpenseField(mockTransaction, undefined, 'split3', getCurrencyDecimalsLocal);
             await waitForBatchedUpdates();
 
             // Verify: 2 splits
@@ -420,7 +420,7 @@ describe('Split Expense Auto-Adjustment', () => {
             await waitForBatchedUpdates();
 
             // Action: Remove split 1 (the edited one)
-            removeSplitExpenseField(mockTransaction, 'split1', getCurrencyDecimalsLocal);
+            removeSplitExpenseField(mockTransaction, undefined, 'split1', getCurrencyDecimalsLocal);
             await waitForBatchedUpdates();
 
             // Verify: 2 unedited splits remain

@@ -22,7 +22,7 @@ type UseCreateEmptyReportConfirmationParams = {
     /** The display name of the policy/workspace */
     policyName?: string;
     /** Callback function to execute when user confirms report creation */
-    onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void;
+    onConfirm: (shouldDismissEmptyReportsConfirmation: boolean) => void | Promise<void>;
     /** Optional callback function to execute when user cancels the confirmation */
     onCancel?: () => void;
     /** Whether the modal should push a history entry so browser-back dismisses it (default: true) */

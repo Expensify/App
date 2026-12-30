@@ -36,6 +36,30 @@ describe('validateAttachmentFile OS-backed file snapshot (web)', () => {
         jest.mocked(isMobile).mockReturnValue(false);
     });
 
+    it('keeps the dimensions decoded from the final snapshot for the optimistic thumbnail', async () => {
+        // Given a picked file whose snapshot has already been decoded during corruption validation
+        const file: FileObject = new File(['image bytes'], 'photo.png', {type: 'image/png'});
+        Object.defineProperty(file, 'arrayBuffer', {value: jest.fn().mockResolvedValue(new ArrayBuffer(11)), configurable: true});
+        mockFileUtils.validateImageForCorruption.mockResolvedValue({width: 1200, height: 600});
+
+        // When validation snapshots and checks the image
+        const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:snapshot-url');
+        try {
+            const result = await validateAttachmentFile(file);
+
+            // Then dimensions survive on the actual upload File, avoiding a second decode and square fallback
+            expect(result.isValid).toBe(true);
+            if (!result.isValid) {
+                throw new Error('Expected a valid image');
+            }
+            expect(result.file).toMatchObject({width: 1200, height: 600});
+            expect(result.file).not.toBe(file);
+            expect(result.file).toBeInstanceOf(File);
+        } finally {
+            createObjectURLSpy.mockRestore();
+        }
+    });
+
     it('snapshots the picked file bytes into a new memory-backed File', async () => {
         const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:new-url');
         try {
