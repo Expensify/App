@@ -26,7 +26,7 @@ Spend insights show where money goes:
 
 Compliance insights show violations over time, by submitter, by approver, and by violation type. [Explore Compliance insights](/articles/new-expensify/insights/Explore-Compliance-Insight).
 
-Efficiency insights show average submission, approval, and payment times and the individuals with the longest average processing times. [Explore Efficiency insights](/articles/new-expensify/insights/Explore-Efficiency-Insights).
+Efficiency insights show average submission, approval, and payment times and the individuals with the longest or shortest average processing times. [Explore Efficiency insights](/articles/new-expensify/insights/Explore-Efficiency-Insights).
 
 Spend, Compliance, and Efficiency each remember their own **Date**, **Compare**, **Workspace**, and **Group currency** selections.
 
