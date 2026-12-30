@@ -33,7 +33,7 @@ Report each comment separately, counting consecutive `//` lines as one, and prop
 
 - **It says what the code does:** rename, or name the value or condition, and show the new code. Extract a function only when it has more than one caller. If the code already says it, delete the comment.
 - **It says why, or warns about something:** add a hard check, and name the exact type, test case or lint rule that fails when someone breaks it.
-- **It describes a constraint outside our control**, such as a browser or library bug: extract the workaround into a function named after it, with a link to the bug report or docs in its JSDoc.
+- **It describes a constraint outside our control**, such as a browser or library bug: explain it in the JSDoc of the function that contains it, with a link to the bug report or docs.
 
 Never ask the author to add or expand a `//` comment.
 
