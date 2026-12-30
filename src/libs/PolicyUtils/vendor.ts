@@ -363,6 +363,16 @@ type VendorIndex = {
 
 const activeVendorIndexes = new WeakMap<Policy, VendorIndex>();
 
+/** Adds vendors to an index by ID. The first vendor with an ID stays, the same one a search of the lists in that order finds. */
+function addVendorsByID(vendorsByID: Map<string, Vendor>, vendors: Vendor[] | undefined) {
+    for (const vendor of vendors ?? []) {
+        if (vendorsByID.has(vendor.id)) {
+            continue;
+        }
+        vendorsByID.set(vendor.id, vendor);
+    }
+}
+
 /**
  * Reads the active integration's vendors once per policy object and indexes them by ID. Violations, rule tables and lists of
  * expenses look a vendor up for every row, so rebuilding the list on every lookup would cost rows × vendors. A policy change
@@ -381,12 +391,7 @@ function getActiveVendorIndex(policy: OnyxEntry<Policy>): VendorIndex | undefine
         return undefined;
     }
     const vendorsByID = new Map<string, Vendor>();
-    for (const vendor of vendors) {
-        if (vendorsByID.has(vendor.id)) {
-            continue;
-        }
-        vendorsByID.set(vendor.id, vendor);
-    }
+    addVendorsByID(vendorsByID, vendors);
     const index = {vendors, vendorsByID};
     activeVendorIndexes.set(policy, index);
     return index;
@@ -501,6 +506,69 @@ function getMatchingVendorByID(policy: OnyxEntry<Policy>, vendorID: string | und
     return getActiveVendorIndex(policy)?.vendorsByID.get(vendorID);
 }
 
+type ConnectionVendorIndex = {
+    /** QuickBooks Online and Sage Intacct vendors, which are searched before the Xero contacts */
+    vendorsBeforeXeroByID: Map<string, Vendor>;
+
+    /** Vendors of the connections that are searched after the Xero contacts */
+    vendorsAfterXeroByID: Map<string, Vendor>;
+};
+
+const connectionVendorIndexes = new WeakMap<Policy, ConnectionVendorIndex>();
+
+/**
+ * Indexes the vendors of every connection once per policy object, in the order `findVendorByID` searches the connections, so
+ * the connection that had a vendor ID first still wins. An expense whose vendor has left the active list is looked up here
+ * for every row, so rebuilding or scanning each connection's vendors on every lookup would cost rows × vendors. Xero contacts
+ * are already read by key, so they aren't copied.
+ */
+function getConnectionVendorIndex(policy: Policy): ConnectionVendorIndex {
+    const cachedIndex = connectionVendorIndexes.get(policy);
+    if (cachedIndex) {
+        return cachedIndex;
+    }
+    const connections = policy.connections;
+
+    const vendorsBeforeXeroByID = new Map<string, Vendor>();
+    addVendorsByID(vendorsBeforeXeroByID, connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO]?.data?.vendors);
+    addVendorsByID(
+        vendorsBeforeXeroByID,
+        connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]?.data?.vendors?.map((vendor) => ({id: vendor.id, name: vendor.value, currency: '', email: ''})),
+    );
+
+    const vendorsAfterXeroByID = new Map<string, Vendor>();
+    addVendorsByID(
+        vendorsAfterXeroByID,
+        connections?.[CONST.POLICY.CONNECTIONS.NAME.RILLET]?.data?.vendors?.map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''})),
+    );
+    // A blocked Business Central vendor is left out of the active list, but an expense coded to it earlier still shows its name
+    addVendorsByID(
+        vendorsAfterXeroByID,
+        connections?.[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]?.data?.vendors?.map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''})),
+    );
+    addVendorsByID(vendorsAfterXeroByID, getCampfireVendors(policy));
+    addVendorsByID(vendorsAfterXeroByID, getZohoBooksVendors(policy));
+    addVendorsByID(vendorsAfterXeroByID, getDigitsVendors(policy));
+    addVendorsByID(vendorsAfterXeroByID, [...(getCountVendorIndex(policy)?.vendorsByID.values() ?? [])]);
+    addVendorsByID(vendorsAfterXeroByID, getDualEntryVendors(policy));
+    addVendorsByID(vendorsAfterXeroByID, getCertiniaVendors(policy));
+    const qbdVendors = connections?.[CONST.POLICY.CONNECTIONS.NAME.QBD]?.data?.vendors;
+    if (Array.isArray(qbdVendors)) {
+        addVendorsByID(vendorsAfterXeroByID, qbdVendors);
+    }
+    const netsuiteVendors = connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]?.options?.data?.vendors;
+    if (Array.isArray(netsuiteVendors)) {
+        addVendorsByID(
+            vendorsAfterXeroByID,
+            netsuiteVendors.map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''})),
+        );
+    }
+
+    const index = {vendorsBeforeXeroByID, vendorsAfterXeroByID};
+    connectionVendorIndexes.set(policy, index);
+    return index;
+}
+
 /**
  * Resolve a stored vendor ID to a display vendor. Prefers the active vendor-matching integration
  * (delegating to `getMatchingVendors`) so a freshly-selected vendor in the dual-connected state
@@ -520,80 +588,16 @@ function findVendorByID(policy: OnyxEntry<Policy>, vendorID: string | undefined)
     if (activeMatch) {
         return activeMatch;
     }
-    const qboVendor = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO]?.data?.vendors?.find((vendor) => vendor.id === vendorID);
-    if (qboVendor) {
-        return qboVendor;
-    }
-    const intacctVendor = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]?.data?.vendors?.find((vendor) => vendor.id === vendorID);
-    if (intacctVendor) {
-        return {
-            id: intacctVendor.id,
-            name: intacctVendor.value,
-            currency: '',
-            email: '',
-        };
+    const connectionVendorIndex = getConnectionVendorIndex(policy);
+    const vendorBeforeXero = connectionVendorIndex.vendorsBeforeXeroByID.get(vendorID);
+    if (vendorBeforeXero) {
+        return vendorBeforeXero;
     }
     const xeroContact = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.XERO]?.data?.contacts?.[vendorID];
     if (xeroContact) {
         return {id: xeroContact.id, name: xeroContact.name, currency: '', email: xeroContact.email};
     }
-    const rilletVendor = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.RILLET]?.data?.vendors?.find((vendor) => vendor.id === vendorID);
-    if (rilletVendor) {
-        return {
-            id: rilletVendor.id,
-            name: rilletVendor.name,
-            currency: '',
-            email: rilletVendor.email ?? '',
-        };
-    }
-    const businessCentralVendor = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]?.data?.vendors?.find((vendor) => vendor.id === vendorID);
-    if (businessCentralVendor) {
-        return {
-            id: businessCentralVendor.id,
-            name: businessCentralVendor.name,
-            currency: '',
-            email: businessCentralVendor.email ?? '',
-        };
-    }
-    const campfireVendor = getCampfireVendors(policy).find((vendor) => vendor.id === vendorID);
-    if (campfireVendor) {
-        return campfireVendor;
-    }
-    const zohoBooksVendor = getZohoBooksVendors(policy).find((vendor) => vendor.id === vendorID);
-    if (zohoBooksVendor) {
-        return zohoBooksVendor;
-    }
-    const digitsVendor = getDigitsVendors(policy).find((vendor) => vendor.id === vendorID);
-    if (digitsVendor) {
-        return digitsVendor;
-    }
-    const countVendor = getCountVendorIndex(policy)?.vendorsByID.get(vendorID);
-    if (countVendor) {
-        return countVendor;
-    }
-    const dualEntryVendor = getDualEntryVendors(policy).find((vendor) => vendor.id === vendorID);
-    if (dualEntryVendor) {
-        return dualEntryVendor;
-    }
-    const certiniaMatch = getCertiniaVendors(policy).find((vendor) => vendor.id === vendorID);
-    if (certiniaMatch) {
-        return certiniaMatch;
-    }
-    const qbdVendors = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.QBD]?.data?.vendors;
-    if (Array.isArray(qbdVendors)) {
-        const qbdVendor = qbdVendors.find((vendor) => vendor.id === vendorID);
-        if (qbdVendor) {
-            return qbdVendor;
-        }
-    }
-    const netsuiteVendors = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]?.options?.data?.vendors;
-    if (Array.isArray(netsuiteVendors)) {
-        const netsuiteVendor = netsuiteVendors.find((vendor) => vendor.id === vendorID);
-        if (netsuiteVendor) {
-            return {id: netsuiteVendor.id, name: netsuiteVendor.name, currency: '', email: netsuiteVendor.email ?? ''};
-        }
-    }
-    return undefined;
+    return connectionVendorIndex.vendorsAfterXeroByID.get(vendorID);
 }
 
 /**

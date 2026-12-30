@@ -9495,6 +9495,57 @@ describe('PolicyUtils', () => {
                 expect(findVendorByID(policy, 'iv-1')).toEqual({id: 'iv-1', name: 'Acme Intacct', currency: '', email: ''});
             });
 
+            it('reads the vendors of a connection once per policy for expenses whose vendor is not in the active list', () => {
+                // Given a workspace that matches vendors on QBO and still holds the Zoho Books vendors of older expenses,
+                // which count how many times their first vendor is read
+                let firstVendorReadCount = 0;
+                const zohoBooksVendors = new Proxy(
+                    [
+                        {id: 'zb-1', name: 'Old Vendor', isActive: true, vendorType: CONST.ZOHO_BOOKS_VENDOR_TYPE.VENDOR},
+                        {id: 'zb-2', name: 'Other Old Vendor', isActive: true, vendorType: CONST.ZOHO_BOOKS_VENDOR_TYPE.VENDOR},
+                    ],
+                    {
+                        get: (target, property, receiver) => {
+                            if (property === '0') {
+                                firstVendorReadCount++;
+                            }
+                            // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+                            return Reflect.get(target, property, receiver);
+                        },
+                    },
+                );
+                const qboPolicy = buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD, [{id: 'v-1', name: 'Acme', currency: 'USD'}]);
+                const policy = createMock<Policy>({
+                    ...qboPolicy,
+                    connections: {
+                        ...qboPolicy.connections,
+                        [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: {config: {isConfigured: true}, data: {vendors: zohoBooksVendors}},
+                    },
+                });
+                firstVendorReadCount = 0;
+
+                // When the vendors of several expenses are looked up
+                const names = ['zb-1', 'zb-2', 'zbMissing', 'v-1', 'zb-1'].map((vendorID) => findVendorByID(policy, vendorID)?.name);
+
+                // Then every lookup is right and the Zoho Books vendors were read once
+                expect(names).toEqual(['Old Vendor', 'Other Old Vendor', undefined, 'Acme', 'Old Vendor']);
+                expect(firstVendorReadCount).toBe(1);
+
+                // And a sync that saves a new policy object is read again
+                const syncedPolicy = createMock<Policy>({
+                    ...policy,
+                    connections: {
+                        ...policy.connections,
+                        [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: {
+                            config: {isConfigured: true},
+                            data: {vendors: [{id: 'zb-3', name: 'New Vendor', isActive: true, vendorType: CONST.ZOHO_BOOKS_VENDOR_TYPE.VENDOR}]},
+                        },
+                    },
+                });
+                expect(findVendorByID(syncedPolicy, 'zb-3')?.name).toBe('New Vendor');
+                expect(findVendorByID(syncedPolicy, 'zb-1')).toBeUndefined();
+            });
+
             it('resolves a Xero supplier (normalized) from connections.xero.data.contacts (R4)', () => {
                 const policy = buildXeroPolicy({xc1: {id: 'xc1', name: 'Acme Xero', email: 'acme@example.com'}});
                 expect(findVendorByID(policy, 'xc1')).toEqual({id: 'xc1', name: 'Acme Xero', currency: '', email: 'acme@example.com'});
