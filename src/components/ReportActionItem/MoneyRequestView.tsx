@@ -47,8 +47,8 @@ import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import {useReportNames} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useReportNames} from '@hooks/useReportNames';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRestrictedActionPolicyID from '@hooks/useRestrictedActionPolicyID';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
@@ -1894,6 +1894,9 @@ function MoneyRequestView({
                     policyCategories={policyCategories}
                     policyTags={reportPolicyTags}
                     visibleAttendeeCount={shouldShowAttendees ? transactionAttendees.length : 0}
+                    shouldShowCategory={!!shouldShowCategory}
+                    shouldShowTag={!!shouldShowTag}
+                    shouldShowTax={shouldShowTax}
                     isVendorColumnAvailable={hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING))}
                 />
             )}

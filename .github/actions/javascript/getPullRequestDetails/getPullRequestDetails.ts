@@ -56,7 +56,7 @@ function outputForkedRepoUrl(PR: PullRequest) {
 GithubUtils.octokit.pulls
     .get({
         ...DEFAULT_PAYLOAD,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         pull_number: pullRequestNumber,
     })
     .then(({data: PR}) => {

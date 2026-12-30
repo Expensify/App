@@ -11,7 +11,6 @@ import {
 } from '@components/Search/selectionBuilders';
 import type {SelectedTransactions} from '@components/Search/types';
 
-// eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportSecondaryActionUtils without replacing the production module.
 import * as ReportSecondaryActionUtils from '@libs/ReportSecondaryActionUtils';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
 import * as ReportUtils from '@libs/ReportUtils';

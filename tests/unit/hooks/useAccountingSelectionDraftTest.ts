@@ -10,6 +10,34 @@ const SAVED: SelectorType = {keyForList: 'saved', value: 'id-1', isSelected: tru
 const NEXT: SelectorType = {keyForList: '', value: '', isSelected: false};
 
 describe('useAccountingSelectionDraft', () => {
+    it('requires an explicit choice before applying semantic dirty checks to an unchanged row key', () => {
+        // Given: the checked row is a program default that still has an explicit override to clear.
+        const option = {...SAVED, value: ''};
+        const onSave = jest.fn<void, [SelectorType]>();
+        const {result} = renderHook(() => useAccountingSelectionDraft([option], onSave, [option], (row) => row.value === ''));
+        expect(result.current.confirmButtonOptions.isDisabled).toBe(true);
+        // When: the admin explicitly selects that same row and confirms it twice.
+        act(() => result.current.selectRow(option));
+        expect(result.current.confirmButtonOptions.isDisabled).toBe(false);
+        act(() => result.current.confirmButtonOptions.onConfirm());
+        act(() => result.current.confirmButtonOptions.onConfirm());
+        // Then: semantic clearing is possible without losing duplicate-submission protection.
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onSave.mock.calls[0][0]).toBe(option);
+    });
+
+    it('still rejects unavailable choices when a semantic dirty predicate would allow them', () => {
+        // Given: a selected row becomes disabled before Save.
+        const onSave = jest.fn();
+        const {result} = renderHook(() => useAccountingSelectionDraft([{...SAVED, isDisabled: true}], onSave, [{...SAVED, isDisabled: true}], () => true));
+        // When: selection and confirmation are attempted.
+        act(() => result.current.selectRow(SAVED));
+        act(() => result.current.confirmButtonOptions.onConfirm());
+        // Then: semantic dirty checking cannot bypass row eligibility.
+        expect(result.current.confirmButtonOptions.isDisabled).toBe(true);
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
     it('uses the full dataset to save a staged row hidden by search', () => {
         // Given: a clearing choice has been staged using an empty-string row key.
         const onSave = jest.fn<void, [SelectorType]>();

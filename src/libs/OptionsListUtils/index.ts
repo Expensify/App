@@ -1381,8 +1381,8 @@ function createFilteredOptionList(
         // Money-request previews format amounts with this function; the provider memoizes it on the
         // currency list and locale, so a new reference signals the formatting inputs changed.
         options.convertToDisplayString,
-        // The RAM_ONLY_SORTED_REPORT_ACTIONS derived value produces a new object on every recompute,
-        // so its reference signals that the underlying report actions changed.
+        // useSortedReportActionsData keeps these references until a report's sorted actions change,
+        // so a new reference signals that the underlying report actions changed.
         sortedActions,
         transactionThreadIDs,
         lastActions,
@@ -1768,7 +1768,6 @@ function optionsOrderAndGroupBy<T = SearchOptionData>(
 
         for (let i = 0; i < separators.length; i++) {
             if (separators[i](option)) {
-                // eslint-disable-next-line rulesdir/prefer-at
                 targetHeap = heaps[i];
                 break; // Early exit on first match
             }
@@ -3115,7 +3114,10 @@ function getHeaderMessageForNonUserList(translate: LocalizedTranslate, hasSelect
     return '';
 }
 
-function getNoneOption(searchValue: string, isSelected: boolean, translate: LocalizedTranslate) {
+/**
+ * @param value - what choosing "None" saves. It is empty unless "None" sets a value of its own instead of clearing the selection.
+ */
+function getNoneOption(searchValue: string, isSelected: boolean, translate: LocalizedTranslate, value = '') {
     const noneText = translate('common.none');
     if (!noneText.toLowerCase().includes(searchValue.toLowerCase())) {
         return [];
@@ -3126,7 +3128,7 @@ function getNoneOption(searchValue: string, isSelected: boolean, translate: Loca
             text: noneText,
             keyForList: CONST.SEARCH.NONE_OPTION_KEY,
             isSelected,
-            value: '',
+            value,
         },
     ];
 }
