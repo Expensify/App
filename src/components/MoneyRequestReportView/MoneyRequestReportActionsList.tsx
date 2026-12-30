@@ -25,7 +25,7 @@ import {canUserPerformWriteAction, chatIncludesChronosWithID, getReportLastVisib
 import markOpenReportEnd from '@libs/telemetry/markOpenReportEnd';
 
 import ConciergeThinkingMessage from '@pages/home/report/ConciergeThinkingMessage';
-import {useActionListRef} from '@pages/inbox/ActionListContext';
+import {useActionListReady, useActionListRef} from '@pages/inbox/ActionListContext';
 import {useConciergeDraft} from '@pages/inbox/ConciergeDraftContext';
 import CollapsedSystemMessages from '@pages/inbox/report/CollapsedSystemMessages';
 import FloatingMessageCounter from '@pages/inbox/report/FloatingMessageCounter';
@@ -93,6 +93,7 @@ function reportNameValuePairsSelector(reportNameValuePairs: OnyxEntry<OnyxTypes.
  * Mounted with `key={reportID}` by the wrapper below, so all hook state resets on report switch.
  */
 function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newTransactions}: MoneyRequestReportActionsListContentProps) {
+    const {setIsReady} = useActionListReady();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
@@ -253,17 +254,18 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         fullPolicySnapshot: report?.policyID && fullPolicySnapshotLastModified ? {policyID: report.policyID, lastModified: fullPolicySnapshotLastModified} : undefined,
     });
 
-    const [editScrollRequestID, setEditScrollRequestID] = useState(0);
-    const completedEditScrollRequestIDRef = useRef(0);
+    const [scrollToNewestRequestID, setScrollToNewestRequestID] = useState(0);
+    const lastHandledScrollToNewestRequestIDRef = useRef(0);
     const requestScrollToNewestAfterEdit = () => {
         // Force a layout commit even when closing the editor leaves the row's height unchanged.
-        setEditScrollRequestID((requestID) => requestID + 1);
+        setScrollToNewestRequestID((requestID) => requestID + 1);
     };
+    // FlashList must measure the updated rows after the editor closes before scrolling to the newest action.
     const onCommitLayoutEffect = () => {
-        if (editScrollRequestID <= completedEditScrollRequestIDRef.current) {
+        if (scrollToNewestRequestID <= lastHandledScrollToNewestRequestIDRef.current) {
             return;
         }
-        completedEditScrollRequestIDRef.current = editScrollRequestID;
+        lastHandledScrollToNewestRequestIDRef.current = scrollToNewestRequestID;
         scrollToBottom();
     };
 
@@ -360,6 +362,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
     };
 
     const onListLayout = (event: LayoutChangeEvent) => {
+        setIsReady(true);
         syncBottomOffsetFromLayout(event);
         recordTimeToMeasureItemLayout();
     };
@@ -406,7 +409,10 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
                     <MoneyRequestReportEmptyStateView
                         report={report}
                         policy={policy}
-                        onLayout={onLayout}
+                        onLayout={(event) => {
+                            setIsReady(true);
+                            onLayout?.(event);
+                        }}
                     />
                 )}
                 {!isReportEmpty && !!reportStable && (

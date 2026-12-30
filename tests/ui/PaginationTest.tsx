@@ -40,6 +40,12 @@ const LIST_CONTENT_SIZE = {
     width: 300,
     height: 600,
 };
+const LIST_END_OFFSET = LIST_CONTENT_SIZE.height - LIST_SIZE.height;
+const PAGINATED_LIST_CONTENT_SIZE = {
+    ...LIST_CONTENT_SIZE,
+    height: LIST_CONTENT_SIZE.height * 2,
+};
+const PAGINATED_LIST_END_OFFSET = PAGINATED_LIST_CONTENT_SIZE.height - LIST_SIZE.height;
 const TEN_MINUTES_AGO = subMinutes(new Date(), 10);
 
 const LIST_POSITION_CORRECTION_SETTLE_MS = 150;
@@ -57,14 +63,14 @@ function getReportScreen(reportID = REPORT_ID) {
     return screen.getByTestId(`report-screen-${reportID}`);
 }
 
-function scrollToOffset(offset: number) {
+function scrollToOffset(offset: number, contentSize = LIST_CONTENT_SIZE) {
     const hintText = TestHelper.translateLocal('sidebarScreen.listOfChatMessages');
     fireEvent.scroll(within(getReportScreen()).getByLabelText(hintText), {
         nativeEvent: {
             contentOffset: {
                 y: offset,
             },
-            contentSize: LIST_CONTENT_SIZE,
+            contentSize,
             layoutMeasurement: LIST_SIZE,
         },
     });
@@ -83,7 +89,8 @@ function triggerListLayout(reportID?: string) {
         persist: () => {},
     });
 
-    fireEvent(within(report).getByTestId('report-actions-list'), 'onContentSizeChange', LIST_CONTENT_SIZE.width, LIST_CONTENT_SIZE.height);
+    const reportActionsList = within(report).getByTestId('report-actions-list');
+    fireEvent(reportActionsList, 'onContentSizeChange', LIST_CONTENT_SIZE.width, LIST_CONTENT_SIZE.height);
 }
 
 function getReportActions(reportID?: string) {
@@ -171,26 +178,31 @@ function mockGetOlderActions(messageCount: number) {
                           },
                       ]
                     : [],
-            hasOlderActions: comments['1'] != null,
+            hasOlderActions: !comments['1'],
         };
     });
 }
 
-function mockGetNewerActions(messageCount: number) {
-    fetchMock.mockAPICommand('GetNewerActions', ({reportID, reportActionID}) => ({
-        onyxData:
-            reportID === REPORT_ID
-                ? [
-                      {
-                          onyxMethod: 'merge',
-                          key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
-                          // The API also returns the action that was requested with the reportActionID.
-                          value: buildReportComments(messageCount + 1, reportActionID, true),
-                      },
-                  ]
-                : [],
-        hasNewerActions: messageCount > 0,
-    }));
+function mockGetNewerActions(...messageCounts: number[]) {
+    let callIndex = 0;
+    fetchMock.mockAPICommand('GetNewerActions', ({reportID, reportActionID}) => {
+        const messageCount = messageCounts[Math.min(callIndex, messageCounts.length - 1)];
+        callIndex += 1;
+        return {
+            onyxData:
+                reportID === REPORT_ID
+                    ? [
+                          {
+                              onyxMethod: 'merge',
+                              key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
+                              // The API also returns the action that was requested with the reportActionID.
+                              value: buildReportComments(messageCount + 1, reportActionID, true),
+                          },
+                      ]
+                    : [],
+            hasNewerActions: messageCount > 0,
+        };
+    });
 }
 
 async function fastSignInWithTestUser() {
@@ -314,7 +326,7 @@ describe('Pagination', () => {
         TestHelper.expectAPICommandToHaveBeenCalled('GetNewerActions', 0);
 
         // Scrolling here should not trigger a new network request.
-        scrollToOffset(LIST_CONTENT_SIZE.height);
+        scrollToOffset(LIST_END_OFFSET);
         await waitForBatchedUpdatesWithAct();
         scrollToOffset(0);
         await waitForBatchedUpdatesWithAct();
@@ -337,8 +349,8 @@ describe('Pagination', () => {
         TestHelper.expectAPICommandToHaveBeenCalled('GetOlderActions', 0);
         TestHelper.expectAPICommandToHaveBeenCalled('GetNewerActions', 0);
 
-        // Scrolling here should trigger a new network request.
-        scrollToOffset(LIST_CONTENT_SIZE.height);
+        // When the visible viewport reaches the oldest loaded message, request the older page.
+        scrollToOffset(0);
         await waitForBatchedUpdatesWithAct();
 
         TestHelper.expectAPICommandToHaveBeenCalled('OpenReport', 1);
@@ -358,7 +370,7 @@ describe('Pagination', () => {
 
     it('opens a chat and load newer messages', async () => {
         mockOpenReport(5, '5');
-        mockGetNewerActions(5);
+        mockGetNewerActions(5, 0);
 
         await signInAndGetApp();
         await navigateToSidebarOption(COMMENT_LINKING_REPORT_ID);
@@ -368,24 +380,18 @@ describe('Pagination', () => {
         await waitFor(() => {
             jest.requireMock<NativeNavigationMock>('@react-navigation/native').triggerTransitionEnd();
         });
-        // Due to https://github.com/facebook/react-native/commit/3485e9ed871886b3e7408f90d623da5c018da493
-        // we need to scroll too to trigger `onStartReached` which triggers other updates
-        scrollToOffset(0);
         // ReportScreen relies on the onLayout event to receive updates from onyx.
         triggerListLayout();
+        scrollToOffset(LIST_END_OFFSET);
+        await waitForNetworkPromises();
+        await waitForBatchedUpdatesWithAct();
+        await waitFor(() => TestHelper.expectAPICommandToHaveBeenCalled('GetNewerActions', 2));
         await waitForNetworkPromises();
         await waitForBatchedUpdatesWithAct();
 
-        // Here we have 5 messages from the initial OpenReport and 5 from the initial GetNewerActions.
+        // The first newer page advances the cursor while the viewport remains at the boundary, so pagination
+        // requests the next page and stops when the backend reports that there are no more newer actions.
         expect(getReportActions()).toHaveLength(10);
-
-        // Simulate the backend returning no new messages to simulate reaching the start of the chat.
-        mockGetNewerActions(0);
-
-        // There is 1 extra call here because of the comment linking report.
-
-        // Simulate the backend returning no new messages to simulate reaching the start of the chat.
-        mockGetNewerActions(0);
         TestHelper.expectAPICommandToHaveBeenCalled('OpenReport', 3);
         TestHelper.expectAPICommandToHaveBeenCalledWith('OpenReport', 1, {reportID: REPORT_ID, reportActionID: '5'});
         TestHelper.expectAPICommandToHaveBeenCalled('GetOlderActions', 0);
@@ -400,9 +406,9 @@ describe('Pagination', () => {
         );
 
         // Simulate the maintainVisibleContentPosition scroll adjustment, so it is now possible to scroll down more.
-        scrollToOffset(500);
+        scrollToOffset(0, PAGINATED_LIST_CONTENT_SIZE);
         await waitForBatchedUpdatesWithAct();
-        scrollToOffset(0);
+        scrollToOffset(PAGINATED_LIST_END_OFFSET, PAGINATED_LIST_CONTENT_SIZE);
         await waitForBatchedUpdatesWithAct();
 
         // We now have 10 messages. 5 from the initial OpenReport and 5 from the GetNewerActions call.
@@ -412,9 +418,9 @@ describe('Pagination', () => {
         TestHelper.expectAPICommandToHaveBeenCalled('GetOlderActions', 0);
         TestHelper.expectAPICommandToHaveBeenCalled('GetNewerActions', 2);
 
-        scrollToOffset(500);
+        scrollToOffset(0, PAGINATED_LIST_CONTENT_SIZE);
         await waitForBatchedUpdatesWithAct();
-        scrollToOffset(0);
+        scrollToOffset(PAGINATED_LIST_END_OFFSET, PAGINATED_LIST_CONTENT_SIZE);
         await waitForBatchedUpdatesWithAct();
 
         // When there are no newer actions, we don't want to trigger GetNewerActions again.
