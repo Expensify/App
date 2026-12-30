@@ -51,11 +51,6 @@ function getSubmitExpensePreMountDestinationRoute({
         return undefined;
     }
 
-    // Invoice submission resolves the chat using the receiver and sender workspace, not the generic expense destination.
-    if (iouType === CONST.IOU.TYPE.INVOICE) {
-        return undefined;
-    }
-
     // Once this route has been pre-inserted, our own pre-insertion mutates the live navigation state
     // (getTopmostReportId / isSearchTopmostFullScreenRoute now reflect the pre-inserted fullscreen). Re-deriving
     // eligibility from that mutated state would flip the result to "not eligible" and cause the hook to tear down
@@ -76,7 +71,9 @@ function getSubmitExpensePreMountDestinationRoute({
     const isReportBoundGlobalCreate = iouType === CONST.IOU.TYPE.PAY || iouType === CONST.IOU.TYPE.SPLIT;
     // Never pre-insert the self-DM report for a LOOKING_AROUND self-DM create - it routes to Search, and pre-inserting would
     // strand the user on the self-DM. Scoped to isSelfDMDestination so other destinations still get pre-inserted.
+    // Invoice submission resolves its own chat using the receiver and sender workspace, not the generic expense destination.
     const canUseReportPreInsert =
+        iouType !== CONST.IOU.TYPE.INVOICE &&
         !shouldPreInsertSearch &&
         !(isFromGlobalCreate && isLookingAroundUser && isSelfDMDestination) &&
         (isReportTopmostSplitNavigator() || (!isSearchTopmostFullScreenRoute() && (isCreatingTrackExpense || isSelfDMDestination || isReportBoundGlobalCreate || !isFromGlobalCreate)));

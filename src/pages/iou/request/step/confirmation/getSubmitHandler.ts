@@ -67,7 +67,7 @@ function canUseDismissModalFastPath(snapshot: SubmitNavigationSnapshot): boolean
  * returns which submit handler should run. No side effects, no Navigation calls.
  *
  * Decision tree (evaluated top to bottom):
- *   isInvoice                                                                  -> DEFAULT
+ *   Invoice opening a chat uses DEFAULT so submission can resolve the invoice chat.
  *   isPreInserted && !isReportPreInserted                                       -> SEARCH_PRE_INSERT
  *   isReportPreInserted                                                         -> REPORT_PRE_INSERT
  *   isFromGlobalCreate && isLookingAroundUser && isSelfDMDestination && canDismissFromSearch -> SEARCH_DISMISS
@@ -80,8 +80,8 @@ function canUseDismissModalFastPath(snapshot: SubmitNavigationSnapshot): boolean
  *   else                                                                        -> DEFAULT
  */
 function getSubmitHandler(snapshot: SubmitNavigationSnapshot): SubmitHandler {
-    // Invoice submission owns navigation to the invoice chat, which can differ from the generic expense destination.
-    if (snapshot.isInvoice) {
+    // Invoice submission resolves its own chat destination. Outside Inbox, keep the fast paths that end in Search.
+    if (snapshot.isInvoice && !snapshot.isSearchTopmostFullScreen && (!snapshot.isFromGlobalCreate || snapshot.isReportTopmostSplit)) {
         return SUBMIT_HANDLER.DEFAULT;
     }
 

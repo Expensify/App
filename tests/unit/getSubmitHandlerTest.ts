@@ -27,10 +27,10 @@ describe('getSubmitHandler', () => {
         {isPreInserted: true},
         {isReportTopmostSplit: true, destinationReportID: '123', isDestinationReportLoaded: true},
         {isReportInRHP: true, destinationReportID: '123'},
-        {isFromGlobalCreate: true, canDismissFromSearch: true, isSearchTopmostFullScreen: true},
-        {isFromGlobalCreate: true, canDismissFromSearch: true},
-    ])('preserves invoice-owned navigation instead of a fast path for %o', (overrides) => {
-        // Given navigation state that would otherwise let a shared handler choose the destination
+        {isFromGlobalCreate: true, isReportTopmostSplit: true, destinationReportID: '123', isDestinationReportLoaded: true},
+        {destinationReportID: '123', isDestinationReportLoaded: true},
+    ])('preserves invoice-owned chat navigation instead of a fast path for %o', (overrides) => {
+        // Given an invoice that opens a chat whose ID may differ from the generic expense destination
         const snapshot = snap({...overrides, isInvoice: true});
 
         // When selecting the invoice submit handler
@@ -38,6 +38,23 @@ describe('getSubmitHandler', () => {
 
         // Then submission keeps navigation ownership so it can use the actual invoice chat
         expect(handler).toBe(SUBMIT_HANDLER.DEFAULT);
+    });
+
+    it.each([
+        {overrides: {isFromGlobalCreate: true, isPreInserted: true}, expected: SUBMIT_HANDLER.SEARCH_PRE_INSERT},
+        {overrides: {isFromGlobalCreate: true, isPreInserted: true, isSearchTopmostFullScreen: true}, expected: SUBMIT_HANDLER.SEARCH_PRE_INSERT},
+        {overrides: {isFromGlobalCreate: true, canDismissFromSearch: true, isSearchTopmostFullScreen: true}, expected: SUBMIT_HANDLER.SEARCH_DISMISS},
+        {overrides: {isFromGlobalCreate: true, canDismissFromSearch: true}, expected: SUBMIT_HANDLER.SEARCH_DISMISS},
+        {overrides: {isSearchTopmostFullScreen: true}, expected: SUBMIT_HANDLER.DISMISS_MODAL},
+    ])('keeps the $expected fast path for an invoice ending in Search with $overrides', ({overrides, expected}) => {
+        // Given an invoice that ends in Search even when a generic destination report is loaded
+        const snapshot = snap({destinationReportID: '123', isDestinationReportLoaded: true, ...overrides, isInvoice: true});
+
+        // When selecting the invoice submit handler
+        const handler = getSubmitHandler(snapshot);
+
+        // Then Search keeps its existing fast path because it does not need the resolved invoice chat ID
+        expect(handler).toBe(expected);
     });
 
     it('returns SEARCH_PRE_INSERT when pre-inserted but not report-pre-inserted', () => {

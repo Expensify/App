@@ -37,6 +37,7 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
         mockIsReportOpenInRHP.mockReturnValue(false);
         mockIsReportTopmostSplitNavigator.mockReturnValue(false);
         mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValue(undefined);
         jest.mocked(Navigation.getTopmostReportId).mockReturnValue(undefined);
         jest.mocked(Navigation.getIsFullscreenPreInsertedUnderRHP).mockReturnValue(false);
     });
@@ -44,12 +45,14 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
     it.each([
         {isNarrowLayout: true, isFromGlobalCreate: true, isReportTopmostSplit: true, isOptimisticNewChatDestination: true},
         {isNarrowLayout: false, isFromGlobalCreate: true, isReportTopmostSplit: true, isOptimisticNewChatDestination: true},
-        {isNarrowLayout: true, isFromGlobalCreate: true, isReportTopmostSplit: false, isOptimisticNewChatDestination: false},
-        {isNarrowLayout: false, isFromGlobalCreate: true, isReportTopmostSplit: false, isOptimisticNewChatDestination: false},
+        {isNarrowLayout: true, isFromGlobalCreate: true, isReportTopmostSplit: true, isOptimisticNewChatDestination: false},
+        {isNarrowLayout: false, isFromGlobalCreate: true, isReportTopmostSplit: true, isOptimisticNewChatDestination: false},
         {isNarrowLayout: true, isFromGlobalCreate: false, isReportTopmostSplit: true, isOptimisticNewChatDestination: false},
         {isNarrowLayout: false, isFromGlobalCreate: false, isReportTopmostSplit: true, isOptimisticNewChatDestination: false},
-    ])('does not pre-mount an invoice destination for %o', ({isNarrowLayout, isFromGlobalCreate, isReportTopmostSplit, isOptimisticNewChatDestination}) => {
-        // Given a provisional Contacts destination, a global Search flow, or a loaded chat destination
+        {isNarrowLayout: true, isFromGlobalCreate: false, isReportTopmostSplit: false, isOptimisticNewChatDestination: false},
+        {isNarrowLayout: false, isFromGlobalCreate: false, isReportTopmostSplit: false, isOptimisticNewChatDestination: false},
+    ])('does not pre-mount a generic chat destination for an invoice with %o', ({isNarrowLayout, isFromGlobalCreate, isReportTopmostSplit, isOptimisticNewChatDestination}) => {
+        // Given a provisional Contacts destination or a loaded chat that may not be the actual invoice chat
         mockGetIsNarrowLayout.mockReturnValue(isNarrowLayout);
         mockIsReportTopmostSplitNavigator.mockReturnValue(isReportTopmostSplit);
 
@@ -70,6 +73,50 @@ describe('getSubmitExpensePreMountDestinationRoute', () => {
 
         // Then no speculative route can override the destination chosen by invoice submission
         expect(route).toBeUndefined();
+    });
+
+    it.each([true, false])('prepares invoice Search outside Inbox and keeps its route stable on narrow layout %s', (isNarrowLayout) => {
+        // Given a global invoice created outside Inbox without a generic destination report
+        mockGetIsNarrowLayout.mockReturnValue(isNarrowLayout);
+        const getRoute = () =>
+            getSubmitExpensePreMountDestinationRoute({
+                isTransactionReady: true,
+                destinationReportID: undefined,
+                destinationReport: undefined,
+                isFromGlobalCreate: true,
+                canPreInsertSearch: true,
+                iouType: CONST.IOU.TYPE.INVOICE,
+                isCreatingTrackExpense: false,
+                isSelfDMDestination: false,
+                isOptimisticNewChatDestination: false,
+                isLookingAroundUser: false,
+                isMovingTransactionFromTrackExpense: false,
+            });
+        const invoiceSearchRoute = ROUTES.SEARCH_ROOT.getRoute({query: 'type:invoice', searchKey: CONST.SEARCH.SEARCH_KEYS.INVOICES});
+
+        // When preparing navigation from another tab, then invoice Search can be mounted immediately
+        expect(getRoute()).toEqual(invoiceSearchRoute);
+
+        // Given Search is already visible with an expense query
+        const {buildSearchQueryJSON} = jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils');
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValue(buildSearchQueryJSON('type:expense'));
+
+        // When preparing navigation, then the invoice query replaces the expense query
+        expect(getRoute()).toEqual(invoiceSearchRoute);
+
+        // Given that pre-insertion has now made the invoice query topmost
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValue(buildSearchQueryJSON('type:invoice'));
+        jest.mocked(Navigation.getIsFullscreenPreInsertedUnderRHP).mockReturnValue(true);
+
+        // When eligibility is recalculated, then the route remains mounted rather than undoing its own insertion
+        expect(getRoute()).toEqual(invoiceSearchRoute);
+
+        // Given invoice Search was already visible without pre-insertion
+        jest.mocked(Navigation.getIsFullscreenPreInsertedUnderRHP).mockReturnValue(false);
+
+        // When preparing navigation, then no duplicate matching Search route is needed
+        expect(getRoute()).toBeUndefined();
     });
 
     it('resolves the destination on wide layout too', () => {
