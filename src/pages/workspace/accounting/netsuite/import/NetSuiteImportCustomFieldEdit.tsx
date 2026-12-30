@@ -22,6 +22,7 @@ import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnec
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import INPUT_IDS from '@src/types/form/NetSuiteCustomFieldForm';
 import type {NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
@@ -144,7 +145,7 @@ function NetSuiteImportCustomFieldEdit({
     );
 
     const mappingOptions =
-        customField && fieldName === 'mapping'
+        customField && fieldName === INPUT_IDS.MAPPING
             ? [CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG, CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD].map((value) => ({value, keyForList: value, isSelected: value === fieldValue}))
             : [];
     const mappingDraft = useAccountingSelectionDraft(mappingOptions, ({value}) => updateRecord({[fieldName]: value}));
