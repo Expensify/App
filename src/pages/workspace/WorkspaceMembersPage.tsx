@@ -274,14 +274,15 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     // Blocked members are left out of the request so the server can remove the others. When everyone is blocked, nothing is sent and their rows show why.
     const employeesToRemove = removableEmployees.length > 0 ? removableEmployees : selectedEmployees;
     const employeesToSkip = removableEmployees.length > 0 ? blockedEmployees : [];
+    const hiddenText = translate('common.hidden');
     // Members without loaded personal details still have a login in the workspace.
     const getMemberDisplayName = (email: string) =>
-        getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[email], formatPhoneNumber, shouldFallbackToHidden: false}) || formatPhoneNumber(email);
+        getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[email], formatPhoneNumber, shouldFallbackToHidden: false, hiddenTranslation: hiddenText}) ||
+        formatPhoneNumber(email);
     const getBlockedMemberError = (email: string) => translate('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: formatPhoneNumber(email)});
 
     // Says who takes over from a selected approver or exporter. It's shown under the Expensify Card warning when there is one.
     let ownerReplacementNotice: string | undefined;
-    const hiddenText = translate('common.hidden');
     // Every member can be selected at once, so both lookups are built once instead of scanning the employee list
     // and the outstanding reports for each selected member.
     const policyApproverLogins = getPolicyApproverLogins(policy, rulesCollection);
