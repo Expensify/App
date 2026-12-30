@@ -1042,6 +1042,52 @@ function buildInvitedMembersCategoryVisibilityOnyxData(
     return {optimisticData: buildUpdates(optimisticCategories), successData: buildUpdates(successCategories), failureData: buildUpdates(failureCategories)};
 }
 
+function buildJoinRequestChoiceOnyxData(
+    reportID: string,
+    reportActionIDs: string[],
+    choice: ValueOf<typeof CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION>,
+): Required<Pick<OnyxData<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>, 'optimisticData' | 'successData' | 'failureData'>> {
+    const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+    const buildUpdate = (update: NullishDeep<ReportAction>): OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> => ({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key,
+        value: Object.fromEntries(reportActionIDs.map((reportActionID) => [reportActionID, update])),
+    });
+
+    return {
+        optimisticData: [buildUpdate({originalMessage: {choice}, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE})],
+        successData: [buildUpdate({originalMessage: {choice}, pendingAction: null})],
+        failureData: [buildUpdate({originalMessage: {choice: ''}, pendingAction: null})],
+    };
+}
+
+/** Adding someone to the workspace answers their pending join request in #admins */
+function buildInvitedMembersJoinRequestsOnyxData(policyID: string, accountIDs: number[], logins: string[]): ReturnType<typeof buildJoinRequestChoiceOnyxData> {
+    const adminsReportID = ReportUtils.getRoom(CONST.REPORT.CHAT_TYPE.POLICY_ADMINS, policyID)?.reportID;
+    const invitedAccountIDs = new Set(accountIDs);
+    const invitedLogins = new Set(logins);
+
+    const reportActionIDs = Object.values(ReportActionsUtils.getAllReportActions(adminsReportID))
+        .filter((reportAction) => {
+            if (!ReportActionsUtils.isActionableJoinRequest(reportAction)) {
+                return false;
+            }
+            const joinRequest = ReportActionsUtils.getOriginalMessage(reportAction);
+            if (joinRequest?.choice !== '') {
+                return false;
+            }
+            // The invited accountID can be temporary, so the email is matched too
+            return (!!joinRequest.accountID && invitedAccountIDs.has(joinRequest.accountID)) || (!!joinRequest.email && invitedLogins.has(joinRequest.email));
+        })
+        .map((reportAction) => reportAction.reportActionID);
+
+    if (!adminsReportID || reportActionIDs.length === 0) {
+        return {optimisticData: [], successData: [], failureData: []};
+    }
+
+    return buildJoinRequestChoiceOnyxData(adminsReportID, reportActionIDs, CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION.ACCEPT);
+}
+
 function buildAddMembersToWorkspaceOnyxData(
     invitedEmailsToAccountIDs: InvitedEmailsToAccountIDs,
     newPersonalDetailsOnyxData: OnyxData<typeof ONYXKEYS.PERSONAL_DETAILS_LIST>,
@@ -1070,6 +1116,7 @@ function buildAddMembersToWorkspaceOnyxData(
 
     const announceRoomMembers = buildRoomMembersOnyxData(CONST.REPORT.CHAT_TYPE.POLICY_ANNOUNCE, policyID, accountIDs);
     const adminRoomMembers = buildRoomMembersOnyxData(CONST.REPORT.CHAT_TYPE.POLICY_ADMINS, policyID, hasPolicyAdminsRoomsAccess(effectiveRole) ? accountIDs : []);
+    const joinRequestsOnyxData = buildInvitedMembersJoinRequestsOnyxData(policyID, accountIDs, logins);
     const optimisticAnnounceChat = ReportUtils.buildOptimisticAnnounceChat(policyID, [...policyMemberAccountIDs, ...accountIDs], currentUser.accountID);
     const announceRoomChat = optimisticAnnounceChat.announceChatData;
 
@@ -1156,6 +1203,7 @@ function buildAddMembersToWorkspaceOnyxData(
         ...(announceRoomMembers.optimisticData ?? []),
         ...(adminRoomMembers.optimisticData ?? []),
         ...categoryVisibilityOnyxData.optimisticData,
+        ...joinRequestsOnyxData.optimisticData,
     );
 
     const successData: Array<
@@ -1183,6 +1231,7 @@ function buildAddMembersToWorkspaceOnyxData(
         ...(announceRoomMembers.successData ?? []),
         ...(adminRoomMembers.successData ?? []),
         ...categoryVisibilityOnyxData.successData,
+        ...joinRequestsOnyxData.successData,
     );
 
     const failureData: Array<
@@ -1214,6 +1263,7 @@ function buildAddMembersToWorkspaceOnyxData(
         ...(announceRoomMembers.failureData ?? []),
         ...(adminRoomMembers.failureData ?? []),
         ...categoryVisibilityOnyxData.failureData,
+        ...joinRequestsOnyxData.failureData,
     );
 
     return {optimisticData, successData, failureData, optimisticAnnounceChat, membersChats, logins, effectiveRole};
@@ -1672,46 +1722,11 @@ function acceptJoinRequest(reportID: string | undefined, reportAction: OnyxEntry
         Log.warn('acceptJoinRequest missing reportID or reportAction', {reportAction, reportID});
         return;
     }
-    const choice = CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION.ACCEPT;
-
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {
-                [reportAction.reportActionID]: {
-                    originalMessage: {choice},
-                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-            },
-        },
-    ];
-
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {
-                [reportAction.reportActionID]: {
-                    originalMessage: {choice},
-                    pendingAction: null,
-                },
-            },
-        },
-    ];
-
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {
-                [reportAction.reportActionID]: {
-                    originalMessage: {choice: ''},
-                    pendingAction: null,
-                },
-            },
-        },
-    ];
+    const {optimisticData, successData, failureData} = buildJoinRequestChoiceOnyxData(
+        reportID,
+        [reportAction.reportActionID],
+        CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION.ACCEPT,
+    );
     const accountIDToApprove = ReportActionsUtils.isActionableJoinRequest(reportAction)
         ? (ReportActionsUtils.getOriginalMessage(reportAction)?.accountID ?? reportAction?.actorAccountID)
         : CONST.DEFAULT_NUMBER_ID;
@@ -1735,45 +1750,11 @@ function declineJoinRequest(reportID: string | undefined, reportAction: OnyxEntr
         Log.warn('declineJoinRequest missing reportID or reportAction', {reportAction, reportID});
         return;
     }
-    const choice = CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION.DECLINE;
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {
-                [reportAction.reportActionID]: {
-                    originalMessage: {choice},
-                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                },
-            },
-        },
-    ];
-
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {
-                [reportAction.reportActionID]: {
-                    originalMessage: {choice},
-                    pendingAction: null,
-                },
-            },
-        },
-    ];
-
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
-            value: {
-                [reportAction.reportActionID]: {
-                    originalMessage: {choice: ''},
-                    pendingAction: null,
-                },
-            },
-        },
-    ];
+    const {optimisticData, successData, failureData} = buildJoinRequestChoiceOnyxData(
+        reportID,
+        [reportAction.reportActionID],
+        CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION.DECLINE,
+    );
     const accountIDToApprove = ReportActionsUtils.isActionableJoinRequest(reportAction)
         ? (ReportActionsUtils.getOriginalMessage(reportAction)?.accountID ?? reportAction?.actorAccountID)
         : CONST.DEFAULT_NUMBER_ID;

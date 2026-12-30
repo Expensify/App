@@ -1103,6 +1103,91 @@ describe('actions/PolicyMember', () => {
             expect(adminRoomSuccess?.participants?.[cardAdminAccountID]).toBeTruthy();
         });
 
+        describe('pending join requests', () => {
+            const policyID = '1';
+            const adminsReportID = '100';
+            const requesterAccountID = 1234;
+            const requesterEmail = 'requester@gmail.com';
+            const otherAccountID = 5678;
+            const otherEmail = 'other@gmail.com';
+            const joinRequestID = '1';
+            const otherJoinRequestID = '2';
+            const policy = createRandomPolicy(Number(policyID));
+
+            const buildJoinRequest = (reportActionID: string, accountID: number, email: string) =>
+                createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST>>({
+                    reportActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
+                    created: DateUtils.getDBTime(),
+                    originalMessage: {choice: '', policyID, accountID, email},
+                });
+
+            const getJoinRequest = async (reportActionID: string) => {
+                const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminsReportID}`);
+                const reportAction = reportActions?.[reportActionID];
+                const choice = ReportActionsUtils.isActionableJoinRequest(reportAction) ? ReportActionsUtils.getOriginalMessage(reportAction)?.choice : undefined;
+                return {choice, pendingAction: reportAction?.pendingAction};
+            };
+
+            beforeEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${adminsReportID}`, {
+                    ...createRandomReport(Number(adminsReportID), CONST.REPORT.CHAT_TYPE.POLICY_ADMINS),
+                    reportID: adminsReportID,
+                    policyID,
+                });
+            });
+
+            it('accepts the request of an invited member and leaves other requests pending', async () => {
+                // Given two pending requests in #admins, because the room needs attention until each one is answered
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminsReportID}`, {
+                    [joinRequestID]: buildJoinRequest(joinRequestID, requesterAccountID, requesterEmail),
+                    [otherJoinRequestID]: buildJoinRequest(otherJoinRequestID, otherAccountID, otherEmail),
+                });
+
+                // When one requester is invited directly and the backend hasn't responded, like when the admin is offline
+                mockFetch?.pause?.();
+                Member.addMembersToWorkspace({[requesterEmail]: requesterAccountID}, {}, 'Welcome', policy, [], CONST.POLICY.ROLE.USER, currentUser, {});
+                await waitForBatchedUpdates();
+
+                // Then only their request is accepted, since the other person still needs an answer
+                const {ACCEPT} = CONST.REPORT.ACTIONABLE_MENTION_JOIN_WORKSPACE_RESOLUTION;
+                expect(await getJoinRequest(joinRequestID)).toEqual({choice: ACCEPT, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
+                expect(await getJoinRequest(otherJoinRequestID)).toEqual({choice: '', pendingAction: undefined});
+
+                // Then the request stays accepted and is no longer pending once the invite succeeds
+                await mockFetch?.resume?.();
+                await waitForBatchedUpdates();
+                expect(await getJoinRequest(joinRequestID)).toEqual({choice: ACCEPT, pendingAction: undefined});
+            });
+
+            it('matches the request by email when the invited account has a temporary accountID', async () => {
+                // Given a pending request from someone whose personal details the admin hasn't loaded
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminsReportID}`, {[joinRequestID]: buildJoinRequest(joinRequestID, requesterAccountID, requesterEmail)});
+
+                // When they are invited with a generated accountID that doesn't match the one in the request
+                Member.addMembersToWorkspace({[requesterEmail]: 999999}, {}, 'Welcome', policy, [], CONST.POLICY.ROLE.USER, currentUser, {});
+                await waitForBatchedUpdates();
+
+                // Then #admins has nothing left to answer, so it no longer needs attention
+                expect(ReportActionsUtils.isActionableJoinRequestPending(adminsReportID)).toBe(false);
+            });
+
+            it('makes the request pending again when the invite fails', async () => {
+                // Given a pending request in #admins
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminsReportID}`, {[joinRequestID]: buildJoinRequest(joinRequestID, requesterAccountID, requesterEmail)});
+
+                // When inviting the requester fails
+                mockFetch?.fail?.();
+                Member.addMembersToWorkspace({[requesterEmail]: requesterAccountID}, {}, 'Welcome', policy, [], CONST.POLICY.ROLE.USER, currentUser, {});
+                await waitForBatchedUpdates();
+
+                // Then the admin can still answer the request, because the person wasn't added
+                expect(await getJoinRequest(joinRequestID)).toEqual({choice: '', pendingAction: undefined});
+                expect(ReportActionsUtils.isActionableJoinRequestPending(adminsReportID)).toBe(true);
+            });
+        });
+
         it('overrides the invited role to Editor on Submit workspaces, regardless of what the caller passes', async () => {
             // Given a Submit (submit2026) workspace
             const policyID = '1';
