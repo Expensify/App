@@ -1192,6 +1192,7 @@ describe('IOURequestStepDistance - editing the waypoints of an expense with an a
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         // `selectedRouteKey` is what makes `updateMoneyRequestDistance` send `selectedRouteDistance`; a `distance` on top
         // of it would be stored as a manual override of the route distance.
