@@ -27,11 +27,12 @@ import fileDownload from '@libs/fileDownload';
 import {readFileAsync} from '@libs/fileDownload/FileUtils';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import * as PolicyUtils from '@libs/PolicyUtils';
 import {goBackWhenEnableFeature} from '@libs/PolicyUtils';
-import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
+import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {PolicyTagList} from '@pages/workspace/tags/types';
 
@@ -283,7 +284,7 @@ function createPolicyTag({
 async function importPolicyTags(policyID: string, tags: PolicyTag[]): Promise<ImportFinalModal> {
     const importFinalModal = getImportTagsFinalModal(tags.length);
 
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     const optimisticTags = tags.map((tag) => ({name: tag.name, enabled: tag.enabled, 'GL Code': tag['GL Code']}));
 
     const parameters = {
@@ -1331,10 +1332,10 @@ function setPolicyTagGLCode({policyID, tagName, tagListIndex, glCode, policyTags
                                 ...policyTagToUpdate,
                                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                                 pendingFields: {
-                                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                                    // eslint-disable-next-line hosted/naming-convention
                                     'GL Code': CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                                 },
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 'GL Code': glCode,
                             },
                         },
@@ -1353,7 +1354,7 @@ function setPolicyTagGLCode({policyID, tagName, tagListIndex, glCode, policyTags
                                 errors: null,
                                 pendingAction: null,
                                 pendingFields: {
-                                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                                    // eslint-disable-next-line hosted/naming-convention
                                     'GL Code': null,
                                 },
                             },
@@ -1523,10 +1524,7 @@ function downloadTagsCSV(policyID: string, onDownloadFailed: () => void, transla
     });
     const fileName = 'Tags.csv';
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_TAGS_CSV}), finalParameters);
 
     fileDownload(translate, ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_TAGS_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }
@@ -1539,10 +1537,7 @@ function downloadMultiLevelTagsCSV(policyID: string, onDownloadFailed: () => voi
     });
     const fileName = 'MultiLevelTags.csv';
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command}), finalParameters);
 
     fileDownload(translate, ApiUtils.getCommandURL({command}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }

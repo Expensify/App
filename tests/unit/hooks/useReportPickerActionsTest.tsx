@@ -115,6 +115,7 @@ function renderReportPickerActions(action: typeof CONST.IOU.ACTION.CREATE | type
                 transaction,
                 transactionID: TRANSACTION_ID,
                 action,
+                iouType: CONST.IOU.TYPE.SUBMIT,
                 reportIDFromRoute: OPEN_REPORT_ID,
                 goBack: jest.fn(),
             }),
@@ -155,6 +156,30 @@ describe('useReportPickerActions', () => {
 
         // Then no workspace is forced, so "Create report" falls back to the default workspace
         expect(result.current.listProps.transactionPolicyID).toBeUndefined();
+    });
+
+    it('creates the new report in the workspace picked as the recipient when global create has no report to go on yet', async () => {
+        // Given the user starts the expense from global create and picks a non-default workspace as the recipient, where
+        // they have no open report, so the draft points at a report that doesn't exist yet
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: ACCOUNT_LOGIN});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${DEFAULT_POLICY_ID}`, buildPolicy(DEFAULT_POLICY_ID));
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${SELECTED_POLICY_ID}`, buildPolicy(SELECTED_POLICY_ID));
+        await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, DEFAULT_POLICY_ID);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${WORKSPACE_CHAT_ID}`, {
+            ...createPolicyExpenseChat(Number(WORKSPACE_CHAT_ID), true),
+            reportID: WORKSPACE_CHAT_ID,
+            policyID: SELECTED_POLICY_ID,
+            ownerAccountID: ACCOUNT_ID,
+        });
+        await waitForBatchedUpdates();
+
+        // When the Report field opens the report picker
+        const {result} = renderReportPickerActions(CONST.IOU.ACTION.CREATE, buildTransaction(true));
+        await waitForBatchedUpdates();
+
+        // Then "Create report" targets the picked workspace rather than the default one, because with no report
+        // preselected the recipient is the only thing that says where the expense is going
+        await waitFor(() => expect(result.current.listProps.transactionPolicyID).toBe(SELECTED_POLICY_ID));
     });
 
     it('lets the default workspace apply when the user moves their own expense', async () => {

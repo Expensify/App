@@ -132,7 +132,7 @@ describe('useUpdateTransactionTaxRate', () => {
     it("passes the parent report's RNVP so the write can recalculate a formula report title", async () => {
         // Given an existing expense being edited, whose parent report's RNVP marks its title as a formula
         const parentReportNameValuePairs = createMock<OnyxTypes.ReportNameValuePairs>({
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expensify_text_title: {type: 'formula', defaultValue: '{report:total}'},
         });
         await act(async () => {

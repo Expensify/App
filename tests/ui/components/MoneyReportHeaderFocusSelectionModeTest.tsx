@@ -1,7 +1,9 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import MoneyReportHeader from '@components/MoneyReportHeader';
+import MoneyReportHeaderMoreContent from '@components/MoneyReportHeaderMoreContent';
+import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
 
 import useOnyx from '@hooks/useOnyx';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
@@ -81,6 +83,7 @@ const mockedUseIsFocused = jest.mocked(useIsFocused);
 const mockedUseTransactionsAndViolations = jest.mocked(useTransactionsAndViolationsForReport);
 const mockedTurnOffMobileSelectionMode = jest.mocked(turnOffMobileSelectionMode);
 const mockedHeaderWithBackButton = jest.mocked(HeaderWithBackButton);
+const mockedMoreContent = jest.mocked(MoneyReportHeaderMoreContent);
 
 describe('MoneyReportHeader mobile selection mode', () => {
     beforeEach(() => {
@@ -105,6 +108,60 @@ describe('MoneyReportHeader mobile selection mode', () => {
         );
 
         expect(mockedTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+    });
+
+    it('does not turn off selection mode when the report changes behind a modal', () => {
+        // Given an unfocused report with a modal using mobile selection mode.
+        mockedUseIsFocused.mockReturnValue(false);
+        const onBackButtonPress = jest.fn();
+        const view = render(
+            <MoneyReportHeader
+                reportID={TEST_REPORT_ID}
+                onBackButtonPress={onBackButtonPress}
+            />,
+        );
+
+        // When the existing report screen switches to another report under the modal.
+        view.rerender(
+            <MoneyReportHeader
+                reportID="1002"
+                onBackButtonPress={onBackButtonPress}
+            />,
+        );
+
+        // Then the header does not reset the modal's shared selection-mode flag.
+        expect(mockedTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+    });
+
+    it('drops header feedback when the same header switches to another report', () => {
+        // Given a header showing feedback that is not tied to a workflow attempt (e.g. approval from the hold menu).
+        let animations: ReturnType<typeof usePaymentAnimationsContext> | undefined;
+        mockedMoreContent.mockImplementation(() => {
+            animations = usePaymentAnimationsContext();
+            return null;
+        });
+        const onBackButtonPress = jest.fn();
+        const view = render(
+            <MoneyReportHeader
+                reportID={TEST_REPORT_ID}
+                onBackButtonPress={onBackButtonPress}
+            />,
+        );
+        act(() => {
+            animations?.startApprovedAnimation();
+        });
+        expect(animations?.feedback?.type).toBe('approved');
+
+        // When the screen opens another report in place (Home review auto-advance keeps the same header instance).
+        view.rerender(
+            <MoneyReportHeader
+                reportID="1002"
+                onBackButtonPress={onBackButtonPress}
+            />,
+        );
+
+        // Then the next report starts without the previous report's feedback.
+        expect(animations?.feedback).toBeUndefined();
     });
 
     it('turns off selection mode when focused with one or no visible transactions', () => {

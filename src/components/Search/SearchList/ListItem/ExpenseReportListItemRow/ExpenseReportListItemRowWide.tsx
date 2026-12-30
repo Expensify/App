@@ -11,6 +11,7 @@ import UserInfoCell from '@components/Search/SearchList/ListItem/UserInfoCell';
 import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell';
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
+import type {SearchColumnType} from '@components/Search/types';
 import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 import TableCheckbox from '@components/Table/TableCheckbox';
 
@@ -19,7 +20,6 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getBase62ReportID from '@libs/getBase62ReportID';
-import {isReportFieldColumn} from '@libs/SearchColumnsUtils';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
 
@@ -64,7 +64,7 @@ function ExpenseReportListItemRowWide({
     const orderDealNumbers = item.orderDealNumbers;
     const {debitedAmount, debitedCurrency, creditedAmount, creditedCurrency, paid: paidDate = ''} = item;
 
-    const columnComponents = {
+    const columnComponents: Partial<Record<SearchColumnType, React.JSX.Element>> = {
         [CONST.SEARCH.TABLE_COLUMNS.AVATAR]: <ExpenseReportListItemAvatar item={item} />,
         [CONST.SEARCH.TABLE_COLUMNS.DATE]: (
             <View
@@ -173,6 +173,16 @@ function ExpenseReportListItemRowWide({
                 />
             </View>
         ),
+        [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: (
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED)]}>
+                <DateCell
+                    date={item.exportFailed ?? ''}
+                    showTooltip
+                    isLargeScreenWidth
+                    shouldUseLocalTimeZone
+                />
+            </View>
+        ),
         [CONST.SEARCH.TABLE_COLUMNS.STATUS]: (
             <View
                 style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.STATUS), styles.userSelectText]}
@@ -191,6 +201,14 @@ function ExpenseReportListItemRowWide({
             <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.PAID_STATUS)]}>
                 <TextCell
                     text={item.formattedPaidStatus ?? ''}
+                    isLargeScreenWidth
+                />
+            </View>
+        ),
+        [CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE]: (
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE)]}>
+                <TextCell
+                    text={item.formattedApprovalChange ?? ''}
                     isLargeScreenWidth
                 />
             </View>
@@ -384,17 +402,7 @@ function ExpenseReportListItemRowWide({
                     />
                 )}
                 {columns.map((column) => {
-                    if (isReportFieldColumn(column)) {
-                        return (
-                            <View
-                                key={column}
-                                style={[getSearchColumnStyles(column)]}
-                            >
-                                <TextCell text={item.reportFieldValues?.[column] ?? ''} />
-                            </View>
-                        );
-                    }
-                    const CellComponent = columnComponents[column as keyof typeof columnComponents];
+                    const CellComponent = columnComponents[column];
                     return <Fragment key={column}>{CellComponent}</Fragment>;
                 })}
             </View>

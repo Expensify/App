@@ -9,6 +9,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import {useIsAppLoadPending} from '@hooks/useInFlightRequests';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
@@ -21,7 +22,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {formatTaxRateName, getAllTaxRatesNamesAndValues, getCleanedTagName, getTagLists} from '@libs/PolicyUtils';
-import {getEnabledTags} from '@libs/TagsOptionsListUtils';
+import {getRuleTagRows} from '@libs/TagUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
@@ -95,6 +96,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
     const [shouldUpdateMatchingTransactions, setShouldUpdateMatchingTransactions] = useState(false);
     const {isLoading, startWithLoading} = usePressLoading({isLoading: isSaving});
     const styles = useThemeStyles();
+    const isAppLoadPending = useIsAppLoadPending();
 
     useEffect(() => () => clearDraftRule(), []);
 
@@ -151,12 +153,12 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
     };
 
     const hasMerchantToMatchError = shouldShowError && !form?.merchantToMatch;
-    const tagsToShow = policyTags.filter(({orderWeight, tags}) => !!formTags.at(orderWeight) || getEnabledTags(tags, form?.tag ?? '', orderWeight).length > 0);
+    const tagsToShow = getRuleTagRows(policyTags, form?.tag ?? '', translate);
 
     return (
         <RuleNotFoundPageWrapper
             hash={hash}
-            shouldPreventShow={isSaving}
+            shouldPreventShow={isSaving || isAppLoadPending}
         >
             <ScreenWrapper
                 testID={testID}
@@ -264,6 +266,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
                     isAlertVisible={shouldShowError && !!errorMessage}
                     message={errorMessage}
                     onSubmit={handleSubmit}
+                    isDisabled={isAppLoadPending}
                     isLoading={isLoading}
                     shouldShowLoadingImmediatelyOnPress={false}
                     enabledWhenOffline

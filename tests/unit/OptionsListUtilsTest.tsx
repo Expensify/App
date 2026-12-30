@@ -1,7 +1,7 @@
 import {act, render, renderHook} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -13562,6 +13562,8 @@ describe('OptionsListUtils', () => {
     });
     describe('getValidOptions() with recentAttendees', () => {
         const recentAttendees = Array.from({length: 8}, (_, index) => ({
+            reportID: '',
+            keyForList: `john${index}@example.com`,
             login: `john${index}@example.com`,
             text: `John ${index}`,
             accountID: 1000 + index,

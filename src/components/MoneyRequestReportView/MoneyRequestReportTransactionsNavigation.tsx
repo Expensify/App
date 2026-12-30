@@ -3,7 +3,9 @@ import PrevNextButtons from '@components/PrevNextButtons';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
 
 import useCarouselTransactionIDs from '@hooks/useCarouselTransactionIDs';
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -36,7 +38,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {findFocusedRoute, useIsFocused} from '@react-navigation/native';
 import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
-import {guidedSetupAndTourStatusWithStoredFlagSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Policy';
 import React, {startTransition, useEffect, useRef} from 'react';
 import {View} from 'react-native';
@@ -172,14 +174,16 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const {transactionIDs: transactionIDsList, snapshot} = useCarouselTransactionIDs();
     // Snapshot-backed flows (e.g. Home "Recently added") seed a descriptor per sibling so the carousel can
     // resolve (and lazily create) each sibling's thread on demand even when the sibling isn't in the live collection.
-    const [siblingDescriptorsByTransactionID] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS);
+    const [siblingDescriptorsByTransactionID] = useOnyx(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS);
     const {markReportRHPWidth} = useWideRHPActions();
     // Values required to create a transaction thread on the fly when paging onto an expense that has no thread yet.
     const {accountID, email} = useCurrentUserPersonalDetails();
+    const delegateAccountID = useDelegateAccountID();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const personalDetails = usePersonalDetails();
 
     const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
@@ -187,7 +191,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
     // The RHP itself marks the modal as visible, so only a popover or modal opened on top of it should take the arrow keys away.
-    const [isModalOpenOnTop] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
+    const [isModalOpenOnTop] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: willAlertModalBecomeVisibleSelector});
 
     const currentTransactionIndex = transactionIDsList.findIndex((id) => id === currentTransactionID);
 
@@ -254,8 +258,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             introSelected,
             conciergeChat,
             currentUserAccountID: accountID,
-            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
-            hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
+            hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
             hasReportActions: true,
             fullPolicySnapshot: parentPolicyID && parentFullPolicySnapshotLastModified ? {policyID: parentPolicyID, lastModified: parentFullPolicySnapshotLastModified} : undefined,
         });
@@ -299,6 +302,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
         hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
         fullPolicySnapshotLastModifiedByPolicyID,
+        delegateAccountID,
+        getCurrencyDecimals,
     };
 
     /**
@@ -352,6 +357,14 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
         // Resolve the descriptor's sibling lazily here so we only ever create a thread for the expense the user
         // actually navigates to, then let OpenReport hydrate it on arrival.
         if (descriptor) {
+            const snapshotTransaction = snapshot?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${siblingTransactionID}`];
+            // The snapshot can learn the thread ID after the carousel was seeded, when opening an expense without an IOU action.
+            if (snapshotTransaction && descriptor.searchSnapshotHash !== undefined) {
+                return getReportIDToOpenForExpense(
+                    {...descriptor, transaction: {...descriptor.transaction, transactionThreadReportID: snapshotTransaction.transactionThreadReportID}},
+                    resolveContext,
+                );
+            }
             return getReportIDToOpenForExpense(descriptor, resolveContext);
         }
 
