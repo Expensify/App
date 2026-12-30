@@ -32,8 +32,6 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
-import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
-
 import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
@@ -48,12 +46,6 @@ jest.mock('@native-html/render', () => {
         RenderHTMLConfigProvider: ({children}: {children: React.ReactNode}) => children,
         RenderHTMLSource: () => <MockView />,
     };
-});
-
-// A tag list's bulk menu runs the chosen action once its popover has closed, which the real modal never reports under Jest.
-jest.mock('@components/Modal/ReanimatedModal', () => {
-    const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
-    return MockReanimatedModal;
 });
 
 const WorkspaceStack = createPlatformStackNavigator<WorkspaceSplitNavigatorParamList>();
