@@ -13,7 +13,16 @@ import createRandomPolicy from '../utils/collections/policies';
 const usdTarget = {policyID: 'usd-target', currency: CONST.CURRENCY.USD, ownerEmail: 'target-owner@test.com'};
 const gbpTarget = {policyID: 'gbp-target', currency: CONST.CURRENCY.GBP, ownerEmail: 'target-owner@test.com'};
 
-const ALL_PARTS: Part[] = ['members', 'workflows', 'rules', 'categories', 'tags', 'taxes', 'reports', 'accounting'];
+const ALL_PARTS: Part[] = [
+    CONST.POLICY.POLICY_FEATURE.MEMBERS,
+    CONST.POLICY.POLICY_FEATURE.WORKFLOWS,
+    CONST.POLICY.POLICY_FEATURE.RULES,
+    CONST.POLICY.POLICY_FEATURE.CATEGORIES,
+    CONST.POLICY.POLICY_FEATURE.TAGS,
+    CONST.POLICY.POLICY_FEATURE.TAXES,
+    'reports',
+    CONST.POLICY.POLICY_FEATURE.ACCOUNTING,
+];
 
 function makeSource(policy: Record<string, unknown> = {}, categories?: PolicyCategories, tagLists?: PolicyTagLists): ControlRuleSource {
     return {
@@ -210,8 +219,8 @@ describe('getControlOnlyCopyReasons', () => {
         const source = makeSource({approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED}, category({'GL Code': '6000'}));
 
         // When only some parts are selected
-        const categoriesOnly = getReasons(source, ['categories']);
-        const unrelatedParts = getReasons(source, ['overview', 'currency']);
+        const categoriesOnly = getReasons(source, [CONST.POLICY.POLICY_FEATURE.CATEGORIES]);
+        const unrelatedParts = getReasons(source, [CONST.POLICY.POLICY_FEATURE.OVERVIEW, 'currency']);
 
         // Then only the selected parts report, so an unrelated setting cannot block the copy
         expect(categoriesOnly).toEqual(['categories.codes']);
@@ -225,7 +234,7 @@ describe('source data the copy sends', () => {
         const categories = category({maxExpenseAmount: 5000, pendingFields: {maxExpenseAmount: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
 
         // When the reasons are collected from the categories the copy sends
-        const reasons = getReasons(makeSource({}, buildCopyPolicySettingsCategories(categories)), ['categories']);
+        const reasons = getReasons(makeSource({}, buildCopyPolicySettingsCategories(categories)), [CONST.POLICY.POLICY_FEATURE.CATEGORIES]);
 
         // Then nothing is reported, because the copy does not send the removed limit and an offline upgrade step would block the queued copy
         expect(reasons).toEqual([]);
@@ -236,7 +245,7 @@ describe('source data the copy sends', () => {
         const tagLists = {Tag: tagList([{'GL Code': '7000', pendingFields: {'GL Code': CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}])};
 
         // When the reasons are collected from the tag lists the copy sends
-        const reasons = getReasons(makeSource({}, undefined, buildCopyPolicySettingsTagLists(tagLists)), ['tags']);
+        const reasons = getReasons(makeSource({}, undefined, buildCopyPolicySettingsTagLists(tagLists)), [CONST.POLICY.POLICY_FEATURE.TAGS]);
 
         // Then nothing is reported, for the same reason as for categories
         expect(reasons).toEqual([]);
@@ -293,8 +302,8 @@ describe('auto-pay', () => {
         const target = getCollectTarget(linkedPolicy, CONST.CURRENCY.USD, true);
 
         // When the reasons are collected and the targets to upgrade are chosen
-        const reasons = getControlOnlyCopyReasons({...makeSource(autoPaySource), collectTargets: [target]}, ['currency', 'workflows']);
-        const targets = getCollectTargetsToUpgrade([linkedPolicy], ['currency', 'workflows'], undefined, reasons);
+        const reasons = getControlOnlyCopyReasons({...makeSource(autoPaySource), collectTargets: [target]}, ['currency', CONST.POLICY.POLICY_FEATURE.WORKFLOWS]);
+        const targets = getCollectTargetsToUpgrade([linkedPolicy], ['currency', CONST.POLICY.POLICY_FEATURE.WORKFLOWS], undefined, reasons);
 
         // Then the target keeps its currency, so auto-pay is not copied and nothing is upgraded
         expect(target.currency).toBe(CONST.CURRENCY.GBP);
@@ -318,8 +327,8 @@ describe('auto-pay', () => {
         const source = {...makeSource(autoPaySource), collectTargets: [getCollectTarget(gbpPolicy, CONST.CURRENCY.USD, false), getCollectTarget(usdPolicy, CONST.CURRENCY.USD, false)]};
 
         // When the reasons are collected and the targets to upgrade are chosen
-        const reasons = getControlOnlyCopyReasons(source, ['workflows']);
-        const targets = getCollectTargetsToUpgrade([gbpPolicy, usdPolicy], ['workflows'], undefined, reasons);
+        const reasons = getControlOnlyCopyReasons(source, [CONST.POLICY.POLICY_FEATURE.WORKFLOWS]);
+        const targets = getCollectTargetsToUpgrade([gbpPolicy, usdPolicy], [CONST.POLICY.POLICY_FEATURE.WORKFLOWS], undefined, reasons);
 
         // Then only the USD target, which receives auto-pay, is upgraded
         expect(reasons.map(({policyIDs}) => policyIDs)).toEqual([[usdPolicy.id]]);
@@ -334,10 +343,10 @@ describe('Control-only reasons in the upgrade gate', () => {
     it('upgrades Collect targets for a part the source uses a Control-only setting in', () => {
         // Given a source with a category GL code and one Collect and one Control target
         const source = {...makeSource({}, category({'GL Code': '6000'})), collectTargets: [getCollectTarget(collectTarget, CONST.CURRENCY.USD, false)]};
-        const reasons = getControlOnlyCopyReasons(source, ['categories']);
+        const reasons = getControlOnlyCopyReasons(source, [CONST.POLICY.POLICY_FEATURE.CATEGORIES]);
 
         // When the targets to upgrade are chosen
-        const targets = getCollectTargetsToUpgrade([collectTarget, controlTarget], ['categories'], undefined, reasons);
+        const targets = getCollectTargetsToUpgrade([collectTarget, controlTarget], [CONST.POLICY.POLICY_FEATURE.CATEGORIES], undefined, reasons);
 
         // Then only the Collect target needs the upgrade
         expect(targets).toEqual([collectTarget]);
@@ -353,8 +362,8 @@ describe('Control-only reasons in the upgrade gate', () => {
         };
 
         // When the reasons are collected and the targets to upgrade are chosen
-        const reasons = getControlOnlyCopyReasons(source, ['members']);
-        const targets = getCollectTargetsToUpgrade([targetA, targetB], ['members'], undefined, reasons);
+        const reasons = getControlOnlyCopyReasons(source, [CONST.POLICY.POLICY_FEATURE.MEMBERS]);
+        const targets = getCollectTargetsToUpgrade([targetA, targetB], [CONST.POLICY.POLICY_FEATURE.MEMBERS], undefined, reasons);
 
         // Then only target B is upgraded, so target A is not moved onto a paid plan it does not need
         expect(reasons.map(({policyIDs}) => policyIDs)).toEqual([[targetB.id]]);
@@ -363,10 +372,10 @@ describe('Control-only reasons in the upgrade gate', () => {
 
     it('does not upgrade when the source only has default settings', () => {
         // Given a source whose categories hold no Control-only values
-        const reasons = getControlOnlyCopyReasons(makeSource({}, category({})), ['categories']);
+        const reasons = getControlOnlyCopyReasons(makeSource({}, category({})), [CONST.POLICY.POLICY_FEATURE.CATEGORIES]);
 
         // When the targets to upgrade are chosen
-        const targets = getCollectTargetsToUpgrade([collectTarget], ['categories'], undefined, reasons);
+        const targets = getCollectTargetsToUpgrade([collectTarget], [CONST.POLICY.POLICY_FEATURE.CATEGORIES], undefined, reasons);
 
         // Then no target needs the upgrade
         expect(targets).toEqual([]);
@@ -378,10 +387,10 @@ describe('getControlOnlyLabelKeys', () => {
 
     it('names the setting, not the part, when only a setting inside the part needs Control', () => {
         // Given a source with an Auditor member, selecting the members part
-        const reasons = getControlOnlyCopyReasons(makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), ['members']);
+        const reasons = getControlOnlyCopyReasons(makeSource({employeeList: {'a@test.com': {role: CONST.POLICY.ROLE.AUDITOR}}}), [CONST.POLICY.POLICY_FEATURE.MEMBERS]);
 
         // When the upgrade labels are built
-        const labelKeys = getControlOnlyLabelKeys([collectTarget], ['members'], undefined, reasons);
+        const labelKeys = getControlOnlyLabelKeys([collectTarget], [CONST.POLICY.POLICY_FEATURE.MEMBERS], undefined, reasons);
 
         // Then the label names custom roles, because members themselves copy to Collect
         expect(labelKeys).toEqual(['workspace.copyPolicySettings.upgrade.controlOnlySettings.customRoles']);
@@ -390,10 +399,10 @@ describe('getControlOnlyLabelKeys', () => {
     it('lists each setting the selected parts use', () => {
         // Given a source that uses auto-approval and category GL codes
         const source = makeSource({autoApproval: {limit: 10000}}, category({'GL Code': '6000'}));
-        const reasons = getControlOnlyCopyReasons(source, ['workflows', 'categories']);
+        const reasons = getControlOnlyCopyReasons(source, [CONST.POLICY.POLICY_FEATURE.WORKFLOWS, CONST.POLICY.POLICY_FEATURE.CATEGORIES]);
 
         // When the upgrade labels are built for both parts
-        const labelKeys = getControlOnlyLabelKeys([collectTarget], ['workflows', 'categories'], undefined, reasons);
+        const labelKeys = getControlOnlyLabelKeys([collectTarget], [CONST.POLICY.POLICY_FEATURE.WORKFLOWS, CONST.POLICY.POLICY_FEATURE.CATEGORIES], undefined, reasons);
 
         // Then each setting is named once
         expect(labelKeys).toEqual(['workspace.copyPolicySettings.upgrade.controlOnlySettings.autoApproval', 'workspace.copyPolicySettings.upgrade.controlOnlySettings.categoryCodes']);
@@ -401,10 +410,10 @@ describe('getControlOnlyLabelKeys', () => {
 
     it('names the part when the part needs Control on its own', () => {
         // Given a Control source selecting the rules part, which Collect cannot hold at all
-        const reasons = getControlOnlyCopyReasons(makeSource({autoApproval: {limit: 10000}}), ['rules']);
+        const reasons = getControlOnlyCopyReasons(makeSource({autoApproval: {limit: 10000}}), [CONST.POLICY.POLICY_FEATURE.RULES]);
 
         // When the upgrade labels are built
-        const labelKeys = getControlOnlyLabelKeys([collectTarget], ['rules'], undefined, reasons);
+        const labelKeys = getControlOnlyLabelKeys([collectTarget], [CONST.POLICY.POLICY_FEATURE.RULES], undefined, reasons);
 
         // Then the part name is shown, because no single setting inside it explains the upgrade
         expect(labelKeys).toEqual(['workspace.common.rules']);
@@ -412,10 +421,10 @@ describe('getControlOnlyLabelKeys', () => {
 
     it('returns nothing when no target is Collect', () => {
         // Given a source with a GL code and only a Control target
-        const reasons = getControlOnlyCopyReasons(makeSource({}, category({'GL Code': '6000'})), ['categories']);
+        const reasons = getControlOnlyCopyReasons(makeSource({}, category({'GL Code': '6000'})), [CONST.POLICY.POLICY_FEATURE.CATEGORIES]);
 
         // When the upgrade labels are built
-        const labelKeys = getControlOnlyLabelKeys([createRandomPolicy(3, CONST.POLICY.TYPE.CORPORATE)], ['categories'], undefined, reasons);
+        const labelKeys = getControlOnlyLabelKeys([createRandomPolicy(3, CONST.POLICY.TYPE.CORPORATE)], [CONST.POLICY.POLICY_FEATURE.CATEGORIES], undefined, reasons);
 
         // Then there are no labels, because a Control target can hold every setting
         expect(labelKeys).toEqual([]);
