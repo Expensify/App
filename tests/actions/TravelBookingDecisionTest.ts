@@ -6,6 +6,7 @@ import {approveTravelBookings, rejectTravelBooking} from '@libs/actions/Travel';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type {TripRoomData} from '@libs/TravelApprovalUtils';
+import {getTripApproverAccountID} from '@libs/TravelApprovalUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -29,6 +30,7 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 const mockWrite = jest.mocked(API.write);
 
 const APPROVER_ACCOUNT_ID = 1;
+const OTHER_APPROVER_ACCOUNT_ID = 2;
 const TRIP_ROOM_ID = '100';
 const SNAPSHOT_HASH = 42;
 const HOTEL_PNR_ID = 'pnr-hotel';
@@ -133,6 +135,39 @@ describe('Travel booking decisions', () => {
         // Then the search's copy goes back to outstanding, so the row offers Review again
         snapshot = await getOnyxValue(snapshotKey);
         expect(snapshot?.data?.[reportNameValuePairsKey]?.tripData?.bookingApprovalState?.[HOTEL_PNR_ID]?.status).toBe(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+    });
+
+    it("shows the user in the Approver column once they decide, even when they aren't the booking's first approver, and rolls it back when it fails", async () => {
+        // Given a Spend search that loaded a trip whose only outstanding booking waits on another approver and then the user
+        const tripData: NonNullable<TripRoomData> = {
+            tripID: 'trip',
+            endDate: '2099-01-01',
+            bookingApprovalState: {
+                [HOTEL_PNR_ID]: {...buildBooking(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING), approverAccountIDs: [OTHER_APPROVER_ACCOUNT_ID, APPROVER_ACCOUNT_ID]},
+            },
+        };
+        await setUpTrip(tripData);
+        await Onyx.merge(snapshotKey, {data: {[reportNameValuePairsKey]: {tripData}}});
+        await waitForBatchedUpdates();
+
+        // When the user approves it
+        approveTravelBookings({tripRoomReport, tripData, currentUserAccountID: APPROVER_ACCOUNT_ID}, [HOTEL_PNR_ID]);
+        await applyOnyxData('optimisticData');
+
+        // Then nothing waits on anyone, and the Approver column shows the user who decided, not the first approver
+        let snapshot = await getOnyxValue(snapshotKey);
+        const decidedTripData = snapshot?.data?.[reportNameValuePairsKey]?.tripData;
+        expect(getTripApproverAccountID(decidedTripData, APPROVER_ACCOUNT_ID)).toBe(APPROVER_ACCOUNT_ID);
+        expect(getTripApproverAccountID(decidedTripData, OTHER_APPROVER_ACCOUNT_ID)).toBe(APPROVER_ACCOUNT_ID);
+
+        // When the server fails it
+        await applyOnyxData('failureData');
+
+        // Then the booking has no decider again, so it waits on its first approver
+        snapshot = await getOnyxValue(snapshotKey);
+        const hotelBooking = snapshot?.data?.[reportNameValuePairsKey]?.tripData?.bookingApprovalState?.[HOTEL_PNR_ID];
+        expect(hotelBooking?.status).toBe(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+        expect(hotelBooking?.decidedByAccountID).toBeUndefined();
     });
 
     it('shows a rejection right away and keeps the green dot while another booking still waits on the approver', async () => {
