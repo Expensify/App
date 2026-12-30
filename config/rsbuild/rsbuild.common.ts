@@ -451,6 +451,12 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                 // Rsbuild names HTML output after the entry key (`main.html`) by default; the app,
                 // its service worker, and HybridApp's CDN references all expect `index.html`.
                 html: 'index.html',
+                // Production redirects every path that starts with /concierge to a login page, so an asset's path can't start with the file's own name
+                svg: 'asset-[name].[contenthash:10].svg',
+                font: 'asset-[name].[contenthash:10][ext]',
+                image: 'asset-[name].[contenthash:10][ext]',
+                media: 'asset-[name].[contenthash:10][ext]',
+                assets: 'asset-[name].[contenthash:10][ext]',
             },
             assetPrefix: '/',
             sourceMap: {

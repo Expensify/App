@@ -217,6 +217,9 @@ type ComputeReportName = {
     pendingDeleteMemberAccountIDs?: string[];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     rules: OnyxCollection<Rule>;
+
+    /** Resolves `<mention-user accountID="...">` tags to display names inside `Parser.htmlToText`. */
+    accountIDToName?: Record<string, string>;
 };
 
 function getLocalizedSupportTicketReportName(
@@ -267,6 +270,7 @@ function computeReportNameBasedOnReportAction({
     convertToDisplayString,
     convertToDisplayStringWithoutCurrency,
     rules,
+    accountIDToName,
 }: {
     translate: LocalizedTranslate;
     dateFnsLocale: DateFnsLocale | undefined;
@@ -282,6 +286,7 @@ function computeReportNameBasedOnReportAction({
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'];
     rules: OnyxCollection<Rule>;
+    accountIDToName?: Record<string, string>;
 }): string | undefined {
     if (!parentReportAction) {
         return undefined;
@@ -293,7 +298,7 @@ function computeReportNameBasedOnReportAction({
     ) {
         const harvesting = !isMarkAsClosedAction(parentReportAction) ? (getOriginalMessage(parentReportAction)?.harvesting ?? false) : false;
         if (harvesting) {
-            return Parser.htmlToText(translate('iou.automaticallySubmitted'));
+            return Parser.htmlToText(translate('iou.automaticallySubmitted'), {accountIDToName});
         }
         if (
             shouldShowMarkAsDone({
@@ -311,7 +316,7 @@ function computeReportNameBasedOnReportAction({
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.FORWARDED)) {
         const {automaticAction} = getOriginalMessage(parentReportAction) ?? {};
         if (automaticAction) {
-            return Parser.htmlToText(translate('iou.automaticallyForwarded'));
+            return Parser.htmlToText(translate('iou.automaticallyForwarded'), {accountIDToName});
         }
         return getForwardedReportActionMessage(parentReportAction, translate);
     }
@@ -385,7 +390,7 @@ function computeReportNameBasedOnReportAction({
         return translate('workspaceActions.removedRule');
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.CORPORATE_FORCE_UPGRADE) {
-        return Parser.htmlToText(translate('workspaceActions.forcedCorporateUpgrade'));
+        return Parser.htmlToText(translate('workspaceActions.forcedCorporateUpgrade'), {accountIDToName});
     }
     if (parentReportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CURRENCY) {
         return getWorkspaceCurrencyUpdateMessage(translate, parentReportAction);
@@ -448,13 +453,14 @@ function computeReportNameBasedOnReportAction({
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION)) {
         const {fromReportID} = parseMovedTransactionReportIDs(parentReportAction);
         const reportName = fromReportID ? reportAttributes?.[fromReportID]?.reportName : undefined;
-        return Parser.htmlToText(getUnreportedTransactionMessage({translate, fromReportID, derivedReportName: reportName}));
+        return Parser.htmlToText(getUnreportedTransactionMessage({translate, fromReportID, derivedReportName: reportName}), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION)) {
         const {fromReportID, toReportID, displayReportID} = parseMovedTransactionReportIDs(parentReportAction);
         return Parser.htmlToText(
             getMovedTransactionMessage({translate, fromReportID, toReportID, derivedReportName: displayReportID ? reportAttributes?.[displayReportID]?.reportName : undefined}),
+            {accountIDToName},
         );
     }
 
@@ -593,13 +599,13 @@ function computeReportNameBasedOnReportAction({
         isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.REROUTE) ||
         isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.REASSIGN_APPROVER)
     ) {
-        return Parser.htmlToText(getChangedApproverActionMessage(translate, parentReportAction));
+        return Parser.htmlToText(getChangedApproverActionMessage(translate, parentReportAction), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT)) {
         const delegateSubmitMessage = getDelegateSubmitMessage(translate, parentReportAction, getCurrentUserEmail() ?? undefined);
         if (delegateSubmitMessage) {
-            return Parser.htmlToText(delegateSubmitMessage);
+            return Parser.htmlToText(delegateSubmitMessage, {accountIDToName});
         }
     }
 
@@ -608,7 +614,7 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (isMovedAction(parentReportAction)) {
-        return Parser.htmlToText(getMovedActionMessage(translate, parentReportAction, parentReport));
+        return Parser.htmlToText(getMovedActionMessage(translate, parentReportAction, parentReport), {accountIDToName});
     }
 
     if (
@@ -644,13 +650,13 @@ function computeReportNameBasedOnReportAction({
                     return crossBorderMessage;
                 }
                 if (originalMessage.automaticAction) {
-                    return Parser.htmlToText(translate('iou.automaticallyPaidWithBusinessBankAccount', undefined, last4Digits));
+                    return Parser.htmlToText(translate('iou.automaticallyPaidWithBusinessBankAccount', undefined, last4Digits), {accountIDToName});
                 }
                 return translate('iou.businessBankAccount', undefined, last4Digits);
             }
             if (originalMessage.paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY) {
                 if (originalMessage.automaticAction) {
-                    return Parser.htmlToText(translate('iou.automaticallyPaidWithExpensify'));
+                    return Parser.htmlToText(translate('iou.automaticallyPaidWithExpensify'), {accountIDToName});
                 }
                 return translate('iou.paidWithExpensify');
             }
@@ -660,7 +666,7 @@ function computeReportNameBasedOnReportAction({
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.APPROVED)) {
         const {automaticAction} = getOriginalMessage(parentReportAction) ?? {};
         if (automaticAction) {
-            return Parser.htmlToText(translate('iou.automaticallyApproved'));
+            return Parser.htmlToText(translate('iou.automaticallyApproved'), {accountIDToName});
         }
         return translate('iou.approvedMessage');
     }
@@ -678,7 +684,7 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
-        return Parser.htmlToText(getIntegrationSyncFailedMessage(translate, parentReportAction));
+        return Parser.htmlToText(getIntegrationSyncFailedMessage(translate, parentReportAction), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
@@ -686,27 +692,27 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN)) {
-        return Parser.htmlToText(getCompanyCardConnectionBrokenMessage(translate, parentReportAction));
+        return Parser.htmlToText(getCompanyCardConnectionBrokenMessage(translate, parentReportAction), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS)) {
-        return Parser.htmlToText(getCompanyCardConnectionBroken30DaysMessage(translate, parentReportAction));
+        return Parser.htmlToText(getCompanyCardConnectionBroken30DaysMessage(translate, parentReportAction), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING)) {
-        return Parser.htmlToText(getCompanyCardConsentExpiringMessage(translate, parentReportAction));
+        return Parser.htmlToText(getCompanyCardConsentExpiringMessage(translate, parentReportAction), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN)) {
-        return Parser.htmlToText(getCardConnectionBrokenMessage(undefined, getOriginalMessage(parentReportAction)?.cardName, translate, false));
+        return Parser.htmlToText(getCardConnectionBrokenMessage(undefined, getOriginalMessage(parentReportAction)?.cardName, translate, false), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN_30_DAYS)) {
-        return Parser.htmlToText(getCardConnectionBrokenMessage(undefined, getOriginalMessage(parentReportAction)?.cardName, translate, true));
+        return Parser.htmlToText(getCardConnectionBrokenMessage(undefined, getOriginalMessage(parentReportAction)?.cardName, translate, true), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.PLAID_BALANCE_FAILURE)) {
-        return Parser.htmlToText(getPlaidBalanceFailureMessage(translate, parentReportAction));
+        return Parser.htmlToText(getPlaidBalanceFailureMessage(translate, parentReportAction), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE)) {
@@ -728,12 +734,13 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED)) {
-        return Parser.htmlToText(getSettlementAccountLockedMessage(translate, parentReportAction));
+        return Parser.htmlToText(getSettlementAccountLockedMessage(translate, parentReportAction), {accountIDToName});
     }
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE)) {
         return Parser.htmlToText(
             getAutoPayFeeDisclosureMessage(translate, parentReportAction, getPersonalDetailsByID(getOriginalMessage(parentReportAction)?.accountID, personalDetailsList)),
+            {accountIDToName},
         );
     }
 
@@ -818,7 +825,7 @@ function computeReportNameBasedOnReportAction({
         return getDeleteAgentRuleMessage(translate, parentReportAction);
     }
     if (isPolicyCopyReportAction(parentReportAction)) {
-        return Parser.htmlToText(getPolicyChangeLogCopyMessage(translate, parentReportAction));
+        return Parser.htmlToText(getPolicyChangeLogCopyMessage(translate, parentReportAction), {accountIDToName});
     }
 
     return undefined;
@@ -840,6 +847,7 @@ function computeChatThreadReportName({
     parentReportAction,
     policyTags,
     policy,
+    accountIDToName,
 }: {
     translate: LocalizedTranslate;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
@@ -856,6 +864,7 @@ function computeChatThreadReportName({
     parentReportAction?: ReportAction;
     policyTags?: OnyxEntry<PolicyTagLists>;
     policy?: OnyxEntry<Policy>;
+    accountIDToName?: Record<string, string>;
 }): string | undefined {
     if (!isChatThread(report)) {
         return undefined;
@@ -941,7 +950,7 @@ function computeChatThreadReportName({
             movedFromReportName: undefined,
         });
         // Strip HTML tags for plain text display in report previews
-        const modifiedMessage = Parser.htmlToText(modifiedMessageWithHTML);
+        const modifiedMessage = Parser.htmlToText(modifiedMessageWithHTML, {accountIDToName});
         return formatReportLastMessageText(modifiedMessage);
     }
     if (isTripRoom(report) && report?.reportName !== CONST.REPORT.DEFAULT_REPORT_NAME) {
@@ -977,6 +986,7 @@ function computeReportName({
     pendingDeleteMemberAccountIDs,
     formatPhoneNumber,
     rules,
+    accountIDToName,
 }: ComputeReportName): string {
     if (!report?.reportID) {
         return '';
@@ -1010,6 +1020,7 @@ function computeReportName({
         convertToDisplayString,
         convertToDisplayStringWithoutCurrency,
         rules,
+        accountIDToName,
     });
 
     if (parentReportActionBasedName) {
@@ -1047,6 +1058,7 @@ function computeReportName({
             pendingDeleteMemberAccountIDs: undefined,
             formatPhoneNumber,
             rules,
+            accountIDToName,
         });
         return getCreatedReportForUnapprovedTransactionsMessage(originalID, reportName, isOriginalReportDeleted(parentReportAction, originalReport), translate, isPartialApproval);
     }
@@ -1054,7 +1066,7 @@ function computeReportName({
     if (isTaskReport(report)) {
         const taskName = report?.reportName ?? '';
 
-        return Parser.isHTML(taskName) ? Parser.htmlToText(taskName).trim() : taskName.trim();
+        return Parser.isHTML(taskName) ? Parser.htmlToText(taskName, {accountIDToName}).trim() : taskName.trim();
     }
 
     if (isSupportTicket(report)) {
@@ -1080,6 +1092,7 @@ function computeReportName({
         policyTags,
         policy: reportPolicy,
         formatPhoneNumber,
+        accountIDToName,
     });
     if (chatThreadReportName) {
         return chatThreadReportName;

@@ -13,6 +13,7 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import {useReportAttributesByID} from '@hooks/useReportAttributes';
 import {useReportNameEntries} from '@hooks/useReportNames';
 import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
+import useSortedReportLastAction from '@hooks/useSortedReportLastAction';
 import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
 import {isBillPayHistoryAction, isBillPayHistoryActionType} from '@libs/BillPayReportActionUtils';
@@ -39,7 +40,13 @@ import {
     isReportPreviewAction,
 } from '@libs/ReportActionsUtils';
 import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
-import {canUserPerformWriteAction as canUserPerformWriteActionUtil, getMentionedReportIDsInDescriptions, parseMovedTransactionReportIDs, getLastVisibleAction} from '@libs/ReportUtils';
+import {
+    canUserPerformWriteAction as canUserPerformWriteActionUtil,
+    getLastVisibleAction,
+    getMentionedReportIDsInDescriptions,
+    isPolicyExpenseChat,
+    parseMovedTransactionReportIDs,
+} from '@libs/ReportUtils';
 import {getDescription} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -49,7 +56,6 @@ import {getReportType} from '@src/selectors/Report';
 import {getBillPayHistoryActorAccountIDSelector} from '@src/selectors/ReportAction';
 import {isLinkedToBillSelector} from '@src/selectors/ReportNameValuePairs';
 import type {PersonalDetailsList, Report, ReportAction, ReportActions as ReportActionsType} from '@src/types/onyx';
-import type {SortedReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -184,7 +190,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const reportAttributes = useReportAttributesByID(reportID);
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
-    const [lastOriginalAction] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS, {selector: (data: SortedReportActionsDerivedValue | undefined) => data?.lastActions?.[reportID]});
+    const lastOriginalAction = useSortedReportLastAction(reportID);
     const [draftComment] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`);
     const [reportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: optionRowReportMetadataSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -303,6 +309,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         ownLastAction?.childReportName,
         lastActionTransaction ? getDescription(lastActionTransaction) : lastActionOriginalMessage?.comment,
         previewTransaction ? getDescription(previewTransaction) : undefined,
+        isPolicyExpenseChat(fullReport) ? policy?.description : undefined,
     ]
         .filter(Boolean)
         .join(' ');
