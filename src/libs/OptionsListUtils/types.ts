@@ -315,6 +315,7 @@ type GetOptionsConfig = {
 } & GetValidReportsConfig;
 
 type GetUserToInviteConfig = {
+    translate: LocalizedTranslate;
     dateFnsLocale: DateFnsLocale | undefined;
     searchValue: string | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;

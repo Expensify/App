@@ -66,6 +66,7 @@ function useGroupChatDraftParticipantSync(
                 ? // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- participant-shaped option built from real personal details
                   (getParticipantsOption({accountID: participant.accountID, login: participant.login}, allPersonalDetails, translate, formatPhoneNumber) as OptionData)
                 : getUserToInviteOption({
+                      translate,
                       dateFnsLocale,
                       convertToDisplayString,
                       searchValue: participant?.login,
