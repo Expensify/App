@@ -42,6 +42,7 @@ import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPol
 
 import {
     clearApprovalWorkflow,
+    clearApprovalWorkflowAfterClose,
     removeApprovalWorkflow,
     removeApprovalWorkflowRules,
     selectApprovalWorkflowForEdit,
@@ -100,6 +101,7 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => !!approvalWorkflow && !!initialApprovalWorkflow && hasApprovalWorkflowChanged(approvalWorkflow, initialApprovalWorkflow),
         shouldPromptWhenUnfocused: true,
+        onConfirm: clearApprovalWorkflowAfterClose,
     });
 
     const getApprovalWorkflowData = () => {

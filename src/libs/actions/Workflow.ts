@@ -1,6 +1,7 @@
 import {write} from '@libs/API';
 import type {CreateWorkspaceApprovalParams, RemoveWorkspaceApprovalParams, SetApprovalWorkflowParams, UpdateWorkspaceApprovalParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getDefaultApprover, getPolicyApproverLogins, hasDynamicExternalWorkflow, shouldFilterExpensifyTeam} from '@libs/PolicyUtils';
 import type {ApprovalWorkflowRulesDiff} from '@libs/RuleUtils';
 import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
@@ -1166,6 +1167,14 @@ function clearApprovalWorkflow() {
     Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, null);
 }
 
+/**
+ * Drops the draft of an editor that's about to close. The draft outlives the page, so opening its URL again would otherwise
+ * resume the discarded changes. Clearing waits for the close animation, so the editor doesn't empty while it slides away.
+ */
+function clearApprovalWorkflowAfterClose() {
+    TransitionTracker.runAfterTransitions({callback: clearApprovalWorkflow, waitForUpcomingTransition: 'navigation'});
+}
+
 /** Changing the first approver discards chain edits and loads the confirmed destination's save scope. */
 function selectMemberApprovalWorkflowDestination(currentWorkflow: ApprovalWorkflowOnyx, approver: Approver, destination?: ApprovalWorkflow) {
     const context = currentWorkflow.memberWorkflow;
@@ -1332,6 +1341,7 @@ export {
     clearApprovalWorkflowStepApprover,
     setApprovalWorkflowStepCondition,
     clearApprovalWorkflow,
+    clearApprovalWorkflowAfterClose,
     saveFastEditApprovalWorkflow,
     saveApprovalWorkflowsOnApproversRemoval,
     validateApprovalWorkflow,
