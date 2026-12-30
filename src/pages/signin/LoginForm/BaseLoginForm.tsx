@@ -23,6 +23,7 @@ import getPlatform from '@libs/getPlatform';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
 import {appendCountryCode, getPhoneNumberWithoutSpecialChars} from '@libs/LoginUtils';
 import {parsePhoneNumber} from '@libs/PhoneNumber';
+import scrollElementIntoView from '@libs/scrollElementIntoView';
 import {isAgentEmail} from '@libs/SessionUtils';
 import StringUtils from '@libs/StringUtils';
 import {isNumericWithSpecialChars, isValidEmailWithTLD} from '@libs/ValidationUtils';
@@ -37,7 +38,6 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import htmlDivElementRef from '@src/types/utils/htmlDivElementRef';
 import type {WebElement} from '@src/types/utils/PlatformTypes';
 import viewRef from '@src/types/utils/viewRef';
 
@@ -238,7 +238,7 @@ function BaseLoginForm({submitBehavior = 'submit', isVisible, ref}: BaseLoginFor
         // On mobile WebKit browsers, when an input field gains focus, the keyboard appears and the virtual viewport is resized and scrolled to make the input field visible.
         // This occurs even when there is enough space to display both the input field and the submit button in the current view.
         // so this change to correct the scroll position when the input field gains focus.
-        htmlDivElementRef(submitContainerRef).current?.scrollIntoView?.({
+        scrollElementIntoView(submitContainerRef.current, {
             behavior: 'smooth',
             block: 'end',
         });

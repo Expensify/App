@@ -5,20 +5,17 @@ import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {canUseTouchScreen as canUseTouchScreenUtil} from '@libs/DeviceCapabilities';
-import isHTMLElement from '@libs/isHTMLElement';
 
 import type {MouseEvent, ReactNode} from 'react';
 
 import React from 'react';
 import {View} from 'react-native';
 
+import isNonInteractiveElement from './isNonInteractiveElement';
 import KeypadAmountMainSection from './KeypadAmountMainSection';
 import KeypadAmountPad from './KeypadAmountPad';
 
 const canUseTouchScreen = canUseTouchScreenUtil();
-
-/** Elements that keep their default mouse down behavior, so pressing them never steals or forces the input focus. */
-const INTERACTIVE_ELEMENT_SELECTOR = 'input, textarea, button, a, [role="button"], [role="link"], [contenteditable="true"]';
 
 type KeypadAmountLayoutProps = {
     /** The amount row. */
@@ -58,10 +55,10 @@ function KeypadAmountLayout({children, actions, footer, testID, onEmptyAreaPress
     });
 
     const handleMouseDown = (event: MouseEvent<Element>) => {
-        const target = event.nativeEvent?.target;
+        const target = event.nativeEvent && 'target' in event.nativeEvent ? event.nativeEvent.target : undefined;
 
         // Controls that keep the caret themselves (such as the flip button) already prevented the default
-        if (event.isDefaultPrevented() || !isHTMLElement(target) || target.closest(INTERACTIVE_ELEMENT_SELECTOR)) {
+        if (event.isDefaultPrevented() || !isNonInteractiveElement(target)) {
             return;
         }
 

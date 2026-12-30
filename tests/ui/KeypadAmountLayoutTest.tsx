@@ -2,6 +2,7 @@ import {fireEvent, renderHook, screen} from '@testing-library/react-native';
 
 import Button from '@components/Button';
 import KeypadAmountEditor from '@components/KeypadAmountEditor';
+import type * as IsNonInteractiveElementModule from '@components/KeypadAmountEditor/layout/isNonInteractiveElement';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
@@ -41,6 +42,11 @@ const HOME_INDICATOR_INSETS = {...NO_SAFE_AREA_INSETS, bottom: 34};
 const mockWindowDimensions = jest.fn(() => PORTRAIT_PHONE);
 
 jest.mock('@hooks/useWindowDimensions', () => () => mockWindowDimensions());
+
+// Jest resolves the native file, which ignores every target, while these tests press DOM elements as web does
+jest.mock('@components/KeypadAmountEditor/layout/isNonInteractiveElement', () =>
+    jest.requireActual<typeof IsNonInteractiveElementModule>('@components/KeypadAmountEditor/layout/isNonInteractiveElement/index.web'),
+);
 
 // No inset by default; tests that check where the bottom safe area goes give the screen a home indicator
 const mockSafeAreaInsets = jest.fn(() => NO_SAFE_AREA_INSETS);

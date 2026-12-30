@@ -4,6 +4,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DomUtils from '@libs/DomUtils';
+import getElementID from '@libs/getElementID';
 
 import {hideEmojiPicker, isActive as isActiveEmojiPickerAction} from '@userActions/EmojiPickerAction';
 
@@ -49,7 +50,7 @@ function ComposerEmojiPicker() {
                 if (isNavigating) {
                     return;
                 }
-                const activeElementId = DomUtils.getActiveElement()?.id;
+                const activeElementId = getElementID(DomUtils.getActiveElement());
                 if (activeElementId === CONST.COMPOSER.NATIVE_ID || activeElementId === CONST.EMOJI_PICKER_BUTTON_NATIVE_ID) {
                     return;
                 }

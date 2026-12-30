@@ -25,6 +25,7 @@ import DomUtils from '@libs/DomUtils';
 import {extractEmojis, getTextVSCursorOffset, insertTextVSBetweenDigitAndEmoji, replaceAndExtractEmojis} from '@libs/EmojiUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import type {Selection} from '@libs/focusComposerWithDelay/types';
+import getElementID from '@libs/getElementID';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import {isDeletedAction} from '@libs/ReportActionsUtils';
@@ -409,7 +410,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
                         <EmojiPickerButton
                             isDisabled={shouldDisableEmojiPicker}
                             onModalHide={() => {
-                                const activeElementId = DomUtils.getActiveElement()?.id;
+                                const activeElementId = getElementID(DomUtils.getActiveElement());
                                 if (activeElementId === CONST.COMPOSER.NATIVE_ID || activeElementId === CONST.EMOJI_PICKER_BUTTON_NATIVE_ID) {
                                     return;
                                 }

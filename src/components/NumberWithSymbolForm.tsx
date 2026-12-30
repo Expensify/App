@@ -8,8 +8,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen as canUseTouchScreenUtil} from '@libs/DeviceCapabilities';
+import getElementID from '@libs/getElementID';
 import getOperatingSystem from '@libs/getOperatingSystem';
-import isHTMLElement from '@libs/isHTMLElement';
 import {
     addLeadingZero,
     handleNegativeAmountFlipping,
@@ -274,8 +274,7 @@ function NumberWithSymbolForm({
      * Event occurs when a user presses a mouse button over an DOM element.
      */
     const focusTextInput = (event: React.MouseEvent, ids: string[]) => {
-        const target = event.nativeEvent?.target;
-        const relatedTargetId = isHTMLElement(target) ? target.id : undefined;
+        const relatedTargetId = getElementID(event.nativeEvent && 'target' in event.nativeEvent ? event.nativeEvent.target : undefined);
         if (relatedTargetId === undefined || !ids.includes(relatedTargetId)) {
             return;
         }
@@ -420,7 +419,8 @@ function NumberWithSymbolForm({
     const textInputKeyPress = (event: AmountTextInputKeyPressEvent) => {
         const key = event.nativeEvent.key.toLowerCase();
 
-        if (!textInput.current?.value && key === 'backspace' && isNegative) {
+        const hasInputValue = !!textInput.current && 'value' in textInput.current && !!textInput.current.value;
+        if (!hasInputValue && key === 'backspace' && isNegative) {
             clearNegative?.();
         }
 
