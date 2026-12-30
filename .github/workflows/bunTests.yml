@@ -10,12 +10,16 @@ on:
       - 'tests/tooling/**'
       # tests/tooling covers the web build's route lists
       - 'config/rsbuild/**'
+      # tests/tooling checks that every perf shard gets the same Jest config
+      - 'jest.config.js'
       - '.claude/skills/**'
       - 'tests/utils/**'
       - '.github/actions/**'
       - '.github/libs/**'
       - '.github/scripts/**'
       - 'scripts/**'
+      # tests/tooling covers the custom loaders of the native bundle.
+      - 'config/repack/**'
       # tests/tooling reads the committed animations to check that they are readable and already fixed.
       - 'assets/animations/**'
       - 'bunfig.toml'

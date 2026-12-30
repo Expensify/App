@@ -10,7 +10,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {PDFDocumentProxy, PDFWorker} from 'pdfjs-dist';
 
 import {authTokenSelector} from '@selectors/Session';
-// eslint-disable-next-line import/extensions
 import pdfWorkerSource from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';

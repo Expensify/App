@@ -23,7 +23,7 @@ import {isFullySupportedLocale} from '@src/CONST/LOCALES';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, ReportActionReactions} from '@src/types/onyx';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
-import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
+import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import sortBy from 'lodash/sortBy';
 import React from 'react';
@@ -79,11 +79,6 @@ function ReportActionItemEmojiReactions({reportAction, reportID, isEditingInline
 
     const reportActionID = reportAction.reportActionID;
     const [emojiReactions = getEmptyObject<ReportActionReactions>()] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_REACTIONS}${reportActionID}`);
-    // The actions are only read when a reaction is toggled, and that can't happen before the action has a reaction.
-    // Every sent message updates them, so subscribing on rows without reactions would re-render all of them.
-    // Removing the last reaction leaves the emoji entry with null users, so the users are checked instead of the entries.
-    const hasActiveReactions = Object.values(emojiReactions).some((reaction) => Object.values(reaction?.users ?? {}).some((user) => !isEmptyObject(user?.skinTones)));
-    const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(hasActiveReactions ? reportID : undefined)}`);
 
     // Prime the locale emoji table when this action has reactions.
     // Skip the default locale since getLocalizedEmojiName never reads localeEmojis for it.
@@ -91,7 +86,7 @@ function ReportActionItemEmojiReactions({reportAction, reportID, isEditingInline
         importEmojiLocale(preferredLocale);
     }
 
-    const toggleReaction = (emoji: Emoji, skinTone: number, ignoreSkinToneOnCompare?: boolean) => {
+    const toggleReaction = async (emoji: Emoji, skinTone: number, ignoreSkinToneOnCompare?: boolean) => {
         if (isAnonymousUser(session)) {
             hideContextMenu(false);
 
@@ -102,6 +97,11 @@ function ReportActionItemEmojiReactions({reportAction, reportID, isEditingInline
             });
             return;
         }
+
+        // Every message sent in the report changes its actions, and only this handler needs them.
+        // Reading them here keeps every row with reactions from rendering again for each new message.
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- ReportActionItem renders reactions only outside a Search scope, where useOnyx reads live data too, so no snapshot redirect applies here
+        const reportActions = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`);
         toggleEmojiReaction(reportID, reportAction, emoji, emojiReactions, skinTone, currentUserAccountID, reportActions, isOffline, ignoreSkinToneOnCompare);
     };
 
@@ -116,7 +116,7 @@ function ReportActionItemEmojiReactions({reportAction, reportID, isEditingInline
 
             const toggleWithPreferredSkinTone = async () => {
                 const preferredSkinTone = (await Onyx.get(ONYXKEYS.PREFERRED_EMOJI_SKIN_TONE)) ?? CONST.EMOJI_DEFAULT_SKIN_TONE;
-                toggleReaction(emoji, preferredSkinTone, true);
+                await toggleReaction(emoji, preferredSkinTone, true);
             };
 
             return {

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- Route paths are literal URL keys. */
+/* eslint-disable hosted/naming-convention -- Route paths are literal URL keys. */
 const INSIGHTS_ROOT_REDIRECTS: Partial<Record<string, string>> = {
     '/insights': '/insights/spend',
     '/insights/': '/insights/spend',
@@ -253,7 +253,7 @@ const oldRoutes: Record<string, string> = {
     '/*/*/scan/*/*': '/r/$4/expense-scan?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/waypoint/*/*/*': '/r/$4/expense-distance/expense-waypoint?action=$1&iouType=$2&transactionID=$3&reportID=$4&pageIndex=$5',
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 export default oldRoutes;
 export {INSIGHTS_ROOT_REDIRECTS};
