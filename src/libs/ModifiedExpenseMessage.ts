@@ -30,6 +30,16 @@ import {isInvalidMerchantValue} from './ValidationUtils';
 let environmentURL: string;
 getEnvironmentURL().then((url: string) => (environmentURL = url));
 
+const EXPENSE_HISTORY_STATUS = {
+    BILLABLE: 'billable',
+    REIMBURSABLE: 'reimbursable',
+} as const;
+
+// Classic and older history items can store boolean values instead of status words.
+function isExpenseStatusEnabled(value: string | boolean | undefined, enabledStatus: ValueOf<typeof EXPENSE_HISTORY_STATUS>): boolean {
+    return value === true || value === 'true' || value === enabledStatus;
+}
+
 /**
  * Builds the partial message fragment for a modified field on the expense.
  */
@@ -504,16 +514,23 @@ function getForReportAction({
 
     const hasModifiedBillable = isReportActionOriginalMessageAnObject && 'oldBillable' in reportActionOriginalMessage && 'billable' in reportActionOriginalMessage;
     if (hasModifiedBillable) {
-        const oldBillable = reportActionOriginalMessage?.oldBillable === 'billable' ? translate('common.billable').toLowerCase() : translate('common.nonBillable').toLowerCase();
-        const newBillable = reportActionOriginalMessage?.billable === 'billable' ? translate('common.billable').toLowerCase() : translate('common.nonBillable').toLowerCase();
+        const oldBillable = isExpenseStatusEnabled(reportActionOriginalMessage?.oldBillable, EXPENSE_HISTORY_STATUS.BILLABLE)
+            ? translate('common.billable').toLowerCase()
+            : translate('common.nonBillable').toLowerCase();
+        const newBillable = isExpenseStatusEnabled(reportActionOriginalMessage?.billable, EXPENSE_HISTORY_STATUS.BILLABLE)
+            ? translate('common.billable').toLowerCase()
+            : translate('common.nonBillable').toLowerCase();
         buildMessageFragmentForValue(translate, newBillable, oldBillable, translate('iou.expense'), true, setFragments, removalFragments, changeFragments);
     }
 
     const hasModifiedReimbursable = isReportActionOriginalMessageAnObject && 'oldReimbursable' in reportActionOriginalMessage && 'reimbursable' in reportActionOriginalMessage;
     if (hasModifiedReimbursable) {
-        const oldReimbursable =
-            reportActionOriginalMessage?.oldReimbursable === 'reimbursable' ? translate('iou.reimbursable').toLowerCase() : translate('iou.nonReimbursable').toLowerCase();
-        const newReimbursable = reportActionOriginalMessage?.reimbursable === 'reimbursable' ? translate('iou.reimbursable').toLowerCase() : translate('iou.nonReimbursable').toLowerCase();
+        const oldReimbursable = isExpenseStatusEnabled(reportActionOriginalMessage?.oldReimbursable, EXPENSE_HISTORY_STATUS.REIMBURSABLE)
+            ? translate('iou.reimbursable').toLowerCase()
+            : translate('iou.nonReimbursable').toLowerCase();
+        const newReimbursable = isExpenseStatusEnabled(reportActionOriginalMessage?.reimbursable, EXPENSE_HISTORY_STATUS.REIMBURSABLE)
+            ? translate('iou.reimbursable').toLowerCase()
+            : translate('iou.nonReimbursable').toLowerCase();
         buildMessageFragmentForValue(translate, newReimbursable, oldReimbursable, translate('iou.expense'), true, setFragments, removalFragments, changeFragments);
     }
 

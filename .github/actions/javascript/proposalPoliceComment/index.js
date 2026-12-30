@@ -24750,7 +24750,13 @@ var require_CONST = __commonJS({
         UPDATE_PERSONAL_DETAILS: "update_personal_details",
         ADD_DELEGATE: "add_delegate",
         UPDATE_DELEGATE: "update_delegate",
-        CHANGE_PRIMARY_LOGIN: "change_primary_login"
+        CHANGE_PRIMARY_LOGIN: "change_primary_login",
+        CHANGE_ALERT_LOGIN: "change_alert_login",
+        CAN_CLOSE_ACCOUNT: "can_close_account",
+        CLOSE_ACCOUNT: "close_account",
+        CAN_ADD_LOGIN: "can_add_login",
+        ADD_LOGIN: "add_login",
+        MERGE_ACCOUNT: "merge_account"
       },
       EXPENSIFY_CARD: {
         FEED_NAME: "Expensify Card",
@@ -25795,11 +25801,7 @@ var require_Cookie = __commonJS({
       /**
        * Cookie set that denotes a mobile request
        */
-      MOBILE_APP_VERSION: "appversion",
-      /**
-       * Two-Factor Auth device token
-       */
-      TWO_FACTOR_DEVICE_TOKEN: "stashedTwoFactorLogin"
+      MOBILE_APP_VERSION: "appversion"
     };
     function remove(name) {
       const date = /* @__PURE__ */ new Date();
@@ -64984,7 +64986,7 @@ var OpenAIUtils = class _OpenAIUtils {
   static isRetryableError(error2) {
     if (error2 instanceof OpenAI.APIError) {
       const status = error2.status;
-      if (status === 429 || status >= 500) {
+      if (status === 429 || status !== void 0 && status >= 500) {
         return true;
       }
       if ("code" in error2 && error2.code === "conversation_locked") {

@@ -417,7 +417,8 @@ class Git {
             console.log(`🔄 Fetching missing ref: ${ref}`);
             // Only shallow-fetch in CI; a local --depth=1 fetch would convert a full clone into a shallow one.
             const depthArg = IS_CI ? '--depth=1' : '';
-            await exec(`git fetch ${remote} ${ref} --no-tags --quiet ${depthArg}`);
+            // See "Fast fetch" in .github/workflows/README.md for the setting
+            await exec(`git -c core.alternateRefsCommand=true fetch ${remote} ${ref} --no-tags --quiet ${depthArg}`);
 
             // Verify the ref is now available
             if (!this.isValidRef(ref)) {
@@ -435,7 +436,8 @@ class Git {
         if (IS_CI || remote) {
             // Only shallow-fetch in CI; a local --depth=1 fetch would convert a full clone into a shallow one.
             const depthArg = IS_CI ? '--depth=1' : '';
-            await exec(`git fetch ${remote ?? 'origin'} ${baseRefName} --no-tags ${depthArg}`);
+            // See "Fast fetch" in .github/workflows/README.md for the setting
+            await exec(`git -c core.alternateRefsCommand=true fetch ${remote ?? 'origin'} ${baseRefName} --no-tags ${depthArg}`);
         }
 
         // In CI, use a simpler approach - just use the remote main branch directly
