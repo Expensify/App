@@ -7,7 +7,7 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {translate} from '@libs/Localize';
 import type * as SearchQueryUtils from '@libs/SearchQueryUtils';
 import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {getSections} from '@libs/SearchUIUtils';
+import {getSections, isSearchPending} from '@libs/SearchUIUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {generateAccountID} from '@libs/UserUtils';
 
@@ -177,13 +177,16 @@ describe('Bill Pay actions', () => {
         // Loads a search the way Search.ts does, so the snapshot records the query it was searched with
         const loadSearch = async (query: string, data: SearchResultDataType = {}) => {
             const {hash, type} = getQueryJSON(query);
-            await Onyx.set(getSnapshotKey(query), {search: {hash, type, inputQuery: query, offset: 0, hasMoreResults: false, hasResults: false, isLoading: false}, data});
+            await Onyx.set(getSnapshotKey(query), {
+                search: {hash, type, inputQuery: query, offset: 0, hasMoreResults: false, hasResults: false, isLoading: false, state: CONST.SEARCH.SNAPSHOT_STATE.LOADED},
+                data,
+            });
             await waitForBatchedUpdates();
         };
 
-        // Applies the request's updates for one phase, as the app does offline, on success or on failure
-        const applyUpdates = async (phase: 'optimisticData' | 'successData' | 'failureData') => {
-            const [, , onyxData] = jest.mocked(write).mock.calls.at(0) ?? [];
+        // Applies a request's updates for one phase, as the app does offline, on success or on failure
+        const applyUpdates = async (phase: 'optimisticData' | 'successData' | 'failureData', requestIndex = 0) => {
+            const [, , onyxData] = jest.mocked(write).mock.calls.at(requestIndex) ?? [];
             await Onyx.update(onyxData?.[phase] ?? []);
             await waitForBatchedUpdates();
         };
@@ -343,9 +346,27 @@ describe('Bill Pay actions', () => {
             expect(await getBillInSearch('type:bill', reportID)).toBeUndefined();
             expect(await getBillInSearch('type:bill', otherReportID)).toBeDefined();
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.errorFields?.createReport).toBeDefined();
+
+            // And the list still counts as loaded, because the page would request it again if it counted as loading
+            expect(isSearchPending(await getOnyxValue(getSnapshotKey('type:bill')))).toBe(false);
         });
 
-        it('leaves no snapshot of a Bills list that was never loaded when the request fails', async () => {
+        it('keeps another new bill in a Bills list that was never loaded when the request fails', async () => {
+            // Given two bills created offline before the Bills list was ever loaded
+            const refusedReportID = createBill(billInput);
+            await applyUpdates('optimisticData');
+            const reportID = createBill({...billInput, merchant: 'Desks'});
+            await applyUpdates('optimisticData', 1);
+
+            // When the request of the first bill fails
+            await applyUpdates('failureData');
+
+            // Then only that bill leaves the list, because the other one still waits for its own request
+            expect(await getBillInSearch('type:bill', refusedReportID)).toBeUndefined();
+            expect(await getBillInSearch('type:bill', reportID)).toMatchObject({reportName: 'Desks', pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}});
+        });
+
+        it('leaves a Bills list that was never loaded waiting for its first request when the request fails', async () => {
             // Given a bill created offline before the Bills list was ever loaded
             const reportID = createBill(billInput);
             await applyUpdates('optimisticData');
@@ -354,8 +375,9 @@ describe('Bill Pay actions', () => {
             // When the request fails
             await applyUpdates('failureData');
 
-            // Then the snapshot is gone, because an empty one would count as loaded and the page wouldn't request the user's other bills
-            expect(await getOnyxValue(getSnapshotKey('type:bill'))).toBeUndefined();
+            // Then the bill leaves the list, which still counts as loading, because the page wouldn't request the user's other bills for a loaded list
+            expect(await getBillInSearch('type:bill', reportID)).toBeUndefined();
+            expect(isSearchPending(await getOnyxValue(getSnapshotKey('type:bill')))).toBe(true);
         });
     });
 

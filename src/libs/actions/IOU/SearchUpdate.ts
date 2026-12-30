@@ -503,20 +503,23 @@ function getBillSearchOnyxUpdate({bill, personalDetails}: GetBillSearchOnyxUpdat
             onyxMethod: Onyx.METHOD.MERGE,
             key: snapshotKey,
             value: {
-                // The page only renders a snapshot that carries its own hash, which a never-visited one doesn't have yet.
-                search: {hash: queryJSON.hash, type: queryJSON.type, hasResults: true, isLoading: false},
+                search: {
+                    // The page only renders a snapshot that carries its own hash, which a never-visited one doesn't have yet.
+                    hash: queryJSON.hash,
+                    type: queryJSON.type,
+                    hasResults: true,
+                    isLoading: false,
+
+                    // New bills alone would make a list that never loaded count as loaded, and the page wouldn't request the user's other bills.
+                    ...(!snapshot && {state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}),
+                },
                 data,
             },
         });
 
-        if (snapshot) {
-            const failedData: NullishDeep<SearchResultDataType> = {};
-            failedData[reportKey] = null;
-            failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: snapshotKey, value: {data: failedData}});
-        } else {
-            // Without the bill, a snapshot that didn't exist before would count as a loaded empty list, and the page wouldn't request the real one.
-            failureData.push({onyxMethod: Onyx.METHOD.SET, key: snapshotKey, value: null});
-        }
+        const failedData: NullishDeep<SearchResultDataType> = {};
+        failedData[reportKey] = null;
+        failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: snapshotKey, value: {data: failedData}});
     }
 
     return {optimisticData: [...optimisticData, getSnapshotAccessUpdate(writtenHashes)], failureData};
