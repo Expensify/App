@@ -6,6 +6,8 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isInstantSubmitEnabled} from '@libs/PolicyUtils';
+
 import Navigation from '@navigation/Navigation';
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
@@ -50,6 +52,11 @@ function PreferredWorkspaceToggle({domainAccountID, groupID}: PreferredWorkspace
     const [preferredPolicyName] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${preferredPolicyID}`, {selector: policyNameSelector});
     const preferredWorkspaceName = preferredPolicyName ?? firstAdminPolicy?.name;
 
+    const policyIDToPrefer = preferredPolicyID ? preferredPolicyID : firstAdminPolicy?.id;
+    const [isPolicyToPreferInstantSubmit] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyIDToPrefer}`, {selector: isInstantSubmitEnabled});
+
+    const isBlockedByStrictRules = !!group?.enableStrictPolicyRules && !!isPolicyToPreferInstantSubmit;
+
     const [enableRestrictedPrimaryPolicyPendingAction] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {
         selector: domainSecurityGroupSettingPendingActionSelector('enableRestrictedPrimaryPolicy', groupID),
     });
@@ -74,11 +81,11 @@ function PreferredWorkspaceToggle({domainAccountID, groupID}: PreferredWorkspace
                     switchSentryLabel={CONST.SENTRY_LABEL.DOMAIN.GROUPS.PREFERRED_WORKSPACE_SWITCH}
                     shouldPlaceSubtitleBelowSwitch
                     isActive={isEnabled}
-                    disabled={!hasAdminPolicies && !isEnabled}
+                    disabled={(!hasAdminPolicies || isBlockedByStrictRules) && !isEnabled}
                     disabledAction={() => {
                         showConfirmModal({
                             title: translate('workspace.distanceRates.oopsNotSoFast'),
-                            prompt: translate('domain.groups.noWorkspacesMessage'),
+                            prompt: translate(hasAdminPolicies ? 'domain.groups.strictlyEnforceWorkspaceRulesDisabledMessage' : 'domain.groups.noWorkspacesMessage'),
                             confirmText: translate('common.buttonConfirm'),
                             shouldShowCancelButton: false,
                         });
