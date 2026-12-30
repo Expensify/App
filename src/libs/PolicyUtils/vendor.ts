@@ -356,12 +356,9 @@ function getActiveVendorMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] | u
     return undefined;
 }
 
-type VendorIndex = {
-    vendors: Vendor[];
-    vendorsByID: Map<string, Vendor>;
-};
+type AccountingConnection = Connections[ConnectionName];
 
-const activeVendorIndexes = new WeakMap<Policy, VendorIndex>();
+const activeVendorIndexes = new WeakMap<AccountingConnection, Map<string, Vendor>>();
 
 /**
  * Adds the vendors of one list to an index by ID. The first vendor with an ID stays, the same one a search of the list
@@ -381,37 +378,39 @@ function addVendorsByID<TVendor extends {id: string}>(vendorsByID: Map<string, V
 }
 
 /**
- * Reads the active integration's vendors once per policy object and indexes them by ID. Violations, rule tables and lists of
- * expenses look a vendor up for every row, so rebuilding the list on every lookup would cost rows × vendors. A policy change
- * saves a new policy object, which gets its own entry. Returns undefined until the vendor list has loaded.
+ * Indexes the active integration's vendors by ID, once per connection object. Violations, rule tables and lists of expenses
+ * look a vendor up for every row, so rebuilding or scanning the list on every lookup would cost rows × vendors. A sync or a
+ * settings change saves a new connection object, which gets its own entry. Any other change to the workspace keeps the
+ * connection object, and its entry. Returns undefined until the vendor list has loaded. Xero and COUNT are not read from
+ * here: Xero contacts are stored by ID, and COUNT has its own index.
  */
-function getActiveVendorIndex(policy: OnyxEntry<Policy>): VendorIndex | undefined {
-    if (!policy) {
+function getActiveVendorsByID(policy: OnyxEntry<Policy>, activeIntegration: ConnectionName | undefined): Map<string, Vendor> | undefined {
+    const connection = activeIntegration ? policy?.connections?.[activeIntegration] : undefined;
+    if (!connection) {
         return undefined;
     }
-    const cachedIndex = activeVendorIndexes.get(policy);
-    if (cachedIndex) {
-        return cachedIndex;
+    const cachedVendorsByID = activeVendorIndexes.get(connection);
+    if (cachedVendorsByID) {
+        return cachedVendorsByID;
     }
     const vendors = getActiveVendorMatchingVendors(policy);
-    if (!vendors) {
+    if (vendors === undefined) {
         return undefined;
     }
     const vendorsByID = new Map<string, Vendor>();
     addVendorsByID(vendorsByID, vendors, (vendor) => vendor);
-    const index = {vendors, vendorsByID};
-    activeVendorIndexes.set(policy, index);
-    return index;
+    activeVendorIndexes.set(connection, vendorsByID);
+    return vendorsByID;
 }
 
 /**
  * Returns the vendor list imported into the workspace from whichever connected integration scopes
  * the vendor field for this workspace (QBO, Sage Intacct, Xero, Rillet, DualEntry, Business Central, Campfire, Zoho Books, Digits, COUNT, Certinia, or QBD). Empty array when no integration
  * is connected or the sync hasn't populated vendors yet. Source of truth for the vendor selector
- * RHP and inactive-vendor lookups. Callers must not change the returned list, because it's shared.
+ * RHP and inactive-vendor lookups.
  */
 function getMatchingVendors(policy: OnyxEntry<Policy>): Vendor[] {
-    return getActiveVendorIndex(policy)?.vendors ?? [];
+    return getActiveVendorMatchingVendors(policy) ?? [];
 }
 
 /**
@@ -494,7 +493,15 @@ function getDefaultVendorID(policy: OnyxEntry<Policy>, origin?: ConnectionName):
  * hydrates), so the inactive-vendor copy isn't shown against an unloaded list.
  */
 function isMatchingVendorListLoaded(policy: OnyxEntry<Policy>): boolean {
-    return getActiveVendorIndex(policy) !== undefined;
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
+    // Violations ask this for every expense, so no list is built to answer it
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.XERO) {
+        return !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.XERO]?.data?.contacts;
+    }
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+        return getCountVendorIndex(policy) !== undefined;
+    }
+    return getActiveVendorsByID(policy, activeIntegration) !== undefined;
 }
 
 /**
@@ -506,14 +513,19 @@ function getMatchingVendorByID(policy: OnyxEntry<Policy>, vendorID: string | und
     if (!vendorID) {
         return undefined;
     }
+    const activeIntegration = getActiveVendorMatchingIntegration(policy);
     // Expense rows and rule tables look vendors up one at a time, so COUNT vendors are read from an index instead of scanning the list per lookup
-    if (getActiveVendorMatchingIntegration(policy) === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
         return getCountVendorIndex(policy)?.vendorsByID.get(vendorID);
     }
-    return getActiveVendorIndex(policy)?.vendorsByID.get(vendorID);
+    // Xero stores its contacts by their ID, so the contact is read by its key and no list is built or kept
+    if (activeIntegration === CONST.POLICY.CONNECTIONS.NAME.XERO) {
+        const contacts = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.XERO]?.data?.contacts;
+        const contact = contacts && Object.hasOwn(contacts, vendorID) ? contacts[vendorID] : undefined;
+        return contact?.id === vendorID ? {id: contact.id, name: contact.name, currency: '', email: contact.email} : undefined;
+    }
+    return getActiveVendorsByID(policy, activeIntegration)?.get(vendorID);
 }
-
-type AccountingConnection = Connections[ConnectionName];
 
 const connectionVendorIndexes = new WeakMap<AccountingConnection, Map<string, Vendor>>();
 
@@ -789,14 +801,19 @@ function getDigitsVendors(policy: OnyxEntry<Policy>): Vendor[] {
     return (vendors ?? []).filter((vendor) => !!vendor.id).map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''}));
 }
 
-const countVendorIndexes = new WeakMap<CountVendor[], VendorIndex>();
+type CountVendorIndex = {
+    vendors: Vendor[];
+    vendorsByID: Map<string, Vendor>;
+};
+
+const countVendorIndexes = new WeakMap<CountVendor[], CountVendorIndex>();
 
 /**
  * Normalizes the synced COUNT vendors once per list and indexes them by ID. Lists of expenses show each row's vendor
  * name, so rebuilding or scanning the vendors on every lookup would cost rows × vendors. A new sync saves a new list,
  * which gets its own entry. Returns undefined until a sync has saved the vendors.
  */
-function getCountVendorIndex(policy: OnyxEntry<Policy>): VendorIndex | undefined {
+function getCountVendorIndex(policy: OnyxEntry<Policy>): CountVendorIndex | undefined {
     const countVendors = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.data?.vendors;
     if (!countVendors) {
         return undefined;

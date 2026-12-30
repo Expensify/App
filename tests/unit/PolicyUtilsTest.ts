@@ -229,6 +229,7 @@ import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import createUKFuelRateTaxPolicy from '../utils/createUKFuelRateTaxPolicy';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -9374,7 +9375,7 @@ describe('PolicyUtils', () => {
                 expect(getMatchingVendorByID(policy, 'xc2')).toEqual({id: 'xc2', name: 'Other Xero', currency: '', email: 'other@example.com'});
             });
 
-            it('reads the Xero contacts once per policy, however many suppliers are looked up', () => {
+            it('reads a Xero supplier by its ID without listing the contacts', () => {
                 // Given a Xero workspace whose contacts count how many times they are listed
                 let listedCount = 0;
                 const contacts = new Proxy(
@@ -9395,14 +9396,94 @@ describe('PolicyUtils', () => {
                 // When the suppliers of several expenses are looked up
                 const names = ['xc1', 'xc2', 'xcMissing', 'xc1'].map((vendorID) => (isMatchingVendorListLoaded(policy) ? getMatchingVendorByID(policy, vendorID)?.name : undefined));
 
-                // Then every lookup is right and the contacts were listed once
+                // Then every lookup is right and the contacts were never listed
                 expect(names).toEqual(['Acme Xero', 'Other Xero', undefined, 'Acme Xero']);
-                expect(listedCount).toBe(1);
+                expect(listedCount).toBe(0);
 
-                // And a sync that saves a new policy object is read again
+                // And a sync that saves new contacts is read at once
                 const syncedPolicy = {...policy, connections: buildXeroPolicy({xc3: {id: 'xc3', name: 'New Xero', email: 'new@example.com'}}).connections};
                 expect(getMatchingVendorByID(syncedPolicy, 'xc3')?.name).toBe('New Xero');
                 expect(getMatchingVendorByID(syncedPolicy, 'xc1')).toBeUndefined();
+            });
+
+            it('finds a Xero contact only under its own ID', () => {
+                // Given Xero contacts where one is stored under a key that is not its ID
+                const policy = buildXeroPolicy({
+                    xc1: {id: 'xc1', name: 'Acme Xero', email: 'acme@example.com'},
+                    otherKey: {id: 'xc9', name: 'Stored under another key', email: ''},
+                });
+
+                // Then a contact is found by its ID when that ID is its key
+                expect(getMatchingVendorByID(policy, 'xc1')?.name).toBe('Acme Xero');
+                // And a key never answers for a contact with another ID
+                expect(getMatchingVendorByID(policy, 'otherKey')).toBeUndefined();
+                // And a name that every object has is not taken for a contact
+                expect(getMatchingVendorByID(policy, 'constructor')).toBeUndefined();
+                // And the contacts are not searched for an ID under another key, which would mean a scan of all contacts for each expense whose supplier is gone
+                expect(getMatchingVendorByID(policy, 'xc9')).toBeUndefined();
+            });
+
+            it('keeps the index of the active vendors when the workspace object is a copy with the same connection', () => {
+                // Given an active Sage Intacct list that counts how many times its first vendor is read
+                let firstVendorReadCount = 0;
+                const vendors = new Proxy(
+                    [
+                        {id: 'iv-1', name: 'V001', value: 'Acme Intacct'},
+                        {id: 'iv-2', name: 'V002', value: 'Other Intacct'},
+                    ],
+                    {
+                        get: (target, property, receiver) => {
+                            if (property === '0') {
+                                firstVendorReadCount++;
+                            }
+                            // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- Reflect.get returns any, and the proxy must pass the value through
+                            return Reflect.get(target, property, receiver);
+                        },
+                    },
+                );
+                const policy = buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE, vendors);
+                firstVendorReadCount = 0;
+
+                // When a vendor is looked up through the workspace object, through a copy of it, and through a copy with another name
+                const names = [policy, {...policy}, {...policy, name: 'Renamed workspace'}].map((workspace) =>
+                    isMatchingVendorListLoaded(workspace) ? getMatchingVendorByID(workspace, 'iv-2')?.name : undefined,
+                );
+
+                // Then every lookup is right and the list was read once
+                expect(names).toEqual(['Other Intacct', 'Other Intacct', 'Other Intacct']);
+                expect(firstVendorReadCount).toBe(1);
+
+                // And a sync that saves a new connection object is read again
+                const syncedPolicy = buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE, [{id: 'iv-3', name: 'V003', value: 'New Intacct'}]);
+                expect(getMatchingVendorByID(syncedPolicy, 'iv-3')?.name).toBe('New Intacct');
+                expect(getMatchingVendorByID(syncedPolicy, 'iv-2')).toBeUndefined();
+            });
+
+            it('gets a new connection object from Onyx when the connection is written, and keeps it through another workspace write', async () => {
+                // Given a workspace in Onyx with an active Sage Intacct list
+                const policyKey = `${ONYXKEYS.COLLECTION.POLICY}vendorIndexTest` as const;
+                const intacct = CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT;
+                await Onyx.set(policyKey, buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE));
+                const policy = await getOnyxValue(policyKey);
+                expect(getMatchingVendorByID(policy, 'iv-1')?.name).toBe('Acme Intacct');
+
+                // When another part of the workspace is written
+                await Onyx.merge(policyKey, {name: 'Renamed workspace'});
+                const renamedPolicy = await getOnyxValue(policyKey);
+
+                // Then the workspace object is new, and the connection object is the same one, so its index is still used
+                expect(renamedPolicy).not.toBe(policy);
+                expect(renamedPolicy?.connections?.[intacct]).toBe(policy?.connections?.[intacct]);
+                expect(getMatchingVendorByID(renamedPolicy, 'iv-1')?.name).toBe('Acme Intacct');
+
+                // When a sync writes the vendors of the connection
+                await Onyx.merge(policyKey, {connections: {[intacct]: {data: {vendors: [{id: 'iv-1', name: 'V001', value: 'Renamed vendor'}]}}}});
+                const syncedPolicy = await getOnyxValue(policyKey);
+
+                // Then the connection object is new, the old one is untouched, and the lookups follow
+                expect(syncedPolicy?.connections?.[intacct]).not.toBe(policy?.connections?.[intacct]);
+                expect(getMatchingVendorByID(syncedPolicy, 'iv-1')?.name).toBe('Renamed vendor');
+                expect(getMatchingVendorByID(policy, 'iv-1')?.name).toBe('Acme Intacct');
             });
 
             it('returns undefined for a Xero supplier ID that is not in the contacts list (inactive-supplier case)', () => {
@@ -9546,6 +9627,32 @@ describe('PolicyUtils', () => {
                 expect(findVendorByID(policy, 'v-1')?.name).toBe('Acme');
             });
 
+            it('takes the first connection that has the ID, in the order of the search, and the first vendor of a repeated ID', () => {
+                // Given connections that no longer match vendors and all hold the same vendor ID
+                const connections = {
+                    [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                        config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL},
+                        data: {
+                            vendors: [
+                                {id: 'shared', name: 'QBO first', currency: 'USD'},
+                                {id: 'shared', name: 'QBO second', currency: 'USD'},
+                            ],
+                        },
+                    },
+                    [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: {config: {export: {}}, data: {vendors: [{id: 'shared', name: 'V001', value: 'Intacct'}]}},
+                    [CONST.POLICY.CONNECTIONS.NAME.XERO]: {config: {isConfigured: false}, data: {contacts: {shared: {id: 'shared', name: 'Xero', email: ''}}}},
+                    [CONST.POLICY.CONNECTIONS.NAME.RILLET]: {config: {isConfigured: false}, data: {vendors: [{id: 'shared', name: 'Rillet'}]}},
+                };
+                const buildPolicy = (names: Array<keyof typeof connections>) =>
+                    createMock<Policy>({...createRandomPolicy(0), connections: createMock<Connections>(Object.fromEntries(names.map((name) => [name, connections[name]])))});
+
+                // Then the search order decides: QBO, Sage Intacct, Xero, Rillet
+                expect(findVendorByID(buildPolicy(['rillet', 'xero', 'intacct', 'quickbooksOnline']), 'shared')?.name).toBe('QBO first');
+                expect(findVendorByID(buildPolicy(['rillet', 'xero', 'intacct']), 'shared')?.name).toBe('Intacct');
+                expect(findVendorByID(buildPolicy(['rillet', 'xero']), 'shared')?.name).toBe('Xero');
+                expect(findVendorByID(buildPolicy(['rillet']), 'shared')?.name).toBe('Rillet');
+            });
+
             it('does not read the vendors of a connection that the search does not reach', () => {
                 // Given a vendor in a QBO list that no longer matches vendors, and two later connections whose vendor data is broken
                 const policy = createMock<Policy>({
@@ -9586,7 +9693,7 @@ describe('PolicyUtils', () => {
                             if (property === '0') {
                                 firstVendorReadCount++;
                             }
-                            // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+                            // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- Reflect.get returns any, and the proxy must pass the value through
                             return Reflect.get(target, property, receiver);
                         },
                     },
