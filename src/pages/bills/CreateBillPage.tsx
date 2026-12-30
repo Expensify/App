@@ -19,6 +19,7 @@ import TextInput from '@components/TextInput';
 import Tooltip from '@components/Tooltip';
 import UploadedFileChip from '@components/UploadFile/components/UploadedFileChip';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -61,6 +62,7 @@ type CreateBillPageContentProps = {
 function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const {inputCallbackRef} = useAutoFocusInput();
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['ReceiptPlus']);
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -200,7 +202,9 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                     currency={currency}
                                     shouldShowCurrencyButton
                                     currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
+                                    isCurrencyPickerVisible={isCurrencyPickerVisible}
                                     onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
+                                    ref={inputCallbackRef}
                                 />
                             </View>
                             <AttachmentPicker

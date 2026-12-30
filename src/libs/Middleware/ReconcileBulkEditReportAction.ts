@@ -86,7 +86,7 @@ const reconcileBulkEditReportAction: Middleware = (requestResponse, request) =>
             getPersistedRequests().some(
                 (pendingRequest) =>
                     pendingRequest.bulkEditActionContext?.threadReportID === context.threadReportID ||
-                    [pendingRequest.successData, pendingRequest.failureData, pendingRequest.finallyData, pendingRequest.queueFlushedData].some((updates) =>
+                    [pendingRequest.successData, pendingRequest.failureData, pendingRequest.finallyData, pendingRequest.queueFlushedData, pendingRequest.responseStoredData].some((updates) =>
                         updates?.some((update) => update.key === localActionsKey || update.key === localReportKey),
                     ),
             )

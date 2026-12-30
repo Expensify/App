@@ -15,7 +15,7 @@ const credentials = {
     companyID: 'synthetic-company',
     companyName: 'Synthetic Company',
     scope: 'accounting',
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirrors the accounting credential key sent by Auth.
+    // eslint-disable-next-line hosted/naming-convention -- Mirrors the accounting credential key sent by Auth.
     access_token: 'synthetic-secret',
 };
 const distanceUnitID = 'distance-697049';
