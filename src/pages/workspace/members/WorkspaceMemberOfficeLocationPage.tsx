@@ -8,6 +8,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
@@ -39,6 +40,7 @@ function WorkspaceMemberOfficeLocationPage({policy, route}: WorkspaceMemberOffic
     const [personalDetails] = usePersonalDetailsByIDs([accountID]);
     const policyID = route.params.policyID;
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {translate, localeCompare} = useLocalize();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
@@ -68,7 +70,7 @@ function WorkspaceMemberOfficeLocationPage({policy, route}: WorkspaceMemberOffic
         if (officeID !== currentOfficeID) {
             updateEmployeeOfficeLocation(policy, [accountID], officeID, personalDetails);
         }
-        navigateBackToDetails();
+        goBackIfFocused(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
     };
 
     const options: ListItem[] = officeLocations.map((officeLocation) => ({
@@ -110,6 +112,7 @@ function WorkspaceMemberOfficeLocationPage({policy, route}: WorkspaceMemberOffic
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeOfficeLocation}
+                        shouldShowLoadingImmediatelyOnPress
                         isDisabled={!officeID}
                     >
                         <Button.KeyboardShortcut />

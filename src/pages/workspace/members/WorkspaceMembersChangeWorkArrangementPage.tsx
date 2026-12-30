@@ -7,6 +7,7 @@ import Text from '@components/Text';
 import WorkArrangementSelector from '@components/WorkArrangementSelector';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -40,6 +41,7 @@ type WorkspaceMembersChangeWorkArrangementPageProps = Omit<WithPolicyAndFullscre
 function WorkspaceMembersChangeWorkArrangementPage({policy, route}: WorkspaceMembersChangeWorkArrangementPageProps) {
     const policyID = route.params.policyID;
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {translate} = useLocalize();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
@@ -86,7 +88,7 @@ function WorkspaceMembersChangeWorkArrangementPage({policy, route}: WorkspaceMem
         if (accountIDsToUpdate.length) {
             setEmployeeWorkArrangement(policy, accountIDsToUpdate, isOffice, personalDetails);
         }
-        Navigation.goBack(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID), {afterTransition: clearWorkspaceMembersSelectedForBulkEdit});
+        goBackIfFocused(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID), {afterTransition: clearWorkspaceMembersSelectedForBulkEdit});
     };
 
     return (
@@ -120,6 +122,7 @@ function WorkspaceMembersChangeWorkArrangementPage({policy, route}: WorkspaceMem
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeWorkArrangement}
+                        shouldShowLoadingImmediatelyOnPress
                         isDisabled={isOffice === undefined}
                     >
                         <Button.KeyboardShortcut />

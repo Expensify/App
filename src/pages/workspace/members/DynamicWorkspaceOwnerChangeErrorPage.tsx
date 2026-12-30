@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
@@ -14,7 +15,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
-import Navigation from '@navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -25,23 +25,24 @@ import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
-import React, {useCallback, useRef} from 'react';
+import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 type DynamicWorkspaceOwnerChangeErrorPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_ERROR>;
 
 function DynamicWorkspaceOwnerChangeErrorPage({route}: DynamicWorkspaceOwnerChangeErrorPageProps) {
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['MoneyWaving']);
 
     const policyID = route.params.policyID;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_OWNER_CHANGE_ERROR.path);
 
-    const closePage = useCallback(() => {
-        Navigation.goBack(backPath);
+    const closePage = () => {
+        goBackIfFocused(backPath);
         clearWorkspaceOwnerChangeFlow(policyID);
-    }, [backPath, policyID]);
+    };
 
     const policy = usePolicy(policyID);
     const shouldShowRef = useRef(!policy?.errorFields && policy?.isChangeOwnerFailed);
@@ -81,6 +82,7 @@ function DynamicWorkspaceOwnerChangeErrorPage({route}: DynamicWorkspaceOwnerChan
                         size={CONST.BUTTON_SIZE.LARGE}
                         style={styles.mt6}
                         onPress={closePage}
+                        shouldShowLoadingImmediatelyOnPress
                     >
                         <Button.KeyboardShortcut />
                         <Button.Text>{translate('common.buttonConfirm')}</Button.Text>

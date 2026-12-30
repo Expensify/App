@@ -8,6 +8,7 @@ import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectL
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 import Text from '@components/Text';
 
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
@@ -16,7 +17,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {updateMergeHRGroups} from '@libs/actions/connections/merge/HR';
 import {getNonRenderableMergeHRGroupIDs, getValidMergeHRGroupIDs} from '@libs/merge/HRUtils';
 import {isMergeConnected} from '@libs/merge/MergeUtils';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
@@ -46,6 +46,7 @@ function MergeHRGroupsPage({
 }: MergeHRGroupsPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
 
     const policy = usePolicy(policyID);
@@ -122,7 +123,7 @@ function MergeHRGroupsPage({
 
     const handleSave = () => {
         updateMergeHRGroups(policyID, [...selectedIds], currentGroups);
-        Navigation.goBack();
+        goBackIfFocused();
     };
 
     const listEmptyContent = (
@@ -179,6 +180,7 @@ function MergeHRGroupsPage({
                             size={CONST.BUTTON_SIZE.LARGE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={handleSave}
+                            shouldShowLoadingImmediatelyOnPress
                         >
                             <Button.Text>{translate('common.save')}</Button.Text>
                         </Button>

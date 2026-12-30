@@ -128,6 +128,7 @@ function RequireQuickBooksDesktopModal({route}: RequireQuickBooksDesktopModalPro
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBD.SETUP_DONE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={navigateToFirstSync}
+                            shouldShowLoadingImmediatelyOnPress
                             size={CONST.BUTTON_SIZE.LARGE}
                         >
                             <Button.KeyboardShortcut />

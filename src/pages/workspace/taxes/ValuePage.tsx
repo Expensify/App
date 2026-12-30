@@ -7,6 +7,7 @@ import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -38,6 +39,7 @@ function ValuePage({
     policy,
 }: ValuePageProps) {
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
     const currentTaxRate = getTaxByID(policy, taxID);
@@ -70,6 +72,8 @@ function ValuePage({
 
     const validate = (value: string) => validateTaxValue({value: value.trim()}, translate).value ?? '';
 
+    const hasValueToSave = !validate(currentValue) && defaultValue !== currentValue;
+
     const save = () => {
         isTouchedRef.current = true;
         const valueError = validate(currentValue);
@@ -83,7 +87,7 @@ function ValuePage({
             return;
         }
         updatePolicyTaxValue(policyID, taxID, Number(currentValue), policy?.taxRates?.taxes[taxID], getReviewWorkspaceSettingsTaskCompletion());
-        goBack();
+        goBackIfFocused(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
     };
 
     if (!currentTaxRate) {
@@ -124,6 +128,7 @@ function ValuePage({
                             size={CONST.BUTTON_SIZE.LARGE}
                             style={styles.w100}
                             onPress={save}
+                            shouldShowLoadingImmediatelyOnPress={hasValueToSave}
                         >
                             <Button.KeyboardShortcut />
                             <Button.Text>{translate('workspace.editor.save')}</Button.Text>

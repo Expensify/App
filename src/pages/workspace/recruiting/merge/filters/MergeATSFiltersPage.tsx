@@ -8,6 +8,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -43,6 +44,7 @@ function MergeATSFiltersPage({
 }: MergeATSFiltersPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
 
     const policy = usePolicy(policyID);
     const mergeATS = policy?.connections?.merge_ats;
@@ -95,7 +97,7 @@ function MergeATSFiltersPage({
         }
 
         updateMergeATSFilters(policyID, filters, savedFilters);
-        Navigation.goBack();
+        goBackIfFocused();
     };
 
     return (
@@ -158,6 +160,7 @@ function MergeATSFiltersPage({
                         size={CONST.BUTTON_SIZE.LARGE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         onPress={handleSave}
+                        shouldShowLoadingImmediatelyOnPress={hasRequiredFilter}
                     >
                         <Button.Text>{translate('common.save')}</Button.Text>
                     </Button>

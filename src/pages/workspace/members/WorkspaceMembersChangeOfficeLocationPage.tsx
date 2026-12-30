@@ -8,6 +8,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -41,6 +42,7 @@ type WorkspaceMembersChangeOfficeLocationPageProps = Omit<WithPolicyAndFullscree
 function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMembersChangeOfficeLocationPageProps) {
     const policyID = route.params.policyID;
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {translate, localeCompare} = useLocalize();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
@@ -83,7 +85,7 @@ function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMemb
         if (accountIDsToUpdate.length) {
             updateEmployeeOfficeLocation(policy, accountIDsToUpdate, officeID, personalDetails);
         }
-        Navigation.goBack(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID), {afterTransition: clearWorkspaceMembersSelectedForBulkEdit});
+        goBackIfFocused(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID), {afterTransition: clearWorkspaceMembersSelectedForBulkEdit});
     };
 
     const options: ListItem[] = officeLocations.map((officeLocation) => ({
@@ -126,6 +128,7 @@ function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMemb
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeOfficeLocation}
+                        shouldShowLoadingImmediatelyOnPress
                         isDisabled={!officeID}
                     >
                         <Button.KeyboardShortcut />
