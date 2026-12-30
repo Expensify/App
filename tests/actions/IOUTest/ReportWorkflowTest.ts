@@ -2770,7 +2770,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 userBillingGracePeriodEnds: undefined,
                 amountOwed: 0,
                 ownerBillingGracePeriodEnd: undefined,
-                delegateEmail: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
             });
