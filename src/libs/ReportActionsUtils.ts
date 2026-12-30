@@ -3932,8 +3932,8 @@ function getExportIntegrationActionFragments(
     const hasTravelBilling = travelBillingUrls.length > 0;
     const linkItemCount = (hasReimbursable ? 1 : 0) + (hasNonReimbursable ? 1 : 0) + (hasTravelBilling ? 1 : 0);
 
-    if (reimbursableUrls.length === 1) {
-        const reimbursableUrl = reimbursableUrls.at(0) ?? '';
+    if (hasReimbursable) {
+        const reimbursableUrl = reimbursableUrls.length === 1 ? (reimbursableUrls.at(0) ?? '') : '';
         let suffix = '';
         if (linkItemCount === 1) {
             suffix = shouldOmitTrailingPeriod ? '' : '.';
