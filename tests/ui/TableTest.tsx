@@ -106,6 +106,10 @@ let mockFlashListProps: Array<MockFlashListProps<unknown>> = [];
 let mockFlashListMeasurementTargetIndexes: number[] = [];
 let mockShouldUseNarrowLayout = false;
 
+// A row's checkbox is named after the row, e.g. "common.select, Apple", since translate returns the key here
+const ROW_CHECKBOX_LABEL_PREFIX = 'common.select, ';
+const ROW_CHECKBOX_LABEL = new RegExp(`^${ROW_CHECKBOX_LABEL_PREFIX}`);
+
 jest.mock('@hooks/useMobileSelectionMenuModal', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useMobileSelectionMode', () => ({__esModule: true, default: jest.fn(() => false)}));
 jest.mock('@libs/actions/MobileSelectionMode', () => ({turnOnMobileSelectionMode: jest.fn(), turnOffMobileSelectionMode: jest.fn()}));
@@ -660,6 +664,10 @@ function activateStickyHeadersAfterListLoad() {
 
 function getHostTableRows(): TestInstance[] {
     return screen.UNSAFE_getAllByProps({role: CONST.ROLE.ROW}).filter((row) => typeof row.type === 'string');
+}
+
+function getPageHeaderOwners(): TestInstance[] {
+    return screen.UNSAFE_root.findAll((node) => typeof node.type === 'string' && typeof node.props['aria-owns'] === 'string');
 }
 
 // A row's cells sit in one host view, whose style decides how the row lays them out.
@@ -1218,6 +1226,7 @@ describe('Table', () => {
         });
 
         it('should keep page-header rows in a persistent physical table ancestor', () => {
+            // Given page controls that scroll with the table but do not belong to a data row.
             const props = createDefaultProps();
             const renderItem = ({item, index}: ListRenderItemInfo<TestItem>) => (
                 <Table.Row
@@ -1237,6 +1246,7 @@ describe('Table', () => {
                 </Table.Row>
             );
 
+            // When the wide table renders its page header and rows in the same list.
             render(
                 <Table<TestItem, TestColumnKey>
                     data={props.data}
@@ -1257,11 +1267,85 @@ describe('Table', () => {
             const rows = getHostTableRows().filter((row) => row.props['aria-hidden'] !== true);
             const pageControls = screen.getByTestId('table-header-component');
 
+            // Then only the persistent page header is owned outside the table's accessibility subtree.
+            const owners = getPageHeaderOwners();
+            expect(owners).toHaveLength(1);
+            const semanticElements = screen.UNSAFE_root.findAll(
+                (node) => typeof node.type === 'string' && (node.props.role === CONST.ROLE.TABLE || typeof node.props['aria-owns'] === 'string'),
+            );
+            expect(semanticElements).toEqual([owners.at(0), table]);
+            const pageHeaderID: unknown = owners.at(0)?.props['aria-owns'];
+            expect(pageHeaderID).toEqual(expect.any(String));
+            const pageHeader = screen.UNSAFE_getAllByProps({id: pageHeaderID}).find((node) => typeof node.type === 'string');
+            expect(pageHeader).toBeDefined();
+            expect(pageHeader?.findAll((node) => node.props.testID === 'table-header-component')).toContain(pageControls);
+            expect(pageHeader?.findAll((node) => node.props.role === CONST.ROLE.ROW)).toHaveLength(0);
+            expect(table.findAll((node) => typeof node.props['aria-owns'] === 'string')).toHaveLength(0);
             expect(within(table).getByTestId('table-header-component')).toBe(pageControls);
             expect(within(table).queryByRole(CONST.ROLE.ROWGROUP)).toBeNull();
             expect(getHostTableRowsWithin(table).filter((row) => row.props['aria-hidden'] !== true)).toHaveLength(rows.length);
             expect(table.props['aria-rowcount']).toBe(props.data.length + 1);
             expect(table.props['aria-colcount']).toBe(props.columns.length);
+        });
+
+        it.each([
+            {hasPageHeader: true, shouldUseNarrowLayout: true},
+            {hasPageHeader: false, shouldUseNarrowLayout: false},
+        ])('does not add page-header ownership with %o', ({hasPageHeader, shouldUseNarrowLayout}) => {
+            // Given a layout without a semantic page-header table.
+            const props = createDefaultProps();
+            mockShouldUseNarrowLayout = shouldUseNarrowLayout;
+
+            // When its list renders.
+            render(
+                <Table {...props}>
+                    {hasPageHeader && (
+                        <Table.ListHeader>
+                            <Text>Page controls</Text>
+                        </Table.ListHeader>
+                    )}
+                    <Table.Header />
+                    <Table.Body />
+                </Table>,
+            );
+
+            // Then no accessibility owner is introduced for the page header.
+            expect(getPageHeaderOwners()).toHaveLength(0);
+        });
+
+        it('gives simultaneous page-header tables separate accessibility owners', () => {
+            // Given two tables on the same screen, each with its own page controls.
+            const props = createDefaultProps();
+
+            // When both headers render at once.
+            render(
+                <>
+                    <Table {...props}>
+                        <Table.ListHeader>
+                            <Text>First controls</Text>
+                        </Table.ListHeader>
+                        <Table.Body />
+                    </Table>
+                    <Table {...props}>
+                        <Table.ListHeader>
+                            <Text>Second controls</Text>
+                        </Table.ListHeader>
+                        <Table.Body />
+                    </Table>
+                </>,
+            );
+
+            // Then ownership cannot move one table's controls into the other's accessibility subtree.
+            const owners = getPageHeaderOwners();
+            expect(owners).toHaveLength(2);
+            const ownedIDs = owners.map((owner) => {
+                const ownedID: unknown = owner.props['aria-owns'];
+                return ownedID;
+            });
+            expect(new Set(ownedIDs).size).toBe(2);
+            for (const ownedID of ownedIDs) {
+                expect(screen.UNSAFE_getAllByProps({id: ownedID}).filter((node) => typeof node.type === 'string')).toHaveLength(1);
+            }
         });
 
         it('should expose only data rows when a page-header table has no active column header', () => {
@@ -1612,8 +1696,8 @@ describe('Table', () => {
                     .some((node) => node.props.disabled === true && node.props.tabIndex === -1),
             ).toBe(true);
             expect(
-                within(measurementDataRow)
-                    .UNSAFE_getAllByProps({accessibilityLabel: 'common.select'})
+                measurementDataRow
+                    .findAll((node) => typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith(ROW_CHECKBOX_LABEL_PREFIX))
                     .some((node) => node.props.disabled === true && node.props.tabIndex === -1),
             ).toBe(true);
 
@@ -1911,6 +1995,37 @@ describe('Table', () => {
                 index: 1,
                 animated: false,
             });
+        });
+
+        it('should ignore ref scroll calls while the empty state replaces the list', () => {
+            // Given a table with no rows, so it shows its empty state and no list is mounted.
+            const props = createDefaultProps();
+            const tableRef = React.createRef<TableHandle<TestItem, TestColumnKey>>();
+            render(
+                <Table<TestItem, TestColumnKey>
+                    ref={tableRef}
+                    data={[]}
+                    columns={props.columns}
+                    renderItem={props.renderItem}
+                    keyExtractor={props.keyExtractor}
+                >
+                    <Table.EmptyState title="No items yet" />
+                    <Table.Header />
+                    <Table.Body />
+                </Table>,
+            );
+            expect(screen.queryByTestId('flash-list')).toBeNull();
+            expect(tableRef.current).not.toBeNull();
+
+            // When a caller scrolls through the table ref, by row or by offset (the Workspaces page scrolls to the top by offset).
+            const indexResult = tableRef.current?.scrollToIndex({index: 0, animated: false});
+            const offsetResult = tableRef.current?.scrollToOffset({offset: 0, animated: false});
+
+            // Then nothing scrolls and neither call throws, since there is no list to scroll yet.
+            expect(indexResult).toBeUndefined();
+            expect(offsetResult).toBeUndefined();
+            expect(mockFlashListScrollToIndex).not.toHaveBeenCalled();
+            expect(mockFlashListScrollToOffset).not.toHaveBeenCalled();
         });
 
         it('should defer sticky table header activation when the declared header returns', () => {
@@ -2362,6 +2477,7 @@ describe('Table', () => {
         });
 
         it('should keep the focused search input mounted when a page-header table changes to no results', () => {
+            // Given a focused search inside a header owned separately from its data table.
             const props = createDefaultProps();
             const tableRef = React.createRef<TableHandle<TestItem, TestColumnKey>>();
             const onEndReached = jest.fn();
@@ -2392,6 +2508,9 @@ describe('Table', () => {
 
             const searchInput = screen.getByTestId('search-input');
             const searchInputNativeID: unknown = searchInput.props.nativeID;
+            const pageHeaderOwner = getPageHeaderOwners().at(0);
+            expect(pageHeaderOwner).toBeDefined();
+            const pageHeaderID: unknown = pageHeaderOwner?.props['aria-owns'];
             expect(tableRef.current?.getActiveSearchString()).toBe('');
             expect(mockFlashListMount).toHaveBeenCalledTimes(1);
             expect(mockFlashListUnmount).not.toHaveBeenCalled();
@@ -2401,8 +2520,12 @@ describe('Table', () => {
             expect(mockTextInputNativeFocus).toHaveBeenCalledTimes(1);
             expect(mockTextInputNativeBlur).not.toHaveBeenCalled();
             expect(mockTextInputFocus).not.toHaveBeenCalled();
+            // When the query removes every row and the table role disappears.
             fireEvent.changeText(searchInput, 'no-match-search');
 
+            // Then the input and its accessibility owner survive without remounting or changing targets.
+            expect(getPageHeaderOwners()).toEqual([pageHeaderOwner]);
+            expect(getPageHeaderOwners().at(0)?.props['aria-owns']).toBe(pageHeaderID);
             const flashList = screen.getByTestId('flash-list');
             expect(screen.getAllByTestId('generic-empty-state')).toHaveLength(1);
             expect(within(flashList).getByTestId('generic-empty-state')).toBeTruthy();
@@ -2436,6 +2559,8 @@ describe('Table', () => {
 
             fireEvent.changeText(searchInput, '');
 
+            expect(getPageHeaderOwners()).toEqual([pageHeaderOwner]);
+            expect(getPageHeaderOwners().at(0)?.props['aria-owns']).toBe(pageHeaderID);
             expect(screen.getByTestId('flash-list')).toBeTruthy();
             expect(screen.queryByTestId('generic-empty-state')).toBeNull();
             expect(screen.getByTestId('search-input').props.nativeID).toBe(searchInputNativeID);
@@ -4043,7 +4168,7 @@ describe('Table', () => {
         }
 
         const pressRow = (index: number, shiftKey = false) => {
-            const checkbox = screen.getAllByLabelText('common.select').at(index);
+            const checkbox = screen.getAllByLabelText(ROW_CHECKBOX_LABEL).at(index);
             if (!checkbox) {
                 throw new Error(`No selectable row at index ${index}`);
             }
@@ -4073,7 +4198,7 @@ describe('Table', () => {
             render(<ControlledSelectableTable />);
 
             pressRow(0);
-            const checkbox = screen.getAllByLabelText('common.select').at(3);
+            const checkbox = screen.getAllByLabelText(ROW_CHECKBOX_LABEL).at(3);
             if (!checkbox) {
                 throw new Error('No selectable row at index 3');
             }

@@ -1,4 +1,9 @@
+import type {ReactNode} from 'react';
+
 type LocalPDFReceiptPreviewProps = {
+    /** Web-only content mounted once the PDF document is ready. */
+    children?: ReactNode;
+
     /** Local URL of the PDF file to preview */
     sourceURL: string;
 

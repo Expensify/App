@@ -154,6 +154,42 @@ describe('SharedProductHostRedirect', () => {
             expect(shouldRedirect).toBe(false);
         });
 
+        it.each(['/v/123/456789?exitTo=%2Fr%2F123', '/u/123/456789'])('stays on the login link %s with experience=classic', (path) => {
+            // Given a link that validates or unlinks a login, in a browser whose account uses Expensify Classic
+            arrangeLocation(`${OWN_HOST_ORIGIN}${path}`);
+            arrangeCookies(`experience=${CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC}`);
+
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
+
+            // Then it stays, because the shared host would open the link in Classic, which can't complete it
+            expect(shouldRedirect).toBe(false);
+        });
+
+        it.each(['/v/123/456789?exitTo=%2Fr%2F123', '/u/123/456789'])('redirects from the login link %s with experience=new', (path) => {
+            // Given a link that validates or unlinks a login, in a browser whose account uses New Expensify
+            arrangeLocation(`${OWN_HOST_ORIGIN}${path}`);
+            arrangeCookies(`experience=${CONST.EXPERIENCE_COOKIE.VALUES.NEW}`);
+
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
+
+            // Then it redirects, since the shared host opens the link in New Expensify
+            expect(shouldRedirect).toBe(true);
+        });
+
+        it.each(['/verify-account', '/v/123/456789/primary', '/v/123'])('redirects from %s, which only starts like a login link, with experience=classic', (path) => {
+            // Given a page that isn't a login link New Expensify completes, like the make-primary link that Classic serves
+            arrangeLocation(`${OWN_HOST_ORIGIN}${path}`);
+            arrangeCookies(`experience=${CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC}`);
+
+            // When startup asks whether to redirect
+            const shouldRedirect = shouldRedirectToSharedProductHost();
+
+            // Then it redirects, because only the login links stay
+            expect(shouldRedirect).toBe(true);
+        });
+
         it('redirects from a page whose path only starts like a connection complete page', () => {
             // Given a page whose path has more segments after the connection complete route
             arrangeLocation(`${OWN_HOST_ORIGIN}/${ROUTES.CONNECTION_COMPLETE}/other`);
