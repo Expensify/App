@@ -50,7 +50,7 @@ function OdooSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
     const {filteredData, textInputOptions} = useSelectionListSearch(data, translate('common.noResultsFound'));
 
     const updateSubsidiary = ({keyForList, value}: SelectorType) => {
-        if (!keyForList || keyForList === currentSubsidiaryID) {
+        if (!keyForList) {
             return;
         }
 

@@ -204,7 +204,7 @@ describe('RilletSettlementStreamAccountPage', () => {
         // When the admin selects the same bank account again
         act(() => selectionListProps.onSelectRow(getOption(selectionListProps.data, GBP_BANK_ACCOUNT.id)));
 
-        // Then it returns to the advanced page without issuing a redundant update
+        // Then Save stays disabled, and nothing is saved or navigated
         expect(updateRilletSettlementStreamBankAccount).not.toHaveBeenCalled();
         expect(jest.mocked(SelectionList).mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(true);
         expect(Navigation.goBack).not.toHaveBeenCalled();
