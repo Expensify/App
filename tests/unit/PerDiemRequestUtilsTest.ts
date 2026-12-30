@@ -150,6 +150,24 @@ describe('PerDiemRequestUtils', () => {
             expect(customUnitID.customUnitID).toBe(CONST.CUSTOM_UNITS.FAKE_P2P_ID);
         });
 
+        it('should return the per diem unit if the policy has no per diem flag but the unit is enabled', () => {
+            // Given a migrated workspace without the arePerDiemRatesEnabled flag, whose per diem unit is enabled
+            const policy: Policy = {
+                ...getFakePolicy(),
+                id: policyID,
+                arePerDiemRatesEnabled: undefined,
+                customUnits: {
+                    perDiemUnit: {name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL, customUnitID: 'perDiemUnit', enabled: true, rates: {}},
+                },
+            };
+
+            // When the custom unit for a per diem draft in that workspace's chat is resolved
+            const customUnitID = getCustomUnitID(report, parentReport, policy);
+
+            // Then the unit is still picked, because the unit's enabled flag stands in for the missing policy flag
+            expect(customUnitID.customUnitID).toBe('perDiemUnit');
+        });
+
         it('should return fake P2P ID if the policy does not have a custom unit', async () => {
             const policy: Policy = {
                 ...getFakePolicy(),
