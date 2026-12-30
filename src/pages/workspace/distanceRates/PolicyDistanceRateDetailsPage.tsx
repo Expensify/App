@@ -23,7 +23,7 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {getTaxReclaimableAmount} from '@libs/PolicyDistanceRatesUtils';
+import {getDeleteDistanceRatesPrompt, getTaxReclaimableAmount} from '@libs/PolicyDistanceRatesUtils';
 import {formatTaxRateName, getDistanceRateCustomUnit, getTaxByID, getUKFuelRateTaxErrors} from '@libs/PolicyUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -153,7 +153,7 @@ function PolicyDistanceRateDetailsPage({route}: PolicyDistanceRateDetailsPagePro
     };
 
     const deleteRate = () => {
-        deletePolicyDistanceRates(policyID, customUnit, [rateID], eligibleTransactionIDs ?? [], transactionViolations, getReviewWorkspaceSettingsTaskCompletion());
+        deletePolicyDistanceRates(policyID, customUnit, [rateID], eligibleTransactionIDs ?? [], transactionViolations, policy, getReviewWorkspaceSettingsTaskCompletion());
         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack());
     };
 
@@ -224,6 +224,7 @@ function PolicyDistanceRateDetailsPage({route}: PolicyDistanceRateDetailsPagePro
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.RATE_DETAILS_NAME}
                             name={translate('common.name')}
                             onPress={canWriteDistanceRates ? editRateName : undefined}
+                            linkRoute={ROUTES.WORKSPACE_DISTANCE_RATE_NAME_EDIT.getRoute(policyID, rateID)}
                             value={DistanceRequestUtils.getRateDisplayName(rate)}
                         />
                     </OfflineWithFeedback>
@@ -237,6 +238,7 @@ function PolicyDistanceRateDetailsPage({route}: PolicyDistanceRateDetailsPagePro
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.RATE_DETAILS_RATE}
                             name={translate('workspace.distanceRates.rate')}
                             onPress={canWriteDistanceRates ? editRateValue : undefined}
+                            linkRoute={ROUTES.WORKSPACE_DISTANCE_RATE_EDIT.getRoute(policyID, rateID)}
                             value={`${rateValueToDisplay} / ${unitToDisplay}`}
                         />
                     </OfflineWithFeedback>
@@ -250,6 +252,7 @@ function PolicyDistanceRateDetailsPage({route}: PolicyDistanceRateDetailsPagePro
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.RATE_DETAILS_START_DATE}
                             name={translate('workspace.distanceRates.startDate')}
                             onPress={canWriteDistanceRates ? editStartDate : undefined}
+                            linkRoute={ROUTES.WORKSPACE_DISTANCE_RATE_START_DATE_EDIT.getRoute(policyID, rateID)}
                             value={rate.startDate ? DateUtils.formatToReadableString(rate.startDate, dateFnsLocale) : ''}
                         />
                     </OfflineWithFeedback>
@@ -263,6 +266,7 @@ function PolicyDistanceRateDetailsPage({route}: PolicyDistanceRateDetailsPagePro
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.RATE_DETAILS_END_DATE}
                             name={translate('workspace.distanceRates.endDate')}
                             onPress={canWriteDistanceRates ? editEndDate : undefined}
+                            linkRoute={ROUTES.WORKSPACE_DISTANCE_RATE_END_DATE_EDIT.getRoute(policyID, rateID)}
                             value={rate.endDate ? DateUtils.formatToReadableString(rate.endDate, dateFnsLocale) : ''}
                         />
                     </OfflineWithFeedback>
@@ -279,6 +283,7 @@ function PolicyDistanceRateDetailsPage({route}: PolicyDistanceRateDetailsPagePro
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.RATE_DETAILS_TAX_RATE}
                                         name={translate('workspace.taxes.taxRate')}
                                         onPress={canWriteDistanceRates ? editTaxRateValue : undefined}
+                                        linkRoute={ROUTES.WORKSPACE_DISTANCE_RATE_TAX_RATE_EDIT.getRoute(policyID, rateID)}
                                         value={taxRate}
                                     />
                                 </View>
@@ -303,6 +308,7 @@ function PolicyDistanceRateDetailsPage({route}: PolicyDistanceRateDetailsPagePro
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.RATE_DETAILS_TAX_RECLAIMABLE}
                                 name={translate('workspace.taxes.taxReclaimableOn')}
                                 onPress={canWriteDistanceRates ? editTaxReclaimableValue : undefined}
+                                linkRoute={ROUTES.WORKSPACE_DISTANCE_RATE_TAX_RECLAIMABLE_ON_EDIT.getRoute(policyID, rateID)}
                                 value={taxClaimableValueToDisplay}
                             />
                         </OfflineWithFeedback>
@@ -319,7 +325,7 @@ function PolicyDistanceRateDetailsPage({route}: PolicyDistanceRateDetailsPagePro
                                 }
                                 const {action} = await showConfirmModal({
                                     title: translate('workspace.distanceRates.deleteDistanceRate'),
-                                    prompt: translate('workspace.distanceRates.areYouSureDelete', {count: 1}),
+                                    prompt: getDeleteDistanceRatesPrompt(translate, policy, customUnit, [rateID]),
                                     confirmText: translate('common.delete'),
                                     cancelText: translate('common.cancel'),
                                     buttonVariant: CONST.BUTTON_VARIANT.DANGER,

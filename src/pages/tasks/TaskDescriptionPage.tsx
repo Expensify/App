@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
@@ -10,9 +11,9 @@ import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalD
 import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentUserPersonalDetails';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -25,8 +26,6 @@ import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import withReportOrNotFound from '@pages/inbox/report/withReportOrNotFound';
 import type {WithReportOrNotFoundProps} from '@pages/inbox/report/withReportOrNotFound';
 
-import variables from '@styles/variables';
-
 import {canModifyTask, editTask} from '@userActions/Task';
 
 import CONST from '@src/CONST';
@@ -36,9 +35,7 @@ import INPUT_IDS from '@src/types/form/EditTaskForm';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {useFocusEffect} from '@react-navigation/native';
-import {delegateEmailSelector} from '@selectors/Account';
 import React, {useCallback, useRef} from 'react';
-import {View} from 'react-native';
 
 type TaskDescriptionPageProps = WithReportOrNotFoundProps & WithCurrentUserPersonalDetailsProps;
 
@@ -46,7 +43,7 @@ function TaskDescriptionPage({report, currentUserPersonalDetails}: TaskDescripti
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.REPORT_DESCRIPTION.path);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
+    const delegateAccountID = useDelegateAccountID();
     const accountIDToName = useMentionedAccountIDToNameMap(report?.description);
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_TASK_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.EDIT_TASK_FORM> => {
@@ -63,7 +60,7 @@ function TaskDescriptionPage({report, currentUserPersonalDetails}: TaskDescripti
         if (values.description !== Parser.htmlToMarkdown(report?.description ?? '', {accountIDToName}) && !isEmptyObject(report)) {
             // Set the description of the report in the store and then call EditTask API
             // to update the description of the report on the server
-            editTask(report, {description: values.description}, delegateEmail);
+            editTask(report, {description: values.description}, delegateAccountID);
         }
 
         Navigation.goBack(backPath);
@@ -110,6 +107,8 @@ function TaskDescriptionPage({report, currentUserPersonalDetails}: TaskDescripti
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
                 <FormProvider
+                    shouldConstrainWebContentHeight
+                    submitFlexEnabled={false}
                     style={[styles.flexGrow1, styles.ph5]}
                     formID={ONYXKEYS.FORMS.EDIT_TASK_FORM}
                     validate={validate}
@@ -118,30 +117,35 @@ function TaskDescriptionPage({report, currentUserPersonalDetails}: TaskDescripti
                     enabledWhenOffline
                     shouldHideFixErrorsAlert
                 >
-                    <View style={[styles.mb4]}>
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            role={CONST.ROLE.PRESENTATION}
-                            inputID={INPUT_IDS.DESCRIPTION}
-                            name={INPUT_IDS.DESCRIPTION}
-                            label={translate('newTaskPage.descriptionOptional')}
-                            accessibilityLabel={translate('newTaskPage.descriptionOptional')}
-                            defaultValue={Parser.htmlToMarkdown(report?.description ?? '', {accountIDToName})}
-                            ref={(element: AnimatedTextInputRef | null) => {
-                                if (!element) {
-                                    return;
-                                }
-                                if (!inputRef.current) {
-                                    updateMultilineInputRange(inputRef.current);
-                                }
-                                inputRef.current = element;
-                            }}
-                            autoGrowHeight
-                            maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                            shouldSubmitForm
-                            type="markdown"
-                        />
-                    </View>
+                    <AutoGrowHeightInputContainer
+                        shouldKeepMinimumHeight
+                        style={[styles.mb4]}
+                    >
+                        {(maxAutoGrowHeight) => (
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                role={CONST.ROLE.PRESENTATION}
+                                inputID={INPUT_IDS.DESCRIPTION}
+                                name={INPUT_IDS.DESCRIPTION}
+                                label={translate('newTaskPage.descriptionOptional')}
+                                accessibilityLabel={translate('newTaskPage.descriptionOptional')}
+                                defaultValue={Parser.htmlToMarkdown(report?.description ?? '', {accountIDToName})}
+                                ref={(element: AnimatedTextInputRef | null) => {
+                                    if (!element) {
+                                        return;
+                                    }
+                                    if (!inputRef.current) {
+                                        updateMultilineInputRange(inputRef.current);
+                                    }
+                                    inputRef.current = element;
+                                }}
+                                autoGrowHeight
+                                maxAutoGrowHeight={maxAutoGrowHeight}
+                                shouldSubmitForm
+                                type="markdown"
+                            />
+                        )}
+                    </AutoGrowHeightInputContainer>
                 </FormProvider>
             </FullPageNotFoundView>
         </ScreenWrapper>

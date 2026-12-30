@@ -377,7 +377,10 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(tr).toBeFalsy();
         });
 
-        it('does not leave the expense stuck as pending when the delete fails after an earlier edit succeeded', async () => {
+        it.each([
+            ['right away', false],
+            ['behind a write barrier that opens after the edit succeeds', true],
+        ])('does not leave the expense stuck as pending when the delete sent %s fails after an earlier edit succeeded', async (_when, hasWriteBarrier) => {
             if (!transaction || !createIOUAction) {
                 throw new Error('Expected the expense and its IOU action to exist');
             }
@@ -386,6 +389,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch.mockAPICommand(WRITE_COMMANDS.DELETE_MONEY_REQUEST, () => ({jsonCode: 400}));
             mockFetch.pause();
             updateMoneyRequestAmountAndCurrency({
+                iouReportTransactions: [],
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -418,7 +423,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             const editedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
             expect(editedTransaction?.pendingFields?.amount).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
 
-            // When the expense is deleted, the edit succeeds and the delete fails
+            // When the expense is deleted and the edit succeeds, before the barrier opens if there is one
+            const {promise: barrierOpened, resolve: openBarrier} = Promise.withResolvers<void>();
             deleteMoneyRequest({
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -435,9 +441,16 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 allTransactionViolationsParam: {},
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
                 currentUserEmail: TEST_USER_LOGIN,
+                writeBarrier: hasWriteBarrier ? () => barrierOpened : undefined,
             });
             await waitForBatchedUpdates();
             await mockFetch.resume();
+            await waitForBatchedUpdates();
+            const savedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            expect(savedTransaction?.pendingFields?.amount).toBeFalsy();
+
+            // And the delete fails
+            openBarrier();
             await waitForBatchedUpdates();
 
             // Then the expense is restored with the edited amount and nothing pending
@@ -853,6 +866,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             jest.advanceTimersByTime(10);
             if (transaction && createIOUAction) {
                 updateMoneyRequestAmountAndCurrency({
+                    parentReportNameValuePairs: undefined,
                     translate: translateLocal,
                     isVendorMatchingBetaEnabled: false,
                     transactionID: transaction.transactionID,
@@ -861,6 +875,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactionThreadReport: thread,
                     parentReport: iouReport,
                     iouReportOwnerLogin: undefined,
+                    iouReportTransactions: [],
                     transactionViolations: {},
                     reportPolicyTags: undefined,
                     amount: 20000,
@@ -1484,7 +1499,20 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             let navigateToAfterDelete;
             if (transaction && createIOUAction) {
-                navigateToAfterDelete = deleteMoneyRequest({
+                const iouReportTransactions = await getReportTransactionsFromOnyx(iouReport?.reportID);
+                navigateToAfterDelete = getNavigationUrlOnMoneyRequestDelete({
+                    transactionID: transaction.transactionID,
+                    reportAction: createIOUAction,
+                    transactionThreadReport: thread,
+                    iouReport,
+                    iouReportTransactions,
+                    chatReport,
+                    isChatReportArchived: false,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                    isSingleTransactionView: true,
+                });
+                deleteMoneyRequest({
                     isArchivedIOUReport: false,
                     isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
@@ -1494,10 +1522,9 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
+                    iouReportTransactions,
                     chatReport,
                     transactionThreadReport: thread,
-                    isSingleTransactionView: true,
                     allTransactionViolationsParam: {},
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
                     currentUserEmail: TEST_USER_LOGIN,
@@ -1544,28 +1571,23 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
         });
 
         it('navigate the user correctly to the chat Report when appropriate', () => {
-            let navigateToAfterDelete;
-            if (transaction && createIOUAction) {
-                // When we delete the expense and we should delete the IOU report
-                navigateToAfterDelete = deleteMoneyRequest({
-                    isArchivedIOUReport: false,
-                    isChatIOUReportArchived: false,
-                    transactionThreadReportActions: undefined,
-                    getCurrencyDecimals: getCurrencyDecimalsLocal,
-                    transactionID: transaction.transactionID,
-                    reportAction: createIOUAction,
-                    transactions: {},
-                    violations: {},
-                    iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
-                    chatReport,
-                    transactionThreadReport: thread,
-                    allTransactionViolationsParam: {},
-                    currentUserAccountID: TEST_USER_ACCOUNT_ID,
-                    currentUserEmail: TEST_USER_LOGIN,
-                });
-            }
-            // Then we expect to navigate to the chat report
+            // Given an expense that is the only one on its IOU report, so deleting it deletes the report too
+            const iouReportTransactions = transaction ? [transaction] : [];
+
+            // When we get the route to open after deleting it
+            const navigateToAfterDelete = getNavigationUrlOnMoneyRequestDelete({
+                transactionID: transaction?.transactionID,
+                reportAction: createIOUAction,
+                transactionThreadReport: thread,
+                iouReport,
+                iouReportTransactions,
+                chatReport,
+                isChatReportArchived: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+            });
+
+            // Then we expect to navigate to the chat report, because the IOU report no longer exists
             expect(chatReport?.reportID).not.toBeUndefined();
 
             if (chatReport?.reportID) {
@@ -2183,7 +2205,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
         const TEST_USER_LOGIN = 'test@email.com';
 
         // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This is a spy type, not an API command call.
-        let writeSpy: jest.SpiedFunction<typeof API.write> | undefined;
+        let writeSpy: jest.SpiedFunction<typeof API.writeWhenReady> | undefined;
 
         afterEach(() => {
             writeSpy?.mockRestore();
@@ -2192,7 +2214,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
         function spyOnWrite() {
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks the request; it does not execute an API command.
-            writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+            writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(() => Promise.resolve());
         }
 
         function buildDeleteFixtures(id: number) {

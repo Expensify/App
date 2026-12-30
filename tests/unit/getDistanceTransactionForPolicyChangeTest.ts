@@ -89,7 +89,7 @@ function createParams(rate = 80, currency = 'USD', unit: Unit = CONST.CUSTOM_UNI
 }
 
 describe('getDistanceTransactionForPolicyChange', () => {
-    it.each(['matching', 'fallback', 'samePrice', 'currency', 'loadingWaypoints'])('selects and prices a %s rate without mutating the source', (scenario) => {
+    it.each(['matching', 'fallback', 'samePrice', 'currency'])('selects and prices a %s rate without mutating the source', (scenario) => {
         // Given an expense whose destination has an equivalent or fallback rate
         const params = createParams(scenario === 'matching' ? 50 : 80, scenario === 'currency' ? 'EUR' : 'USD');
         if (scenario === 'matching') {
@@ -101,23 +101,17 @@ describe('getDistanceTransactionForPolicyChange', () => {
             params.transaction.amount = -800;
             params.transaction.merchant = '10.00 mi @ $0.80 / mi';
         }
-        if (scenario === 'loadingWaypoints') {
-            params.transaction.pendingFields = {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-        }
         const original = JSON.stringify(params.transaction);
 
         // When selecting the destination rate directly, without an Onyx update or request
         const result = getDistanceTransactionForPolicyChange(params);
 
-        // Then matching edits and loading prices survive, while eligible fallback prices update
+        // Then matching edits survive, while eligible fallback prices update
         expect(JSON.stringify(params.transaction)).toBe(original);
         expect(result.updatedTransaction.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
         expect(result.isFallback).toBe(scenario !== 'matching');
         if (scenario === 'matching') {
             expect(result.updatedTransaction).toMatchObject({amount: -500, modifiedAmount: -900, modifiedMerchant: 'Edited merchant', taxCode: 'sourceTax', taxAmount: -41});
-        } else if (scenario === 'loadingWaypoints') {
-            expect(result.updatedTransaction).toMatchObject({amount: -500, taxCode: 'sourceTax', taxAmount: -41});
-            expect(result.updatedTransaction.modifiedAmount).toBeUndefined();
         } else {
             expect(result.updatedTransaction).toMatchObject({amount: -800, modifiedAmount: -800, modifiedCurrency: scenario === 'currency' ? 'EUR' : 'USD'});
             expect(result.updatedTransaction.modifiedMerchant).toBe(scenario === 'currency' ? '10.00 mi @ €0.80 / mi' : '10.00 mi @ $0.80 / mi');
@@ -125,8 +119,8 @@ describe('getDistanceTransactionForPolicyChange', () => {
         expect(!!result.repricedTransaction).toBe(scenario === 'fallback' || scenario === 'currency');
     });
 
-    it.each(['sameRateID', 'ordinary', 'noRates'])('leaves an ineligible %s transaction untouched', (scenario) => {
-        // Given a no-op rate selection or a non-distance expense
+    it.each(['sameRateID', 'ordinary', 'noRates', 'loadingWaypoints'])('leaves an ineligible %s transaction untouched', (scenario) => {
+        // Given a no-op rate selection, a non-distance expense, or a fallback price that needs waypoints still loading
         const params = createParams();
         if (scenario === 'sameRateID' && params.transaction.comment?.customUnit) {
             params.transaction.comment.customUnit.customUnitRateID = 'destinationRate';
@@ -135,12 +129,14 @@ describe('getDistanceTransactionForPolicyChange', () => {
             params.transaction.comment = {comment: 'Lunch'};
         } else if (scenario === 'noRates') {
             params.policy.customUnits.distance.rates = {};
+        } else if (scenario === 'loadingWaypoints') {
+            params.transaction.pendingFields = {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
         }
 
         // When checking whether the expense needs repricing
         const result = getDistanceTransactionForPolicyChange(params);
 
-        // Then no price change or replacement transaction is created
+        // Then no rate change, price change or replacement transaction is created, so the rate is picked once the price is known
         expect(result.updatedTransaction).toBe(params.transaction);
         expect(result.isFallback).toBe(false);
         expect(result.repricedTransaction).toBeUndefined();
@@ -234,6 +230,63 @@ describe('getDistanceTransactionForPolicyChange', () => {
         expect(result.updatedTransaction).toMatchObject({taxCode: 'sourceTax', taxValue: '9%', taxAmount: -41});
     });
 
+    it('keeps the price when the fallback rate has the same value as the current rate outside its date range', () => {
+        // Given a destination whose only rate equals the source rate but ended before the expense date
+        const params = createParams(50);
+        Object.assign(params.policy.customUnits.distance.rates.destinationRate, {endDate: '2026-03-14'});
+
+        // When selecting the destination rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then the expense moves to that rate without a new price
+        expect(result.updatedTransaction.comment?.customUnit?.customUnitRateID).toBe('destinationRate');
+        expect(result.isFallback).toBe(false);
+        expect(result.repricedTransaction).toBeUndefined();
+        expect(result.updatedTransaction).toMatchObject({amount: -500, merchant: '10.00 mi @ $0.50 / mi'});
+        expect(result.updatedTransaction.modifiedAmount).toBeUndefined();
+    });
+
+    it('leaves the expense on its rate when the new price rounds to zero', () => {
+        // Given a destination rate so small that the 10 mi trip costs less than a cent
+        const params = createParams(0.04);
+
+        // When selecting the destination rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then nothing changes, because a reprice to zero is skipped
+        expect(result.updatedTransaction).toBe(params.transaction);
+        expect(result.isFallback).toBe(false);
+        expect(result.repricedTransaction).toBeUndefined();
+    });
+
+    it('leaves a P2P expense saved without a unit for the server to reprice', () => {
+        // Given an older P2P expense that predates saving the distance unit
+        const params = createParams();
+        params.transaction.comment = {
+            ...params.transaction.comment,
+            customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID, defaultP2PRate: 50, quantity: 10},
+        };
+
+        // When selecting the destination rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then nothing changes, because the unit of its distance isn't known
+        expect(result.updatedTransaction).toBe(params.transaction);
+        expect(result.repricedTransaction).toBeUndefined();
+    });
+
+    it('keeps a credit a credit when repricing it on an expense report', () => {
+        // Given a distance credit, which an expense report stores as a positive amount
+        const params = createParams();
+        params.transaction.amount = 500;
+
+        // When applying the fallback rate
+        const result = getDistanceTransactionForPolicyChange(params);
+
+        // Then the new price and tax stay credits
+        expect(result.updatedTransaction).toMatchObject({amount: 800, modifiedAmount: 800, taxAmount: 133});
+    });
+
     it('uses positive stored amounts and taxes outside an expense report', () => {
         // Given a personal money request rather than an expense-report transaction
         const params = createParams();
@@ -299,6 +352,21 @@ describe('getDistanceTransactionForPolicyChange', () => {
             expect(result.isRepriced).toBe(true);
             expect(result.updatedTransaction.comment?.customUnit).toMatchObject({commuterExclusion: 3, reimbursableDistance: 7});
             expect(result.updatedTransaction).toMatchObject({amount: -350, modifiedAmount: -350});
+        });
+
+        it('shows the zero distance when the destination excludes the whole trip', () => {
+            // Given a 10 mi expense with a 2 mi exclusion, moving to a policy that excludes 15 mi of every trip
+            const params = createExcludedParams({
+                method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE,
+                fixedDistance: 15,
+                fixedDistanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+            });
+
+            // When selecting the destination rate
+            const result = getDistanceTransactionForPolicyChange(params);
+
+            // Then the merchant shows the zero distance the expense is priced at, rather than falling back to the old 8 mi
+            expect(result.updatedTransaction.modifiedMerchant).toBe('0.00 mi @ $0.50 / mi');
         });
 
         it('keeps the price when the destination excludes the same distance', () => {

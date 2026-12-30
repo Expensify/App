@@ -42,6 +42,7 @@ import Hand from '@assets/images/hand.svg';
 import LaptopWithMembers from '@assets/images/illustration-laptop-members.svg';
 import LaptopOnDeskWithCoffeeAndKey from '@assets/images/laptop-on-desk-with-coffee-and-key.svg';
 import LaptopWithSecondScreenAndHourglass from '@assets/images/laptop-with-second-screen-and-hourglass.svg';
+import LaptopWithSecondScreenBank from '@assets/images/laptop-with-second-screen-bank.svg';
 import LaptopWithSecondScreenSync from '@assets/images/laptop-with-second-screen-sync.svg';
 import LaptopWithSecondScreenX from '@assets/images/laptop-with-second-screen-x.svg';
 // Multifactor Authentication Illustrations
@@ -108,6 +109,7 @@ import ValidateCode from '@assets/images/product-illustrations/validate-code.svg
 import WorkspaceScene from '@assets/images/product-illustrations/workspace-scene.svg';
 import ReceiptStack from '@assets/images/receipt-upload.svg';
 import RunningTurtle from '@assets/images/running-turtle.svg';
+import ScissorsCuttingMoney from '@assets/images/scissors-cutting-money.svg';
 import Shutter from '@assets/images/shutter.svg';
 // Simple Illustrations - Bucket 3 (Common)
 import Puzzle from '@assets/images/simple-illustrations/emptystate__puzzlepieces.svg';
@@ -246,6 +248,8 @@ import Workflows from '@assets/images/simple-illustrations/simple-illustration__
 import TravelCVV from '@assets/images/travel-cvv.svg';
 import TurtleInShell from '@assets/images/turtle-in-shell.svg';
 
+import ObjectUtils from '@src/types/utils/ObjectUtils';
+
 // This file contains all the SVG imports for illustrations used in the app
 // Company Cards
 import type {SvgProps} from 'react-native-svg';
@@ -288,6 +292,7 @@ const Illustrations = {
     Computer,
     ExpensifyCardImage,
     LaptopWithSecondScreenAndHourglass,
+    LaptopWithSecondScreenBank,
     LaptopWithSecondScreenSync,
     LaptopWithSecondScreenX,
     LaptopOnDeskWithCoffeeAndKey,
@@ -361,6 +366,7 @@ const Illustrations = {
     ReceiptStack,
     RunningTurtle,
     Shutter,
+    ScissorsCuttingMoney,
     TravelCVV,
     TurtleInShell,
 
@@ -521,7 +527,7 @@ function getIllustration(illustrationName: IllustrationName): React.FC<SvgProps>
  * Get all available illustration names
  * @returns Array of available illustration names
  */
-const AVAILABLE_ILLUSTRATIONS = Object.keys(Illustrations);
+const AVAILABLE_ILLUSTRATIONS = ObjectUtils.typedKeys(Illustrations);
 
 /**
  * Type representing all available illustration names

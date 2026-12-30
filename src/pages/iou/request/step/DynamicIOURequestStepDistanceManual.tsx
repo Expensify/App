@@ -1,6 +1,6 @@
+import type {AmountEditingRef} from '@components/AmountEditingController';
 import Button from '@components/Button';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
+import KeypadAmountEditor from '@components/KeypadAmountEditor';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalDetails';
 import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentUserPersonalDetails';
@@ -32,7 +32,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {setMoneyRequestDistance} from '@libs/actions/IOU/MoneyRequest';
 import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {updateMoneyRequestDistance} from '@libs/actions/IOU/UpdateMoneyRequest';
-import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
@@ -44,20 +43,20 @@ import {generateReportID, isMoneyRequestReport as isMoneyRequestReportReportUtil
 import shouldUseDefaultExpensePolicyUtil from '@libs/shouldUseDefaultExpensePolicy';
 import {getDistanceInMeters} from '@libs/TransactionUtils';
 
-import variables from '@styles/variables';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {hasSeenTourSelector} from '@src/selectors/Onboarding';
 import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
+import {reportPreviewActionsSelector} from '@src/selectors/ReportAction';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useFocusEffect} from '@react-navigation/native';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import React, {useEffect, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -121,8 +120,9 @@ function DynamicIOURequestStepDistanceManual({
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const reportIDToCheck = isMoneyRequestReportReportUtils(report) ? report?.chatReportID : report?.reportID;
     const [reportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDToCheck}`);
+    const [chatReportPreviewActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportIDToCheck}`, {selector: reportPreviewActionsSelector});
     const textInput = useRef<BaseTextInputRef | null>(null);
-    const numberFormRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const numberFormRef = useRef<AmountEditingRef>(null);
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const [formError, setFormError] = useState<string>('');
 
@@ -188,16 +188,22 @@ function DynamicIOURequestStepDistanceManual({
         buttonText = isCreatingNewRequest ? translate('common.next') : translate('common.save');
     }
 
-    // Sync the imperative NumberWithSymbolForm child with the React-owned `distance`
-    // whenever it or the selected tab changes. This is syncing with an external
-    // (imperative) widget, which is a legitimate effect use case.
-    useEffect(() => {
-        // The transaction can hydrate after this screen mounts, so the mount-time mirror above can be
-        // empty while the input already shows the committed distance. Re-seed it here or an untouched
-        // screen reads as dirty and prompts on back.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
+    // The transaction can hydrate after this screen mounts, so the mount-time mirror above can be
+    // empty while the input already shows the committed distance. Re-seed it here or an untouched
+    // screen reads as dirty and prompts on back.
+    const [previousSync, setPreviousSync] = useState({selectedTab, committedDistance});
+    if (previousSync.selectedTab !== selectedTab || previousSync.committedDistance !== committedDistance) {
+        setPreviousSync({selectedTab, committedDistance});
         setTypedDistance(committedDistance);
-        if (numberFormRef.current && numberFormRef.current?.getNumber() === committedDistance) {
+    }
+
+    // Sync the imperative editor with the React-owned `distance` whenever it or the selected tab changes.
+    // This is syncing with an external (imperative) widget, which is a legitimate effect use case.
+    useEffect(() => {
+        // Skip when the input already shows this value, otherwise the caret jumps to the end. When `committedDistance` becomes
+        // '', the editor has already reset itself from `value`, so this skips. The call is still needed for non-empty values,
+        // which `value` ignores after mount, and for a tab switch while the committed value stays ''.
+        if (numberFormRef.current?.getNumber() === committedDistance) {
             return;
         }
         numberFormRef.current?.updateNumber(committedDistance);
@@ -259,22 +265,27 @@ function DynamicIOURequestStepDistanceManual({
             const shouldUpdateTransaction = isDistanceChanged || isDistanceUnitChanged;
 
             if (shouldUpdateTransaction) {
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
-                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints, parentReportNameValuePairs] = await Onyx.multiGet([
-                    ONYXKEYS.COLLECTION.RULE,
-                    `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
-                    ONYXKEYS.NVP_INTRO_SELECTED,
-                    ONYXKEYS.NVP_RECENT_WAYPOINTS,
-                    `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
-                ]);
+                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] =
+                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
+                    await Onyx.multiGet([
+                        ONYXKEYS.COLLECTION.RULE,
+                        `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+                        ONYXKEYS.NVP_INTRO_SELECTED,
+                        ONYXKEYS.NVP_RECENT_WAYPOINTS,
+                        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
+                        ONYXKEYS.COLLECTION.TRANSACTION,
+                        ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+                    ]);
+                const iouReportTransactions = getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID);
                 updateMoneyRequestDistance({
                     translate,
                     isVendorMatchingBetaEnabled,
                     transaction,
                     transactionThreadReport: report,
                     parentReport,
+                    iouReportTransactions,
                     iouReportOwnerLogin,
                     distance: distanceAsFloat,
                     // Not required for manual distance request
@@ -374,6 +385,7 @@ function DynamicIOURequestStepDistanceManual({
             participantsPolicyTags,
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
+            chatReportPreviewActions,
             existingTransactionDraft: transactionDrafts?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
             policyDraft: reportPolicyDraft,
         });
@@ -410,10 +422,9 @@ function DynamicIOURequestStepDistanceManual({
             shouldShowWrapper={!isCreatingNewRequest}
             includeSafeAreaPaddingBottom
         >
-            <NumberWithSymbolForm
-                ref={textInput}
-                numberFormRef={numberFormRef}
-                value={distance?.toString()}
+            <KeypadAmountEditor
+                ref={numberFormRef}
+                value={committedDistance}
                 shouldUseDynamicFontSize
                 onInputChange={(newDistance) => {
                     setTypedDistance(newDistance);
@@ -423,21 +434,14 @@ function DynamicIOURequestStepDistanceManual({
                     setFormError('');
                 }}
                 decimals={CONST.DISTANCE_DECIMAL_PLACES}
-                symbol={unit}
-                symbolPosition={CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX}
-                isSymbolPressable={false}
-                symbolTextStyle={styles.textSupporting}
-                style={styles.iouAmountTextInput}
-                containerStyle={styles.iouAmountTextInputContainer}
-                autoGrowExtraSpace={variables.w80}
-                touchableInputWrapperStyle={styles.heightUndefined}
                 errorText={formError}
-                accessibilityLabel={`${translate('common.distance')} (${translate(`common.${unit}`)})`}
+                // StepScreenWrapper already applies the bottom safe area around this editor
+                addBottomSafeAreaPadding={false}
                 footer={
                     <Button
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={isExtraSmallScreenHeight ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.LARGE}
-                        style={[styles.w100, canUseTouchScreen() ? styles.mt5 : styles.mt0]}
+                        style={styles.w100}
                         onPress={submitAndNavigateToNextPage}
                         testID="next-button"
                         sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.DISTANCE_MANUAL_NEXT_BUTTON}
@@ -447,7 +451,13 @@ function DynamicIOURequestStepDistanceManual({
                         <Button.Text>{buttonText}</Button.Text>
                     </Button>
                 }
-            />
+            >
+                <KeypadAmountEditor.Input
+                    ref={textInput}
+                    accessibilityLabel={`${translate('common.distance')} (${translate(`common.${unit}`)})`}
+                />
+                <KeypadAmountEditor.Symbol textStyle={styles.textSupporting}>{unit}</KeypadAmountEditor.Symbol>
+            </KeypadAmountEditor>
         </StepScreenWrapper>
     );
 }

@@ -5,7 +5,7 @@ import {getCurrentRequest, registerPauseWatchdogEscalation, unpause as unpauseSe
 import {isRecord} from '@libs/ObjectUtils';
 
 import {finalReconnectAppAfterActivatingReliableUpdates, getMissingOnyxUpdates, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
-import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
+import {getEffectiveLastUpdateID, getPersistedLastUpdateID, writeResponseStoredDataFailures} from '@userActions/OnyxUpdates';
 import {getOngoingRequest} from '@userActions/PersistedRequests';
 import {getCurrentAccountID, getCurrentFlushPromise} from '@userActions/QueuedOnyxUpdates';
 import {isReconnectFamilyRequest, reconnectCoverageFrom} from '@userActions/RequestConflictUtils';
@@ -13,7 +13,7 @@ import updateSessionAuthTokens from '@userActions/Session/updateSessionAuthToken
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OnyxUpdatesFromServer} from '@src/types/onyx';
+import type {AnyOnyxUpdatesFromServer, OnyxUpdatesFromServer} from '@src/types/onyx';
 import type {OnyxServerUpdate} from '@src/types/onyx/OnyxUpdatesFromServer';
 import {isValidOnyxUpdateFromServer} from '@src/types/onyx/OnyxUpdatesFromServer';
 
@@ -80,6 +80,12 @@ const resetDeferralLogicVariables = () => {
     stalledFetch = undefined;
 };
 
+// A response skipped while recovering never applies, so the updates its request writes once it is stored never land either.
+// Write that request's failure values for the same keys instead, so a tab waiting on them stops waiting.
+function settleResponseStoredDataOfDroppedUpdates(droppedUpdates: AnyOnyxUpdatesFromServer[]) {
+    writeResponseStoredDataFailures(droppedUpdates.map((update) => update.request));
+}
+
 function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOnyxUpdates>>, lastUpdateIDFromClient: number): boolean {
     // A failed or unanswered fetch proves nothing about the server's ability to serve the range,
     // so leave it to the existing retry paths.
@@ -97,13 +103,14 @@ function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOn
         responseLastUpdateID: response.lastUpdateID,
         responsePreviousUpdateID: response.previousUpdateID,
     });
+    settleResponseStoredDataOfDroppedUpdates(Object.values(getDeferredOnyxUpdates()));
     reconnectApp(lastUpdateIDFromClient);
     return true;
 }
 
 // A fetch from this client state recently stalled and escalated to a ReconnectApp. Give that reconnect
 // its back-off window instead of repeating a fetch the server has shown it cannot serve.
-function isFetchAlreadyStalled(lastUpdateIDFromClient: number): boolean {
+function isFetchAlreadyStalled(lastUpdateIDFromClient: number, incomingUpdate: AnyOnyxUpdatesFromServer): boolean {
     if (!stalledFetch || stalledFetch.clientUpdateID !== lastUpdateIDFromClient) {
         return false;
     }
@@ -111,6 +118,7 @@ function isFetchAlreadyStalled(lastUpdateIDFromClient: number): boolean {
         stalledFetch = undefined;
         return false;
     }
+    settleResponseStoredDataOfDroppedUpdates([incomingUpdate, ...Object.values(getDeferredOnyxUpdates())]);
     setMissingOnyxUpdatesQueryPromise(Promise.resolve());
     return true;
 }
@@ -287,7 +295,7 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
                 return true;
             }
 
-            if (isFetchAlreadyStalled(lastUpdateIDFromClient)) {
+            if (isFetchAlreadyStalled(lastUpdateIDFromClient, onyxUpdatesFromServer)) {
                 return true;
             }
 
@@ -325,7 +333,7 @@ function handleMissingOnyxUpdates<TKey extends OnyxKey>(onyxUpdatesFromServer: O
         // Therefore, we are calling the GetMissingOnyxUpdates query, to fetch the missing updates.
 
         // Checked before enqueueing: a skipped cycle finalizes right away, which would wipe the just-deferred update anyway.
-        if (isFetchAlreadyStalled(lastUpdateIDFromClient)) {
+        if (isFetchAlreadyStalled(lastUpdateIDFromClient, onyxUpdatesFromServer)) {
             return true;
         }
 

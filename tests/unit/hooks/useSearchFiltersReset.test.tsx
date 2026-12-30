@@ -9,6 +9,7 @@ import {setSearchContext} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {useContext} from 'react';
@@ -87,6 +88,29 @@ describe('useSearchFiltersReset', () => {
 
         // Then the existing navigation reset contract is preserved
         expect(Navigation.setParams).toHaveBeenCalledWith({q: buildQueryStringWithResetFilters(filteredQuery, defaultQuery), rawQuery: undefined});
+        expect(setSearchContext).toHaveBeenCalledWith(false);
+    });
+
+    it('resets other filters while the default card feed is still being resolved', () => {
+        // Given a card search that has loaded its feed data but has not updated the route yet
+        if (!filteredQuery) {
+            throw new Error('Invalid test query');
+        }
+        mockUseSearchQueryContext.mockReturnValue({
+            ...mockUseSearchQueryContext(),
+            currentSearchQueryJSON: undefined,
+            pendingCardSearchQueryJSON: filteredQuery,
+            currentSearchKey: CONST.SEARCH.SEARCH_KEYS.STATEMENTS,
+            isWaitingForCardFeedData: false,
+        });
+
+        // When the user resets the pending query
+        const {result} = renderHook(() => useSearchFiltersReset());
+        expect(result.current.canReset).toBe(true);
+        act(() => result.current.resetFilters());
+
+        // Then the filters reset without skipping default-feed resolution
+        expect(Navigation.setParams).toHaveBeenCalledWith({q: buildQueryStringWithResetFilters(filteredQuery, defaultQuery), rawQuery: undefined, resolveCardFeed: 'true'});
         expect(setSearchContext).toHaveBeenCalledWith(false);
     });
 

@@ -13,7 +13,7 @@ If you're having trouble connecting or verifying your business bank account in E
 
 ## Why is Expensify asking for additional documents?
 
-If automatic verification fails, Concierge may request additional documentation or a letter from your bank. Concierge will message you directly with next steps.
+If automatic verification fails, Expensify may request additional documentation or a letter from your bank. Follow the instructions in the verification flow. For manual verification assistance, select **Support > Talk to a human**.
 
 ---
 
@@ -31,7 +31,7 @@ After two business days:
 - Ask your bank to whitelist Expensify’s ACH IDs:
   - **1270239450**
   - **4270239450**
-- Then contact Concierge to re-trigger the transactions.
+- Then select **Support > Talk to a human** to request new test transactions.
 
 ---
 
@@ -111,17 +111,17 @@ If you can see the test transactions in your bank account but the amounts are be
 - **Double-check for rounding.** Enter the exact amounts including cents. Even a one-cent difference will cause validation to fail.
 - **Verify you have the right transactions.** Look for transactions labeled "Expensify, Inc. Validation" or similar. If you have multiple bank accounts connected, make sure you are not mixing up transactions from different accounts.
 
-If you have confirmed all of the above and validation still fails, contact Concierge for assistance.
+If you have confirmed all of the above and validation still fails, select **Support > Talk to a human** for assistance.
 
 ## Validation is temporarily locked after multiple failed attempts
 
 Entering incorrect amounts multiple times will temporarily lock the validation process. The lock typically lasts a few hours. After the lock period, retry by navigating to your bank account in **Settings > Account > Payments** and clicking the pending bank account.
 
-If you are unable to validate after the lock period has passed, contact Concierge.
+If you are unable to validate after the lock period has passed, select **Support > Talk to a human**.
 
 ## Test transactions expired or validation window closed
 
-Test transactions and the validation window are active for a limited time. If you did not complete validation before the window expired, contact Concierge to request a new set of test transactions.
+Test transactions and the validation window are active for a limited time. If you did not complete validation before the window expired, select **Support > Talk to a human** to request a new set of test transactions.
 
 ---
 
@@ -139,6 +139,6 @@ Concierge will send you a message with specific instructions on what to provide.
 
 ## How long does the documentation review take?
 
-Reviews are typically completed within **1-3 business days** after all requested documents are submitted. You will receive a message from Concierge when the review is complete. If your review is taking longer than expected, contact Concierge for a status update.
+You will receive a message from Concierge when the review is complete. For a review-status update, select **Support > Talk to a human**.
 
 </div>

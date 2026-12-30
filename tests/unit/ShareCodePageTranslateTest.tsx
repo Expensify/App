@@ -32,7 +32,6 @@ jest.mock('@hooks/useLazyAsset', () => ({
 }));
 
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/QRShare/QRShareWithDownload', () => jest.fn(() => null));
 jest.mock('@components/ContextMenuItem', () => jest.fn(() => null));
 

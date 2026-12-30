@@ -8,9 +8,10 @@ import type {Attachment} from '@components/Attachments/types';
 import BlockingView from '@components/BlockingViews/BlockingView';
 import Button from '@components/Button';
 import FSClassView from '@components/FSClassView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Header from '@components/Header';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
+import useIsAttachmentDownloading from '@hooks/useIsAttachmentDownloading';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -60,21 +61,18 @@ function AttachmentModalBaseContent({
     reportID,
     isWorkspaceAvatar = false,
     headerTitle,
-    threeDotsMenuItems: threeDotsMenuItemsProp,
+    getThreeDotsMenuItems,
     isLoading = false,
     shouldShowNotFoundPage = false,
     shouldShowCarousel = true,
     shouldDisableSendButton = false,
-    shouldDisplayHelpButton = false,
-    shouldMinimizeMenuButton = true,
-    shouldShowRotateButton = false,
-    onRotateButtonPress,
-    isRotating = false,
     submitRef,
     onDownloadAttachment,
+    downloadingSources,
     shouldAllowDownloadOutsideReportContext = false,
     onClose,
     onConfirm,
+    onWillConfirm,
     confirmLeavesScreen = false,
     AttachmentContent,
     onCarouselAttachmentChange = () => {},
@@ -97,6 +95,8 @@ function AttachmentModalBaseContent({
     const [source, setSource] = useState<AvatarSource>(() => sourceProp);
     const isLocalSource = typeof source === 'string' && /^file:|^blob:/.test(source);
     const sourceForAttachmentView = source || sourceProp;
+    // A chat attachment can also be downloaded from the chat or the video player menu, and the header shows those downloads too
+    const isDownloadingElsewhere = useIsAttachmentDownloading(typeof source === 'string' ? source : undefined);
     useEffect(() => {
         setSource(() => sourceProp);
     }, [sourceProp]);
@@ -138,8 +138,6 @@ function AttachmentModalBaseContent({
         setCurrentAttachmentLink(attachment?.attachmentLink ?? '');
     };
 
-    const threeDotsMenuItems = typeof threeDotsMenuItemsProp === 'function' ? threeDotsMenuItemsProp({file: fileToDisplay, source, isLocalSource}) : (threeDotsMenuItemsProp ?? []);
-
     const [isDownloadButtonReadyToBeShown, setIsDownloadButtonReadyToBeShown] = useState(true);
     const setDownloadButtonVisibility = (isButtonVisible: boolean) => {
         if (isDownloadButtonReadyToBeShown === isButtonVisible) {
@@ -158,6 +156,7 @@ function AttachmentModalBaseContent({
             return;
         }
 
+        onWillConfirm?.();
         const confirm = () => onConfirm?.(Object.assign(files ?? {}, {source}));
 
         // Sequence close and confirm so the screen underneath never flashes between them. On native the modal must close
@@ -269,32 +268,35 @@ function AttachmentModalBaseContent({
             );
     }
 
+    const threeDotsMenuItems = getThreeDotsMenuItems?.({file: fileToDisplay, source, isLocalSource}) ?? [];
+
     return (
         <GestureHandlerRootView style={styles.flex1}>
-            <HeaderWithBackButton
-                shouldMinimizeMenuButton={shouldMinimizeMenuButton}
-                title={headerTitle ?? translate('common.attachment')}
-                shouldShowBorderBottom
-                shouldShowDownloadButton={shouldShowDownloadButton}
-                shouldShowRotateButton={shouldShowRotateButton}
-                onRotateButtonPress={onRotateButtonPress}
-                isRotating={isRotating}
-                shouldDisplayHelpButton={shouldDisplayHelpButton}
-                onDownloadButtonPress={() => onDownloadAttachment?.({file: fileToDisplay, source})}
-                shouldShowCloseButton={!shouldUseNarrowLayout}
-                shouldShowBackButton={shouldUseNarrowLayout}
-                onBackButtonPress={onClose}
-                onCloseButtonPress={onClose}
-                shouldShowThreeDotsButton={threeDotsMenuItems.length > 0}
-                threeDotsMenuItems={threeDotsMenuItems}
-                threeDotsAnchorAlignment={{
-                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
-                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
-                }}
-                shouldSetModalVisibility={false}
-                shouldOverlayDots
-                subTitleLink={currentAttachmentLink ?? ''}
-            />
+            <Header style={styles.borderBottom}>
+                {shouldUseNarrowLayout && <Header.BackButton onPress={onClose} />}
+                <Header.Title
+                    title={headerTitle ?? translate('common.attachment')}
+                    subtitleLink={currentAttachmentLink ?? ''}
+                />
+                {shouldShowDownloadButton && (
+                    <Header.DownloadButton
+                        isLoading={!!downloadingSources?.includes(source) || isDownloadingElsewhere}
+                        onPress={() => onDownloadAttachment?.({file: fileToDisplay, source})}
+                    />
+                )}
+                {!!threeDotsMenuItems.length && (
+                    <Header.ThreeDotsMenu
+                        items={threeDotsMenuItems}
+                        shouldOverlay
+                        shouldSetModalVisibility={false}
+                        anchorAlignment={{
+                            horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
+                            vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+                        }}
+                    />
+                )}
+                {!shouldUseNarrowLayout && <Header.CloseButton onPress={onClose} />}
+            </Header>
             {/* The modal renders outside the chat's masked views, so attachments opened from a masked chat take its class here */}
             <FSClassView
                 style={[styles.imageModalImageCenterContainer, attachmentViewContainerStyles]}

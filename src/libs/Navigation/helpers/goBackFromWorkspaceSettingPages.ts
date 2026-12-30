@@ -1,5 +1,4 @@
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
-import type {RootNavigatorParamList, State} from '@libs/Navigation/types';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 import ROUTES from '@src/ROUTES';
@@ -13,7 +12,7 @@ import getActiveTabName from './getActiveTabName';
  * otherwise we go back to WORKSPACES_LIST page.
  */
 function goBackFromWorkspaceSettingPages() {
-    const rootState = navigationRef.getRootState() as State<RootNavigatorParamList>;
+    const rootState = navigationRef.getRootState();
     const secondToLastRoute = rootState.routes.at(-2);
 
     const isPreviousInbox = getActiveTabName(secondToLastRoute) === NAVIGATORS.REPORTS_SPLIT_NAVIGATOR;

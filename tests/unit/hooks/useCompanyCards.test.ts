@@ -25,7 +25,6 @@ const mockCustomFeed: CompanyCardFeedWithDomainID = `${CONST.COMPANY_CARD.FEED_B
 const mockOAuthFeed: CompanyCardFeedWithDomainID = `${CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE}#${domainID}` as CompanyCardFeedWithDomainID;
 
 // Plaid feed
-// @ts-expect-error -- Plaid provider feed IDs are runtime values outside the static bank-name union.
 const mockPlaidFeed: CompanyCardFeedWithDomainID = `plaid.ins_123#${workspaceAccountID}`;
 
 const mockCustomFeedData = {
@@ -58,7 +57,6 @@ const mockPlaidFeedDetails: CombinedCardFeed = {
     pending: false,
     domainID: workspaceAccountID,
     customFeedName: 'Plaid Bank cards',
-    // @ts-expect-error -- This bare runtime Plaid provider ID is outside the current static feed union.
     feed: 'plaid.ins_123',
     accountList: ['Plaid Checking 0000', 'Plaid Credit Card 3333'],
     credentials: 'xxxxx',
@@ -106,8 +104,8 @@ jest.mock('@hooks/useCardsList', () => ({
     default: jest.fn(),
 }));
 
-const mockUseCardFeedsHook = (feedData: ReturnType<typeof useCardFeeds>[0], metadata: ReturnType<typeof useCardFeeds>[1] = {status: 'loaded'}) => {
-    jest.mocked(useCardFeeds).mockReturnValue([feedData, metadata, undefined, {}, 0]);
+const mockUseCardFeedsHook = (feedData: ReturnType<typeof useCardFeeds>[0]) => {
+    jest.mocked(useCardFeeds).mockReturnValue([feedData, undefined, {}, 0]);
 };
 
 const mockUseCardsListHook = (cardsList: ReturnType<typeof useCardsList>[0], metadata: ReturnType<typeof useCardsList>[1] = {status: 'loaded'}) => {
