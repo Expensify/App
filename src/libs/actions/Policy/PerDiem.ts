@@ -8,6 +8,7 @@ import {getCommandURL} from '@libs/ApiUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {generateHexadecimalValue} from '@libs/NumberUtils';
 import {getPerDiemRowKey} from '@libs/PolicyPerDiemUtils';
@@ -171,10 +172,7 @@ function downloadPerDiemCSV(policyID: string, onDownloadFailed: () => void, tran
 
     const fileName = 'PerDiem.csv';
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(getCommandURL({command: WRITE_COMMANDS.EXPORT_PER_DIEM_CSV}), finalParameters);
 
     fileDownload(translate, getCommandURL({command: WRITE_COMMANDS.EXPORT_PER_DIEM_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }
@@ -323,10 +321,15 @@ function deleteWorkspacePerDiemRates(policyID: string, customUnit: CustomUnit | 
     if (!policyID || isEmptyObject(customUnit) || !subRatesToBeDeleted.length) {
         return;
     }
+    // Index each selected destination once instead of scanning its subrates for every selected row.
+    const subRateIDsByRate = new Map<string, Set<string>>();
+    for (const {rateID} of subRatesToBeDeleted) {
+        if (!subRateIDsByRate.has(rateID)) {
+            subRateIDsByRate.set(rateID, new Set(customUnit.rates[rateID]?.subRates?.map((subRate) => subRate.id)));
+        }
+    }
     const selectedSubRateKeys = new Set(
-        subRatesToBeDeleted
-            .filter((subRate) => customUnit.rates[subRate.rateID]?.subRates?.some((currentSubRate) => currentSubRate.id === subRate.subRateID))
-            .map((subRate) => getPerDiemRowKey(subRate.rateID, subRate.subRateID)),
+        subRatesToBeDeleted.filter((subRate) => subRateIDsByRate.get(subRate.rateID)?.has(subRate.subRateID)).map((subRate) => getPerDiemRowKey(subRate.rateID, subRate.subRateID)),
     );
     // Deleting the last remaining row uses delete-all too, but should keep single-row feedback.
     const isBulkDeletion = selectedSubRateKeys.size > 1;

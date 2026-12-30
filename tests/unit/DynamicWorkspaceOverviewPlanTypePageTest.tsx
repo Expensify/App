@@ -48,7 +48,7 @@ jest.mock('@components/Button', () => ({
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key, dateFnsLocale: undefined})}));
 jest.mock('@hooks/usePrivateSubscription', () => ({__esModule: true, default: () => mockSubscription}));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({})}));
-jest.mock('@hooks/useTheme', () => ({__esModule: true, default: () => ({success: 'green'})}));
+jest.mock('@hooks/useTheme', () => ({__esModule: true, default: () => ({success: 'green', colorScheme: 'light'})}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({Lock: 'lock'})}));
 jest.mock('@libs/actions/Policy/Plan', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@navigation/Navigation', () => ({__esModule: true, default: {navigate: mockNavigate, goBack: jest.fn(), getActiveRoute: () => ''}, navigate: mockNavigate}));

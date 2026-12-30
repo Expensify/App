@@ -120,7 +120,7 @@ jest.mock('@hooks/useOnyx', () => ({
 // The popover exists on web only, and jest-expo's resolver prefers the native variant, which renders nothing.
 const SearchAdvancedFiltersPopup = require<{
     default: React.ComponentType<{queryJSON: SearchQueryJSON | undefined}>;
-}>('../../../src/components/Search/FilterDropdowns/SearchAdvancedFiltersPopup/index.tsx').default;
+}>('../../../src/components/Search/FilterDropdowns/SearchAdvancedFiltersPopup/index.web.tsx').default;
 
 /** Renders the popup again, which carries a reassigned form into it while the shown filter stays put. */
 let rerenderPopup: () => void;

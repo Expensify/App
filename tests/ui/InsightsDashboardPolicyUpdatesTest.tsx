@@ -15,6 +15,7 @@ import type {Policy} from '@src/types/onyx';
 import type * as NativeNavigation from '@react-navigation/native';
 import type {ScrollViewProps, View as NativeView} from 'react-native';
 
+import {PortalProvider} from '@gorhom/portal';
 import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -43,7 +44,7 @@ jest.mock('@pages/Insights/states/InsightsEmptyState', () => () => null);
 jest.mock('@pages/Insights/states/InsightsUpsellState', () => ({upgradeablePolicyIDs}: {upgradeablePolicyIDs: string[]}) => (
     <MockText>{`Upgrade ${upgradeablePolicyIDs.join(',')}`}</MockText>
 ));
-jest.mock('@pages/Insights/useInsightsExport', () => () => ({}));
+jest.mock('@pages/Insights/useInsightsExport', () => () => ({captureContext: {isCapturing: false}}));
 
 const POLICY_ID = '1';
 const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const;
@@ -68,15 +69,17 @@ async function selectWorkspaces(policyIDs: string[]) {
 function renderDashboard() {
     const onRender = jest.fn();
     render(
-        <Profiler
-            id="InsightsDashboard"
-            onRender={onRender}
-        >
-            <InsightsDashboard
-                dashboardID={COMPLIANCE}
-                accessibleDashboards={[COMPLIANCE]}
-            />
-        </Profiler>,
+        <PortalProvider>
+            <Profiler
+                id="InsightsDashboard"
+                onRender={onRender}
+            >
+                <InsightsDashboard
+                    dashboardID={COMPLIANCE}
+                    accessibleDashboards={[COMPLIANCE]}
+                />
+            </Profiler>
+        </PortalProvider>,
     );
     return onRender;
 }

@@ -56,7 +56,7 @@ function registerBackgroundFlushListener() {
         }
         Log.info(`[API] App going to "${nextState}" - flushing ${pendingWrites.size} pending writeWhenReady write(s)`, false);
         // Copy first: a flush can synchronously queue another deferred write, which must not join this same loop.
-        for (const flush of [...pendingWrites]) {
+        for (const flush of Array.from(pendingWrites)) {
             try {
                 flush();
             } catch (error) {

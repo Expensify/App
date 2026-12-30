@@ -151,6 +151,16 @@ jest.mock('@hooks/useOnyx', () => ({
     default: (key: string, options?: {selector?: (v: unknown) => unknown}) => mockUseOnyx(key, options),
 }));
 
+let mockSpendDataSignature = {expenses: 0, cardExpenses: 0};
+jest.mock('@hooks/useSpendDataSignature', () => jest.fn(() => mockSpendDataSignature));
+
+let mockCardFeedErrors: CardFeedErrors;
+
+jest.mock('@hooks/useCardFeedErrors', () => ({
+    __esModule: true,
+    default: () => mockCardFeedErrors,
+}));
+
 // Helpers
 
 function makeCorporatePolicy(overrides: Partial<Policy> = {}): Policy {
@@ -228,7 +238,7 @@ function setupCardGroups(groups: CardGroupFixture[], searchOverrides: Partial<Se
     onyxData[`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`] = {...results, search: {...results.search, ...searchOverrides}, data};
 }
 
-/** Builds a fully-populated `CardFeedErrors` value for `onyxData[ONYXKEYS.DERIVED.CARD_FEED_ERRORS]`. */
+/** Builds a fully-populated `CardFeedErrors` value for the mocked `useCardFeedErrors`. */
 function makeCardFeedErrors(overrides: Partial<CardFeedErrors> = {}): CardFeedErrors {
     const defaultState: CardFeedErrorState = {
         shouldShowRBR: false,
@@ -288,6 +298,8 @@ beforeEach(() => {
     for (const k of Object.keys(onyxData)) {
         delete onyxData[k];
     }
+    mockSpendDataSignature = {expenses: 0, cardExpenses: 0};
+    mockCardFeedErrors = makeCardFeedErrors();
     mockUseOnyx.mockClear();
     mockedSearch.mockClear();
     mockedUseIsTabFocused.mockReturnValue(true);
@@ -414,6 +426,26 @@ describe('useYourSpendData — paymentRowState', () => {
         setupPaymentSnapshot(makeSearchResultsWithCount(1));
         const {result} = renderHook(() => useYourSpendData());
         expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.READY);
+    });
+});
+
+// Snapshots without search info
+
+describe('useYourSpendData — snapshot with data but no search info', () => {
+    it('keeps both rows LOADING instead of crashing', () => {
+        // Given both snapshots hold only `data`, the shape left behind after an account is closed:
+        // the CloseAccount response's Onyx.update batch merges the workspace back into the snapshots after its clear
+        mockedIsPaidGroupPolicy.mockReturnValue(true);
+        setupPolicies([makeCorporatePolicy({reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES})]);
+        setupApprovalSnapshot(createMock<SearchResults>({data: {}}));
+        setupPaymentSnapshot(createMock<SearchResults>({data: {}}));
+
+        // When Home renders the spend rows after the user signs back in
+        const {result} = renderHook(() => useYourSpendData());
+
+        // Then the rows wait for Home's own searches, as with no snapshot, instead of reading totals from a missing `search`
+        expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+        expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
     });
 });
 
@@ -780,20 +812,20 @@ describe('useYourSpendData — third-party cardRows', () => {
         // Start: card is in broken-feed-connection map → row absent.
         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
         const brokenCard = makeThirdPartyCards([{cardID: THIRD_PARTY_CARD_ID_1, lastFourPAN: THIRD_PARTY_LAST_FOUR_1}]).at(0)!;
-        onyxData[ONYXKEYS.DERIVED.CARD_FEED_ERRORS] = makeCardFeedErrors({cardsWithBrokenFeedConnection: {[THIRD_PARTY_CARD_ID_1]: brokenCard}});
+        mockCardFeedErrors = makeCardFeedErrors({cardsWithBrokenFeedConnection: {[THIRD_PARTY_CARD_ID_1]: brokenCard}});
         const {result, rerender} = renderHook(() => useYourSpendData());
         expect(result.current.cardRows).toHaveLength(0);
 
-        // Mutate Onyx: remove the broken-feed entry → row should appear on re-render.
+        // Remove the broken-feed entry → row should appear on re-render.
         act(() => {
-            onyxData[ONYXKEYS.DERIVED.CARD_FEED_ERRORS] = makeCardFeedErrors({cardsWithBrokenFeedConnection: {}});
+            mockCardFeedErrors = makeCardFeedErrors({cardsWithBrokenFeedConnection: {}});
         });
         rerender(undefined);
         expect(result.current.cardRows).toHaveLength(1);
 
         // And back: re-add the broken-feed entry → row should disappear.
         act(() => {
-            onyxData[ONYXKEYS.DERIVED.CARD_FEED_ERRORS] = makeCardFeedErrors({cardsWithBrokenFeedConnection: {[THIRD_PARTY_CARD_ID_1]: brokenCard}});
+            mockCardFeedErrors = makeCardFeedErrors({cardsWithBrokenFeedConnection: {[THIRD_PARTY_CARD_ID_1]: brokenCard}});
         });
         rerender(undefined);
         expect(result.current.cardRows).toHaveLength(0);
@@ -910,8 +942,8 @@ describe('useYourSpendData — refires search when a relevant report state chang
         const {rerender} = renderHook(() => useYourSpendData());
         const before = cardGroupSearchCallCount();
 
-        // When a card expense changes, which moves the derived counter but no query
-        onyxData[ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE] = {expenses: 1, cardExpenses: 1};
+        // When a card expense changes, which moves the spend signature but no query
+        mockSpendDataSignature = {expenses: 1, cardExpenses: 1};
         rerender(undefined);
 
         // Then the grouped card totals refetch
@@ -925,7 +957,7 @@ describe('useYourSpendData — refires search when a relevant report state chang
         const before = cardGroupSearchCallCount();
 
         // When an expense changes that is not charged to one of the user's cards
-        onyxData[ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE] = {expenses: 1, cardExpenses: 0};
+        mockSpendDataSignature = {expenses: 1, cardExpenses: 0};
         rerender(undefined);
 
         // Then the card totals are left alone
@@ -939,7 +971,7 @@ describe('useYourSpendData — refires search when a relevant report state chang
         const before = approvalSearchCallCount();
 
         // When an expense on it is marked non-reimbursable, which keeps the report OUTSTANDING and moves only the expense counter
-        onyxData[ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE] = {expenses: 1, cardExpenses: 0};
+        mockSpendDataSignature = {expenses: 1, cardExpenses: 0};
         rerender(undefined);
 
         // Then Awaiting approval fetches again instead of still counting the expense
@@ -1037,6 +1069,37 @@ describe('useYourSpendData — drops the approval cache when no outstanding repo
         rerender(undefined);
 
         expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.READY);
+    });
+
+    it('does not bridge a snapshot without search info with the cached total', () => {
+        // Given both rows showing a READY total of 900, so their totals are cached
+        setupReports([makeReport()]);
+        const readySnapshot = makeSearchResultsWithCount(1);
+        readySnapshot.search.total = 900;
+        setupApprovalSnapshot(readySnapshot);
+        setupPaymentSnapshot(readySnapshot);
+        const {result, rerender} = renderHook(() => useYourSpendData());
+        expect(result.current.approvalTotals.total).toBe(900);
+        expect(result.current.paymentTotals.total).toBe(900);
+
+        // When both snapshots are rewritten with `data` only, the shape a clearing Onyx.update batch leaves behind
+        setupApprovalSnapshot(createMock<SearchResults>({data: {}}));
+        setupPaymentSnapshot(createMock<SearchResults>({data: {}}));
+        rerender(undefined);
+
+        // Then the rows wait for Home's own search instead of showing the old total as READY
+        expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+        expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+
+        // A fresh approval result recovers independently while payment is still missing its search info.
+        const refreshedApproval = makeSearchResultsWithCount(1);
+        refreshedApproval.search.total = 1200;
+        setupApprovalSnapshot(refreshedApproval);
+        rerender(undefined);
+
+        expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.READY);
+        expect(result.current.approvalTotals.total).toBe(1200);
+        expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
     });
 
     it('keeps the plain approval total when the Search footer answers a breakdown on the same snapshot', () => {
@@ -1561,5 +1624,52 @@ describe('useYourSpendData — summary rows are frozen while offline', () => {
         rerender(undefined);
 
         expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.HIDDEN);
+    });
+});
+
+// policy subscription
+
+describe('useYourSpendData — policy subscription', () => {
+    /** Runs the selector the hook subscribed to the policy collection with, as `useOnyx` does on every policy write. */
+    function selectFromPolicies(policies: Policy[]): unknown {
+        const policyCall = mockUseOnyx.mock.calls.find(([key]) => key === ONYXKEYS.COLLECTION.POLICY);
+        const selector = policyCall?.[1]?.selector;
+        if (!selector) {
+            throw new Error('Expected the policy collection to be read through a selector');
+        }
+        return selector(Object.fromEntries(policies.map((policy) => [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy])));
+    }
+
+    beforeEach(() => {
+        mockedIsPaidGroupPolicy.mockImplementation((policy) => policy?.type !== CONST.POLICY.TYPE.PERSONAL);
+    });
+
+    it('selects the same value when a policy field the rows do not read changes', () => {
+        // Given Home has subscribed to the policies
+        const policy = makeCorporatePolicy();
+        setupPolicies([policy]);
+        renderHook(() => useYourSpendData());
+
+        // When the workspace is renamed, as any unrelated policy update does
+        const before = selectFromPolicies([policy]);
+        const after = selectFromPolicies([{...policy, name: 'Renamed workspace'}]);
+
+        // Then the selected value is deep-equal, so useOnyx doesn't render Home
+        expect(after).toEqual(before);
+    });
+
+    it('selects the workspace when it becomes a paid group workspace', () => {
+        // Given the user only has a personal workspace
+        const policy = makeCorporatePolicy({type: CONST.POLICY.TYPE.PERSONAL});
+        setupPolicies([policy]);
+        renderHook(() => useYourSpendData());
+
+        // When the workspace is upgraded to a paid group workspace
+        const before = selectFromPolicies([policy]);
+        const after = selectFromPolicies([{...policy, type: CONST.POLICY.TYPE.TEAM}]);
+
+        // Then the "Awaiting approval" row becomes applicable and is scoped to that workspace
+        expect(before).toEqual(expect.objectContaining({isApprovalApplicable: false, paidGroupPolicyIDs: []}));
+        expect(after).toEqual(expect.objectContaining({isApprovalApplicable: true, paidGroupPolicyIDs: [policy.id]}));
     });
 });

@@ -3,9 +3,11 @@ import PressableWithSecondaryInteraction from '@components/PressableWithSecondar
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {navigateToAndOpenChildReport, navigateToSupportTicket} from '@libs/actions/Report';
@@ -47,6 +49,8 @@ type ReportActionItemThreadProps = {
 
 function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInteraction, isEditingInline, isActive, processingAgentIDs}: ReportActionItemThreadProps) {
     const styles = useThemeStyles();
+    const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {translate, datetimeToCalendarTime} = useLocalize();
     const [childReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportAction.childReportID}`, {selector: getStableReportSelector});
@@ -95,8 +99,10 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
                             participantsPersonalDetails,
                             guidedSetupAndTourStatus?.isSelfTourViewed,
                             conciergeChat,
-                            // The stored flag, so openReport keeps its own fallback when the NVP has no flag
+                            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
                             guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
+                            undefined,
+                            isInSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
                         );
                     }}
                     role={CONST.ROLE.BUTTON}

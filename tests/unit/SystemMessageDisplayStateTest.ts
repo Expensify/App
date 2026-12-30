@@ -55,16 +55,18 @@ const NON_COLLAPSIBLE_SYSTEM_MESSAGE_ACTION_TYPES = [
 
 describe('system message presentation', () => {
     describe('classification', () => {
-        it.each([CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED, CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION, CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED])(
-            'retains the dedicated simple-message renderer for %s',
-            (actionName) => {
-                // Given an upstream action whose renderer was moved behind the shared classifier
-                const action = makeAction('1', actionName);
-                // When routing its content
-                // Then preserve its dedicated renderer instead of generic fallback content
-                expect(isSimpleMessageAction(action)).toBe(true);
-            },
-        );
+        it.each([
+            CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED,
+            CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION,
+            CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED,
+            CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+        ])('retains the dedicated simple-message renderer for %s', (actionName) => {
+            // Given an upstream action whose renderer was moved behind the shared classifier
+            const action = makeAction('1', actionName);
+            // When routing its content
+            // Then preserve its dedicated renderer instead of generic fallback content
+            expect(isSimpleMessageAction(action)).toBe(true);
+        });
 
         it.each([
             CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
@@ -167,6 +169,7 @@ describe('system message presentation', () => {
             CONST.REPORT.ACTIONS.TYPE.TRIP_PREVIEW,
             CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED,
             CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL,
+            CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL,
             CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT,
             CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER,
             CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER,

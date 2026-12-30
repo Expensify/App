@@ -1,9 +1,11 @@
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
+
 type DragAndDropParams = {
     dropZone: React.MutableRefObject<HTMLDivElement | null>;
-    onDrop?: (event: DragEvent) => void;
+    onDrop?: (event: WebDragEvent) => void;
     shouldAllowDrop?: boolean;
     isDisabled?: boolean;
-    shouldAcceptDrop?: (event: DragEvent) => boolean;
+    shouldAcceptDrop?: (event: WebDragEvent) => boolean;
     shouldStopPropagation?: boolean;
     shouldHandleDragEvent?: boolean;
 };

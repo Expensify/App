@@ -8,7 +8,7 @@ import {useVictoryChartContext, VictoryChartProvider, VictoryChartScaledProvider
 import type {ProcessNodeResult} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
 import Text from '@components/Text';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import React from 'react';
 

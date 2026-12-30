@@ -17,8 +17,17 @@ type InsightsGraphKey = ValueOf<typeof CONST.INSIGHTS.GRAPH>;
 /** Saved filter key holding the items the user excluded from one graph */
 type InsightsExclusionsSearchKey = `${typeof CONST.INSIGHTS.EXCLUSIONS_SEARCH_KEY_PREFIX}${InsightsGraphKey}`;
 
+/** Saved filter key holding the violation stage the user picked for one graph */
+type InsightsViolationStageSearchKey = `${typeof CONST.INSIGHTS.VIOLATION_STAGE_SEARCH_KEY_PREFIX}${InsightsGraphKey}`;
+
 /** Keys of the items the user excluded, by the graph they are excluded from */
 type InsightsExclusions = Partial<Record<InsightsGraphKey, string[]>>;
+
+/** Saved filter key holding the sort order the user picked on one graph */
+type InsightsSortOrderSearchKey = `${typeof CONST.INSIGHTS.SORT_ORDER_SEARCH_KEY_PREFIX}${InsightsGraphKey}`;
+
+/** Sort order of the graphs ranked the other way round than they declare, by graph */
+type InsightsSortOrders = Partial<Record<InsightsGraphKey, ValueOf<typeof CONST.SEARCH.SORT_ORDER>>>;
 
 /** Spend in the selected group currency, and the number of expenses behind it. */
 type SpendHeadlineTotals = {
@@ -64,6 +73,9 @@ type InsightsGraph = {
 
     /** Average group duration over the selected period, in seconds, which the "Average" compare mode draws on duration charts */
     averageDuration?: number;
+
+    /** Whether the graph's stage had reports in the date range and none of them was handled by a person, which leaves a member ranking with no one to rank */
+    isFullyAutomated?: boolean;
 };
 
 /** Kind of signal an AI insight was detected from */
@@ -223,12 +235,15 @@ export type {
     InsightsDashboardID,
     InsightsExclusions,
     InsightsExclusionsSearchKey,
+    InsightsViolationStageSearchKey,
     InsightsExplanationContext,
     InsightsFutureExpenses,
     InsightsGraphKey,
     InsightsHeadlineSummary,
     InsightsResponseTagLevels,
     InsightsSearchKey,
+    InsightsSortOrders,
+    InsightsSortOrderSearchKey,
     InsightsTagLevel,
 };
 export default InsightsDashboard;

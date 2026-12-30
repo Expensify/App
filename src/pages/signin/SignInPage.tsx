@@ -21,11 +21,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isClientTheLeader as isClientTheLeaderActiveClientManager} from '@libs/ActiveClientManager';
 import {openClassicSignIn} from '@libs/ClassicSignIn';
+import {isSharedProductHost} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import Visibility from '@libs/Visibility';
 
-import {clearSignInData} from '@userActions/Session';
+import {beginSignIn, clearSignInData} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -238,6 +239,15 @@ function SignInPage({ref, shouldResetTabTitle = true}: SignInPageProps) {
         }
     }, [credentials?.login, isUsingValidateCode, setIsUsingValidateCode, hasInitiatedSAMLLogin, setHasInitiatedSAMLLogin]);
 
+    // Google sign-in is refused when the domain requires SAML, so continue as if this email was typed in
+    const loginRequiringSAML = account?.loginRequiringSAML;
+    useEffect(() => {
+        if (!loginRequiringSAML) {
+            return;
+        }
+        beginSignIn(loginRequiringSAML);
+    }, [loginRequiringSAML]);
+
     useEffect(() => {
         // The Classic page can't load offline, so the browser would replace this screen with its own error page
         if (!shouldSignInThroughClassic || isOffline) {
@@ -356,7 +366,10 @@ function SignInPage({ref, shouldResetTabTitle = true}: SignInPageProps) {
     }));
     useAndroidBackButtonHandler(navigateBack);
 
-    if (shouldSignInThroughClassic) {
+    // On the host that serves both products the form stays hidden while a short-lived token finishes a sign-in
+    const isFinishingTokenSignIn = isSharedProductHost() && !!isAuthenticatingWithShortLivedToken;
+
+    if (shouldSignInThroughClassic || isFinishingTokenSignIn) {
         return (
             <FullPageOfflineBlockingView>
                 {/* No "Go Back" button: this is the first screen of a signed-out user, so there is nothing to go back to */}

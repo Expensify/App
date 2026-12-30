@@ -15,7 +15,7 @@ function WisePaymentSummary({reportID, report, rows, placeholderRowCount = 0, er
     const styles = useThemeStyles();
 
     return (
-        <View style={[styles.borderedContentCard, styles.p4, styles.gap3]}>
+        <View style={[styles.borderedContentCard, styles.flexGrow1, styles.p4, styles.gap3]}>
             <WisePaymentSummaryHeader
                 reportID={reportID}
                 report={report}

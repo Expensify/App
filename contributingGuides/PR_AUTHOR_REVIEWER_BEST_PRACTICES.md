@@ -247,31 +247,24 @@ Different types of PRs carry different risks and require tailored focus areas.
 
 ### Copy/Translation Changes
 
-**Primary Focus**: Ensuring proper localization and translation approval
+**Primary Focus**: Ensuring proper localization and copy approval
 
 When a PR adds or modifies user-facing copy that requires translation, the Author must follow this workflow:
 
 | Step | Action |
 |------|--------|
 | 1 | **Search for similar strings** in `src/languages/*` to maintain consistency |
-| 2 | **Get Spanish translation** using [JaimeGPT](https://chatgpt.com/g/g-2dgOQl5VM-english-to-spanish-translator-aka-jaimegpt) |
-| 3 | **Gather screenshots** showing where the proposed copy appears in the product |
-| 4 | **Post in [`#expensify-open-source`](https://expensify.enterprise.slack.com/archives/C01GTK53T8Q)** with all the above for internal approval |
-| 5 | **React to your own message** with the 🇪🇸 (`:es:`) emoji to trigger the translation review automation |
-| 6 | **Link the Slack message** in your PR Author Checklist for reference |
+| 2 | **Get the English copy approved**: use copy verbatim from Figma, or ask the Bug Zero team member to add the `Waiting for copy` label to the issue for marketing approval |
+| 3 | **Write the English copy** in `src/languages/en.ts` |
+| 4 | **Apply the generated translations** for every other language from the Polyglot Parrot comment on your PR |
 
-> [!TIP]
-> Reacting with the 🇪🇸 emoji to your Slack message automatically posts your translation request to an internal thread where Expensify's translation team will review and confirm it.
-
-> [!IMPORTANT]
-> Translation approval from Expensify internal team is required before the PR can be merged.
+> [!NOTE]
+> The `Generate static translations` workflow runs `scripts/generateTranslations.ts` when a PR changes `src/languages/en.ts`. On a PR from a fork, it does not run automatically, so ask an Expensify employee to run it.
 
 | Author | Reviewer |
 |--------|----------|
 | Search language files for existing similar copy | Verify translations are consistent with existing patterns |
-| Provide both English and Spanish translations | Confirm JaimeGPT was used for Spanish |
-| Include product screenshots in Slack post | Verify Slack approval was obtained |
-| Link Slack approval message in PR | Check that copy matches approved version |
+| Write copy in `en.ts` and apply the generated translations | Check that copy matches approved version |
 
 ---
 

@@ -1,5 +1,6 @@
 import Text from '@components/Text';
 
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -23,11 +24,16 @@ type SubtitleProps = {
 
     /** Display density mode. Compact rows render the subtitle with compact styles; the subtitle is hidden only when `optionItem.alternateText` is empty. */
     viewMode: OptionMode;
+
+    /** Native ID of the preview text, so the row can be described by it */
+    previewNativeID?: string;
 };
 
-function Subtitle({optionItem, viewMode}: SubtitleProps) {
+function Subtitle({optionItem, viewMode, previewNativeID}: SubtitleProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    // On the web a masked row is described by its preview, so the preview gets an inner text with an ID
+    const isPreviewMasked = useIsFSLabelMasked(FS.getChatFSClass(optionItem));
 
     const alternateText = optionItem.alternateText;
     if (!alternateText) {
@@ -41,6 +47,15 @@ function Subtitle({optionItem, viewMode}: SubtitleProps) {
     const alternateTextFSClass = FS.getChatFSClass(optionItem);
 
     const containsCustomEmojiWithText = containsCustomEmojiUtils(alternateText) && !containsOnlyCustomEmoji(alternateText);
+    const preview = containsCustomEmojiWithText ? (
+        <TextWithEmojiFragment
+            message={alternateText}
+            style={[alternateTextStyle, styles.mh0]}
+            alignCustomEmoji
+        />
+    ) : (
+        alternateText
+    );
 
     return (
         <Text
@@ -49,14 +64,19 @@ function Subtitle({optionItem, viewMode}: SubtitleProps) {
             accessibilityLabel={translate('accessibilityHints.lastChatMessagePreview')}
             fsClass={alternateTextFSClass}
         >
-            {containsCustomEmojiWithText ? (
-                <TextWithEmojiFragment
-                    message={alternateText}
-                    style={[alternateTextStyle, styles.mh0]}
-                    alignCustomEmoji
-                />
+            {isPreviewMasked ? (
+                // A masked row is described by its preview, and the outer text carries a generic label, so the preview goes in an inner
+                // text with only the text styles (a nested text keeps its own margins on the web) and no label of its own, which
+                // Text would otherwise set from the preview on Android
+                <Text
+                    style={[styles.sidebarLinkText, styles.textLabelSupporting, styles.pre]}
+                    nativeID={previewNativeID}
+                    accessibilityLabel={undefined}
+                >
+                    {preview}
+                </Text>
             ) : (
-                alternateText
+                preview
             )}
         </Text>
     );

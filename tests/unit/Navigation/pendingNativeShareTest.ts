@@ -82,7 +82,7 @@ function buildRootState(...routeNames: string[]): RootState {
 /** Replaces the root state and notifies the navigation state listeners, like react-navigation does after a dispatch. */
 function emitRootState(...routeNames: string[]) {
     mockedNavigationRef.getRootState.mockReturnValue(buildRootState(...routeNames));
-    for (const listener of [...stateListeners]) {
+    for (const listener of Array.from(stateListeners)) {
         listener();
     }
 }

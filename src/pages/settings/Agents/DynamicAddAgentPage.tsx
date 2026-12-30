@@ -5,7 +5,8 @@ import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues, FormRef} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -22,8 +23,10 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {buildFileFromAvatarCropResult} from '@libs/AvatarCropUtils';
@@ -47,6 +50,7 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/AddAgentForm';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
+import type {KeyboardEvent} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useEffect, useRef} from 'react';
@@ -93,6 +97,9 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
         description: roleItem.alternateText,
     }));
     const isAddingCompanyAgent = !!policyID;
+    const {isUserValidated, verifyAccountAndResume} = useVerifyAccountAndResume((submitAgent?: () => void) => submitAgent?.());
+    // Personal agents receive copilot access to their owner's account.
+    const needsAccountVerification = !isAddingCompanyAgent && !isUserValidated;
     const canWriteAgents = isAddingCompanyAgent ? canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.AGENTS) : true;
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.AGENT_ADD.path);
 
@@ -231,10 +238,19 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
     };
 
     const promptTopOffsetRef = useRef(0);
+    const promptHeightRef = useRef(0);
     const isPromptFocusedRef = useRef(false);
+    const promptInputRef = useRef<AnimatedTextInputRef>(null);
+    // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the form must scroll again
+    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(
+        promptInputRef,
+        () => scrollWithKeyboard(promptTopOffsetRef.current, {shouldIgnoreEarlierDrag: true, minVisibleHeight: promptHeightRef.current}),
+        shouldUseScrollableLayout,
+    );
     const handleInputFocus = () => {
         isPromptFocusedRef.current = true;
-        scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
+        resetScrollOnKeyboardReopen();
+        scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {minVisibleHeight: promptHeightRef.current});
     };
 
     const agentAvatar = avatarSource ? (
@@ -254,7 +270,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
         >
             <FullPageNotFoundView shouldShow={!canWriteAgents}>
                 <CollapsibleHeaderOnKeyboard>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('addAgentPage.title')}
                         onBackButtonPress={() => Navigation.goBack(backPath)}
                     />
@@ -263,14 +279,21 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                     ref={formRef}
                     scrollViewRef={scrollViewRef}
                     formID={ONYXKEYS.FORMS.ADD_AGENT_FORM}
-                    onSubmit={handleSubmit}
+                    onSubmit={(values) => {
+                        if (needsAccountVerification) {
+                            verifyAccountAndResume(() => handleSubmit(values));
+                            return;
+                        }
+                        handleSubmit(values);
+                    }}
                     validate={validate}
                     submitButtonText={translate('addAgentPage.createAgent')}
+                    sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.CREATE_AGENT}
                     style={[styles.flex1, styles.ph5]}
                     shouldUseScrollView={shouldUseScrollableLayout}
                     submitFlexEnabled={false}
                     shouldHideFixErrorsAlert
-                    enabledWhenOffline
+                    enabledWhenOffline={!needsAccountVerification}
                 >
                     <View style={[styles.flex1, styles.flexColumn, styles.gap5]}>
                         <View style={[styles.alignItemsCenter]}>
@@ -314,14 +337,19 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                             ]}
                             onLayout={(event) => {
                                 promptTopOffsetRef.current = event.nativeEvent.layout.y;
-                                // Rotation preserves focus, so reveal the prompt again after its new layout is measured.
+                                promptHeightRef.current = event.nativeEvent.layout.height;
+                                // Rotation and new lines keep focus, so reveal the prompt again after its new layout is measured, also after a drag, as the native caret scroll would.
                                 if (isPromptFocusedRef.current) {
-                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
+                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {
+                                        shouldIgnoreEarlierDrag: true,
+                                        minVisibleHeight: promptHeightRef.current,
+                                    });
                                 }
                             }}
                         >
                             <InputWrapper
                                 InputComponent={TextInput}
+                                ref={promptInputRef}
                                 inputID={INPUT_IDS.PROMPT}
                                 label={translate('addAgentPage.instructions')}
                                 accessibilityLabel={translate('addAgentPage.instructions')}
@@ -339,9 +367,17 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
                                 containerStyles={shouldAutoGrowPromptInput ? undefined : [styles.h100]}
                                 touchableInputWrapperStyle={shouldAutoGrowPromptInput ? undefined : [styles.flex1]}
                                 inputStyle={[!shouldAutoGrowPromptInput && styles.flex1, styles.textAlignVerticalTop]}
+                                // Typing sends no focus, so the first change after a drag brings the prompt back
+                                onValueChange={() =>
+                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current, {
+                                        shouldScrollOnlyAfterDrag: true,
+                                        minVisibleHeight: promptHeightRef.current,
+                                    })
+                                }
                                 onFocus={handleInputFocus}
                                 onBlur={() => {
                                     isPromptFocusedRef.current = false;
+                                    resetScrollOnKeyboardReopen();
                                 }}
                             />
                         </View>

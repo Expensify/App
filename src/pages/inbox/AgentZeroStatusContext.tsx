@@ -14,13 +14,16 @@ import type Report from '@src/types/onyx/Report';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {getCustomAgentParticipantAccountID, getReportParticipantAccountIDs} from '@selectors/AgentZeroChat';
-import {getReportChatType, getReportParentReportID} from '@selectors/Report';
+import {getReportChatType, getReportParentReportID, isConciergeDescendantSelector} from '@selectors/Report';
 import {getNewestCommentActionSelector, getNewestReportActionSelector} from '@selectors/ReportAction';
 import {agentZeroProcessingAgentIDsSelector} from '@selectors/ReportNameValuePairs';
 import {accountIDSelector} from '@selectors/Session';
 import React, {createContext, useContext, useEffect} from 'react';
 
 type AgentZeroStatusState = {
+    /** Drafts and reasoning stay eligible even when the thinking bubble is hidden. */
+    isActive: boolean;
+
     /**
      * Agent accountIDs to render thinking bubbles for: every agent the server is actively
      * processing for (the keys of the per-agent processing-indicator NVP) plus Concierge in
@@ -54,6 +57,7 @@ function reportMetaSelector(report: OnyxEntry<Report>): ReportMeta {
 }
 
 const defaultState: AgentZeroStatusState = {
+    isActive: false,
     candidateAgentIDs: [],
 };
 
@@ -95,8 +99,8 @@ function AgentZeroStatusProvider({reportID, children}: React.PropsWithChildren<{
     // actively-processing agents changes.
     const [serverAgentIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {selector: agentZeroProcessingAgentIDsSelector});
 
-    // Concierge answers each question in a thread off the Concierge DM, so those threads carry its indicator too.
-    const isConciergeThread = !!conciergeReportID && parentReportID === conciergeReportID;
+    // Concierge answers each question in a thread off the Concierge DM, so those threads and the replies nested in them carry its indicator too.
+    const [isConciergeThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: isConciergeDescendantSelector(parentReportID ? reportID : undefined, conciergeReportID)});
     const isConciergeChat = (!!conciergeReportID && reportID === conciergeReportID) || isConciergeThread;
     const isAdmin = chatType === CONST.REPORT.CHAT_TYPE.POLICY_ADMINS;
     const isCustomAgentChat = agentParticipantAccountID !== undefined;
@@ -146,7 +150,7 @@ function AgentZeroStatusGate({
     //
     // Keyed on the report only while an agent responds here: the gate mounts for every report, and
     // this selector re-runs on every report-action change.
-    // A thread's server-created action can be newer than its already visible preloaded reply.
+    // A thread's created action can arrive after the first reply.
     const [newestReportAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${isActive ? reportID : undefined}`, {
         selector: isConciergeThread ? getNewestCommentActionSelector : getNewestReportActionSelector,
     });
@@ -226,7 +230,7 @@ function AgentZeroStatusGate({
         return a - b;
     });
 
-    const stateValue = {candidateAgentIDs};
+    const stateValue = {isActive, candidateAgentIDs};
     const actionsValue = {kickoffWaitingIndicator};
 
     return (

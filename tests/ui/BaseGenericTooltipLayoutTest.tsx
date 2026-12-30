@@ -3,27 +3,11 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 import BaseGenericTooltip from '@components/Tooltip/BaseGenericTooltip/index.native';
 
 import type {StyleProp, ViewStyle} from 'react-native';
-import type * as Reanimated from 'react-native-reanimated';
 
 import React from 'react';
 import {PixelRatio, StyleSheet} from 'react-native';
 
 import createSharedValueMock from '../utils/createSharedValueMock';
-
-// The same mock as jest/setup.ts, except that a shared value keeps its value between renders. The library's mock makes a new
-// one on every render, while on a device the tooltip relies on the stored width to skip a layout it has already seen.
-jest.mock('react-native-reanimated', () => {
-    const reanimatedMock = jest.requireActual<typeof Reanimated>('react-native-reanimated/mock');
-    const {useState} = jest.requireActual<typeof React>('react');
-    return {
-        ...reanimatedMock,
-        makeMutable: reanimatedMock.useSharedValue,
-        createAnimatedPropAdapter: jest.fn,
-        dispatchCommand: jest.fn(),
-        useReducedMotion: jest.fn,
-        useSharedValue: <Value,>(initialValue: Value) => useState(() => reanimatedMock.useSharedValue(initialValue))[0],
-    };
-});
 
 // The portal moves the tooltip to the root of the app; render it in place so the test can reach it.
 jest.mock('@gorhom/portal', () => ({
@@ -78,7 +62,7 @@ function getWrapperLeft(): number {
     if (!isViewStyle(style)) {
         throw new Error('The tooltip wrapper has no style');
     }
-    return Number(StyleSheet.flatten(style).left);
+    return Number(StyleSheet.flatten(style)?.left);
 }
 
 describe('BaseGenericTooltip layout on native', () => {

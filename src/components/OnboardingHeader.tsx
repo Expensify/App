@@ -1,5 +1,7 @@
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerticalBarBackButton from '@hooks/useVerticalBarBackButton';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 
 import {useIsFocused} from '@react-navigation/native';
@@ -8,6 +10,8 @@ import {Platform, View} from 'react-native';
 
 import CaretBackHeader from './CaretBackHeader';
 import CollapsibleHeaderOnKeyboard from './CollapsibleHeaderOnKeyboard';
+import useHorizontalSafeAreaInsets from './HorizontalSafeArea/useHorizontalSafeAreaInsets';
+import ModalVerticalBarContext from './Modal/ModalVerticalBar/ModalVerticalBarContext';
 import ScreenWrapperStatusContext from './ScreenWrapper/ScreenWrapperStatusContext';
 
 type OnboardingHeaderProps = {
@@ -57,6 +61,8 @@ function RegisteredOnboardingHeader({
     const isFocused = useIsFocused();
     const screenWrapperStatus = useContext(ScreenWrapperStatusContext);
     const shouldEnableMaxHeight = shouldEnableMaxHeightProp ?? screenWrapperStatus?.shouldEnableMaxHeight ?? false;
+    // A foldable iPhone shows the back button in its vertical bar when the bar has room.
+    const hasVerticalBarForBackButton = !!useContext(ModalVerticalBarContext)?.addBackButton;
     const onBackButtonPressRef = useRef(onBackButtonPress);
     const onCloseButtonPressRef = useRef(onCloseButtonPress);
     const hasOnBackButtonPress = !!onBackButtonPress;
@@ -107,6 +113,10 @@ function RegisteredOnboardingHeader({
     // On web, ScreenWrapper's FocusTrapForScreen traps keyboard Tab navigation within the screen, so an interactive
     // header must be rendered inside the screen flow for keyboard focus.
     if (Platform.OS !== 'web') {
+        // With the back button in the vertical bar and no close button the sticky header is empty, so a gap is enough.
+        if (hasVerticalBarForBackButton && !shouldShowCloseButton) {
+            return <View style={styles.pt5} />;
+        }
         return <View style={styles.onboardingHeaderContainer} />;
     }
 
@@ -173,11 +183,21 @@ function OnboardingHeaderProvider({children}: {children: React.ReactNode}) {
 function OnboardingStickyHeader() {
     const styles = useThemeStyles();
     const {paddingTop} = useSafeAreaPaddings();
+    // The header is outside the steps, which apply the horizontal safe area themselves, so it applies it too.
+    const {left: paddingLeft, right: paddingRight} = useHorizontalSafeAreaInsets();
     const viewportOffsetTop = useViewportOffsetTop();
     const {onBackButtonPress, onCloseButtonPress, shouldShowBackButton, shouldShowCloseButton, shouldCollapseOnKeyboard, shouldEnableMaxHeight, isHeaderFocused} =
         useContext(OnboardingHeaderStateContext);
+    // A foldable iPhone shows the back button in its vertical bar. Single execution keeps a quick second tap from going
+    // back two steps.
+    const {singleExecution} = useSingleExecution();
+    const isBackButtonInVerticalBar = useVerticalBarBackButton(
+        singleExecution(() => onBackButtonPress?.()),
+        shouldShowBackButton,
+    );
+    const shouldShowHeaderBackButton = shouldShowBackButton && !isBackButtonInVerticalBar;
 
-    if (!shouldShowBackButton && !shouldShowCloseButton) {
+    if (!shouldShowHeaderBackButton && !shouldShowCloseButton) {
         return null;
     }
 
@@ -186,7 +206,7 @@ function OnboardingStickyHeader() {
         <CaretBackHeader
             onBackButtonPress={onBackButtonPress}
             onCloseButtonPress={onCloseButtonPress}
-            shouldShowBackButton={shouldShowBackButton}
+            shouldShowBackButton={shouldShowHeaderBackButton}
             shouldShowCloseButton={shouldShowCloseButton}
             isFocusable={!isWeb}
         />
@@ -198,7 +218,12 @@ function OnboardingStickyHeader() {
             accessibilityElementsHidden={isWeb}
             importantForAccessibility={isWeb ? 'no-hide-descendants' : undefined}
             aria-hidden={isWeb}
-            style={[styles.onboardingStickyHeaderContainer, {paddingTop}, shouldEnableMaxHeight && {marginTop: viewportOffsetTop}, isHeaderFocused && styles.opacity0]}
+            style={[
+                styles.onboardingStickyHeaderContainer,
+                {paddingTop, paddingLeft, paddingRight},
+                shouldEnableMaxHeight && {marginTop: viewportOffsetTop},
+                isHeaderFocused && styles.opacity0,
+            ]}
         >
             <CollapsibleHeaderOnKeyboard
                 disabled={!shouldCollapseOnKeyboard}

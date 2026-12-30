@@ -45,7 +45,7 @@ describe('expanded system message host lifecycle', () => {
         rerender({id: 'revealed-oldest', onReady});
         expect(onReady).not.toHaveBeenCalled();
         act(() => {
-            for (const callback of [...frames.values()]) {
+            for (const callback of frames.values()) {
                 callback(0);
             }
         });
@@ -67,7 +67,7 @@ describe('expanded system message host lifecycle', () => {
             unmount();
         }
         act(() => {
-            for (const callback of [...frames.values()]) {
+            for (const callback of frames.values()) {
                 callback(0);
             }
         });

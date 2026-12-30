@@ -137,7 +137,7 @@ function MoneyRequestReportPreviewProvider({
     const shouldShowPreviewLoading = isTransitionPending || shouldShowLoading || shouldShowLoadingDeferred || (!currentWidth && !shouldShowPreviewPlaceholder);
     const previewCarouselMinWidth = shouldUseNarrowLayout ? CONST.REPORT.TRANSACTION_PREVIEW.CAROUSEL.MIN_NARROW_WIDTH : CONST.REPORT.TRANSACTION_PREVIEW.CAROUSEL.MIN_WIDE_WIDTH;
 
-    const {isPaidAnimationRunning, isApprovedAnimationRunning, isSubmittingAnimationRunning, stopAnimation, startAnimation, startApprovedAnimation, startSubmittingAnimation} =
+    const {isPaidAnimationRunning, isApprovedAnimationRunning, isSubmittingAnimationRunning, stopAnimation, startPaidAnimation, startApprovedAnimation, startSubmittedAnimation} =
         usePaymentAnimations();
 
     const managerID = iouReport?.managerID ?? action.childManagerAccountID ?? CONST.DEFAULT_NUMBER_ID;
@@ -253,9 +253,9 @@ function MoneyRequestReportPreviewProvider({
         onPaymentOptionsShow,
         onPaymentOptionsHide,
         stopAnimation,
-        startAnimation,
+        startPaidAnimation,
         startApprovedAnimation,
-        startSubmittingAnimation,
+        startSubmittedAnimation,
         goToPrevious,
         goToNext,
     };

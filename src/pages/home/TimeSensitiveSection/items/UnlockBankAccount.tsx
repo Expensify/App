@@ -1,11 +1,9 @@
 import BaseWidgetItem from '@components/BaseWidgetItem';
 
 import useConfirmModal from '@hooks/useConfirmModal';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 
 import {pressLockedBankAccount} from '@libs/actions/BankAccounts';
@@ -16,7 +14,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {accountIDSelector} from '@selectors/Session';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 type UnlockBankAccountProps = {
     /** The ID of the locked bank account */
@@ -29,16 +29,8 @@ type UnlockBankAccountProps = {
 function UnlockBankAccount({bankAccountID, policyName}: UnlockBankAccountProps) {
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['BankLock']);
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
-    const isSelfTourViewed = guidedSetupAndTourStatus?.isSelfTourViewed;
-    const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
-    const [unlockRequestedAt] = useOnyx(`${ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED}${bankAccountID}`);
-    const [initiatingBankAccountUnlock] = useOnyx(ONYXKEYS.INITIATING_BANK_ACCOUNT_UNLOCK);
     const {showConfirmModal} = useConfirmModal();
 
     const title = policyName ? translate('homePage.timeSensitiveSection.unlockBankAccount.workspaceTitle') : translate('homePage.timeSensitiveSection.unlockBankAccount.personalTitle');
@@ -47,11 +39,21 @@ function UnlockBankAccount({bankAccountID, policyName}: UnlockBankAccountProps) 
         ? translate('homePage.timeSensitiveSection.unlockBankAccount.workspaceSubtitle', {policyName})
         : translate('homePage.timeSensitiveSection.unlockBankAccount.personalSubtitle');
 
-    const handleCtaPress = () => {
+    const unlockBankAccount = async () => {
+        const [unlockRequestedAt, conciergeReportID, initiatingBankAccountUnlock, introSelected, onboarding, session] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED}${bankAccountID}`,
+            ONYXKEYS.CONCIERGE_REPORT_ID,
+            ONYXKEYS.INITIATING_BANK_ACCOUNT_UNLOCK,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.SESSION,
+        ]);
         if (unlockRequestedAt) {
             showUnlockAlreadyRequestedModal(showConfirmModal, translate);
             return;
         }
+        const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
+        const currentUserAccountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
         pressLockedBankAccount(bankAccountID, translate, conciergeReportID, delegateAccountID, initiatingBankAccountUnlock);
         navigateToConciergeChat({conciergeReportID, introSelected, currentUserAccountID, isSelfTourViewed, hasCompletedGuidedSetupFlow, conciergePersonalDetails});
     };
@@ -64,7 +66,7 @@ function UnlockBankAccount({bankAccountID, policyName}: UnlockBankAccountProps) 
             title={title}
             subtitle={subtitle}
             ctaText={translate('homePage.timeSensitiveSection.ctaFix')}
-            onCtaPress={handleCtaPress}
+            onCtaPress={unlockBankAccount}
             buttonVariant={CONST.BUTTON_VARIANT.DANGER}
         />
     );

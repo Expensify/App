@@ -318,7 +318,7 @@ function updateMaxErrors(
     }
 
     if (options.verbose || options.keepRules !== 'all') {
-        for (const [ruleID, maxErrorCount] of [...maxErrors]) {
+        for (const [ruleID, maxErrorCount] of maxErrors) {
             const shouldRemove = maxErrorCount === 0 || !ruleToErrorCount.has(ruleID);
             if (!shouldRemove) {
                 continue;
@@ -458,7 +458,7 @@ async function applySeatbelt(messages: LintMessage[], options: SeatbeltOptions, 
     // Dead-row prune: drop baseline rows whose source file no longer exists.
     // Native fix for justjake/eslint-seatbelt#15 — previously a post-hoc pass in scripts/lint.ts.
     let pruned = 0;
-    for (const relativeFilename of [...data.keys()]) {
+    for (const relativeFilename of data.keys()) {
         const absolute = FileUtils.toAbsolutePath(options.seatbeltFile, relativeFilename);
         if (await file(absolute).exists()) {
             continue;

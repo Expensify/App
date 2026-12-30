@@ -26,6 +26,7 @@ import React, {createRef} from 'react';
 import {Dimensions} from 'react-native';
 
 import createMock from '../utils/createMock';
+import {callDimensionsChangeHandler} from '../utils/ReactNativeMockUtils';
 
 jest.mock('@components/PopoverWithMeasuredContent', () => jest.fn(({children}: PopoverWithMeasuredContentProps) => children));
 jest.mock('@components/EmojiPicker/EmojiPickerMenu', () => jest.fn(() => null));
@@ -163,7 +164,7 @@ describe('EmojiPicker anchors', () => {
         }
 
         // When resize occurs with a live anchor, the real measurement updates the default bottom-right position
-        await act(async () => resize({window: Dimensions.get('window'), screen: Dimensions.get('screen')}));
+        await act(async () => callDimensionsChangeHandler(resize, {window: Dimensions.get('window'), screen: Dimensions.get('screen')}));
         expect(getRenderedPopover().anchorPosition).toEqual({horizontal: 80, vertical: 20});
         jest.mocked(useResponsiveLayout).mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: true}));
         rerender(<EmojiPicker ref={ref} />);
@@ -173,7 +174,7 @@ describe('EmojiPicker anchors', () => {
             throw new Error('Expected an installed dimensions listener');
         }
         x = 90;
-        await act(async () => liveNarrowResize({window: Dimensions.get('window'), screen: Dimensions.get('screen')}));
+        await act(async () => callDimensionsChangeHandler(liveNarrowResize, {window: Dimensions.get('window'), screen: Dimensions.get('screen')}));
         expect(getRenderedPopover().anchorPosition).toEqual({horizontal: 120, vertical: 20});
         expect(getRenderedPopover().isVisible).toBe(true);
         act(() => ref.current?.resetEmojiPopoverAnchor());
@@ -184,7 +185,7 @@ describe('EmojiPicker anchors', () => {
         if (!narrowResize) {
             throw new Error('Expected an installed dimensions listener');
         }
-        act(() => narrowResize({window: Dimensions.get('window'), screen: Dimensions.get('screen')}));
+        act(() => callDimensionsChangeHandler(narrowResize, {window: Dimensions.get('window'), screen: Dimensions.get('screen')}));
         expect(getRenderedPopover().isVisible).toBe(true);
         jest.mocked(useResponsiveLayout).mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: false}));
         rerender(<EmojiPicker ref={ref} />);
@@ -193,7 +194,7 @@ describe('EmojiPicker anchors', () => {
         if (!wideResize) {
             throw new Error('Expected an installed dimensions listener');
         }
-        act(() => wideResize({window: Dimensions.get('window'), screen: Dimensions.get('screen')}));
+        act(() => callDimensionsChangeHandler(wideResize, {window: Dimensions.get('window'), screen: Dimensions.get('screen')}));
 
         // Then losing an anchor closes the wide picker, while the narrow picker survived the keyboard resize
         expect(getRenderedPopover().isVisible).toBe(false);

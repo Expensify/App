@@ -7,7 +7,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MapboxAccessToken} from '@src/types/onyx';
 
-import type {NativeEventSubscription} from 'react-native';
+import type {EventSubscription} from 'react-native';
 import type {Connection} from 'react-native-onyx';
 
 import {isAfter} from 'date-fns';
@@ -25,7 +25,7 @@ Onyx.connectWithoutView({
 
 let tokenConnection: Connection | null;
 let unsubscribeReachability: (() => void) | null = null;
-let appStateSubscription: NativeEventSubscription | null;
+let appStateSubscription: EventSubscription | null;
 let currentToken: MapboxAccessToken | undefined;
 let refreshTimeoutID: NodeJS.Timeout | undefined;
 let isCurrentlyFetchingToken = false;

@@ -49,7 +49,7 @@ describe('Insights chart summary', () => {
         // Then the total and count still render, but there is no average to show
         expect(screen.getByText('$0.00')).toBeOnTheScreen();
         expect(screen.getByText('0 expenses')).toBeOnTheScreen();
-        expect(screen.queryByText(/average/)).not.toBeOnTheScreen();
+        expect(screen.queryByText(/per expense/)).not.toBeOnTheScreen();
     });
 
     it('shows a localized average and labels the comparison with its direction', async () => {
@@ -61,7 +61,7 @@ describe('Insights chart summary', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the average follows the app's currency formatting and the comparison exposes its direction
-        expect(screen.getByText('2 expenses • $50.00 average')).toBeOnTheScreen();
+        expect(screen.getByText('2 expenses • $50.00 per expense')).toBeOnTheScreen();
         expect(screen.getByText('50% vs previous period', {includeHiddenElements: true})).toBeOnTheScreen();
         expect(screen.getByRole('group', {name: 'Down 50% vs previous period'})).toBeOnTheScreen();
     });

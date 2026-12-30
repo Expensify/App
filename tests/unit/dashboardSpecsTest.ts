@@ -40,6 +40,22 @@ describe('Insights dashboard charts', () => {
     });
 });
 
+describe('getPoliciesInScope', () => {
+    it('skips partial policy records without an ID', () => {
+        // Given a loaded workspace and a partial record that Onyx holds without an ID
+        const policies = {
+            [`${ONYXKEYS.COLLECTION.POLICY}loaded`]: {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE), id: 'loaded'},
+            [`${ONYXKEYS.COLLECTION.POLICY}partial`]: {...createRandomPolicy(2, CONST.POLICY.TYPE.CORPORATE), id: ''},
+        };
+
+        // When getting the workspaces in scope with no workspace filter
+        const policiesInScope = getPoliciesInScope(policies, []);
+
+        // Then only the loaded workspace counts, so drill-down queries never get an undefined workspace ID
+        expect(policiesInScope.map(({id}) => id)).toEqual(['loaded']);
+    });
+});
+
 describe('getChartSpec', () => {
     it('points a chart with a violation stage control at the given stage', () => {
         // Given Top violations, which counts the submitters' violations until a stage is picked

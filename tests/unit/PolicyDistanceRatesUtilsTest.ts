@@ -1,6 +1,8 @@
 import {
+    getCurrentFuelBandGovernmentRates,
     getCurrentGovernmentMileageRate,
     getDefaultEuroDistanceRateCountry,
+    getDeleteDistanceRatesPrompt,
     getDistanceExpenseTypeForPolicy,
     getDistanceRateCountryForCurrency,
     getDistanceRateNameError,
@@ -13,19 +15,23 @@ import {
     getGovernmentRateSeries,
     getGovernmentRateNote,
     getNoGovernmentRateNote,
+    getUKFuelVATTaxRateCode,
     hasGovernmentRateNote,
     hasGovernmentRateForCurrency,
     isCurrencySupportedForAutoUpdate,
     isGovernmentRateCountry,
     isGovernmentRateUnmodified,
     isMapOrGPSRequired,
+    shouldAddUKFuelVATTaxRate,
+    shouldDeletingRatesTurnOffAutoUpdate,
+    validateCreateDistanceRateForm,
     validateRateValue,
     validateTaxClaimableValue,
 } from '@libs/PolicyDistanceRatesUtils';
 
 import CONST from '@src/CONST';
 import type {CurrencyList, GovernmentMileageRate, Policy} from '@src/types/onyx';
-import type {GovernmentRateSnapshot, Rate} from '@src/types/onyx/Policy';
+import type {CustomUnit, GovernmentRateSnapshot, Rate} from '@src/types/onyx/Policy';
 
 import createRandomPolicy from '../utils/collections/policies';
 import {translateLocal} from '../utils/TestHelper';
@@ -67,13 +73,13 @@ describe('PolicyDistanceRatesUtils', () => {
     });
 
     describe('validateTaxClaimableValue', () => {
-        it('should return an error when taxClaimableValue is equal to tax rate', () => {
+        it('should return an error only when taxClaimableValue is more than the rate', () => {
             // Given a tax claimable value inserted for a distance rate
 
-            // When the taxClaimableValue is equal to the tax rate
+            // When the taxClaimableValue is equal to the rate, which the backend accepts
             const validate = validateTaxClaimableValue({taxClaimableValue: '0.70'}, {rate: 70, customUnitRateID: ''}, translateLocal);
-            // Then validateTaxClaimableValue will return an error.
-            expect(validate.taxClaimableValue).toBeDefined();
+            // Then validateTaxClaimableValue will not return an error.
+            expect(validate.taxClaimableValue).toBeUndefined();
 
             // When the taxClaimableValue is greater than the tax rate
             const validate2 = validateTaxClaimableValue({taxClaimableValue: '0.72'}, {rate: 70, customUnitRateID: ''}, translateLocal);
@@ -84,6 +90,14 @@ describe('PolicyDistanceRatesUtils', () => {
             const validate3 = validateTaxClaimableValue({taxClaimableValue: '0.65'}, {rate: 70, customUnitRateID: ''}, translateLocal);
             // Then validateTaxClaimableValue will not return an error.
             expect(validate3.taxClaimableValue).toBeUndefined();
+        });
+
+        it('should return an error for any taxClaimableValue on a $0 rate', () => {
+            // Given a $0 distance rate, which has nothing to reclaim
+            // When a reclaimable amount of 0 is entered, which would be equal to the rate
+            const validate = validateTaxClaimableValue({taxClaimableValue: '0'}, {rate: 0, customUnitRateID: ''}, translateLocal);
+            // Then it is still rejected, since saving it would silently drop the value
+            expect(validate.taxClaimableValue).toBeDefined();
         });
     });
 
@@ -291,6 +305,9 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(getGovernmentRateCountryForCurrency('NOK')).toBe('NO');
             expect(getGovernmentRateCountryForCurrency('SEK')).toBe('SE');
             expect(getGovernmentRateCountryForCurrency('ZAR')).toBe('ZA');
+            expect(getGovernmentRateCountryForCurrency('CHF')).toBe('CH');
+            expect(getGovernmentRateCountryForCurrency('DKK')).toBe('DK');
+            expect(getGovernmentRateCountryForCurrency('PLN')).toBe('PL');
         });
 
         it('should return undefined for an unsupported or missing currency', () => {
@@ -309,7 +326,12 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(isCurrencySupportedForAutoUpdate('NOK')).toBe(true);
             expect(isCurrencySupportedForAutoUpdate('SEK')).toBe(true);
             expect(isCurrencySupportedForAutoUpdate('ZAR')).toBe(true);
+            expect(isCurrencySupportedForAutoUpdate('CHF')).toBe(true);
+            expect(isCurrencySupportedForAutoUpdate('DKK')).toBe(true);
+            expect(isCurrencySupportedForAutoUpdate('PLN')).toBe(true);
             expect(isCurrencySupportedForAutoUpdate('NZD')).toBe(false);
+            expect(isCurrencySupportedForAutoUpdate('ILS')).toBe(false);
+            expect(isCurrencySupportedForAutoUpdate('MXN')).toBe(false);
             expect(isCurrencySupportedForAutoUpdate(undefined)).toBe(false);
         });
     });
@@ -342,6 +364,9 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(getExpectedUnitForCurrency('NOK')).toBe('km');
             expect(getExpectedUnitForCurrency('SEK')).toBe('km');
             expect(getExpectedUnitForCurrency('ZAR')).toBe('km');
+            expect(getExpectedUnitForCurrency('CHF')).toBe('km');
+            expect(getExpectedUnitForCurrency('DKK')).toBe('km');
+            expect(getExpectedUnitForCurrency('PLN')).toBe('km');
         });
 
         it('should return undefined for an unsupported currency', () => {
@@ -407,6 +432,127 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(hasGovernmentRateForCurrency(usRatePolicy)).toBe(false);
             expect(hasGovernmentRateForCurrency(customRatePolicy)).toBe(false);
             expect(hasGovernmentRateForCurrency(deletedRatePolicy)).toBe(false);
+        });
+
+        it('ignores a copied rate whose period is over, so a new one can be added', () => {
+            // Given a US workspace left with last period's rate after the admin deleted the current one
+            const getPolicy = (governmentRate: GovernmentRateSnapshot) => buildPolicy(CONST.CURRENCY.USD, {attributes: {governmentRate}});
+            const endedRatePolicy = getPolicy({sourceRateID: 'US_2026-01-01', startDate: '2026-01-01', endDate: '2026-06-30'});
+            const editedRatePolicy = getPolicy({sourceRateID: 'US_2026-01-01', startDate: '2026-01-01'});
+            const publishedRates: GovernmentMileageRate[] = [{sourceRateID: 'US_2026-07-01', currency: CONST.CURRENCY.USD, name: '7/1/26 United States', rate: 76, startDate: '2026-07-01'}];
+
+            // When we check for a government rate
+            // Then the ended rate doesn't count, and the published rates show that the edited one was replaced
+            expect(hasGovernmentRateForCurrency(endedRatePolicy, publishedRates, '2026-12-28')).toBe(false);
+            expect(hasGovernmentRateForCurrency(editedRatePolicy, publishedRates, '2026-12-28')).toBe(false);
+
+            // And the edited rate still counts before its successor starts
+            expect(hasGovernmentRateForCurrency(editedRatePolicy, publishedRates, '2026-06-30')).toBe(true);
+        });
+    });
+
+    describe('shouldDeletingRatesTurnOffAutoUpdate', () => {
+        const today = '2026-12-09';
+        const getRate = (customUnitRateID: string, governmentRate?: GovernmentRateSnapshot): Rate => ({
+            customUnitRateID,
+            rate: 50,
+            currency: CONST.CURRENCY.EUR,
+            enabled: true,
+            attributes: governmentRate ? {governmentRate} : undefined,
+        });
+        const customUnit: CustomUnit = {
+            customUnitID: 'distance',
+            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS},
+            rates: {
+                germany2025: getRate('germany2025', {sourceRateID: 'DE_2025-01-01', rate: 30, startDate: '2025-01-01', endDate: '2025-12-31'}),
+                germany2026: getRate('germany2026', {sourceRateID: 'DE_2026-01-01', rate: 30, startDate: '2026-01-01', endDate: '2026-12-31'}),
+                germany2027: getRate('germany2027', {sourceRateID: 'DE_2027-01-01', rate: 32, startDate: '2027-01-01'}),
+                spain2026: getRate('spain2026', {sourceRateID: 'ES_2026-01-01', rate: 26, startDate: '2026-01-01'}),
+                custom: getRate('custom'),
+            },
+        };
+        const policy: Policy = {
+            ...createRandomPolicy(0),
+            outputCurrency: CONST.CURRENCY.EUR,
+            shouldAutoUpdateGovernmentDistanceRates: true,
+            autoUpdateGovernmentRateCountry: 'DE',
+        };
+
+        it('is true when the selection includes a government rate in effect today or starting later', () => {
+            // Given a German workspace that auto-updates its government rates
+            // When the admin deletes the current German rate along with a custom one, or the one that starts next year
+            // Then the delete modal warns that auto-update will turn off, since auto-update keeps those rates on the workspace
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnit, ['custom', 'germany2026'], today)).toBe(true);
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnit, ['germany2027'], today)).toBe(true);
+        });
+
+        it('is false for past rates, other countries and custom rates', () => {
+            // Given the same German workspace
+            // When the admin deletes the rate that ended last year, a Spanish rate from before a country switch and a custom rate
+            // Then the plain delete modal is shown, because auto-update stays on
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnit, ['germany2025', 'spain2026', 'custom'], today)).toBe(false);
+        });
+
+        it('treats a rate without an end date as in effect until a later rate from its series starts', () => {
+            // Given German rates the admin edited while each was the latest, which the server leaves without an end date once the next rate is added
+            const customUnitWithEditedRates: CustomUnit = {
+                ...customUnit,
+                rates: {
+                    ...customUnit.rates,
+                    germany2024: getRate('germany2024', {sourceRateID: 'DE_2024-01-01', rate: 30, startDate: '2024-01-01'}),
+                    germany2026: getRate('germany2026', {sourceRateID: 'DE_2026-01-01', rate: 30, startDate: '2026-01-01'}),
+                },
+            };
+
+            // When the admin deletes the 2024 rate, which the 2025 rate replaced, or the 2026 rate, which the 2027 rate replaces next year
+            // Then only deleting the 2026 rate turns auto-update off, since it is still in effect
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnitWithEditedRates, ['germany2024'], today)).toBe(false);
+            expect(shouldDeletingRatesTurnOffAutoUpdate(policy, customUnitWithEditedRates, ['germany2026'], today)).toBe(true);
+        });
+
+        it('is false when auto-update is already off', () => {
+            // Given a workspace with auto-update off
+            // When the admin deletes the current government rate
+            // Then there is no setting to turn off, so the plain modal is shown
+            expect(shouldDeletingRatesTurnOffAutoUpdate({...policy, shouldAutoUpdateGovernmentDistanceRates: false}, customUnit, ['germany2026'], today)).toBe(false);
+        });
+    });
+
+    describe('getDeleteDistanceRatesPrompt', () => {
+        const customUnit: CustomUnit = {
+            customUnitID: 'distance',
+            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+            rates: {
+                past: {
+                    customUnitRateID: 'past',
+                    rate: 57.5,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2020-01-01', startDate: '2020-01-01', endDate: '2020-12-31'}},
+                },
+                latest: {customUnitRateID: 'latest', rate: 56, currency: 'USD', enabled: true, attributes: {governmentRate: {sourceRateID: 'US_2021-01-01', startDate: '2021-01-01'}}},
+                custom: {customUnitRateID: 'custom', rate: 50, currency: 'USD', enabled: true},
+            },
+        };
+        const policy: Policy = {...createRandomPolicy(0), outputCurrency: 'USD', shouldAutoUpdateGovernmentDistanceRates: true};
+
+        it('warns that auto-update turns off when the latest government rate is among the deleted rates', () => {
+            // Given a US workspace that auto-updates its government rates
+            // When the admin is about to delete the latest government rate, alone or with a custom rate
+            // Then the prompt warns about auto-update, in the plural when there are several rates
+            expect(getDeleteDistanceRatesPrompt(translateLocal, policy, customUnit, ['latest'])).toBe(translateLocal('workspace.distanceRates.areYouSureDeleteGovernmentRate', {count: 1}));
+            expect(getDeleteDistanceRatesPrompt(translateLocal, policy, customUnit, ['custom', 'latest'])).toBe(
+                translateLocal('workspace.distanceRates.areYouSureDeleteGovernmentRate', {count: 2}),
+            );
+        });
+
+        it('uses the plain prompt when auto-update stays on', () => {
+            // Given the same workspace
+            // When the admin is about to delete only the rate that ended in 2020 and a custom rate
+            // Then the plain prompt is shown, since deleting them keeps auto-update on
+            expect(getDeleteDistanceRatesPrompt(translateLocal, policy, customUnit, ['past', 'custom'])).toBe(translateLocal('workspace.distanceRates.areYouSureDelete', {count: 2}));
         });
     });
 
@@ -673,6 +819,120 @@ describe('PolicyDistanceRatesUtils', () => {
         });
     });
 
+    describe('getCurrentFuelBandGovernmentRates', () => {
+        it('picks the current rate of each fuel band in the order the bands are listed', () => {
+            // Given two quarters of two fuel bands, a future quarter, the standard UK rate and another currency's rate
+            const rates: GovernmentMileageRate[] = [
+                {sourceRateID: 'GB_DIESEL_1600CC_2026-06-01', currency: 'GBP', name: 'Diesel', rate: 45, startDate: '2026-06-01', taxClaimablePercentage: 0.3},
+                {sourceRateID: 'GB_PETROL_1400CC_2026-06-01', currency: 'GBP', name: 'Petrol', rate: 45, startDate: '2026-06-01', taxClaimablePercentage: 0.28},
+                {sourceRateID: 'GB_DIESEL_1600CC_2026-09-01', currency: 'GBP', name: 'Diesel', rate: 45, startDate: '2026-09-01', taxClaimablePercentage: 0.33},
+                {sourceRateID: 'GB_DIESEL_1600CC_2026-12-01', currency: 'GBP', name: 'Diesel', rate: 45, startDate: '2026-12-01', taxClaimablePercentage: 0.35},
+                {sourceRateID: 'GB_2026-04-06', currency: 'GBP', name: '2026 UK', rate: 45, startDate: '2026-04-06'},
+                {sourceRateID: 'DE_2026-01-01', currency: 'EUR', name: '2026 Germany', rate: 30, startDate: '2026-01-01'},
+            ];
+
+            // When we look up the bands in effect on a date in November 2026
+            const currentRates = getCurrentFuelBandGovernmentRates(rates, 'GBP', '2026-11-11');
+
+            // Then each band shows once with its latest started quarter, so the table matches the bands saving adds
+            expect(currentRates.map((rate) => rate.sourceRateID)).toEqual(['GB_DIESEL_1600CC_2026-09-01', 'GB_PETROL_1400CC_2026-06-01']);
+        });
+    });
+
+    describe('getUKFuelVATTaxRateCode', () => {
+        it('picks the first enabled 20% tax rate whatever its name', () => {
+            // Given a disabled 20% rate, a 5% rate and an enabled 20% rate an integration imported
+            const policy = {
+                ...createRandomPolicy(1),
+                taxRates: {
+                    name: 'Tax',
+                    defaultExternalID: 'EXEMPT',
+                    defaultValue: '0%',
+                    foreignTaxDefault: 'EXEMPT',
+                    taxes: {
+                        OLD_VAT: {name: 'Old VAT', value: '20%', isDisabled: true},
+                        REDUCED: {name: 'Reduced', value: '5%'},
+                        XERO_VAT: {name: '20% (VAT on Expenses)', value: '20%'},
+                    },
+                },
+            } satisfies Policy;
+
+            // When we look for the rate VAT on fuel links to
+            // Then the enabled 20% rate is used, because a disabled rate can't be picked on an expense
+            expect(getUKFuelVATTaxRateCode(policy)).toBe('XERO_VAT');
+        });
+
+        it('returns undefined when the workspace has no enabled 20% rate', () => {
+            // Given a workspace with only a 5% rate
+            const policy = {
+                ...createRandomPolicy(1),
+                taxRates: {name: 'Tax', defaultExternalID: 'REDUCED', defaultValue: '5%', foreignTaxDefault: 'REDUCED', taxes: {REDUCED: {name: 'Reduced', value: '5%'}}},
+            } satisfies Policy;
+
+            // When we look for the rate VAT on fuel links to
+            // Then there is none, so Add rate offers to add Standard VAT (20%) instead
+            expect(getUKFuelVATTaxRateCode(policy)).toBeUndefined();
+        });
+    });
+
+    describe('shouldAddUKFuelVATTaxRate', () => {
+        const reducedOnly = {name: 'Tax', defaultExternalID: 'REDUCED', defaultValue: '5%', foreignTaxDefault: 'REDUCED', taxes: {REDUCED: {name: 'Reduced', value: '5%'}}};
+
+        it('adds the rate for a government rate even when taxes are already on', () => {
+            // Given a workspace with taxes on and only a 5% rate
+            const policy = {...createRandomPolicy(1), tax: {trackingEnabled: true}, taxRates: reducedOnly} satisfies Policy;
+
+            // When VAT on fuel is reclaimed on a government rate
+            // Then Standard VAT (20%) is added, because the fuel bands need a 20% rate
+            expect(shouldAddUKFuelVATTaxRate(policy, true, true)).toBe(true);
+
+            // And a custom rate doesn't add it, because the admin picks one of the existing rates
+            expect(shouldAddUKFuelVATTaxRate(policy, true, false)).toBe(false);
+        });
+
+        it('adds nothing when VAT on fuel is not reclaimed', () => {
+            // Given a workspace with taxes off
+            const policy = {...createRandomPolicy(1), tax: {trackingEnabled: false}} satisfies Policy;
+
+            // When VAT on fuel is not reclaimed
+            // Then no rate is added for either kind
+            expect(shouldAddUKFuelVATTaxRate(policy, false, true)).toBe(false);
+            expect(shouldAddUKFuelVATTaxRate(policy, false, false)).toBe(false);
+        });
+    });
+    describe('validateCreateDistanceRateForm with VAT reclaim', () => {
+        const values = {name: 'Field team', rate: '0.20', startDate: '', endDate: ''};
+
+        it('requires a tax reclaimable amount', () => {
+            // Given a UK custom rate reclaiming VAT with a zero tax reclaimable amount
+            // When the form is validated
+            const errors = validateCreateDistanceRateForm({...values, taxClaimableValue: '0'}, (digit) => digit, translateLocal, [], 'GBP', true);
+
+            // Then the amount is required, since a zero amount reclaims nothing
+            expect(errors.taxClaimableValue).toBe(translateLocal('workspace.distanceRates.errors.taxReclaimableRequired'));
+        });
+
+        it('rejects an amount more than the rate and allows one equal to it', () => {
+            // Given a £0.20 rate
+            // When the tax reclaimable amount is above it, then equal to it
+            const aboveErrors = validateCreateDistanceRateForm({...values, taxClaimableValue: '0.21'}, (digit) => digit, translateLocal, [], 'GBP', true);
+            const equalErrors = validateCreateDistanceRateForm({...values, taxClaimableValue: '0.20'}, (digit) => digit, translateLocal, [], 'GBP', true);
+
+            // Then only the amount above the rate is an error, and it names the rate
+            expect(aboveErrors.taxClaimableValue).toBe(translateLocal('workspace.distanceRates.errors.taxReclaimableMoreThanRate', '£0.20'));
+            expect(equalErrors.taxClaimableValue).toBeUndefined();
+        });
+
+        it("skips the amount when the rate doesn't reclaim VAT", () => {
+            // Given a rate with VAT reclaim off and no tax reclaimable amount
+            // When the form is validated
+            const errors = validateCreateDistanceRateForm({...values, taxClaimableValue: ''}, (digit) => digit, translateLocal, [], 'GBP');
+
+            // Then there's no tax error, because the field isn't shown
+            expect(errors.taxClaimableValue).toBeUndefined();
+        });
+    });
+
     describe('getNoGovernmentRateNote', () => {
         it('explains the missing government rate for each kind of country', () => {
             // Given a country with its own note, a country without one, and an unknown country
@@ -694,6 +954,10 @@ describe('PolicyDistanceRatesUtils', () => {
             // Then the note is shown without waiting for the rate
             expect(hasGovernmentRateNote('NO')).toBe(true);
             expect(getGovernmentRateNote(translateLocal, 'NO', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.NO'));
+            expect(hasGovernmentRateNote('DK')).toBe(true);
+            expect(getGovernmentRateNote(translateLocal, 'DK', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.DK'));
+            expect(hasGovernmentRateNote('PL')).toBe(true);
+            expect(getGovernmentRateNote(translateLocal, 'PL', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.PL'));
         });
 
         it('builds the Belgium and Sweden notes from the rate once it loads', () => {

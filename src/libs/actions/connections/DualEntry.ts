@@ -15,6 +15,9 @@ import type {
     UpdateDualEntryFieldMappingParams,
     UpdateDualEntryFxExpenseAccountParams,
     UpdateDualEntrySettlementsAccountParams,
+    UpdateDualEntrySettlementStreamBankAccountParams,
+    UpdateDualEntrySettlementStreamCardAccountParams,
+    UpdateDualEntrySettlementStreamEnabledParams,
     UpdateDualEntrySubsidiaryParams,
     UpdateDualEntrySyncExpensifyCardSettlementsParams,
     UpdateDualEntrySyncReimbursedReportsParams,
@@ -28,12 +31,14 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {DualEntryAccount, DualEntryAutoSync, DualEntryCoding, DualEntryConnectionsConfig, DualEntryExport, DualEntrySync} from '@src/types/onyx/Policy';
+import type {DualEntryAccount, DualEntryAutoSync, DualEntryCoding, DualEntryConnectionsConfig, DualEntryExport, DualEntrySync, SettlementStreamKey} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
+
+import prepareSettlementStreamOnyxData from './prepareSettlementStreamOnyxData';
 
 function connectToDualEntry(policyID: string, apiKey: string) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
@@ -749,6 +754,57 @@ function updateDualEntrySettlementsAccount(
     write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENTS_ACCOUNT, parameters, onyxData);
 }
 
+function updateDualEntrySettlementStreamEnabled(policyID: string, streamKey: SettlementStreamKey, enabled: boolean, oldEnabled?: boolean) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED,
+        enabled,
+        oldEnabled ?? null,
+    );
+    const parameters: UpdateDualEntrySettlementStreamEnabledParams = {
+        policyID,
+        settlementStream: streamKey,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_ENABLED, parameters, onyxData);
+}
+
+function updateDualEntrySettlementStreamBankAccount(policyID: string, streamKey: SettlementStreamKey, bankAccountID: DualEntryAccount['id'], oldBankAccountID?: DualEntryAccount['id']) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID,
+        bankAccountID,
+        oldBankAccountID ?? null,
+    );
+    const parameters: UpdateDualEntrySettlementStreamBankAccountParams = {
+        policyID,
+        settlementStream: streamKey,
+        settlementsBankAccountID: bankAccountID,
+    };
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_BANK_ACCOUNT, parameters, onyxData);
+}
+
+function updateDualEntrySettlementStreamCardAccount(policyID: string, streamKey: SettlementStreamKey, cardAccountID: DualEntryAccount['id'], oldCardAccountID?: DualEntryAccount['id']) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.DUALENTRY,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID,
+        cardAccountID,
+        oldCardAccountID ?? null,
+    );
+    const parameters: UpdateDualEntrySettlementStreamCardAccountParams = {
+        policyID,
+        settlementStream: streamKey,
+        settlementsCardAccountID: cardAccountID,
+    };
+    write(WRITE_COMMANDS.UPDATE_DUALENTRY_SETTLEMENT_STREAM_CARD_ACCOUNT, parameters, onyxData);
+}
+
 function updateDualEntrySyncTravelBillingSettlements(
     policyID: string,
     enabled: DualEntrySync['syncTravelInvoicingSettlements'],
@@ -841,6 +897,9 @@ export {
     updateDualEntryFxExpenseAccount,
     updateDualEntrySyncExpensifyCardSettlements,
     updateDualEntrySettlementsAccount,
+    updateDualEntrySettlementStreamEnabled,
+    updateDualEntrySettlementStreamBankAccount,
+    updateDualEntrySettlementStreamCardAccount,
     updateDualEntrySyncTravelBillingSettlements,
     updateDualEntryTravelBillingSettlementsAccount,
     updateDualEntryTravelBillingPayableAccount,

@@ -1,8 +1,8 @@
 import VICTORY_HTML_ELEMENT_MODELS from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/victoryHtmlElementModels';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
-import {TRenderEngine} from 'react-native-render-html';
+import {TRenderEngine} from '@native-html/render';
 
 const renderEngine = new TRenderEngine({
     customizeHTMLModels: (defaultModels) => ({

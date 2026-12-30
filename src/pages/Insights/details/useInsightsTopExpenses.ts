@@ -6,13 +6,16 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 
 import {getPositiveHasFilterValues, getViolationDisplayName, hasValuesIncludeViolationFilter} from '@libs/SearchQueryUtils';
-import {getSections, getSortedSections, getViolationNamesForTransaction, isSearchDataLoaded} from '@libs/SearchUIUtils';
+import {getSections, getSortedSections, getViolationNamesForTransaction, isSearchDataLoaded, isTransactionEntry} from '@libs/SearchUIUtils';
+import {isExpenseUnreported} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {CardList} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
@@ -22,32 +25,49 @@ import {getInsightsDetailsSectionState, INSIGHTS_DETAILS_SECTION_STATE} from './
 type TopExpenses = {
     expenses: TransactionListItemType[];
 
-    /** Labels of each expense's violations by transaction ID, undefined unless the query is narrowed to expenses with violations */
+    /** Labels of each expense's violations by transaction ID, when the query is narrowed to expenses with violations */
     violationsByTransactionID: Record<string, string[]> | undefined;
 
     state: InsightsDetailsSectionState;
 };
 
 /** Returns the largest expenses stored for a Spend table query, as Spend rows sorted by amount, with their violations when the query is narrowed to expenses with violations. */
-function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpenses {
+function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON> | undefined): TopExpenses {
     const {translate, localeCompare, formatPhoneNumber, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const {isOffline} = useNetwork();
     const session = useSession();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
-    const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`);
-    useShowSearchSnapshots([queryJSON.hash]);
+    const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON?.hash}`);
+    const snapshotData = snapshot?.data;
+    const cardList = usePersonalAndWorkspaceCardList((cards) => {
+        const expenseCards: CardList = {};
+        for (const key of Object.keys(snapshotData ?? {})) {
+            if (!isTransactionEntry(key)) {
+                continue;
+            }
+            const transaction = snapshotData?.[key];
+            const cardID = transaction?.cardID;
+            if (cardID && isExpenseUnreported(transaction) && cards[cardID]) {
+                expenseCards[cardID] = cards[cardID];
+            }
+        }
+        return expenseCards;
+    });
+    useShowSearchSnapshots(queryJSON ? [queryJSON.hash] : undefined);
 
+    // Whether the snapshot is ready, still loading, failed, or can't load offline
     const isLoaded = isSearchDataLoaded(snapshot, queryJSON);
     const hasErrors = !isEmptyObject(snapshot?.errors);
 
     const state = getInsightsDetailsSectionState({isOffline, isLoaded, hasErrors, responseJsonCode: snapshot?.search?.responseJsonCode});
 
-    if (!snapshot?.data || state !== INSIGHTS_DETAILS_SECTION_STATE.READY) {
+    if (!queryJSON || !snapshot?.data || state !== INSIGHTS_DETAILS_SECTION_STATE.READY) {
         return {expenses: [], violationsByTransactionID: undefined, state};
     }
 
+    // The snapshot's expenses as Spend rows, largest first
     const [sections] = getSections({
         dateFnsLocale,
         type: queryJSON.type,
@@ -58,9 +78,10 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
         formatPhoneNumber,
         bankAccountList: undefined,
         approvalRulesByPolicyID,
+        cardList,
         conciergeReportID,
         convertToDisplayString,
-        reportAttributesDerivedValue: undefined,
+        reportAttributes: undefined,
         // accountIDToName is only needed for task/report sections; insights only queries expenses.
         accountIDToName: undefined,
         queryJSON,
@@ -73,6 +94,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
         .filter((item): item is TransactionListItemType => !!item && 'transactionID' in item && item.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
         .slice(0, queryJSON.limit);
 
+    // Each expense's violations, for a query narrowed to expenses with violations
     const hasFilterValues = getPositiveHasFilterValues(queryJSON);
     if (!hasValuesIncludeViolationFilter(hasFilterValues)) {
         return {expenses, violationsByTransactionID: undefined, state};
@@ -82,8 +104,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
     const itemViolation = String(queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION)?.filters.at(0)?.value ?? '');
     const violationsByTransactionID = Object.fromEntries(
         expenses.map((expense) => {
-            const reportActions = Object.values(snapshot.data[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expense.reportID}`] ?? {});
-            const names = getViolationNamesForTransaction(reportActions, expense.transactionID, hasFilterValues);
+            const names = getViolationNamesForTransaction(expense, hasFilterValues);
             const otherLabels = [...names]
                 .filter((name) => name !== itemViolation)
                 .map((name) => getViolationDisplayName(name, translate))

@@ -1,5 +1,5 @@
 {
-    "description": "Owner of navigation paths on the host that serves both products: app (only New Expensify), shared (the experience cookie decides) or classic (only Expensify Classic). The file is meant to be mirrored in Expensify/App for its service worker paths, and both copies should stay identical.",
+    "description": "Owner of navigation paths on the host that serves both products: app (only New Expensify), shared (the experience cookie decides) or classic (only Expensify Classic). The experience router reads this file and checks its own routing against it.",
     "paths": {
         "/": "shared",
         "/?utm_source=x": "shared",

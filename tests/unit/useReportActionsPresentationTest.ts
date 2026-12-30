@@ -18,6 +18,37 @@ const older = buildSystemAction('older', {created: '2026-10-26 10:00:00.000'});
 const newer = buildSystemAction('newer', {created: '2026-10-26 10:01:00.000'});
 const backgroundUpdate = buildSystemAction('background', {created: '2026-10-26 10:02:00.000'});
 
+describe('row inputs', () => {
+    it('maps each action to its position in the actions it was given', () => {
+        // Given collapsible system messages, newest first
+        const visibleReportActions = [backgroundUpdate, newer, older];
+
+        // When the presentation is built
+        const {result} = renderHook(() => useReportActionsPresentation({visibleReportActions}));
+
+        // Then rows of a collapsed list can still find their position among all actions, which grouping with the previous message needs
+        expect([...result.current.canonicalIndexByReportActionID]).toEqual([
+            [backgroundUpdate.reportActionID, 0],
+            [newer.reportActionID, 1],
+            [older.reportActionID, 2],
+        ]);
+    });
+
+    it('keeps the same maps while its actions do not change', () => {
+        // Given a presentation of some actions
+        const initialProps: PresentationProps = {visibleReportActions: [newer, older]};
+        const {result, rerender} = renderHook((props: PresentationProps) => useReportActionsPresentation(props), {initialProps});
+        const {canonicalIndexByReportActionID, runsByAnchorReportActionID} = result.current;
+
+        // When the list renders again for an unrelated reason
+        rerender({...initialProps});
+
+        // Then the maps keep their identity, because new maps make the list render every row again
+        expect(result.current.canonicalIndexByReportActionID).toBe(canonicalIndexByReportActionID);
+        expect(result.current.runsByAnchorReportActionID).toBe(runsByAnchorReportActionID);
+    });
+});
+
 describe('system-message expansion focus', () => {
     beforeEach(() => jest.clearAllMocks());
 

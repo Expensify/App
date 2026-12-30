@@ -1,5 +1,6 @@
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
-import {hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
+import {hasApprovalWorkflowRules, hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -7,6 +8,7 @@ import type {Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {hasLoadedPolicyMembersSelector} from '@selectors/Policy';
 import {emailSelector} from '@selectors/Session';
 
 import useOnyx from './useOnyx';
@@ -21,11 +23,16 @@ function useHasApprovalWorkflowWithNonMemberApprover(policyID: string | undefine
     const {isBetaEnabled} = usePermissions();
     const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [hasLoadedMembers = false] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${getNonEmptyStringOnyxID(policyID)}`, {
+        selector: hasLoadedPolicyMembersSelector,
+    });
 
     const policyApprovalRules = usePolicyApprovalRules(policyID);
     const rules = isMultipleApproversBetaEnabled ? getApprovalWorkflowRulesForPolicy(policyApprovalRules, policyID) : undefined;
+    const hasPolicyApprovalWorkflowRules = hasApprovalWorkflowRules(policyApprovalRules, policyID);
 
-    const policySelector = (policy: OnyxEntry<Policy>) => hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, isMultipleApproversBetaEnabled});
+    const policySelector = (policy: OnyxEntry<Policy>) =>
+        hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, hasPolicyApprovalWorkflowRules, isMultipleApproversBetaEnabled, hasLoadedMembers});
     const [hasNonMemberApprover] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policySelector});
 
     return !!hasNonMemberApprover;
