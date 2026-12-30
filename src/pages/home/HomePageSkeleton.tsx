@@ -6,6 +6,7 @@ import SkeletonTextLine, {BAR_HEIGHT} from '@components/Skeletons/SkeletonTextLi
 import WidgetContainer from '@components/WidgetContainer';
 
 import useContainerWidth from '@hooks/useContainerWidth';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -20,6 +21,8 @@ import {View} from 'react-native';
 
 import {ICON_SLOT_SIZE, useWidgetSkeletonRowGeometry, WidgetSkeletonRowIcon} from './common/widgetSkeletonRow';
 import useInsightChartPaddingStyle from './InsightsSection/useInsightChartPaddingStyle';
+import SpendStat from './YourSpendSection/SpendStat';
+import SpendStatGrid from './YourSpendSection/SpendStatGrid';
 
 // The stacked pair of text lines the two-bar rows stand in for: a merchant line over a muted label line.
 const FIRST_LINE_HEIGHT = lineHeightScale.text;
@@ -34,11 +37,13 @@ const LOWER_BAR_WIDTH = 80;
 
 // Home's first insight, spend over time, is a line chart, which holds its loading spinner at this height.
 const SPINNER_CARD_HEIGHT = getCartesianChartHeight();
-const ROWS_PER_LIST_CARD = 3;
+// Reimbursements most often shows its two totals, "Awaiting approval" and "Repaid last 30 days".
+const STATS_PER_SPEND_CARD = 2;
 const ROWS_PER_TABLE_CARD = CONST.HOME.SECTION_VISIBLE_LIMIT;
 
 const CARD_TEST_ID = 'homePageSkeletonCard';
 const SPINNER_TEST_ID = 'homePageSkeletonSpinner';
+const SPEND_STAT_TEST_ID = 'homePageSkeletonSpendStat';
 
 const TWO_BAR_ROW_BAR_WIDTHS = [140, 110] as const;
 
@@ -143,20 +148,25 @@ function HomePageSkeletonCard({children, hasBottomPadding = true, subtitle}: Hom
     );
 }
 
-function HomePageSkeletonListCard() {
-    const styles = useThemeStyles();
-    const {iconTextGap, rowHeight, horizontalPadding} = useWidgetSkeletonRowGeometry();
-    const textLineGap = styles.gap1.gap;
+const SPEND_STAT_SKELETONS = Array.from({length: STATS_PER_SPEND_CARD}, (_, index) => (
+    <SpendStat.Skeleton
+        key={`stat-${index}`}
+        testID={SPEND_STAT_TEST_ID}
+    />
+));
+
+// Stands in for the spend section, a row of stats each showing a label above an amount.
+function HomePageSkeletonSpendCard() {
+    const {cardPaddingHorizontal} = useLayoutSpacing();
 
     return (
         <HomePageSkeletonCard>
-            <ItemListSkeletonView
-                shouldAnimate
-                fixedNumItems={ROWS_PER_LIST_CARD}
-                itemViewHeight={rowHeight}
-                itemViewStyle={styles.mr0}
-                renderSkeletonItem={({itemIndex}) => renderIconTwoBarRow({itemIndex, horizontalPadding, rowHeight, iconTextGap, textLineGap})}
-            />
+            <View style={cardPaddingHorizontal}>
+                <SpendStatGrid
+                    cards={[]}
+                    totals={SPEND_STAT_SKELETONS}
+                />
+            </View>
         </HomePageSkeletonCard>
     );
 }
@@ -215,10 +225,10 @@ function HomePageSkeletonSpinnerCard() {
 function HomePageSkeletonRowCards() {
     return (
         <>
-            <HomePageSkeletonListCard />
+            <HomePageSkeletonSpendCard />
             <HomePageSkeletonTableCard />
         </>
     );
 }
 
-export {HomePageSkeletonSpinnerCard, HomePageSkeletonRowCards, CARD_TEST_ID, SPINNER_TEST_ID};
+export {HomePageSkeletonSpinnerCard, HomePageSkeletonRowCards, CARD_TEST_ID, SPINNER_TEST_ID, SPEND_STAT_TEST_ID};

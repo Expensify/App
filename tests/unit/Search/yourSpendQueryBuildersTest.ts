@@ -6,7 +6,7 @@
  * - `cardID` uses the numeric card ID (not the card name)
  * - Date filter serializes as `date>YYYY-MM-DD` (not `dateAfter:`)
  */
-import {buildAwaitingApprovalQuery, buildCardGroupQuery, buildRecentCardTransactionsQuery, buildRepaidLast30DaysQuery} from '@pages/home/YourSpendSection/queries';
+import {buildAwaitingApprovalQuery, buildCardGroupQuery, buildCardsViewAllQuery, buildRecentCardTransactionsQuery, buildRepaidLast30DaysQuery} from '@pages/home/YourSpendSection/queries';
 
 import CONST from '@src/CONST';
 import {buildSearchQueryJSON, getFilterFromQuery} from '@src/libs/SearchQueryUtils';
@@ -169,7 +169,7 @@ describe('buildRecentCardTransactionsQuery', () => {
     let queryString: string;
 
     beforeEach(() => {
-        queryString = buildRecentCardTransactionsQuery(ACCOUNT_ID, CARD_ID);
+        queryString = buildRecentCardTransactionsQuery(ACCOUNT_ID, CARD_ID, false);
     });
 
     it('returns a non-empty query string', () => {
@@ -264,5 +264,60 @@ describe('buildCardGroupQuery', () => {
         // Then the row total covers the same window the tap-through will show
         expect(diffDays).toBeGreaterThanOrEqual(29);
         expect(diffDays).toBeLessThanOrEqual(31);
+    });
+});
+
+describe('reimbursable-only card queries', () => {
+    it('filters a personal card`s tap-through to reimbursable spend', () => {
+        // Given the query behind a personal card stat
+        const cardJSON = buildSearchQueryJSON(buildRecentCardTransactionsQuery(ACCOUNT_ID, CARD_ID, true));
+
+        // When its reimbursable filter is read back
+        // Then it keeps only reimbursable spend, matching the card group's reimbursable total the stat shows
+        expect(getFilterFromQuery(cardJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toEqual([CONST.SEARCH.BOOLEAN.YES]);
+    });
+
+    it('leaves the grouped query unfiltered, so one search serves company and personal cards', () => {
+        // Given the grouped query
+        const groupJSON = buildSearchQueryJSON(buildCardGroupQuery(ACCOUNT_ID));
+
+        // When its reimbursable filter is read back
+        // Then there is none, since personal cards read each group's reimbursable total instead
+        expect(getFilterFromQuery(groupJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toBeUndefined();
+    });
+});
+
+describe('buildCardsViewAllQuery', () => {
+    it('filters to every card passed in', () => {
+        // Given two cards, one of which Home does not show
+        const cardIDs = [CARD_ID, CARD_ID + 1];
+
+        // When the "View all" query is built
+        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, cardIDs, false));
+
+        // Then it filters by both cards so the hidden one is still reachable
+        expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID).value).toEqual(cardIDs.map(String));
+        expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM).value).toEqual([String(ACCOUNT_ID)]);
+    });
+
+    it('keeps non-reimbursable spend for company cards, matching their stats', () => {
+        // Given company cards, whose stats count all spend
+        // When the "View all" query is built for them
+        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID], false));
+
+        // Then it has no reimbursable filter that would hide part of that spend
+        expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toBeUndefined();
+        expect(getRawFiltersForKey(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID], false), CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE).at(0)?.operator).toBe(
+            CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN,
+        );
+    });
+
+    it('drops non-reimbursable spend for personal cards, matching their stats', () => {
+        // Given personal cards, whose stats count only reimbursable spend
+        // When the "View all" query is built for them
+        const queryJSON = buildSearchQueryJSON(buildCardsViewAllQuery(ACCOUNT_ID, [CARD_ID], true));
+
+        // Then it filters to reimbursable spend
+        expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE).value).toEqual([CONST.SEARCH.BOOLEAN.YES]);
     });
 });

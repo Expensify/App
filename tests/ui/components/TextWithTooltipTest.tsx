@@ -125,4 +125,40 @@ describe('TextWithTooltip (web)', () => {
         // Then the tooltip is disabled
         expect(screen.UNSAFE_getByType(Tooltip).props.shouldRender).toBe(false);
     });
+
+    it('reports hover only while the text is truncated, and always reports leaving', () => {
+        // Given text that fits its available width, with a caller listening for tooltip hover
+        const text = 'Text';
+        let offsetWidth = 200;
+        const onTooltipHoverChange = jest.fn();
+        render(
+            <WebTextWithTooltip
+                text={text}
+                shouldShowTooltip
+                onTooltipHoverChange={onTooltipHoverChange}
+            />,
+        );
+        const element: unknown = screen.getByText(text).parent?.instance;
+        Object.defineProperties(element, {
+            scrollWidth: {value: 100},
+            offsetWidth: {get: () => offsetWidth},
+            scrollHeight: {value: 20},
+            offsetHeight: {value: 20},
+        });
+
+        // When the pointer enters the text
+        fireEvent(screen.getByText(text), 'mouseEnter');
+
+        // Then nothing is reported, because text that fits has no tooltip to open
+        expect(onTooltipHoverChange).not.toHaveBeenCalled();
+
+        // When the text is truncated and the pointer enters it, then leaves
+        offsetWidth = 50;
+        fireEvent(screen.getByText(text), 'layout', {nativeEvent: {target: element}});
+        fireEvent(screen.getByText(text), 'mouseEnter');
+        fireEvent(screen.getByText(text), 'mouseLeave');
+
+        // Then the caller learns when the tooltip's hover starts and ends
+        expect(onTooltipHoverChange.mock.calls).toEqual([[true], [false]]);
+    });
 });

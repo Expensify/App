@@ -79,6 +79,10 @@ export default {
         marginHorizontal: -8,
     },
 
+    mhn3: {
+        marginHorizontal: -12,
+    },
+
     mhn4: {
         marginHorizontal: -16,
     },
@@ -361,6 +365,10 @@ export default {
 
     mtn2: {
         marginTop: -8,
+    },
+
+    mtn3: {
+        marginTop: -12,
     },
 
     mtn6: {
