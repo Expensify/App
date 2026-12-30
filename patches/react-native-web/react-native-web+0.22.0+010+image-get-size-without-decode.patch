@@ -1,0 +1,37 @@
+diff --git a/node_modules/react-native-web/dist/modules/ImageLoader/index.js b/node_modules/react-native-web/dist/modules/ImageLoader/index.js
+index 528723e..f926c9c 100644
+--- a/node_modules/react-native-web/dist/modules/ImageLoader/index.js
++++ b/node_modules/react-native-web/dist/modules/ImageLoader/index.js
+@@ -68,17 +68,21 @@ const ImageLoader = {
+ 		return id;
+ 	},
+ 	getSize(uri, success, failure) {
+-		const requestId = ImageLoader.generateRequestId();
+-		const request = ImageLoader.load(uri, requestId);
+-		const image = requests[`${requestId}`];
+-		const promise = request.then(() => {
+-			if (image != null && image.naturalHeight && image.naturalWidth) {
+-				return {
+-					width: image.naturalWidth,
+-					height: image.naturalHeight
+-				};
+-			}
+-			throw new Error(`Failed to get size for image: ${uri}`);
++		const promise = new Promise((resolve, reject) => {
++			const image = new window.Image();
++			image.onerror = () => reject(new Error(`Failed to load image: ${uri}`));
++			// The size is known once the file is loaded. Do not wait for image.decode(), which unpacks the whole picture.
++			image.onload = () => {
++				if (image.naturalHeight && image.naturalWidth) {
++					resolve({
++						width: image.naturalWidth,
++						height: image.naturalHeight
++					});
++					return;
++				}
++				reject(new Error(`Failed to get size for image: ${uri}`));
++			};
++			image.src = uri;
+ 		});
+ 		if (typeof success !== "function") {
+ 			return promise;
