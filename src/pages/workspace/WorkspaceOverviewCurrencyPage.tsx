@@ -60,7 +60,7 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
     };
 
     const applyCurrencySelection = (currencyCode: string) => {
-        applyWorkspaceCurrencyChange(currencyCode, {isForcedToChangeCurrency, shouldStartExpensifyCardEnrollment, backTo: isDynamicRoute ? backPath : undefined});
+        return applyWorkspaceCurrencyChange(currencyCode, {isForcedToChangeCurrency, shouldStartExpensifyCardEnrollment, backTo: isDynamicRoute ? backPath : undefined});
     };
 
     const onSelectCurrency = async (item: CurrencyListItem) => {
@@ -130,7 +130,8 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
             return false;
         }
 
-        applyCurrencySelection(item.currencyCode);
+        // When the next page opens on top of this one, the admin can come back and save another currency
+        return applyCurrencySelection(item.currencyCode);
     };
 
     return (

@@ -95,11 +95,14 @@ describe('useApplyWorkspaceCurrencyChange', () => {
         const {result} = renderHook(() => useApplyWorkspaceCurrencyChange(policy));
 
         // When the workspace is forced to change to EUR, which the global reimbursement setup supports
-        await result.current(CONST.CURRENCY.EUR, {
+        const didLeaveCurrencyPage = await result.current(CONST.CURRENCY.EUR, {
             isForcedToChangeCurrency: true,
         });
 
-        // Then the existing account picker opens, because the NOK account can still pay the EUR workspace
+        // Then the existing account picker opens on top of the currency page, which is reported as still open so its Save can be used again after Back
+        expect(didLeaveCurrencyPage).toBe(false);
+
+        // And the picker is the existing account picker, because the NOK account can still pay the EUR workspace
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.BANK_ACCOUNT_CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT.getRoute(POLICY_ID, ROUTES.WORKSPACE_WORKFLOWS.getRoute(POLICY_ID)));
         expect(navigateToBankAccountRoute).not.toHaveBeenCalled();
     });
@@ -110,11 +113,14 @@ describe('useApplyWorkspaceCurrencyChange', () => {
         const {result} = renderHook(() => useApplyWorkspaceCurrencyChange(policy));
 
         // When the workspace is forced to change to EUR
-        await result.current(CONST.CURRENCY.EUR, {
+        const didLeaveCurrencyPage = await result.current(CONST.CURRENCY.EUR, {
             isForcedToChangeCurrency: true,
         });
 
-        // Then the NOK account is not offered, because its currency differs from the new workspace currency
+        // Then the bank account setup replaces the currency page
+        expect(didLeaveCurrencyPage).toBe(true);
+
+        // And the NOK account is not offered, because its currency differs from the new workspace currency
         expect(Navigation.navigate).not.toHaveBeenCalled();
         expect(navigateToBankAccountRoute).toHaveBeenCalledWith(expect.objectContaining({policyID: POLICY_ID}));
     });

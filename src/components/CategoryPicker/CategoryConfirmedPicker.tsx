@@ -26,15 +26,15 @@ function CategoryConfirmedPicker({
     const sections = options.getSections(debouncedSearchValue);
 
     // A parent of a nested category can be listed twice: as a disabled heading for its children and as the category itself.
-    // Only the rows that can be picked take part in the draft, so the heading never stands in for the real category.
-    const isSelectable = (row: {isDisabled?: boolean | null}) => !row.isDisabled;
+    // The heading stays out of the draft so it never stands in for the real category. A saved category that was disabled later
+    // is listed once, so it stays in and keeps its tick until another category is picked.
+    const allRows = options.getSections('').flatMap((section) => section.data);
+    const selectableKeys = new Set(allRows.filter((row) => !row.isDisabled).map((row) => row.keyForList));
+    const isHeadingOfListedCategory = (row: {isDisabled?: boolean | null; keyForList?: string}) => !!row.isDisabled && selectableKeys.has(row.keyForList ?? '');
     const draft = useAccountingSelectionDraft(
-        sections.flatMap((section) => section.data).filter(isSelectable),
+        sections.flatMap((section) => section.data).filter((row) => !isHeadingOfListedCategory(row)),
         onSubmit,
-        options
-            .getSections('')
-            .flatMap((section) => section.data)
-            .filter(isSelectable),
+        allRows.filter((row) => !isHeadingOfListedCategory(row)),
     );
     const selectedKeys = new Set(draft.data.filter((row) => row.isSelected).map((row) => row.keyForList));
 
@@ -56,7 +56,7 @@ function CategoryConfirmedPicker({
             {...listProps}
             sections={listProps.sections.map((section) => ({
                 ...section,
-                data: section.data.map((row) => ({...row, isSelected: isSelectable(row) && selectedKeys.has(row.keyForList)})),
+                data: section.data.map((row) => ({...row, isSelected: !isHeadingOfListedCategory(row) && selectedKeys.has(row.keyForList)})),
             }))}
             confirmButtonOptions={draft.confirmButtonOptions}
         />

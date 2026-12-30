@@ -236,6 +236,37 @@ describe('CategoryPicker', () => {
         const CHILD = 'Parent: Child';
         const nestedCategories = Object.fromEntries(['Parent', CHILD].map((name) => [name, makeCategory(name, '')]));
 
+        it('keeps a saved category ticked after it was disabled, until another category is picked', () => {
+            // Given a Save picker whose saved category "Training" was disabled after it was saved
+            mockedUseOnyxWithoutSnapshots.mockReturnValue([false, {status: 'loaded'}]);
+            mockedUseOnyx.mockImplementation((key) => [
+                key === `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}` ? {Meals: makeCategory('Meals', ''), Training: {...makeCategory('Training', ''), enabled: false}} : undefined,
+                {status: 'loaded'},
+            ]);
+            render(
+                <CategoryConfirmedPicker
+                    policyID={POLICY_ID}
+                    selectedCategory="Training"
+                    onSubmit={jest.fn()}
+                />,
+            );
+
+            // Then the disabled saved category is still ticked, so the page shows which default is stored, and Save is disabled
+            expect(rows().map((row) => `${row.searchText}:${!!row.isDisabled}:${!!row.isSelected}`)).toEqual(['Training:true:true', 'Meals:false:false']);
+            expect(listProps()?.confirmButtonOptions?.isDisabled).toBe(true);
+
+            // When the admin taps "Meals"
+            const meals = rows().find((row) => row.searchText === 'Meals');
+            if (!meals) {
+                throw new Error('Expected the Meals row');
+            }
+            act(() => listProps()?.onSelectRow(meals));
+
+            // Then only "Meals" is ticked and Save is enabled
+            expect(rows().map((row) => `${row.searchText}:${!!row.isSelected}`)).toEqual(['Training:false', 'Meals:true']);
+            expect(listProps()?.confirmButtonOptions?.isDisabled).toBe(false);
+        });
+
         it('saves the parent category when its child is the saved category', () => {
             // Given a Save picker where "Parent" and "Parent: Child" are both enabled and the child is saved,
             // so "Parent" is listed twice: as a disabled heading above the saved child and as a category
