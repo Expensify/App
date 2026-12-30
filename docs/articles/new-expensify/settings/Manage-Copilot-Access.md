@@ -47,7 +47,7 @@ A Copilot cannot:
 4. Search for the member by name or email address.
 5. On the **Access level** screen, choose:
    * **Full** — Grants access to all available actions.
-   * **Limited** — Allows a Copilot to manage expenses and reports, but prevents approval and payment-related actions, including approvals, payments, rejections, and holds.
+   * **Limited** — Allows a Copilot to manage expenses and reports, but prevents approval and payment-related actions, including approvals, payments, rejections, and holds. If you can manage a workspace's company cards, a Limited Copilot can also assign those cards to existing workspace members, but can't unassign them.
 6. Select **Add a copilot**.
 
 ## How to change a Copilot's access level
