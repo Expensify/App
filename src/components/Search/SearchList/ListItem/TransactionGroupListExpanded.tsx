@@ -120,7 +120,7 @@ function TransactionGroupListExpandedImpl({
                 currentAccountID: accountID,
                 data: transactionsSnapshot?.data,
                 visibleColumns,
-                type: transactionsSnapshot?.search.type,
+                type: transactionsSnapshotMetadata?.type,
                 fallbackPolicyID: policyForMovingExpensesID,
                 shouldShowViolationsColumn: queryHasViolationFilter(transactionsQueryJSON),
                 isVendorColumnAvailable,

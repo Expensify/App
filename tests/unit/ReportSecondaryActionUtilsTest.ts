@@ -11,6 +11,7 @@ import {
 import CONST from '@src/CONST';
 import {getValidConnectedIntegration, isPolicyAdmin, isPreferredExporter} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
+import * as ReportTransactions from '@src/libs/ReportTransactions';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import * as TransactionUtils from '@src/libs/TransactionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -134,12 +135,11 @@ jest.mock('@libs/PolicyUtils', () => ({
 
 describe('getSecondaryAction', () => {
     it.each([
-        {beta: true, count: 1, type: CONST.REPORT.TYPE.EXPENSE, expected: true},
-        {beta: false, count: 1, type: CONST.REPORT.TYPE.EXPENSE, expected: false},
-        {beta: true, count: 2, type: CONST.REPORT.TYPE.EXPENSE, expected: false},
-        {beta: true, count: 1, type: CONST.REPORT.TYPE.INVOICE, expected: false},
-    ])('single-expense view toggle: $beta beta, $count expenses, $type report', ({beta, count, type, expected}) => {
-        // Given the report type, expense count and rollout access
+        {count: 1, type: CONST.REPORT.TYPE.EXPENSE, expected: true},
+        {count: 2, type: CONST.REPORT.TYPE.EXPENSE, expected: false},
+        {count: 1, type: CONST.REPORT.TYPE.INVOICE, expected: false},
+    ])('single-expense view toggle: $count expenses, $type report', ({count, type, expected}) => {
+        // Given the report type and expense count
         const report = createMock<Report>({reportID: REPORT_ID, type});
         const reportTransactions = Array.from({length: count}, () => createMock<Transaction>({reportID: REPORT_ID}));
 
@@ -157,11 +157,10 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             rules: undefined,
             cardList: undefined,
-            isSingleExpenseTableViewEnabled: beta,
             policyApprovalRules: undefined,
         });
 
-        // Then the toggle appears only for an eligible single-expense report with beta access
+        // Then the toggle appears only for a single-expense report that can use the table view
         expect(actions.includes(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW)).toBe(expected);
     });
 
@@ -8662,7 +8661,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         const setupMocks = (mocks: MockConfig = {}) => {
             jest.spyOn(ReportUtils, 'isIOUReport').mockReturnValue(mocks.isIOUReport ?? false);
-            jest.spyOn(ReportUtils, 'doesReportContainRequestsFromMultipleUsers').mockReturnValue(mocks.doesReportContainRequestsFromMultipleUsers ?? false);
+            jest.spyOn(ReportTransactions, 'doesReportContainRequestsFromMultipleUsers').mockReturnValue(mocks.doesReportContainRequestsFromMultipleUsers ?? false);
             jest.spyOn(ReportUtils, 'isCurrentUserSubmitter').mockReturnValue(mocks.isCurrentUserSubmitter ?? false);
             jest.spyOn(ReportUtils, 'isReportManager').mockReturnValue(mocks.isReportManager ?? false);
             jest.spyOn(ReportUtils, 'canEditReportPolicy').mockReturnValue(mocks.canEditReportPolicy ?? true);

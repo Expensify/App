@@ -61,16 +61,16 @@ import React, {useContext, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
 
-import type {InsightsChartMenuAction} from './InsightsChartMenu';
-
 import InsightsAllExcludedState from './InsightsAllExcludedState';
 import InsightsChartMenu from './InsightsChartMenu';
+import InsightsChartPlotContext from './InsightsChartPlotContext';
 import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
-import InsightsDataTable from './InsightsDataTable';
+import InsightsDataTable, {SKELETON_ROW_COUNT} from './InsightsDataTable';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
 import InsightsFullyAutomatedState from './InsightsFullyAutomatedState';
 import InsightsHandledByTable from './InsightsHandledByTable';
 import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
+import InsightsPendingPlot from './InsightsPendingPlot';
 import InsightsRankingTable from './InsightsRankingTable';
 import InsightsTrackedFromNote from './InsightsTrackedFromNote';
 
@@ -154,7 +154,10 @@ type InsightsChartWidgetProps = {
     /** Must start the clipboard write during the menu click so Safari allows it. */
     onCopyChartImage?: CopyInsightsChart;
 
-    /** Controls children stay in the header; other children appear below the plot after loading, including empty charts. */
+    /**
+     * Controls children stay in the header, and a PendingPlot child takes the place of the chart, which isn't built until the child is gone.
+     * Other children appear below the plot after loading, including empty charts.
+     */
     children?: React.ReactNode;
 };
 
@@ -223,9 +226,12 @@ function InsightsChartCard({
     const {getCurrencyDecimals} = useCurrencyListActions();
     const controls: React.ReactNode[] = [];
     const notes: React.ReactNode[] = [];
+    let pendingPlot: React.ReactNode = null;
     for (const child of React.Children.toArray(children)) {
         if (React.isValidElement(child) && child.type === InsightsChartControls) {
             controls.push(child);
+        } else if (React.isValidElement(child) && child.type === InsightsPendingPlot) {
+            pendingPlot = child;
         } else {
             notes.push(child);
         }
@@ -236,9 +242,10 @@ function InsightsChartCard({
     const excludedItemKeys = rankedItems ? savedExcludedItemKeys : getEmptyArray<string>();
     const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
     const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
+    const isPlotPending = !!pendingPlot;
     const {
         data,
-        state,
+        state: resolvedState,
         comparison,
         isEveryItemExcluded,
         isFullyAutomated: isShowingFullyAutomated,
@@ -246,11 +253,12 @@ function InsightsChartCard({
         {
             chart,
             queryJSON,
-            snapshot,
+            // Grouping the rows is part of the build, so the hook gets none to group until then
+            snapshot: isPlotPending ? undefined : snapshot,
             previousPeriodQueryJSON,
-            previousPeriodSnapshot,
+            previousPeriodSnapshot: isPlotPending ? undefined : previousPeriodSnapshot,
             averageQueryJSON,
-            averageSnapshot,
+            averageSnapshot: isPlotPending ? undefined : averageSnapshot,
             average: chartAverage,
             isAverageLoaded,
             stages,
@@ -264,10 +272,14 @@ function InsightsChartCard({
     const shownSortOrder = sortOrder && (queryJSON?.sortOrder ?? sortOrder);
     const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey}));
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
+    // The header keeps the actions of a loading chart while the build is pending, but the card shows no loading indicators
+    const state = isPlotPending ? INSIGHTS_CHART_STATE.LOADING : resolvedState;
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
-    const isSummaryLoading = isHeadline && (isLoading || (state === INSIGHTS_CHART_STATE.READY && shouldWaitForSummary));
-    useReportChartCaptureLoading(!onImageReady && (isLoading || isSummaryLoading));
-    const view = getChartViewForComparison(chart, !!comparison);
+    const isSummaryReady = state === INSIGHTS_CHART_STATE.READY || isPlotPending;
+    const isSummaryLoading = isHeadline && (isSummaryReady ? shouldWaitForSummary : isLoading);
+    // The dashboard already disables its export while the build is pending, and a report here would render the whole dashboard again before the tab responds
+    useReportChartCaptureLoading(!onImageReady && !isPlotPending && (isLoading || isSummaryLoading));
+    const view = getChartViewForComparison(chart, !!comparison || (isPlotPending && !!filters.compare));
     const isTableView = view === CONST.SEARCH.VIEW.TABLE;
     const isChartReady = state === INSIGHTS_CHART_STATE.READY && !isSummaryLoading && !isPlotLoading;
     // Chart data can be ready before Skia paints the plot.
@@ -279,6 +291,7 @@ function InsightsChartCard({
     }, [chartElement, isChartReady, isTableView, onImageReady, theme.appBG]);
     const isTimeGrouped = !!CHART_GROUP_BY_CONFIG[groupBy].getDateRange;
     const shouldShowTable = !isTimeGrouped && (view === CONST.SEARCH.VIEW.BAR || view === CONST.SEARCH.VIEW.PIE);
+    const skeletonRowCount = groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : SKELETON_ROW_COUNT;
     const [firstStackStage, ...otherStackStages] = isStackedChart(chart)
         ? (stages ?? []).map(({workflowStage, durationField, color, comparisonColor}): ChartStackStage => ({
               key: workflowStage,
@@ -289,7 +302,6 @@ function InsightsChartCard({
           }))
         : [];
     const stackStages: NonEmptyTuple<ChartStackStage> | undefined = firstStackStage ? [firstStackStage, ...otherStackStages] : undefined;
-
     const groupByOptions = getInsightsGroupByOptions(filters.date);
     // Only line charts plot a running total
     const canRunningTotal = view === CONST.SEARCH.VIEW.LINE && isRunningTotalAvailable(filters.date);
@@ -372,28 +384,27 @@ function InsightsChartCard({
         Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildViewOnSpendQuery(queryJSONForSearch)}));
     };
 
-    const menuActions: InsightsChartMenuAction[] = [];
-    if (canOpenOnSpend) {
-        menuActions.push({
-            text: translate('insightsPage.viewOnSpend'),
-            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND,
-            icon: icons.Expand,
-            onSelected: openOnSpend,
-        });
-    }
-    if (state === INSIGHTS_CHART_STATE.READY) {
-        menuActions.push({
-            text: translate('spreadsheet.downloadCSV'),
-            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV,
-            icon: icons.Table,
-            onSelected: downloadCSV,
-        });
-    }
-
     const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
-    const tableSpec = chart.table;
-    const copyChartAction: InsightsChartMenuAction | undefined =
-        onCopyChart && isChartReady && !captureContext?.isCapturing
+    const viewOnSpendAction =
+        canUseMenuActions && canOpenOnSpend
+            ? {
+                  text: translate('insightsPage.viewOnSpend'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND,
+                  icon: icons.Expand,
+                  onSelected: openOnSpend,
+              }
+            : undefined;
+    const downloadCSVAction =
+        canUseMenuActions && state === INSIGHTS_CHART_STATE.READY
+            ? {
+                  text: translate('spreadsheet.downloadCSV'),
+                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV,
+                  icon: icons.Table,
+                  onSelected: downloadCSV,
+              }
+            : undefined;
+    const copyChartAction =
+        canUseMenuActions && onCopyChart && isChartReady && !captureContext?.isCapturing
             ? {
                   text: translate('insightsPage.copyChartImage'),
                   sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_COPY_IMAGE,
@@ -413,7 +424,7 @@ function InsightsChartCard({
                   onSelected: openExcludePanel,
               }
             : undefined;
-    const shownMenuActions = [...(canUseMenuActions ? menuActions : []), ...(canUseMenuActions && copyChartAction ? [copyChartAction] : []), ...(excludeAction ? [excludeAction] : [])];
+    const shownMenuActions = [viewOnSpendAction, downloadCSVAction, copyChartAction].filter((action) => action !== undefined);
     const shownViolationStage = chart.hasViolationStageControl ? violationStage : undefined;
     const violationStageLabel = shownViolationStage ? translate(`insightsPage.violationStage.${shownViolationStage}`) : undefined;
     const handledByStageLabel = onImageReady && handledByStage ? translate(`insightsPage.handledBy.stage.${handledByStage}`) : undefined;
@@ -430,21 +441,28 @@ function InsightsChartCard({
                 graphKey={chart.graphKey}
                 violationStage={shownViolationStage}
                 onViolationStageChange={onViolationStageChange}
-                actions={shownMenuActions}
                 accessibilityLabel={chartMenuAccessibilityLabel}
-            />
+            >
+                {excludeAction && <InsightsChartMenu.Action {...excludeAction} />}
+                <InsightsChartMenu.StageSelector />
+                {shownMenuActions.length > 0 && <View style={[styles.sectionDividerLine, styles.mh4, styles.mv2]} />}
+                {viewOnSpendAction && <InsightsChartMenu.Action {...viewOnSpendAction} />}
+                {downloadCSVAction && <InsightsChartMenu.Action {...downloadCSVAction} />}
+                {copyChartAction && <InsightsChartMenu.Action {...copyChartAction} />}
+            </InsightsChartMenu>
         );
-    } else if (shownMenuActions.length > 0) {
+    } else if (excludeAction || shownMenuActions.length > 0) {
         headerMenu = (
             <WidgetHeaderMenu
                 size={CONST.BUTTON_SIZE.SMALL}
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
-                menuItems={shownMenuActions.map((action) => ({shouldCallAfterModalHide: true, ...action}))}
+                menuItems={[...(excludeAction ? [excludeAction] : []), ...shownMenuActions].map((action) => ({key: action.sentryLabel, shouldCallAfterModalHide: true, ...action}))}
                 accessibilityLabel={chartMenuAccessibilityLabel}
             />
         );
     }
+    const tableSpec = chart.table;
     const exclusionsNote =
         rankedItems && excludedItemKeys.length > 0 ? (
             <InsightsExclusionsNote
@@ -453,6 +471,37 @@ function InsightsChartCard({
                 onPress={openExcludePanel}
             />
         ) : null;
+
+    // While the build is pending, the table lays out its own loading rows in the hidden placeholder
+    const table =
+        !!tableSpec &&
+        (handledByStage ? (
+            <InsightsHandledByTable
+                title={translate(chart.titleKey)}
+                data={data}
+                tableSpec={tableSpec}
+                countDimension={countDimension}
+                comparison={comparison}
+                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                stage={handledByStage}
+                policyIDs={filters.policyIDs}
+                isLoading={isLoading}
+            />
+        ) : (
+            <InsightsRankingTable
+                title={translate(chart.titleKey)}
+                data={data}
+                groupBy={groupBy}
+                tableSpec={tableSpec}
+                countDimension={countDimension}
+                rowLimit={chart.limit}
+                comparison={comparison}
+                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                queryJSON={queryJSONForSearch}
+                isLoading={isLoading}
+                onRowPress={openDetails}
+            />
+        ));
 
     return (
         <WidgetContainer
@@ -517,44 +566,23 @@ function InsightsChartCard({
                     />
                 )}
                 {isSummaryLoading && <InsightsChartSummarySkeleton />}
-                {isHeadline && state === INSIGHTS_CHART_STATE.READY && headlineSummary && (
+                {isHeadline && isSummaryReady && headlineSummary && (
                     <InsightsChartSummary
                         summary={headlineSummary}
                         stages={stages}
                         currency={filters.groupCurrency}
-                        shouldShowChange={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && !!comparison}
+                        shouldShowChange={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && (!!comparison || isPlotPending)}
                     />
                 )}
-                {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
+                {isPlotPending && (
+                    <InsightsChartPlotContext.Provider value={{view, groupBy, compare: filters.compare, table, stackStages, shouldShowTable, skeletonRowCount}}>
+                        {pendingPlot}
+                    </InsightsChartPlotContext.Provider>
+                )}
+                {!isPlotPending &&
+                    (state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
                     (isTableView ? (
-                        !!tableSpec &&
-                        (handledByStage ? (
-                            <InsightsHandledByTable
-                                title={translate(chart.titleKey)}
-                                data={data}
-                                tableSpec={tableSpec}
-                                countDimension={countDimension}
-                                comparison={comparison}
-                                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
-                                stage={handledByStage}
-                                policyIDs={filters.policyIDs}
-                                isLoading={isLoading}
-                            />
-                        ) : (
-                            <InsightsRankingTable
-                                title={translate(chart.titleKey)}
-                                data={data}
-                                groupBy={groupBy}
-                                tableSpec={tableSpec}
-                                countDimension={countDimension}
-                                rowLimit={chart.limit}
-                                comparison={comparison}
-                                isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
-                                queryJSON={queryJSONForSearch}
-                                isLoading={isLoading}
-                                onRowPress={openDetails}
-                            />
-                        ))
+                        table
                     ) : (
                         <ChartCaptureContext.Provider value={captureContext && {...captureContext, reportLoading: reportPlotLoading}}>
                             <View style={cardPaddingBottom}>
@@ -588,7 +616,7 @@ function InsightsChartCard({
                                                       rows={rows}
                                                       formatValue={formatValue}
                                                       isLoading={isLoading}
-                                                      skeletonRowCount={groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : undefined}
+                                                      skeletonRowCount={skeletonRowCount}
                                                       onRowPress={openDetails}
                                                   />
                                               )
@@ -599,7 +627,7 @@ function InsightsChartCard({
                         </ChartCaptureContext.Provider>
                     ))}
             </Animated.View>
-            {(state === INSIGHTS_CHART_STATE.READY || state === INSIGHTS_CHART_STATE.EMPTY) && (
+            {(isPlotPending || state === INSIGHTS_CHART_STATE.READY || state === INSIGHTS_CHART_STATE.EMPTY) && (
                 <>
                     {isTimeGrouped && !!trackedFrom && doesRangeStartBeforeTracking(filters, trackedFrom) && <InsightsTrackedFromNote trackedFrom={trackedFrom} />}
                     {notes}
@@ -666,5 +694,7 @@ function InsightsChartWidget({onCopyChartImage, ...chartProps}: InsightsChartWid
 }
 
 InsightsChartWidget.Controls = InsightsChartControls;
+InsightsChartWidget.PendingPlot = InsightsPendingPlot;
 
+export type {InsightsChartWidgetProps};
 export default InsightsChartWidget;

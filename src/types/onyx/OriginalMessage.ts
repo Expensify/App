@@ -1080,6 +1080,9 @@ type OriginalMessageJoinPolicy = {
     email?: string;
 };
 
+/** Expense history flags can be status words, string booleans, or booleans. */
+type ExpenseHistoryFlag = string | boolean;
+
 /** Model of `modified expense` report action */
 type OriginalMessageModifiedExpense = {
     oldComment?: string;
@@ -1122,10 +1125,9 @@ type OriginalMessageModifiedExpense = {
     /** Old expense tag */
     oldTag?: string;
 
-    /** Edited billable */
-    billable?: string;
+    billable?: ExpenseHistoryFlag;
 
-    oldBillable?: string;
+    oldBillable?: ExpenseHistoryFlag;
 
     /** Old expense tag amount */
     oldTaxAmount?: number;
@@ -1139,11 +1141,9 @@ type OriginalMessageModifiedExpense = {
     /** Old expense tax rate */
     oldTaxRate?: string;
 
-    /** Edited expense reimbursable */
-    reimbursable?: string;
+    reimbursable?: ExpenseHistoryFlag;
 
-    /** Old expense reimbursable */
-    oldReimbursable?: string;
+    oldReimbursable?: ExpenseHistoryFlag;
 
     /** Edited accounting-system vendor on the transaction's comment NVP. `null` means the vendor was cleared. */
     vendor?: TransactionCommentVendor | null;
@@ -1769,6 +1769,9 @@ type OriginalMessageDEWFailed = {
     /** The error message */
     message: string;
 
+    /** The original submit or approve attempt, when the caller supplied an action ID. */
+    attemptReportActionID?: string;
+
     automaticAction?: boolean;
 
     /** Was the report submitted via harvesting (delayed submit) */
@@ -2134,7 +2137,6 @@ export type {
     Decision,
     PolicyRulesModifiedFields,
     PersonalRulesModifiedFields,
-    JoinWorkspaceResolution,
     OriginalMessageModifiedExpense,
     OriginalMessageExportIntegration,
     OriginalMessageMergedReports,

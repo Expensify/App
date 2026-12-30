@@ -10,14 +10,14 @@ import {useEffect} from 'react';
 import type UseDialogContainerFocus from './types';
 
 /**
- * Moves focus into an open RHP after the transition.
+ * Moves focus into an open RHP or modal after the transition.
  *
  * Dialog title/role are announced via aria-live (see Header) — not by focusing the heading — so JAWS/NVDA
  * get a clean "{title}, dialog" without nested "group / and N more items" chrome.
  *
  * Still steals focus from the activator into the first interactive control (APG modal) after keyboard open
  * (Tab / Space / Enter). Mouse-open (no prior Tab) skips the steal: landing on Back made a later Enter
- * close the RHP (Chrome, screen reader off) on both Mac and Windows. JAWS/NVDA users typically Tab, so
+ * close the dialog (Chrome, screen reader off) on both Mac and Windows. JAWS/NVDA users typically Tab, so
  * they still get the focus move; the live-region title announce covers dialog naming either way.
  * If the user already moved focus into the dialog, leave it alone.
  */
@@ -34,8 +34,8 @@ function focusFirstInteractiveElement(container: HTMLElement | null): boolean {
     const targets = container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
     const target = Array.from(targets).find(hasFocusableAttributes);
 
-    if (container.getAttribute('role') === 'dialog') {
-        // Mouse (no Tab): do not land on Back — Enter would activate it and close the RHP.
+    if (container.closest('[role="dialog"]')) {
+        // Mouse (no Tab): do not land on Back — Enter would activate it and close the dialog.
         if (!getHadTabNavigation()) {
             return false;
         }
@@ -51,7 +51,7 @@ function focusFirstInteractiveElement(container: HTMLElement | null): boolean {
     return claimInitialFocus(target, {focusVisible: true});
 }
 
-/** Moves focus into the RHP after the transition (dialog name is announced separately via aria-live). */
+/** Moves focus into the RHP or modal after the transition (dialog name is announced separately via aria-live). */
 const useDialogContainerFocus: UseDialogContainerFocus = (ref, isReady, claimInitialFocusGate, skipDialogContainerFocus = false) => {
     useEffect(() => {
         if (!isReady || skipDialogContainerFocus || !claimInitialFocusGate?.()) {
