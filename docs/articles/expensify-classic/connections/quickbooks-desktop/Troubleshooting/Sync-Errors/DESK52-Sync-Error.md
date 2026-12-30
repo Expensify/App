@@ -29,15 +29,15 @@ Only one QuickBooks Desktop connection can be designated as the preferred export
 
 ## How to Fix the DESK52 Sync Error
 
-This issue requires review and adjustment by Concierge.
+This issue requires human support to review and adjust the connection configuration.
 
-Please contact **Concierge** and provide:
+Select **Support > Talk to a human** to request correction of duplicate or conflicting connections and provide:
 
 - The Workspace name.
 - The email address of the member you are attempting to set as the preferred exporter.
 - Confirmation that QuickBooks Desktop is connected via Web Connector.
 
-Concierge will review the Workspace configuration and remove or correct duplicate QuickBooks Desktop connections so a preferred exporter can be assigned.
+The support team can review the Workspace configuration and determine which duplicate QuickBooks Desktop connections need to be removed or corrected so a preferred exporter can be assigned.
 
 ---
 
@@ -45,7 +45,7 @@ Concierge will review the Workspace configuration and remove or correct duplicat
 
 ## Can I Fix This Within Workspace Settings?
 
-No. If multiple QuickBooks Desktop connections exist, Concierge must review and adjust the configuration.
+No. If multiple QuickBooks Desktop connections exist, select **Talk to a human** to request a configuration review and adjustment.
 
 ## Does This Apply to QuickBooks Online?
 

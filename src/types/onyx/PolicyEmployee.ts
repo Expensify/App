@@ -5,6 +5,9 @@ import type * as OnyxCommon from './OnyxCommon';
 /** Workspace member custom field key types */
 type CustomFieldType = keyof typeof CONST.CUSTOM_FIELD_KEYS;
 
+/** The member field that holds the pending state and errors of their visibility for one tag list, keyed by the list's orderWeight */
+type TagVisibilityFieldKey = `tagVisibility_${number}`;
+
 /** Model of policy employee */
 type PolicyEmployee = OnyxCommon.OnyxValueWithOfflineFeedback<
     {
@@ -37,6 +40,9 @@ type PolicyEmployee = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether the member is based in an office. When absent, the workspace default applies. */
         hasOfficeWorkArrangement?: boolean;
 
+        /** Set to false when an admin turned off the member's travel access. Missing means the member can book travel. */
+        canUseTravel?: boolean;
+
         /**
          * The office the member is assigned to, keyed in the workspace's officeLocations, or CONST.POLICY.COMPANY_ADDRESS_OFFICE_ID
          * for the company address. When absent, or when its office was deleted, the workspace's primary office applies.
@@ -50,13 +56,13 @@ type PolicyEmployee = OnyxCommon.OnyxValueWithOfflineFeedback<
         errors?: OnyxCommon.Errors;
 
         /** Errors from api calls that changed a specific setting of the member, such as which categories they can use */
-        errorFields?: OnyxCommon.ErrorFields<'categoryVisibility'>;
+        errorFields?: Partial<OnyxCommon.ErrorFields<'categoryVisibility' | TagVisibilityFieldKey | 'submitsTo'>>;
     },
-    'categoryVisibility'
+    'categoryVisibility' | TagVisibilityFieldKey
 >;
 
 /** Record of policy employees, indexed by their email */
 type PolicyEmployeeList = Record<string, PolicyEmployee>;
 
 export default PolicyEmployee;
-export type {PolicyEmployeeList, CustomFieldType};
+export type {PolicyEmployeeList, CustomFieldType, TagVisibilityFieldKey};

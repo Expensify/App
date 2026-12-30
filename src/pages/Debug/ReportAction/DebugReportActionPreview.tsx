@@ -8,7 +8,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import ReportActionItem from '@pages/inbox/report/ReportActionItem';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportAction} from '@src/types/onyx';
+import type {ReportAction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -30,18 +30,20 @@ function DebugReportActionPreview({reportAction, reportID}: DebugReportActionPre
 
     return (
         <ScrollView>
-            <ReportActionItem
-                action={reportAction ?? ({} as ReportAction)}
-                transactionThreadReport={transactionThreadReport}
-                chatReport={chatReport}
-                report={report ?? ({} as Report)}
-                parentReportAction={undefined}
-                displayAsGroup={false}
-                shouldDisplayNewMarker={false}
-                isFirstVisibleReportAction={false}
-                shouldDisplayContextMenu={false}
-                reportsParentHierarchy={reportsParentHierarchy}
-            />
+            {!!reportAction && (
+                <ReportActionItem
+                    action={reportAction}
+                    transactionThreadReport={transactionThreadReport}
+                    chatReport={chatReport}
+                    report={report}
+                    parentReportAction={undefined}
+                    displayAsGroup={false}
+                    shouldDisplayNewMarker={false}
+                    isFirstVisibleReportAction={false}
+                    shouldDisplayContextMenu={false}
+                    reportsParentHierarchy={reportsParentHierarchy}
+                />
+            )}
         </ScrollView>
     );
 }

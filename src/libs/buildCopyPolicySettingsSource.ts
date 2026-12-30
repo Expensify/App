@@ -12,6 +12,7 @@ function buildCopyPolicySettingsSource(sourcePolicy: Policy): Policy {
         fieldList: sourcePolicy.fieldList ? buildDuplicateSettingCollection(sourcePolicy.fieldList) : undefined,
         exportLayouts: sourcePolicy.exportLayouts ? buildDuplicateSettingCollection(sourcePolicy.exportLayouts) : undefined,
         mccGroup: sourcePolicy.mccGroup ? buildDuplicateSettingCollection(sourcePolicy.mccGroup) : undefined,
+        officeLocations: sourcePolicy.officeLocations ? buildDuplicateSettingCollection(sourcePolicy.officeLocations) : undefined,
         connections: sourcePolicy.connections
             ? Object.fromEntries(
                   Object.entries(connections).map(([name, connection]) => [

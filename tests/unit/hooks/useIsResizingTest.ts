@@ -2,7 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 // jest-expo resolves the .native implementation by default (which is a constant false), so require the
 // web one explicitly — this hook only does real work on web.
-const {default: useIsResizing}: {default: () => boolean} = jest.requireActual('@hooks/useIsResizing/index.ts');
+const {default: useIsResizing}: {default: () => boolean} = jest.requireActual('@hooks/useIsResizing/index.web.ts');
 
 const RESIZE_SETTLE_DELAY = 500;
 

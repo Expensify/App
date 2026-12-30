@@ -11,6 +11,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 import {openTravelDotLink} from '@libs/openTravelDotLink';
 import shouldEnableAttachmentModalKeyboardAvoidance from '@libs/shouldEnableAttachmentModalKeyboardAvoidance';
 import {getRelativeUrl, isTravelLink} from '@libs/TravelUtils';
@@ -19,7 +20,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {StyleProp, ViewStyle} from 'react-native';
+import type {PdfProps} from 'react-native-pdf';
 
+import {authTokenSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 import {Keyboard, Linking, View} from 'react-native';
 import PDF from 'react-native-pdf';
@@ -76,6 +79,7 @@ function PDFView({
     const shouldAvoidKeyboardForPasswordForm = !!isUsedInAttachmentModal && !shouldEnableAttachmentModalKeyboardAvoidance();
 
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
+    const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
 
     useEffect(() => {
         onToggleKeyboard?.(isKeyboardShown);
@@ -105,8 +109,9 @@ function PDFView({
         }
     };
 
-    const handleFailureToLoadPDF = ((error: Error) => {
-        if (error.message.match(/password/i)) {
+    const handleFailureToLoadPDF: NonNullable<PdfProps['onError']> = (error) => {
+        const message: unknown = Reflect.get(error, 'message');
+        if (typeof message === 'string' && message.match(/password/i)) {
             initiatePasswordChallenge();
             return;
         }
@@ -115,8 +120,7 @@ function PDFView({
         setShouldRequestPassword(false);
         setShouldAttemptPDFLoad(false);
         onLoadError?.();
-        // eslint-disable-next-line @typescript-eslint/no-restricted-types
-    }) as (error: object) => void;
+    };
 
     /**
      * When the password is submitted via PDFPasswordForm, save the password
@@ -195,7 +199,7 @@ function PDFView({
                         enableDoubleTapZoom
                         trustAllCerts={false}
                         renderActivityIndicator={() => <LoadingIndicator style={loadingIndicatorStyles} />}
-                        source={{uri: sourceURL, cache: true, expiration: 864000}}
+                        source={{uri: sourceURL, cache: true, expiration: 864000, headers: getAPIAuthorizationHeader(sourceURL, authToken)}}
                         style={pdfStyles}
                         onError={handleFailureToLoadPDF}
                         password={password}

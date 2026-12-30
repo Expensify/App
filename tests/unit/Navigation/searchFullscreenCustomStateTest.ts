@@ -42,6 +42,18 @@ describe('SearchFullscreenNavigator getCustomState', () => {
         expect(getRenderedKeys(routes)).toEqual(['new-root', 'report']);
     });
 
+    it('renders from the Saved empty state onward, unmounting the search it covers', () => {
+        // Given a search with the Saved empty state opened over it
+        const routes = [
+            {key: 'root', name: SCREENS.SEARCH.ROOT},
+            {key: 'saved-empty', name: SCREENS.SEARCH.SAVED_EMPTY},
+        ];
+
+        // When the rendered routes are computed
+        // Then only the empty state stays mounted, so the search under it stops storing its query as the last search
+        expect(getRenderedKeys(routes)).toEqual(['saved-empty']);
+    });
+
     it('keeps the covered Search root mounted under a live wide pre-mount', () => {
         // Given a wide submit pre-mount pushed as a new Search root over the Reports search the tab was showing
         setLiveWideTabPreMountRouteKey(PRE_MOUNT_KEY);

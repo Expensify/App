@@ -1,0 +1,22 @@
+diff --git a/node_modules/@react-native-firebase/analytics/package.json b/node_modules/@react-native-firebase/analytics/package.json
+index 83d78a2..f990102 100644
+--- a/node_modules/@react-native-firebase/analytics/package.json
++++ b/node_modules/@react-native-firebase/analytics/package.json
+@@ -5,6 +5,9 @@
+   "description": "React Native Firebase - The analytics module provides out of the box support with Google Analytics for Firebase. Integration with the Android & iOS allows for in-depth analytical insight reporting, such as device information, location, user actions and more.",
+   "main": "lib/index.js",
+   "types": "lib/index.d.ts",
++  "swiftpmConfig": {
++    "autolinkingPlugin": "./spm-autolinking-plugin.js"
++  },
+   "scripts": {
+     "build": "genversion --semi lib/version.js",
+     "build:clean": "rimraf android/build && rimraf ios/build",
+diff --git a/node_modules/@react-native-firebase/analytics/spm-autolinking-plugin.js b/node_modules/@react-native-firebase/analytics/spm-autolinking-plugin.js
+new file mode 100644
+index 0000000..9a5a8af
+--- /dev/null
++++ b/node_modules/@react-native-firebase/analytics/spm-autolinking-plugin.js
+@@ -0,0 +1,2 @@
++// Claims this package so React Native SwiftPM skips it; the @react-native-firebase/app plugin builds it.
++module.exports = () => ({});

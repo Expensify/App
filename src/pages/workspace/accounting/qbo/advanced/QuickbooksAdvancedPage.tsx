@@ -11,11 +11,12 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWaitForNavigation from '@hooks/useWaitForNavigation';
 
+import {updateManyPolicyConnectionConfigs} from '@libs/actions/connections';
 import {updateQuickbooksOnlineAutoCreateVendor, updateQuickbooksOnlineSyncPeople, updateQuickbooksOnlineSyncReimbursedReports} from '@libs/actions/connections/QuickbooksOnline';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
+import {areSettingsInErrorFields, isQBOVendorMatchingActive, settingsPendingAction} from '@libs/PolicyUtils';
 
 import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
@@ -165,6 +166,31 @@ function QuickbooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
             errors: getLatestErrorField(qboConfig, CONST.QUICKBOOKS_CONFIG.AUTO_CREATE_VENDOR),
             pendingAction: settingsPendingAction([CONST.QUICKBOOKS_CONFIG.AUTO_CREATE_VENDOR], qboConfig?.pendingFields),
         },
+        ...(isQBOVendorMatchingActive(policy)
+            ? [
+                  {
+                      title: translate('workspace.qbo.advancedConfig.createVendors', integrationName),
+                      subtitle: translate('workspace.qbo.advancedConfig.createVendorsDescription', integrationName),
+                      switchAccessibilityLabel: translate('workspace.qbo.advancedConfig.createVendorsDescription', integrationName),
+                      switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBO.CAN_CREATE_VENDORS_SWITCH,
+                      isActive: !!qboConfig?.canCreateVendors,
+                      onToggle: (isOn: boolean) => {
+                          if (!policyID) {
+                              return;
+                          }
+                          updateManyPolicyConnectionConfigs(
+                              policyID,
+                              CONST.POLICY.CONNECTIONS.NAME.QBO,
+                              {[CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS]: isOn},
+                              {[CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS]: !!qboConfig?.canCreateVendors},
+                          );
+                      },
+                      subscribedSetting: CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS,
+                      errors: getLatestErrorField(qboConfig, CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS),
+                      pendingAction: settingsPendingAction([CONST.QUICKBOOKS_CONFIG.CAN_CREATE_VENDORS], qboConfig?.pendingFields),
+                  },
+              ]
+            : []),
         {
             title: translate('workspace.accounting.reimbursedReports'),
             subtitle: translate('workspace.qbo.advancedConfig.reimbursedReportsDescription', integrationName),

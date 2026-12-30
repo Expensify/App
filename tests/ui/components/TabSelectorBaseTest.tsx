@@ -7,6 +7,7 @@ import Tooltip from '@components/Tooltip';
 import CONST from '@src/CONST';
 
 import React from 'react';
+import {StyleSheet} from 'react-native';
 
 // The real Tooltip portals its content, which RNTL can't render
 jest.mock('@components/Tooltip');
@@ -56,6 +57,17 @@ describe('TabSelectorBase', () => {
 
         // Then every tab sits inside it
         expect(within(tabBar).getAllByRole(CONST.ROLE.TAB)).toHaveLength(TABS.length);
+    });
+
+    it('lets the scroll content fill the row on iOS, so short tab rows like Manual and Scan stay full width', () => {
+        // Given a short row of tabs rendered on iOS, where the tab bar container takes the content style
+        renderTabs();
+
+        // When the horizontal ScrollView lays out its content
+        const scrollView = screen.UNSAFE_getByProps({horizontal: true});
+
+        // Then its content still grows to the viewport, since growing only the tab bar inside it can't make the row wider
+        expect(StyleSheet.flatten(scrollView.props.contentContainerStyle)).toMatchObject({flexGrow: 1});
     });
 
     it('leaves the group to the caller when the items are radio buttons, so they are not exposed as a tab list', () => {

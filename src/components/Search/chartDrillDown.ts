@@ -5,6 +5,9 @@ import CONST from '@src/CONST';
 
 import type {SearchQueryJSON, SearchQueryString} from './types';
 
+// Filters that only apply to grouped Insights charts and are rejected by the ungrouped Spend Search command.
+const UNGROUPED_SPEND_STRIPPED_FILTERS = new Set<string>([CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY, CONST.SEARCH.SYNTAX_FILTER_KEYS.WORKFLOW_STAGE]);
+
 /**
  * Builds the Spend table query behind a clicked chart point, keeping the filters the chart was plotted with.
  * A ranking point adds its own dimension as a filter, a time bucket narrows the date range to the bucket clicked.
@@ -19,7 +22,7 @@ function buildChartDrillDownQuery(queryJSON: Readonly<SearchQueryJSON>, filterQu
 
     return buildSearchQueryString({
         ...pointQueryJSON,
-        flatFilters: pointQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY),
+        flatFilters: pointQueryJSON.flatFilters.filter((filter) => !UNGROUPED_SPEND_STRIPPED_FILTERS.has(filter.key)),
         groupBy: undefined,
         limit: undefined,
         view: CONST.SEARCH.VIEW.TABLE,
@@ -34,7 +37,7 @@ function buildViewOnSpendQuery(queryJSON: Readonly<SearchQueryJSON>): SearchQuer
     if (!isGroupBySupportedBySearch(queryJSON.groupBy)) {
         return buildSearchQueryString({
             ...queryJSON,
-            flatFilters: queryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY),
+            flatFilters: queryJSON.flatFilters.filter((filter) => !UNGROUPED_SPEND_STRIPPED_FILTERS.has(filter.key)),
             groupBy: undefined,
             limit: undefined,
             view: CONST.SEARCH.VIEW.TABLE,
@@ -43,7 +46,12 @@ function buildViewOnSpendQuery(queryJSON: Readonly<SearchQueryJSON>): SearchQuer
         });
     }
 
-    return buildSearchQueryString({...queryJSON, limit: undefined, view: CONST.SEARCH.VIEW.TABLE});
+    return buildSearchQueryString({
+        ...queryJSON,
+        flatFilters: queryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.WORKFLOW_STAGE),
+        limit: undefined,
+        view: CONST.SEARCH.VIEW.TABLE,
+    });
 }
 
 export {buildChartDrillDownQuery, buildViewOnSpendQuery};

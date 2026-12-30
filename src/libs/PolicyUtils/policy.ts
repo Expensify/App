@@ -22,7 +22,7 @@ import {hasAccountingConnections} from './connections';
 import createPolicyCollectionMemo from './createPolicyCollectionMemo';
 import {getPerDiemCustomUnit, isPerDiemEligiblePolicy} from './customUnits';
 import {isTimeTrackingEnabled} from './features';
-import {canCreateExpensesOnPolicy, canCreateRoomsOnPolicy, canEditWorkspaceSettings, getPolicyRole, isPolicyAdmin, isPolicyOwner, isPolicyUser} from './permissions';
+import {canCreateExpensesOnPolicy, canCreateRoomsOnPolicy, canEditWorkspaceSettings, canMemberRead, getPolicyRole, isPolicyAdmin, isPolicyOwner, isPolicyUser} from './permissions';
 import {isArchivedOrPendingDeletePolicy, isArchivedPolicy, isControlPolicy, isGroupPolicy, isPaidGroupPolicy, shouldCheckPolicyForErrors} from './policyType';
 
 const activePoliciesMemo = createPolicyCollectionMemo<readonly Policy[]>();
@@ -274,6 +274,10 @@ function isPolicyAccessible(policy: OnyxEntry<Policy>, currentUserLogin: string)
     );
 }
 
+function canOpenWorkspaceConnections(policy: OnyxEntry<Policy>, currentUserLogin: string | undefined): boolean {
+    return !!currentUserLogin && isGroupPolicy(policy) && isPolicyAccessible(policy, currentUserLogin) && canMemberRead(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MORE_FEATURES);
+}
+
 /** The workspaces whose errors show as red dots: every one with an ID that isn't archived */
 function getPoliciesToCheckForErrors(policies: OnyxCollection<Policy> | null | undefined): readonly Policy[] {
     return policiesToCheckForErrorsMemo(policies, '', () => Object.values(policies ?? {}).filter(shouldCheckPolicyForErrors));
@@ -461,6 +465,7 @@ export {
     getUserFriendlyWorkspaceType,
     getDefaultWorkspacePlanType,
     isPolicyAccessible,
+    canOpenWorkspaceConnections,
     getGroupPaidPolicies,
     getPoliciesToCheckForErrors,
     hasAnyPaidPolicy,

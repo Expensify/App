@@ -1,0 +1,60 @@
+diff --git a/node_modules/react-dom/cjs/react-dom-client.development.js b/node_modules/react-dom/cjs/react-dom-client.development.js
+index 4dd36a6..4833fc7 100644
+--- a/node_modules/react-dom/cjs/react-dom-client.development.js
++++ b/node_modules/react-dom/cjs/react-dom-client.development.js
+@@ -20910,7 +20910,9 @@
+         null === ownerDocument ||
+           ownerDocument[listeningMarker] ||
+           ((ownerDocument[listeningMarker] = !0),
+-          listenToNativeEvent("selectionchange", !1, ownerDocument));
++          listenToNativeEvent("selectionchange", !1, ownerDocument),
++          ownerDocument !== rootContainerElement &&
++            listenToNativeEvent("mouseup", !1, ownerDocument));
+       }
+     }
+     function addTrappedEventListener(
+diff --git a/node_modules/react-dom/cjs/react-dom-client.production.js b/node_modules/react-dom/cjs/react-dom-client.production.js
+index a2b010d..94c05cf 100644
+--- a/node_modules/react-dom/cjs/react-dom-client.production.js
++++ b/node_modules/react-dom/cjs/react-dom-client.production.js
+@@ -13837,7 +13837,9 @@ function listenToAllSupportedEvents(rootContainerElement) {
+     null === ownerDocument ||
+       ownerDocument[listeningMarker] ||
+       ((ownerDocument[listeningMarker] = !0),
+-      listenToNativeEvent("selectionchange", !1, ownerDocument));
++      listenToNativeEvent("selectionchange", !1, ownerDocument),
++      ownerDocument !== rootContainerElement &&
++        listenToNativeEvent("mouseup", !1, ownerDocument));
+   }
+ }
+ function addTrappedEventListener(
+diff --git a/node_modules/react-dom/cjs/react-dom-profiling.development.js b/node_modules/react-dom/cjs/react-dom-profiling.development.js
+index 2bb86d8..71b4104 100644
+--- a/node_modules/react-dom/cjs/react-dom-profiling.development.js
++++ b/node_modules/react-dom/cjs/react-dom-profiling.development.js
+@@ -20918,7 +20918,9 @@
+         null === ownerDocument ||
+           ownerDocument[listeningMarker] ||
+           ((ownerDocument[listeningMarker] = !0),
+-          listenToNativeEvent("selectionchange", !1, ownerDocument));
++          listenToNativeEvent("selectionchange", !1, ownerDocument),
++          ownerDocument !== rootContainerElement &&
++            listenToNativeEvent("mouseup", !1, ownerDocument));
+       }
+     }
+     function addTrappedEventListener(
+diff --git a/node_modules/react-dom/cjs/react-dom-profiling.profiling.js b/node_modules/react-dom/cjs/react-dom-profiling.profiling.js
+index 7825ca7..e45b66d 100644
+--- a/node_modules/react-dom/cjs/react-dom-profiling.profiling.js
++++ b/node_modules/react-dom/cjs/react-dom-profiling.profiling.js
+@@ -15721,7 +15721,9 @@ function listenToAllSupportedEvents(rootContainerElement) {
+     null === ownerDocument ||
+       ownerDocument[listeningMarker] ||
+       ((ownerDocument[listeningMarker] = !0),
+-      listenToNativeEvent("selectionchange", !1, ownerDocument));
++      listenToNativeEvent("selectionchange", !1, ownerDocument),
++      ownerDocument !== rootContainerElement &&
++        listenToNativeEvent("mouseup", !1, ownerDocument));
+   }
+ }
+ function addTrappedEventListener(

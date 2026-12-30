@@ -20,6 +20,7 @@ function buildTransactionRow(index: number, key: string, overrides: Partial<Tran
         from: {accountID: index},
         to: {accountID: index},
         reportManagerLogin: undefined,
+        reportOwnerLogin: undefined,
         formattedFrom: '',
         formattedTo: '',
         formattedTotal: 0,

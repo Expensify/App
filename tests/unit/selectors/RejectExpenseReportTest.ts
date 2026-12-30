@@ -216,4 +216,23 @@ describe('submitterAndLastForwardedActorEmailSelector', () => {
         // Then the owner is still offered as the previous approver
         expect(result.lastForwardedActorEmail).toBe(APPROVER_A_EMAIL);
     });
+
+    it('offers the bill receiver as the last approver and the invoice sender as the start of a bill', () => {
+        // Given a bill that its receiver approved and whose invoice sender sent the invoice
+        const VENDOR_ACCOUNT_ID = 5;
+        const VENDOR_EMAIL = 'vendor@supplier.com';
+        const personalDetailsWithVendor: PersonalDetailsList = {
+            ...PERSONAL_DETAILS,
+            [VENDOR_ACCOUNT_ID]: {accountID: VENDOR_ACCOUNT_ID, login: VENDOR_EMAIL},
+        };
+        const policy = buildPolicy([SUBMITTER_EMAIL, APPROVER_A_EMAIL]);
+        const selector = submitterAndLastForwardedActorEmailSelector(VENDOR_ACCOUNT_ID, [SUBMITTER_ACCOUNT_ID, APPROVER_A_ACCOUNT_ID], CURRENT_USER_ACCOUNT_ID, policy);
+
+        // When the selector resolves the emails for the bill
+        const result = selector(personalDetailsWithVendor);
+
+        // Then the invoice sender is the start, and the bill receiver, who approved most recently, is the last approver
+        expect(result.submitterEmail).toBe(VENDOR_EMAIL);
+        expect(result.lastForwardedActorEmail).toBe(SUBMITTER_EMAIL);
+    });
 });

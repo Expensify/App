@@ -2,24 +2,14 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import AccountManagerLinkRenderer from '@components/HTMLEngineProvider/HTMLRenderers/AccountManagerLinkRenderer';
 
-import Navigation from '@libs/Navigation/Navigation';
-
-import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
-
 import React from 'react';
-import Onyx from 'react-native-onyx';
-
-jest.mock('@libs/Navigation/Navigation', () => ({
-    getActiveRouteWithoutParams: jest.fn(() => ''),
-    isNavigationReady: jest.fn(() => Promise.resolve()),
-    navigate: jest.fn(),
-}));
 
 jest.mock('@components/HTMLEngineProvider/htmlEngineUtils', () => ({
     isChildOfRBR: jest.fn(() => false),
     getFontSizeOfRBRChild: jest.fn(() => 15),
 }));
+
+const mockUseRendererProps = jest.fn();
 
 jest.mock('@native-html/render', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
@@ -28,10 +18,9 @@ jest.mock('@native-html/render', () => {
     return {
         ...actual,
         TNodeChildrenRenderer: ({tnode}: {tnode: {mockText?: string}}) => tnode.mockText ?? 'Account Manager',
+        useRendererProps: () => mockUseRendererProps() as unknown,
     };
 });
-
-const ACCOUNT_MANAGER_REPORT_ID = '123456789';
 
 const createMockTNode = (text = 'Account Manager') => ({
     type: 'phrasing',
@@ -46,86 +35,47 @@ const createMockTNode = (text = 'Account Manager') => ({
 });
 
 describe('AccountManagerLinkRenderer', () => {
-    beforeAll(() =>
-        Onyx.init({
-            keys: ONYXKEYS,
-        }),
-    );
-
     beforeEach(() => {
-        jest.clearAllMocks();
-        return Onyx.clear();
-    });
-
-    afterEach(() => {
         jest.clearAllMocks();
     });
 
     it('should render the link with correct text', () => {
+        // Given no press handler from the screen rendering the link
+        mockUseRendererProps.mockReturnValue(undefined);
+
+        // When the link renders
         // @ts-expect-error Ignoring type errors for testing purposes
         render(<AccountManagerLinkRenderer tnode={createMockTNode('Account Manager')} />);
 
+        // Then its text is still shown
         expect(screen.getByText('Account Manager')).toBeTruthy();
     });
 
-    it('should navigate to account manager chat when pressed', async () => {
-        await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerReportID: ACCOUNT_MANAGER_REPORT_ID});
+    it('should call the press handler from the screen on each press', () => {
+        // Given a screen that knows which account manager to open
+        const onPress = jest.fn();
+        mockUseRendererProps.mockReturnValue({onPress});
 
         // @ts-expect-error Ignoring type errors for testing purposes
         render(<AccountManagerLinkRenderer tnode={createMockTNode('Account Manager')} />);
 
+        // When the link is pressed several times
         const link = screen.getByText('Account Manager');
         fireEvent.press(link);
-
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(ACCOUNT_MANAGER_REPORT_ID));
-    });
-
-    it('should not navigate when accountManagerReportID is undefined', async () => {
-        // @ts-expect-error Ignoring type errors for testing purposes
-        render(<AccountManagerLinkRenderer tnode={createMockTNode('Account Manager')} />);
-
-        const link = screen.getByText('Account Manager');
         fireEvent.press(link);
 
-        expect(Navigation.navigate).not.toHaveBeenCalled();
+        // Then the screen opens the account manager chat each time
+        expect(onPress).toHaveBeenCalledTimes(2);
     });
 
-    it('should handle multiple presses correctly', async () => {
-        await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerReportID: ACCOUNT_MANAGER_REPORT_ID});
+    it('should do nothing when pressed without a press handler', () => {
+        // Given no press handler, as when the link is shown outside a screen that knows the account manager
+        mockUseRendererProps.mockReturnValue(undefined);
 
         // @ts-expect-error Ignoring type errors for testing purposes
         render(<AccountManagerLinkRenderer tnode={createMockTNode('Account Manager')} />);
 
-        const link = screen.getByText('Account Manager');
-
-        fireEvent.press(link);
-        fireEvent.press(link);
-        fireEvent.press(link);
-
-        expect(Navigation.navigate).toHaveBeenCalledTimes(3);
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(ACCOUNT_MANAGER_REPORT_ID));
-    });
-
-    it('should update navigation when accountManagerReportID changes', async () => {
-        await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerReportID: ACCOUNT_MANAGER_REPORT_ID});
-
-        // @ts-expect-error Ignoring type errors for testing purposes
-        const {rerender} = render(<AccountManagerLinkRenderer tnode={createMockTNode('Account Manager')} />);
-
-        const link = screen.getByText('Account Manager');
-        fireEvent.press(link);
-
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(ACCOUNT_MANAGER_REPORT_ID));
-
-        const NEW_ACCOUNT_MANAGER_REPORT_ID = '987654321';
-        await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerReportID: NEW_ACCOUNT_MANAGER_REPORT_ID});
-
-        // @ts-expect-error Ignoring type errors for testing purposes
-        rerender(<AccountManagerLinkRenderer tnode={createMockTNode('Account Manager')} />);
-
-        const updatedLink = screen.getByText('Account Manager');
-        fireEvent.press(updatedLink);
-
-        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(NEW_ACCOUNT_MANAGER_REPORT_ID));
+        // When the link is pressed, then pressing it doesn't throw
+        expect(() => fireEvent.press(screen.getByText('Account Manager'))).not.toThrow();
     });
 });

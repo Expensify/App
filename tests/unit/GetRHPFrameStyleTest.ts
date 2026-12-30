@@ -14,7 +14,7 @@ const getRHPFrameStyleWeb = jest.requireActual<{default: GetRHPFrameStyle}>('@li
 const getRHPFrameStyleNative = jest.requireActual<{default: GetRHPFrameStyle}>('@libs/Navigation/AppNavigator/Navigators/getRHPFrameStyle/index.native.ts').default;
 
 // The bare specifier resolves to the native stub under jest-expo, so the web card is built against the web width helper.
-jest.mock('@libs/Navigation/helpers/singleRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/singleRHPWidth/index.ts'));
+jest.mock('@libs/Navigation/helpers/singleRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/singleRHPWidth/index.web.ts'));
 
 const RHP_WIDTH = 375;
 

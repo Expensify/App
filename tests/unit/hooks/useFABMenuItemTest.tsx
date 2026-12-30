@@ -150,10 +150,10 @@ describe('useFABMenuItem', () => {
 
         const callback = jest.fn();
         act(() => {
-            result.current.onItemPress(callback, {shouldCallAfterModalHide: true});
+            result.current.onItemPress(callback, {shouldPassMenuHidden: true});
         });
 
-        expect(mockOnItemPress).toHaveBeenCalledWith(callback, {shouldCallAfterModalHide: true});
+        expect(mockOnItemPress).toHaveBeenCalledWith(callback, {shouldPassMenuHidden: true});
     });
 
     it('defaults isVisible to true when not provided', () => {

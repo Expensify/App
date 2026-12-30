@@ -6,7 +6,7 @@ const {pickLauncher, consumeLauncher, hasLauncher, setActivePopoverLauncher, mar
     setActivePopoverLauncher: (element: HTMLElement) => void;
     markActivePopoverLauncherDeactivated: (element?: HTMLElement) => void;
     resetLauncherStackForTests: () => void;
-}>('../../src/libs/LauncherStack.ts');
+}>('../../src/libs/LauncherStack.web.ts');
 
 function appendButton(): HTMLButtonElement {
     const button = document.createElement('button');

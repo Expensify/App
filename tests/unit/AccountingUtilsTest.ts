@@ -9,7 +9,11 @@ import {
     getQBORefreshTokenExpiryDate,
     getQBORefreshTokenExpiryStatus,
     getQuickbooksOnlineIntegrationName,
+    getStandardExportTemplateDisplayName,
+    isAccountingConnectionAvailable,
+    isOnboardingAccountingConnector,
     isIntuitEnterpriseSuiteConnection,
+    isStandardExportTemplate,
     isQBORefreshTokenExpiringSoon,
 } from '@libs/AccountingUtils';
 
@@ -63,6 +67,21 @@ describe('AccountingUtils', () => {
     beforeAll(() => {
         IntlStore.load(CONST.LOCALES.DEFAULT);
         return waitForBatchedUpdates();
+    });
+
+    it('keeps Count behind its beta and offers it as an onboarding connector', () => {
+        // Given a workspace without Count and an account outside its beta
+        const isBetaEnabled = jest.fn(() => false);
+        const connectionName = CONST.POLICY.CONNECTIONS.NAME.COUNT;
+
+        // When checking the shared connection availability
+        expect(isAccountingConnectionAvailable(connectionName, undefined, isBetaEnabled)).toBe(false);
+        expect(isBetaEnabled).toHaveBeenCalledWith(CONST.BETAS.COUNT);
+
+        // Then beta access or an existing connection makes it available, and it counts as an onboarding connector
+        expect(isAccountingConnectionAvailable(connectionName, undefined, () => true)).toBe(true);
+        expect(isAccountingConnectionAvailable(connectionName, createMock<Policy>({connections: {count: {}}}), isBetaEnabled)).toBe(true);
+        expect(isOnboardingAccountingConnector(connectionName)).toBe(true);
     });
 
     describe('getQBORefreshTokenExpiryDate', () => {
@@ -267,5 +286,18 @@ describe('getExportedToPickerValue', () => {
         const value = getExportedToPickerValue(label, isTemplate);
         // Then preserve accounting destinations and complete literal template names
         expect(value).toBe(expected);
+    });
+});
+
+describe('getStandardExportTemplateDisplayName', () => {
+    it('rejects inherited Object.prototype keys in both isStandardExportTemplate and display-name lookup', () => {
+        // Given a template name that matches an inherited Object.prototype property rather than a standard template key
+        // When checking standard-template membership and resolving its display name
+        const isStandard = isStandardExportTemplate('toString');
+        const displayName = getStandardExportTemplateDisplayName('toString');
+
+        // Then the own-key check rejects the prototype property and falls back to the input string
+        expect(isStandard).toBe(false);
+        expect(displayName).toBe('toString');
     });
 });

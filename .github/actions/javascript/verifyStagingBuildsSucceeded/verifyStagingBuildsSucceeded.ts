@@ -1,5 +1,6 @@
 import CONST from '@github/libs/CONST';
 import GithubUtils from '@github/libs/GithubUtils';
+import {getPackageJsonVersion} from '@github/libs/versionUpdater';
 
 import * as core from '@actions/core';
 
@@ -28,11 +29,11 @@ function setResult(allSucceeded: boolean, reason: string, workflowRunURL = '') {
 }
 
 async function getStagingTag(): Promise<string> {
-    const packageJSON: unknown = JSON.parse(await GithubUtils.getFileContents('package.json', STAGING_BRANCH));
-    if (typeof packageJSON !== 'object' || packageJSON === null || !('version' in packageJSON) || typeof packageJSON.version !== 'string' || !packageJSON.version) {
+    const version = getPackageJsonVersion(JSON.parse(await GithubUtils.getFileContents('package.json', STAGING_BRANCH)));
+    if (!version) {
         throw new Error(`Could not read a version from package.json on ${STAGING_BRANCH}`);
     }
-    return `${packageJSON.version}-${STAGING_BRANCH}`;
+    return `${version}-${STAGING_BRANCH}`;
 }
 
 async function run(): Promise<void> {

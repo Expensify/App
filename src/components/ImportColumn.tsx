@@ -96,11 +96,12 @@ function ImportColumn({column, columnName, columnRoles, columnIndex, shouldShowD
         setColumnName(columnIndex, autoDetectedColName);
     }, [isMapped, autoDetectedColName, columnIndex, shouldAutoDetectColumn]);
 
-    const columnHeader = containsHeader ? column.at(0) : translate('spreadsheet.column', columnName);
+    const columnHeader = containsHeader && column.at(0)?.trim() ? column.at(0) : translate('spreadsheet.column', columnName);
 
     return (
         <View style={[styles.importColumnCard, styles.mt4]}>
             <Text
+                fsClass={CONST.FULLSTORY.CLASS.MASK}
                 numberOfLines={1}
                 style={[styles.textSupporting, styles.mw100]}
             >
@@ -108,6 +109,7 @@ function ImportColumn({column, columnName, columnRoles, columnIndex, shouldShowD
             </Text>
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.mt2, styles.justifyContentBetween, styles.w100]}>
                 <Text
+                    fsClass={CONST.FULLSTORY.CLASS.MASK}
                     numberOfLines={2}
                     ellipsizeMode="tail"
                     style={[styles.flex1, styles.flexWrap, styles.breakAll]}
@@ -118,6 +120,7 @@ function ImportColumn({column, columnName, columnRoles, columnIndex, shouldShowD
                 {shouldShowDropdownMenu && (
                     <View style={styles.ml2}>
                         <ButtonWithDropdownMenu
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                             sentryLabel={CONST.SENTRY_LABEL.IMPORT_SPREADSHEET.COLUMN_DROPDOWN}
                             onPress={() => {}}
                             size={CONST.BUTTON_SIZE.SMALL}
