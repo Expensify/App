@@ -49,7 +49,7 @@ function buildConciergeComment(html: string, flightBooking?: unknown): ReportAct
     };
 }
 
-function renderContent(action: ReportAction) {
+function renderContent(action: ReportAction, isHidden = false) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <ChatMessageContent
@@ -58,7 +58,7 @@ function renderContent(action: ReportAction) {
                 reportID={REPORT_ID}
                 displayAsGroup={false}
                 draftMessage={undefined}
-                isHidden={false}
+                isHidden={isHidden}
                 updateHiddenState={() => {}}
                 isOnSearch={false}
                 isLatestConciergeFeedbackAction
@@ -112,6 +112,16 @@ describe('ChatMessageContent with the flight booking beta on', () => {
 
         // Then the options still render
         expect(screen.getByText('actionable buttons')).toBeOnTheScreen();
+    });
+
+    it('shows a hidden reply as hidden, without its card', async () => {
+        // Given a Concierge reply with a card that moderation has hidden
+        renderContent(buildConciergeComment(FOLLOWUP_HTML, outcomeCard), true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it renders the way a hidden message does today, and nothing from the card shows
+        expect(screen.getByText('message with any charts')).toBeOnTheScreen();
+        expect(screen.queryByText('ABC123')).not.toBeOnTheScreen();
     });
 
     it('keeps the follow-ups and feedback prompt of a reply that shows a card', async () => {

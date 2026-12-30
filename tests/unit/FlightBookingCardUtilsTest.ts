@@ -1,4 +1,17 @@
-import {getDurationInSeconds, getFlightBookingCard, getFlightLegName, parseFlightBookingCard, parseLocalDateTime} from '@libs/FlightBookingCardUtils';
+import {
+    doLegsShareRules,
+    getAirportChanges,
+    getDurationInSeconds,
+    getFlightBookingCard,
+    getFlightDescription,
+    getFlightLegName,
+    getFlightName,
+    getFlightTimeRange,
+    getFlightTimes,
+    getOperatingAirlines,
+    parseFlightBookingCard,
+    parseLocalDateTime,
+} from '@libs/FlightBookingCardUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -8,8 +21,8 @@ import {translateLocal} from '../utils/TestHelper';
 
 function buildFlight(overrides: Record<string, unknown> = {}) {
     return {
-        airline: 'Delta',
-        flightNumber: 'DL 2721',
+        airline: 'DL',
+        flightNumber: 'DL2721',
         origin: 'SFO',
         destination: 'SEA',
         departureTime: '2027-01-14T08:30:00',
@@ -44,7 +57,7 @@ function buildResults(overrides: Record<string, unknown> = {}): Record<string, u
             {option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H11M', fares: [buildFare()]},
             {
                 option: 2,
-                flights: [buildFlight({flightNumber: 'UA 2192'}), buildFlight({flightNumber: 'UA 18', origin: 'SEA', destination: 'PDX'})],
+                flights: [buildFlight({airline: 'UA', flightNumber: 'UA2192'}), buildFlight({airline: 'UA', flightNumber: 'UA18', origin: 'SEA', destination: 'PDX'})],
                 stops: 1,
                 duration: 'PT4H',
                 fares: [buildFare()],
@@ -175,7 +188,7 @@ describe('FlightBookingCardUtils', () => {
                 buildResults({
                     itineraries: [
                         {option: 3, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare()]},
-                        {option: 3, flights: [buildFlight({flightNumber: 'UA 2192'})], stops: 0, duration: 'PT2H', fares: [buildFare()]},
+                        {option: 3, flights: [buildFlight({airline: 'UA', flightNumber: 'UA2192'})], stops: 0, duration: 'PT2H', fares: [buildFare()]},
                     ],
                 }),
             ],
@@ -186,6 +199,10 @@ describe('FlightBookingCardUtils', () => {
                 buildResults({itineraries: [{option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare({fareName: 'x'.repeat(301)})]}]}),
             ],
             ['a blank traveler name', buildCheckout({travelerName: '   '})],
+            [
+                'an airline name in place of its code',
+                buildResults({itineraries: [{option: 1, flights: [buildFlight({airline: 'Delta'})], stops: 0, duration: 'PT2H', fares: [buildFare()]}]}),
+            ],
             ['a card number longer than the last four digits', buildCheckout({card: {name: 'Card', network: 'Visa', lastFour: '41111234', isCompanyCard: false}})],
             ['a booking status the card does not show', buildOutcome({status: 'failed'})],
         ])('rejects %s', (_, value) => {
@@ -205,6 +222,16 @@ describe('FlightBookingCardUtils', () => {
             // Then only the one within the cap is a card
             expect(parseFlightBookingCard(atCap)).toBeDefined();
             expect(parseFlightBookingCard(overCap)).toBeUndefined();
+        });
+
+        it('accepts a checkout without the traveler name', () => {
+            // Given a checkout whose traveler changed their name afterwards, so Auth leaves the name out
+            const checkout = buildCheckout();
+            delete checkout.travelerName;
+
+            // When it is parsed
+            // Then it is still a card
+            expect(parseFlightBookingCard(checkout)).toEqual(checkout);
         });
 
         it('accepts a zero total and empty rule text', () => {
@@ -285,14 +312,102 @@ describe('FlightBookingCardUtils', () => {
             const plain = parseLocalDateTime('2027-01-14T08:30:00');
             const withOffset = parseLocalDateTime('2027-01-14T08:30:00-08:00');
 
-            // Then both show 8:30 on January 14, the time printed on the ticket
-            for (const date of [plain, withOffset]) {
-                expect(date?.getFullYear()).toBe(2027);
-                expect(date?.getMonth()).toBe(0);
-                expect(date?.getDate()).toBe(14);
-                expect(date?.getHours()).toBe(8);
-                expect(date?.getMinutes()).toBe(30);
-            }
+            // Then both are 8:30 on January 14, the time printed on the ticket
+            expect(plain).toEqual({wallClock: '2027-01-14T08:30:00', dayNumber: plain?.dayNumber});
+            expect(withOffset).toEqual(plain);
+        });
+
+        it('accepts a time inside a daylight saving gap, since no device timezone applies to it', () => {
+            // Given 2:30 AM on the night US clocks skip from 2 AM to 3 AM, which is a real departure time in Arizona or Hawaii
+            // When it is read
+            // Then it is kept as written rather than shifted or rejected
+            expect(parseLocalDateTime('2027-03-14T02:30:00')?.wallClock).toBe('2027-03-14T02:30:00');
+        });
+
+        it('rejects a date that does not exist', () => {
+            // Given February 30th
+            // When it is read
+            // Then there is no date
+            expect(parseLocalDateTime('2027-02-30T08:30:00')).toBeUndefined();
+        });
+    });
+
+    describe('flight display', () => {
+        beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+
+        it('names a flight by its number, which already starts with the airline code, and adds the airline name when there is one', () => {
+            // Given the same flight with and without the airline's full name
+            const withoutName = [buildFlight()];
+            const withName = [buildFlight({airlineName: 'Delta'})];
+
+            // When each is named
+            // Then the code is never printed twice
+            expect(getFlightName(withoutName)).toBe('DL2721');
+            expect(getFlightName(withName)).toBe('Delta DL2721');
+        });
+
+        it('marks an arrival on a later day', () => {
+            // Given an overnight flight from Seattle that lands in London the next afternoon
+            const overnight = [buildFlight({flightNumber: 'DL20', origin: 'SEA', destination: 'LHR', departureTime: '2027-01-14T21:30:00', arrivalTime: '2027-01-15T15:05:00'})];
+
+            // When its times are written
+            const times = getFlightTimes(overnight, undefined);
+            const range = getFlightTimeRange(times, translateLocal);
+
+            // Then the arrival shows it is a day later, and the spoken label says so in words
+            expect(times.arrivalDayOffset).toBe(1);
+            expect(range.text).toBe('9:30 PM → 3:05 PM +1');
+            expect(range.accessibilityLabel).toBe('9:30 PM → 3:05 PM, Arrives 1 day later');
+        });
+
+        it('leaves a same-day arrival unmarked', () => {
+            // Given a flight that lands the day it leaves
+            const range = getFlightTimeRange(getFlightTimes([buildFlight()], undefined), translateLocal);
+
+            // Then its times have no day marker
+            expect(range.text).toBe('8:30 AM → 10:41 AM');
+        });
+
+        it('names where a connection stops, and every airline that operates a flight', () => {
+            // Given a connection through Phoenix whose second flight another airline flies
+            const flights = [
+                buildFlight({airline: 'AA', flightNumber: 'AA100', destination: 'PHX'}),
+                buildFlight({airline: 'AA', flightNumber: 'AA200', origin: 'PHX', operatedBy: 'Mesa Airlines'}),
+            ];
+
+            // When it is described
+            // Then the stop is named, and the operating airline is listed
+            expect(getFlightDescription(flights, 'PT5H', 1, translateLocal)).toBe('AA100 + AA200 • 5h 0m • 1 stop in PHX');
+            expect(getOperatingAirlines(flights)).toEqual(['Mesa Airlines']);
+        });
+
+        it('finds a connection that changes airports', () => {
+            // Given a connection that lands at Santa Ana and leaves from Los Angeles
+            const flights = [buildFlight({destination: 'SNA'}), buildFlight({origin: 'LAX'})];
+
+            // When its connections are checked
+            // Then the change of airport is found
+            expect(getAirportChanges(flights)).toEqual([{arrival: 'SNA', departure: 'LAX'}]);
+            expect(getAirportChanges([buildFlight({destination: 'PHX'}), buildFlight({origin: 'PHX'})])).toEqual([]);
+        });
+
+        it('only states bag and change rules once when every leg has the same ones', () => {
+            // Given legs with the same rules, and legs where only one includes a checked bag
+            const leg = (checkedBags: string[]) => ({
+                flights: [buildFlight()],
+                stops: 0,
+                duration: 'PT2H',
+                fareName: 'Main',
+                cabin: 'ECONOMY',
+                refund: '',
+                change: '',
+                carryOn: [],
+                checkedBags,
+            });
+
+            // Then only the matching legs share their rules
+            expect(doLegsShareRules([leg(['1 checked bag']), leg(['1 checked bag'])])).toBe(true);
+            expect(doLegsShareRules([leg(['1 checked bag']), leg([])])).toBe(false);
         });
     });
 

@@ -38,8 +38,9 @@ const ACTION_CREATED = '2027-01-10 10:02:00.000';
 const MESSAGE_TEXT = 'Here are the best outbound flights.';
 
 const flight = {
-    airline: 'Delta',
-    flightNumber: 'DL 2721',
+    airline: 'DL',
+    airlineName: 'Delta',
+    flightNumber: 'DL2721',
     origin: 'SFO',
     destination: 'SEA',
     departureTime: '2027-01-14T08:30:00',
@@ -200,7 +201,54 @@ describe('FlightBookingMessage', () => {
 
         // Then the reply names everything Concierge needs to find the fare without the card
         expect(addComment).toHaveBeenCalledTimes(1);
-        expect(jest.mocked(addComment).mock.calls.at(0)?.at(0)?.text).toBe('Option 6: Delta DL 2721, Main Cabin, $372.00');
+        expect(jest.mocked(addComment).mock.calls.at(0)?.at(0)?.text).toBe('Option 6: Delta DL2721, Main Cabin, $372.00');
+    });
+
+    it('shows a checkout without the traveler row when Concierge sends no name', async () => {
+        // Given a checkout whose traveler changed their name after it was priced
+        const {travelerName, ...checkoutWithoutTraveler} = checkoutCard;
+        renderMessage(buildAction(checkoutWithoutTraveler));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the card still shows, without a traveler row
+        expect(travelerName).toBeDefined();
+        expect(screen.getByText('Book for $467.00')).toBeOnTheScreen();
+        expect(screen.queryByText('Traveler')).not.toBeOnTheScreen();
+    });
+
+    it('marks an overnight arrival, names the operating airline, and shows each leg its own bags', async () => {
+        // Given a round trip that lands in London the next day, with a codeshare return and a checked bag on the way out only
+        const overnight = {...flight, airline: 'DL', flightNumber: 'DL20', origin: 'SEA', destination: 'LHR', departureTime: '2027-01-14T21:30:00', arrivalTime: '2027-01-15T15:05:00'};
+        const back = {
+            ...flight,
+            airline: 'DL',
+            flightNumber: 'DL21',
+            origin: 'LHR',
+            destination: 'SEA',
+            departureTime: '2027-01-20T10:00:00',
+            arrivalTime: '2027-01-20T12:00:00',
+            operatedBy: 'Virgin Atlantic',
+        };
+        const legRules = {stops: 0, duration: 'PT9H35M', fareName: 'Main Cabin', cabin: 'ECONOMY', refund: '', change: 'Free changes', carryOn: ['1 carry-on bag']};
+        renderMessage(
+            buildAction({
+                ...checkoutCard,
+                legs: [
+                    {...legRules, flights: [overnight], checkedBags: ['1 checked bag']},
+                    {...legRules, flights: [back], checkedBags: []},
+                ],
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the outbound arrival reads as the next day, the return names who flies it,
+        // and each leg states its own bags instead of one line that implies both include a checked bag
+        expect(screen.getByText('9:30 PM SEA → 3:05 PM LHR +1')).toBeOnTheScreen();
+        expect(screen.getByLabelText('9:30 PM SEA → 3:05 PM LHR, Arrives 1 day later')).toBeOnTheScreen();
+        expect(screen.getByText('Operated by Virgin Atlantic')).toBeOnTheScreen();
+        expect(screen.getByText('1 carry-on bag • 1 checked bag')).toBeOnTheScreen();
+        expect(screen.getByText('1 carry-on bag')).toBeOnTheScreen();
+        expect(screen.queryByText('Bags')).not.toBeOnTheScreen();
     });
 
     it('sends exactly one yes when Book is pressed twice', async () => {
