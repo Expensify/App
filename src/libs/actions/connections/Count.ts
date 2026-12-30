@@ -10,11 +10,13 @@ import type {
     UpdateCountBillPaymentAccountHasFeedParams,
     UpdateCountBillPaymentAccountParams,
     UpdateCountCardHasFeedParams,
+    UpdateCountCardProgramAccountParams,
     UpdateCountCreditCardAccountParams,
     UpdateCountDefaultVendorParams,
     UpdateCountEnableNewCategoriesParams,
     UpdateCountExportDateParams,
     UpdateCountExporterParams,
+    UpdateCountExportToMultipleAccountsParams,
     UpdateCountFieldMappingParams,
     UpdateCountSettlementsAccountParams,
     UpdateCountSyncExpensifyCardSettlementsParams,
@@ -59,8 +61,9 @@ type CountConfigChange = {
     coding?: {
         fieldMappings?: Record<string, CountMappingValue | null>;
     };
-    export?: {[TSettingName in Exclude<keyof CountExport, 'cardHasFeed'>]?: CountExport[TSettingName] | null} & {
+    export?: {[TSettingName in Exclude<keyof CountExport, 'cardHasFeed' | 'cardProgramAccounts'>]?: CountExport[TSettingName] | null} & {
         cardHasFeed?: Record<string, boolean | null>;
+        cardProgramAccounts?: Record<string, string | null>;
     };
     sync?: {[TSettingName in keyof CountSync]?: CountSync[TSettingName] | null};
     autoSync?: {enabled?: CountAutoSync['enabled'] | null};
@@ -201,6 +204,39 @@ function updateCountCardHasFeed(policyID: string, feedKey: CardFeedWithNumber, e
         enabled,
     };
     write(WRITE_COMMANDS.UPDATE_COUNT_CARD_HAS_FEED, parameters, onyxData);
+}
+
+function updateCountExportToMultipleAccounts(policyID: string, enabled: CountExport['exportToMultipleAccounts'], oldEnabled?: CountExport['exportToMultipleAccounts']) {
+    const onyxData = prepareCountConfigOnyxData(
+        policyID,
+        CONST.COUNT_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
+        {export: {exportToMultipleAccounts: enabled}},
+        {export: {exportToMultipleAccounts: oldEnabled ?? null}},
+    );
+    const parameters: UpdateCountExportToMultipleAccountsParams = {
+        policyID,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_COUNT_EXPORT_TO_MULTIPLE_ACCOUNTS, parameters, onyxData);
+}
+
+/**
+ * Sets the COUNT account a company card feed exports to. An empty account ID removes the feed's account, so the feed
+ * uses the company card account again, and a failed first change removes the one it added.
+ */
+function updateCountCardProgramAccount(policyID: string, feedKey: CardFeedWithNumber, cardProgramAccountID: string, oldCardProgramAccountID?: string) {
+    const onyxData = prepareCountConfigOnyxData(
+        policyID,
+        `${CONST.COUNT_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${feedKey}`,
+        {export: {cardProgramAccounts: {[feedKey]: cardProgramAccountID || null}}},
+        {export: {cardProgramAccounts: {[feedKey]: oldCardProgramAccountID ?? null}}},
+    );
+    const parameters: UpdateCountCardProgramAccountParams = {
+        policyID,
+        feedKey,
+        cardProgramAccountID,
+    };
+    write(WRITE_COMMANDS.UPDATE_COUNT_CARD_PROGRAM_ACCOUNT, parameters, onyxData);
 }
 
 function updateCountAutoSync(policyID: string, enabled: CountAutoSync['enabled'], oldEnabled?: CountAutoSync['enabled']) {
@@ -355,6 +391,8 @@ export {
     updateCountDefaultVendor,
     updateCountCreditCardAccount,
     updateCountCardHasFeed,
+    updateCountExportToMultipleAccounts,
+    updateCountCardProgramAccount,
     updateCountAutoSync,
     updateCountAccountingMethod,
     updateCountSyncReimbursedReports,
