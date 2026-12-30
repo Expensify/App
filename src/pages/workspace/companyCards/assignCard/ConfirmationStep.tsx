@@ -6,7 +6,6 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
-import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import {useCurrencyListState} from '@hooks/useCurrencyList';
@@ -257,4 +256,4 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
     );
 }
 
-export default withLimitedCopilotNoAccess(ConfirmationStep);
+export default ConfirmationStep;

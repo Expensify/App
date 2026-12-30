@@ -1,6 +1,5 @@
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import CardUnsubmittedTransactionsPrompt from '@components/CardUnsubmittedTransactionsPrompt';
-import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
 import type {UseCompanyCardsResult} from '@hooks/useCompanyCards';
@@ -56,8 +55,6 @@ function useWorkspaceCompanyCardsBulkActions({
 }: UseWorkspaceCompanyCardsBulkActionsParams) {
     const {translate, getLocalDateFromDatetime} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
-    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
-    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const icons = useMemoizedLazyExpensifyIcons(['CalendarSolid', 'Export', 'MoneySearch', 'RemoveMembers']);
 
     const selectedAssignedCards = selectedCards.filter((card) => card.isAssigned && !!card.assignedCard);
@@ -106,11 +103,6 @@ function useWorkspaceCompanyCardsBulkActions({
     };
 
     const confirmBulkUnassign = async () => {
-        if (isDelegateAccessRestricted) {
-            showDelegateNoAccessModal();
-            return;
-        }
-
         if (!bankName || selectedAssignedCards.length === 0) {
             return;
         }

@@ -1,5 +1,3 @@
-import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
-
 import {importPlaidAccounts} from '@libs/actions/Plaid';
 import {getCompanyCardFeed, getCompanyFeeds, getDefaultCardName, getPlaidCountryForFeed, getPlaidInstitutionId, isCSVUploadFeed, isCustomFeed, isSelectedFeedExpired} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -36,8 +34,6 @@ type UseAssignCardProps = {
 };
 
 function useAssignCard({feedName, policyID, onOfflineAssign}: UseAssignCardProps) {
-    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
-    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const [cardFeeds] = useCardFeeds(policyID);
     const companyFeeds = getCompanyFeeds(cardFeeds);
     const currentFeedData = feedName ? companyFeeds?.[feedName] : undefined;
@@ -61,11 +57,6 @@ function useAssignCard({feedName, policyID, onOfflineAssign}: UseAssignCardProps
      * @param cardID - The identifier sent to backend (equals cardName for direct feeds)
      */
     const assignCard = (cardName?: string, cardID?: string) => {
-        if (isDelegateAccessRestricted) {
-            showDelegateNoAccessModal();
-            return;
-        }
-
         if (isAssigningCardDisabled) {
             return;
         }

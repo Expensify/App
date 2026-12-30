@@ -18,7 +18,6 @@ import DynamicWorkspaceCompanyCardDetailsPage from '@pages/workspace/companyCard
 import {getExportMenuItem} from '@pages/workspace/companyCards/utils';
 
 import {deletePersonalCard} from '@userActions/Card';
-import {unassignWorkspaceCompanyCard} from '@userActions/CompanyCards';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
@@ -256,50 +255,6 @@ describe('Card details "Break connection" visibility', () => {
             // Then "Break connection" stays hidden because it only exists to test Mock Bank feeds
             expect(isBreakConnectionShown).toBe(false);
         });
-    });
-});
-
-describe('Company-card details unassignment access', () => {
-    beforeEach(() => {
-        jest.clearAllMocks();
-        setUpServer({environment: CONST.ENVIRONMENT.STAGING, storedServer: CONST.SERVER.STAGING, isUsingLocalWeb: false});
-    });
-
-    afterEach(() => {
-        jest.restoreAllMocks();
-    });
-
-    it('keeps details readable but blocks a Limited Copilot before destructive confirmation', async () => {
-        // Given a Limited Copilot viewing an assigned company card directly
-        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
-        renderWorkspaceCompanyCardDetailsPage(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE);
-        const unassignOption = jest.mocked(MenuItemAction).mock.calls.find(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.UNASSIGN_CARD)?.[0];
-        expect(unassignOption).toBeDefined();
-
-        // When they request unassignment
-        await act(async () => unassignOption?.onPress?.(createMock<GestureResponderEvent>({})));
-
-        // Then only the no-access modal opens, without changing the card or leaving its details
-        expect(mockShowDelegateNoAccessModal).toHaveBeenCalledTimes(1);
-        expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        expect(unassignWorkspaceCompanyCard).not.toHaveBeenCalled();
-        expect(Navigation.setNavigationActionToMicrotaskQueue).not.toHaveBeenCalled();
-    });
-
-    it('lets a Full Copilot unassign after confirming', async () => {
-        // Given a Full Copilot who confirms the destructive prompt
-        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: false});
-        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
-        renderWorkspaceCompanyCardDetailsPage(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE);
-        const unassignOption = jest.mocked(MenuItemAction).mock.calls.find(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.UNASSIGN_CARD)?.[0];
-
-        // When they request unassignment and resolve confirmation
-        await act(async () => unassignOption?.onPress?.(createMock<GestureResponderEvent>({})));
-
-        // Then assignment changes only after explicit confirmation, without a delegate warning
-        expect(mockShowDelegateNoAccessModal).not.toHaveBeenCalled();
-        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-        expect(unassignWorkspaceCompanyCard).toHaveBeenCalledTimes(1);
     });
 });
 
