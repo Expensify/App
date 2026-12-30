@@ -29,10 +29,6 @@ jest.mock('@libs/ReportActionsUtils', () => ({
     getSortedReportActionsForDisplay: (reportActions: Record<string, ReportAction>) => mockGetSortedReportActionsForDisplay(reportActions),
 }));
 
-jest.mock('@libs/ReportUtils', () => ({
-    canUserPerformWriteAction: () => true,
-}));
-
 jest.mock('react-native-onyx', () => ({
     __esModule: true,
     default: {
@@ -130,10 +126,10 @@ describe('Pagination middleware registration readiness', () => {
         const firstReadyPromise = registerReportActionsPaginationConfig();
         const secondReadyPromise = registerReportActionsPaginationConfig();
 
-        // Then only the four pagination subscriptions are created.
+        // Then only the two pagination subscriptions are created.
         expect(secondReadyPromise).toBe(firstReadyPromise);
         await firstReadyPromise;
-        expect(mockConnectWithoutView).toHaveBeenCalledTimes(4);
+        expect(mockConnectWithoutView).toHaveBeenCalledTimes(2);
     });
 
     it.each([

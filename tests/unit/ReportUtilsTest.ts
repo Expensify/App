@@ -11623,7 +11623,8 @@ describe('ReportUtils', () => {
             const reportAction = {...LHNTestUtils.getFakeReportAction(), childVisibleActionCount: 1};
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[reportAction.reportActionID]: reportAction});
             await waitForBatchedUpdates();
-            const isReportActionVisibleSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'isReportActionVisible');
+            // A spy can't see calls made inside ReportUtils, so watch the first helper isReportActionVisible calls
+            const isReportActionDeprecatedSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'isReportActionDeprecated');
 
             // When the LHN checks whether to show the chat with empty chats excluded
             const result = shouldReportBeInOptionList({
@@ -11646,8 +11647,8 @@ describe('ReportUtils', () => {
 
             // Then the chat is shown without reading its actions for replies, because that check only matters for empty chats
             expect(result).toBe(true);
-            expect(isReportActionVisibleSpy).not.toHaveBeenCalled();
-            isReportActionVisibleSpy.mockRestore();
+            expect(isReportActionDeprecatedSpy).not.toHaveBeenCalled();
+            isReportActionDeprecatedSpy.mockRestore();
         });
 
         it('should show an empty chat whose whisper has replies only to the account it is whispered to', async () => {

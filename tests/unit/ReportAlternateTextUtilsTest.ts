@@ -37,7 +37,6 @@ import {
     getWorkspaceCustomUnitRateUpdatedMessage,
     getApprovalLimitUpdateMessage,
     getOverLimitForwardsToUpdateMessage,
-    getLastVisibleAction,
 } from '@libs/ReportActionsUtils';
 import {
     getLastActorDisplayName,
@@ -56,6 +55,7 @@ import {
     getMovedTransactionMessage,
     getReportPreviewMessage,
     parseMovedTransactionReportIDs,
+    getLastVisibleAction,
 } from '@libs/ReportUtils';
 import {isScanning} from '@libs/TransactionUtils';
 

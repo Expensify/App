@@ -35,6 +35,7 @@ import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from './AgentRuleChangeLogUtils';
 import getBillPayHistoryText from './getBillPayHistoryText';
+import getWorkspaceCategoryUpdateMessage from './getWorkspaceCategoryUpdateMessage';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {formatList} from './Localize';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
@@ -43,6 +44,7 @@ import {getIsOffline} from './NetworkState';
 import Parser from './Parser';
 import {getLoginByAccountID, getPersonalDetailsByID, getPersonalDetailsForAccountIDs, getPersonalDetailsListByIDs, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {getCleanedTagName, hasDynamicExternalWorkflow, isPolicyAdmin} from './PolicyUtils';
+import {getLastVisibleActionIncludingTransactionThread} from './ReportActionsDisplayUtils';
 import {
     getActionableCardTransactionApprovalMessage,
     isActionableCardTransactionApprovalAction,
@@ -89,9 +91,6 @@ import {
     getInvoiceCompanyNameUpdateMessage,
     getInvoiceCompanyWebsiteUpdateMessage,
     getJoinRequestMessage,
-    getLastVisibleAction,
-    getLastVisibleActionIncludingTransactionThread,
-    getLastVisibleMessage,
     getMarkedReimbursedMessage,
     getMergedReportsMessage,
     getMccGroupCategoryMessage,
@@ -159,7 +158,6 @@ import {
     getUpdatedTimeRateMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,
     getWorkspaceCategoriesUpdatedMessage,
-    getWorkspaceCategoryUpdateMessage,
     getWorkspaceCurrencyUpdateMessage,
     getWorkspaceCustomUnitRateAddedMessage,
     getWorkspaceCustomUnitRateDeletedMessage,
@@ -207,8 +205,6 @@ import {
     isReimbursementDeQueuedOrCanceledAction,
     isReimbursementQueuedAction,
     isRenamedAction,
-    isReportActionVisible,
-    isReportActionVisibleAsLastAction,
     isReportPreviewAction,
     isSplitBillAction,
     isTagModificationAction,
@@ -270,6 +266,10 @@ import {
     isSystemChat as isSystemChatUtil,
     isTaskReport,
     shouldShowMarkAsDone,
+    getLastVisibleAction,
+    getLastVisibleActionMessage,
+    isReportActionVisible,
+    isReportActionVisibleAsLastAction,
 } from './ReportUtils';
 import {getAddExpensifyCardRuleMessage, getRemoveExpensifyCardRuleMessage, getUpdateExpensifyCardRuleMessage} from './SpendRuleChangeLogUtils';
 import StringUtils from './StringUtils';
@@ -655,7 +655,7 @@ function getLastMessageTextForReport({
     const lastActionReportIDToName = buildMentionedReportIDToNameMapFromReportNames(reportAttributesDerived, [lastAction]);
 
     // Compute lastVisibleMessage before IOU filter — it needs IOU CREATE/TRACK for text extraction.
-    const lastVisibleMessage = getLastVisibleMessage(report?.reportID, undefined, {}, lastReportAction, visibleReportActionsDataParam, currentUserAccountID, lastActionReportIDToName);
+    const lastVisibleMessage = getLastVisibleActionMessage(report?.reportID, undefined, {}, lastReportAction, visibleReportActionsDataParam, currentUserAccountID, lastActionReportIDToName);
 
     // For one-transaction reports, filter IOU CREATE/TRACK and fall back to the parent's action (e.g. REPORT_PREVIEW).
     if (transactionThreadReportID && lastReportAction && isMoneyRequestAction(lastReportAction)) {
@@ -1112,7 +1112,7 @@ function getLastMessageTextForReport({
         lastMessageTextFromReport = getReportActionMessageText(lastReportAction, reportIDToName);
     }
 
-    // If the last action is AddComment and no last message text was determined yet, use getLastVisibleMessage to get the preview text
+    // If the last action is AddComment and no last message text was determined yet, use getLastVisibleActionMessage to get the preview text
     if (reportID && !lastMessageTextFromReport && isAddCommentAction(lastReportAction)) {
         lastMessageTextFromReport = lastVisibleMessage?.lastMessageText;
     }
@@ -1162,7 +1162,7 @@ function getLastMessageTextForReport({
         }
     }
 
-    // If the last action differs from last original action, it means there's a hidden action (like a whisper), then use getLastVisibleMessage to get the preview text
+    // If the last action differs from last original action, it means there's a hidden action (like a whisper), then use getLastVisibleActionMessage to get the preview text
     if (!lastMessageTextFromReport && !lastReportAction && !!lastOriginalAction) {
         return lastVisibleMessage?.lastMessageText ?? '';
     }
@@ -1874,7 +1874,7 @@ function getReportAlternateText({
             alternateText =
                 lastMessageTextFromReport.length > 0
                     ? formatReportLastMessageText(Parser.htmlToText(lastMessageText, {accountIDToName}))
-                    : getLastVisibleMessage(report.reportID, isAllowedToComment, {}, lastAction, visibleReportActionsData, currentUserAccountID, getLastActionReportIDToName())
+                    : getLastVisibleActionMessage(report.reportID, isAllowedToComment, {}, lastAction, visibleReportActionsData, currentUserAccountID, getLastActionReportIDToName())
                           ?.lastMessageText;
 
             if (!alternateText) {

@@ -22,6 +22,7 @@ import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMes
 import {isBillPayHistoryAction} from './BillPayReportActionUtils';
 import {isBillReport} from './BillUtils';
 import getBillPayHistoryText, {getBillPayHistoryParticipant} from './getBillPayHistoryText';
+import getWorkspaceCategoryUpdateMessage from './getWorkspaceCategoryUpdateMessage';
 import {getForReportAction, getMovedReportID} from './ModifiedExpenseMessage';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {getCurrentUserEmail} from './Network/NetworkStore';
@@ -114,7 +115,6 @@ import {
     getUpdatedOfficeLocationMessage,
     getUpdatedProhibitedExpensesMessage,
     getWorkspaceAttendeeTrackingUpdateMessage,
-    getWorkspaceCategoryUpdateMessage,
     getWorkspaceCurrencyUpdateMessage,
     getWorkspaceCustomUnitRateAddedMessage,
     getWorkspaceCustomUnitRateDeletedMessage,

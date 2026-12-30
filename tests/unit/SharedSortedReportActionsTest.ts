@@ -25,7 +25,7 @@ const comment: ReportAction = {
     message: [{html: 'Hello', text: 'Hello', type: 'COMMENT'}],
 };
 
-it('retries an unresolved policy URL, preserves stored messages, and shares only immutable unfiltered report sorts', async () => {
+it('retries an unresolved policy URL, preserves stored messages, and shares only immutable report sorts', async () => {
     // Given a frozen Onyx value read before the environment lookup finishes.
     const message = Object.freeze({html: '%baseURL/r/1', text: 'Policy updated', type: 'COMMENT'});
     const policyAction: ReportAction = {
@@ -36,30 +36,29 @@ it('retries an unresolved policy URL, preserves stored messages, and shares only
     };
     Object.freeze(policyAction.message);
     const report: ReportActions = Object.freeze({[comment.reportActionID]: comment, [policyAction.reportActionID]: policyAction});
-    const pending = getSortedReportActionsForDisplay(report, true, true);
+    const pending = getSortedReportActionsForDisplay(report);
     // When the original asynchronous lookup resolves after the first read.
-    expect(getSortedReportActionsForDisplay(report, true, true)).not.toBe(pending);
+    expect(getSortedReportActionsForDisplay(report)).not.toBe(pending);
     mockResolveEnvironmentURL('https://new.expensify.com');
     await Promise.resolve();
-    const resolved = getSortedReportActionsForDisplay(report, true, true);
+    const resolved = getSortedReportActionsForDisplay(report);
 
     // Then the resolved result is shared across readers without mutating the stored nested message.
-    expect(resolved).toBe(getSortedReportActionsForDisplay(report, false, true));
+    expect(resolved).toBe(getSortedReportActionsForDisplay(report));
     expect(resolved.find((action) => action.reportActionID === '2')?.message).toEqual([{...message, html: 'https://new.expensify.com/r/1'}]);
     expect(message.html).toBe('%baseURL/r/1');
-    expect(getSortedReportActionsForDisplay({...report}, true, true)).not.toBe(resolved);
-    expect(getSortedReportActionsForDisplay(report, true)).not.toBe(getSortedReportActionsForDisplay(report, true));
+    expect(getSortedReportActionsForDisplay({...report})).not.toBe(resolved);
 
     // Given an array that a caller changes between reads.
     const mutable = [comment];
-    const before = getSortedReportActionsForDisplay(mutable, true, true);
+    const before = getSortedReportActionsForDisplay(mutable);
 
     // When another action is appended to that same array.
     mutable.push(policyAction);
 
     // Then the new action participates in the next sort.
     expect(before).toHaveLength(1);
-    expect(getSortedReportActionsForDisplay(mutable, true, true)).toHaveLength(2);
+    expect(getSortedReportActionsForDisplay(mutable)).toHaveLength(2);
 
     // Given a workflow submission and a CREATED action whose timestamp is later than the submission.
     const submitted: ReportAction = {
@@ -72,9 +71,9 @@ it('retries an unresolved policy URL, preserves stored messages, and shares only
 
     // When the immutable report is sorted, including its synthetic routed action.
     const workflowReport: ReportActions = {[submitted.reportActionID]: submitted, [created.reportActionID]: created};
-    const workflowActions = getSortedReportActionsForDisplay(workflowReport, true, true);
+    const workflowActions = getSortedReportActionsForDisplay(workflowReport);
 
     // Then the routed action stays ahead of its source and CREATED stays oldest regardless of timestamp.
     expect(workflowActions.map((action) => action.reportActionID)).toEqual(['3DEW', '3', '4']);
-    expect(getSortedReportActionsForDisplay(workflowReport, true, true)).toBe(workflowActions);
+    expect(getSortedReportActionsForDisplay(workflowReport)).toBe(workflowActions);
 });
