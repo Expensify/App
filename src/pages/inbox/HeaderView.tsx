@@ -43,6 +43,7 @@ import {useReportNames} from '@hooks/useReportNames';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useSidePanelActions from '@hooks/useSidePanelActions';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useStackedHeaderRowPadding from '@hooks/useStackedHeaderRowPadding';
 import useSubscriptionPlan from '@hooks/useSubscriptionPlan';
 import useTheme from '@hooks/useTheme';
@@ -214,7 +215,17 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     // Transaction threads under an invoice use the invoice report header. Other threads use their parent action message.
     const isParentInvoiceAndIsTransactionThread = isChatThread && !!parentReport && isInvoiceReport(parentReport) && isTransactionThread(parentReportAction);
     const reportHeaderData = (!isTaskReport && !isSupportTicketReport && !isChatThread && report?.parentReportID) || isParentInvoiceAndIsTransactionThread ? parentReport : report;
-    const isParentOneTransactionThread = isOneTransactionThread(parentReport, grandParentReport, grandParentReportAction, undefined, grandParentReportActions);
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
+    // A thread on a comment of the expense links to its expense report, where that comment shows. The table view shows the
+    // comment on the expense's own page instead, so the link goes there.
+    const isParentOneTransactionThread = isOneTransactionThread(
+        parentReport,
+        grandParentReport,
+        grandParentReportAction,
+        undefined,
+        grandParentReportActions,
+        shouldUseSingleExpenseTableView,
+    );
     const parentNavigationReport = isParentOneTransactionThread ? parentReport : reportHeaderData;
     const [invoiceReceiverPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(parentNavigationReport?.parentReportID)}`, {
         selector: getInvoiceReceiverPolicyID,

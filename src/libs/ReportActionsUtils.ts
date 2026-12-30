@@ -2842,11 +2842,35 @@ function getTransactionThreadReportIDFromAction(reportAction: ReportAction<'IOU'
 }
 
 /**
+ * Whether the single-expense table view can show a report that holds one expense, given that expense's IOU action. It
+ * matches canUseSingleExpenseTableView, which needs the report's transactions: invoices and sent-money reports keep the
+ * expense inline. Moving a sent-money report to a workspace turns it into an expense report but keeps its pay action,
+ * so only an IOU report counts as one.
+ */
+function canOneTransactionReportUseTableView(report: OnyxEntry<Pick<Report, 'type'>>, oneTransactionReportAction: ReportAction<'IOU'>): boolean {
+    return report?.type !== CONST.REPORT.TYPE.INVOICE && !(report?.type === CONST.REPORT.TYPE.IOU && isSentMoneyReportAction(oneTransactionReportAction));
+}
+
+/**
  * Gets the reportID for the transaction thread associated with a report by iterating over the reportActions and identifying the IOU report actions.
  * Returns a reportID if there is exactly one transaction thread for the report, and undefined otherwise.
+ *
+ * Pass `shouldUseSingleExpenseTableView` where the thread counts as part of its report (its LHN row, unread state and
+ * parent link). The table view shows that expense as a row and its thread as a page of its own, so it returns undefined then.
  */
-function getOneTransactionThreadReportID(...args: Parameters<typeof getOneTransactionThreadReportAction>): string | undefined {
-    return getTransactionThreadReportIDFromAction(getOneTransactionThreadReportAction(...args));
+function getOneTransactionThreadReportID(
+    report: Parameters<typeof getOneTransactionThreadReportAction>[0],
+    chatReport: OnyxEntry<Report>,
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
+    isOffline: boolean | undefined = undefined,
+    reportTransactionIDs?: string[],
+    shouldUseSingleExpenseTableView = false,
+): string | undefined {
+    const oneTransactionReportAction = getOneTransactionThreadReportAction(report, chatReport, reportActions, isOffline, reportTransactionIDs);
+    if (oneTransactionReportAction && shouldUseSingleExpenseTableView && canOneTransactionReportUseTableView(report, oneTransactionReportAction)) {
+        return undefined;
+    }
+    return getTransactionThreadReportIDFromAction(oneTransactionReportAction);
 }
 
 /**

@@ -1446,6 +1446,85 @@ describe('SidebarUtils', () => {
             expect(result).toStrictEqual({shouldDisplay: true, hasErrorsOtherThanFailedReceipt: true});
         });
 
+        it.each([
+            {reportType: CONST.REPORT.TYPE.EXPENSE, shouldUseSingleExpenseTableView: false, shouldDisplay: false},
+            {reportType: CONST.REPORT.TYPE.EXPENSE, shouldUseSingleExpenseTableView: true, shouldDisplay: true},
+            {reportType: CONST.REPORT.TYPE.INVOICE, shouldUseSingleExpenseTableView: true, shouldDisplay: false},
+        ])(
+            'returns shouldDisplay as $shouldDisplay for the pinned thread of a single-expense $reportType report when shouldUseSingleExpenseTableView is $shouldUseSingleExpenseTableView',
+            async ({reportType, shouldUseSingleExpenseTableView, shouldDisplay}) => {
+                // Given a report with one expense, whose thread the user pinned from the single-expense table view
+                const expenseReport: Report = {
+                    reportID: '1',
+                    ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                    policyID: '6',
+                    type: reportType,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                };
+                const transactionThreadReport: Report = {
+                    reportID: '2',
+                    reportName: '$10.00 expense',
+                    type: CONST.REPORT.TYPE.CHAT,
+                    policyID: '6',
+                    parentReportID: expenseReport.reportID,
+                    parentReportActionID: '1',
+                    participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+                    isPinned: true,
+                };
+                const reports = {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}` as const]: expenseReport,
+                    [`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReport.reportID}` as const]: transactionThreadReport,
+                } satisfies ReportCollectionDataSet;
+                const onyxReports: ReportCollectionDataSet = reports;
+                const expenseReportActions: ReportActions = {
+                    '1': {
+                        reportActionID: '1',
+                        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                        originalMessage: {
+                            IOUTransactionID: '1',
+                            type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                        },
+                        message: [{type: 'COMMENT', html: '10.00 expense', text: '10.00 expense'}],
+                        actorAccountID: CURRENT_USER_ACCOUNT_ID,
+                        childReportID: transactionThreadReport.reportID,
+                        created: '2024-08-08 18:20:44.171',
+                    },
+                };
+
+                await act(async () => {
+                    await Onyx.multiSet({
+                        ...onyxReports,
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}` as const]: expenseReportActions,
+                    });
+                });
+
+                // When the LHN decides whether to list the thread
+                const result = SidebarUtils.shouldDisplayReportInLHN({
+                    report: transactionThreadReport,
+                    policy: undefined,
+                    reports,
+                    currentReportId: undefined,
+                    isInFocusMode: false,
+                    isDefaultRoomsBetaEnabled: false,
+                    transactionViolations: {},
+                    hasDraftComment: false,
+                    transactions: {},
+                    isOffline: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    session: undefined,
+                    shouldUseSingleExpenseTableView,
+                });
+
+                // Then only the table view lists the thread on its own, since it opens the thread as a page of its own. The
+                // expense view and invoices show the thread inside its report, so the report's row stands for it.
+                expect(result).toStrictEqual({shouldDisplay});
+            },
+        );
+
         it('returns shouldDisplay as false when report is falsy', () => {
             const result = SidebarUtils.shouldDisplayReportInLHN({
                 // @ts-expect-error Intentionally exercise the runtime guard with invalid input.

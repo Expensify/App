@@ -1,6 +1,7 @@
 import {useCurrentReportIDState} from '@hooks/useCurrentReportID';
 import useOnyx from '@hooks/useOnyx';
 import useReportAttributes from '@hooks/useReportAttributes';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 import AppStateMonitor from '@libs/AppStateMonitor';
 import {Scheduler} from '@libs/Scheduler';
@@ -23,6 +24,7 @@ function UnreadIndicatorUpdater() {
         selector: emailAndAccountIDSelector,
     });
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
     const {currentReportID} = useCurrentReportIDState();
     const [hasDraftComment] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${currentReportID}`, {selector: hasDraftCommentSelector});
     const [unreadReportIDs, setUnreadReportIDs] = useState<string[]>();
@@ -37,11 +39,23 @@ function UnreadIndicatorUpdater() {
                     currentUserLogin: currentUser?.email,
                     currentUserAccountID: currentUser?.accountID,
                     conciergeReportID,
+                    shouldUseSingleExpenseTableView,
                 }),
             );
         });
         return () => task.cancel();
-    }, [reports, currentReportID, hasDraftComment, reportNameValuePairs, reportActions, reportAttributes, currentUser?.email, currentUser?.accountID, conciergeReportID]);
+    }, [
+        reports,
+        currentReportID,
+        hasDraftComment,
+        reportNameValuePairs,
+        reportActions,
+        reportAttributes,
+        currentUser?.email,
+        currentUser?.accountID,
+        conciergeReportID,
+        shouldUseSingleExpenseTableView,
+    ]);
 
     useEffect(() => {
         if (!unreadReportIDs) {

@@ -755,4 +755,69 @@ describe('HeaderView', () => {
         await waitFor(() => expect(screen.getByTestId('DisplayNames')).toHaveTextContent('Renamed Participant'));
         expect(jest.mocked(useIsPaidPolicyAdmin).mock.calls.length).toBeGreaterThan(renderCountBeforeRename);
     });
+
+    it.each([
+        {singleExpenseReportView: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, expectedReportID: '601'},
+        {singleExpenseReportView: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, expectedReportID: '602'},
+    ])('links a reply to a comment on a single expense to report $expectedReportID in the $singleExpenseReportView view', async ({singleExpenseReportView, expectedReportID}) => {
+        // Given a report with one expense, a comment on the expense, and a thread replying to that comment
+        const expenseReportID = '601';
+        const transactionThreadReportID = '602';
+        const replyThreadReportID = '603';
+        const created = '2026-01-01 00:00:00.000';
+        const iouAction: ReportAction = {
+            reportActionID: '6001',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created,
+            actorAccountID: currentUserAccountID,
+            childReportID: transactionThreadReportID,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: '$10.00 expense', text: '$10.00 expense'}],
+            originalMessage: {IOUTransactionID: '6', IOUReportID: expenseReportID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, amount: 1000, currency: CONST.CURRENCY.USD},
+        };
+        const commentAction: ReportAction = {
+            reportActionID: '6002',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created,
+            actorAccountID: currentUserAccountID,
+            childReportID: replyThreadReportID,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Looks good', text: 'Looks good'}],
+        };
+        const expenseReport: Report = {
+            ...createRandomReport(Number(expenseReportID), undefined),
+            type: CONST.REPORT.TYPE.EXPENSE,
+            reportName: 'Lunch report',
+            parentReportID: undefined,
+            parentReportActionID: undefined,
+        };
+        const transactionThreadReport: Report = {
+            ...createRandomReport(Number(transactionThreadReportID), undefined),
+            type: CONST.REPORT.TYPE.CHAT,
+            reportName: 'Lunch',
+            parentReportID: expenseReportID,
+            parentReportActionID: iouAction.reportActionID,
+        };
+        const replyThreadReport: Report = {
+            ...createRandomReport(Number(replyThreadReportID), undefined),
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: transactionThreadReportID,
+            parentReportActionID: commentAction.reportActionID,
+        };
+        await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, singleExpenseReportView);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReportID}`, {[iouAction.reportActionID]: iouAction});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`, {[commentAction.reportActionID]: commentAction});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${replyThreadReportID}`, replyThreadReport);
+        await waitForBatchedUpdates();
+        navigateSpy = jest.spyOn(NavigationActions, 'navigate').mockImplementation(() => {});
+        renderHeader(replyThreadReportID);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses the link in the reply's header
+        fireEvent(await screen.findByTestId('parent-navigation-subtitle-link'), 'press', {preventDefault: jest.fn(), stopPropagation: jest.fn(), nativeEvent: {}});
+
+        // Then it opens the report that shows the comment: the expense report in the expense view, where the comment shows
+        // inline, and the expense's own page in the table view
+        expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(`r/${expectedReportID}`));
+    });
 });

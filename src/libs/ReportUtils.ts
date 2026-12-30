@@ -2612,7 +2612,8 @@ function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transa
 }
 
 /**
- * Checks if a report is a transaction thread associated with a report that has only one transaction
+ * Checks if a report is a transaction thread associated with a report that has only one transaction.
+ * With `shouldUseSingleExpenseTableView`, a thread that the table view opens as a page of its own doesn't count.
  */
 // TODO: isOffline will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66407
 function isOneTransactionThread(
@@ -2621,6 +2622,7 @@ function isOneTransactionThread(
     threadParentReportAction: OnyxEntry<ReportAction>,
     isOffline?: boolean,
     parentReportActions?: OnyxEntry<ReportActions> | ReportAction[],
+    shouldUseSingleExpenseTableView = false,
 ) {
     if (!report || !parentReport) {
         return false;
@@ -2629,7 +2631,7 @@ function isOneTransactionThread(
     const resolvedParentReportActions = parentReportActions ?? allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReport.reportID}`];
 
     const chatReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReport?.chatReportID}`];
-    const transactionThreadReportID = getOneTransactionThreadReportID(parentReport, chatReport, resolvedParentReportActions, isOffline);
+    const transactionThreadReportID = getOneTransactionThreadReportID(parentReport, chatReport, resolvedParentReportActions, isOffline, undefined, shouldUseSingleExpenseTableView);
     return report?.reportID === transactionThreadReportID && !isSentMoneyReportAction(threadParentReportAction);
 }
 
@@ -11898,6 +11900,8 @@ type ShouldReportBeInOptionListParams = {
     hasGuidesEmails: boolean;
     /** Whether the app is offline. While offline, an expense pending deletion still counts, so it changes which report is a one-transaction report: it decides whether the thread gets its own row and, in focus mode, which thread the unread check reads. */
     isOffline: boolean;
+    /** Whether the user shows single-expense reports as a table. The thread of the expense is then a page of its own, so it gets its own row and its unread state isn't the report's. */
+    shouldUseSingleExpenseTableView?: boolean;
 };
 
 function reasonForReportToBeInOptionList({
@@ -11923,6 +11927,7 @@ function reasonForReportToBeInOptionList({
     derivedIsEmptyReport,
     hasGuidesEmails,
     isOffline,
+    shouldUseSingleExpenseTableView = false,
 }: ShouldReportBeInOptionListParams): ValueOf<typeof CONST.REPORT_IN_LHN_REASONS> | null {
     if (report?.isHiddenForBillReceiver) {
         return null;
@@ -11979,7 +11984,7 @@ function reasonForReportToBeInOptionList({
     const parentReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`];
 
     // If this is a transaction thread associated with a report that only has one transaction, omit it
-    if (isOneTransactionThread(report, parentReport, parentReportAction, isOffline)) {
+    if (isOneTransactionThread(report, parentReport, parentReportAction, isOffline, undefined, shouldUseSingleExpenseTableView)) {
         return null;
     }
 
@@ -12052,7 +12057,7 @@ function reasonForReportToBeInOptionList({
         if (getReportNotificationPreference(report) === CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE) {
             return null;
         }
-        const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, currentReportActions, isOffline);
+        const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, currentReportActions, isOffline, undefined, shouldUseSingleExpenseTableView);
         const oneTransactionThreadReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionThreadReportID}`];
         return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) ? CONST.REPORT_IN_LHN_REASONS.IS_UNREAD : null;
     }
@@ -15675,6 +15680,7 @@ function generateReportAttributes({
     reportsTransactions,
     allReportNameValuePairs,
     isTravelApprovalEnabled,
+    shouldUseSingleExpenseTableView = false,
 }: {
     report: OnyxEntry<Report>;
     chatReport: OnyxEntry<Report>;
@@ -15694,6 +15700,8 @@ function generateReportAttributes({
     reportsTransactions?: Record<string, Transaction[]>;
     allReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     isTravelApprovalEnabled?: boolean;
+    /** Whether the user shows single-expense reports as a table, where the expense's thread isn't part of its report */
+    shouldUseSingleExpenseTableView?: boolean;
 }) {
     const reportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`];
     const parentReportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`];
@@ -15709,7 +15717,7 @@ function generateReportAttributes({
         reports,
     );
     const hasErrors = Object.entries(reportErrors ?? {}).length > 0;
-    const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActionsList, isOffline);
+    const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActionsList, isOffline, undefined, shouldUseSingleExpenseTableView);
     const parentReportAction = report?.parentReportActionID ? parentReportActionsList?.[report.parentReportActionID] : undefined;
     const {reason, actionBadge, reportAction} =
         getReasonAndReportActionThatRequiresAttention({
