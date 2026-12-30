@@ -42,6 +42,8 @@ type ChangePolicyExpenseData = {
 /** Data for repricing and violations when an IOU report moves to a workspace. `reportActions` holds the IOU report's actions. */
 type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | 'policies'> & {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    isASAPSubmitBetaEnabled?: boolean;
+    isTrackIntentUser?: boolean;
 };
 
 type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
@@ -499,6 +501,9 @@ function buildIOUReportPolicyChangeData({
         successData,
         failureData,
         reportTotalsValue,
+        // The moved expenses that are not queued for deletion, for callers that need to count them
+        activeTransactionCount: negatedTransactions.length,
+        isEveryTransactionLoaded,
         distanceRateUpdatedReportActionID,
         transactionIDToReportActionAndThreadData,
     };

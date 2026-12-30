@@ -1679,6 +1679,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         getCurrencySymbol,
                         getCurrencyDecimals,
                         isVendorMatchingBetaEnabled: isBetaEnabled(CONST.BETAS.VENDOR_MATCHING),
+                        isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
+                        isTrackIntentUser,
                     };
                     const invite = moveIOUReportToPolicyAndInviteSubmitter(
                         itemReport,
