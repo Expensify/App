@@ -72,7 +72,6 @@ import type EnvironmentType from '@libs/Environment/getEnvironment/types';
 import {getMicroSecondOnyxErrorWithTranslationKey, getMicroSecondTranslationErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import {getExportFileName} from '@libs/fileDownload/FileUtils';
-import {resolveReportFieldValue} from '@libs/Formula';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import HttpUtils from '@libs/HttpUtils';
@@ -160,7 +159,6 @@ import {
     getPendingChatMembers,
     getPolicyExpenseChat,
     getReportFieldKey,
-    getReportFieldMaps,
     getReportLastMessage,
     getReportLastVisibleActionCreated,
     getReportMetadata,
@@ -4826,77 +4824,16 @@ function clearReportFieldKeyErrors(reportID: string | undefined, fieldKey: strin
 }
 
 /**
- * Builds the report update that shows a report field's value, and the formulas that follow it, in their Search columns. It goes on
- * the report itself because Onyx copies report changes to the search results that show the report, and to-do searches read their
- * rows from the reports.
+ * Builds the report update that shows a report field's value in its Search column. It goes on the report itself because Onyx copies
+ * report changes to the search results that show the report, and to-do searches read their rows from the reports.
  */
-function buildReportFieldColumnUpdate(
-    reportField: PolicyReportField,
-    value: string | null,
-    formulaColumnValues: NonNullable<SearchReport['reportFieldValues']>,
-): Pick<SearchReport, 'reportFieldValues'> {
-    return {reportFieldValues: {...formulaColumnValues, [getReportFieldKeyFromName(reportField.name)]: value}};
+function buildReportFieldColumnUpdate(reportField: PolicyReportField, value: string | null): Pick<SearchReport, 'reportFieldValues'> {
+    return {reportFieldValues: {[getReportFieldKeyFromName(reportField.name)]: value}};
 }
 
 /** Returns the value a report field's Search column shows. A formula field's initial value is its formula, so only its calculated value counts. */
 function getReportFieldColumnValue(reportField: PolicyReportField): string | null {
     return reportField.value ?? (reportField.type === CONST.REPORT_FIELD_TYPES.FORMULA ? null : reportField.defaultValue);
-}
-
-/**
- * Builds the updates for the formula fields whose value changes with an edit to the report's fields, so their Search columns follow the edit.
- * The server recalculates the same formulas, but it only sends the results in the report's `fieldList`, which the columns don't read.
- */
-function buildFormulaFieldUpdates(
-    report: Report,
-    updatedFieldList: Record<string, PolicyReportField>,
-    policy: OnyxEntry<Policy>,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
-) {
-    const optimisticFieldList: Record<string, Pick<PolicyReportField, 'value'>> = {};
-    const failureFieldList: Record<string, Pick<PolicyReportField, 'value'>> = {};
-    const optimisticColumnValues: NonNullable<SearchReport['reportFieldValues']> = {};
-    const failureColumnValues: NonNullable<SearchReport['reportFieldValues']> = {};
-    const updates = {optimisticFieldList, failureFieldList, optimisticColumnValues, failureColumnValues};
-
-    // The server stops recalculating formulas once a report is approved, so their columns keep the values they have.
-    if (!isExpenseReport(report) || (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.APPROVED) {
-        return updates;
-    }
-
-    // The server collapses and trims spaces in a formula's value, which matters when a field it references is empty.
-    const calculateValue = (field: PolicyReportField, reportWithFields: Report, {fieldValues, fieldsByName}: ReturnType<typeof getReportFieldMaps>) =>
-        resolveReportFieldValue(field, reportWithFields, policy, fieldValues, fieldsByName, getCurrencyDecimals).replaceAll(/\s+/g, ' ').trim();
-
-    const updatedReport = {...report, fieldList: updatedFieldList};
-    const currentMaps = getReportFieldMaps(report, policy?.fieldList ?? {}, undefined);
-    const updatedMaps = getReportFieldMaps(updatedReport, policy?.fieldList ?? {}, undefined);
-
-    for (const [fieldKey, field] of Object.entries(updatedFieldList)) {
-        if (field.type !== CONST.REPORT_FIELD_TYPES.FORMULA || field.fieldID === CONST.REPORT_FIELD_TITLE_FIELD_ID) {
-            continue;
-        }
-
-        // Some formulas use data only the server has, such as the submitter's name. When the current value can't be reproduced here,
-        // the new one can't be either, so it's left for the server.
-        const currentValue = calculateValue(field, report, currentMaps);
-        if (currentValue !== field.value) {
-            continue;
-        }
-
-        const updatedValue = calculateValue(field, updatedReport, updatedMaps);
-        if (updatedValue === currentValue) {
-            continue;
-        }
-
-        const column = getReportFieldKeyFromName(field.name);
-        optimisticFieldList[fieldKey] = {value: updatedValue};
-        failureFieldList[fieldKey] = {value: currentValue};
-        optimisticColumnValues[column] = updatedValue;
-        failureColumnValues[column] = currentValue;
-    }
-
-    return updates;
 }
 
 function updateReportField({
@@ -4912,7 +4849,6 @@ function updateReportField({
     shouldFixViolations = false,
     isTrackIntentUser,
     rules,
-    getCurrencyDecimals,
 }: {
     report: Report;
     reportField: PolicyReportField;
@@ -4926,7 +4862,6 @@ function updateReportField({
     shouldFixViolations: boolean | undefined;
     isTrackIntentUser: boolean | undefined;
     rules: OnyxCollection<Rule>;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
 }) {
     const reportID = report.reportID;
     const fieldKey = getReportFieldKey(reportField.fieldID);
@@ -4954,7 +4889,6 @@ function updateReportField({
     const isInvoiceField = report.type === CONST.REPORT.TYPE.INVOICE && reportField.target === CONST.REPORT_FIELD_TARGETS.INVOICE;
     const optimisticReportFieldValue = isInvoiceField ? null : reportField;
     const failureReportFieldValue = isInvoiceField ? null : previousReportField;
-    const formulaFieldUpdates = buildFormulaFieldUpdates(report, {...report.fieldList, [fieldKey]: reportField}, policy, getCurrencyDecimals);
 
     const optimisticData: Array<
         OnyxUpdate<
@@ -4966,10 +4900,9 @@ function updateReportField({
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
             value: {
                 fieldList: {
-                    ...formulaFieldUpdates.optimisticFieldList,
                     [fieldKey]: optimisticReportFieldValue,
                 },
-                ...buildReportFieldColumnUpdate(reportField, getReportFieldColumnValue(reportField), formulaFieldUpdates.optimisticColumnValues),
+                ...buildReportFieldColumnUpdate(reportField, getReportFieldColumnValue(reportField)),
                 nextStep: optimisticNextStep,
                 pendingFields: {
                     [fieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -5017,10 +4950,9 @@ function updateReportField({
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
             value: {
                 fieldList: {
-                    ...formulaFieldUpdates.failureFieldList,
                     [fieldKey]: failureReportFieldValue,
                 },
-                ...buildReportFieldColumnUpdate(previousReportField, getReportFieldColumnValue(previousReportField), formulaFieldUpdates.failureColumnValues),
+                ...buildReportFieldColumnUpdate(previousReportField, getReportFieldColumnValue(previousReportField)),
                 nextStep: report.nextStep ?? null,
                 pendingFields: {
                     [fieldKey]: null,
@@ -5112,21 +5044,8 @@ function updateReportField({
     API.write(WRITE_COMMANDS.SET_REPORT_FIELD, parameters, {optimisticData, failureData, successData});
 }
 
-function deleteReportField({
-    report,
-    reportField,
-    policy,
-    getCurrencyDecimals,
-}: {
-    report: Report;
-    reportField: PolicyReportField;
-    policy: OnyxEntry<Policy>;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-}) {
-    const reportID = report.reportID;
+function deleteReportField(reportID: string, reportField: PolicyReportField) {
     const fieldKey = getReportFieldKey(reportField.fieldID);
-    const remainingFieldList = Object.fromEntries(Object.entries(report.fieldList ?? {}).filter(([key]) => key !== fieldKey));
-    const formulaFieldUpdates = buildFormulaFieldUpdates(report, remainingFieldList, policy, getCurrencyDecimals);
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
@@ -5134,10 +5053,9 @@ function deleteReportField({
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
             value: {
                 fieldList: {
-                    ...formulaFieldUpdates.optimisticFieldList,
                     [fieldKey]: null,
                 },
-                ...buildReportFieldColumnUpdate(reportField, null, formulaFieldUpdates.optimisticColumnValues),
+                ...buildReportFieldColumnUpdate(reportField, null),
                 pendingFields: {
                     [fieldKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
@@ -5151,10 +5069,9 @@ function deleteReportField({
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
             value: {
                 fieldList: {
-                    ...formulaFieldUpdates.failureFieldList,
                     [fieldKey]: reportField,
                 },
-                ...buildReportFieldColumnUpdate(reportField, getReportFieldColumnValue(reportField), formulaFieldUpdates.failureColumnValues),
+                ...buildReportFieldColumnUpdate(reportField, getReportFieldColumnValue(reportField)),
                 pendingFields: {
                     [fieldKey]: null,
                 },

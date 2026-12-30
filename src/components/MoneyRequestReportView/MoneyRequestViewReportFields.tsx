@@ -143,7 +143,7 @@ function MoneyRequestViewReportFields({report, policy, pendingAction, style, sho
         }
         // The failure data restores whatever field is passed here, so it gets the field as stored on the report rather
         // than the copy enriched for display.
-        deleteReportField({report, reportField: report.fieldList?.[reportField.fieldKey] ?? reportField, policy, getCurrencyDecimals});
+        deleteReportField(report.reportID, report.fieldList?.[reportField.fieldKey] ?? reportField);
     };
 
     const {fieldValues, fieldsByName} = getReportFieldMaps(report, policy?.fieldList ?? {}, reportNameValuePairs);

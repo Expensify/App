@@ -21,7 +21,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import Onyx from 'react-native-onyx';
 
-import {useCurrencyListActions} from './useCurrencyList';
 import usePermissions from './usePermissions';
 import {usePersonalDetail} from './usePersonalDetails';
 import useReportTransactions from './useReportTransactions';
@@ -31,7 +30,6 @@ import useSubmittedAndForwardedReportActions from './useSubmittedAndForwardedRep
 function useSaveReportField(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>) {
     const session = useSession();
     const {isBetaEnabled} = usePermissions();
-    const {getCurrencyDecimals} = useCurrencyListActions();
     // Both of these are scoped to this report so a transaction or violation change in an unrelated report does not re-render every consumer.
     const reportTransactions = useReportTransactions(report?.reportID);
     const [transactionViolations] = useReportTransactionViolations(reportTransactions);
@@ -100,7 +98,6 @@ function useSaveReportField(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>
             shouldFixViolations: hasOtherViolations,
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             rules,
-            getCurrencyDecimals,
         });
     };
 }
