@@ -959,16 +959,11 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the closing list still shows that choice, since the workflow only changes once the list is gone
-        // Some of the nodes under a row's label carry no checked state
-        const checkedStates = (email: string) =>
-            new Set(
-                screen
-                    .getAllByLabelText(email)
-                    .map((row) => (row.props.accessibilityState as {checked?: boolean} | undefined)?.checked)
-                    .filter((checked) => checked !== undefined),
-            );
-        expect(checkedStates(ALICE_EMAIL)).toEqual(new Set([true]));
-        expect(checkedStates(BOB_EMAIL)).toEqual(new Set([false]));
+        const rowStates = (email: string) => screen.getAllByLabelText(email).map((row): unknown => row.props.accessibilityState);
+        expect(rowStates(ALICE_EMAIL)).toContainEqual(expect.objectContaining({checked: true}));
+        expect(rowStates(ALICE_EMAIL)).not.toContainEqual(expect.objectContaining({checked: false}));
+        expect(rowStates(BOB_EMAIL)).toContainEqual(expect.objectContaining({checked: false}));
+        expect(rowStates(BOB_EMAIL)).not.toContainEqual(expect.objectContaining({checked: true}));
 
         await act(async () => {
             await finishClosing?.();
