@@ -19,6 +19,7 @@ import usePageRefresh from '@hooks/usePageRefresh';
 import CONST from '@src/CONST';
 import lazyRetry from '@src/utils/lazyRetry';
 import retryDynamicImport from '@src/utils/retryDynamicImport';
+import type * as RetryDynamicImportModule from '@src/utils/retryDynamicImport/index.web';
 
 import type {ComponentType} from 'react';
 
@@ -37,6 +38,9 @@ jest.mock('@libs/clearWorkboxRecoveryCaches', () => ({
 // clearWorkboxRecoveryCaches) still go through the normal mock registry.
 // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- jest.requireActual returns an untyped module; the unsafe return is unavoidable here
 jest.mock('@hooks/usePageRefresh', () => jest.requireActual('../../src/hooks/usePageRefresh/index.web.ts'));
+
+// Jest resolves the bare path to index.ts, which never reloads, and lazyRetry imports it that way
+jest.mock('@src/utils/retryDynamicImport', () => jest.requireActual<typeof RetryDynamicImportModule>('@src/utils/retryDynamicImport/index.web'));
 
 jest.mock('react-error-boundary', () => ({
     useErrorBoundary: () => ({resetBoundary: jest.fn()}),

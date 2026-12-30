@@ -3,6 +3,8 @@ import isChunkLoadError from '@libs/isChunkLoadError';
 
 import CONST from '@src/CONST';
 
+import type RetryDynamicImport from './types';
+
 // Three-state retry machine stored in sessionStorage:
 //   'false'        — no reload attempted yet (default)
 //   'true'         — one plain reload has been attempted
@@ -74,7 +76,7 @@ function writeRetryState(stateKey: string, state: RetryState): boolean {
  * @param moduleImport - A function that returns the promise of a dynamically imported module.
  * @param retryKey - A stable identifier unique to this import, used to scope the retry state.
  */
-function retryDynamicImport<T>(moduleImport: () => Promise<T>, retryKey: string): Promise<T> {
+const retryDynamicImport: RetryDynamicImport = (moduleImport, retryKey) => {
     return new Promise((resolve, reject) => {
         const stateKey = getRetryStateKey(retryKey);
         const retryState = readRetryState(stateKey);
@@ -116,6 +118,6 @@ function retryDynamicImport<T>(moduleImport: () => Promise<T>, retryKey: string)
                 }
             });
     });
-}
+};
 
 export default retryDynamicImport;

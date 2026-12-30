@@ -10,7 +10,7 @@
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
 import EXPERIENCE_COOKIE from '@libs/ExperienceCookie/EXPERIENCE_COOKIE';
 import {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
-import {blockAndClearUserMedia, isUserMediaBlocked, USER_MEDIA_CACHE_NAME} from '@libs/UserMediaCache';
+import {blockAndClearUserMedia, isUserMediaBlocked, USER_MEDIA_CACHE_NAME} from '@libs/UserMediaCache.web';
 
 import type {RouteHandlerCallbackOptions, WorkboxPlugin} from 'workbox-core/types';
 

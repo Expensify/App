@@ -1,4 +1,4 @@
-import removeServiceWorkerForClassic from '@libs/removeServiceWorkerForClassic';
+import removeServiceWorkerForClassic from '@libs/removeServiceWorkerForClassic/index.web';
 import unregisterServiceWorkers from '@libs/unregisterServiceWorkers';
 import {blockAndClearUserMedia} from '@libs/UserMediaCache';
 

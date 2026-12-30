@@ -3,9 +3,11 @@
  * already controls keep it after it is unregistered, so saving media is blocked as well. The precached app stays, so returning is fast.
  * Failures are logged and never stop Classic from opening, and neither does a browser API that never settles, because the wait is bounded.
  */
-import Log from './Log';
-import unregisterServiceWorkers from './unregisterServiceWorkers';
-import {blockAndClearUserMedia} from './UserMediaCache';
+import Log from '@libs/Log';
+import unregisterServiceWorkers from '@libs/unregisterServiceWorkers';
+import {blockAndClearUserMedia} from '@libs/UserMediaCache';
+
+import type RemoveServiceWorkerForClassic from './types';
 
 const REMOVAL_TIMEOUT_MS = 2000;
 
@@ -23,7 +25,7 @@ async function removeWorkerAndMedia(): Promise<void> {
     }
 }
 
-async function removeServiceWorkerForClassic(): Promise<void> {
+const removeServiceWorkerForClassic: RemoveServiceWorkerForClassic = async () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<void>((resolve) => {
         timer = setTimeout(() => {
@@ -36,6 +38,6 @@ async function removeServiceWorkerForClassic(): Promise<void> {
     } finally {
         clearTimeout(timer);
     }
-}
+};
 
 export default removeServiceWorkerForClassic;
