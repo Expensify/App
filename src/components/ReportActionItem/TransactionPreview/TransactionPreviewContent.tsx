@@ -151,10 +151,14 @@ function TransactionPreviewContent({
     const {shouldShowRBR, shouldShowMerchant, shouldShowSplitShare, shouldShowCategory, shouldShowSkeleton, shouldShowDescription} = conditionals;
 
     const isIOUActionType = isMoneyRequestAction(action);
-    const canEdit = isIOUActionType && canEditMoneyRequest(action, transaction, rules, isChatReportArchived, report, policy, reportActions, false, expenseReportNameValuePairs);
+    // Both permissions only change the violation message, and most previews have no violation. Checking whether the
+    // expense can be edited can scan the workspace approval rules, so skip both checks when there is nothing to describe.
+    const canEdit =
+        !!firstViolation && isIOUActionType && canEditMoneyRequest(action, transaction, rules, isChatReportArchived, report, policy, reportActions, false, expenseReportNameValuePairs);
     const companyCardPageURL = `${environmentURL}/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(report?.policyID)}`;
     const connectionLink = getBrokenConnectionUrlToFixPersonalCard(personalCardsWithBrokenConnection, environmentURL, buildDynamicRoute);
-    const isMarkAsCash = parentReport && currentUserLogin ? isMarkAsCashActionForTransaction(currentUserLogin, currentUserAccountID, parentReport, violations, policy) : false;
+    const isMarkAsCash =
+        !!firstViolation && !!parentReport && !!currentUserLogin && isMarkAsCashActionForTransaction(currentUserLogin, currentUserAccountID, parentReport, violations, policy);
 
     const violationMessage = firstViolation
         ? ViolationsUtils.getViolationTranslation({
