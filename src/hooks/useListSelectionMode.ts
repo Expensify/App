@@ -71,4 +71,3 @@ function useListSelectionMode({setSelectedKeys, backTo}: UseListSelectionModePar
 }
 
 export default useListSelectionMode;
-export type {ListSelectionMode};

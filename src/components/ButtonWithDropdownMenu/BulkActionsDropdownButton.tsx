@@ -46,4 +46,3 @@ function BulkActionsDropdownButton<TValueType>({options, selectedCount, sentryLa
 }
 
 export default BulkActionsDropdownButton;
-export type {BulkActionsDropdownButtonProps};

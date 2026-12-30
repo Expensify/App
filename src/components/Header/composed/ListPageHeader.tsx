@@ -44,4 +44,3 @@ function ListPageHeader({title, isSelectingOnNarrowLayout, onBackButtonPress, ch
 }
 
 export default ListPageHeader;
-export type {ListPageHeaderProps};
