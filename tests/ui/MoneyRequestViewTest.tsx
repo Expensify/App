@@ -2141,6 +2141,66 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
+    it('shows and dismisses transaction vendor errorFields on a non-reimbursable expense', async () => {
+        // Given a non-reimbursable expense on a Sage Intacct credit card workspace with a vendor creation rejection in errorFields.vendor
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        const rejectionMessage = 'We couldn\'t create "Acme Supply" in Sage Intacct: Turn on automatic vendor numbering in Sage Intacct to create vendors from Expensify.';
+        const errorKey = '1700000000000000';
+
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                reimbursable: false,
+                errorFields: {
+                    vendor: {
+                        [errorKey]: rejectionMessage,
+                    },
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When MoneyRequestView renders
+        renderMoneyRequestView(threadReport, {
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: {
+                    config: {
+                        export: {
+                            nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
+                        },
+                    },
+                    data: {vendors: []},
+                },
+            },
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the vendor rejection message is visible
+        await waitFor(() => {
+            expect(screen.getByText(rejectionMessage)).toBeOnTheScreen();
+        });
+
+        // When the user dismisses the error
+        const mergeSpy = jest.spyOn(Onyx, 'merge');
+        fireEvent.press(screen.getByLabelText('common.dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error disappears and transaction errorFields.vendor is cleared in Onyx
+        await waitFor(() => {
+            expect(screen.queryByText(rejectionMessage)).not.toBeOnTheScreen();
+        });
+        expect(mergeSpy).toHaveBeenCalledWith(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+            errorFields: {
+                vendor: null,
+            },
+        });
+        mergeSpy.mockRestore();
+    });
+
     describe('commuter exclusion in the Distance field', () => {
         const selfDMReportID = 'self_dm_mrv_123';
         // `translate` is mocked to return the key, so the commuter description is the plain distance label plus the "Original" key

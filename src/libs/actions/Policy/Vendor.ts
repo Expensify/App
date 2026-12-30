@@ -227,7 +227,6 @@ function createPolicyVendor({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport.reportID}`,
                 value: {
-                    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- buildOptimisticModifiedExpenseReportAction returns a narrowed action type that Onyx.METHOD.MERGE widens to ReportAction.
                     [optimisticModifiedExpense.reportActionID]: optimisticModifiedExpense as ReportAction,
                 },
             });
@@ -372,6 +371,18 @@ function clearVendorErrors(policyID: string, vendorID: string) {
     });
 }
 
+function clearTransactionVendorError(transactionID: string | undefined) {
+    if (!transactionID) {
+        return;
+    }
+
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+        errorFields: {
+            vendor: null,
+        },
+    });
+}
+
 function openPolicyVendorsPage(policyID: string) {
     if (!policyID) {
         Log.warn('openPolicyVendorsPage invalid params', {policyID});
@@ -381,4 +392,4 @@ function openPolicyVendorsPage(policyID: string) {
     read(READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE, {policyID}, buildPolicyDataLoadingStateOnyxData(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE, policyID));
 }
 
-export {createPolicyVendor, isOptimisticVendorID, setPolicyVendorsEnabled, clearVendorErrors, openPolicyVendorsPage};
+export {createPolicyVendor, isOptimisticVendorID, setPolicyVendorsEnabled, clearVendorErrors, clearTransactionVendorError, openPolicyVendorsPage};

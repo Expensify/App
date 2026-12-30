@@ -788,6 +788,13 @@ function canCreateQuickbooksOnlineVendors(policy: OnyxEntry<Policy>): boolean {
 }
 
 /**
+ * Returns whether Sage Intacct vendor creation is enabled for this workspace.
+ */
+function canCreateSageIntacctVendors(policy: OnyxEntry<Policy>): boolean {
+    return isIntacctVendorMatchingActive(policy) && !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]?.config?.canCreateVendors;
+}
+
+/**
  * Returns whether Xero vendor creation is enabled for this workspace.
  */
 function canCreateXeroVendors(policy: OnyxEntry<Policy>): boolean {
@@ -805,6 +812,8 @@ function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: str
     switch (activeIntegration) {
         case CONST.POLICY.CONNECTIONS.NAME.QBO:
             return canCreateQuickbooksOnlineVendors(policy);
+        case CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT:
+            return canCreateSageIntacctVendors(policy);
         case CONST.POLICY.CONNECTIONS.NAME.XERO:
             return canCreateXeroVendors(policy);
         default:
@@ -858,6 +867,7 @@ export {
     findVendorByID,
     findVendorByName,
     getVendorDisplayName,
+    getVendorCreationIntegrationName,
     getActiveVendorMatchingIntegration,
     getMatchingVendorByID,
     getMatchingVendors,
@@ -876,6 +886,7 @@ export {
     getZohoBooksVendors,
     getCertiniaVendors,
     isQBOVendorMatchingActive,
+    isIntacctVendorMatchingActive,
     isRilletVendorMatchingActive,
     isBusinessCentralVendorMatchingActive,
     isDualEntryVendorMatchingActive,

@@ -62,11 +62,13 @@ import useViolations from '@hooks/useViolations';
 
 import {updateMoneyRequestBillable, updateMoneyRequestCategory, updateMoneyRequestReimbursable, updateMoneyRequestTag, updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {openExternalLink} from '@libs/actions/Link';
+import {clearTransactionVendorError} from '@libs/actions/Policy/Vendor';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import {enrichAndSortAttendees, getAttendeeLogins, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import {getBrokenConnectionUrlToFixPersonalCard, getCommercialFeedCardDescription, getCompanyCardDescription} from '@libs/CardUtils';
 import {getCategoryDescriptionHint, getDecodedLeafCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
+import {getLatestErrorField} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {insertTagIntoTransactionTagsString} from '@libs/IOUUtils';
 import {getRateFromMerchant} from '@libs/MergeTransactionUtils';
@@ -1692,7 +1694,12 @@ function MoneyRequestView({
                 </OfflineWithFeedback>
             )}
             {shouldShowVendor && (
-                <OfflineWithFeedback pendingAction={getPendingFieldAction('vendor')}>
+                <OfflineWithFeedback
+                    pendingAction={getPendingFieldAction('vendor')}
+                    errors={getLatestErrorField(transaction, 'vendor')}
+                    onClose={() => clearTransactionVendorError(transaction?.transactionID)}
+                    errorRowStyles={styles.ph5}
+                >
                     <ExpenseFieldContainer>
                         <DropdownFieldRow
                             name={translate('common.vendor')}

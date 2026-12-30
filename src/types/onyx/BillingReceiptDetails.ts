@@ -1,4 +1,4 @@
-/* eslint-disable jsdoc/require-jsdoc */
+/* eslint-disable hosted/require-jsdoc */
 type BillingItem = {
     description: string;
 

@@ -97,4 +97,16 @@ describe('app setup', () => {
             }),
         );
     });
+
+    it('keeps the report attributes deferral flag out of the sync between tabs', () => {
+        // Given every tab defers its own report attributes compute until its splash screen is hidden.
+        const onyxInitSpy = jest.spyOn(Onyx, 'init');
+
+        // When app setup initializes Onyx.
+        appSetup();
+
+        // Then the flag stays in its own tab, so a tab that is still starting does not empty the chat list of the others.
+        const ramOnlyKeysExcludedFromSync = onyxInitSpy.mock.lastCall?.at(0)?.ramOnlyKeysExcludedFromSync;
+        expect(ramOnlyKeysExcludedFromSync).toContain(ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED);
+    });
 });
