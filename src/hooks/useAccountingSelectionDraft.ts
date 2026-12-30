@@ -9,7 +9,8 @@ import useLocalize from './useLocalize';
 
 /**
  * Return false from onSave when validation or an upgrade prevents completing the save.
- * isSelectionChanged can compare persisted semantics when identical row keys have different meanings.
+ * isSelectionChanged is an optional check for pages where tapping the already ticked row is still a change,
+ * like clearing a per-card override that equals the default.
  */
 function useAccountingSelectionDraft<T extends ListItem>(data: T[], onSave: (row: T) => void | boolean, allData: T[] = data, isSelectionChanged?: (row: T) => boolean) {
     const {translate} = useLocalize();

@@ -66,11 +66,6 @@ function DynamicNetSuiteExportExpensesGuestEntitySelectPage({policy}: WithPolicy
     };
 
     const updateGuestEntity = ({value}: SelectorType) => {
-        const isAlreadySelected = value === selectedID || (!value && !selectedID);
-        if (isAlreadySelected) {
-            goBack();
-            return;
-        }
         if (policyID) {
             if (isVendor) {
                 updateNetSuiteGuestExportPoolVendor(policyID, value, selectedID);

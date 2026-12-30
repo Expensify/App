@@ -1,6 +1,7 @@
 import FormHelpMessage from '@components/FormHelpMessage';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
+import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -19,9 +20,12 @@ type NetSuiteCustomListPickerProps = {
 
     /** Callback to fire when mapping is selected */
     onInputChange?: (value: string) => void;
+
+    /** Save button shown under the list, for pages that stage the pick until Save */
+    confirmButtonOptions?: ConfirmButtonOptions<ListItem>;
 };
 
-function NetSuiteCustomFieldMappingPicker({value, errorText, onInputChange}: NetSuiteCustomListPickerProps) {
+function NetSuiteCustomFieldMappingPicker({value, errorText, onInputChange, confirmButtonOptions}: NetSuiteCustomListPickerProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
@@ -47,6 +51,8 @@ function NetSuiteCustomFieldMappingPicker({value, errorText, onInputChange}: Net
                 initiallyFocusedItemKey={value ?? CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG}
                 shouldSingleExecuteRowSelect
                 shouldUpdateFocusedIndex
+                confirmButtonOptions={confirmButtonOptions}
+                addBottomSafeAreaPadding={!!confirmButtonOptions}
             />
             {!!errorText && (
                 <View style={styles.ph5}>

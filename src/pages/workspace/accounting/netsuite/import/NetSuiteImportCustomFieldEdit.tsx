@@ -1,6 +1,4 @@
-import Button from '@components/Button';
 import ConnectionLayout from '@components/ConnectionLayout';
-import FixedFooter from '@components/FixedFooter';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -149,37 +147,18 @@ function NetSuiteImportCustomFieldEdit({
         customField && fieldName === 'mapping'
             ? [CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG, CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD].map((value) => ({value, keyForList: value, isSelected: value === fieldValue}))
             : [];
-    const isMappingSubmitPending = !!settingsPendingAction([`${importCustomField}_${valueIndex}`], config?.pendingFields);
-    const mappingDraft = useAccountingSelectionDraft(mappingOptions, ({value}) => {
-        if (!customField || isMappingSubmitPending || !isNetSuiteCustomFieldPropertyEditable(customField, fieldName)) {
-            return false;
-        }
-        updateRecord({[fieldName]: value});
-    });
+    const mappingDraft = useAccountingSelectionDraft(mappingOptions, ({value}) => updateRecord({[fieldName]: value}));
     const renderSelection = !!customField && (
-        <>
-            <NetSuiteCustomFieldMappingPicker
-                onInputChange={(value) => {
-                    const option = mappingOptions.find((row) => row.value === value);
-                    if (option) {
-                        mappingDraft.selectRow(option);
-                    }
-                }}
-                value={mappingDraft.data.find((row) => row.isSelected)?.value ?? fieldValue}
-            />
-            <FixedFooter>
-                <Button
-                    sentryLabel={CONST.SENTRY_LABEL.SELECTION_LIST.CONFIRM_BUTTON}
-                    variant={CONST.BUTTON_VARIANT.SUCCESS}
-                    size="large"
-                    onPress={mappingDraft.confirmButtonOptions.onConfirm}
-                    isDisabled={mappingDraft.confirmButtonOptions.isDisabled || isMappingSubmitPending}
-                >
-                    <Button.KeyboardShortcut enterKeyEventListenerPriority={1} />
-                    <Button.Text>{translate('common.save')}</Button.Text>
-                </Button>
-            </FixedFooter>
-        </>
+        <NetSuiteCustomFieldMappingPicker
+            onInputChange={(value) => {
+                const option = mappingOptions.find((row) => row.value === value);
+                if (option) {
+                    mappingDraft.selectRow(option);
+                }
+            }}
+            value={mappingDraft.data.find((row) => row.isSelected)?.value ?? fieldValue}
+            confirmButtonOptions={mappingDraft.confirmButtonOptions}
+        />
     );
 
     const renderMap: Record<string, React.JSX.Element> = {

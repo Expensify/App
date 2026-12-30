@@ -2,9 +2,7 @@ import {act, render} from '@testing-library/react-native';
 
 import SelectionScreen from '@components/SelectionScreen';
 
-import * as countActions from '@libs/actions/connections/Count';
 import * as digitsActions from '@libs/actions/connections/Digits';
-import * as odooActions from '@libs/actions/connections/Odoo';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
@@ -42,10 +40,6 @@ jest.mock('@libs/PolicyUtils', () => ({
         {id: '1', name: 'First'},
         {id: '2', name: 'Second'},
     ],
-    getCountVendors: () => [
-        {id: '1', name: 'First'},
-        {id: '2', name: 'Second'},
-    ],
     sortVendors: (vendors: unknown[]) => vendors,
 }));
 jest.mock('@libs/actions/connections/Digits', () => ({
@@ -59,29 +53,6 @@ jest.mock('@libs/actions/connections/Digits', () => ({
     updateDigitsBillPaymentAccount: jest.fn(),
     updateDigitsSettlementsAccount: jest.fn(),
     updateDigitsTravelBillingSettlementsAccount: jest.fn(),
-}));
-jest.mock('@libs/actions/connections/Count', () => ({
-    clearCountErrorField: jest.fn(),
-    updateCountExporter: jest.fn(),
-    updateCountExportDate: jest.fn(),
-    updateCountDefaultVendor: jest.fn(),
-    updateCountCreditCardAccount: jest.fn(),
-    updateCountAccountingMethod: jest.fn(),
-    updateCountBillPaymentAccount: jest.fn(),
-    updateCountSettlementsAccount: jest.fn(),
-    updateCountTravelBillingSettlementsAccount: jest.fn(),
-}));
-jest.mock('@libs/actions/connections/Odoo', () => ({
-    clearOdooErrorField: jest.fn(),
-    updateOdooSubsidiary: jest.fn(),
-    updateOdooExporter: jest.fn(),
-    updateOdooExportDate: jest.fn(),
-    updateOdooDefaultVendor: jest.fn(),
-    updateOdooCreditCardAccount: jest.fn(),
-    updateOdooAccountingMethod: jest.fn(),
-    updateOdooBillPaymentJournal: jest.fn(),
-    updateOdooSettlementsJournal: jest.fn(),
-    updateOdooTravelInvoicingSettlementsJournal: jest.fn(),
 }));
 
 function buildPolicy() {
@@ -107,58 +78,6 @@ function buildPolicy() {
                         {id: '2', name: 'Second bank', type: 'Assets', subtype: CONST.DIGITS_ACCOUNT_SUBTYPE.BANK_ACCOUNTS, isActive: true},
                         {id: '3', name: 'First card', type: 'Liabilities', subtype: CONST.DIGITS_ACCOUNT_SUBTYPE.CREDIT_CARDS, isActive: true},
                         {id: '4', name: 'Second card', type: 'Liabilities', subtype: CONST.DIGITS_ACCOUNT_SUBTYPE.CREDIT_CARDS, isActive: true},
-                    ],
-                },
-            },
-            count: {
-                config: {
-                    autoSync: {enabled: true},
-                    export: {creditCardAccountID: '1', defaultVendorID: '1'},
-                    sync: {
-                        billPaymentAccountID: '1',
-                        settlementsBankAccountID: '1',
-                        travelInvoicingSettlementsBankAccountID: '1',
-                        syncExpensifyCardSettlements: true,
-                        syncTravelInvoicingSettlements: true,
-                    },
-                },
-                data: {
-                    workspace: {currency: CONST.CURRENCY.USD},
-                    accounts: [
-                        {id: '1', name: 'First bank', subType: CONST.COUNT_ACCOUNT_SUB_TYPE.CASH_AND_BANK, isActive: true, isPhysicalAccount: true, isPostable: true},
-                        {id: '2', name: 'Second bank', subType: CONST.COUNT_ACCOUNT_SUB_TYPE.CASH_AND_BANK, isActive: true, isPhysicalAccount: true, isPostable: true},
-                    ],
-                },
-            },
-            odoo: {
-                config: {
-                    subsidiaryID: '1',
-                    autoSync: {enabled: true},
-                    export: {creditCardAccountID: '1', defaultVendorID: '1'},
-                    sync: {
-                        billPaymentJournalID: '1',
-                        settlementsJournalID: '1',
-                        travelInvoicingSettlementsJournalID: '1',
-                        syncExpensifyCardSettlements: true,
-                        syncTravelInvoicingSettlements: true,
-                    },
-                },
-                data: {
-                    subsidiaries: [
-                        {id: '1', name: 'First', currency: CONST.CURRENCY.USD},
-                        {id: '2', name: 'Second', currency: CONST.CURRENCY.USD},
-                    ],
-                    vendors: [
-                        {id: '1', displayName: 'First'},
-                        {id: '2', displayName: 'Second'},
-                    ],
-                    accounts: [
-                        {id: '1', displayName: 'First', type: CONST.ODOO_ACCOUNT_TYPE.BANK_AND_CASH},
-                        {id: '2', displayName: 'Second', type: CONST.ODOO_ACCOUNT_TYPE.BANK_AND_CASH},
-                    ],
-                    journals: [
-                        {id: '1', name: 'First', code: 'A', type: CONST.ODOO_JOURNAL_TYPE.BANK, currency: CONST.CURRENCY.USD},
-                        {id: '2', name: 'Second', code: 'B', type: CONST.ODOO_JOURNAL_TYPE.BANK, currency: CONST.CURRENCY.USD},
                     ],
                 },
             },
@@ -223,4 +142,4 @@ function verifyPages(cases: ReadonlyArray<readonly [string, unknown]>) {
         expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
     });
 }
-export {digitsActions, countActions, odooActions, buildPolicy, getScreen, open, select, save, verifyPages};
+export {digitsActions, buildPolicy, getScreen, open, select, save, verifyPages};

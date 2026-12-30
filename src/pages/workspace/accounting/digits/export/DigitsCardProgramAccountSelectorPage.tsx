@@ -108,6 +108,7 @@ function DigitsCardProgramAccountSelectorPage({
         const savedAccountID = feedKey ? digitsConfig?.export?.cardProgramAccounts?.[feedKey] : undefined;
         return row.value === defaultAccountID ? !!savedAccountID : row.value !== savedAccountID;
     };
+
     const selectCardProgramAccount = (item: AccountListItem) => {
         if (policyID && feedKey) {
             // Choosing the default stores no account for the feed, so the backend removes the feed's entry and the feed

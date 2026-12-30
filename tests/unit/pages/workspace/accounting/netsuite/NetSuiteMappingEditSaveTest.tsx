@@ -14,7 +14,6 @@ import React from 'react';
 
 import createMock from '../../../../../utils/createMock';
 
-const mockSaveButton = jest.fn<null, [{onPress: () => void; isDisabled: boolean}]>(() => null);
 jest.mock('@pages/workspace/withPolicyConnections', () => (Component: ComponentType) => Component);
 jest.mock(
     '@components/ConnectionLayout',
@@ -22,21 +21,9 @@ jest.mock(
         ({children}: {children: ReactNode}) =>
             children,
 );
-jest.mock(
-    '@components/FixedFooter',
-    () =>
-        ({children}: {children: ReactNode}) =>
-            children,
-);
 jest.mock('@components/Form/FormProvider', () => () => null);
 jest.mock('@components/Form/InputWrapper', () => () => null);
 jest.mock('@components/TextInput', () => () => null);
-jest.mock('@components/Button', () => {
-    const MockButton = (props: {onPress: () => void; isDisabled: boolean}) => mockSaveButton(props);
-    MockButton.Text = () => null;
-    MockButton.KeyboardShortcut = () => null;
-    return {__esModule: true, default: MockButton};
-});
 jest.mock('@pages/workspace/accounting/netsuite/import/NetSuiteImportCustomFieldNew/NetSuiteCustomFieldMappingPicker', () => jest.fn(() => null));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
@@ -48,6 +35,8 @@ jest.mock('@libs/actions/connections/NetSuiteCommands', () => ({updateNetSuiteCu
 const Page = require<{
     default: ComponentType<{policy: Policy; route: {params: {policyID: string; importCustomField: string; fieldName: string; valueIndex: number}}}>;
 }>('@pages/workspace/accounting/netsuite/import/NetSuiteImportCustomFieldEdit').default;
+
+const getPicker = () => jest.mocked(NetSuiteCustomFieldMappingPicker).mock.lastCall?.[0];
 
 const lists = [
     {listName: 'First', internalID: '1', transactionFieldID: 'list', mapping: CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG},
@@ -71,15 +60,15 @@ describe('NetSuite custom-field mapping edit Save', () => {
                 route={{params: {policyID: '1', importCustomField: kind, fieldName: 'mapping', valueIndex: 0}}}
             />,
         );
-        expect(mockSaveButton.mock.lastCall?.[0].isDisabled).toBe(true);
+        expect(getPicker()?.confirmButtonOptions?.isDisabled).toBe(true);
         // When: report fields is chosen, then saved twice during navigation.
-        act(() => jest.mocked(NetSuiteCustomFieldMappingPicker).mock.lastCall?.[0].onInputChange?.(CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD));
+        act(() => getPicker()?.onInputChange?.(CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD));
         expect(action).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
-        expect(jest.mocked(NetSuiteCustomFieldMappingPicker).mock.lastCall?.[0].value).toBe(CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD);
-        expect(mockSaveButton.mock.lastCall?.[0].isDisabled).toBe(false);
-        act(() => mockSaveButton.mock.lastCall?.[0].onPress());
-        act(() => mockSaveButton.mock.lastCall?.[0].onPress());
+        expect(getPicker()?.value).toBe(CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD);
+        expect(getPicker()?.confirmButtonOptions?.isDisabled).toBe(false);
+        act(() => getPicker()?.confirmButtonOptions?.onConfirm?.());
+        act(() => getPicker()?.confirmButtonOptions?.onConfirm?.());
         // Then: only the targeted record changes; the old array and pending key remain intact.
         expect(action).toHaveBeenCalledTimes(1);
         expect(action).toHaveBeenCalledWith(
