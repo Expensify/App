@@ -156,7 +156,7 @@ function WorkspaceTaxesTableRow({item, rowIndex, shouldUseNarrowTableLayout, sho
                             showLockIcon={item.isLocked}
                             disabled={item.isSwitchDisabled}
                             disabledAction={item.onDisabledSwitchPress}
-                            accessibilityLabel={translate('workspace.taxes.actions.enable')}
+                            accessibilityLabel={`${translate('workspace.taxes.actions.enable')}: ${item.name}`}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAXES.ROW_ENABLE_SWITCH}
                             onToggle={item.onToggleEnabled}
                             isNested

@@ -357,6 +357,11 @@ function getExpenseTypeTranslationKey(expenseType: ValueOf<typeof CONST.SEARCH.T
     }
 }
 
+/** Returns the translation key of the expense type an expense row shows, which says "Pending" while a card charge is pending */
+function getExpenseTypeDisplayTranslationKey(transaction: OnyxEntry<Transaction>, card?: Card): TranslationPaths {
+    return isPending(transaction) ? 'iou.pending' : getExpenseTypeTranslationKey(getTransactionType(transaction, card));
+}
+
 /**
  * Returns the corresponding translation key for card type
  */
@@ -1781,6 +1786,7 @@ export {
     getConvertedAmount,
     isTimeRequest,
     getExpenseTypeTranslationKey,
+    getExpenseTypeDisplayTranslationKey,
     getDetailedExpenseTypeTranslationKey,
     getReceiptTypeTranslationKey,
     isDistanceTypeRequest,

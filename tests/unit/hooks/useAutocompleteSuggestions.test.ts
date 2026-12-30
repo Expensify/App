@@ -963,7 +963,7 @@ describe('useAutocompleteSuggestions', () => {
         expect(result.current.at(0)?.text).toBe('Test Workspace');
     });
 
-    /* eslint-disable @typescript-eslint/naming-convention -- test fixtures use accountID-keyed maps and email-keyed exclusion records */
+    /* eslint-disable hosted/naming-convention -- test fixtures use accountID-keyed maps and email-keyed exclusion records */
     describe('Expensify team exclusions on user-filter autocomplete', () => {
         const personalDetailsWithMix = {
             '1': {accountID: 1, login: 'am@expensify.com'},
@@ -1032,7 +1032,24 @@ describe('useAutocompleteSuggestions', () => {
             expect(lastSearchOptionsCallExclusions()).toEqual({});
         });
     });
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
+
+    describe('approval-change autocomplete', () => {
+        it('suggests the approval changes that match and are not already picked', () => {
+            // Given "reassign" is already in the approval change filter and the user typed "s" for the next value
+            parseForAutocomplete.mockReturnValue({
+                autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE, value: 's'},
+                ranges: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE, length: 8, start: 16, value: 'reassign'}],
+            });
+
+            // When the suggestions are built
+            const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'approval-change:reassign,s'}));
+
+            // Then the other approval changes containing "s" are suggested, under the user-friendly key
+            expect(result.current.map((item) => item.text)).toEqual(['bypass']);
+            expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.APPROVAL_CHANGE);
+        });
+    });
 
     describe('withdrawal-status autocomplete', () => {
         it('returns all settlement statuses when value is empty', () => {

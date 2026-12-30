@@ -26640,9 +26640,9 @@ async function hasStandingInternalApproval(orgToken) {
   const reviews = await GithubUtils_default.paginate(GithubUtils_default.octokit.pulls.listReviews, {
     owner,
     repo,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     pull_number: issue2,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     per_page: 100
   });
   const decisiveReviews = reviews.filter((review) => !!review.user?.login && DECISIVE_REVIEW_STATES.has(review.state ?? ""));

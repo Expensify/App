@@ -45,7 +45,7 @@ const androidPayload: Pick<ProvisioningCardData, 'network' | 'opaquePaymentCard'
         state: 'London',
         city: 'London',
         country: 'GB',
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Match the backend field so the test exercises its native address mapping.
+        // eslint-disable-next-line hosted/naming-convention -- Match the backend field so the test exercises its native address mapping.
         postal_code: 'SW1A',
         phone: '+441234',
     },

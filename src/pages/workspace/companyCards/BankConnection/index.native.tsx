@@ -65,7 +65,13 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
     const [isConnectionCompleted, setConnectionCompleted] = useState(false);
     const prevFeedsData = usePrevious(cardFeeds);
     const isFeedExpired = feed ? isSelectedFeedExpired(cardFeeds?.[feed]) : false;
-    const {isNewFeedConnected, newFeed} = checkIfNewFeedConnected(prevFeedsData ?? {}, cardFeeds ?? {}, addNewCard?.data?.plaidConnectedFeed);
+    const {isNewFeedConnected, newFeed, reconnectedFeed} = checkIfNewFeedConnected(
+        prevFeedsData ?? {},
+        cardFeeds ?? {},
+        addNewCard?.data?.plaidConnectedFeed,
+        feed ? undefined : selectedBank,
+    );
+    const connectedFeed = newFeed ?? reconnectedFeed;
     const headerTitleAddCards = translate('workspace.companyCards.addCards');
     const headerTitle = feed ? translate('workspace.companyCards.assignCard') : headerTitleAddCards;
     const onImportPlaidAccounts = useImportPlaidAccounts(policyID);
@@ -139,13 +145,13 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
         }
 
         // Handle add new card flow
-        if (isNewFeedConnected) {
+        if (isNewFeedConnected || reconnectedFeed) {
             if (checkForDuplicateFeed(newFeed)) {
                 return;
             }
 
-            if (newFeed) {
-                updateSelectedFeed(newFeed, policyID);
+            if (connectedFeed) {
+                updateSelectedFeed(connectedFeed, policyID);
             }
 
             Navigation.closeRHPFlow();
@@ -158,6 +164,8 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
     }, [
         isNewFeedConnected,
         newFeed,
+        reconnectedFeed,
+        connectedFeed,
         policyID,
         url,
         feed,
