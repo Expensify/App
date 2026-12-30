@@ -163,6 +163,53 @@ describe('toDiagnostic and restoreDiagnostic', () => {
     });
 });
 
+describe('dropOrphanHints', () => {
+    const reportRange = rangeOf(6, 8, 6, 15);
+    const labelRange = rangeOf(3, 10, 3, 17);
+
+    function makeHint(): LSPDiagnostic {
+        // oxlint publishes a report's label at another position as its own hint, pointing back at the report.
+        return {
+            range: labelRange,
+            message: '`handler` is declared here',
+            severity: 4,
+            relatedInformation: [{location: {uri: 'file:///repo/src/file.ts', range: reportRange}, message: 'original diagnostic'}],
+        };
+    }
+
+    function makeReport(): LSPDiagnostic {
+        return makeDiagnostic({
+            range: reportRange,
+            message: 'React hook useEffect depends on `handler`, which changes every render',
+            code: 'react-hooks(exhaustive-deps)',
+            relatedInformation: [{location: {uri: 'file:///repo/src/file.ts', range: labelRange}, message: '`handler` is declared here'}],
+        });
+    }
+
+    it('keeps the hint of a report the processors kept', () => {
+        // Given a report and the hint oxlint publishes for its label
+        const diagnostics = [makeReport(), makeHint()];
+
+        // When both survive the processors
+        const result = LSPUtils.dropOrphanHints(diagnostics);
+
+        // Then the editor still shows the hint next to its report
+        expect(result).toEqual(diagnostics);
+    });
+
+    it('drops the hint of a report a processor dropped', () => {
+        // Given only the hint, because ReactCompilerFilter dropped its exhaustive-deps report
+        const unrelated = makeDiagnostic();
+        const diagnostics = [unrelated, makeHint()];
+
+        // When the orphan hints are removed
+        const result = LSPUtils.dropOrphanHints(diagnostics);
+
+        // Then no hint is left pointing at a report the editor never shows
+        expect(result).toEqual([unrelated]);
+    });
+});
+
 describe('MessageReader', () => {
     it('reassembles a message split across chunks, even inside the header', () => {
         // Given one framed message cut at arbitrary points, as pipes deliver data

@@ -2,12 +2,13 @@ import AmountFormKeypad from '@components/AmountFormAdapters/AmountFormKeypad';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapperWithRef from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -36,6 +37,7 @@ function PolicyDistanceRateEditPage({route}: PolicyDistanceRateEditPageProps) {
     const styles = useThemeStyles();
     const {translate, toLocaleDigit} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const policyID = route.params.policyID;
     const rateID = route.params.rateID;
@@ -53,7 +55,7 @@ function PolicyDistanceRateEditPage({route}: PolicyDistanceRateEditPageProps) {
         if (!customUnit || !rate) {
             return;
         }
-        updatePolicyDistanceRateValue(policyID, customUnit, [{...rate, rate: Number(values.rate) * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET}]);
+        updatePolicyDistanceRateValue(policyID, customUnit, [{...rate, rate: Number(values.rate) * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET}], getReviewWorkspaceSettingsTaskCompletion());
         Keyboard.dismiss();
         Navigation.goBack();
     };
@@ -76,11 +78,7 @@ function PolicyDistanceRateEditPage({route}: PolicyDistanceRateEditPageProps) {
                 testID="PolicyDistanceRateEditPage"
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
-                    title={translate('workspace.distanceRates.rate')}
-                    shouldShowBackButton
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.distanceRates.rate')} />
                 <FormProvider
                     formID={ONYXKEYS.FORMS.POLICY_DISTANCE_RATE_EDIT_FORM}
                     submitButtonText={translate('common.save')}

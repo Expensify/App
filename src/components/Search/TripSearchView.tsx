@@ -89,12 +89,14 @@ function TripSearchView({
 
     return (
         <SearchListViewLayout
-            columns={columns}
+            // Trip rows can't be selected, so they have no checkbox, only the arrow that opens the trip.
+            columns={[...columns, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW]}
             type={type}
             isActionColumnWide={isActionColumnWide}
             columnSizeOptions={columnSizeOptions}
             isHeaderVisible={!!searchTableHeader}
             dataKey={data}
+            data={data}
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
             containerStyle={containerStyle}

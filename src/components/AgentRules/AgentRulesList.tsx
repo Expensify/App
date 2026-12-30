@@ -9,7 +9,7 @@ import type {AgentRuleWithID} from '@libs/AgentRulesUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import {clearPolicyAgentRuleErrors} from '@userActions/Policy/Rules';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -62,6 +62,11 @@ function AgentRulesList({policyID, rules, canWriteRules, showReadOnlyModal, list
                     <MenuItem.Root
                         style={[styles.borderedContentCard, styles.ph4, menuItemWrapperStyle]}
                         onPress={() => editAgentRule(rule.ruleID, rule.pendingAction)}
+                        linkRoute={
+                            canWriteRules && rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE
+                                ? getLinkRouteIfAuthenticated(ROUTES.RULES_AGENT_EDIT.getRoute(policyID, rule.ruleID), session)
+                                : undefined
+                        }
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.AGENT_RULE_ITEM}
                         isDisabled={rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}
                     >

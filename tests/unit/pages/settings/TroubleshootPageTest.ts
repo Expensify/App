@@ -78,35 +78,6 @@ jest.mock(
         ({children}: {children: React.ReactNode}) =>
             children,
 );
-jest.mock('@components/MenuItemList', () => ({
-    __esModule: true,
-    default: ({
-        menuItems,
-    }: {
-        menuItems: Array<{
-            key: string;
-            title: string;
-            onPress: () => void | Promise<void>;
-            disabled?: boolean;
-        }>;
-    }) => {
-        const ReactModule = jest.requireActual<typeof React>('react');
-        return menuItems.map((item) =>
-            ReactModule.createElement(
-                'Text',
-                {
-                    accessibilityRole: 'button',
-                    accessibilityLabel: item.title,
-                    accessibilityState: {disabled: !!item.disabled},
-                    key: item.key,
-                    onPress: item.onPress,
-                },
-                item.title,
-            ),
-        );
-    },
-}));
-
 jest.mock('@libs/actions/ExitSurvey', () => ({
     resetExitSurveyForm: jest.fn(),
 }));
@@ -126,7 +97,13 @@ jest.mock('@libs/ExportOnyxState', () => ({
 }));
 jest.mock('@libs/Log', () => ({
     __esModule: true,
-    default: {warn: (message: string, extraData: Record<string, unknown>) => mockLogWarn(message, extraData)},
+    default: {
+        // The MenuItem rows import modules that log while connecting to Onyx
+        info: jest.fn(),
+        hmmm: jest.fn(),
+        alert: jest.fn(),
+        warn: (message: string, extraData: Record<string, unknown>) => mockLogWarn(message, extraData),
+    },
 }));
 jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => jest.fn());
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -145,10 +122,12 @@ jest.mock('@src/CONFIG', () => ({
 }));
 jest.mock('@userActions/App', () => ({clearOnyxAndResetApp: jest.fn()}));
 jest.mock('@userActions/Welcome', () => ({resetAllChecks: jest.fn()}));
-jest.mock('@pages/settings/Troubleshoot/useTroubleshootSectionIllustration', () => jest.fn(() => ({})));
+jest.mock('@hooks/useSectionIllustrationWithMotion', () => jest.fn(() => ({})));
 
 const mockSwitchToClassic = jest.fn();
 
+// MenuItem rows only run onPress when the press carries an event
+const PRESS_EVENT = {nativeEvent: {}};
 const exportButtonName = 'initialSettingsPage.troubleshoot.exportOnyxState';
 const goToClassicButtonName = 'exitSurvey.goToExpensifyClassic';
 const exportedState = {test: {value: 1}};
@@ -163,7 +142,6 @@ describe('TroubleshootPage Onyx export', () => {
         arrangeSwitchToClassic(false);
         jest.mocked(useConfirmModal).mockReturnValue({
             showModal: jest.fn(() => Promise.resolve({action: 'CLOSE'} as const)),
-            resolveModal: jest.fn(),
             showConfirmModal: mockShowConfirmModal,
             closeModal: jest.fn(),
             closeModalByID: jest.fn(),
@@ -181,7 +159,7 @@ describe('TroubleshootPage Onyx export', () => {
     async function expectExportFailureModal(error: Error) {
         render(React.createElement(TroubleshootPage));
 
-        fireEvent.press(screen.getByRole('button', {name: exportButtonName}));
+        fireEvent.press(screen.getByRole('button', {name: exportButtonName}), PRESS_EVENT);
 
         await waitFor(() => {
             expect(mockShowConfirmModal).toHaveBeenCalledWith({
@@ -197,7 +175,7 @@ describe('TroubleshootPage Onyx export', () => {
     it('saves the masked Onyx state', async () => {
         render(React.createElement(TroubleshootPage));
 
-        fireEvent.press(screen.getByRole('button', {name: exportButtonName}));
+        fireEvent.press(screen.getByRole('button', {name: exportButtonName}), PRESS_EVENT);
 
         await waitFor(() => {
             expect(saveOnyxStateFile).toHaveBeenCalledWith(JSON.stringify(maskedState));
@@ -296,7 +274,6 @@ describe('TroubleshootPage switch to Classic', () => {
         mockIsHybridApp = false;
         jest.mocked(useConfirmModal).mockReturnValue({
             showModal: jest.fn(() => Promise.resolve({action: 'CLOSE'} as const)),
-            resolveModal: jest.fn(),
             showConfirmModal: mockShowConfirmModal,
             closeModal: jest.fn(),
             closeModalByID: jest.fn(),
@@ -314,7 +291,7 @@ describe('TroubleshootPage switch to Classic', () => {
         });
 
         // The user took the exit survey yesterday, so Troubleshoot switches without asking again
-        mockTryNewDot = createMock<TryNewDot>({classicRedirect: {dismissed: true, dismissedReasons: [{reason: 'Too many clicks', timestamp: subDays(new Date(), 1)}]}});
+        mockTryNewDot = createMock<TryNewDot>({classicRedirect: {dismissed: true, dismissedReasons: [{reason: 'Too many clicks', timestamp: subDays(new Date(), 1).toISOString()}]}});
     });
 
     afterEach(() => {
@@ -329,7 +306,7 @@ describe('TroubleshootPage switch to Classic', () => {
         render(React.createElement(TroubleshootPage));
 
         // When they choose to go to Classic
-        fireEvent.press(screen.getByRole('button', {name: goToClassicButtonName}));
+        fireEvent.press(screen.getByRole('button', {name: goToClassicButtonName}), PRESS_EVENT);
 
         // Then the switch is recorded with an empty response, since the survey isn't shown again
         expect(mockSwitchToClassic).toHaveBeenCalledWith('');

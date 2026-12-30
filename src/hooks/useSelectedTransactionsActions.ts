@@ -55,6 +55,7 @@ import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
 import useLocalize from './useLocalize';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
 import useOnyx from './useOnyx';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import usePermissions from './usePermissions';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
@@ -100,7 +101,7 @@ function useSelectedTransactionsActions({
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [integrationsExportTemplates] = useOnyx(ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES);
     const [csvExportLayouts] = useOnyx(ONYXKEYS.NVP_CSV_EXPORT_LAYOUTS);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -260,7 +261,7 @@ function useSelectedTransactionsActions({
     }
 
     const handleDeleteTransactions = () => {
-        const deleteResult = deleteTransactions(selectedTransactionIDs, duplicateTransactions, duplicateTransactionViolations, isOnSearch ? currentSearchHash : undefined, false);
+        const deleteResult = deleteTransactions(selectedTransactionIDs, duplicateTransactions, duplicateTransactionViolations, isOnSearch ? currentSearchHash : undefined);
         setIsDeleteModalVisible(false);
 
         if (deleteResult.action === 'redirected') {
@@ -334,6 +335,8 @@ function useSelectedTransactionsActions({
 
         let canHoldTransactions = selectedTransactionsList.length > 0 && isMoneyRequestReport && !isReportReimbursed;
         let canUnholdTransactions = selectedTransactionsList.length > 0 && isMoneyRequestReport;
+        const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, personalDetails);
+        const reportManagerLogin = getLoginByAccountID(report?.managerID, personalDetails);
 
         for (const selectedTransaction of selectedTransactionsList) {
             if (!canHoldTransactions && !canUnholdTransactions) {
@@ -355,7 +358,10 @@ function useSelectedTransactionsActions({
                 policy,
                 currentUserAccountID,
                 rules,
-                getLoginByAccountID(report?.ownerAccountID, personalDetails),
+                reportOwnerLogin,
+                reportManagerLogin,
+                // The paginated `reportActions` prop can miss the report's latest forward, so the hold check reads its combined history like the delete check
+                getCombinedReportActions(report?.reportID),
             );
 
             canHoldTransactions = canHoldTransactions && canHoldRequest;
@@ -394,6 +400,9 @@ function useSelectedTransactionsActions({
                         return;
                     }
 
+                    // allReports is a render snapshot, so each unhold starts from the totals the previous unhold on the same
+                    // report returned. Otherwise every unhold adds to the original totals and the last one overwrites the others.
+                    const updatedReports = new Map<string, Report>();
                     for (const transactionID of selectedTransactionIDs) {
                         const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
                         const action = getTransactionIOUAction(transaction, transactionID);
@@ -401,11 +410,12 @@ function useSelectedTransactionsActions({
                             continue;
                         }
                         const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
-                        unholdRequest({
+                        const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
+                        const updatedReport = unholdRequest({
                             transactionID,
                             transaction,
                             reportID: action.childReportID,
-                            transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                            transactionReport: updatedReports.get(transactionReportKey) ?? allReports?.[transactionReportKey],
                             report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${action.childReportID}`],
                             policy,
                             isOffline,
@@ -416,6 +426,9 @@ function useSelectedTransactionsActions({
                             delegateAccountID,
                             rules,
                         });
+                        if (updatedReport) {
+                            updatedReports.set(transactionReportKey, updatedReport);
+                        }
                     }
                     clearSelectedTransactions(true);
                 },
@@ -581,22 +594,24 @@ function useSelectedTransactionsActions({
 
         const {isExpenseSplit} = getOriginalTransactionWithSplitInfo(firstTransaction, originalTransaction);
         const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
-        const hasMultipleSplits = getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1;
         const canSplitTransaction =
             selectedTransactionsList.length === 1 &&
             report &&
-            !(isExpenseSplit && hasMultipleSplits) &&
-            isSplitAction(
+            !(isExpenseSplit && getChildTransactions(allTransactions, firstTransaction?.comment?.originalTransactionID).length > 1) &&
+            isSplitAction({
                 report,
-                [firstTransaction],
+                reportTransactions: [firstTransaction],
                 originalTransaction,
-                login ?? '',
+                currentUserLogin: login ?? '',
                 currentUserAccountID,
                 rules,
-                getLoginByAccountID(report?.ownerAccountID, personalDetails),
+                reportOwnerLogin,
+                reportManagerLogin,
                 policy,
                 parentReport,
-            );
+                // The paginated `reportActions` prop can miss the report's latest forward, so the split check reads its combined history like the delete check
+                reportActions: getCombinedReportActions(report?.reportID),
+            });
 
         if (canSplitTransaction) {
             options.push({
@@ -656,16 +671,17 @@ function useSelectedTransactionsActions({
                     return (
                         !!report &&
                         typeof session?.accountID === 'number' &&
-                        canDeleteMoneyRequestReport(
+                        canDeleteMoneyRequestReport({
                             report,
-                            [transaction],
-                            getCombinedReportActions(report.reportID),
-                            session.accountID,
+                            reportTransactions: [transaction],
+                            reportActions: getCombinedReportActions(report.reportID),
+                            currentUserAccountID: session.accountID,
                             rules,
-                            getLoginByAccountID(report?.ownerAccountID, personalDetails),
+                            reportOwnerLogin,
+                            reportManagerLogin,
                             policy,
                             cardList,
-                        )
+                        })
                     );
                 }
 

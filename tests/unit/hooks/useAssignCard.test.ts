@@ -1,14 +1,19 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import {renderHook} from '@testing-library/react-native';
 
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+
 import useAssignCard from '@hooks/useAssignCard';
+import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import useCardFeeds from '@hooks/useCardFeeds';
 import useIsAllowedToIssueCompanyCard from '@hooks/useIsAllowedToIssueCompanyCard';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 
-import {setAddNewCompanyCardStepAndData, setAssignCardStepAndData} from '@libs/actions/CompanyCards';
+import {clearAddNewCardFlow, clearAssignCardStepAndData, setAddNewCompanyCardStepAndData, setAssignCardStepAndData} from '@libs/actions/CompanyCards';
+import {importPlaidAccounts} from '@libs/actions/Plaid';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -69,6 +74,11 @@ jest.mock('@hooks/useOnyx', () => ({
 }));
 
 // Mock all the hooks
+jest.mock('@hooks/useCardFeedErrors', () => ({
+    __esModule: true,
+    default: jest.fn(),
+}));
+
 jest.mock('@hooks/useCardFeeds', () => ({
     __esModule: true,
     default: jest.fn(),
@@ -116,13 +126,14 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     return {
         ...actual,
-        useDelegateNoAccessState: () => ({isActingAsDelegate: false, isDelegateAccessRestricted: false}),
-        useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: jest.fn()}),
+        useDelegateNoAccessState: jest.fn(),
+        useDelegateNoAccessActions: jest.fn(),
     };
 });
 
 describe('useAssignCard', () => {
     const mockOnOfflineAssign = jest.fn();
+    const mockShowDelegateNoAccessModal = jest.fn();
 
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -138,6 +149,9 @@ describe('useAssignCard', () => {
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
         jest.mocked(useIsAllowedToIssueCompanyCard).mockReturnValue(true);
         jest.mocked(useOnyx).mockReturnValue([undefined, {status: 'loaded'}]);
+        jest.mocked(useCardFeedErrors).mockReturnValue(createMock<CardFeedErrors>({cardFeedErrors: {}}));
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: false, isDelegateAccessRestricted: false});
+        jest.mocked(useDelegateNoAccessActions).mockReturnValue({showDelegateNoAccessModal: mockShowDelegateNoAccessModal});
     });
 
     afterEach(async () => {
@@ -153,7 +167,7 @@ describe('useAssignCard', () => {
                     pending: true,
                 },
             };
-            jest.mocked(useCardFeeds).mockReturnValue([pendingFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([pendingFeedData, undefined, {}, workspaceAccountID]);
 
             const {result} = renderHook(() =>
                 useAssignCard({
@@ -167,7 +181,7 @@ describe('useAssignCard', () => {
         });
 
         it('should return isAssigningCardDisabled true when user is not allowed to issue cards', () => {
-            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, undefined, {}, workspaceAccountID]);
             jest.mocked(useIsAllowedToIssueCompanyCard).mockReturnValue(false);
 
             const {result} = renderHook(() =>
@@ -182,7 +196,7 @@ describe('useAssignCard', () => {
         });
 
         it('should return isAssigningCardDisabled false when all conditions are met', () => {
-            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, undefined, {}, workspaceAccountID]);
 
             const {result} = renderHook(() =>
                 useAssignCard({
@@ -195,22 +209,17 @@ describe('useAssignCard', () => {
             expect(result.current.isAssigningCardDisabled).toBe(false);
         });
 
-        /** Points the mocked useOnyx at a CARD_FEED_ERRORS value for the custom (commercial) feed. */
+        /** Points the mocked useCardFeedErrors at an error state for the custom (commercial) feed. */
         function mockFeedErrors(feedErrorState: Partial<CardFeedErrorState>) {
-            jest.mocked(useOnyx).mockImplementation((key) =>
-                key === ONYXKEYS.DERIVED.CARD_FEED_ERRORS
-                    ? [
-                          createMock<CardFeedErrors>({
-                              cardFeedErrors: {[mockCustomFeed]: {shouldShowRBR: false, hasFeedErrors: false, hasWorkspaceErrors: false, isFeedConnectionBroken: false, ...feedErrorState}},
-                          }),
-                          {status: 'loaded'},
-                      ]
-                    : [undefined, {status: 'loaded'}],
+            jest.mocked(useCardFeedErrors).mockReturnValue(
+                createMock<CardFeedErrors>({
+                    cardFeedErrors: {[mockCustomFeed]: {shouldShowRBR: false, hasFeedErrors: false, hasWorkspaceErrors: false, isFeedConnectionBroken: false, ...feedErrorState}},
+                }),
             );
         }
 
         it('should return isAssigningCardDisabled true while the broken connection is still within the grace period', () => {
-            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, undefined, {}, workspaceAccountID]);
             mockFeedErrors({isFeedConnectionBroken: true, shouldPromptBrokenConnection: true});
 
             const {result} = renderHook(() =>
@@ -227,7 +236,7 @@ describe('useAssignCard', () => {
         // Past the grace period the feed stays flagged as broken so it can still be fixed, but assigning must not stay
         // blocked: a commercial/CSV feed cannot be reconnected by a bank login, so blocking would never resolve.
         it('should return isAssigningCardDisabled false once the broken connection is past the grace period', () => {
-            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, undefined, {}, workspaceAccountID]);
             mockFeedErrors({isFeedConnectionBroken: true, shouldPromptBrokenConnection: false});
 
             const {result} = renderHook(() =>
@@ -242,9 +251,48 @@ describe('useAssignCard', () => {
         });
     });
 
+    describe('delegate access', () => {
+        it.each([false, true])('blocks a Limited Copilot before assignment side effects when offline is %s', (isOffline) => {
+            // Given an eligible direct feed and a Limited Copilot, including when offline
+            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, undefined, {}, workspaceAccountID]);
+            jest.mocked(useNetwork).mockReturnValue({isOffline});
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+            const {result} = renderHook(() => useAssignCard({feedName: mockDirectFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
+
+            // When assignment is requested, the button remains enabled to explain the restriction
+            expect(result.current.isAssigningCardDisabled).toBe(false);
+            result.current.assignCard('Chase Checking 0000', 'Chase Checking 0000');
+
+            // Then no assignment state, imports, offline prompt, or navigation are started
+            expect(mockShowDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+            expect(mockOnOfflineAssign).not.toHaveBeenCalled();
+            expect(clearAddNewCardFlow).not.toHaveBeenCalled();
+            expect(clearAssignCardStepAndData).not.toHaveBeenCalled();
+            expect(setAssignCardStepAndData).not.toHaveBeenCalled();
+            expect(setAddNewCompanyCardStepAndData).not.toHaveBeenCalled();
+            expect(importPlaidAccounts).not.toHaveBeenCalled();
+            expect(Navigation.setNavigationActionToMicrotaskQueue).not.toHaveBeenCalled();
+        });
+
+        it.each([false, true])('allows assignment for an owner or Full Copilot (acting as delegate: %s)', (isActingAsDelegate) => {
+            // Given an owner or Full Copilot with an eligible commercial feed
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, undefined, {}, workspaceAccountID]);
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
+            const {result} = renderHook(() => useAssignCard({feedName: mockCustomFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
+
+            // When they start assignment
+            result.current.assignCard('490901XXXXXX1234', 'encryptedCardID');
+
+            // Then the existing flow proceeds without a delegate warning
+            expect(mockShowDelegateNoAccessModal).not.toHaveBeenCalled();
+            expect(setAssignCardStepAndData).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe('assignCard function - offline handling', () => {
         it('should show offline modal for direct feed when offline', () => {
-            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, undefined, {}, workspaceAccountID]);
             jest.mocked(useNetwork).mockReturnValue({isOffline: true});
 
             const {result} = renderHook(() =>
@@ -261,7 +309,7 @@ describe('useAssignCard', () => {
         });
 
         it('should not show offline modal for commercial feed when offline', () => {
-            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, undefined, {}, workspaceAccountID]);
             jest.mocked(useNetwork).mockReturnValue({isOffline: true});
 
             const {result} = renderHook(() =>
@@ -281,7 +329,7 @@ describe('useAssignCard', () => {
 
     describe('assignCard function - card identifiers', () => {
         it('should accept different cardName and cardID for commercial feeds', () => {
-            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, undefined, {}, workspaceAccountID]);
 
             const {result} = renderHook(() =>
                 useAssignCard({
@@ -302,7 +350,7 @@ describe('useAssignCard', () => {
         });
 
         it('should accept same cardName and cardID for direct feeds', () => {
-            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, undefined, {}, workspaceAccountID]);
 
             const {result} = renderHook(() =>
                 useAssignCard({
@@ -333,7 +381,7 @@ describe('useAssignCard', () => {
                     expiration: Date.now() / 1000 - CONST.DATE.SECONDS_PER_DAY,
                 },
             };
-            jest.mocked(useCardFeeds).mockReturnValue([expiredDirectFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([expiredDirectFeedData, undefined, {}, workspaceAccountID]);
 
             const {result} = renderHook(() =>
                 useAssignCard({
@@ -363,7 +411,7 @@ describe('useAssignCard', () => {
                 },
             });
             jest.mocked(usePolicy).mockReturnValue(policyWithDeletedFirstEmployee);
-            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, undefined, {}, workspaceAccountID]);
 
             const {result} = renderHook(() =>
                 useAssignCard({
@@ -398,7 +446,7 @@ describe('useAssignCard', () => {
                     feed: feedBankName,
                 },
             };
-            jest.mocked(useCardFeeds).mockReturnValue([csvFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([csvFeedData, undefined, {}, workspaceAccountID]);
 
             const {result} = renderHook(() =>
                 useAssignCard({
@@ -424,7 +472,7 @@ describe('useAssignCard', () => {
 
         it('should not seed a start date for direct feeds', () => {
             // Given a direct bank feed, which can return months of history
-            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, undefined, {}, workspaceAccountID]);
 
             const {result} = renderHook(() =>
                 useAssignCard({
@@ -463,7 +511,7 @@ describe('useAssignCard', () => {
                     expiration: Date.now() / 1000 - CONST.DATE.SECONDS_PER_DAY,
                 },
             };
-            jest.mocked(useCardFeeds).mockReturnValue([plaidFeedData, {status: 'loaded'}, undefined, {}, workspaceAccountID]);
+            jest.mocked(useCardFeeds).mockReturnValue([plaidFeedData, undefined, {}, workspaceAccountID]);
 
             const {result} = renderHook(() =>
                 useAssignCard({

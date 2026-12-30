@@ -4,10 +4,14 @@ import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MenuItem from '@components/MenuItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import TripRoomPreview from '@components/ReportActionItem/TripRoomPreview';
 
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import getReportRouteForCurrentContext from '@libs/Navigation/helpers/getReportRouteForCurrentContext';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -118,6 +122,33 @@ describe('TripRoomPreview', () => {
         // Then the preview stays as it was before the beta
         expect(screen.getByText(/4 trips/)).toBeOnTheScreen();
         expect(screen.getByText('View')).toBeOnTheScreen();
+    });
+
+    it.each([false, true])('leaves reservation and booking presses to the trip card with travel approval=%s', async (isTravelApprovalEnabled) => {
+        // Given a preview that can list either reservations or bookings.
+        await setUpTrip({accountID: TRAVELER_ACCOUNT_ID, betas: isTravelApprovalEnabled ? [CONST.BETAS.TRAVEL_APPROVAL] : []});
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        renderPreview();
+        await waitForBatchedUpdatesWithAct();
+        const rows = screen.UNSAFE_getAllByType(MenuItem.Root);
+
+        // When the card receives a press, including presses passed through its inert rows.
+        const card = screen.UNSAFE_getAllByType(PressableWithoutFeedback).find((item) => item.props.sentryLabel === CONST.SENTRY_LABEL.TRIP_ROOM_PREVIEW.CARD);
+        expect(card).toBeDefined();
+        if (card) {
+            fireEvent.press(card);
+        }
+
+        // Then no row is a nested button, and the card still opens the correct trip.
+        expect(rows).toHaveLength(isTravelApprovalEnabled ? 2 : 4);
+        expect(rows.every(({props}) => props.onPress === undefined)).toBe(true);
+        for (const row of rows) {
+            expect(row.parent).toHaveStyle({pointerEvents: 'none'});
+        }
+        expect(screen.getAllByRole('button')).toHaveLength(2);
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(navigate).toHaveBeenCalledWith(getReportRouteForCurrentContext({reportID: TRIP_ROOM_ID}));
+        navigate.mockRestore();
     });
 
     it('asks an approver to review an outstanding booking', async () => {

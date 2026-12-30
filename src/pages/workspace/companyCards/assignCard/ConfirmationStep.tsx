@@ -39,6 +39,8 @@ import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import withAssignCardAccess from './withAssignCardAccess';
+
 type ConfirmationStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_CONFIRMATION>;
 
 function ConfirmationStep({route}: ConfirmationStepProps) {
@@ -219,4 +221,4 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
     );
 }
 
-export default ConfirmationStep;
+export default withAssignCardAccess(ConfirmationStep);

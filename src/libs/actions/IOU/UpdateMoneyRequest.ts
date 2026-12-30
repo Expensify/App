@@ -12,14 +12,15 @@ import {getChangedTagLevels} from '@libs/MerchantRuleSuggestionUtils';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
 import {hasDependentTags, isGroupPolicy, isTaxTrackingEnabled, isWorkflowApprover} from '@libs/PolicyUtils';
+import {getReportTransactions} from '@libs/ReportTransactions';
 import type {TransactionDetails} from '@libs/ReportUtils';
 import {
     buildOptimisticModifiedExpenseReportAction,
     getOutstandingChildRequest,
     getParsedComment,
-    getReportTransactions,
     getTransactionDetails,
     hasViolations as hasViolationsReportUtils,
+    isExpenseOrBillReport,
     isExpenseReport,
     isInvoiceReport as isInvoiceReportReportUtils,
     isOneTransactionThread,
@@ -86,6 +87,7 @@ type UpdateMoneyRequestDateParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     transactions: OnyxCollection<OnyxTypes.Transaction>;
     transactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
@@ -108,8 +110,8 @@ type UpdateMoneyRequestDateParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
-    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
-    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 type SearchSnapshotOnyxData = {
@@ -246,6 +248,7 @@ function updateMoneyRequestDate({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     transactions,
     transactionViolations,
@@ -295,6 +298,7 @@ function updateMoneyRequestDate({
             transaction,
             transactionThreadReport,
             parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             rateID: newRateID,
             created: value,
@@ -320,6 +324,7 @@ function updateMoneyRequestDate({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            parentReportNameValuePairs,
         });
         return;
     }
@@ -353,6 +358,7 @@ function updateMoneyRequestDate({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy: effectivePolicy,
@@ -386,6 +392,7 @@ function updateMoneyRequestBillable({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     value,
     policy,
@@ -402,12 +409,14 @@ function updateMoneyRequestBillable({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     isVendorMatchingBetaEnabled: boolean | undefined;
     transactionID: string | undefined;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     value: boolean;
     translate: LocaleContextProps['translate'];
@@ -424,6 +433,7 @@ function updateMoneyRequestBillable({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     if (!transactionID || !transactionThreadReport?.reportID) {
         return;
@@ -438,6 +448,7 @@ function updateMoneyRequestBillable({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -453,6 +464,7 @@ function updateMoneyRequestBillable({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_BILLABLE, params, onyxData);
     trackMerchantRuleSuggestion({
@@ -463,6 +475,8 @@ function updateMoneyRequestBillable({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -472,6 +486,7 @@ function updateMoneyRequestReimbursable({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     value,
     policy,
@@ -489,12 +504,14 @@ function updateMoneyRequestReimbursable({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     isVendorMatchingBetaEnabled: boolean | undefined;
     transactionID: string | undefined;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     value: boolean;
     translate: LocaleContextProps['translate'];
@@ -512,6 +529,7 @@ function updateMoneyRequestReimbursable({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     if (!transactionID || !transactionThreadReport?.reportID) {
         return;
@@ -526,6 +544,7 @@ function updateMoneyRequestReimbursable({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -542,6 +561,7 @@ function updateMoneyRequestReimbursable({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_REIMBURSABLE, params, onyxData);
     trackMerchantRuleSuggestion({
@@ -552,6 +572,8 @@ function updateMoneyRequestReimbursable({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -562,6 +584,7 @@ function updateMoneyRequestMerchant({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     value,
     policy,
@@ -588,6 +611,7 @@ function updateMoneyRequestMerchant({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     value: string;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -605,8 +629,8 @@ function updateMoneyRequestMerchant({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
-    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
-    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         merchant: value,
@@ -635,6 +659,7 @@ function updateMoneyRequestMerchant({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -666,6 +691,7 @@ function updateMoneyRequestAttendees({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     attendees,
     policy,
@@ -683,6 +709,7 @@ function updateMoneyRequestAttendees({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -690,6 +717,7 @@ function updateMoneyRequestAttendees({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     attendees: Attendee[];
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -706,6 +734,7 @@ function updateMoneyRequestAttendees({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         attendees,
@@ -717,6 +746,7 @@ function updateMoneyRequestAttendees({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -733,6 +763,7 @@ function updateMoneyRequestAttendees({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     const {params, onyxData} = data;
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES, params, onyxData);
@@ -921,6 +952,7 @@ type UpdateMoneyRequestTagParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     tag: string;
     /** Which level of a multi-level tag was edited, so the "Create a rule" callout can seed that level alone */
@@ -942,6 +974,8 @@ type UpdateMoneyRequestTagParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Updates the tag of an expense */
@@ -951,6 +985,7 @@ function updateMoneyRequestTag({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     tag,
     tagListIndex,
@@ -971,6 +1006,7 @@ function updateMoneyRequestTag({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateMoneyRequestTagParams) {
     const transactionChanges: TransactionChanges = {
         tag,
@@ -982,6 +1018,7 @@ function updateMoneyRequestTag({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -1000,6 +1037,7 @@ function updateMoneyRequestTag({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     // Callers that edit one level of a multi-level tag say which. The rest, like the Search table, hand over a whole
     // tag, so the edited levels come from comparing it with the one `transaction` still holds. Worked out before the
@@ -1020,6 +1058,8 @@ function updateMoneyRequestTag({
         transaction,
         parentReport,
         editedTagLevels,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -1030,6 +1070,7 @@ function updateMoneyRequestTaxAmount({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     taxAmount,
     policy,
@@ -1045,6 +1086,7 @@ function updateMoneyRequestTaxAmount({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -1052,6 +1094,7 @@ function updateMoneyRequestTaxAmount({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     taxAmount: number;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -1066,6 +1109,8 @@ function updateMoneyRequestTaxAmount({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    /** RNVP of `parentReport` */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges = {
         taxAmount,
@@ -1077,6 +1122,7 @@ function updateMoneyRequestTaxAmount({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -1091,6 +1137,7 @@ function updateMoneyRequestTaxAmount({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_AMOUNT, params, onyxData);
 }
@@ -1101,6 +1148,7 @@ type UpdateMoneyRequestTaxRateParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     taxCode: string;
     taxAmount: number;
@@ -1119,6 +1167,8 @@ type UpdateMoneyRequestTaxRateParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    /** RNVP of `parentReport` */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Updates the created tax rate of an expense */
@@ -1128,6 +1178,7 @@ function updateMoneyRequestTaxRate({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     taxCode,
     taxAmount,
@@ -1146,6 +1197,7 @@ function updateMoneyRequestTaxRate({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateMoneyRequestTaxRateParams) {
     const transactionChanges = {
         taxCode,
@@ -1159,6 +1211,7 @@ function updateMoneyRequestTaxRate({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -1174,6 +1227,7 @@ function updateMoneyRequestTaxRate({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
 
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_RATE, params, onyxData);
@@ -1185,6 +1239,8 @@ function updateMoneyRequestTaxRate({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -1193,6 +1249,7 @@ type UpdateMoneyRequestDistanceParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     waypoints?: WaypointCollection;
     recentWaypoints: OnyxEntry<OnyxTypes.RecentWaypoint[]>;
@@ -1219,6 +1276,8 @@ type UpdateMoneyRequestDistanceParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    /** RNVP of `parentReport` */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Updates the waypoints of a distance expense */
@@ -1227,6 +1286,7 @@ function updateMoneyRequestDistance({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     waypoints,
     recentWaypoints = [],
@@ -1253,6 +1313,7 @@ function updateMoneyRequestDistance({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateMoneyRequestDistanceParams) {
     const transactionChanges: TransactionChanges = {
         // Don't sanitize waypoints here - keep all fields for Onyx optimistic data (e.g., keyForList)
@@ -1291,6 +1352,7 @@ function updateMoneyRequestDistance({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -1307,6 +1369,7 @@ function updateMoneyRequestDistance({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
     }
     const {params, onyxData} = data;
@@ -1458,6 +1521,7 @@ function updateMoneyRequestCategory({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     category,
     policy,
@@ -1476,6 +1540,7 @@ function updateMoneyRequestCategory({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -1483,6 +1548,7 @@ function updateMoneyRequestCategory({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     category: string;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -1500,6 +1566,8 @@ function updateMoneyRequestCategory({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         category,
@@ -1512,6 +1580,7 @@ function updateMoneyRequestCategory({
         transaction,
         transactionThreadReport,
         iouReport: parentReport,
+        iouReportTransactions,
         iouReportOwnerLogin,
         transactionChanges,
         policy,
@@ -1529,6 +1598,7 @@ function updateMoneyRequestCategory({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        iouReportNameValuePairs: parentReportNameValuePairs,
     });
     const categoryOverrideDismissalOnyxData = buildCategoryOverrideDismissalOnyxData({
         transactionID,
@@ -1555,6 +1625,8 @@ function updateMoneyRequestCategory({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -1565,6 +1637,7 @@ function updateMoneyRequestDescription({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     comment,
     policy,
@@ -1591,6 +1664,7 @@ function updateMoneyRequestDescription({
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     comment: string;
     policy: OnyxEntry<OnyxTypes.Policy>;
@@ -1608,8 +1682,8 @@ function updateMoneyRequestDescription({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
-    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
-    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const parsedComment = getParsedComment(comment);
     const transactionChanges: TransactionChanges = {
@@ -1639,6 +1713,7 @@ function updateMoneyRequestDescription({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -1670,6 +1745,8 @@ function updateMoneyRequestDescription({
         policyCategories,
         transaction,
         parentReport,
+        currentUserLogin: currentUserEmailParam,
+        currentUserAccountID: currentUserAccountIDParam,
     });
 }
 
@@ -1679,6 +1756,7 @@ function updateMoneyRequestDistanceRate({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     rateID,
     created,
@@ -1706,12 +1784,14 @@ function updateMoneyRequestDistanceRate({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     rateID: string;
     created?: string;
@@ -1738,6 +1818,8 @@ function updateMoneyRequestDistanceRate({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    /** RNVP of `parentReport` */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         customUnitRateID: rateID,
@@ -1790,6 +1872,7 @@ function updateMoneyRequestDistanceRate({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -1810,6 +1893,7 @@ function updateMoneyRequestDistanceRate({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
         if (created && transaction?.transactionID && transactions && transactionViolations) {
             removeTransactionFromDuplicateTransactionViolation(data.onyxData, transaction.transactionID, transactions, transactionViolations);
@@ -1828,6 +1912,7 @@ type UpdateMoneyRequestAmountAndCurrencyParams = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     parentReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     currency: string;
     amount: number;
@@ -1852,6 +1937,8 @@ type UpdateMoneyRequestAmountAndCurrencyParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    /** RNVP of `parentReport`. When `undefined`, falls back to the module-level Onyx cache */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Updates the amount and currency fields of an expense */
@@ -1861,6 +1948,7 @@ function updateMoneyRequestAmountAndCurrency({
     transaction,
     transactionThreadReport,
     parentReport,
+    iouReportTransactions,
     iouReportOwnerLogin,
     currency,
     amount,
@@ -1885,6 +1973,7 @@ function updateMoneyRequestAmountAndCurrency({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateMoneyRequestAmountAndCurrencyParams) {
     const transactionChanges = {
         amount,
@@ -1918,6 +2007,7 @@ function updateMoneyRequestAmountAndCurrency({
             transaction,
             transactionThreadReport,
             iouReport: parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             transactionChanges,
             policy,
@@ -1936,6 +2026,7 @@ function updateMoneyRequestAmountAndCurrency({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
         removeTransactionFromDuplicateTransactionViolation(data.onyxData, transactionID, transactions, transactionViolations);
     }
@@ -1944,8 +2035,7 @@ function updateMoneyRequestAmountAndCurrency({
 }
 
 type GetUpdateMoneyRequestParamsType = {
-    /** Optional until the existing-split update caller is migrated in the final PR for issue 64943. */
-    translate?: LocaleContextProps['translate'];
+    translate: LocaleContextProps['translate'];
     transactionID: string | undefined;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
@@ -1961,6 +2051,7 @@ type GetUpdateMoneyRequestParamsType = {
     allowNegative?: boolean;
     newTransactionReportID?: string | undefined;
     iouReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions?: OnyxTypes.Transaction[];
     iouReportOwnerLogin: string | undefined;
     shouldBuildOptimisticModifiedExpenseReportAction?: boolean;
     currentUserAccountIDParam: number;
@@ -1968,6 +2059,8 @@ type GetUpdateMoneyRequestParamsType = {
     isASAPSubmitBetaEnabled: boolean;
     policyRecentlyUsedCurrencies?: string[];
     isSplitTransaction?: boolean;
+    /** The split remains on its report, so editing it must not change report membership or activity. */
+    isEditingExistingSplit?: boolean;
     isSelfDMSplit?: boolean;
     // TODO: This will be required eventually. Ref: https://github.com/Expensify/App/issues/66407
     isOffline?: boolean;
@@ -2001,7 +2094,9 @@ type UpdateMoneyRequestDataKeys =
 /**
  * @param params.violations - pass all violations including those generated on the server. Otherwise, server violations will be lost in the local optimistic calculation.
  */
-function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): UpdateMoneyRequestData<UpdateMoneyRequestDataKeys> {
+function getUpdateMoneyRequestParams(
+    params: GetUpdateMoneyRequestParamsType,
+): UpdateMoneyRequestData<UpdateMoneyRequestDataKeys> & {updatedMoneyRequestReport: ReturnType<typeof getUpdatedMoneyRequestReportData>['updatedMoneyRequestReport']} {
     const {
         translate,
         transactionID,
@@ -2018,6 +2113,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         hash,
         allowNegative,
         newTransactionReportID,
+        iouReportTransactions,
         iouReport,
         iouReportOwnerLogin,
         shouldBuildOptimisticModifiedExpenseReportAction = true,
@@ -2026,6 +2122,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         isASAPSubmitBetaEnabled,
         policyRecentlyUsedCurrencies,
         isSplitTransaction,
+        isEditingExistingSplit = false,
         isSelfDMSplit,
         isOffline,
         delegateAccountID,
@@ -2110,7 +2207,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     const errorFields = Object.fromEntries(Object.keys(pendingFields).map((key) => [key, getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericEditFailureMessage')]));
 
     const isTransactionOnHold = isOnHold(transaction);
-    const isFromExpenseReport = isExpenseReport(iouReport) || isInvoiceReportReportUtils(iouReport);
+    const isFromExpenseReport = isExpenseOrBillReport(iouReport) || isInvoiceReportReportUtils(iouReport);
     // Drop the waypoints from the changes fed to getUpdatedTransaction when they didn't actually change,
     // so we skip the waypoints branch that flips isLoading and clobbers amount/merchant before being
     // re-overridden by the distance branch.
@@ -2134,8 +2231,9 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
 
     const transactionDetails = getTransactionDetails(updatedTransaction, undefined, allowNegative);
 
-    if (transactionDetails?.waypoints) {
-        transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints as WaypointCollection);
+    // Skip serialization when waypoints are already a serialized string, otherwise stringifyWaypointsForAPI would turn each character into its own empty waypoint.
+    if (transactionDetails?.waypoints && typeof transactionDetails.waypoints !== 'string') {
+        transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints);
     }
 
     const dataToIncludeInParams: Partial<TransactionDetails> = Object.fromEntries(Object.entries(transactionDetails ?? {}).filter(([key]) => key in transactionChanges));
@@ -2288,7 +2386,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
 
     // Step 4: Compute the IOU total and update the report preview message (and report header) so LHN amount owed is correct.
     // If the diff is indeterminate we cannot calculate the new iou report total from front-end due to currency differences.
-    const {updatedMoneyRequestReport, isTotalIndeterminate} = getUpdatedMoneyRequestReportData(
+    const {updatedMoneyRequestReport: calculatedMoneyRequestReport, isTotalIndeterminate} = getUpdatedMoneyRequestReportData(
         iouReport,
         updatedTransaction,
         transaction,
@@ -2301,11 +2399,22 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         iouReportNameValuePairs,
     );
 
+    const updatedMoneyRequestReport = calculatedMoneyRequestReport && {
+        ...calculatedMoneyRequestReport,
+        ...(isTotalIndeterminate && {pendingFields: {...calculatedMoneyRequestReport.pendingFields, total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}),
+    };
+    const optimisticReportUpdate = {...updatedMoneyRequestReport};
+    if (isEditingExistingSplit) {
+        delete optimisticReportUpdate.transactionCount;
+        delete optimisticReportUpdate.lastReadTime;
+        delete optimisticReportUpdate.lastVisibleActionCreated;
+    }
+
     optimisticData.push(
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`,
-            value: {...updatedMoneyRequestReport, ...(isTotalIndeterminate && {pendingFields: {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}})},
+            value: optimisticReportUpdate,
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2313,7 +2422,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
             value: getOutstandingChildRequest(updatedMoneyRequestReport),
         },
     );
-    if (updatedReportAction && isOneTransactionThread(transactionThreadReport ?? undefined, iouReport ?? undefined, undefined, isOffline)) {
+    if (!isEditingExistingSplit && updatedReportAction && isOneTransactionThread(transactionThreadReport ?? undefined, iouReport ?? undefined, undefined, isOffline)) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`,
@@ -2453,7 +2562,8 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     }
 
     if (Array.isArray(apiParams?.attendees)) {
-        apiParams.attendees = JSON.stringify(apiParams?.attendees);
+        // The API requires the email key even for external guests who have no email.
+        apiParams.attendees = JSON.stringify(apiParams.attendees.map((attendee) => ({...attendee, email: attendee.email ?? ''})));
     }
 
     // Clear out the error fields and loading states on success. Keep `routes`: the BE never returns it,
@@ -2482,11 +2592,27 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     });
 
     if (iouReport) {
-        // Reset the iouReport to its original state
+        // Split edits must not roll back unrelated report updates received while the request was pending.
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
-            value: {...iouReport, ...(isTotalIndeterminate && {pendingFields: {total: iouReport.pendingFields?.total ?? null}})},
+            value: {
+                ...(isSplitTransaction
+                    ? {
+                          total: iouReport.total ?? null,
+                          unheldTotal: iouReport.unheldTotal ?? null,
+                          nonReimbursableTotal: iouReport.nonReimbursableTotal ?? null,
+                          unheldNonReimbursableTotal: iouReport.unheldNonReimbursableTotal ?? null,
+                          reimbursableTotal: iouReport.reimbursableTotal ?? null,
+                          unheldReimbursableTotal: iouReport.unheldReimbursableTotal ?? null,
+                          ownerAccountID: iouReport.ownerAccountID ?? null,
+                          managerID: iouReport.managerID ?? null,
+                          reportName: iouReport.reportName ?? null,
+                          ...(!isEditingExistingSplit && {lastReadTime: iouReport.lastReadTime ?? null}),
+                      }
+                    : iouReport),
+                ...(isTotalIndeterminate && {pendingFields: {total: iouReport.pendingFields?.total ?? null}}),
+            },
         });
     }
 
@@ -2600,8 +2726,9 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
                 (hasModifiedReimbursable && iouReport?.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED && policy.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL))
         ) {
             const moneyRequestReport = updatedMoneyRequestReport ?? iouReport ?? undefined;
+            // Callers that don't pass iouReportTransactions yet fall back to the deprecated global until they are migrated.
             const reportTransactions = [
-                ...getReportTransactions(moneyRequestReport?.reportID).filter((reportTransaction) => reportTransaction.transactionID !== transactionID),
+                ...(iouReportTransactions ?? getReportTransactions(moneyRequestReport?.reportID)).filter((reportTransaction) => reportTransaction.transactionID !== transactionID),
                 updatedTransaction,
             ];
             const shouldFixViolations = hasSubmissionBlockingViolationInReport(
@@ -2672,6 +2799,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     return {
         params: apiParams,
         onyxData: {optimisticData, successData, failureData},
+        updatedMoneyRequestReport,
     };
 }
 
@@ -2777,8 +2905,9 @@ function getUpdateTrackExpenseParams(
         : null;
     const transactionDetails = getTransactionDetails(updatedTransaction);
 
-    if (transactionDetails?.waypoints) {
-        transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints as WaypointCollection);
+    // Leave waypoints that are already a serialized string as they are, because stringifyWaypointsForAPI would turn each character into its own empty waypoint.
+    if (transactionDetails?.waypoints && typeof transactionDetails.waypoints !== 'string') {
+        transactionDetails.waypoints = stringifyWaypointsForAPI(transactionDetails.waypoints);
     }
 
     const dataToIncludeInParams: Partial<TransactionDetails> = Object.fromEntries(Object.entries(transactionDetails ?? {}).filter(([key]) => key in transactionChanges));

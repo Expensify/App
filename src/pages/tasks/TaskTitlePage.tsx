@@ -1,8 +1,9 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
@@ -10,9 +11,9 @@ import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalD
 import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentUserPersonalDetails';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
-import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -25,8 +26,6 @@ import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import withReportOrNotFound from '@pages/inbox/report/withReportOrNotFound';
 import type {WithReportOrNotFoundProps} from '@pages/inbox/report/withReportOrNotFound';
 
-import variables from '@styles/variables';
-
 import {canModifyTask, editTask} from '@userActions/Task';
 
 import CONST from '@src/CONST';
@@ -35,9 +34,7 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/EditTaskForm';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import React, {useRef} from 'react';
-import {View} from 'react-native';
 
 type TaskTitlePageProps = WithReportOrNotFoundProps & WithCurrentUserPersonalDetailsProps;
 
@@ -45,7 +42,7 @@ function TaskTitlePage({report, currentUserPersonalDetails}: TaskTitlePageProps)
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TASK_TITLE.path);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
+    const delegateAccountID = useDelegateAccountID();
     const accountIDToName = useMentionedAccountIDToNameMap(report?.reportName);
 
     const validate = ({title}: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_TASK_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.EDIT_TASK_FORM> => {
@@ -67,7 +64,7 @@ function TaskTitlePage({report, currentUserPersonalDetails}: TaskTitlePageProps)
         if (values.title !== Parser.htmlToMarkdown(report?.reportName ?? '', {accountIDToName}) && !isEmptyObject(report)) {
             // Set the title of the report in the store and then call EditTask API
             // to update the title of the report on the server
-            editTask(report, {title: values.title}, delegateEmail);
+            editTask(report, {title: values.title}, delegateAccountID);
         }
 
         Navigation.goBack(backPath);
@@ -96,11 +93,13 @@ function TaskTitlePage({report, currentUserPersonalDetails}: TaskTitlePageProps)
         >
             {({didScreenTransitionEnd}) => (
                 <FullPageNotFoundView shouldShow={isTaskNonEditable}>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('task.task')}
                         onBackButtonPress={() => Navigation.goBack(backPath)}
                     />
                     <FormProvider
+                        shouldConstrainWebContentHeight
+                        submitFlexEnabled={false}
                         style={[styles.flexGrow1, styles.ph5]}
                         formID={ONYXKEYS.FORMS.EDIT_TASK_FORM}
                         validate={validate}
@@ -109,30 +108,35 @@ function TaskTitlePage({report, currentUserPersonalDetails}: TaskTitlePageProps)
                         enabledWhenOffline
                         shouldHideFixErrorsAlert
                     >
-                        <View style={[styles.mb4]}>
-                            <InputWrapper
-                                InputComponent={TextInput}
-                                role={CONST.ROLE.PRESENTATION}
-                                inputID={INPUT_IDS.TITLE}
-                                name={INPUT_IDS.TITLE}
-                                label={translate('task.title')}
-                                accessibilityLabel={translate('task.title')}
-                                defaultValue={Parser.htmlToMarkdown(report?.reportName ?? '', {accountIDToName})}
-                                ref={(element: AnimatedTextInputRef | null) => {
-                                    if (!element) {
-                                        return;
-                                    }
-                                    if (!inputRef.current && didScreenTransitionEnd) {
-                                        updateMultilineInputRange(inputRef.current);
-                                    }
-                                    inputRef.current = element;
-                                }}
-                                autoGrowHeight
-                                maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                                shouldSubmitForm={false}
-                                type="markdown"
-                            />
-                        </View>
+                        <AutoGrowHeightInputContainer
+                            shouldKeepMinimumHeight
+                            style={[styles.mb4]}
+                        >
+                            {(maxAutoGrowHeight) => (
+                                <InputWrapper
+                                    InputComponent={TextInput}
+                                    role={CONST.ROLE.PRESENTATION}
+                                    inputID={INPUT_IDS.TITLE}
+                                    name={INPUT_IDS.TITLE}
+                                    label={translate('task.title')}
+                                    accessibilityLabel={translate('task.title')}
+                                    defaultValue={Parser.htmlToMarkdown(report?.reportName ?? '', {accountIDToName})}
+                                    ref={(element: AnimatedTextInputRef | null) => {
+                                        if (!element) {
+                                            return;
+                                        }
+                                        if (!inputRef.current && didScreenTransitionEnd) {
+                                            updateMultilineInputRange(inputRef.current);
+                                        }
+                                        inputRef.current = element;
+                                    }}
+                                    autoGrowHeight
+                                    maxAutoGrowHeight={maxAutoGrowHeight}
+                                    shouldSubmitForm
+                                    type="markdown"
+                                />
+                            )}
+                        </AutoGrowHeightInputContainer>
                     </FormProvider>
                 </FullPageNotFoundView>
             )}

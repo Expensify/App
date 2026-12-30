@@ -7,6 +7,8 @@ import type {ListItem as NewListItem, ListItemProps} from '@components/Selection
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
+import useAccountIDToNameMap from '@hooks/useAccountIDToNameMap';
+import useAllVisibleReportActions from '@hooks/useAllVisibleReportActions';
 import useAutocompleteSuggestions from '@hooks/useAutocompleteSuggestions';
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -19,12 +21,14 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSortedReportActionsData from '@hooks/useSortedReportActionsData';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 
+import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName} from '@libs/AccountingUtils';
 import FS from '@libs/Fullstory';
 import type {Options, SearchOption} from '@libs/OptionsListUtils';
 import {combineOrderingOfReportsAndPersonalDetails, getSearchOptions} from '@libs/OptionsListUtils';
@@ -53,7 +57,7 @@ import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 
 import type {SearchQueryItem} from './SearchList/ListItem/SearchQueryListItem';
 import type {SubstitutionMap} from './SearchRouter/getQueryWithSubstitutions';
-import type {UserFriendlyKey} from './types';
+import type {SearchQueryTextKey} from './types';
 
 import getAutocompleteInitialFocus from './getAutocompleteInitialFocus';
 import AvatarWithTextCell from './SearchList/ListItem/AvatarWithTextCell';
@@ -130,8 +134,10 @@ const setPerformanceTimersEnd = () => {
     endSpan(CONST.TELEMETRY.SPAN_OPEN_SEARCH_ROUTER);
 };
 
-function getAutocompleteDisplayText(filterKey: UserFriendlyKey, value: string) {
-    return `${filterKey}:${value}`;
+function getAutocompleteDisplayText(filterKey: SearchQueryTextKey, value: string) {
+    const isEncodedTemplate = filterKey === CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO && value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX);
+    const displayKey = isEncodedTemplate ? CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE : filterKey;
+    return `${displayKey}:${isEncodedTemplate ? getExportedToDisplayName(value) : value}`;
 }
 
 function SearchRouterItem({
@@ -218,6 +224,7 @@ function SearchAutocompleteList({
     // options below. Negating it makes it a primitive.
     const isDefaultRoomsBetaEnabled = !!isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS);
     const isTravelApprovalBetaEnabled = !!isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
+    const isBillPayBetaEnabled = !!isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const feedKeysWithCards = useFeedKeysWithAssignedCards();
     const reportAttributes = useReportAttributes();
     const [draftComments] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT);
@@ -228,7 +235,7 @@ function SearchAutocompleteList({
     });
     const [policies = getEmptyObject<NonNullable<OnyxCollection<Policy>>>()] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
+    const visibleReportActionsData = useAllVisibleReportActions();
     const {activePolicyID} = useActivePolicyContext();
     const sortedReportActionsData = useSortedReportActionsData();
     const sortedActions = sortedReportActionsData?.sortedActions;
@@ -236,10 +243,9 @@ function SearchAutocompleteList({
     const lastActions = sortedReportActionsData?.lastActions;
     const personalDetails = usePersonalDetails();
     const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [personalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const allCards = usePersonalAndWorkspaceCardList();
     const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const allCards = personalAndWorkspaceCards ?? CONST.EMPTY_OBJECT;
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [searchResultReportIDs] = useOnyx(ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -255,7 +261,7 @@ function SearchAutocompleteList({
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const currentUserEmail = currentUserPersonalDetails.email ?? '';
     const currentUserAccountID = currentUserPersonalDetails.accountID;
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['History', 'MagnifyingGlass']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['History', 'MagnifyingGlass', 'TablePencil']);
     const taxRates = getAllTaxRates(policies);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
 
@@ -292,6 +298,7 @@ function SearchAutocompleteList({
     // A split or track action's transaction isn't part of its chat, so read it here for the chat preview line.
     const splitAndTrackTransactionIDs = listOptions === null ? undefined : getSplitAndTrackTransactionIDs(listOptions.reports, sortedActions, visibleReportActionsData);
     const [splitAndTrackTransactions] = useTransactionsByID(splitAndTrackTransactionIDs);
+    const accountIDToName = useAccountIDToNameMap();
 
     const searchOptions = useRouterSearchOptions(
         listOptions === null
@@ -333,6 +340,8 @@ function SearchAutocompleteList({
                   translate,
                   getReportByID,
                   rules,
+                  accountIDToName,
+                  bankAccountList,
               },
     );
 
@@ -348,6 +357,7 @@ function SearchAutocompleteList({
         const options = getSearchOptions({
             dateFnsLocale,
             convertToDisplayString,
+            convertToDisplayStringWithoutCurrency,
             options: {
                 reports: listOptions.reports.filter((option) => reportIDs.has(option.reportID)),
                 personalDetails: [],
@@ -383,6 +393,8 @@ function SearchAutocompleteList({
             getReportByID,
             rules,
             formatPhoneNumber,
+            accountIDToName,
+            bankAccountList,
         }).options;
         const optionsByReportID = new Map(options.recentReports.map((option) => [option.reportID, option]));
         serverReportsOptions = orderedReportIDs.map((reportID) => optionsByReportID.get(reportID)).filter((option): option is OptionData => !!option && !option.isSelfDM);
@@ -459,6 +471,7 @@ function SearchAutocompleteList({
         draftComments,
         isDefaultRoomsBetaEnabled,
         isTravelApprovalBetaEnabled,
+        isBillPayBetaEnabled,
         countryCode,
         loginList,
         policies,
@@ -656,7 +669,7 @@ function SearchAutocompleteList({
             ...option,
             keyForList,
             pressableStyle: styles.br2,
-            text: StringUtils.lineBreaksToSpaces(shouldParserToHTML ? Parser.htmlToText(option.text ?? '') : (option.text ?? '')),
+            text: StringUtils.lineBreaksToSpaces(shouldParserToHTML ? Parser.htmlToText(option.text ?? '', {accountIDToName}) : (option.text ?? '')),
         } as AutocompleteListItem;
     });
     const skeletonHeader = (
@@ -734,7 +747,11 @@ function SearchAutocompleteList({
             return {
                 text: getAutocompleteDisplayText(filterKey, text),
                 mapKey: mapKey ? getSubstitutionMapKey(mapKey, text) : undefined,
-                singleIcon: expensifyIcons.MagnifyingGlass,
+                singleIcon:
+                    filterKey === CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE ||
+                    (filterKey === CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO && text.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX))
+                        ? expensifyIcons.TablePencil
+                        : expensifyIcons.MagnifyingGlass,
                 searchQuery: text,
                 autocompleteID,
                 keyForList: autocompleteID ?? text,

@@ -79,7 +79,7 @@ async function applyLintProcessors(uri: string, diagnostics: LSPDiagnostic[]): P
             log(`a processor dropped the source diagnostic, showing raw oxlint diagnostics for ${uri}`);
             return diagnostics;
         }
-        return messages.map(LSPUtils.toDiagnostic);
+        return LSPUtils.dropOrphanHints(messages.map(LSPUtils.toDiagnostic));
     } catch (error) {
         log(`showing raw oxlint diagnostics for ${uri}:`, error);
         return diagnostics;

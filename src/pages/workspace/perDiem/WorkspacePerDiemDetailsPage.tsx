@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -91,7 +91,7 @@ function WorkspacePerDiemDetailsPage({route}: WorkspacePerDiemDetailsPageProps) 
                 style={[styles.defaultModalContainer]}
                 testID="WorkspacePerDiemDetailsPage"
             >
-                <HeaderWithBackButton title={translate('workspace.perDiem.editPerDiemRate')} />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.perDiem.editPerDiemRate')} />
                 <ScrollView
                     addBottomSafeAreaPadding
                     contentContainerStyle={styles.flexGrow1}
@@ -102,6 +102,7 @@ function WorkspacePerDiemDetailsPage({route}: WorkspacePerDiemDetailsPageProps) 
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.PER_DIEM.DETAILS_DESTINATION}
                         name={translate('common.destination')}
                         onPress={canWritePerDiem ? () => Navigation.navigate(ROUTES.WORKSPACE_PER_DIEM_EDIT_DESTINATION.getRoute(policyID, rateID, subRateID)) : undefined}
+                        linkRoute={ROUTES.WORKSPACE_PER_DIEM_EDIT_DESTINATION.getRoute(policyID, rateID, subRateID)}
                         value={selectedRate?.name}
                     />
                     <MenuItemField
@@ -109,6 +110,7 @@ function WorkspacePerDiemDetailsPage({route}: WorkspacePerDiemDetailsPageProps) 
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.PER_DIEM.DETAILS_SUBRATE}
                         name={translate('common.subrate')}
                         onPress={canWritePerDiem ? () => Navigation.navigate(ROUTES.WORKSPACE_PER_DIEM_EDIT_SUBRATE.getRoute(policyID, rateID, subRateID)) : undefined}
+                        linkRoute={ROUTES.WORKSPACE_PER_DIEM_EDIT_SUBRATE.getRoute(policyID, rateID, subRateID)}
                         value={selectedSubRate?.name}
                     />
                     <MenuItemField
@@ -116,6 +118,7 @@ function WorkspacePerDiemDetailsPage({route}: WorkspacePerDiemDetailsPageProps) 
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.PER_DIEM.DETAILS_AMOUNT}
                         name={translate('workspace.perDiem.amount')}
                         onPress={canWritePerDiem ? () => Navigation.navigate(ROUTES.WORKSPACE_PER_DIEM_EDIT_AMOUNT.getRoute(policyID, rateID, subRateID)) : undefined}
+                        linkRoute={ROUTES.WORKSPACE_PER_DIEM_EDIT_AMOUNT.getRoute(policyID, rateID, subRateID)}
                         value={amountValue}
                     />
                     <MenuItemField
@@ -123,6 +126,7 @@ function WorkspacePerDiemDetailsPage({route}: WorkspacePerDiemDetailsPageProps) 
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.PER_DIEM.DETAILS_CURRENCY}
                         name={translate('common.currency')}
                         onPress={canWritePerDiem ? () => Navigation.navigate(ROUTES.WORKSPACE_PER_DIEM_EDIT_CURRENCY.getRoute(policyID, rateID, subRateID)) : undefined}
+                        linkRoute={ROUTES.WORKSPACE_PER_DIEM_EDIT_CURRENCY.getRoute(policyID, rateID, subRateID)}
                         value={currencyValue}
                     />
                     {canWritePerDiem && (

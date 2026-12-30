@@ -1,7 +1,8 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
@@ -46,7 +47,7 @@ function EditPerDiemSubratePage({route}: EditPerDiemSubratePageProps) {
     const selectedRate = getAvailablePerDiemRate(customUnit?.rates?.[rateID]);
     const selectedSubrate = selectedRate?.subRates?.find((subRate) => subRate.id === subRateID);
 
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_PER_DIEM_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_PER_DIEM_FORM> => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_PER_DIEM_FORM> = {};
@@ -80,29 +81,37 @@ function EditPerDiemSubratePage({route}: EditPerDiemSubratePageProps) {
                 testID="EditPerDiemSubratePage"
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.subrate')}
                     onBackButtonPress={() => Navigation.goBack(ROUTES.WORKSPACE_PER_DIEM_DETAILS.getRoute(policyID, rateID, subRateID))}
                 />
                 <FormProvider
+                    shouldConstrainWebContentHeight
+                    submitFlexEnabled={false}
                     formID={ONYXKEYS.FORMS.WORKSPACE_PER_DIEM_FORM}
-                    validate={validate}
-                    onSubmit={editSubrate}
+                    validate={(values) => validate({...values, [INPUT_IDS.SUBRATE]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.SUBRATE])})}
+                    onSubmit={(values) => editSubrate({...values, [INPUT_IDS.SUBRATE]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.SUBRATE])})}
                     submitButtonText={translate('common.save')}
                     style={[styles.mh5, styles.flex1]}
                     enabledWhenOffline
                     shouldHideFixErrorsAlert
                     addBottomSafeAreaPadding
                 >
-                    <InputWrapper
-                        ref={inputCallbackRef}
-                        InputComponent={TextInput}
-                        defaultValue={selectedSubrate?.name}
-                        label={translate('common.subrate')}
-                        accessibilityLabel={translate('common.subrate')}
-                        inputID={INPUT_IDS.SUBRATE}
-                        role={CONST.ROLE.PRESENTATION}
-                    />
+                    <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                        {(maxAutoGrowHeight) => (
+                            <InputWrapper
+                                ref={inputCallbackRef}
+                                InputComponent={TextInput}
+                                defaultValue={selectedSubrate?.name}
+                                label={translate('common.subrate')}
+                                accessibilityLabel={translate('common.subrate')}
+                                inputID={INPUT_IDS.SUBRATE}
+                                role={CONST.ROLE.PRESENTATION}
+                                maxAutoGrowHeight={maxAutoGrowHeight}
+                                autoGrowSingleLine
+                            />
+                        )}
+                    </AutoGrowHeightInputContainer>
                 </FormProvider>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>

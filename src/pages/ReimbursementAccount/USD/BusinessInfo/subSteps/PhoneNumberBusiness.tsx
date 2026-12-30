@@ -57,6 +57,8 @@ function PhoneNumberBusiness({onNext, onMove, isEditing}: SubPageProps) {
             shouldShowHelpLinks={false}
             placeholder={translate('common.phoneNumberPlaceholder')}
             shouldDelayAutoFocus
+            // Sole proprietors often give their personal number, and the summary masks it too
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         />
     );
 }

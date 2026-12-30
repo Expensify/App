@@ -1,5 +1,6 @@
 import ImageSVG from '@components/ImageSVG';
 import Lottie from '@components/Lottie';
+import type {LottieViewRef} from '@components/Lottie/LottieView/types';
 import LottieAnimations from '@components/LottieAnimations';
 import type DotLottieAnimation from '@components/LottieAnimations/types';
 
@@ -11,8 +12,6 @@ import isIllustrationLottieAnimation from '@libs/isIllustrationLottieAnimation';
 
 import type IconAsset from '@src/types/utils/IconAsset';
 
-import type LottieView from 'lottie-react-native';
-import type {ComponentRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
 import {useRef} from 'react';
@@ -28,7 +27,7 @@ type ConfirmationPageIllustrationProps = {
 
 function ConfirmationPageIllustration({illustration = LottieAnimations.Fireworks, illustrationStyle, initialFrame}: ConfirmationPageIllustrationProps) {
     const styles = useThemeStyles();
-    const animationRef = useRef<ComponentRef<typeof LottieView> | null>(null);
+    const animationRef = useRef<LottieViewRef | null>(null);
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
     const illustrations = useMemoizedLazyIllustrations(['Fireworks']);
     const isLottie = isIllustrationLottieAnimation(illustration);

@@ -4,7 +4,7 @@ import type {PartialProcessNodeResult, PolarChartData} from '@components/HTMLEng
 import {parseAttributeAsStringArray} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseAttribute';
 import parseRawChartData from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseRawChartData';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 /**
  * Parse data categories from a `<victorypie>` node.

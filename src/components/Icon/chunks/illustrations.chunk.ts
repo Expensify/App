@@ -42,10 +42,12 @@ import Hand from '@assets/images/hand.svg';
 import LaptopWithMembers from '@assets/images/illustration-laptop-members.svg';
 import LaptopOnDeskWithCoffeeAndKey from '@assets/images/laptop-on-desk-with-coffee-and-key.svg';
 import LaptopWithSecondScreenAndHourglass from '@assets/images/laptop-with-second-screen-and-hourglass.svg';
+import LaptopWithSecondScreenBank from '@assets/images/laptop-with-second-screen-bank.svg';
 import LaptopWithSecondScreenSync from '@assets/images/laptop-with-second-screen-sync.svg';
 import LaptopWithSecondScreenX from '@assets/images/laptop-with-second-screen-x.svg';
 // Multifactor Authentication Illustrations
 import ApprovedTransactionHand from '@assets/images/multifactorAuthentication/approved-transaction-hand.svg';
+import CardPosRefresh from '@assets/images/multifactorAuthentication/card-pos-refresh.svg';
 import CardReader from '@assets/images/multifactorAuthentication/card-reader.svg';
 import DeniedTransactionHand from '@assets/images/multifactorAuthentication/denied-transaction-hand.svg';
 import EncryptionMan from '@assets/images/multifactorAuthentication/encryption-man.svg';
@@ -107,6 +109,7 @@ import ValidateCode from '@assets/images/product-illustrations/validate-code.svg
 import WorkspaceScene from '@assets/images/product-illustrations/workspace-scene.svg';
 import ReceiptStack from '@assets/images/receipt-upload.svg';
 import RunningTurtle from '@assets/images/running-turtle.svg';
+import ScissorsCuttingMoney from '@assets/images/scissors-cutting-money.svg';
 import Shutter from '@assets/images/shutter.svg';
 // Simple Illustrations - Bucket 3 (Common)
 import Puzzle from '@assets/images/simple-illustrations/emptystate__puzzlepieces.svg';
@@ -124,6 +127,7 @@ import BankX from '@assets/images/simple-illustrations/simple-illustration__bank
 import BankCoin from '@assets/images/simple-illustrations/simple-illustration__bankcoin.svg';
 import Binoculars from '@assets/images/simple-illustrations/simple-illustration__binoculars.svg';
 import BlueShield from '@assets/images/simple-illustrations/simple-illustration__blueshield.svg';
+import Bookmark from '@assets/images/simple-illustrations/simple-illustration__bookmark.svg';
 import BriefcaseHandshake from '@assets/images/simple-illustrations/simple-illustration__briefcase-handshake.svg';
 import Briefcase from '@assets/images/simple-illustrations/simple-illustration__briefcase.svg';
 import Broom from '@assets/images/simple-illustrations/simple-illustration__broom.svg';
@@ -131,7 +135,6 @@ import Building from '@assets/images/simple-illustrations/simple-illustration__b
 import BuildingCross from '@assets/images/simple-illustrations/simple-illustration__building_cross.svg';
 import Buildings from '@assets/images/simple-illustrations/simple-illustration__buildings.svg';
 import CalculatorMoney from '@assets/images/simple-illustrations/simple-illustration__calculator-money.svg';
-import CalendarMonthlyMuted from '@assets/images/simple-illustrations/simple-illustration__calendar-monthly-muted.svg';
 import CalendarMonthly from '@assets/images/simple-illustrations/simple-illustration__calendar-monthly.svg';
 import CarIce from '@assets/images/simple-illustrations/simple-illustration__car-ice.svg';
 import Car from '@assets/images/simple-illustrations/simple-illustration__car.svg';
@@ -158,6 +161,7 @@ import EmailAddress from '@assets/images/simple-illustrations/simple-illustratio
 import EmptyShelves from '@assets/images/simple-illustrations/simple-illustration__empty-shelves.svg';
 import Encryption from '@assets/images/simple-illustrations/simple-illustration__encryption.svg';
 import EnvelopeReceipt from '@assets/images/simple-illustrations/simple-illustration__envelopereceipt.svg';
+import ExpensifyCardX from '@assets/images/simple-illustrations/simple-illustration__expensifycard-x.svg';
 import F1Flags from '@assets/images/simple-illustrations/simple-illustration__f1-flags.svg';
 import FastMoney from '@assets/images/simple-illustrations/simple-illustration__fastmoney.svg';
 import Filters from '@assets/images/simple-illustrations/simple-illustration__filters.svg';
@@ -244,6 +248,8 @@ import Workflows from '@assets/images/simple-illustrations/simple-illustration__
 import TravelCVV from '@assets/images/travel-cvv.svg';
 import TurtleInShell from '@assets/images/turtle-in-shell.svg';
 
+import ObjectUtils from '@src/types/utils/ObjectUtils';
+
 // This file contains all the SVG imports for illustrations used in the app
 // Company Cards
 import type {SvgProps} from 'react-native-svg';
@@ -286,6 +292,7 @@ const Illustrations = {
     Computer,
     ExpensifyCardImage,
     LaptopWithSecondScreenAndHourglass,
+    LaptopWithSecondScreenBank,
     LaptopWithSecondScreenSync,
     LaptopWithSecondScreenX,
     LaptopOnDeskWithCoffeeAndKey,
@@ -359,6 +366,7 @@ const Illustrations = {
     ReceiptStack,
     RunningTurtle,
     Shutter,
+    ScissorsCuttingMoney,
     TravelCVV,
     TurtleInShell,
 
@@ -373,6 +381,7 @@ const Illustrations = {
     BankX,
     Coins,
     CardDenied,
+    ExpensifyCardX,
     CardIntoWallet,
     CreditCardsNew,
     FolderOpen,
@@ -435,10 +444,10 @@ const Illustrations = {
     Alert,
     Approval,
     Binoculars,
+    Bookmark,
     Buildings,
     CalculatorMoney,
     CalendarMonthly,
-    CalendarMonthlyMuted,
     Car,
     CardReaderAlt,
     ChatBubbles,
@@ -499,6 +508,7 @@ const Illustrations = {
     OpenPadlockGreen,
     ApprovedTransactionHand,
     DeniedTransactionHand,
+    CardPosRefresh,
     RunOutOfTime,
     HumptyDumpty,
     EncryptionMan,
@@ -517,7 +527,7 @@ function getIllustration(illustrationName: IllustrationName): React.FC<SvgProps>
  * Get all available illustration names
  * @returns Array of available illustration names
  */
-const AVAILABLE_ILLUSTRATIONS = Object.keys(Illustrations);
+const AVAILABLE_ILLUSTRATIONS = ObjectUtils.typedKeys(Illustrations);
 
 /**
  * Type representing all available illustration names

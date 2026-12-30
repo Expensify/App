@@ -2,6 +2,7 @@ import type {MultifactorAuthenticationChallengeObject} from '@libs/MultifactorAu
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
+import type Rule from './Rule';
 import type TransactionsPending3DSReview from './TransactionsPending3DSReview';
 import type TransactionsPendingFraudReview from './TransactionsPendingFraudReview';
 import type {VacationDelegatePolicyDiff} from './VacationDelegate';
@@ -44,13 +45,16 @@ type Response<TKey extends OnyxKey> = {
     /** Collection of onyx updates (SET/MERGE/...) */
     onyxData?: Array<OnyxUpdate<TKey>>;
 
-    /** Pagination pages for the items in onyxData. They are applied after onyxData, and skipped whenever onyxData is skipped. */
-    paginationOnyxData?: Array<OnyxUpdate<TKey>>;
+    /** Scoped GetRules snapshot, keyed by `rules_<ruleID>`. */
+    rules?: Record<string, Rule>;
 
     /** ID of the request that triggered this response */
     requestID?: string;
 
     reportID?: string;
+
+    /** Names keyed by report ID from the permission-checked Get reportNames lookup. */
+    reportNames?: Record<string, string>;
 
     /** The actual reply destination and display decision, including when no Concierge job starts. */
     conciergeProcessingStatus?: ConciergeProcessingStatus;
@@ -145,6 +149,9 @@ type Response<TKey extends OnyxKey> = {
     /** Whether the account already exists */
     accountExists?: boolean;
 
+    /** Whether BeginSignIn emailed or texted a magic code. False for SAML accounts, which sign in without one */
+    validateCodeSent?: boolean;
+
     /** PIN for an activated UK/EU Expensify Card */
     pin?: string;
 
@@ -162,6 +169,9 @@ type Response<TKey extends OnyxKey> = {
 
     /** Transactions pending fraud review returned from GetTransactionsPendingFraudReview */
     transactionsPendingFraudReview?: TransactionsPendingFraudReview;
+
+    /** Whether RecordFraudFeedback terminated the card instead of freezing it, after a repeated fraud report */
+    cardTerminated?: boolean;
 
     /** Cache key returned from GetExpensifyCardStatementPDF */
     statementKey?: string;

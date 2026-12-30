@@ -1,4 +1,4 @@
-import {NativeModules} from 'react-native';
+import NativeModules from '@libs/NativeModules';
 
 import type ReportFullyDrawn from './types';
 

@@ -21,12 +21,11 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {BankAccountList, FundList, LastPaymentMethod} from '@src/types/onyx';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {areInvoicesEnabledSelector} from '@selectors/Policy';
-import {useCallback, useEffect, useMemo, useRef} from 'react';
+import {useCallback, useMemo, useRef} from 'react';
 
 import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
 import useLocalize from './useLocalize';
@@ -89,25 +88,17 @@ function usePaymentOptions({
         },
         [policyIDKey],
     );
-    const [lastPaymentMethod, lastPaymentMethodResult] = useOnyx(ONYXKEYS.NVP_LAST_PAYMENT_METHOD, {
+    const [lastPaymentMethod] = useOnyx(ONYXKEYS.NVP_LAST_PAYMENT_METHOD, {
         selector: lastPaymentMethodSelector,
     });
 
-    const isLoadingLastPaymentMethod = isLoadingOnyxValue(lastPaymentMethodResult);
     const [bankAccountList = getEmptyObject<BankAccountList>()] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [fundList = getEmptyObject<FundList>()] = useOnyx(ONYXKEYS.FUND_LIST);
     const {isBetaEnabled} = usePermissions();
     const isPayInvoiceViaExpensifyBetaEnabled = isBetaEnabled(CONST.BETAS.PAY_INVOICE_VIA_EXPENSIFY);
     const isPayViaABABetaEnabled = isBetaEnabled(CONST.BETAS.PAY_VIA_ABA);
+    const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
     const lastPaymentMethodRef = useRef(lastPaymentMethod);
-
-    useEffect(() => {
-        if (isLoadingLastPaymentMethod) {
-            return;
-        }
-        lastPaymentMethodRef.current = lastPaymentMethod;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isLoadingLastPaymentMethod]);
 
     const isInvoiceReport = (!isEmptyObject(iouReport) && isInvoiceReportUtil(iouReport)) || false;
     const shouldShowPayWithExpensifyOption = !shouldHidePaymentOptions;
@@ -158,14 +149,21 @@ function usePaymentOptions({
         if (canUseWallet) {
             buttonOptions.push(paymentMethods[CONST.IOU.PAYMENT_TYPE.EXPENSIFY]);
         }
-        const shouldShowPayViaABAOption = isExpenseReport && !shouldHidePaymentOptions && canPayViaABA(policy, isPayViaABABetaEnabled);
+        const shouldShowPayViaABAOption = isExpenseReport && !shouldHidePaymentOptions && canPayViaABA(policy, isPayViaABABetaEnabled, bankAccountList);
 
         // An ABA account is also a business account, so only need to show the pay via business account option if there
         // is another business account to pay with, e.g. one set up through Corpay
         if (
             isExpenseReport &&
             shouldShowPayWithExpensifyOption &&
-            (!shouldShowPayViaABAOption || getBusinessBankAccountOptions(formatPaymentMethods(bankAccountList, fundList, styles, translate), currency).length > 0)
+            (!shouldShowPayViaABAOption ||
+                getBusinessBankAccountOptions(
+                    formatPaymentMethods(bankAccountList, fundList, styles, translate),
+                    currency,
+                    undefined,
+                    isMismatchedReimbursementCurrencyBetaEnabled,
+                    !!policy?.globalReimbursementFXPreferCompany,
+                ).length > 0)
         ) {
             buttonOptions.push(paymentMethods[CONST.IOU.PAYMENT_TYPE.VBBA]);
         }
@@ -272,11 +270,10 @@ function usePaymentOptions({
             return buttonOptions.sort((method) => (method.value === lastPaymentMethod ? -1 : 0));
         }
         return buttonOptions;
-        // We don't want to reorder the options when the preferred payment method changes while the button is still visible except for component initialization when the last payment method is not initialized yet.
+        // We don't want to reorder the options when the preferred payment method changes while the button is still visible.
         // We need to be sure that onPress should be wrapped in an useCallback to prevent unnecessary updates.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
-        isLoadingLastPaymentMethod,
         iouReport,
         translate,
         formattedAmount,
@@ -296,6 +293,7 @@ function usePaymentOptions({
         hasPersonalBankAccount,
         policy,
         isPayViaABABetaEnabled,
+        isMismatchedReimbursementCurrencyBetaEnabled,
         isOffline,
         bankAccountList,
         fundList,

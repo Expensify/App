@@ -2,7 +2,7 @@ import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import useShouldShowReportBulkActionBar from '@components/MoneyRequestReportView/useShouldShowReportBulkActionBar';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
-import {ReportSubmitToPopoverAnchor} from '@components/ReportSubmitToPopoverAnchor';
+import {ReportSubmitToPopoverMeasurableAnchor, ReportSubmitToPopoverRoot} from '@components/ReportSubmitToPopoverAnchor';
 import BulkDuplicateHandler from '@components/Search/BulkDuplicateHandler';
 import {useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 
@@ -144,7 +144,8 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
 
     const onDeleteSelected = (handleDeleteTransactions: () => void, handleDeleteTransactionsWithNavigation: (backToRoute?: Route) => void) => {
         const singleSelectedTransaction = selectedTransactionIDs.length === 1 ? transactions.find((t) => t.transactionID === selectedTransactionIDs.at(0)) : undefined;
-        const selectedTransactions = transactions.filter((t) => selectedTransactionIDs.includes(t.transactionID));
+        const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+        const selectedTransactions = transactions.filter((t) => selectedTransactionIDSet.has(t.transactionID));
         const hasSomePending = selectedTransactionIDs.length > 1 && selectedTransactions.some((t) => isPending(t));
         const deletePrompt = getDeleteConfirmationPrompt(translate, singleSelectedTransaction, selectedTransactionIDs.length, hasSomePending);
         showConfirmModal({
@@ -187,25 +188,17 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
         isOnSearch: isReportInSearch,
     });
 
-    const {
-        selectionModeReportLevelActions,
-        allExpensesSelected,
-        hasPayInSelectionMode,
-        onSelectionModePaymentSelect,
-        selectionModeKYCSuccess,
-        handleWorkspaceSelected,
-        primaryAction,
-        kycWallRef,
-    } = useSelectionModeReportActions({
-        report,
-        chatReport,
-        policy,
-        reportActions,
-        reportNameValuePairs,
-        reportMetadata,
-        transactions: transactionsWithoutPendingDelete,
-        selectedTransactionIDs,
-    });
+    const {selectionModeReportLevelActions, allExpensesSelected, hasPayInSelectionMode, onSelectionModePaymentSelect, selectionModeKYCSuccess, handleWorkspaceSelected, kycWallRef} =
+        useSelectionModeReportActions({
+            report,
+            chatReport,
+            policy,
+            reportActions,
+            reportNameValuePairs,
+            reportMetadata,
+            transactions: transactionsWithoutPendingDelete,
+            selectedTransactionIDs,
+        });
 
     const dismissRejectModalAndOpenBulkReject = () => {
         dismissRejectUseExplanation();
@@ -277,7 +270,7 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
                             collapsedHeaderSpacingStyle,
                         ]}
                     >
-                        <ReportSubmitToPopoverAnchor reportID={reportID}>
+                        <ReportSubmitToPopoverMeasurableAnchor>
                             <SelectionDropdown
                                 hasPayInSelectionMode={hasPayInSelectionMode}
                                 chatReport={chatReport}
@@ -285,13 +278,12 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
                                 onSelectionModePaymentSelect={onSelectionModePaymentSelect}
                                 selectionModeKYCSuccess={selectionModeKYCSuccess}
                                 onWorkspacePolicySelect={handleWorkspaceSelected}
-                                primaryAction={primaryAction}
                                 selectedTransactionsOptions={selectedTransactionsOptions}
                                 selectedTransactionIDs={selectedTransactionIDs}
                                 kycWallRef={kycWallRef}
                                 shouldPopoverUseScrollView={popoverUseScrollView}
                             />
-                        </ReportSubmitToPopoverAnchor>
+                        </ReportSubmitToPopoverMeasurableAnchor>
 
                         <SelectAllCheckbox
                             isSelectAllChecked={isSelectAllChecked}
@@ -338,11 +330,13 @@ function SelectionToolbarGate({reportID, transactions, reportActions}: Selection
     }
 
     return (
-        <SelectionToolbar
-            reportID={reportID}
-            transactions={transactions}
-            reportActions={reportActions}
-        />
+        <ReportSubmitToPopoverRoot reportID={reportID}>
+            <SelectionToolbar
+                reportID={reportID}
+                transactions={transactions}
+                reportActions={reportActions}
+            />
+        </ReportSubmitToPopoverRoot>
     );
 }
 

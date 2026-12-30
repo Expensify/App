@@ -1,12 +1,14 @@
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import * as API from '@libs/API';
+import type {WriteReadyBarrier} from '@libs/API';
 import type {DeleteMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {convertToDisplayStringEnLocale} from '@libs/CurrencyUtils';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {updateIOUOwnerAndTotal} from '@libs/IOUUtils';
+import getCentralPaneReportID from '@libs/Navigation/helpers/getCentralPaneReportID';
 import Navigation from '@libs/Navigation/Navigation';
 import {getLastVisibleAction, getLastVisibleMessage, getReportActionMessage, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {
@@ -19,6 +21,7 @@ import {
     isExpenseReport,
     isInvoiceReport,
     isReportTotalPending,
+    navigateBackOnDeleteTransaction,
     updateOptimisticParentReportAction,
 } from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
@@ -28,7 +31,7 @@ import {removeTransactionFromDuplicateTransactionViolation} from '@libs/Transact
 import {clearByKey as clearPdfByOnyxKey} from '@userActions/CachedPDFPaths';
 import {clearAllRelatedReportActionErrors} from '@userActions/ClearReportActionErrors';
 import type {ReportHierarchyInfo} from '@userActions/ClearReportActionErrors';
-import {optimisticReportLastData} from '@userActions/Report';
+import {optimisticReportLastData, setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,6 +47,7 @@ import Onyx from 'react-native-onyx';
 
 import {getAllReportActionsFromIOU, getAllTransactions} from '.';
 import {getReportPreviewReportAction, maybeUpdateReportNameForFormulaTitle} from './MoneyRequestBuilder';
+import {IMMEDIATE} from './resolveWriteBarrier';
 import {getGroupPendingDeleteOnyxUpdate} from './SearchUpdate';
 
 type PrepareToCleanUpMoneyRequestResult = {
@@ -70,7 +74,6 @@ type DeleteMoneyRequestFunctionParams = {
     chatReport: OnyxEntry<OnyxTypes.Report>;
     isChatIOUReportArchived: boolean;
     isArchivedIOUReport: boolean;
-    isSingleTransactionView?: boolean;
     transactionIDsPendingDeletion?: string[];
     selectedTransactionIDs?: string[];
     /** The grouped-search snapshot hash the delete was fired from. */
@@ -86,6 +89,9 @@ type DeleteMoneyRequestFunctionParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
+    writeBarrier?: WriteReadyBarrier;
 };
 
 type PrepareToCleanUpMoneyRequestParams = {
@@ -168,7 +174,9 @@ function prepareToCleanUpMoneyRequest({
         canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(chatReport, isChatReportArchived);
     }
     // If we are deleting the last transaction on a report, then delete the report too
-    const shouldDeleteIOUReport = iouReportTransactions.filter((trans) => !transactionIDsPendingDeletion?.includes(trans.transactionID)).length === 1;
+    // Bulk delete calls this once per transaction with a growing pending list, so look the IDs up in a Set
+    const transactionIDsPendingDeletionSet = transactionIDsPendingDeletion ? new Set(transactionIDsPendingDeletion) : undefined;
+    const shouldDeleteIOUReport = iouReportTransactions.filter((trans) => !transactionIDsPendingDeletionSet?.has(trans.transactionID)).length === 1;
 
     const iouReportActions = allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`];
     if (shouldDeleteIOUReport) {
@@ -391,6 +399,32 @@ function getNavigationUrlOnMoneyRequestDelete({
     }
 
     return undefined;
+}
+
+/**
+ * Deleting the last expense of a report also deletes the report. When that report is the screen under the opened
+ * expense, going back to it would show the "Not here" page, so this closes the super wide RHP that shows it, or goes
+ * to its chat when it is in the central pane. Returns whether it navigated.
+ */
+function navigateAwayFromDeletedLastExpenseReport(iouReport: OnyxEntry<OnyxTypes.Report>, iouReportTransactions: OnyxTypes.Transaction[]): boolean {
+    const reportID = iouReport?.reportID;
+    const chatReportID = iouReport?.chatReportID;
+    if (!reportID || !chatReportID || iouReportTransactions.length !== 1) {
+        return false;
+    }
+
+    if (Navigation.getTopmostSuperWideRHPReportID() === reportID) {
+        Navigation.dismissModal();
+        return true;
+    }
+    // A report left open on an inactive Inbox tab is not the screen under the expense, so only the active tab counts
+    if (getCentralPaneReportID() === reportID) {
+        const chatRoute = ROUTES.REPORT_WITH_ID.getRoute(chatReportID);
+        setDeleteTransactionNavigateBackUrl(chatRoute);
+        navigateBackOnDeleteTransaction(chatRoute);
+        return true;
+    }
+    return false;
 }
 
 /**
@@ -827,8 +861,6 @@ function getCleanUpTransactionThreadReportOnyxData({
  *
  * @param transactionID  - The transactionID of IOU
  * @param reportAction - The reportAction of the transaction in the IOU report
- * @param isSingleTransactionView - whether we are in the transaction thread report
- * @return the url to navigate back once the money request is deleted
  */
 function deleteMoneyRequest({
     transactionID,
@@ -841,7 +873,6 @@ function deleteMoneyRequest({
     chatReport,
     isChatIOUReportArchived,
     isArchivedIOUReport,
-    isSingleTransactionView = false,
     transactionIDsPendingDeletion,
     selectedTransactionIDs,
     searchHash,
@@ -853,6 +884,7 @@ function deleteMoneyRequest({
     policy,
     getCurrencyDecimals,
     chatReportActions,
+    writeBarrier,
 }: DeleteMoneyRequestFunctionParams) {
     if (!transactionID) {
         return;
@@ -866,7 +898,6 @@ function deleteMoneyRequest({
         updatedIOUReport,
         updatedReportPreviewAction,
         transactionThreadID,
-        transaction,
         reportPreviewAction,
         iouReportActions,
         isTotalIndeterminate,
@@ -887,20 +918,6 @@ function deleteMoneyRequest({
         chatReportActions,
     });
 
-    const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
-        transactionID,
-        reportAction,
-        transactionThreadReport,
-        iouReport,
-        iouReportTransactions,
-        chatReport,
-        isChatReportArchived: isChatIOUReportArchived,
-        getCurrencyDecimals,
-        currentUserAccountID,
-        isSingleTransactionView,
-        chatReportActions,
-    });
-
     // STEP 2: Build Onyx data
     // The logic mostly resembles the cleanUpMoneyRequest function
     const optimisticData: Array<
@@ -913,9 +930,9 @@ function deleteMoneyRequest({
         >
     > = [
         {
-            onyxMethod: Onyx.METHOD.SET,
+            onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-            value: {...transaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            value: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
         },
     ];
 
@@ -1211,10 +1228,8 @@ function deleteMoneyRequest({
     }
 
     // STEP 3: Make the API request
-    API.write(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData});
+    API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData}, writeBarrier ?? IMMEDIATE);
     clearPdfByOnyxKey(transactionID);
-
-    return urlToNavigateBack;
 }
 
-export {cleanUpMoneyRequest, deleteMoneyRequest, getNavigationUrlOnMoneyRequestDelete, getCleanUpTransactionThreadReportOnyxData};
+export {cleanUpMoneyRequest, deleteMoneyRequest, getNavigationUrlOnMoneyRequestDelete, getCleanUpTransactionThreadReportOnyxData, navigateAwayFromDeletedLastExpenseReport};

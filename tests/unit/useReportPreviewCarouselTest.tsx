@@ -25,12 +25,6 @@ const TRANSACTIONS_WITHOUT_NEW = TRANSACTIONS.filter(({transactionID}) => transa
 let setChatVisible: (isVisible: boolean) => void = () => {};
 const scrollToIndex = jest.fn();
 
-// A real compare, so the carousel sorts cards by date as it does in the app.
-jest.mock('@hooks/useLocalize', () => ({
-    __esModule: true,
-    default: () => ({translate: (key: string) => key, localeCompare: (first: string, second: string) => first.localeCompare(second)}),
-}));
-
 function Chat({isInitiallyVisible, children}: {isInitiallyVisible: boolean; children: ReactNode}) {
     const [isVisible, setIsVisible] = useState(isInitiallyVisible);
     useEffect(() => {
@@ -81,6 +75,39 @@ describe('useReportPreviewCarousel', () => {
 
     afterEach(() => {
         jest.useRealTimers();
+    });
+
+    it('shows expenses with an RBR first, then the rest from oldest to newest', () => {
+        // Given a report, listed newest first, whose newest expense is on hold and whose second oldest has a violation, which both show an RBR
+        const base = {reportID: 'report', amount: 1000, merchant: 'Coffee shop'};
+        const transactions = [
+            createMock<Transaction>({...base, transactionID: 'held', created: '2026-09-04', comment: {hold: 'true'}}),
+            createMock<Transaction>({...base, transactionID: 'clean3', created: '2026-09-03', comment: {}}),
+            createMock<Transaction>({...base, transactionID: 'violation', created: '2026-09-02', comment: {}}),
+            createMock<Transaction>({...base, transactionID: 'clean1', created: '2026-09-01', comment: {}}),
+        ];
+        const transactionViolations = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}violation`]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}],
+        };
+
+        // When the carousel orders the report's expenses
+        const {result} = renderHook(
+            () =>
+                useReportPreviewCarousel({
+                    transactions,
+                    transactionViolations,
+                    iouReport: undefined,
+                    policy: undefined,
+                    shouldShowAccessPlaceHolder: false,
+                    reportPreviewStyles: createMock<MoneyRequestReportPreviewStyleType>({transactionPreviewCarouselStyle: {width: 300}}),
+                    currentWidth: 400,
+                    renderTransactionItem: () => null,
+                }),
+            {wrapper: ({children}: {children: ReactNode}) => <Chat isInitiallyVisible>{children}</Chat>},
+        );
+
+        // Then the expenses with an RBR come first, so the user sees what needs fixing before the others, and each group goes from oldest to newest
+        expect(result.current.carouselTransactions.map(({transactionID}) => transactionID)).toEqual(['violation', 'held', 'clean1', 'clean3']);
     });
 
     it('scrolls to a new expense once the scroll delay passes when the chat can be seen', () => {

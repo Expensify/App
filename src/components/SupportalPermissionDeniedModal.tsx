@@ -24,6 +24,7 @@ function SupportalPermissionDeniedModal() {
             prompt: translate('supportalNoAccess.descriptionWithCommand', command),
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
+            settleOnSessionChange: true,
         }).then(() => {
             isSupportalModalOpenRef.current = false;
             clearSupportalPermissionDenied();

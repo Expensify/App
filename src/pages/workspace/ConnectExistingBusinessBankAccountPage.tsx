@@ -1,5 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -11,6 +11,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {REIMBURSEMENT_ACCOUNT_ROUTE_NAMES} from '@libs/ReimbursementAccountUtils';
 import {appendParam} from '@libs/Url';
 
@@ -27,7 +28,7 @@ import {navigateToBankAccountRoute, prepareNewBankAccountSetup} from '@userActio
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {connectedBankAccountIDSelector} from '@selectors/BankAccount';
@@ -76,6 +77,11 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
             return;
         }
 
+        if (methodID && accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED) {
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(methodID.toString())));
+            return;
+        }
+
         const newReimburserEmail = policy?.achAccount?.reimburser ?? policy?.owner ?? '';
 
         const [lastPaymentMethod, bankAccountList] = await Onyx.multiGet([ONYXKEYS.NVP_LAST_PAYMENT_METHOD, ONYXKEYS.BANK_ACCOUNT_LIST]);
@@ -120,10 +126,9 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
             includeSafeAreaPaddingBottom={false}
             testID={ConnectExistingBusinessBankAccountPage.displayName}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('bankAccount.addBankAccount')}
                 subtitle={policyName}
-                onBackButtonPress={Navigation.goBack}
             />
             {isSelectingBankAccount ? (
                 <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>

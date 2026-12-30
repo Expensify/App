@@ -33,7 +33,7 @@ describe('useShouldSkipComposerAutoFocus', () => {
     });
 
     beforeEach(async () => {
-        await Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, ['t1', 't2']);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, ['t1', 't2']);
         await waitForBatchedUpdates();
     });
 
@@ -61,7 +61,7 @@ describe('useShouldSkipComposerAutoFocus', () => {
 
     it('keeps auto-focus when there is no other expense to move to', async () => {
         // Given the expense list has only this expense
-        await Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, ['t1']);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, ['t1']);
         await waitForBatchedUpdates();
         const {result} = renderOnScreen(SCREENS.RIGHT_MODAL.SEARCH_REPORT, oneExpenseReport);
 

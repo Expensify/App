@@ -45,6 +45,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
             iouOriginalTransaction,
             moneyRequestReport,
             moneyRequestReportActions,
+            requestParentReportActionChildReport,
             transactionThreadReportActions,
             iouTransactionID,
             iouReport,
@@ -52,7 +53,6 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
             chatIOUReport,
             duplicateTransactions,
             duplicateTransactionViolations,
-            isSingleTransactionView,
             isMoneyRequestReportArchived,
             isChatIOUReportArchived,
             isArchivedIOUReport,
@@ -71,6 +71,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 chatReportID: moneyRequestReport?.reportID,
                 chatReport: moneyRequestReport,
                 chatReportActions: moneyRequestReportActions,
+                transactionThreadReport: requestParentReportActionChildReport,
                 transactionThreadReportActions,
                 transactionID: iouTransactionID,
                 reportAction: requestParentReportAction,
@@ -79,7 +80,6 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 chatIOUReport,
                 transactions: duplicateTransactions,
                 violations: duplicateTransactionViolations,
-                isSingleTransactionView,
                 isChatReportArchived: isMoneyRequestReportArchived,
                 isChatIOUReportArchived,
                 isArchivedIOUReport,
@@ -90,7 +90,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 getCurrencyDecimals,
             });
         } else if (iouTransactionID) {
-            const deleteResult = deleteTransactions([iouTransactionID], duplicateTransactions, duplicateTransactionViolations, undefined, isSingleTransactionView);
+            const deleteResult = deleteTransactions([iouTransactionID], duplicateTransactions, duplicateTransactionViolations);
             if (deleteResult.action === 'redirected') {
                 return;
             }

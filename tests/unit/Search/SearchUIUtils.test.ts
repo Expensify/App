@@ -3,7 +3,7 @@ import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleCon
 import type {TransactionCategoryGroupListItemType, TransactionMonthGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchQueryJSON} from '@components/Search/types';
 
-import {convertToDisplayStringWithoutCurrencyForLocale, getCurrencyDecimals} from '@libs/CurrencyUtils';
+import {convertToDisplayStringWithoutCurrencyForLocale} from '@libs/CurrencyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {
     getDateDisplayValue,
@@ -17,11 +17,12 @@ import {
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
+import type {Policy, Report} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
 import createMock from '../../utils/createMock';
-import currencyList from '../currencyList.json';
+import {getCurrencyDecimalsLocal} from '../../utils/TestHelper';
 
 const localeCompare = (a: string, b: string) => a.localeCompare(b);
 const translate: LocalizedTranslate = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>) => {
@@ -37,7 +38,7 @@ const baseGetSectionsParams = {
     approvalRulesByPolicyID: undefined,
     conciergeReportID: undefined,
     convertToDisplayString,
-    reportAttributesDerivedValue: undefined,
+    reportAttributes: undefined,
 };
 
 const buildGroupedQueryJSON = (groupBy: SearchQueryJSON['groupBy'], sortBy: SearchQueryJSON['sortBy']): SearchQueryJSON => {
@@ -94,8 +95,7 @@ describe('SearchUIUtils', () => {
         ])('displays $operand as $expected', ({operand, expected}) => {
             // Given a saved amount whose comparison currency determines its display precision.
             const form: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, [`${key}EqualTo`]: operand};
-            const formatAmount = (amount: number, currency?: string) =>
-                convertToDisplayStringWithoutCurrencyForLocale(CONST.LOCALES.EN, amount, currency, (currencyCode) => getCurrencyDecimals(currencyCode, currencyList));
+            const formatAmount = (amount: number, currency?: string) => convertToDisplayStringWithoutCurrencyForLocale(CONST.LOCALES.EN, amount, currency, getCurrencyDecimalsLocal);
 
             // When the chip uses the same localized formatter as the currency context.
             const filters = mapFiltersFormToLabelValueList(form, new Set(), undefined, translate, undefined, localeCompare, formatAmount);
@@ -157,6 +157,52 @@ describe('SearchUIUtils', () => {
             sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
             sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
         });
+    });
+
+    it('sorts tax names using the workspace of each expense', () => {
+        // Given two workspaces that use the same code for different taxes and an expense without a tax
+        const localPolicy = createMock<Policy>({taxRates: {taxes: {sales: {name: 'Local', value: '5%'}}}});
+        const cityPolicy = createMock<Policy>({taxRates: {taxes: {sales: {name: 'City', value: '2%'}}}});
+        const local = buildTransactionRow(1, 'local', {taxCode: 'sales', policy: localPolicy});
+        const city = buildTransactionRow(2, 'city', {taxCode: 'sales', policy: cityPolicy});
+        const exempt = buildTransactionRow(3, 'exempt');
+
+        // When the user changes the sort direction
+        const rows = [local, city, exempt];
+        const sort = (order: 'asc' | 'desc') => getSortedTransactionData([...rows], localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.TAX_RATE, order);
+
+        // Then the displayed tax names determine order and the blank moves to the opposite end
+        expect(sort(CONST.SEARCH.SORT_ORDER.ASC)).toEqual([exempt, city, local]);
+        expect(sort(CONST.SEARCH.SORT_ORDER.DESC)).toEqual([local, city, exempt]);
+    });
+
+    it('computes each row status rank once and retains the order of tied rows', () => {
+        // Given mixed statuses and two rows with the same status in a non-ID order
+        let statusReads = 0;
+        const draft = createMock<Report>({
+            get stateNum() {
+                statusReads += 1;
+                return CONST.REPORT.STATE_NUM.OPEN;
+            },
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        const outstanding = createMock<Report>({
+            get stateNum() {
+                statusReads += 1;
+                return CONST.REPORT.STATE_NUM.SUBMITTED;
+            },
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const first = buildTransactionRow(1, 'first', {report: outstanding});
+        const second = buildTransactionRow(2, 'second', {report: draft});
+        const third = buildTransactionRow(3, 'third', {report: outstanding});
+
+        // When sorting the flat table by status
+        const sorted = getSortedTransactionData([third, second, first], localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.STATUS, CONST.SEARCH.SORT_ORDER.ASC);
+
+        // Then the server's status order is preserved, each rank is computed once, and equal statuses stay in input order
+        expect(sorted).toEqual([second, third, first]);
+        expect(statusReads).toBe(3);
     });
 
     it('sorts grouped transactions newest first', () => {

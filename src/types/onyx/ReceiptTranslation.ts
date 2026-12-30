@@ -41,6 +41,9 @@ type TranslatedReceipt = {
 
     /** Every line of the receipt, only filled when it was translated */
     rows?: TranslatedReceiptRow[];
+
+    /** ISO code of the currency printed on the receipt, empty when it could not be confirmed */
+    currency?: string;
 };
 
 /** Translations of a transaction's receipt, keyed by the viewer's locale */

@@ -30,7 +30,7 @@ These tags **must be named exactly** as written above, without extra spaces.
 3. Add the payroll code **“TAG”**.  
 
 ## Enable the FBT Workflow  
-Once you've added the attendee count tags and payroll code, email **concierge@expensify.com** with this request:  
+Once you've added the attendee count tags and payroll code, select **Support > Talk to a human** with this request:
 
 > **Subject:** Enable Fringe Benefits Tax Workflow  
 > **Message:** Can you please add the custom workflow/DEW named **FRINGE_BENEFIT_TAX** to my company workspace named **Your Company Workspace Name**?  
@@ -66,4 +66,3 @@ If your expenses have multiple coding levels, your report might include:
 - **Number of External Attendees** (Tag 4)  
 
 For more details, visit our [Custom Templates guide](https://help.expensify.com/articles/expensify-classic/insights-and-custom-reporting/Custom-Templates).  
-

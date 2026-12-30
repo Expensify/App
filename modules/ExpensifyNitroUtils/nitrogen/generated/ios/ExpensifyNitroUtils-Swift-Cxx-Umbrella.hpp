@@ -8,6 +8,8 @@
 #pragma once
 
 // Forward declarations of C++ defined types
+// Forward declaration of `CleanedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct CleanedReceipt; }
 // Forward declaration of `ContactFields` to properly resolve imports.
 namespace margelo::nitro::utils { enum class ContactFields; }
 // Forward declaration of `Contact` to properly resolve imports.
@@ -28,6 +30,8 @@ namespace margelo::nitro::image { class HybridImageSpec; }
 namespace margelo::nitro::utils { class HybridShareActionHandlerSpec; }
 // Forward declaration of `HybridWindowBarsModuleSpec` to properly resolve imports.
 namespace margelo::nitro::utils { class HybridWindowBarsModuleSpec; }
+// Forward declaration of `SavedReceipt` to properly resolve imports.
+namespace margelo::nitro::utils { struct SavedReceipt; }
 // Forward declaration of `SharedFile` to properly resolve imports.
 namespace margelo::nitro::utils { struct SharedFile; }
 // Forward declaration of `StringHolder` to properly resolve imports.
@@ -40,6 +44,7 @@ namespace margelo::nitro::utils { enum class VerticalBarEdge; }
 namespace margelo::nitro::utils { struct YuvFrame; }
 
 // Include C++ defined types
+#include "CleanedReceipt.hpp"
 #include "Contact.hpp"
 #include "ContactFields.hpp"
 #include "DetectedDocument.hpp"
@@ -49,6 +54,7 @@ namespace margelo::nitro::utils { struct YuvFrame; }
 #include "HybridDocumentDetectorModuleSpec.hpp"
 #include "HybridShareActionHandlerSpec.hpp"
 #include "HybridWindowBarsModuleSpec.hpp"
+#include "SavedReceipt.hpp"
 #include "SharedFile.hpp"
 #include "StringHolder.hpp"
 #include "TopBarRegion.hpp"

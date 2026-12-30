@@ -1,5 +1,7 @@
 import type {FlatNavTabBarSlot} from '@libs/Navigation/FlatNavTabBar/FLAT_NAV_TAB_BAR_SLOT';
 import FLAT_NAV_TAB_BAR_SLOT from '@libs/Navigation/FlatNavTabBar/FLAT_NAV_TAB_BAR_SLOT';
+import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
+import type {MoreMenuSectionItemID} from '@libs/Navigation/MoreMenu/MORE_MENU';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
@@ -19,7 +21,8 @@ type NativeTabGlyph = {
  * Vector copies of the tab bar SVGs in `assets/images`, so Skia draws each glyph at the bar's size and the device's
  * density on both platforms. They have to be kept in sync with those files.
  *
- * Tabs are keyed by their route name. The flat nav slots that are not a route of their own are keyed by their slot.
+ * Tabs are keyed by their route name. The flat nav slots that are not a route of their own are keyed by their slot, and
+ * the More menu entries with no route of their own, which the More slot shows once picked, by their entry.
  */
 const NATIVE_TAB_GLYPHS = {
     // home.svg
@@ -105,12 +108,41 @@ const NATIVE_TAB_GLYPHS = {
             },
         ],
     },
+    // invoice-generic.svg
+    [MORE_MENU.ITEM.INVOICES]: {
+        viewBoxSize: 20,
+        paths: [
+            {
+                d: 'M6.75 7a.75.75 0 0 0 0 1.5h6.5a.75.75 0 0 0 0-1.5z',
+            },
+            {
+                d: 'm3.825 1.707.925.793 1.425-1.221a.5.5 0 0 1 .651 0L8.25 2.5l1.425-1.221a.5.5 0 0 1 .651 0L11.75 2.5l1.425-1.221a.5.5 0 0 1 .651 0L15.25 2.5l.925-.793a.5.5 0 0 1 .825.38v5.1l.631.513c.233.19.369.475.369.776V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.476c0-.301.136-.586.369-.776L3 7.188v-5.1a.5.5 0 0 1 .825-.381M5 4.92v4.608L10 12l5-2.472V4.92l-1.5-1.286-1.75 1.5-1.75-1.5-1.75 1.5-1.75-1.5z',
+                isEvenOdd: true,
+            },
+        ],
+    },
+    // book.svg
+    [MORE_MENU.ITEM.ACCOUNTING]: {
+        viewBoxSize: 20,
+        paths: [
+            {
+                d: 'M11 7.39c0 .25.29.4.5.25l1.39-.99 1.4.99c.21.15.5 0 .5-.25V2h.71c.83 0 1.5.67 1.5 1.5v13c0 .83-.67 1.5-1.5 1.5H6c-1.66 0-3-1.34-3-3V5c0-1.66 1.34-3 3-3h5zM6 11c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2m0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2',
+                isEvenOdd: true,
+            },
+            {d: 'M1 7c0-.55.45-1 1-1h4c.55 0 1 .45 1 1s-.45 1-1 1H2c-.55 0-1-.45-1-1m0 6c0-.55.45-1 1-1h4c.55 0 1 .45 1 1s-.45 1-1 1H2c-.55 0-1-.45-1-1'},
+        ],
+    },
+    // bookmark.svg
+    [MORE_MENU.ITEM.SAVED]: {
+        viewBoxSize: 20,
+        paths: [{d: 'M4 3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v15.06a1 1 0 0 1-1.58.814L10 15.725l-4.42 3.149A1 1 0 0 1 4 18.06z'}],
+    },
 } as const satisfies Record<string, NativeTabGlyph>;
 
 type NativeTabGlyphName = keyof typeof NATIVE_TAB_GLYPHS;
 
 /** A tab of the native tab bar, by its route name. */
-type NativeTabName = Exclude<NativeTabGlyphName, FlatNavTabBarSlot>;
+type NativeTabName = Exclude<NativeTabGlyphName, FlatNavTabBarSlot | MoreMenuSectionItemID>;
 
 export default NATIVE_TAB_GLYPHS;
 export type {NativeTabGlyph, NativeTabGlyphName, NativeTabName};

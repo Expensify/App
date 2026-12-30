@@ -1,4 +1,4 @@
-import {getLatestHomeTodoReportAction, getNextHomeTodoReportID, isHomeTodoActionComplete} from '@libs/HomeTodoReviewUtils';
+import {getLatestHomeTodoReportAction, getNextHomeTodoReportID, isHomeTodoActionComplete, isHomeTodoResultAnimation} from '@libs/HomeTodoReviewUtils';
 import {sortTodoReportsBySearchOrder} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
@@ -20,6 +20,55 @@ function buildReportActions(reportActions: ReportAction[]): ReportActions {
 }
 
 describe('HomeTodoReviewUtils', () => {
+    describe('isHomeTodoResultAnimation', () => {
+        const NO_ANIMATION = {isApprovedAnimationRunning: false, isPaidAnimationRunning: false, isSubmittingAnimationRunning: false};
+
+        it('shows the result when the approve row approves the report', () => {
+            // Given the approve animation started during an approve review
+            const animations = {...NO_ANIMATION, isApprovedAnimationRunning: true};
+
+            // When the review decides whether to replace the button with the result
+            // Then it shows the result, because approving takes the report off the row
+            expect(isHomeTodoResultAnimation(CONST.SEARCH.SEARCH_KEYS.APPROVE, animations)).toBe(true);
+        });
+
+        it('keeps the submit animation when the approve row submits a retracted report', () => {
+            // Given the user retracted the report and submitted it again during an approve review
+            const animations = {...NO_ANIMATION, isSubmittingAnimationRunning: true};
+
+            // When the review decides whether to replace the button with the result
+            // Then it keeps the submit button's own spinner and animation, because the report still needs approval
+            expect(isHomeTodoResultAnimation(CONST.SEARCH.SEARCH_KEYS.APPROVE, animations)).toBe(false);
+        });
+
+        it('shows the result when the approve row pays the report elsewhere', () => {
+            // Given the paid animation started during an approve review
+            const animations = {...NO_ANIMATION, isPaidAnimationRunning: true};
+
+            // When the review decides whether to replace the button with the result
+            // Then it shows the result, because paying elsewhere approves the report too
+            expect(isHomeTodoResultAnimation(CONST.SEARCH.SEARCH_KEYS.APPROVE, animations)).toBe(true);
+        });
+
+        it('shows the result when the submit row submits the report', () => {
+            // Given the submit animation started during a submit review
+            const animations = {...NO_ANIMATION, isSubmittingAnimationRunning: true};
+
+            // When the review decides whether to replace the button with the result
+            // Then it shows the result, because submitting takes the report off the row
+            expect(isHomeTodoResultAnimation(CONST.SEARCH.SEARCH_KEYS.SUBMIT, animations)).toBe(true);
+        });
+
+        it('keeps the approve animation when the pay row approves the report', () => {
+            // Given the approve animation started during a pay review, which leaves the report to be paid
+            const animations = {...NO_ANIMATION, isApprovedAnimationRunning: true};
+
+            // When the review decides whether to replace the button with the result
+            // Then it keeps the button's own animation, because the report still needs payment
+            expect(isHomeTodoResultAnimation(CONST.SEARCH.SEARCH_KEYS.PAY, animations)).toBe(false);
+        });
+    });
+
     describe('isHomeTodoActionComplete', () => {
         it('treats a submitted report as submitted', () => {
             // Given a report the user just submitted

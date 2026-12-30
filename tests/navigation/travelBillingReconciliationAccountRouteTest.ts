@@ -38,7 +38,7 @@ describe('travel billing reconciliation account route', () => {
             CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
             `${ACCOUNTING_PATH}/${DYNAMIC_ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_EXPORT.path}/${DYNAMIC_ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_TRAVEL_BILLING_CONFIGURATION.path}`,
         ],
-    ])('opens from the %s travel invoicing page', (connectionName, travelBillingPath) => {
+    ])('opens from the %s travel billing page', (connectionName, travelBillingPath) => {
         const url = createDynamicRoute(
             `${DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_RECONCILIATION_ACCOUNT_SETTINGS.path}?connection=${getRouteParamForConnection(connectionName)}&reconciliationAccountSettingsType=${
                 RECONCILIATION_ACCOUNT_SETTINGS_TYPE.TRAVEL_BILLING

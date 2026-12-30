@@ -10,7 +10,7 @@ import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 
 import CONST from '@src/CONST';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import React from 'react';
 

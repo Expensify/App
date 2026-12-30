@@ -1,6 +1,6 @@
+import type {AmountEditingRef} from '@components/AmountEditingController';
 import Button from '@components/Button';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
+import KeypadAmountEditor from '@components/KeypadAmountEditor';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -13,7 +13,6 @@ import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setTransactionReport} from '@libs/actions/Transaction';
-import {canUseTouchScreen as canUseTouchScreenUtil} from '@libs/DeviceCapabilities';
 import {navigateToConfirmationPage, shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -21,8 +20,6 @@ import {getDefaultTimeTrackingRate} from '@libs/PolicyUtils';
 import {getPolicyExpenseChat} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {computeTimeAmount, formatTimeMerchant} from '@libs/TimeTrackingUtils';
-
-import variables from '@styles/variables';
 
 import {setMoneyRequestAmount, setMoneyRequestMerchant, setMoneyRequestParticipantsFromReport, setMoneyRequestTimeCount, setMoneyRequestTimeRate} from '@userActions/IOU/MoneyRequest';
 
@@ -73,10 +70,9 @@ function IOURequestStepHours({
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
     const {isExtraSmallScreenHeight} = useResponsiveLayout();
-    const canUseTouchScreen = canUseTouchScreenUtil();
     const textInputRef = useRef<BaseTextInputRef | null>(null);
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const moneyRequestTimeInputRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const moneyRequestTimeInputRef = useRef<AmountEditingRef>(null);
 
     const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction);
     const [formError, setFormError] = useState('');
@@ -85,12 +81,20 @@ function IOURequestStepHours({
     // Mirrors the input so dirtiness compares the current value against the baseline instead of reading a ref
     const [typedCount, setTypedCount] = useState(committedCount);
 
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setFormError('');
-        moneyRequestTimeInputRef.current?.updateNumber(committedCount);
-        // Keep the mirror in step with the value pushed into the input above
+    // Reset the mirror and the error during render, so they stay in step with the value pushed into the input below
+    const [previousSync, setPreviousSync] = useState({selectedTab, committedCount});
+    if (previousSync.selectedTab !== selectedTab || previousSync.committedCount !== committedCount) {
+        setPreviousSync({selectedTab, committedCount});
         setTypedCount(committedCount);
+        setFormError('');
+    }
+
+    useEffect(() => {
+        // Skip when the input already shows this value, otherwise the caret jumps to the end
+        if (moneyRequestTimeInputRef.current?.getNumber() === committedCount) {
+            return;
+        }
+        moneyRequestTimeInputRef.current?.updateNumber(committedCount);
     }, [selectedTab, committedCount]);
 
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
@@ -183,32 +187,23 @@ function IOURequestStepHours({
             includeSafeAreaPaddingBottom
             shouldShowNotFoundPage={shouldShowNotFoundPage}
         >
-            <NumberWithSymbolForm
-                symbol={translate('iou.timeTracking.hrs')}
-                shouldUseDynamicFontSize
-                symbolPosition={CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX}
-                isSymbolPressable={false}
-                decimals={CONST.HOURS_DECIMAL_PLACES}
-                autoGrowExtraSpace={variables.w80}
-                shouldShowBigNumberPad={canUseTouchScreen}
-                ref={textInputRef}
-                numberFormRef={moneyRequestTimeInputRef}
-                style={styles.iouAmountTextInput}
-                containerStyle={styles.iouAmountTextInputContainer}
-                errorText={formError}
-                touchableInputWrapperStyle={styles.heightUndefined}
+            <KeypadAmountEditor
+                ref={moneyRequestTimeInputRef}
+                value={committedCount}
+                // StepScreenWrapper and IOURequestStartPage already apply the bottom safe area around this editor
+                addBottomSafeAreaPadding={false}
                 onInputChange={(newCount) => {
                     setTypedCount(newCount);
-                    if (!formError) {
-                        return;
-                    }
                     setFormError('');
                 }}
+                decimals={CONST.HOURS_DECIMAL_PLACES}
+                errorText={formError}
+                shouldUseDynamicFontSize
                 footer={
                     <Button
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={isExtraSmallScreenHeight ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.LARGE}
-                        style={[styles.w100, canUseTouchScreen ? styles.mt5 : styles.mt0]}
+                        style={styles.w100}
                         onPress={handleNext}
                         sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.HOURS_NEXT_BUTTON}
                     >
@@ -216,7 +211,13 @@ function IOURequestStepHours({
                         <Button.Text>{translate(isEditingConfirmation ? 'common.save' : 'common.next')}</Button.Text>
                     </Button>
                 }
-            />
+            >
+                <KeypadAmountEditor.Input
+                    ref={textInputRef}
+                    accessibilityLabel={translate('iou.timeTracking.hours')}
+                />
+                <KeypadAmountEditor.Symbol>{translate('iou.timeTracking.hrs')}</KeypadAmountEditor.Symbol>
+            </KeypadAmountEditor>
         </StepScreenWrapper>
     );
 }

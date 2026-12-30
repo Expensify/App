@@ -4,11 +4,12 @@ import Hoverable from '@components/Hoverable';
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 
+import useIsInlineEditLayout from '@hooks/useIsInlineEditLayout';
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import {useIsDisplayedInWideRHP} from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
 
 import CONST from '@src/CONST';
 
@@ -60,6 +61,9 @@ type EditableCellProps = {
      * and the box would add height to it. Edit mode still draws the box around its input.
      */
     shouldRenderDisplayChrome?: boolean;
+
+    /** Names the cell for its edit button, e.g. the column and the value, so each row's button reads differently */
+    accessibilityLabel?: string;
 };
 
 /**
@@ -84,17 +88,15 @@ function EditableCell({
     anchorRef,
     editIconPosition = 'right',
     shouldRenderDisplayChrome = true,
+    accessibilityLabel,
 }: EditableCellProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
-    const responsiveLayout = useResponsiveLayout();
-    const {isLargeScreenWidth, shouldUseNarrowLayout} = responsiveLayout;
-    const isDisplayedInWideRHP = useIsDisplayedInWideRHP(responsiveLayout);
     const [isEditIconFocused, setIsEditIconFocused] = useState(false);
-    const isEditable = isLargeScreenWidth && (!shouldUseNarrowLayout || isDisplayedInWideRHP);
+    const isEditable = useIsInlineEditLayout();
     const cellId = useId();
-    const {setIsEditingCell, setFocusedCellId} = useEditingCellActions();
+    const {setIsEditingCell, setFocusedCellId, getShouldPreserveEditorFocus} = useEditingCellActions();
     const isInteractive = useDeferredValue(true, false);
 
     useEffect(() => {
@@ -178,11 +180,23 @@ function EditableCell({
                         >
                             <PressableWithFeedback
                                 accessibilityRole={CONST.ROLE.BUTTON}
-                                accessibilityLabel={translate('common.edit')}
+                                accessibilityLabel={accessibilityLabel ? `${translate('common.edit')}, ${accessibilityLabel}` : translate('common.edit')}
                                 accessible={shouldShowEditIcon}
                                 tabIndex={0}
                                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
-                                onPress={onStartEditing}
+                                // Only expanding editors can move this button on blur. Other inputs must blur on mouse-down so confirmation dialogs can intercept the press.
+                                onMouseDown={(event) => {
+                                    if (!getShouldPreserveEditorFocus()) {
+                                        return;
+                                    }
+                                    event.preventDefault();
+                                }}
+                                onPress={() => {
+                                    if (getShouldPreserveEditorFocus()) {
+                                        blurActiveElement();
+                                    }
+                                    onStartEditing();
+                                }}
                                 onFocus={handleEditIconFocus}
                                 onBlur={handleEditIconBlur}
                                 style={[styles.editableCellEditButton, shouldShowEditIcon ? styles.opacity1 : styles.opacity0]}

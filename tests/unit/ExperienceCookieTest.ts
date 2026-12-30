@@ -1,6 +1,6 @@
 import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
 import * as NativeExperienceCookie from '@libs/ExperienceCookie/index.native';
-import type * as WebExperienceCookie from '@libs/ExperienceCookie/index.ts';
+import type * as WebExperienceCookie from '@libs/ExperienceCookie/index.web.ts';
 import getSharedProductHostForEnvironment from '@libs/getSharedProductHostForEnvironment';
 
 import CONST from '@src/CONST';
@@ -30,12 +30,13 @@ jest.mock('@libs/Log', () => ({
 }));
 
 // The React Native preset resolves index.native.ts first, so the web implementation is loaded by its file name
-const {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost} = jest.requireActual<typeof WebExperienceCookie>('@libs/ExperienceCookie/index.ts');
+const {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, readCookie, writeSharedCookie, isSharedProductHost, getSharedProductOrigin} =
+    jest.requireActual<typeof WebExperienceCookie>('@libs/ExperienceCookie/index.web.ts');
 
 const HOST_ONLY_DELETE = 'experience=; Max-Age=0; Path=/; Secure; SameSite=Lax';
 
 let cookieSetter: jest.SpyInstance<void, [string]>;
-let realLocation: Location;
+let realURL: string;
 
 // The build config defines this global, and Jest defines it with the development value
 const SHARED_PRODUCT_HOST_GLOBAL = '__SHARED_PRODUCT_HOST__';
@@ -48,10 +49,10 @@ function arrangeBuildForEnvironment(environment: string) {
 
 /** Points jsdom at the given host without triggering a real navigation */
 function arrangeHostname(hostname: string) {
-    Object.defineProperty(window, 'location', {value: {hostname}, writable: true, configurable: true});
+    setDocumentURL(`https://${hostname}/`);
 }
 
-/** Lists the raw strings written to document.cookie, since jsdom drops cookies whose Domain doesn't match its own URL */
+/** Lists the raw strings written to document.cookie, since reading document.cookie back drops the Domain and Max-Age attributes these tests check */
 function getCookieWrites(): string[] {
     return cookieSetter.mock.calls.map(([cookie]) => cookie);
 }
@@ -59,7 +60,7 @@ function getCookieWrites(): string[] {
 beforeEach(() => {
     Reflect.set(globalThis, SHARED_PRODUCT_HOST_GLOBAL, DEV_SHARED_PRODUCT_HOST);
     mockExpensifyURL = 'https://www.expensify.com.dev/';
-    realLocation = window.location;
+    realURL = window.location.href;
 
     // jsdom defines cookie as an accessor on Document.prototype, and its setter throws when called with another receiver
     cookieSetter = jest.spyOn(Document.prototype, 'cookie', 'set');
@@ -68,7 +69,7 @@ beforeEach(() => {
 
 afterEach(() => {
     cookieSetter.mockRestore();
-    Object.defineProperty(window, 'location', {value: realLocation, writable: true, configurable: true});
+    setDocumentURL(realURL);
 });
 
 describe('ExperienceCookie', () => {
@@ -82,6 +83,35 @@ describe('ExperienceCookie', () => {
         // Then the cookie has the shared domain and attributes, and a host-only cookie can't shadow it
         expect(didWrite).toBe(true);
         expect(getCookieWrites()).toEqual([HOST_ONLY_DELETE, 'experience=classic; Max-Age=31536000; Domain=.expensify.com.dev; Path=/; Secure; SameSite=Lax']);
+    });
+
+    it('writes and deletes another cookie on the shared domain', () => {
+        // Given the dev build served from the shared product host
+        arrangeHostname('expensify.com.dev');
+
+        // When a cookie that both products read is written and then deleted
+        writeSharedCookie('example', 'value', 60);
+        writeSharedCookie('example', '', 0);
+
+        // Then both writes use the shared domain and the attributes of the experience cookie
+        expect(getCookieWrites()).toEqual([
+            'example=value; Max-Age=60; Domain=.expensify.com.dev; Path=/; Secure; SameSite=Lax',
+            'example=; Max-Age=0; Domain=.expensify.com.dev; Path=/; Secure; SameSite=Lax',
+        ]);
+    });
+
+    it('reads a cookie by its exact name', () => {
+        // Given cookies whose names share a prefix
+        const cookieGetter = jest.spyOn(Document.prototype, 'cookie', 'get').mockReturnValue('examples=other; example=value');
+
+        // When one of them and a name that isn't there are read
+        const value = readCookie('example');
+        const missingValue = readCookie('missing');
+
+        // Then only the cookie with the exact name is returned
+        expect(value).toBe('value');
+        expect(missingValue).toBeUndefined();
+        cookieGetter.mockRestore();
     });
 
     it('clears both the host-only and the shared-domain cookie', () => {
@@ -152,6 +182,22 @@ describe('ExperienceCookie', () => {
         expect(didWrite).toBe(false);
         expect(didClear).toBe(false);
         expect(getCookieWrites()).toEqual([]);
+    });
+
+    it.each([
+        [CONST.ENVIRONMENT.DEV, 'https://expensify.com.dev'],
+        [CONST.ENVIRONMENT.STAGING, 'https://staging.expensify.com'],
+        [CONST.ENVIRONMENT.PRODUCTION, 'https://expensify.com'],
+        [CONST.ENVIRONMENT.ADHOC, undefined],
+    ])('derives the shared product origin for %s', (environment, origin) => {
+        // Given a build for the environment
+        arrangeBuildForEnvironment(environment);
+
+        // When the shared product origin is read
+        const sharedProductOrigin = getSharedProductOrigin();
+
+        // Then it is the https origin of that environment's shared host, if it has one
+        expect(sharedProductOrigin).toBe(origin);
     });
 
     it.each([CONST.ENVIRONMENT.DEV, CONST.ENVIRONMENT.STAGING, CONST.ENVIRONMENT.PRODUCTION])(

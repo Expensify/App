@@ -23,6 +23,7 @@ import React, {Fragment} from 'react';
 import {View} from 'react-native';
 import Animated, {css, cubicBezier, FadeOut} from 'react-native-reanimated';
 
+import getInsightsAICardRowContent from './getInsightsAICardRowContent';
 import InsightsAICard from './InsightsAICard';
 import InsightsAILoadingIndicator from './InsightsAILoadingIndicator';
 
@@ -59,31 +60,20 @@ function InsightsAICardRow({insights, insightsScope, hasFailedToLoad}: InsightsA
     const cardsPerRow = isMediumScreenWidth ? CARDS_PER_ROW_ON_MEDIUM_SCREEN : MAX_CARD_COUNT;
     const reservedRowCount = shouldUseNarrowLayout ? 1 : Math.ceil(MAX_CARD_COUNT / cardsPerRow);
 
-    // While loading, reserve the tallest card layout so the loader does not grow when long insights arrive. Loaded cards take their own height to keep the designed spacing.
+    // While loading, reserve a row of cards with one-line titles and summaries. It is the most common row, so most loads keep their height, and the rest animate to it.
     const reservedCardHeight =
-        styles.defaultBadge.minHeight +
-        styles.gap2.gap +
-        lineHeightScale.text * variables.insightsAIReservedTextLines +
-        styles.gap3.gap +
-        lineHeightScale.label * variables.insightsAIReservedTextLines +
-        styles.gap5.gap +
-        variables.componentSizeSmall;
+        styles.defaultBadge.minHeight + styles.gap2.gap + lineHeightScale.text + styles.gap3.gap + lineHeightScale.label + styles.gap5.gap + variables.componentSizeSmall;
     const reservedCardsHeight =
         reservedCardHeight * reservedRowCount +
         styles.gap8.gap * (reservedRowCount - 1) +
         (shouldUseNarrowLayout ? styles.pt5.paddingTop + styles.pb7.paddingBottom : 2 * styles.pv5.paddingVertical);
     const reservedLoaderHeight =
-        variables.insightsAILoadingAnimationSize +
-        styles.mb4.marginBottom +
-        lineHeightScale.text +
-        styles.mb1.marginBottom +
-        lineHeightScale.text * variables.insightsAIReservedTextLines +
-        2 * styles.pv12.paddingVertical;
+        variables.insightsAILoadingAnimationSize + styles.mb4.marginBottom + lineHeightScale.text + styles.mb1.marginBottom + lineHeightScale.text * variables.insightsAIReservedTextLines;
     const reservedHeightStyle = StyleUtils.getMinimumHeight(Math.max(reservedCardsHeight, reservedLoaderHeight));
 
-    const isLoading = insights === undefined && !hasFailedToLoad && !isOffline;
+    const content = getInsightsAICardRowContent(insights, hasFailedToLoad, isOffline);
 
-    if (isLoading) {
+    if (content === undefined) {
         return (
             <Animated.View
                 key={insightsScope.searchKey}
@@ -95,20 +85,17 @@ function InsightsAICardRow({insights, insightsScope, hasFailedToLoad}: InsightsA
         );
     }
 
-    const cards = (insights ?? [])
-        // The type requires a chip, but insights persisted from older responses have only text, and the card would crash on them
-        .filter((insight) => !!insight.chip)
-        .map((insight) => (
-            <InsightsAICard
-                key={insight.id}
-                insight={insight}
-                insightsScope={insightsScope}
-            />
-        ));
-
-    if (!cards.length) {
+    if (!content.length) {
         return null;
     }
+
+    const cards = content.map((insight) => (
+        <InsightsAICard
+            key={insight.id}
+            insight={insight}
+            insightsScope={insightsScope}
+        />
+    ));
 
     const renderSlot = (card: ReactElement | undefined, index: number, slotStyle: StyleProp<ViewStyle>, cardIndex = index) => {
         const revealStyle =

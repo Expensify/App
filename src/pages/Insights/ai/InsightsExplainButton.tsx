@@ -13,8 +13,6 @@ import type {InsightsScope} from '@src/types/onyx';
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
-import useInsightsExplanation from './useInsightsExplanation';
-
 const REPEAT_PRESS_WINDOW_MS = 500;
 
 type InsightsExplainButtonProps = {
@@ -26,16 +24,18 @@ type InsightsExplainButtonProps = {
 
     /** Label shown next to the icon. Without one, the button shows a tooltip instead. */
     children?: React.ReactNode;
+
+    /** Screen reader name, so each chart's button says which chart it explains */
+    accessibilityLabel?: string;
 };
 
 /** Button that asks Concierge to explain an AI insight or chart, sending along the dashboard filters so the answer covers the data on screen. */
-function InsightsExplainButton({explainPrompt, insightsScope, children}: InsightsExplainButtonProps) {
+function InsightsExplainButton({explainPrompt, insightsScope, children, accessibilityLabel}: InsightsExplainButtonProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Sparkles']);
-    const {askConcierge, shouldShowAskConcierge, conciergeTargetReportID} = useAskConcierge({forceConcierge: true});
-    const getPreloadedAnswer = useInsightsExplanation(explainPrompt, insightsScope, conciergeTargetReportID, shouldShowAskConcierge);
+    const {askConcierge, shouldShowAskConcierge} = useAskConcierge({forceConcierge: true});
     const lastPressedAt = useRef<number | undefined>(undefined);
 
     const explainInsight = () => {
@@ -45,7 +45,7 @@ function InsightsExplainButton({explainPrompt, insightsScope, children}: Insight
             return;
         }
         lastPressedAt.current = now;
-        askConcierge(explainPrompt, {insightsScope}, getPreloadedAnswer());
+        askConcierge(explainPrompt, {insightsScope});
     };
 
     if (!shouldShowAskConcierge) {
@@ -62,7 +62,7 @@ function InsightsExplainButton({explainPrompt, insightsScope, children}: Insight
                     size={CONST.BUTTON_SIZE.SMALL}
                     onPress={explainInsight}
                     sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.AI_EXPLAIN}
-                    accessibilityLabel={translate('insightsPage.explain')}
+                    accessibilityLabel={accessibilityLabel ?? translate('insightsPage.explain')}
                     innerStyles={styles.bgTransparent}
                     hoverStyles={styles.hoveredComponentBG}
                 >

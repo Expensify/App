@@ -27,8 +27,10 @@ type PushNotificationData<TKey extends OnyxKey> = ReportActionPushNotificationDa
 
 type BasePushNotificationData<TUpdate extends AnyOnyxServerUpdate> = {
     title: string;
-    subtitle: string;
-    type: ValueOf<typeof NotificationType>;
+    /** Real payloads can omit it */
+    subtitle?: string;
+    /** Real payloads can omit it; the event callback skips a payload without one */
+    type?: ValueOf<typeof NotificationType>;
     onyxData?: TUpdate[];
     lastUpdateID?: number;
     previousUpdateID?: number;

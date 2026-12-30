@@ -9,7 +9,7 @@ import type {Part} from './actions/Policy/CopyPolicySettings';
 
 import {isAuthenticationError} from './actions/connections';
 import {PART_TO_POLICY_FEATURE} from './actions/Policy/CopyPolicySettings';
-import {canPolicyAccessFeature, isCollectPolicy, isInvoiceFieldsEnabled, isTimeTrackingEnabled, isWorkspaceProvisionedForTravel} from './PolicyUtils';
+import {canPolicyAccessFeature, isCollectPolicy, isInvoiceFieldsEnabled, isPolicyProvisionedForTravel, isPreApproveJoinRequestsAvailable, isTimeTrackingEnabled} from './PolicyUtils';
 
 type FeatureRow = {
     part: Part;
@@ -41,6 +41,7 @@ type CopyPolicySettingsSourceFeatureContext = {
     hasOverviewContent: boolean;
     shouldShowCurrency: boolean;
     memberCount: number;
+    hasAutomaticJoiningToCopy: boolean;
     categoriesCount: number;
     totalTags: number;
     reportFieldsCount: number;
@@ -133,6 +134,11 @@ function getConnectionCompanyID(policy: Policy | undefined, connectionName: Conn
             // in to the same Digits company are only recognized as such by the company the sync returned.
             const companyID = connections[CONST.POLICY.CONNECTIONS.NAME.DIGITS]?.data?.company?.id;
             return companyID || undefined;
+        }
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT: {
+            // A COUNT sign-in covers exactly one COUNT workspace, so its ID is only known once the sync has returned it
+            const workspaceID = connections[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.data?.workspace?.id;
+            return workspaceID || undefined;
         }
         default:
             return undefined;
@@ -260,6 +266,15 @@ function hasCurrencyConflictWithAnyTarget(source: Policy | undefined, targets: R
 }
 
 /**
+ * Returns true when a duplicate needs the Members part to copy pre-approve join requests. New workspaces start
+ * with it on, so only a source showing it off needs copying. Existing workspaces are skipped because copying
+ * members removes target members who aren't on the source.
+ */
+function hasAutomaticJoiningToCopy(source: Policy | undefined, isNewPolicy: boolean, isFromPublicDomain: boolean | undefined): boolean {
+    return isNewPolicy && isPreApproveJoinRequestsAvailable(source, isFromPublicDomain) && source?.automaticJoiningEnabled === false;
+}
+
+/**
  * Returns true when at least one target has a bank account with a different currency than the source
  * (Case 4 / Expensify#642646). Changing the target's currency while a BA is attached is blocked by
  * setCurrency, so the Currency menu item must be disabled in this case.
@@ -275,7 +290,12 @@ function isCurrencyBlockedByTargetBA(source: Policy | undefined, targets: Readon
  * alongside workflows so the "currency" Part runs first and aligns the currencies (App#92397).
  */
 function needsCurrencyForWorkflows(source: Policy | undefined, targets: ReadonlyArray<Policy | undefined>): boolean {
-    return !!source && policyHasWithdrawalAccount(source) && targets.some((target) => hasDifferentCurrency(source, target) && !policyHasWithdrawalAccount(target));
+    return (
+        !!source &&
+        // Auth remaps reimbursement banking only when the source has a saved bank account ID.
+        (source.achAccount?.bankAccountID ?? CONST.DEFAULT_NUMBER_ID) > CONST.DEFAULT_NUMBER_ID &&
+        targets.some((target) => hasDifferentCurrency(source, target) && !policyHasWithdrawalAccount(target))
+    );
 }
 
 /**
@@ -291,9 +311,11 @@ function isCopyPolicySettingsPartEnabledOnSource(part: Part, context: CopyPolicy
         case 'currency':
             return context.shouldShowCurrency;
         case 'members':
-            return context.memberCount > 1;
+            return context.memberCount > 1 || context.hasAutomaticJoiningToCopy;
         case 'reports':
-            return context.reportFieldsCount > 0;
+            return (
+                context.reportFieldsCount > 0 || Object.values(policy?.exportLayouts ?? {}).some((layout) => !!layout && layout.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+            );
         case 'accounting':
             return context.connectedIntegrationCount > 0;
         case 'categories':
@@ -307,7 +329,13 @@ function isCopyPolicySettingsPartEnabledOnSource(part: Part, context: CopyPolicy
         case 'rules':
             return context.hasWorkspaceRules && !context.isCollectPolicy;
         case 'codingRules':
-            return context.codingRulesCount > 0 && !context.isCollectPolicy;
+            return (
+                !context.isCollectPolicy &&
+                (context.codingRulesCount > 0 ||
+                    [...Object.values(policy?.rules?.codingRules ?? {}), ...(policy?.rules?.approvalRules ?? []), ...(policy?.rules?.expenseRules ?? [])].some(
+                        (rule) => !!rule && (!('pendingAction' in rule) || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
+                    ))
+            );
         case 'distanceRates':
             return context.distanceRatesCount > 0 && !!policy?.areDistanceRatesEnabled;
         case 'perDiem':
@@ -394,14 +422,13 @@ function getTimeTrackingCopySettingsDescription(policy: Policy | undefined, tran
     return translate('common.enabled');
 }
 
-/**
- * Whether the source workspace already has a Spotnana entity. Copying travel from a provisioned
- * source re-provisions each target (the backend creates a fresh entity), which requires accepting
- * Expensify Travel terms - so the confirm screen must capture consent in this case. Mirrors the
- * provisioning check in BookTravelButton.
- */
-function isSourceProvisionedForTravel(policy: Policy | undefined): boolean {
-    return isWorkspaceProvisionedForTravel(policy?.travelSettings);
+/** Cached policies may only have provisioning markers until the full travel settings load. */
+function hasTravelEntity(policy: Policy | undefined): boolean {
+    return !!policy?.travelSettings?.spotnanaEntityID || isPolicyProvisionedForTravel(policy);
+}
+
+function shouldRequireTravelTerms(policy: Policy | undefined, parts: readonly Part[]): boolean {
+    return parts.includes('travel') && hasTravelEntity(policy);
 }
 
 export {
@@ -411,12 +438,14 @@ export {
     areAllTargetsAccountingCompatible,
     isTargetCompatibleForAccountingPart,
     areAllTargetsCompatibleForAccountingPart,
+    hasAutomaticJoiningToCopy,
     hasCurrencyConflictWithAnyTarget,
     isCurrencyBlockedByTargetBA,
     needsCurrencyForWorkflows,
     isCopyPolicySettingsPartEnabledOnSource,
     getTimeTrackingCopySettingsDescription,
-    isSourceProvisionedForTravel,
+    hasTravelEntity,
+    shouldRequireTravelTerms,
     getReceiptPartnersCopySettingsDescription,
     getCollectTargetsToUpgrade,
     shouldShowCopyPolicySettingsUpgradeStep,

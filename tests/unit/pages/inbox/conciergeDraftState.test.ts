@@ -325,6 +325,70 @@ describe('conciergeDraftState', () => {
             expect(nextSlice.bodyMarkdown).toBe('Hello **w**');
             expect(nextSlice.sourceMarkdown).toBe('Hello **w');
         });
+
+        it('reveals a reply with every kind of markup one step at a time', () => {
+            // Given a reply with bold, italic, inline code, a link, a code block and strikethrough
+            const reply = 'Open **Workspaces** > *More features*, run `npm test` and see [docs](https://help.expensify.com).\n\n```\nnpm ci\n```\n~~Old~~ steps are gone.';
+
+            // When the whole reply is revealed from the start
+            const steps: string[] = [];
+            let visible = {bodyMarkdown: '', sourceMarkdown: '', sourceOffset: 0};
+            for (let next = getNextVisibleConciergeDraftMarkdown('', reply, 0, ''); next.sourceOffset > visible.sourceOffset;) {
+                visible = next;
+                steps.push(next.bodyMarkdown);
+                next = getNextVisibleConciergeDraftMarkdown(visible.bodyMarkdown, reply, visible.sourceOffset, visible.sourceMarkdown);
+            }
+
+            // Then each construct is shown complete while its text streams in, and the reply ends exactly as sent
+            expect(steps).toHaveLength(89);
+            expect([3, 8, 20, 30, 45, 60, 75].map((index) => steps.at(index))).toEqual([
+                'Open',
+                'Open **Work**',
+                'Open **Workspaces** > *Mor*',
+                'Open **Workspaces** > *More features*',
+                'Open **Workspaces** > *More features*, run `npm test` ',
+                'Open **Workspaces** > *More features*, run `npm test` and see [docs](https://help.expensify.com).\n\n``````',
+                'Open **Workspaces** > *More features*, run `npm test` and see [docs](https://help.expensify.com).\n\n```\nnpm ci\n```\n~~Old~~ st',
+            ]);
+            expect(steps.at(-1)).toBe(reply);
+        });
+
+        it('follows the newest reply text when it changes between steps', () => {
+            // Given a reply that grows while it is revealed, so steps alternate between two versions of its text
+            const firstText = 'Use **Pay** now';
+            const grownText = 'Use **Pay** now and [Travel](https://x.co/t)';
+
+            // When each step reveals against the text that is newest at that moment
+            const targets = [firstText, firstText, firstText, firstText, firstText, firstText, firstText, grownText, firstText, ...Array<string>(9).fill(grownText)];
+            const steps: string[] = [];
+            let visible = {bodyMarkdown: '', sourceMarkdown: '', sourceOffset: 0};
+            for (const target of targets) {
+                visible = getNextVisibleConciergeDraftMarkdown(visible.bodyMarkdown, target, visible.sourceOffset, visible.sourceMarkdown);
+                steps.push(visible.bodyMarkdown);
+            }
+
+            // Then every step matches revealing that text on its own, so nothing found in one version leaks into another
+            expect(steps).toEqual([
+                'U',
+                'Us',
+                'Use',
+                'Use ****',
+                'Use **P**',
+                'Use **Pa**',
+                'Use **Pay**',
+                'Use **Pay** ',
+                'Use **Pay** n',
+                'Use **Pay** no',
+                'Use **Pay** now',
+                'Use **Pay** now ',
+                'Use **Pay** now a',
+                'Use **Pay** now an',
+                'Use **Pay** now and',
+                'Use **Pay** now and [](https://x.co/t)',
+                'Use **Pay** now and [T](https://x.co/t)',
+                'Use **Pay** now and [Tr](https://x.co/t)',
+            ]);
+        });
     });
 
     describe('stripIncompleteMarkdown', () => {

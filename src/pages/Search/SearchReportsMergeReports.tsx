@@ -43,6 +43,7 @@ import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
 import type {Transaction} from '@src/types/onyx';
 
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 function SearchMergeReports() {
     const {clearSelectedTransactions} = useSearchSelectionActions();
@@ -53,15 +54,10 @@ function SearchMergeReports() {
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReportID)}`);
 
@@ -161,6 +157,15 @@ function SearchMergeReports() {
     const selectedPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${reportItems.at(0)?.policyID}`];
     const hasReportFieldMismatch = reportItems.length > 1 && !doReportsHaveMatchingReportFieldValues(reportItems, selectedPolicy);
 
+    const hasTooManyReports = reportItems.length > CONST.REPORT.MAX_REPORTS_TO_MERGE;
+
+    let mergeErrorMessage = '';
+    if (hasTooManyReports) {
+        mergeErrorMessage = translate('search.mergeReports.tooManyReports');
+    } else if (hasReportFieldMismatch) {
+        mergeErrorMessage = translate('search.mergeReports.reportFieldsMismatch');
+    }
+
     // Ensure `allReports` and `allReportActions` are fully hydrated before merging reports.
     const isValidForMerge =
         !!allReports &&
@@ -169,12 +174,14 @@ function SearchMergeReports() {
         !!destinationReport &&
         sourceReportIDs.length > 0 &&
         reportItems.length === selectedReportIDs?.length &&
+        !hasTooManyReports &&
         !hasReportFieldMismatch &&
         canMergeReports(
             reportItems,
             currentUserPersonalDetails.accountID,
             rules,
             getLoginByAccountID(reportItems.at(0)?.ownerAccountID, personalDetails),
+            getLoginByAccountID(reportItems.at(0)?.managerID, personalDetails),
             reportNameValuePairs,
             selectedPolicy,
         );
@@ -188,10 +195,19 @@ function SearchMergeReports() {
         return isReportExportedOrPending(liveReportActions, liveReport ?? report) || isReportExportedOrPending(snapshotReportActions, snapshotReport);
     });
 
-    const mergeSelectedReports = () => {
+    const mergeSelectedReports = async () => {
         if (!destinationReportID || !destinationReport || !isValidForMerge) {
             return;
         }
+
+        const [bankAccountList, cardList, allPolicyCategories, allPolicyTags, introSelected] = await Onyx.multiGet([
+            ONYXKEYS.BANK_ACCOUNT_LIST,
+            ONYXKEYS.CARD_LIST,
+            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+        ]);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
 
         const policyID = destinationReport.policyID;
         mergeReports({
@@ -270,9 +286,9 @@ function SearchMergeReports() {
                                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.MERGE_REPORTS_CONFIRM_BUTTON}
                                 buttonText={translate('common.confirm')}
                                 onSubmit={mergeSelectedReports}
-                                message={hasReportFieldMismatch ? translate('search.mergeReports.reportFieldsMismatch') : ''}
+                                message={mergeErrorMessage}
                                 isMessageHtml
-                                isAlertVisible={hasReportFieldMismatch}
+                                isAlertVisible={!!mergeErrorMessage}
                                 isDisabled={!isValidForMerge}
                                 enabledWhenOffline
                                 shouldRenderFooterAboveSubmit

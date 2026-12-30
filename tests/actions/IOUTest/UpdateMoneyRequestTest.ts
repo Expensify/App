@@ -8,15 +8,19 @@ import {
     updateMoneyRequestDate,
     updateMoneyRequestDescription,
     updateMoneyRequestDistance,
+    updateMoneyRequestDistanceRate,
     updateMoneyRequestMerchant,
     updateMoneyRequestReimbursable,
     updateMoneyRequestTag,
+    updateMoneyRequestTaxAmount,
     updateMoneyRequestTaxRate,
 } from '@libs/actions/IOU/UpdateMoneyRequest';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {editTransactionMerchantInline} from '@libs/actions/TransactionInlineEdit';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {convertToDisplayStringEnLocale} from '@libs/CurrencyUtils';
+import {getForReportAction} from '@libs/ModifiedExpenseMessage';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {isActionOfType} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction} from '@libs/ReportUtils';
@@ -48,7 +52,7 @@ import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
 import getOnyxValue from '../../utils/getOnyxValue';
-import {createGlobalFetchMock, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../../utils/TestHelper';
+import {convertToDisplayString, createGlobalFetchMock, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@expensify/react-native-hybrid-app', () => ({
@@ -130,7 +134,83 @@ async function getStoredViolationNames(transactionID: string) {
     return violations?.map((violation) => violation.name);
 }
 
+/** Reads every transaction on the report from Onyx, so a test passes the update actions the same list the app would. */
+async function getReportTransactionsFromOnyx(reportID: string | undefined): Promise<Transaction[]> {
+    const allTransactions = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION);
+    return Object.values(allTransactions ?? {}).filter((transaction): transaction is Transaction => !!transaction && transaction.reportID === reportID);
+}
+
 OnyxUpdateManager();
+/**
+ * Stores an expense on a report whose title is a formula, but leaves the report's RNVP out of Onyx and returns it instead,
+ * so preservation is tested even when the caller supplies enough metadata to recalculate it.
+ */
+async function setUpFormulaTitleExpense() {
+    const policyID = 'formulaTitleWrapperPolicy';
+    const parentReportID = 'formulaTitleWrapperReport';
+    const transactionThreadReportID = 'formulaTitleWrapperThread';
+    const transactionID = 'formulaTitleWrapperTransaction';
+    const titleField = {
+        fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+        name: 'Title',
+        type: CONST.REPORT_FIELD_TYPES.FORMULA,
+        defaultValue: '{report:startdate} - {report:total}',
+        deletable: false,
+        target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+        values: [],
+        keys: [],
+        externalIDs: [],
+        disabledOptions: [],
+        orderWeight: 1,
+        isTax: false,
+    };
+    const policy: Policy = {
+        ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+        id: policyID,
+        autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP,
+        fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: titleField},
+    };
+    const parentReport: Report = {
+        ...createRandomReport(1, undefined),
+        reportID: parentReportID,
+        reportName: '2026-12-09 - S/.17.57',
+        type: CONST.REPORT.TYPE.EXPENSE,
+        policyID,
+        ownerAccountID: RORY_ACCOUNT_ID,
+        total: -1757,
+        currency: 'PEN',
+    };
+    const transactionThreadReport: Report = {
+        ...createRandomReport(2, undefined),
+        reportID: transactionThreadReportID,
+        parentReportID,
+        type: CONST.REPORT.TYPE.CHAT,
+    };
+    const transaction: Transaction = {
+        transactionID,
+        reportID: parentReportID,
+        amount: -1757,
+        currency: 'PEN',
+        created: '2026-12-09',
+        merchant: 'Merchant',
+    };
+
+    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, parentReport);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+    await waitForBatchedUpdates();
+
+    return {
+        policy,
+        parentReport,
+        transactionThreadReport,
+        transaction,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        parentReportNameValuePairs: {expensify_text_title: titleField},
+    };
+}
+
 describe('actions/IOU/UpdateMoneyRequest', () => {
     const currentUserPersonalDetails: CurrentUserPersonalDetails = {
         ...createPersonalDetails(RORY_ACCOUNT_ID),
@@ -198,6 +278,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating a money request category
             updateMoneyRequestCategory({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -206,6 +287,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 reportPolicyTags: undefined,
                 category,
                 policy: fakePolicy,
@@ -273,6 +355,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When setting a category that is in the policy
             updateMoneyRequestCategory({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -281,6 +364,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 parentReport: undefined,
                 rules: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 reportPolicyTags: undefined,
                 category: 'Car',
                 policy: fakePolicy,
@@ -342,6 +426,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             ) => {
                 const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
                 updateMoneyRequestCategory({
+                    iouReportTransactions: [],
+                    parentReportNameValuePairs: undefined,
                     translate: translateLocal,
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
@@ -472,6 +558,55 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 expect(updatedTransaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]).toBeUndefined();
             });
         });
+
+        it.each(['New category', ''])('should preserve a formula report title when the category is set to "%s"', async (category) => {
+            // Given a formula title whose authoritative formatting should survive unrelated edits
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the category is edited
+            updateMoneyRequestCategory({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID: transaction.transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                rules: undefined,
+                policy,
+                policyTagList: {},
+                policyCategories: {},
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                violations: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs,
+                category,
+                policyRecentlyUsedCategories: undefined,
+            });
+
+            // Then the optimistic report update preserves the existing title
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_CATEGORY,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
+                            value: expect.objectContaining({reportName: parentReport.reportName}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
+        });
     });
 
     describe('updateMoneyRequestAmountAndCurrency', () => {
@@ -498,6 +633,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             mockFetch.pause();
 
             updateMoneyRequestAmountAndCurrency({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -506,6 +642,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: fakeReport,
                 parentReport: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 reportPolicyTags: undefined,
                 amount: 20000,
                 currency: CONST.CURRENCY.USD,
@@ -575,6 +712,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             mockFetch.pause();
 
             updateMoneyRequestAmountAndCurrency({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -583,6 +721,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: fakeReport,
                 parentReport: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 reportPolicyTags: undefined,
                 amount: 20000,
                 currency: CONST.CURRENCY.USD,
@@ -706,6 +845,62 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             expect(transactionFailure?.value).not.toHaveProperty('transactionID');
             expect(transactionFailure?.value).not.toHaveProperty('amount');
         });
+
+        it('should recalculate a formula report title from the passed parent report RNVP', async () => {
+            // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
+            // so the title can only be recalculated if the RNVP entry is passed on to the write
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the amount is edited, in the same currency so the new report total can be worked out locally
+            updateMoneyRequestAmountAndCurrency({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                transactionID: transaction.transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                reportPolicyTags: undefined,
+                amount: -2000,
+                currency: transaction.currency,
+                taxAmount: 0,
+                taxCode: '',
+                taxValue: '',
+                policy,
+                policyTagList: {},
+                policyCategories: {},
+                transactions: {},
+                transactionViolations: {},
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                policyRecentlyUsedCurrencies: [],
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs,
+            });
+
+            // Then the optimistic report update carries the recalculated title
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_AMOUNT_AND_CURRENCY,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
+                            value: expect.objectContaining({reportName: `${transaction.created} - ${convertToDisplayStringEnLocale(2000, parentReport.currency, getCurrencyDecimalsLocal)}`}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
+        });
     });
 
     describe('updateMoneyRequestAmountAndCurrency', () => {
@@ -765,6 +960,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestAmountAndCurrency({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -773,6 +969,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: transactionThread,
                 parentReport: expenseReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 reportPolicyTags: undefined,
                 amount: 20000,
                 currency: CONST.CURRENCY.USD,
@@ -809,6 +1006,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the transaction attendees
             updateMoneyRequestAttendees({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -818,6 +1016,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: createRandomReport(2, 'policyExpenseChat'),
                 parentReport: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 attendees: [
                     {avatarUrl: '', displayName: 'user 1', email: 'user1@gmail.com'},
                     {avatarUrl: '', displayName: 'user 2', email: 'user2@gmail.com'},
@@ -854,11 +1053,18 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             expect(recentAttendees?.length).toBe(6);
         });
 
-        it('should keep displayName-only attendees in recent attendees', async () => {
+        it.each([undefined, ''])('should send an empty email for guests with email %p while keeping recents normalized', async (email) => {
+            // Given an expense with a member and a guest whose email may be omitted from stored data
             const transaction = createRandomTransaction(1);
+            const guest = {avatarUrl: 'https://example.com/QP.png', displayName: 'Quinn Park', email};
+            transaction.comment = {...transaction.comment, attendees: [{avatarUrl: '', displayName: 'Jordan Kim', email: 'jordan@example.com'}, guest]};
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Observing the outgoing payload while allowing optimistic recent attendees to update.
+            const writeSpy = jest.spyOn(API, 'write');
 
+            // When the member is removed and only the external guest remains
             updateMoneyRequestAttendees({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -868,7 +1074,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: createRandomReport(2, 'policyExpenseChat'),
                 parentReport: undefined,
                 iouReportOwnerLogin: undefined,
-                attendees: [{avatarUrl: '', displayName: 'Display Name Only'}],
+                iouReportTransactions: [],
+                attendees: [guest],
                 policy: undefined,
                 policyTagList: undefined,
                 policyCategories: undefined,
@@ -894,7 +1101,66 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 });
             });
 
-            expect(recentAttendees).toContainEqual({avatarUrl: '', displayName: 'Display Name Only'});
+            // Then the API receives the required email key without changing the guest's identity or internal recents
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES,
+                expect.objectContaining({attendees: JSON.stringify([{...guest, email: ''}])}),
+                expect.anything(),
+            );
+            expect(recentAttendees).toContainEqual({avatarUrl: guest.avatarUrl, displayName: guest.displayName});
+            expect(guest.email).toBe(email);
+            writeSpy.mockRestore();
+        });
+
+        it('should preserve a formula report title when attendees change', async () => {
+            // Given a formula title whose RNVP only the caller has, not Onyx. Attendees are not a formula input, so the
+            // server's formatting of the existing title should survive the edit
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the attendee list is edited
+            updateMoneyRequestAttendees({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID: transaction.transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                rules: undefined,
+                policy,
+                policyTagList: {},
+                policyCategories: {},
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs,
+                attendees: [{email: RORY_EMAIL, displayName: 'Rory', avatarUrl: ''}],
+                violations: undefined,
+                isOffline: false,
+            });
+
+            // Then the optimistic report update preserves the existing title
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_ATTENDEES,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
+                            value: expect.objectContaining({reportName: parentReport.reportName}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
         });
     });
 
@@ -929,6 +1195,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the expense tag
             updateMoneyRequestTag({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -937,6 +1204,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport: iouReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 tag: newTag,
                 policy,
                 policyTagList: policyTags,
@@ -999,6 +1267,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When unsetting the tag
             updateMoneyRequestTag({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1007,6 +1276,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 tag: '',
                 policy: fakePolicy,
                 policyTagList: undefined,
@@ -1047,6 +1317,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When editing the tag
             updateMoneyRequestTag({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -1055,6 +1326,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 parentReport: undefined,
                 rules: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 tag: 'A new tag',
                 policy,
                 policyTagList: undefined,
@@ -1077,6 +1349,62 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             // Then the violation is still stored, because the optimistic recompute was seeded with it
             expect(await getStoredViolationNames(transactionID)).toEqual([CONST.VIOLATIONS.OVER_AUTO_APPROVAL_LIMIT]);
         });
+
+        it.each([
+            {tag: 'New tag', isOffline: false},
+            {tag: '', isOffline: false},
+            {tag: 'New tag', isOffline: true},
+            {tag: '', isOffline: true},
+        ])('should preserve a formula report title when tag="$tag" and isOffline=$isOffline', async ({tag, isOffline}) => {
+            // Given a formula title whose authoritative formatting should survive unrelated edits
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the tag is edited
+            updateMoneyRequestTag({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID: transaction.transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                rules: undefined,
+                policy,
+                policyTagList: {},
+                policyCategories: {},
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                violations: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs,
+                tag,
+                policyRecentlyUsedTags: undefined,
+                isOffline,
+            });
+
+            // Then the optimistic report update preserves the existing title
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAG,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
+                            value: expect.objectContaining({reportName: parentReport.reportName}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
+        });
     });
 
     describe('updateMoneyRequestDescription', () => {
@@ -1087,6 +1415,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When editing the description
             updateMoneyRequestDescription({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -1095,6 +1424,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 parentReport: undefined,
                 rules: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 comment: 'A new description',
                 policy,
                 policyTagList: undefined,
@@ -1118,6 +1448,89 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
     });
 
     describe('updateMoneyRequestTaxRate', () => {
+        afterEach(async () => {
+            // Onyx.clear() does not reset NetworkState, so turn forced offline back off or it leaks into later tests.
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false});
+            await waitForBatchedUpdates();
+        });
+
+        it.each([
+            {oldTaxCode: 'unavailable', oldTaxValue: '2%', taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 2%)'},
+            {oldTaxCode: '', oldTaxValue: '2%', taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 2%)'},
+            {oldTaxCode: 'unavailable', oldTaxValue: '2%', taxCode: 'new', taxValue: '5%', expected: 'changed the tax rate to 5% (previously 2%)'},
+            {oldTaxCode: 'unavailable', oldTaxValue: '2%', taxCode: 'exempt', taxValue: '0%', expected: 'changed the tax rate to 0% (previously 2%)'},
+            {oldTaxCode: 'reused', oldTaxValue: '2%', taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 2%)'},
+            {oldTaxCode: 'reused', oldTaxValue: undefined, taxCode: '', taxValue: '', expected: 'removed the tax rate (previously 7%)'},
+            {oldTaxCode: '', oldTaxValue: undefined, taxCode: 'new', taxValue: '5%', expected: 'set the tax rate to 5%'},
+            {oldTaxCode: '', oldTaxValue: undefined, taxCode: '', taxValue: '', expected: 'changed the expense'},
+        ])('should display "$expected" immediately offline ($oldTaxCode, $oldTaxValue)', async ({oldTaxCode, oldTaxValue, taxCode, taxValue, expected}) => {
+            // Given retained distance tax whose original rate may be unavailable or different in the destination workspace.
+            const transactionID = '1';
+            const transactionThreadReport = {reportID: '2'};
+            const policy: Policy = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.TEAM),
+                taxRates: {...CONST.DEFAULT_TAX, taxes: {reused: {name: 'Destination tax', value: '7%'}}},
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                taxCode: oldTaxCode,
+                taxValue: oldTaxValue,
+                taxAmount: 200,
+            };
+            await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReport.reportID}`, transactionThreadReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the user changes or removes the rate without receiving a server response.
+            updateMoneyRequestTaxRate({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport: undefined,
+                rules: undefined,
+                iouReportOwnerLogin: undefined,
+                taxCode,
+                taxAmount: 0,
+                taxValue,
+                policy,
+                policyTagList: undefined,
+                policyCategories: undefined,
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                violations: [],
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the persisted optimistic action renders the specific tax message, not the generic expense message.
+            const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport.reportID}`);
+            const action = Object.values(actions ?? {}).find((reportAction) => isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE));
+            expect(action).toBeDefined();
+            expect(
+                getForReportAction({
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    reportAction: action,
+                    policy,
+                    currentUserAccountID: RORY_ACCOUNT_ID,
+                    currentUserLogin: RORY_EMAIL,
+                    movedFromReportName: undefined,
+                    formatPhoneNumber,
+                }),
+            ).toBe(expected);
+        });
+
         it('should keep a violation the client cannot recompute when the tax rate is edited', async () => {
             // Given an expense on a group policy carrying a violation only the backend can produce
             const transactionID = '1';
@@ -1133,6 +1546,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 parentReport: undefined,
                 rules: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 taxCode: 'id_TAX_EXEMPT',
                 taxAmount: 0,
                 taxValue: '0%',
@@ -1148,6 +1562,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 violations: [backendOnlyViolation],
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs: undefined,
             });
 
             await waitForBatchedUpdates();
@@ -1196,6 +1611,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the date
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1206,6 +1622,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 transactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: fakeTransaction},
                 transactionViolations: {},
                 value: newDate,
@@ -1266,6 +1683,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating billable to true
             updateMoneyRequestBillable({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1275,6 +1693,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 value: true,
                 policy: fakePolicy,
                 policyTagList: {},
@@ -1308,6 +1727,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updateMoneyRequestBillable is called with an undefined transactionID
             updateMoneyRequestBillable({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1317,6 +1737,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: {reportID: '1'},
                 parentReport: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 value: true,
                 policy: undefined,
                 policyTagList: {},
@@ -1336,6 +1757,56 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             // Then the original transaction billable value should be unchanged
             const transactionAfter = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
             expect(transactionAfter?.billable).toBe(false);
+        });
+
+        it('should preserve a formula report title when billable changes', async () => {
+            // Given a formula title whose RNVP only the caller has, not Onyx. Billable is not a formula input, so the
+            // server's formatting of the existing title should survive the edit
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When billable is edited
+            updateMoneyRequestBillable({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID: transaction.transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                rules: undefined,
+                policy,
+                policyTagList: {},
+                policyCategories: {},
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs,
+                value: true,
+                isOffline: false,
+            });
+
+            // Then the optimistic report update preserves the existing title
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_BILLABLE,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
+                            value: expect.objectContaining({reportName: parentReport.reportName}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
         });
     });
 
@@ -1360,6 +1831,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When waypoints change without a resolved route, the reported-expense path builds an optimistic edit
             updateMoneyRequestDistance({
+                iouReportTransactions: [],
+                parentReportNameValuePairs: undefined,
                 translate,
                 transaction,
                 transactionThreadReport,
@@ -1454,6 +1927,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the money request with distance and waypoints
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1463,6 +1937,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 waypoints: fakeWaypoints,
                 recentWaypoints,
                 distance: 5000,
@@ -1555,6 +2030,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the money request WITHOUT distance (only waypoints)
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1564,6 +2040,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 waypoints: {
                     waypoint0: {
                         lat: 40.7128,
@@ -1680,6 +2157,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // First update: Add more waypoints to the expense
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1689,6 +2167,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 waypoints: updatedWaypoints,
                 recentWaypoints: [],
                 distance: 350000, // 350 miles in meters
@@ -1763,6 +2242,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // Call with empty waypoints - should not crash
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1772,6 +2252,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: await getReportTransactionsFromOnyx(parentReportID),
                 waypoints: emptyWaypoints,
                 recentWaypoints: [],
                 distance: undefined, // No distance change
@@ -1817,6 +2298,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID2}`, fakeTransaction2);
 
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1826,6 +2308,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: await getReportTransactionsFromOnyx(parentReportID),
                 waypoints: {
                     waypoint0: {
                         keyForList: 'start',
@@ -1913,6 +2396,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When saving the edit without touching the waypoints
             updateMoneyRequestDistance({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -1922,6 +2406,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 waypoints,
                 recentWaypoints: [],
                 selectedRouteKey: 'route1',
@@ -1992,6 +2477,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When the end reading is edited
             updateMoneyRequestDistance({
+                iouReportTransactions: [],
+                parentReportNameValuePairs: undefined,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
                 personalPolicyOutputCurrency: undefined,
@@ -2069,6 +2556,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating reimbursable to the new value
             updateMoneyRequestReimbursable({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -2078,6 +2566,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 value: newValue,
                 policy: fakePolicy,
                 policyTagList: {},
@@ -2112,6 +2601,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updateMoneyRequestReimbursable is called with an undefined transactionID
             updateMoneyRequestReimbursable({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -2121,6 +2611,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: {reportID: '1'},
                 parentReport: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 value: true,
                 policy: undefined,
                 policyTagList: {},
@@ -2141,6 +2632,60 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             // Then the existing transaction reimbursable value should remain unchanged
             const transactionAfter = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
             expect(transactionAfter?.reimbursable).toBe(false);
+        });
+
+        it('should recalculate a formula report title from the passed parent report RNVP', async () => {
+            // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
+            // so the title can only be recalculated if the RNVP entry is passed on to the write. Reimbursable changes the
+            // report's reimbursable totals, which formulas can reference, so the client formats the title again
+            const {policy, parentReport, transactionThreadReport, transaction, parentReportNameValuePairs} = await setUpFormulaTitleExpense();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When reimbursable is edited
+            updateMoneyRequestReimbursable({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionID: transaction.transactionID,
+                transaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                rules: undefined,
+                policy,
+                policyTagList: {},
+                policyCategories: {},
+                reportPolicyTags: undefined,
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                parentReportNameValuePairs,
+                value: false,
+                isOffline: false,
+                violations: undefined,
+            });
+
+            // Then the optimistic report update carries the recalculated title
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_REIMBURSABLE,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
+                            value: expect.objectContaining({
+                                reportName: `${transaction.created} - ${convertToDisplayStringEnLocale(Math.abs(transaction.amount), transaction.currency, getCurrencyDecimalsLocal)}`,
+                            }),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
         });
     });
 
@@ -2182,6 +2727,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating the merchant
             updateMoneyRequestMerchant({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -2190,6 +2736,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 value: newMerchant,
                 reportPolicyTags: undefined,
                 policy: fakePolicy,
@@ -2245,6 +2792,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When updating merchant for the track-expense
             updateMoneyRequestMerchant({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -2253,6 +2801,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport,
                 parentReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 value: 'Track Merchant',
                 reportPolicyTags: undefined,
                 policy: undefined,
@@ -2283,6 +2832,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // When editing the merchant
             updateMoneyRequestMerchant({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -2291,6 +2841,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 parentReport: undefined,
                 rules: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 value: 'A new merchant',
                 policy,
                 policyTagList: undefined,
@@ -2311,6 +2862,91 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
             // Then the violation is still stored, because the optimistic recompute was seeded with it
             expect(await getStoredViolationNames(transactionID)).toEqual([CONST.VIOLATIONS.OVER_AUTO_APPROVAL_LIMIT]);
+        });
+    });
+
+    describe('iouReportTransactions param', () => {
+        it('should ask to fix issues when the passed list holds a blocking expense that Onyx does not', async () => {
+            // Given an open report where Onyx only holds the edited expense, and a second expense with a SmartScan failure that exists only in the passed list
+            const parentReportID = 'parentNextStep1';
+            const transactionThreadReportID = 'threadNextStep1';
+            const policyID = '41';
+            const editedTransactionID = 'txnNextStepEdited';
+            const otherTransactionID = 'txnNextStepOther';
+
+            const parentReport: Report = {
+                ...createRandomReport(1, undefined),
+                reportID: parentReportID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                policyID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+            };
+            const transactionThreadReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: transactionThreadReportID,
+                parentReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+            };
+            const editedTransaction: Transaction = {...createRandomTransaction(3), transactionID: editedTransactionID, reportID: parentReportID, merchant: 'Old Merchant'};
+            const otherTransaction: Transaction = {...createRandomTransaction(4), transactionID: otherTransactionID, reportID: parentReportID};
+            // Violations are only recomputed for group policies, so the policy type is pinned instead of random
+            const fakePolicy: Policy = createRandomPolicy(Number(policyID), CONST.POLICY.TYPE.TEAM);
+            const smartscanFailedViolation: TransactionViolation = {name: CONST.VIOLATIONS.SMARTSCAN_FAILED, type: CONST.VIOLATION_TYPES.WARNING, showInReview: true};
+
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, parentReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`, transactionThreadReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${editedTransactionID}`, editedTransaction);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${otherTransactionID}`, [smartscanFailedViolation]);
+            await waitForBatchedUpdates();
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the merchant is edited and the caller passes both expenses of the report
+            updateMoneyRequestMerchant({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                transactionID: editedTransactionID,
+                transaction: editedTransaction,
+                transactionThreadReport,
+                parentReport,
+                iouReportOwnerLogin: undefined,
+                iouReportTransactions: [editedTransaction, otherTransaction],
+                parentReportNameValuePairs: undefined,
+                value: 'New Merchant',
+                reportPolicyTags: undefined,
+                policy: fakePolicy,
+                policyTagList: {},
+                policyCategories: {},
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                isASAPSubmitBetaEnabled: false,
+                isOffline: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                violations: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then the optimistic report update asks to fix the issues, because the other expense in the passed list blocks submission and the Onyx fallback would not see it
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_MONEY_REQUEST_MERCHANT,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`,
+                            value: expect.objectContaining({nextStep: expect.objectContaining({messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES})}),
+                        }),
+                    ]),
+                }),
+            );
+
+            writeSpy.mockRestore();
         });
     });
 
@@ -2396,6 +3032,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
                 // When updating the merchant with the given isOffline value
                 updateMoneyRequestMerchant({
+                    parentReportNameValuePairs: undefined,
                     translate: translateLocal,
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
@@ -2404,6 +3041,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                     transactionThreadReport,
                     parentReport,
                     iouReportOwnerLogin: undefined,
+                    iouReportTransactions: [],
                     value: `Updated_${String(isOffline)}`,
                     reportPolicyTags: undefined,
                     policy: fakePolicy,
@@ -2694,6 +3332,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
     describe('updateMoneyRequestDate distance rate recalculation', () => {
         it('calls UpdateMoneyRequestDistanceRate with created when a workspace distance expense date change selects a different rate', async () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
             const transactionID = 'distance_date_rate_switch';
             const transactionThreadReportID = 'thread_date_rate_switch';
@@ -2775,6 +3414,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -2785,6 +3425,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: transactionThread,
                 parentReport: expenseReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 transactions: {},
                 transactionViolations: {},
                 value: '2026-06-15',
@@ -2910,6 +3551,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -2920,6 +3562,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: transactionThread,
                 parentReport: expenseReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 transactions: {},
                 transactionViolations: {},
                 value: '2025-06-15',
@@ -3014,6 +3657,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -3024,6 +3668,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: transactionThread,
                 parentReport: expenseReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 transactions: {},
                 transactionViolations: {},
                 value: newDate,
@@ -3139,6 +3784,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -3149,6 +3795,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: transactionThread,
                 parentReport: expenseReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 transactions: {},
                 transactionViolations: {},
                 value: '2027-06-15',
@@ -3266,6 +3913,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             updateMoneyRequestDate({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -3276,6 +3924,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 transactionThreadReport: transactionThread,
                 parentReport: selfDMReport,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 transactions: {},
                 transactionViolations: {},
                 value: '2026-06-15',
@@ -3357,10 +4006,12 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 {
                     translate,
                     isVendorMatchingBetaEnabled: false,
+                    parentReportNameValuePairs: undefined,
                     hash: undefined,
                     transactionID,
                     transaction: fakeTransaction,
                     parentReport,
+                    parentReportTransactions: [],
                     parentReportAction: undefined,
                     conciergeChat: undefined,
                     transactionThreadReport,
@@ -3459,6 +4110,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [inactiveVendorViolation]);
 
             updateMoneyRequestDescription({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: true,
                 transactionID,
@@ -3467,6 +4119,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 parentReport,
                 rules: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 comment: 'Updated description',
                 policy,
                 policyTagList: undefined,
@@ -3549,6 +4202,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [inactiveVendorViolation]);
 
             updateMoneyRequestDescription({
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: true,
                 transactionID,
@@ -3557,6 +4211,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                 parentReport,
                 rules: undefined,
                 iouReportOwnerLogin: undefined,
+                iouReportTransactions: [],
                 comment: 'Updated description',
                 policy,
                 policyTagList: undefined,
@@ -3611,6 +4266,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
         function editAmount(transaction: OnyxEntry<Transaction>) {
             updateMoneyRequestAmountAndCurrency({
+                iouReportTransactions: [],
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -3643,6 +4300,8 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
         function editDescription(transaction: OnyxEntry<Transaction>, comment: string) {
             updateMoneyRequestDescription({
+                iouReportTransactions: [],
+                parentReportNameValuePairs: undefined,
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 transactionID,
@@ -3780,6 +4439,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
 
         const sharedParams = {
             translate: translateLocal,
+            iouReportTransactions: [],
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             transactionID,
@@ -3840,7 +4500,7 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             {
                 name: 'updateMoneyRequestDescription',
                 command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DESCRIPTION,
-                expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+                expectedReportName: parentReport.reportName,
                 update: () =>
                     updateMoneyRequestDescription({
                         ...sharedParams,
@@ -3849,16 +4509,41 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
                         violations: undefined,
                     }),
             },
-        ])('$name recalculates the formula title from the passed parent report RNVP', ({command, expectedReportName, update}) => {
-            // Given the expense report's RNVP marks its title as a formula, but only the caller has it and Onyx doesn't,
-            // so the title can only be recalculated if the wrapper passes the entry on
+            {
+                name: 'updateMoneyRequestTaxAmount',
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_AMOUNT,
+                expectedReportName: parentReport.reportName,
+                update: () =>
+                    updateMoneyRequestTaxAmount({
+                        ...sharedParams,
+                        taxAmount: 100,
+                        policyTagList: {},
+                    }),
+            },
+            {
+                name: 'updateMoneyRequestTaxRate',
+                command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_TAX_RATE,
+                expectedReportName: parentReport.reportName,
+                update: () =>
+                    updateMoneyRequestTaxRate({
+                        ...sharedParams,
+                        taxCode: 'id_TAX_EXEMPT',
+                        taxAmount: 0,
+                        taxValue: '0%',
+                        policyTagList: {},
+                        violations: undefined,
+                    }),
+            },
+        ])('$name updates the formula title only when formula inputs can change', ({command, expectedReportName, update}) => {
+            // Given a formula title whose RNVP only the caller has, not Onyx. Date and merchant edits can change the formula's
+            // inputs, so they only recalculate the title if the wrapper passes the RNVP on. Description and tax edits cannot
             // eslint-disable-next-line rulesdir/no-multiple-api-calls
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When the expense is edited
             update();
 
-            // Then the optimistic report update carries the recalculated title
+            // Then only edits that can affect formula inputs recalculate the title
             expect(writeSpy).toHaveBeenCalledWith(
                 command,
                 expect.anything(),
@@ -3873,6 +4558,128 @@ describe('actions/IOU/UpdateMoneyRequest', () => {
             );
 
             writeSpy.mockRestore();
+        });
+
+        describe('distance expenses', () => {
+            const rate2025 = 'formulaTitleRate2025';
+            const alternateRate2025 = 'formulaTitleAlternateRate2025';
+            const rate2026 = 'formulaTitleRate2026';
+            const mileageRate = (customUnitRateID: string, rate: number, startDate: string, endDate: string) => ({
+                currency: CONST.CURRENCY.USD,
+                customUnitRateID,
+                enabled: true,
+                name: customUnitRateID,
+                rate,
+                startDate,
+                endDate,
+            });
+            const distancePolicy: Policy = {
+                ...policy,
+                customUnits: {
+                    formulaTitleUnit: {
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        customUnitID: 'formulaTitleUnit',
+                        enabled: true,
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        rates: {
+                            [rate2025]: mileageRate(rate2025, 65.5, '2025-01-01', '2025-12-31'),
+                            [alternateRate2025]: mileageRate(alternateRate2025, 50, '2025-01-01', '2025-12-31'),
+                            [rate2026]: mileageRate(rate2026, 70, '2026-01-01', '2026-12-31'),
+                        },
+                    },
+                },
+            };
+            const distanceTransaction: Transaction = {
+                ...transaction,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        quantity: 10,
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        customUnitRateID: rate2025,
+                    },
+                },
+            };
+            const distanceParams = {
+                ...sharedParams,
+                transaction: distanceTransaction,
+                policy: distancePolicy,
+                personalPolicyOutputCurrency: undefined,
+            };
+
+            beforeEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, distancePolicy);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, distanceTransaction);
+                await waitForBatchedUpdates();
+            });
+
+            it.each([
+                {
+                    name: 'updateMoneyRequestDistance',
+                    command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DISTANCE,
+                    expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+                    update: () =>
+                        updateMoneyRequestDistance({
+                            ...distanceParams,
+                            distance: 20,
+                            recentWaypoints: [],
+                            policyTagList: {},
+                            transactionBackup: undefined,
+                            violations: undefined,
+                        }),
+                },
+                {
+                    name: 'updateMoneyRequestDistanceRate',
+                    command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DISTANCE_RATE,
+                    expectedReportName: 'Trip from Jan 10 to Jan 10, 2025',
+                    update: () =>
+                        updateMoneyRequestDistanceRate({
+                            ...distanceParams,
+                            rateID: alternateRate2025,
+                            policyTagList: {},
+                        }),
+                },
+                {
+                    name: 'updateMoneyRequestDate, when the new date selects a different mileage rate,',
+                    command: WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DISTANCE_RATE,
+                    expectedReportName: 'Trip from Jun 15 to Jun 15, 2026',
+                    update: () =>
+                        updateMoneyRequestDate({
+                            ...distanceParams,
+                            transactions: {},
+                            transactionViolations: {},
+                            value: '2026-06-15',
+                            policyTags: {},
+                            isOffline: false,
+                        }),
+                },
+            ])('$name recalculates the formula title from the passed parent report RNVP', ({command, expectedReportName, update}) => {
+                // Given a distance expense on a report whose RNVP marks its title as a formula, but only the caller has the RNVP and Onyx doesn't,
+                // so the title can only be recalculated if the wrapper passes the entry on
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks requests; it does not execute API commands.
+                const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+                // When the distance, the rate, or a date that switches the rate is edited
+                update();
+
+                // Then the optimistic report update carries the recalculated title
+                expect(writeSpy).toHaveBeenCalledWith(
+                    command,
+                    expect.anything(),
+                    expect.objectContaining({
+                        optimisticData: expect.arrayContaining([
+                            expect.objectContaining({
+                                key: `${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`,
+                                value: expect.objectContaining({reportName: expectedReportName}),
+                            }),
+                        ]),
+                    }),
+                );
+
+                writeSpy.mockRestore();
+            });
         });
     });
 });

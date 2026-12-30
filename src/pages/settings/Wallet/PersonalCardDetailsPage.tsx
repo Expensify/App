@@ -1,7 +1,7 @@
 import Button from '@components/Button';
 import CardUnsubmittedTransactionsPrompt from '@components/CardUnsubmittedTransactionsPrompt';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ImageSVG from '@components/ImageSVG';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
@@ -45,9 +45,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
+import {cardByIdSelector} from '@selectors/Card';
 import {format} from 'date-fns';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import CardDetailsActionButtons, {CardDetailsActionButton} from './CardDetailsActionButtons';
 import PersonalCardDetailsHeaderMenu from './PersonalCardDetailsHeaderMenu';
@@ -69,12 +71,8 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
 
     const {isOffline} = useNetwork();
 
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [savedColumnLayouts] = useOnyx(ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST);
+    const [card] = useOnyx(ONYXKEYS.CARD_LIST, {selector: cardByIdSelector(cardID)});
 
-    const card = cardList?.[cardID];
     const cardBank = card?.bank ?? '';
     // Matches the wallet row, so a card the wallet says to fix also offers the fix here.
     const isCardBroken = card ? hasCardConnectionIssue(card) : false;
@@ -143,9 +141,17 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
             if (result.action !== ModalActions.CONFIRM) {
                 return;
             }
-            const savedColumnLayout = savedColumnLayouts?.[card.cardID];
             Navigation.goBack(backPath, {
-                afterTransition: () => deletePersonalCard({cardID: card.cardID, card, allTransactions, allReports, savedColumnLayout}),
+                afterTransition: async () => {
+                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- this settings page never renders inside a SearchScopeProvider, so its old useOnyx already read the live transactions and reports
+                    const [savedColumnLayouts, allTransactions, allReports] = await Onyx.multiGet([
+                        ONYXKEYS.NVP_SAVED_CSV_COLUMN_LAYOUT_LIST,
+                        ONYXKEYS.COLLECTION.TRANSACTION,
+                        ONYXKEYS.COLLECTION.REPORT,
+                    ]);
+                    const savedColumnLayout = savedColumnLayouts?.[card.cardID];
+                    deletePersonalCard({cardID: card.cardID, card, allTransactions, allReports, savedColumnLayout});
+                },
             });
         });
     };
@@ -180,7 +186,7 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
             enableEdgeToEdgeBottomSafeAreaPadding
             testID="PersonalCardDetailsPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('workspace.moreFeatures.companyCards.cardDetails')}
                 onBackButtonPress={() => Navigation.goBack(backPath)}
             />

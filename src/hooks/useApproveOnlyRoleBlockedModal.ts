@@ -52,6 +52,7 @@ function useApproveOnlyRoleBlockedModal() {
         const hasReasonLines = reasonLines.length > 0;
 
         showConfirmModal({
+            settleOnSessionChange: true,
             id: APPROVE_ONLY_ROLE_BLOCKED_MODAL_ID,
             title: translate('workspace.people.approveOnlyRoleBlockedTitle'),
             prompt: hasReasonLines ? [translate('workspace.people.approveOnlyRoleBlockedDescription'), '', ...reasonLines].join('\n') : translate('common.genericErrorMessage'),

@@ -14,7 +14,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React from 'react';
 
 jest.mock('@components/FormHelpMessage', () => jest.fn(() => null));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/Icon', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@components/SelectionList', () => jest.fn(() => null));

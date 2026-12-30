@@ -1,6 +1,6 @@
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import DotIndicatorMessage from '@components/DotIndicatorMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
@@ -13,6 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {getCompletedStepsForBankAccount} from '@libs/BankAccountUtils';
 import Log from '@libs/Log';
 import {formatE164PhoneNumber} from '@libs/LoginUtils';
+import {isRecord} from '@libs/ObjectUtils';
 import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -27,24 +28,17 @@ import {clearDraftValues} from '@userActions/FormActions';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {BankAccountList} from '@src/types/onyx';
+import type {BankAccount} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {bankAccountByIDSelector} from '@selectors/BankAccount';
 import React, {useEffect} from 'react';
+import Onyx from 'react-native-onyx';
 
 const PAGE_NAME = CONST.UPDATE_PERSONAL_BANK_ACCOUNT.PAGE_NAME;
 
 const PAGE_NAMES: string[] = [PAGE_NAME.LEGAL_NAME, PAGE_NAME.ADDRESS, PAGE_NAME.PHONE_NUMBER];
-
-type SubmittedAddress = {
-    addressStreet: string;
-    addressStreet2: string;
-    addressCity: string;
-    addressState: string;
-    addressZipCode: string;
-    country: string | undefined;
-};
 
 function UpdateLegalName({isEditing, onNext, onMove}: SubPageProps) {
     return (
@@ -95,8 +89,8 @@ function getPageNamesForCompletedSteps(completedSteps: number[]): string[] {
     return completedSteps.map((step) => PAGE_NAMES.at(step - 1)).filter((name): name is string => !!name);
 }
 
-function getFirstPageName(bankAccountList?: OnyxEntry<BankAccountList>, bankAccountID?: number): string {
-    const completedSteps = bankAccountID ? getCompletedStepsForBankAccount(bankAccountList, bankAccountID) : [];
+function getFirstPageName(bankAccount: OnyxEntry<BankAccount>): string {
+    const completedSteps = getCompletedStepsForBankAccount(bankAccount);
     const skipPageNames = new Set(getPageNamesForCompletedSteps(completedSteps));
     const firstPage = PAGE_NAMES.find((name) => !skipPageNames.has(name));
     return firstPage ?? PAGE_NAME.LEGAL_NAME;
@@ -106,15 +100,11 @@ function UpdatePersonalBankAccountPage() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
-    const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
-    const [personalBankAccountDraft] = useOnyx(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT);
-    const [homeAddressDraft] = useOnyx(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT);
     const [personalBankAccount] = useOnyx(ONYXKEYS.PERSONAL_BANK_ACCOUNT);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
 
     const shouldShowSuccess = personalBankAccount?.shouldShowSuccess ?? false;
     const bankAccountID = personalBankAccount?.bankAccountID;
+    const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
 
     // Clear PERSONAL_BANK_ACCOUNT (bankAccountID, shouldShowSuccess, updateError) when the page unmounts.
     useEffect(
@@ -132,7 +122,7 @@ function UpdatePersonalBankAccountPage() {
         Navigation.goBack(ROUTES.SETTINGS_WALLET);
     }, [bankAccountID]);
 
-    const completedSteps = bankAccountID ? getCompletedStepsForBankAccount(bankAccountList, bankAccountID) : [];
+    const completedSteps = getCompletedStepsForBankAccount(bankAccount);
 
     const exitFlow = () => {
         clearPersonalBankAccount();
@@ -141,15 +131,19 @@ function UpdatePersonalBankAccountPage() {
         Navigation.goBack(ROUTES.SETTINGS_WALLET);
     };
 
-    const submitPersonalInfo = (finishData?: unknown) => {
+    const submitPersonalInfo = async (finishData?: unknown) => {
         if (!personalBankAccount?.bankAccountID || personalBankAccount?.isLoading) {
             return;
         }
 
-        // AddressStep forwards its form values via finishData so prefilled fields (e.g. auto-filled zip) aren't lost.
-        const submittedAddress = finishData as SubmittedAddress | undefined;
+        const [privatePersonalDetails, personalBankAccountDraft, homeAddressDraft, countryCode = CONST.DEFAULT_COUNTRY_CODE] = await Onyx.multiGet([
+            ONYXKEYS.PRIVATE_PERSONAL_DETAILS,
+            ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT,
+            ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT,
+            ONYXKEYS.COUNTRY_CODE,
+        ]);
 
-        const existingData = bankAccountList?.[String(personalBankAccount.bankAccountID)]?.accountData?.additionalData;
+        const existingData = bankAccount?.accountData?.additionalData;
         const currentAddress = getCurrentAddress(privatePersonalDetails);
 
         const legalFirstName = personalBankAccountDraft?.legalFirstName ?? privatePersonalDetails?.legalFirstName ?? existingData?.firstName ?? existingData?.legalFirstName ?? '';
@@ -162,12 +156,21 @@ function UpdatePersonalBankAccountPage() {
         let addressState: string;
         let addressZipCode: string;
 
-        if (submittedAddress?.addressStreet) {
-            addressStreet = submittedAddress.addressStreet;
-            addressStreet2 = submittedAddress.addressStreet2;
-            addressCity = submittedAddress.addressCity;
-            addressState = submittedAddress.addressState;
-            addressZipCode = submittedAddress.addressZipCode;
+        // AddressStep forwards its form values via finishData so prefilled fields (e.g. auto-filled zip) aren't lost.
+        if (
+            isRecord(finishData) &&
+            typeof finishData.addressStreet === 'string' &&
+            !!finishData.addressStreet &&
+            typeof finishData.addressStreet2 === 'string' &&
+            typeof finishData.addressCity === 'string' &&
+            typeof finishData.addressState === 'string' &&
+            typeof finishData.addressZipCode === 'string'
+        ) {
+            addressStreet = finishData.addressStreet;
+            addressStreet2 = finishData.addressStreet2;
+            addressCity = finishData.addressCity;
+            addressState = finishData.addressState;
+            addressZipCode = finishData.addressZipCode;
         } else if (homeAddressDraft?.addressLine1) {
             addressStreet = homeAddressDraft.addressLine1;
             addressStreet2 = homeAddressDraft.addressLine2 ?? '';
@@ -218,7 +221,7 @@ function UpdatePersonalBankAccountPage() {
     }
     const skipPages = skipPageCandidates.length >= formPages.length ? [] : skipPageCandidates;
 
-    const firstPageName = getFirstPageName(bankAccountList, personalBankAccount?.bankAccountID);
+    const firstPageName = getFirstPageName(bankAccount);
     const firstNonSkippedIndex = formPages.findIndex((p) => p.pageName === firstPageName);
 
     const {CurrentPage, currentPageName, prevPage, nextPage} = useSubPage({
@@ -251,7 +254,7 @@ function UpdatePersonalBankAccountPage() {
                 shouldShowOfflineIndicator={false}
                 testID={UpdatePersonalBankAccountPage.displayName}
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('addPersonalBankAccount.updateSuccessHeader')}
                     onBackButtonPress={exitFlow}
                 />
@@ -274,7 +277,7 @@ function UpdatePersonalBankAccountPage() {
             shouldEnableMaxHeight
             testID={UpdatePersonalBankAccountPage.displayName}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('addPersonalBankAccount.updatePersonalInfo')}
                 onBackButtonPress={handleBackButtonPress}
             />

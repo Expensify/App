@@ -1,4 +1,5 @@
 import useKeyboardState from '@hooks/useKeyboardState';
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useScrollEnabled from '@hooks/useScrollEnabled';
 import useSingleExecution from '@hooks/useSingleExecution';
@@ -99,10 +100,12 @@ function BaseSelectionListImpl({
     shouldDisableHoverStyle = false,
     selectionButtonPosition,
     setShouldDisableHoverStyle = () => {},
+    shouldUseOptionRole = true,
 }: SelectionListProps<ListItem>) {
     const styles = useThemeStyles();
     const isFocused = useIsFocused();
     const scrollEnabled = useScrollEnabled();
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
     const {singleExecution} = useSingleExecution();
     const {isKeyboardShown} = useKeyboardState();
     const {safeAreaPaddingBottomStyle} = useSafeAreaPaddings();
@@ -141,6 +144,10 @@ function BaseSelectionListImpl({
             const isEffectivelyDisabled = isItemDisabled || !!item?.isDisabledCheckbox;
             if (itemIsSelected && (canSelectMultiple || acc.selectedOptions.length === 0)) {
                 acc.selectedOptions.push(item);
+            }
+            // A row that does nothing on press is not an arrow-key stop
+            if (item?.isInteractive === false && !isItemDisabled) {
+                acc.disabledArrowKeyIndexes.push(idx);
             }
             if (!isEffectivelyDisabled) {
                 return acc;
@@ -324,6 +331,7 @@ function BaseSelectionListImpl({
                 isLastItem={index === data.length - 1}
                 shouldPreventEnterKeySubmit={!disableKeyboardShortcuts}
                 selectionButtonPosition={selectionButtonPosition}
+                shouldUseOptionRole={shouldUseOptionRole}
             />
         );
     };
@@ -510,7 +518,7 @@ function BaseSelectionListImpl({
                 <>
                     {!shouldHeaderBeInsideList && header}
                     <FlashList
-                        role={getListboxRole(canSelectMultiple)}
+                        accessibilityRole={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
                         data={data}
                         renderItem={renderItem}
                         ref={listRef}
@@ -539,6 +547,7 @@ function BaseSelectionListImpl({
                         contentContainerStyle={[styles.pb3, style?.contentContainerStyle]}
                         initialScrollIndex={shouldScrollToFocusedIndexOnMount ? initialFocusedIndex : undefined}
                         onScrollBeginDrag={onScrollBeginDrag}
+                        onScroll={recordScrollForFrameDrops}
                         maintainVisibleContentPosition={{disabled: disableMaintainingScrollPosition}}
                         ListHeaderComponent={
                             <>

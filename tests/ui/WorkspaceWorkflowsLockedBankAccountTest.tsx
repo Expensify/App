@@ -3,6 +3,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MenuItem from '@components/MenuItem';
 import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -39,7 +40,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 
-jest.mock('react-native-render-html', () => {
+jest.mock('@native-html/render', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {View: MockView} = require('react-native');
     return {
@@ -200,8 +201,14 @@ describe('WorkspaceWorkflowsPageRevamp - bank account row', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
+        // Then Unlock is independently accessible, outside the bank row's press target.
+        const unlockButton = screen.getByRole('button', {name: TestHelper.translateLocal('walletPage.bankAccountStatus.unlock')});
+        const bankRow = screen.UNSAFE_getAllByType(MenuItem.Root).find((row) => row.props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.BANK_ACCOUNT);
+        expect(bankRow).toBeDefined();
+        expect(bankRow?.findAll((node) => node === unlockButton)).toHaveLength(0);
+
         // When the reimburser presses Unlock while offline
-        fireEvent.press(screen.getByText(TestHelper.translateLocal('walletPage.bankAccountStatus.unlock')));
+        fireEvent.press(unlockButton);
         await waitForBatchedUpdatesWithAct();
 
         // Then the stored Concierge chat and tour progress still reach navigateToConciergeChat

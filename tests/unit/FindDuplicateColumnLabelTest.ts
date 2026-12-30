@@ -11,7 +11,7 @@ describe('findDuplicateColumnLabel', () => {
         [CONST.CSV_IMPORT_COLUMNS.GL_CODE, 'GL code'],
         [CONST.CSV_IMPORT_COLUMNS.POSTED_DATE, 'Date'],
         [CONST.CSV_IMPORT_COLUMNS.CUSTOM_FIELD_1, 'Employee ID'],
-        [getApproverColumnRole(2, 'approvalLimit'), 'Approver 2 limit'],
+        [getApproverColumnRole(2, 'limit'), 'Approver 2 over amount'],
         [CONST.CSV_IMPORT_COLUMNS.APPROVE_TO, fr.common.forwardTo],
     ])('resolves %s to the supplied display label %s', (value, text) => {
         // Given a duplicate mapping and the labels available in the current importer and locale

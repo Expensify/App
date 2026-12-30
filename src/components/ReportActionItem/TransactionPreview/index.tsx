@@ -3,6 +3,7 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useTransactionViolations from '@hooks/useTransactionViolations';
@@ -12,9 +13,18 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage, isMoneyRequestAction as isMoneyRequestActionReportActionsUtils} from '@libs/ReportActionsUtils';
-import {getTransactionDetails} from '@libs/ReportUtils';
+import {getTransactionDetails, isSettled} from '@libs/ReportUtils';
 import {getReviewNavigationRoute, getTransactionPreviewParticipantIDs} from '@libs/TransactionPreviewUtils';
-import {getExpenseTypeTranslationKey, getOriginalTransactionWithSplitInfo, getTransactionType} from '@libs/TransactionUtils';
+import {
+    getExpenseTypeTranslationKey,
+    getOriginalTransactionWithSplitInfo,
+    getTransactionAccessibilityName,
+    getTransactionType,
+    hasLocallyKnownDistance,
+    isFailedScanAmountPlaceholder,
+    isFetchingWaypointsFromServer,
+    isScanning,
+} from '@libs/TransactionUtils';
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 
 import type {PlatformStackRouteProp} from '@navigation/PlatformStackNavigation/types';
@@ -27,6 +37,7 @@ import CONST from '@src/CONST';
 import useTransactionsByID from '@src/hooks/useTransactionsByID';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import {reportPreviewPolicySelector} from '@src/selectors/Policy';
 import {getStableReportSelector} from '@src/selectors/Report';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -44,7 +55,7 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const {action, chatReport, reportID, transactionID: transactionIDFromProps, onPreviewPressed, shouldHighlight, reportPreviewAction, contextAction} = props;
     const chatReportID = chatReport?.reportID;
-    const {anchor: contextMenuAnchorRef, shouldDisplayContextMenu, originalReportID} = useShowContextMenuState();
+    const {anchor: contextMenuAnchorRef, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {checkIfContextMenuActive} = useShowContextMenuActions();
 
     const route = useRoute<PlatformStackRouteProp<TransactionDuplicateNavigatorParamList, typeof SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW>>();
@@ -53,10 +64,10 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
     const [originalTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transaction?.comment?.originalTransactionID)}`);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`, {selector: getStableReportSelector});
-    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`, {selector: reportPreviewPolicySelector});
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(report?.policyID)}`);
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(report?.policyID)}`);
-    const violations = useTransactionViolations(transaction?.transactionID);
+    const violations = useTransactionViolations(transaction?.transactionID, true, undefined, policy);
     const [walletTerms] = useOnyx(ONYXKEYS.WALLET_TERMS);
     const session = useSession();
     const {managerID, ownerAccountID} = getTransactionPreviewParticipantIDs(report, reportPreviewAction);
@@ -68,6 +79,8 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const sessionAccountID = session?.accountID;
     const areThereDuplicates = allDuplicateIDs.length > 0 && duplicates.length > 0 && allDuplicateIDs.length === duplicates.length;
 
+    // The label repeats the merchant and amount the card shows, so in a masked chat the card is named from its (masked) content instead
+    const isLabelMasked = useIsFSLabelMasked();
     const transactionDetails = getTransactionDetails(transaction);
     const {amount: requestAmount, currency: requestCurrency} = transactionDetails ?? {};
 
@@ -78,7 +91,7 @@ function TransactionPreview(props: TransactionPreviewProps) {
         if (!shouldDisplayContextMenu) {
             return;
         }
-        showContextMenuForReport(event, contextMenuAnchorRef, contextMenuReportID, contextMenuAction, checkIfContextMenuActive, originalReportID);
+        showContextMenuForReport(event, contextMenuAnchorRef, contextMenuReportID, contextMenuAction, checkIfContextMenuActive, originalReportID, isInSidePanel);
     };
 
     const offlineWithFeedbackOnClose = () => {
@@ -101,6 +114,25 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const isReviewDuplicateTransactionPage = route.name === SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW;
 
     if (onPreviewPressed) {
+        const isDeleted = action?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || transaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+        const typeLabel = isBillSplit ? translate('iou.split') : translate(getExpenseTypeTranslationKey(getTransactionType(transaction)));
+        // The card shows "Pending..." while a distance route loads and no amount after a failed scan, so the label skips the amount then too
+        const isAmountUnknown = (isFetchingWaypointsFromServer(transaction) && !hasLocallyKnownDistance(transaction)) || isFailedScanAmountPlaceholder(transaction, isSettled(report));
+        let accessibilityLabel = [
+            transaction ? getTransactionAccessibilityName(transaction, translate) : '',
+            isAmountUnknown ? '' : convertToDisplayString(requestAmount, requestCurrency),
+            typeLabel,
+        ]
+            .filter(Boolean)
+            .join(', ');
+        // While scanning, the card shows only the scanning status in place of the merchant, amount and type
+        if (isScanning(transaction) && !isDeleted) {
+            accessibilityLabel = translate('iou.receiptStatusTitle');
+        }
+        if (isLabelMasked) {
+            accessibilityLabel = '';
+        }
+
         return (
             <PressableWithoutFeedback
                 onPress={shouldDisableOnPress ? undefined : props.onPreviewPressed}
@@ -108,8 +140,7 @@ function TransactionPreview(props: TransactionPreviewProps) {
                 onPressOut={() => ControlSelection.unblock()}
                 onLongPress={showContextMenu}
                 shouldUseHapticsOnLongPress
-                accessibilityLabel={isBillSplit ? translate('iou.split') : translate(getExpenseTypeTranslationKey(getTransactionType(transaction)))}
-                accessibilityHint={convertToDisplayString(requestAmount, requestCurrency)}
+                accessibilityLabel={accessibilityLabel}
                 sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_PREVIEW.CARD}
             >
                 <TransactionPreviewContent

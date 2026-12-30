@@ -136,8 +136,9 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
         };
     }
 
-    if (RHP_TO_INSIGHTS[route.name]) {
-        const paramsFromRoute = getParamsFromRoute(RHP_TO_INSIGHTS[route.name]);
+    const matchingInsightsScreen = RHP_TO_INSIGHTS[route.name];
+    if (matchingInsightsScreen) {
+        const paramsFromRoute = getParamsFromRoute(matchingInsightsScreen);
         return getTabNavigatorState({
             name: SCREENS.INSIGHTS,
             params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
@@ -158,8 +159,9 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
         });
     }
 
-    if (RHP_TO_WORKSPACE[route.name]) {
-        const paramsFromRoute = getParamsFromRoute(RHP_TO_WORKSPACE[route.name]);
+    const matchingWorkspaceScreen = RHP_TO_WORKSPACE[route.name];
+    if (matchingWorkspaceScreen) {
+        const paramsFromRoute = getParamsFromRoute(matchingWorkspaceScreen);
 
         const workspaceSplitRoute = getInitialSplitNavigatorState(
             {
@@ -167,7 +169,7 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
             {
-                name: RHP_TO_WORKSPACE[route.name],
+                name: matchingWorkspaceScreen,
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
         );
@@ -178,21 +180,23 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
         });
     }
 
-    if (RHP_TO_SETTINGS[route.name]) {
-        const paramsFromRoute = getParamsFromRoute(RHP_TO_SETTINGS[route.name]);
+    const matchingSettingsScreen = RHP_TO_SETTINGS[route.name];
+    if (matchingSettingsScreen) {
+        const paramsFromRoute = getParamsFromRoute(matchingSettingsScreen);
 
         const settingsState = getInitialSplitNavigatorState(
             {name: SCREENS.SETTINGS.ROOT},
             {
-                name: RHP_TO_SETTINGS[route.name],
+                name: matchingSettingsScreen,
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
         );
         return getTabNavigatorState(settingsState);
     }
 
-    if (RHP_TO_DOMAIN[route.name]) {
-        const paramsFromRoute = getParamsFromRoute(RHP_TO_DOMAIN[route.name]);
+    const matchingDomainScreen = RHP_TO_DOMAIN[route.name];
+    if (matchingDomainScreen) {
+        const paramsFromRoute = getParamsFromRoute(matchingDomainScreen);
 
         const domainSplitRoute = getInitialSplitNavigatorState(
             {
@@ -200,7 +204,7 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
             {
-                name: RHP_TO_DOMAIN[route.name],
+                name: matchingDomainScreen,
                 params: paramsFromRoute.length > 0 ? pick(route.params, paramsFromRoute) : undefined,
             },
         );
@@ -213,9 +217,10 @@ function getMatchingFullScreenRoute(route: NavigationRoute, isDeeplink = false) 
 
     // Fallback: if no specific central screen RELATION matched, check if the RHP screen
     // maps to a sidebar. This shows the split navigator with just the sidebar (no central screen).
-    if (RHP_TO_SIDEBAR[route.name]) {
+    const matchingSidebarScreen = RHP_TO_SIDEBAR[route.name];
+    if (matchingSidebarScreen) {
         const splitState = getInitialSplitNavigatorState({
-            name: RHP_TO_SIDEBAR[route.name],
+            name: matchingSidebarScreen,
         });
         return getTabNavigatorState(splitState);
     }

@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -12,7 +13,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getCardNameError, getCardNameErrorMessage, getDefaultCardName} from '@libs/CardUtils';
+import {getCardNameError, getCardNameErrorMessage, getDefaultCardName, shouldShowShippingAddressStep} from '@libs/CardUtils';
 import {isPolicyFeatureEnabled} from '@libs/PolicyUtils';
 import StringUtils from '@libs/StringUtils';
 
@@ -34,7 +35,7 @@ type CardNameStepProps = {
 function CardNameStep({policyID, stepNames, startStepIndex}: CardNameStepProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
     const isInLandscapeMode = useIsInLandscapeMode();
 
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
@@ -65,7 +66,7 @@ function CardNameStep({policyID, stepNames, startStepIndex}: CardNameStepProps) 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ISSUE_NEW_EXPENSIFY_CARD_FORM>) => {
         KeyboardUtils.dismiss().then(() => {
             setIssueNewCardStepAndData({
-                step: CONST.EXPENSIFY_CARD.STEP.CONFIRMATION,
+                step: !isEditing && shouldShowShippingAddressStep(data) ? CONST.EXPENSIFY_CARD.STEP.SHIPPING_ADDRESS : CONST.EXPENSIFY_CARD.STEP.CONFIRMATION,
                 data: {
                     cardTitle: StringUtils.sanitizeName(values.cardTitle),
                 },
@@ -98,32 +99,41 @@ function CardNameStep({policyID, stepNames, startStepIndex}: CardNameStepProps) 
             headerTitle={translate('workspace.card.issueCard')}
             handleBackButtonPress={handleBackButtonPress}
             startStepIndex={startStepIndex}
+            shouldRemountSubHeaderOnStepChange
             stepNames={stepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
         >
             {!isInLandscapeMode && <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mv3]}>{translate('workspace.card.issueNewCard.giveItName')}</Text>}
             <FormProvider
+                shouldConstrainWebContentHeight
+                submitFlexEnabled={false}
                 formID={ONYXKEYS.FORMS.ISSUE_NEW_EXPENSIFY_CARD_FORM}
                 submitButtonText={translate(isEditing ? 'common.confirm' : 'common.next')}
-                onSubmit={submit}
-                validate={validate}
+                onSubmit={(values) => submit({...values, [INPUT_IDS.CARD_TITLE]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.CARD_TITLE])})}
+                validate={(values) => validate({...values, [INPUT_IDS.CARD_TITLE]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.CARD_TITLE])})}
                 style={[styles.mh5, styles.flexGrow1]}
                 enabledWhenOffline
                 shouldHideFixErrorsAlert
                 addBottomSafeAreaPadding
             >
                 {isInLandscapeMode && <Text style={[styles.textHeadlineLineHeightXXL, styles.mv3]}>{translate('workspace.card.issueNewCard.giveItName')}</Text>}
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={INPUT_IDS.CARD_TITLE}
-                    label={translate('workspace.card.issueNewCard.cardName')}
-                    hint={translate('workspace.card.issueNewCard.giveItNameInstruction')}
-                    aria-label={translate('workspace.card.issueNewCard.cardName')}
-                    role={CONST.ROLE.PRESENTATION}
-                    defaultValue={issueNewCard?.data?.cardTitle ?? defaultCardTitle}
-                    containerStyles={[styles.mb6]}
-                    ref={inputCallbackRef}
-                />
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                    {(maxAutoGrowHeight) => (
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.CARD_TITLE}
+                            label={translate('workspace.card.issueNewCard.cardName')}
+                            hint={translate('workspace.card.issueNewCard.giveItNameInstruction')}
+                            aria-label={translate('workspace.card.issueNewCard.cardName')}
+                            role={CONST.ROLE.PRESENTATION}
+                            defaultValue={issueNewCard?.data?.cardTitle ?? defaultCardTitle}
+                            containerStyles={[styles.mb6]}
+                            ref={inputCallbackRef}
+                            maxAutoGrowHeight={maxAutoGrowHeight}
+                            autoGrowSingleLine
+                        />
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </InteractiveStepWrapper>
     );

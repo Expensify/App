@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'bun:test';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import createMock from 'tests/utils/createMock';
 

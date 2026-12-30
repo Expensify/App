@@ -226,8 +226,8 @@ function extractIdentifierFromExpression(node: ts.Node): string | null {
     // Type assertion: `<SomeType>translations`
     // Check for type assertion by looking for angle bracket syntax and structure
     const nodeText = node.getText();
-    if (nodeText.includes('<') && nodeText.includes('>') && 'expression' in node && 'type' in node && node.expression !== undefined && node.type !== undefined) {
-        return extractIdentifierFromExpression(node.expression as ts.Node);
+    if (nodeText.includes('<') && nodeText.includes('>') && isExpressionWithType(node)) {
+        return extractIdentifierFromExpression(node.expression);
     }
 
     return null;
@@ -293,9 +293,9 @@ function parseCodeStringToAST(codeString: string): ts.Expression {
         const tempSourceFile = ts.createSourceFile('temp.ts', `const temp = ${codeString};`, ts.ScriptTarget.Latest);
 
         // Check for parsing errors
-        // @ts-expect-error parseDiagnostics is not a public property of the SourceFile type, but this works.
+        // parseDiagnostics is not a public property of the SourceFile type, so it is read through an `in` check.
         // The "correct" way to do this is with `ts.createProgram`, but it's more complicated and it makes the translation script at least ~4x slower.
-        if (tempSourceFile.parseDiagnostics && (tempSourceFile.parseDiagnostics as unknown as ts.Diagnostic[]).length > 0) {
+        if ('parseDiagnostics' in tempSourceFile && Array.isArray(tempSourceFile.parseDiagnostics) && tempSourceFile.parseDiagnostics.length > 0) {
             throw new Error(`Malformed code string: ${codeString}`);
         }
 
@@ -359,7 +359,8 @@ function createPathAwareTransformer(visitor: (node: ts.Node, path: string) => Tr
         };
 
         return (sourceFile: ts.SourceFile) => {
-            return (ts.visitNode(sourceFile, visitWithPath) as ts.SourceFile) ?? sourceFile;
+            const visitedNode = ts.visitNode(sourceFile, visitWithPath);
+            return visitedNode && ts.isSourceFile(visitedNode) ? visitedNode : sourceFile;
         };
     };
 }

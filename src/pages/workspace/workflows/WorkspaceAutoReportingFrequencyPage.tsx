@@ -98,7 +98,7 @@ function WorkspaceAutoReportingFrequencyPage({policy, route}: WorkspaceAutoRepor
         }
         const reviewWorkspaceSettingsTaskData = getReviewWorkspaceSettingsTaskCompletion();
         if (!isSavedFrequencySelected) {
-            setWorkspaceAutoReportingFrequency(policyID, selectedFrequency, policy?.autoReportingFrequency, policy?.harvesting, reviewWorkspaceSettingsTaskData);
+            setWorkspaceAutoReportingFrequency(policyID, selectedFrequency, policy, reviewWorkspaceSettingsTaskData);
         }
         if (offset !== undefined && hasChanges) {
             setWorkspaceAutoReportingOffset(

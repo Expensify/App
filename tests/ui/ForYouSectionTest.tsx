@@ -1,7 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import {useAppLoadSkeletonVisibility} from '@hooks/useInFlightRequests';
-import type useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTodoCounts from '@hooks/useTodoCounts';
 
@@ -25,20 +24,7 @@ import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport} from '../utils/ReportTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-let mockHasLoadedAppStatus: 'loading' | 'loaded' = 'loaded';
 let mockIsOffline = false;
-
-jest.mock('@hooks/useOnyx', () => {
-    const actualUseOnyx = jest.requireActual<{default: typeof useOnyx}>('@hooks/useOnyx').default;
-
-    return {
-        __esModule: true,
-        default: (...args: Parameters<typeof useOnyx>) => {
-            const result = actualUseOnyx(...args);
-            return args.at(0) === 'hasLoadedApp' ? [result.at(0), {status: mockHasLoadedAppStatus}] : result;
-        },
-    };
-});
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -283,7 +269,6 @@ describe('ForYouSection', () => {
     });
 
     beforeEach(async () => {
-        mockHasLoadedAppStatus = 'loaded';
         mockIsOffline = false;
         mockIsFocused = true;
         mockUseResponsiveLayout.mockReturnValue({
@@ -333,21 +318,7 @@ describe('ForYouSection', () => {
             expect(screen.getByTestId('for-you-skeleton')).toBeOnTheScreen();
         });
 
-        it('keeps the skeleton visible while HAS_LOADED_APP is hydrating', async () => {
-            mockHasLoadedAppStatus = 'loading';
-            await setAppLoadState({
-                hasLoadedApp: false,
-                isLoadingApp: false,
-            });
-
-            renderForYouSection();
-            await waitForBatchedUpdatesWithAct();
-
-            expect(screen.getByTestId('for-you-skeleton')).toBeOnTheScreen();
-        });
-
         it('uses IS_LOADING_APP as a cold restart recovery fallback after HAS_LOADED_APP hydrates false', async () => {
-            mockHasLoadedAppStatus = 'loaded';
             await setAppLoadState({
                 hasLoadedApp: false,
                 isLoadingApp: true,
@@ -360,7 +331,6 @@ describe('ForYouSection', () => {
         });
 
         it('does not show the skeleton after loading settles without an OpenApp request', async () => {
-            mockHasLoadedAppStatus = 'loaded';
             await setAppLoadState({
                 hasLoadedApp: false,
                 isLoadingApp: false,
@@ -373,7 +343,6 @@ describe('ForYouSection', () => {
         });
 
         it('does not show the skeleton on a cached start with a stranded loading flag', async () => {
-            mockHasLoadedAppStatus = 'loading';
             await setAppLoadState({
                 hasLoadedApp: true,
                 isLoadingApp: true,
@@ -445,7 +414,6 @@ describe('ForYouSection', () => {
 
         it('drops both skeletons on an offline restart with a stranded loading flag and no request', async () => {
             mockIsOffline = true;
-            mockHasLoadedAppStatus = 'loaded';
             await setAppLoadState({
                 hasLoadedApp: false,
                 isLoadingApp: true,

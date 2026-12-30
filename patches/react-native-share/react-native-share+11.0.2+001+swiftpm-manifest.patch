@@ -1,0 +1,115 @@
+diff --git a/node_modules/react-native-share/Package.swift b/node_modules/react-native-share/Package.swift
+new file mode 100644
+index 0000000..86b07f9
+--- /dev/null
++++ b/node_modules/react-native-share/Package.swift
+@@ -0,0 +1,54 @@
++// swift-tools-version: 6.0
++// Built through React Native's SwiftPM autolinker, which links this package at
++// <app>/build/generated/autolinking/libs/RNShare. The relative package paths
++// resolve from there to the app's React Native xcframeworks and codegen output.
++// This file has no scaffolder marker, so `react-native spm scaffold` leaves it alone.
++
++import Foundation
++import PackageDescription
++
++// The target path is the package root, and SwiftPM scans all of it for implicit
++// resources: example/'s .xib/.lproj, or any in node_modules/, would demand a
++// defaultLocalization. So exclude every root entry the target does not use.
++// Listing the entries, not naming them, works in a repo checkout and in an npm
++// install alike; excluding a missing path makes SwiftPM warn.
++// SwiftPM caches this manifest's result and does not see the listing change.
++// When a root entry appears or disappears after the first resolve (for
++// example node_modules/ from `yarn install` or `rm -rf`), reset the package
++// cache: in Xcode, File > Packages > Reset Package Caches; for `swift build`,
++// delete ~/Library/Caches/org.swift.swiftpm/manifests.
++let usedRootEntries: Set<String> = ["ios", "include", "spm-headers", "react-native-spm-prefix.h", "Package.swift"]
++let unusedRootEntries = try! FileManager.default.contentsOfDirectory(atPath: Context.packageDirectory)
++    .filter { !usedRootEntries.contains($0) }
++    .sorted()
++
++let package = Package(
++    name: "RNShare",
++    platforms: [.iOS("15.1")],
++    products: [
++        .library(name: "RNShare", targets: ["RNShare"]),
++    ],
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(name: "React-GeneratedCode", path: "../../../ios"),
++    ],
++    targets: [
++        .target(
++            name: "RNShare",
++            dependencies: [.product(name: "ReactHeaders", package: "ReactNative"), .product(name: "ReactNativeHeaders", package: "ReactNative"), .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"), .product(name: "ReactAppHeaders", package: "React-GeneratedCode")],
++            path: ".",
++            exclude: ["ios/RNShare.xcodeproj"] + unusedRootEntries,
++            sources: ["ios"],
++            // Not "ios": SwiftPM rejects ios/RNShare.h as an umbrella header while
++            // RNShare.xcodeproj sits next to it. The shim also gives dependents the
++            // CocoaPods spelling <RNShare/RNShare.h>.
++            publicHeadersPath: "include",
++            // CocoaPods gets RCT_NEW_ARCH_ENABLED from install_modules_dependencies;
++            // without it RNShare compiles as a legacy bridge module.
++            cSettings: [.define("RCT_NEW_ARCH_ENABLED", to: "1"), .headerSearchPath("ios"), .headerSearchPath("spm-headers"), .headerSearchPath("."), .unsafeFlags(["-include", "react-native-spm-prefix.h"])],
++            cxxSettings: [.define("RCT_NEW_ARCH_ENABLED", to: "1"), .headerSearchPath("ios"), .headerSearchPath("spm-headers"), .headerSearchPath("."), .unsafeFlags(["-include", "react-native-spm-prefix.h"]), .define("DEBUG", .when(configuration: .debug)), .define("NDEBUG", .when(configuration: .release))],
++            linkerSettings: [.linkedFramework("UIKit"), .linkedFramework("Foundation"), .linkedFramework("CoreGraphics"), .linkedFramework("LinkPresentation")]
++        ),
++    ],
++    cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/react-native-share/include/RNShare/RNShare.h b/node_modules/react-native-share/include/RNShare/RNShare.h
+new file mode 100644
+index 0000000..cc7141f
+--- /dev/null
++++ b/node_modules/react-native-share/include/RNShare/RNShare.h
+@@ -0,0 +1 @@
++#import "../../ios/RNShare.h"
+diff --git a/node_modules/react-native-share/package.json b/node_modules/react-native-share/package.json
+index ae85f49..6742433 100644
+--- a/node_modules/react-native-share/package.json
++++ b/node_modules/react-native-share/package.json
+@@ -20,6 +20,10 @@
+     "ios",
+     "windows",
+     "RNShare.podspec",
++    "Package.swift",
++    "react-native-spm-prefix.h",
++    "include",
++    "spm-headers",
+     "!**/__tests__",
+     "!**/__fixtures__",
+     "!**/__mocks__"
+@@ -146,5 +150,8 @@
+   },
+   "engines": {
+     "node": ">=16"
++  },
++  "swiftpmConfig": {
++    "name": "RNShare"
+   }
+ }
+diff --git a/node_modules/react-native-share/react-native-spm-prefix.h b/node_modules/react-native-share/react-native-spm-prefix.h
+new file mode 100644
+index 0000000..5ae3224
+--- /dev/null
++++ b/node_modules/react-native-share/react-native-spm-prefix.h
+@@ -0,0 +1,10 @@
++// Mirrors CocoaPods' default prefix header so ObjC sources that rely on an
++// implicit Foundation/UIKit import compile under SPM (which has no
++// prefix-header mechanism). Package.swift passes it with `-include`; do not
++// delete it.
++#ifdef __OBJC__
++#import <Foundation/Foundation.h>
++#if __has_include(<UIKit/UIKit.h>)
++#import <UIKit/UIKit.h>
++#endif
++#endif
+diff --git a/node_modules/react-native-share/spm-headers/RNShareSpec.h b/node_modules/react-native-share/spm-headers/RNShareSpec.h
+new file mode 100644
+index 0000000..67cbf89
+--- /dev/null
++++ b/node_modules/react-native-share/spm-headers/RNShareSpec.h
+@@ -0,0 +1,2 @@
++// RNShare.h imports the codegen header without its folder, as CocoaPods allows.
++#import <RNShareSpec/RNShareSpec.h>
