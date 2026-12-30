@@ -2178,6 +2178,32 @@ describe('Lazily loaded group selection', () => {
         expect(result.current.hasSelectedTransactions).toBe(false);
     });
 
+    it('checks coverage only against the expenses in each report when more matching reports load', async () => {
+        // Given all matches selected across multiple reports
+        const {result, rerender} = renderReportSelection();
+        await act(async () => {
+            result.current.selectAllMatchingItems(true);
+            await waitForBatchedUpdatesWithAct();
+        });
+        const coverageSpy = jest.spyOn(selectionBuilders, 'stampGroupCoverageFlags');
+
+        try {
+            // When another page adds a report to the selection
+            reportFilteredData = [firstReport, secondReport, thirdReport];
+            rerender({});
+            await act(async () => waitForBatchedUpdatesWithAct());
+
+            // Then each check visits only that report's expenses, even though all pages remain selected
+            expect(result.current.selectedReports.map((report) => report.reportID)).toEqual(reportFilteredData.map((report) => report.reportID));
+            expect(coverageSpy).toHaveBeenCalled();
+            for (const [{selectedTransactions, loadedRows}] of coverageSpy.mock.calls) {
+                expect(Object.keys(selectedTransactions)).toEqual(loadedRows.map((row) => row.keyForList));
+            }
+        } finally {
+            coverageSpy.mockRestore();
+        }
+    });
+
     it('keeps an excluded report unchecked while selecting reports loaded by pagination', async () => {
         const {result, rerender} = renderReportSelection();
 
@@ -2592,27 +2618,50 @@ describe('Lazily loaded group selection', () => {
             expect(getCoverage(result)).toEqual(getWholeReportCoverage([second, third, fourth]));
         });
 
-        it('reads only the rows of a report when refreshing its coverage', async () => {
-            // Given twenty selected reports of two expenses each
-            const reports = buildReports(1, 20);
-            reportFilteredData = reports;
+        it('stops counting an expense toward the report it left when its new report comes first in the list', async () => {
+            // Given the first report checked with both of its expenses
             const {result, rerender} = renderReportSelection();
             await act(async () => {
-                result.current.toggleAll();
+                result.current.toggle(firstReport);
                 await waitForBatchedUpdatesWithAct();
             });
-            const stampSpy = jest.spyOn(selectionBuilders, 'stampGroupCoverageFlags');
 
-            try {
-                // When the list refreshes
-                await refreshReports(rerender, [...reports]);
+            // When one of them moves to a report listed above the one it came from
+            await refreshReports(rerender, [makeExpenseReport('report-2', ['report-2-transaction-1', 'report-1-transaction-1']), makeExpenseReport('report-1', ['report-1-transaction-2'])]);
 
-                // Then each report is handed its own two rows and not all forty, or the work would grow with the square of the number of selected reports
-                expect(stampSpy.mock.calls.map(([{selectedTransactions}]) => Object.keys(selectedTransactions).length)).toEqual(reports.map((report) => report.transactions.length));
-            } finally {
-                stampSpy.mockRestore();
-            }
+            // Then only the expense still in the first report carries that report's coverage, since a report is covered by the rows it lists
+            const coverage = getCoverage(result);
+            expect(coverage['report-1-transaction-2']).toEqual({isSelected: true, groupKey: 'report-1', isEntireGroupSelected: true, coveredGroupCount: 1});
+            expect(coverage['report-1-transaction-1']).toEqual(expect.objectContaining({isSelected: true, isEntireGroupSelected: undefined, coveredGroupCount: undefined}));
         });
+    });
+
+    it('reads only the rows of a category group when refreshing its coverage', async () => {
+        // Given two expanded category groups of two expenses each, all selected
+        pagingGroup = buildCategoryGroup(GROUP_KEY, loadedChildren);
+        neighborGroup = buildCategoryGroup(EARLIER_GROUP_KEY, earlierChildren);
+        const {result, rerender} = renderSelection(PagingWrapper);
+        await act(async () => {
+            result.current.toggleAll();
+            await waitForBatchedUpdatesWithAct();
+        });
+        expect(Object.keys(result.current.selectedTransactions)).toHaveLength(4);
+        const stampSpy = jest.spyOn(selectionBuilders, 'stampGroupCoverageFlags');
+
+        try {
+            // When the list refreshes
+            pagingGroup = buildCategoryGroup(GROUP_KEY, [...loadedChildren]);
+            rerender({});
+            await act(async () => waitForBatchedUpdatesWithAct());
+
+            // Then each group is handed its own two rows and not all four, or the work would grow with the number of groups times the whole selection
+            expect(stampSpy.mock.calls.map(([{groupKey, selectedTransactions}]) => [groupKey, Object.keys(selectedTransactions).sort()])).toEqual([
+                [EARLIER_GROUP_KEY, ['3', '4']],
+                [GROUP_KEY, ['1', '2']],
+            ]);
+        } finally {
+            stampSpy.mockRestore();
+        }
     });
 
     describe('selections that rows alone cannot express', () => {

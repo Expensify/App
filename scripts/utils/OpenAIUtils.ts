@@ -54,9 +54,9 @@ class OpenAIUtils {
                     instructions,
                     conversation,
                     ...(textFormat ? {text: {format: textFormat}} : {}),
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     prompt_cache_key: promptCacheKey,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     prompt_cache_retention: '24h',
                 }),
             {isRetryable: (err) => OpenAIUtils.isRetryableError(err)},
@@ -106,17 +106,17 @@ class OpenAIUtils {
      * Remove a single item from a Conversation.
      */
     public async deleteConversationItem(conversationID: string, itemID: string): Promise<void> {
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- matches OpenAI's API field name
+        // eslint-disable-next-line hosted/naming-convention -- matches OpenAI's API field name
         await retryWithBackoff(() => this.client.conversations.items.delete(itemID, {conversation_id: conversationID}), {isRetryable: (err) => OpenAIUtils.isRetryableError(err)});
     }
 
     private static isRetryableError(error: unknown): boolean {
         // Handle known/predictable API errors
         if (error instanceof OpenAI.APIError) {
-            const status = error.status as number;
+            const status = error.status;
 
             // Retry 429 (rate limit) or 5xx errors
-            if (status === 429 || status >= 500) {
+            if (status === 429 || (status !== undefined && status >= 500)) {
                 return true;
             }
 

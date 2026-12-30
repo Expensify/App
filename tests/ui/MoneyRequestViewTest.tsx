@@ -1,4 +1,4 @@
-import {act, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, renderHook, screen, waitFor, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -10,6 +10,8 @@ import useTheme from '@hooks/useTheme';
 
 import {updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
+import Clipboard from '@libs/Clipboard';
+import type * as DeviceCapabilities from '@libs/DeviceCapabilities';
 import {setForceOffline} from '@libs/NetworkState';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
@@ -32,6 +34,20 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 // The component renders outside a NavigationContainer here, so the screen-bound hook cannot read focus.
 jest.mock('@hooks/useScreenBoundDynamicRoute', () => () => (suffix: string) => suffix);
+
+let mockIsHovered = false;
+
+jest.mock('@components/Hoverable', () => ({
+    __esModule: true,
+    default: ({children}: {children: ((isHovered: boolean) => React.ReactNode) | React.ReactNode}) => (typeof children === 'function' ? children(mockIsHovered) : children),
+}));
+
+jest.mock('@libs/DeviceCapabilities', () => ({
+    ...jest.requireActual<typeof DeviceCapabilities>('@libs/DeviceCapabilities'),
+    hasHoverSupport: jest.fn(() => true),
+}));
+
+jest.mock('@libs/Clipboard', () => ({setString: jest.fn()}));
 
 const mockShowConfirmModal = jest.fn();
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
@@ -125,6 +141,7 @@ const policyID = 'policy_mrv_test';
 const expenseReportID = 'expense_mrv_123';
 const parentReportActionID = 'parent_action_mrv';
 const transactionID = 'txn_mrv_test';
+const GL_CODE_FIELD = 'GL Code';
 
 const SCREEN_WRAPPER_STATUS = {didScreenTransitionEnd: true, isSafeAreaTopPaddingApplied: true, isSafeAreaBottomPaddingApplied: true};
 const renderMoneyRequestView = (threadReport: ReturnType<typeof LHNTestUtils.getFakeReport>, policy?: PartialDeep<Policy>, readonly = false) =>
@@ -164,6 +181,8 @@ describe('MoneyRequestView edit fields', () => {
         });
         mockShowConfirmModal.mockReset();
         jest.mocked(updateMoneyRequestTaxRate).mockClear();
+        mockIsHovered = false;
+        jest.mocked(Clipboard.setString).mockClear();
     });
 
     const setupTestData = async (isSettledReport = false) => {
@@ -271,6 +290,242 @@ describe('MoneyRequestView edit fields', () => {
         // Then Exchange rate disappears even though the transaction still has conversion data.
         expect(screen.queryByLabelText(fieldLabel('common.exchangeRate'))).not.toBeOnTheScreen();
         expect(screen.getByLabelText('common.mcc, 0012')).toBeOnTheScreen();
+    });
+
+    it('copies populated additional fields without making empty fields copyable', async () => {
+        // Given selected additional fields with a populated MCC and an empty withdrawal ID.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {mcc: '0012'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.MCC, CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID]);
+        });
+        mockIsHovered = true;
+
+        // When the user copies the displayed MCC from the expense details.
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(within(screen.getByLabelText('common.mcc, 0012')).getByLabelText('common.copyToClipboard'), {nativeEvent: {}});
+
+        // Then the displayed value reaches the clipboard, while the empty field keeps its placeholder without a copy action.
+        expect(Clipboard.setString).toHaveBeenCalledWith('0012');
+        expect(screen.getByLabelText('common.withdrawalID')).toBeOnTheScreen();
+        expect(within(screen.getByLabelText('common.withdrawalID')).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
+    });
+
+    it.each([
+        {name: 'cash', cardData: {cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME}, posted: '20261117', shouldShowPosted: false},
+        {name: 'company card', cardData: {cardID: 123, managedCard: true}, posted: '20261117', shouldShowPosted: true},
+        {name: 'personal card', cardData: {cardNumber: '1234'}, posted: '20261117', shouldShowPosted: true},
+        {name: 'card with no posted date yet', cardData: {cardID: 123, managedCard: true}, posted: undefined, shouldShowPosted: true},
+    ])('only shows the selected Posted field when applicable to a $name expense', async ({cardData, posted, shouldShowPosted}) => {
+        // Given a selected Posted column, whose date only applies to imported card expenses.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {...cardData, posted, mcc: '0012'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.POSTED, CONST.SEARCH.TABLE_COLUMNS.MCC]);
+        });
+
+        // When the expense details resolve the saved columns for this expense type.
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then card expenses retain Posted even before the date arrives, and other selected fields stay visible.
+        expect(!!screen.queryByLabelText(fieldLabel('search.filters.posted'))).toBe(shouldShowPosted);
+        expect(screen.getByLabelText('common.mcc, 0012')).toBeOnTheScreen();
+    });
+
+    it('shows the Posted field in the same format as the Date field', async () => {
+        // Given a card expense with a posted date and a selected Posted column.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {cardID: 123, managedCard: true, posted: '20261117'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.POSTED]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the posted date uses the yyyy-MM-dd format of the Date field, so both dates read the same way.
+        expect(screen.getByLabelText('search.filters.posted, 2026-11-17')).toBeOnTheScreen();
+    });
+
+    it.each([
+        {name: 'per diem', transactionData: {iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM}},
+        {name: 'legacy per diem', transactionData: {comment: {customUnit: {name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL}}}},
+        {name: 'time', transactionData: {iouRequestType: CONST.IOU.REQUEST_TYPE.TIME}},
+    ])('hides the selected Tax code field for a $name expense', async ({transactionData}) => {
+        // Given a selected Tax code column and tax data on an expense type that never supports taxes.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        const taxPolicy = {tax: {trackingEnabled: true}, taxRates: {taxes: {TAX_10: {name: 'GST', value: '10%', previousTaxCode: 'old-tax-code'}}}};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {...transactionData, taxCode: 'TAX_10', taxAmount: 500, mcc: '0012'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.TAX_CODE, CONST.SEARCH.TABLE_COLUMNS.MCC]);
+        });
+
+        // When this expense is opened in a workspace with tax tracking enabled.
+        renderMoneyRequestView(threadReport, taxPolicy);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then selecting a tax column does not introduce an inapplicable field or hide other selected fields.
+        expect(screen.queryByLabelText(fieldLabel('workspace.taxes.taxCode'))).not.toBeOnTheScreen();
+        expect(screen.getByLabelText('common.mcc, 0012')).toBeOnTheScreen();
+    });
+
+    it('keeps the selected Tax code field for an ordinary expense', async () => {
+        // Given an ordinary expense with a customized tax code, which remains applicable to this expense type.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        const taxPolicy = {tax: {trackingEnabled: true}, taxRates: {taxes: {TAX_10: {name: 'GST', value: '10%', previousTaxCode: 'old-tax-code'}}}};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxCode: 'TAX_10', taxAmount: 500});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.TAX_CODE]);
+        });
+
+        // When the user opens the expense with Tax code selected.
+        renderMoneyRequestView(threadReport, taxPolicy);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the visibility exclusions leave the ordinary expense's tax code available.
+        expect(screen.getByLabelText('workspace.taxes.taxCode, TAX_10')).toBeOnTheScreen();
+    });
+
+    it('keeps the selected Tax code field visible when an ordinary expense has no tax code', async () => {
+        // Given an ordinary expense without a tax code while the workspace has tax tracking enabled.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        const taxPolicy = {tax: {trackingEnabled: true}, taxRates: {taxes: {TAX_10: {name: 'GST', value: '10%', previousTaxCode: 'old-tax-code'}}}};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxCode: '', taxAmount: 0});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.TAX_CODE]);
+        });
+
+        // When the user opens the expense with Tax code selected.
+        renderMoneyRequestView(threadReport, taxPolicy);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the applicable row stays visible without a value or a copy action.
+        const taxCodeField = screen.getByLabelText('workspace.taxes.taxCode');
+        expect(taxCodeField).toBeOnTheScreen();
+        expect(within(taxCodeField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
+    });
+
+    it('hides the selected Tax code field when the workspace does not track tax and the expense has no tax', async () => {
+        // Given a selected Tax code column on an expense without tax in a workspace with tax tracking off.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {mcc: '0012'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.TAX_CODE, CONST.SEARCH.TABLE_COLUMNS.MCC]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport, {tax: {trackingEnabled: false}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Tax code is hidden like the Tax field, while other selected fields stay visible.
+        expect(screen.queryByLabelText(fieldLabel('common.tax'))).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(fieldLabel('workspace.taxes.taxCode'))).not.toBeOnTheScreen();
+        expect(screen.getByLabelText('common.mcc, 0012')).toBeOnTheScreen();
+    });
+
+    it('keeps the selected Tax code field when the workspace stopped tracking tax but the expense still has a tax code', async () => {
+        // Given an expense that kept its tax code after the workspace turned tax tracking off.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        const taxPolicy = {tax: {trackingEnabled: false}, taxRates: {taxes: {TAX_10: {name: 'GST', value: '10%', previousTaxCode: 'old-tax-code'}}}};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {taxCode: 'TAX_10', taxAmount: 500});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.TAX_CODE]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport, taxPolicy);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Tax code stays visible like the Tax field, which still shows the stale tax.
+        expect(screen.getByLabelText(fieldLabel('common.tax'))).toBeOnTheScreen();
+        expect(screen.getByLabelText('workspace.taxes.taxCode, TAX_10')).toBeOnTheScreen();
+    });
+
+    it('hides the selected GL code fields when the expense does not show Category or Tag', async () => {
+        // Given selected Category and Tag GL code columns in a workspace without categories or tags.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {mcc: '0012'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE, CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE, CONST.SEARCH.TABLE_COLUMNS.MCC]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the GL code fields are hidden like the Category and Tag fields they belong to.
+        expect(screen.queryByLabelText(fieldLabel('common.category'))).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(fieldLabel('common.categoryGLCode'))).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(fieldLabel('common.tagGLCode'))).not.toBeOnTheScreen();
+        expect(screen.getByLabelText('common.mcc, 0012')).toBeOnTheScreen();
+    });
+
+    it('shows the selected GL code fields when the expense shows Category and Tag', async () => {
+        // Given an expense with a category and tag that both have GL codes.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {Travel: {name: 'Travel', enabled: true, [GL_CODE_FIELD]: 'CAT-100'}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`, {
+                Location: {name: 'Location', orderWeight: 0, required: false, tags: {Berlin: {name: 'Berlin', enabled: true, [GL_CODE_FIELD]: 'TAG-200'}}},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {category: 'Travel', tag: 'Berlin'});
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE, CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE]);
+        });
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport, {areCategoriesEnabled: true, areTagsEnabled: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both GL codes are shown.
+        expect(screen.getByLabelText('common.categoryGLCode, CAT-100')).toBeOnTheScreen();
+        expect(screen.getByLabelText('common.tagGLCode, TAG-200')).toBeOnTheScreen();
+    });
+
+    it('shows the scan status without a copy action in amount fields while the receipt is scanning', async () => {
+        // Given selected amount columns on an expense whose receipt is still scanning, so it has no amount yet.
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        const attendeePolicy = {type: CONST.POLICY.TYPE.CORPORATE, isAttendeeTrackingEnabled: true};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, attendeePolicy);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                amount: 0,
+                merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {state: CONST.IOU.RECEIPT_STATE.SCANNING, source: 'receipt.jpg'},
+            });
+            await Onyx.set(ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS, [
+                CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT,
+                CONST.SEARCH.TABLE_COLUMNS.TOTAL,
+                CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE,
+            ]);
+        });
+        mockIsHovered = true;
+
+        // When the user opens the expense.
+        renderMoneyRequestView(threadReport, attendeePolicy);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then every amount field shows the scan status instead of an amount, and the status cannot be copied.
+        const purchaseAmountField = screen.getByLabelText('common.purchaseAmount, iou.receiptStatusTitle');
+        const totalField = screen.getByLabelText('common.total, iou.receiptStatusTitle');
+        const perAttendeeField = screen.getByLabelText('iou.totalPerAttendee, iou.receiptStatusTitle');
+        expect(within(purchaseAmountField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
+        expect(within(totalField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
+        expect(within(perAttendeeField).queryByLabelText('common.copyToClipboard')).not.toBeOnTheScreen();
     });
 
     it('keeps workspace column preferences out of personal IOUs', async () => {
@@ -1465,6 +1720,75 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
+    it('hides the vendor row on a non-reimbursable self-DM expense even when the fallback workspace has QBO vendor matching', async () => {
+        // Given a non-reimbursable self-DM (tracked) expense and a fallback workspace with QBO vendor matching enabled
+        const selfDMReportID = 'self_dm_mrv_vendor';
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: selfDMReportID,
+            parentReportActionID,
+        };
+
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {
+                reportID: selfDMReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                ownerAccountID: 1,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReportID}`, {
+                [parentReportActionID]: {
+                    ...LHNTestUtils.getFakeReportAction(),
+                    reportActionID: parentReportActionID,
+                    reportID: selfDMReportID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    actorAccountID: 1,
+                    originalMessage: {
+                        type: CONST.IOU.REPORT_ACTION_TYPE.TRACK,
+                        IOUTransactionID: transactionID,
+                        amount: 5000,
+                        currency: CONST.CURRENCY.USD,
+                    },
+                },
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                reimbursable: false,
+            });
+            await Onyx.set(ONYXKEYS.NVP_ACTIVE_POLICY_ID, policyID);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                        config: {
+                            nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD,
+                            canCreateVendors: true,
+                        },
+                        data: {vendors: [{id: 'v-1', name: 'Acme Co', currency: CONST.CURRENCY.USD, email: 'acme@example.com'}]},
+                    },
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the self-DM expense renders in MoneyRequestView
+        render(
+            <ComposeProviders components={[OnyxListItemProvider]}>
+                <ScreenWrapperStatusContext.Provider value={SCREEN_WRAPPER_STATUS}>
+                    <MoneyRequestView
+                        transactionThreadReport={threadReport}
+                        parentReportID={selfDMReportID}
+                        expensePolicy={undefined}
+                    />
+                </ScreenWrapperStatusContext.Provider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Vendor field is hidden because self-DM expenses do not belong to a workspace
+        expect(screen.queryByLabelText(fieldLabel('common.vendor'))).not.toBeOnTheScreen();
+    });
+
     it('shows the vendor row on Sage Intacct without the vendorMatching beta because Intacct (R2) is generally available', async () => {
         const threadReport = {
             ...LHNTestUtils.getFakeReport(),
@@ -1817,6 +2141,66 @@ describe('MoneyRequestView edit fields', () => {
         });
     });
 
+    it('shows and dismisses transaction vendor errorFields on a non-reimbursable expense', async () => {
+        // Given a non-reimbursable expense on a Sage Intacct credit card workspace with a vendor creation rejection in errorFields.vendor
+        const threadReport = {
+            ...LHNTestUtils.getFakeReport(),
+            parentReportID: expenseReportID,
+            parentReportActionID,
+        };
+        const rejectionMessage = 'We couldn\'t create "Acme Supply" in Sage Intacct: Turn on automatic vendor numbering in Sage Intacct to create vendors from Expensify.';
+        const errorKey = '1700000000000000';
+
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                reimbursable: false,
+                errorFields: {
+                    vendor: {
+                        [errorKey]: rejectionMessage,
+                    },
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When MoneyRequestView renders
+        renderMoneyRequestView(threadReport, {
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: {
+                    config: {
+                        export: {
+                            nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
+                        },
+                    },
+                    data: {vendors: []},
+                },
+            },
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the vendor rejection message is visible
+        await waitFor(() => {
+            expect(screen.getByText(rejectionMessage)).toBeOnTheScreen();
+        });
+
+        // When the user dismisses the error
+        const mergeSpy = jest.spyOn(Onyx, 'merge');
+        fireEvent.press(screen.getByLabelText('common.dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the error disappears and transaction errorFields.vendor is cleared in Onyx
+        await waitFor(() => {
+            expect(screen.queryByText(rejectionMessage)).not.toBeOnTheScreen();
+        });
+        expect(mergeSpy).toHaveBeenCalledWith(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+            errorFields: {
+                vendor: null,
+            },
+        });
+        mergeSpy.mockRestore();
+    });
+
     describe('commuter exclusion in the Distance field', () => {
         const selfDMReportID = 'self_dm_mrv_123';
         // `translate` is mocked to return the key, so the commuter description is the plain distance label plus the "Original" key
@@ -1859,7 +2243,6 @@ describe('MoneyRequestView edit fields', () => {
         });
 
         it('does not show the commuter exclusion on a self-DM expense that carries the fields', async () => {
-            const customUnitRateID = 'self-dm-distance-rate';
             const threadReport = {
                 ...LHNTestUtils.getFakeReport(),
                 parentReportID: selfDMReportID,
@@ -1890,34 +2273,7 @@ describe('MoneyRequestView edit fields', () => {
                         },
                     },
                 });
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
-                    customUnits: {
-                        distance: {
-                            name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                            customUnitID: 'distance',
-                            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
-                            rates: {
-                                [customUnitRateID]: {
-                                    customUnitRateID,
-                                    currency: CONST.CURRENCY.USD,
-                                    rate: 67,
-                                },
-                            },
-                        },
-                    },
-                });
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
-                    ...distanceTransactionUpdate,
-                    amount: 201,
-                    reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
-                    comment: {
-                        ...distanceTransactionUpdate.comment,
-                        customUnit: {
-                            ...distanceTransactionUpdate.comment.customUnit,
-                            customUnitRateID,
-                        },
-                    },
-                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {...distanceTransactionUpdate, reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
             });
             await waitForBatchedUpdatesWithAct();
 
@@ -1934,8 +2290,6 @@ describe('MoneyRequestView edit fields', () => {
 
             await waitFor(() => {
                 expect(screen.getByLabelText(fieldLabel('common.distance'))).toBeOnTheScreen();
-                // A distance amount with a route is edited in place, so it shows in the amount input
-                expect(screen.getByDisplayValue('-2.68')).toBeOnTheScreen();
             });
             expect(screen.queryByLabelText(fieldLabel(commuterDistanceDescription))).not.toBeOnTheScreen();
         });

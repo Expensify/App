@@ -38,7 +38,7 @@ import {createAdminRoom, createExpenseReport, createPolicyExpenseChat, createReg
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import {fakePersonalDetails} from '../utils/LHNTestUtils';
-import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, getCurrencySymbolLocal, translateLocal} from '../utils/TestHelper';
+import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const currentUserLogin = 'lagertha2@vikings.net';
@@ -58,7 +58,6 @@ describe('ReportNameUtils', () => {
             dateFnsLocale: undefined,
             convertToDisplayString,
             convertToDisplayStringWithoutCurrency,
-            getCurrencySymbol: getCurrencySymbolLocal,
             conciergeReportID: undefined,
             report,
             reports,
@@ -343,7 +342,7 @@ describe('ReportNameUtils', () => {
             id: 'billPolicy',
             name: 'Receiver Policy',
             fieldList: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 text_title: {
                     defaultValue: '{report:type} {report:startdate}',
                     deletable: false,
@@ -454,7 +453,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID: undefined,
                 report,
                 reports: emptyCollections.reports,
@@ -582,7 +580,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID,
                 report: thread,
                 reports: {[`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`]: conciergeDM},
@@ -655,6 +652,58 @@ describe('ReportNameUtils', () => {
 
             // Then the room keeps its name instead of showing as #Hidden
             expect(name).toBe('see #mentioned-room');
+        });
+
+        test('names a thread after the linked invoice submission', () => {
+            // Given a vendor replies to an invoice sent through email intake
+            const thread = createWorkspaceThread(50);
+            const parentID = String(thread.parentReportID);
+            const actionID = String(thread.parentReportActionID);
+            const action = createMock<ReportAction>({
+                reportActionID: actionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED,
+                originalMessage: {to: 'receiver@example.com'},
+            });
+
+            // When the thread title is derived with the invoice link and no cross-company personal details
+            const name = computeReportName(
+                thread,
+                {[`${ONYXKEYS.COLLECTION.REPORT}${parentID}`]: {reportID: parentID, type: CONST.REPORT.TYPE.INVOICE}},
+                undefined,
+                undefined,
+                {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentID}`]: {billID: 9878}},
+                undefined,
+                {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentID}`]: {[actionID]: action}},
+            );
+
+            // Then the title identifies the same receiver as the invoice conversation
+            expect(name).toBe('sent this invoice to receiver@example.com');
+        });
+
+        test('names a thread after a bill submission created in Classic', () => {
+            // Given a reply in thread on a bill created in Classic, whose submission is a plain SUBMITTED action
+            const thread = createWorkspaceThread(50);
+            const parentID = String(thread.parentReportID);
+            const actionID = String(thread.parentReportActionID);
+            const action = createMock<ReportAction>({
+                reportActionID: actionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+                originalMessage: {to: 'receiver@example.com'},
+            });
+
+            // When the thread title is derived
+            const name = computeReportName(
+                thread,
+                {[`${ONYXKEYS.COLLECTION.REPORT}${parentID}`]: {reportID: parentID, type: CONST.REPORT.TYPE.BILL}},
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentID}`]: {[actionID]: action}},
+            );
+
+            // Then the title is the bill message rather than "submitted"
+            expect(name).toBe('sent this bill to receiver@example.com');
         });
 
         test('Submitted parent action', () => {
@@ -1035,7 +1084,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID: undefined,
                 report: thread,
                 reports: emptyCollections.reports,
@@ -1187,7 +1235,7 @@ describe('ReportNameUtils', () => {
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT,
                 {accountID: 1, email: 'member@test.com', name: 'Member One', newValue: true, oldValue: false},
-                getUpdatedMemberWorkArrangementMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedMemberWorkArrangementMessage(t, formatPhoneNumber, action),
             ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION,
@@ -1203,7 +1251,7 @@ describe('ReportNameUtils', () => {
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION,
                 {accountID: 1, email: 'member@test.com', name: 'Member One', officeID: 'OFFICE2', officeName: 'New Jersey Office', oldOfficeID: '', oldOfficeName: ''},
-                getUpdatedEmployeeOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedEmployeeOfficeLocationMessage(t, formatPhoneNumber, action),
             ],
         ] as const)('%s parent action', (actionName, originalMessage, getMessage) => {
             // Given a thread on a work arrangement or office location change log, whose stored text is Auth's English message
@@ -2566,7 +2614,7 @@ describe('ReportNameUtils', () => {
                 ...createRandomPolicy(201, CONST.POLICY.TYPE.TEAM),
                 id: '201',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: {
                         defaultValue: '{report:type} {report:startdate}',
                         deletable: false,
@@ -2623,7 +2671,7 @@ describe('ReportNameUtils', () => {
                 ...createRandomPolicy(202, CONST.POLICY.TYPE.TEAM),
                 id: '202',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: {
                         defaultValue: '{report:type} {report:startdate}',
                         deletable: false,
@@ -2685,7 +2733,7 @@ describe('ReportNameUtils', () => {
                 id: '203',
                 name: '',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: {
                         defaultValue: '{report:type} {report:startdate}',
                         deletable: false,
@@ -2860,7 +2908,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID: 'concierge-name-1',
                 report,
                 transactions: undefined,
@@ -2879,7 +2926,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID: 'a-different-report-id',
                 report,
                 transactions: undefined,

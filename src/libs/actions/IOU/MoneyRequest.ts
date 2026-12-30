@@ -16,7 +16,7 @@ import {getCustomUnitID} from '@libs/PerDiemRequestUtils';
 import {getPersonalDetail} from '@libs/PersonalDetailsStore';
 import {getPersonalDetailByEmail} from '@libs/PersonalDetailsUtils';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
-import {getDistanceRateCustomUnit, isTaxTrackingEnabled, resolveCurrentTaxCode} from '@libs/PolicyUtils';
+import {getDistanceRateCustomUnit, getPerDiemCustomUnit, isTaxTrackingEnabled, resolveCurrentTaxCode} from '@libs/PolicyUtils';
 import {
     getChatReportFromMoneyRequestReport,
     getTransactionDetails,
@@ -44,7 +44,7 @@ import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import type {ReceiptFile} from '@pages/iou/request/step/IOURequestStepScan/types';
 
-import {getDefaultP2PMileageRate} from '@userActions/Transaction';
+import {getDefaultP2PMileageRate, setTransactionReport} from '@userActions/Transaction';
 import {getRemoveDraftTransactionsByIDsData, removeDraftTransactionsByIDs} from '@userActions/TransactionEdit';
 
 import type {IOURequestType} from '@src/CONST';
@@ -79,6 +79,7 @@ import type {ValueOf} from 'type-fest';
 import {format} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
@@ -177,6 +178,7 @@ function createTransaction({
     const isExpenseReport = isMoneyRequestReport(report);
     let existingIOUReport: Report | undefined;
     let existingReportPreviewAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> | undefined;
+    const newTransactionFlagScope: NewTransactionFlagScope = new Map();
 
     for (const [index, receiptFile] of files.entries()) {
         const transaction = transactions.find((item) => item.transactionID === receiptFile.transactionID);
@@ -212,6 +214,7 @@ function createTransaction({
                 isDraftPolicy: false,
                 isDraftChatReport,
                 existingTransaction: transaction,
+                existingTransactionDraft: allTransactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 participantParams: {
                     payeeEmail: currentUserEmail,
                     payeeAccountID: currentUserAccountID,
@@ -289,6 +292,7 @@ function createTransaction({
                 draftTransactionIDs,
                 shouldGenerateTransactionThreadReport,
                 shouldDeferAutoSubmit,
+                newTransactionFlagScope,
                 isASAPSubmitBetaEnabled,
                 currentUserAccountIDParam: currentUserAccountID,
                 currentUserEmailParam: currentUserEmail ?? '',
@@ -776,6 +780,112 @@ function setMoneyRequestParticipantsFromReport(transactionID: string, report: On
         participants,
         participantsAutoAssigned,
     });
+}
+
+type MoveMoneyRequestDraftToSelfDMParams = {
+    transaction: OnyxEntry<Transaction>;
+    selfDMReport: OnyxEntry<Report>;
+    currentUserAccountID: number;
+
+    /** Workspace whose distance rates the self DM uses */
+    policyForMovingExpenses: OnyxEntry<Policy>;
+    lastSelectedDistanceRates: OnyxEntry<LastSelectedDistanceRates>;
+    personalPolicyOutputCurrency: string | undefined;
+};
+
+/** Puts a draft expense on the current user's self DM, where it is saved without a report. */
+function moveMoneyRequestDraftToSelfDM({
+    transaction,
+    selfDMReport,
+    currentUserAccountID,
+    policyForMovingExpenses,
+    lastSelectedDistanceRates,
+    personalPolicyOutputCurrency,
+}: MoveMoneyRequestDraftToSelfDMParams) {
+    if (!transaction?.transactionID) {
+        return;
+    }
+    setMoneyRequestParticipantsFromReport(transaction.transactionID, selfDMReport, currentUserAccountID);
+    setTransactionReport(transaction.transactionID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+
+    if (!isDistanceRequest(transaction)) {
+        return;
+    }
+    // The rate the expense picked up from a workspace does not exist outside it, so leaving it in place makes the Rate
+    // field read "Pending..." and the amount go blank once the expense is on the self DM. Re-resolve the rate the self
+    // DM itself uses, the same way starting a track distance expense does.
+    const selfDMRateID = DistanceRequestUtils.getCustomUnitRateID({
+        reportID: selfDMReport?.reportID,
+        isPolicyExpenseChat: false,
+        isTrackDistanceExpense: true,
+        policy: policyForMovingExpenses,
+        lastSelectedDistanceRates,
+        expenseDate: transaction.created,
+    });
+    setCustomUnitRateID(transaction.transactionID, selfDMRateID, transaction, policyForMovingExpenses, false, policyForMovingExpenses?.outputCurrency ?? personalPolicyOutputCurrency);
+}
+
+type SetMoneyRequestDistanceRateForWorkspaceParams = {
+    transaction: OnyxEntry<Transaction>;
+
+    /** Workspace the expense is headed to */
+    policy: OnyxEntry<Policy>;
+
+    /** Workspace chat the expense is headed to */
+    reportID: string | undefined;
+    lastSelectedDistanceRates: OnyxEntry<LastSelectedDistanceRates>;
+};
+
+/**
+ * Gives a draft distance expense a rate of the workspace it is headed to, unless its rate is already one of that
+ * workspace's. A rate from elsewhere does not exist on the workspace, and the form would show a rate error for it.
+ */
+function setMoneyRequestDistanceRateForWorkspace({transaction, policy, reportID, lastSelectedDistanceRates}: SetMoneyRequestDistanceRateForWorkspaceParams) {
+    if (!transaction?.transactionID) {
+        return;
+    }
+    const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
+    if (currentRateID && DistanceRequestUtils.getMileageRates(policy)[currentRateID]) {
+        return;
+    }
+    const workspaceRateID = DistanceRequestUtils.getCustomUnitRateID({
+        reportID,
+        isPolicyExpenseChat: true,
+        policy,
+        lastSelectedDistanceRates,
+        expenseDate: transaction.created,
+    });
+    setCustomUnitRateID(transaction.transactionID, workspaceRateID, transaction, policy, false, policy?.outputCurrency);
+}
+
+type ResetMoneyRequestCategoryAndTagForWorkspaceParams = {
+    transactionID: string;
+
+    /** Workspace the expense is headed to */
+    policy: OnyxEntry<Policy>;
+    isDistanceRequest: boolean;
+    isPerDiemRequest?: boolean;
+};
+
+/**
+ * Drops the category and tag of a draft expense that is headed to another workspace, where they don't exist. A distance
+ * or per diem expense takes that workspace's default category for its unit instead. The category's tax is cleared too.
+ */
+function resetMoneyRequestCategoryAndTagForWorkspace({
+    transactionID,
+    policy,
+    isDistanceRequest: isDistance,
+    isPerDiemRequest: isPerDiem = false,
+}: ResetMoneyRequestCategoryAndTagForWorkspaceParams) {
+    let defaultCategory = '';
+    if (isDistance) {
+        defaultCategory = getDistanceRateCustomUnit(policy)?.defaultCategory ?? '';
+    } else if (isPerDiem) {
+        defaultCategory = getPerDiemCustomUnit(policy)?.defaultCategory ?? '';
+    }
+    // No policy is passed, so the category's tax is cleared as well.
+    setMoneyRequestCategory(transactionID, defaultCategory, undefined);
+    setMoneyRequestTag(transactionID, '');
 }
 
 /** Get report policy id of IOU request */
@@ -1315,6 +1425,9 @@ export {
     setMoneyRequestParticipantsSyncedAccountIDs,
     getMoneyRequestParticipantsFromReport,
     setMoneyRequestParticipantsFromReport,
+    moveMoneyRequestDraftToSelfDM,
+    setMoneyRequestDistanceRateForWorkspace,
+    resetMoneyRequestCategoryAndTagForWorkspace,
     getIOURequestPolicyID,
     updateLastLocationPermissionPrompt,
     setMultipleMoneyRequestParticipantsFromReport,

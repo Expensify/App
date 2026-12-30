@@ -531,13 +531,15 @@ function useReconcileSelectionWithData({
                 // Copying `isEntireGroupSelected` would leave delete thinking the group is still fully covered
                 // after a new child lands in it (the create path bumps `count` without touching the selection).
                 if (reportKey) {
-                    // Only this group's rows, since reading the whole selection for every group takes seconds once hundreds of reports are selected.
-                    // The group's own key is read too, because the stamp also covers an entry stored under it.
-                    const groupSelection: SelectedTransactions = {};
-                    for (const key of [reportKey, ...(selectedRowKeysByGroupKey.get(reportKey) ?? []), ...(rowKeysListedByOtherGroups.get(reportKey) ?? [])]) {
+                    // Each report owns its expenses, so checking it only needs its own rows. Other groups can
+                    // share expenses or keep selected rows off the current page, so theirs also take in what is stored under
+                    // the group. Reading the whole selection instead would cost every group a pass over all the others' rows.
+                    const selectionForCoverage: SelectedTransactions = {};
+                    const storedKeys = isExpenseReportType ? [] : [reportKey, ...(selectedRowKeysByGroupKey.get(reportKey) ?? []), ...(rowKeysListedByOtherGroups.get(reportKey) ?? [])];
+                    for (const key of storedKeys) {
                         const selectedEntry = newTransactionList[key];
                         if (selectedEntry) {
-                            groupSelection[key] = selectedEntry;
+                            selectionForCoverage[key] = selectedEntry;
                         }
                     }
                     for (const transactionItem of transactionGroup.transactions) {
@@ -547,8 +549,8 @@ function useReconcileSelectionWithData({
                             continue;
                         }
                         const entryGroupKey = selectedEntry.groupKey ?? reportKey;
-                        groupSelection[listKey] = {...selectedEntry, groupKey: entryGroupKey};
-                        if (entryGroupKey !== reportKey) {
+                        selectionForCoverage[listKey] = {...selectedEntry, groupKey: entryGroupKey};
+                        if (!isExpenseReportType && entryGroupKey !== reportKey) {
                             const rowKeys = rowKeysListedByOtherGroups.get(entryGroupKey) ?? [];
                             rowKeys.push(listKey);
                             rowKeysListedByOtherGroups.set(entryGroupKey, rowKeys);
@@ -556,7 +558,7 @@ function useReconcileSelectionWithData({
                     }
 
                     const stampedSelection = stampGroupCoverageFlags({
-                        selectedTransactions: groupSelection,
+                        selectedTransactions: selectionForCoverage,
                         groupKey: reportKey,
                         groupCount,
                         loadedRows: transactionGroup.transactions,
