@@ -72,6 +72,7 @@ import type {SetRequired, TupleToUnion, ValueOf} from 'type-fest';
 
 /* eslint-disable max-lines */
 import {findFocusedRoute} from '@react-navigation/native';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {Str} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import lodashEscape from 'lodash/escape';
@@ -276,7 +277,6 @@ import {
     getConvertedAmount,
     getCurrency,
     getDescription,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     getDistanceInMeters,
     getExchangeRate,
     getFormattedCreated,
@@ -311,6 +311,7 @@ import {
     hasViolation,
     hasWarningTypeViolation,
     isCorporateCardTransaction,
+    isCorporateLiabilityCardTransaction,
     isDeletedTransaction,
     isDemoTransaction,
     isDistanceRequest,
@@ -2603,12 +2604,12 @@ function isOneTransactionReport(report: OnyxEntry<Report>): boolean {
 /*
  * Whether the report contains only one expense and the expense should be paid later
  */
-function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[] | undefined): boolean {
-    if ((!!transactions && transactions.length !== 1) || !isOneTransactionReport(report)) {
+function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[]): boolean {
+    if (transactions.length !== 1 || !isOneTransactionReport(report)) {
         return false;
     }
 
-    return isPayAtEndExpense(transactions?.[0] ?? getReportTransactions(report?.reportID).at(0));
+    return isPayAtEndExpense(transactions.at(0));
 }
 
 /**
@@ -3155,7 +3156,7 @@ function canIOUBePaid(
     bankAccountList: OnyxEntry<BankAccountList>,
     currentUserLogin: string,
     currentUserAccountID: number,
-    transactions: Transaction[] | undefined,
+    transactions: Transaction[],
     onlyShowPayElsewhere: boolean,
     isChatReportArchived: boolean,
     invoiceReceiverPolicy?: Policy,
@@ -3320,7 +3321,7 @@ function getBadgeFromIOUReport({
     const isReportPayer = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, false);
     const canBePaidNow =
         (isInvoiceReport(iouReport) || isReportPayer) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, false, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, false, isChatReportArchived, invoiceReceiverPolicy);
     if (canBePaidNow) {
         return CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -3330,7 +3331,7 @@ function getBadgeFromIOUReport({
     const canPayElsewhereActor = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, true);
     const canBePaidElsewhere =
         (isInvoiceReport(iouReport) || canPayElsewhereActor) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, true, isChatReportArchived, invoiceReceiverPolicy);
     if (canBePaidElsewhere) {
         return isPayOptional(iouReport) ? undefined : CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -6559,15 +6560,20 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
             return false;
         }
 
+        // The server rejects moving a company-liability card expense off a card statement report, so don't offer the move
+        const moneyRequestReportNameValuePairs = moneyRequestReport ? reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`] : undefined;
+        if (isCardStatementReportSelector(moneyRequestReportNameValuePairs) && isCorporateLiabilityCardTransaction(transaction)) {
+            return false;
+        }
+
         return (rules) => {
             // A missing report is never outstanding, so isReportOutstanding below would return false for it too
             if (!moneyRequestReport) {
                 return false;
             }
-            const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
             // The owner and manager logins aren't available here yet, so isAwaitingFirstLevelApproval falls back to the personal details store.
             // Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
-            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePair)) {
+            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePairs)) {
                 return false;
             }
 
@@ -6880,14 +6886,12 @@ function shouldShowRBRForMissingSmartscanFields(
 function getTransactionReportName({
     translate,
     convertToDisplayString,
-    getCurrencySymbol,
     reportAction,
     linkedTransaction,
     report,
 }: {
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     reportAction: OnyxEntry<ReportAction | OptimisticIOUReportAction>;
     linkedTransaction: OnyxEntry<Transaction>;
     report: OnyxEntry<Report>;
@@ -6927,17 +6931,9 @@ function getTransactionReportName({
         return getIOUReportActionDisplayMessage(translate, reportAction, convertToDisplayString, undefined, linkedTransaction);
     }
 
-    const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
-        transaction: linkedTransaction,
-        isPolicyExpenseChat: isFromExpenseReport,
-        policies: allPolicies,
-        translate,
-        getCurrencySymbol,
-    });
-
-    const amount = getTransactionAmount(displayTransaction, isFromExpenseReport, displayTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
-    const formattedAmount = convertToDisplayString(amount, getCurrency(displayTransaction)) ?? '';
-    const comment = getMerchantOrDescription(displayTransaction);
+    const amount = getTransactionAmount(linkedTransaction, isFromExpenseReport, linkedTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
+    const formattedAmount = convertToDisplayString(amount, getCurrency(linkedTransaction)) ?? '';
+    const comment = getMerchantOrDescription(linkedTransaction);
     return translate('iou.threadExpenseReportName', formattedAmount, Parser.htmlToText(comment));
 }
 
@@ -12618,7 +12614,7 @@ function getMoneyRequestOptions(
  * This function will be removed once the transition occurs in oldDot to new links.
  */
 // TODO: currentUserAccountID will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
-// eslint-disable-next-line @typescript-eslint/naming-convention
+// eslint-disable-next-line hosted/naming-convention
 function temporary_getMoneyRequestOptions(
     report: OnyxEntry<Report>,
     policy: OnyxEntry<Policy>,
@@ -15892,6 +15888,8 @@ function isSearchRelevantReportAction(action: OnyxInputOrEntry<ReportAction>): a
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.UNAPPROVED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.RETRACTED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REOPENED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARK_REIMBURSED_FROM_INTEGRATION) ||

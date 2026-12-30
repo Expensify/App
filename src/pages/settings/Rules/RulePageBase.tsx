@@ -9,6 +9,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import {useIsAppLoadPending} from '@hooks/useInFlightRequests';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
@@ -95,6 +96,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
     const [shouldUpdateMatchingTransactions, setShouldUpdateMatchingTransactions] = useState(false);
     const {isLoading, startWithLoading} = usePressLoading({isLoading: isSaving});
     const styles = useThemeStyles();
+    const isAppLoadPending = useIsAppLoadPending();
 
     useEffect(() => () => clearDraftRule(), []);
 
@@ -156,7 +158,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
     return (
         <RuleNotFoundPageWrapper
             hash={hash}
-            shouldPreventShow={isSaving}
+            shouldPreventShow={isSaving || isAppLoadPending}
         >
             <ScreenWrapper
                 testID={testID}
@@ -264,6 +266,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
                     isAlertVisible={shouldShowError && !!errorMessage}
                     message={errorMessage}
                     onSubmit={handleSubmit}
+                    isDisabled={isAppLoadPending}
                     isLoading={isLoading}
                     shouldShowLoadingImmediatelyOnPress={false}
                     enabledWhenOffline
