@@ -1,5 +1,14 @@
 // Typed require with explicit .ts path — matches the project's test-file convention.
 
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
+import type * as HadTabNavigationModule from '@libs/hadTabNavigation';
+import type * as IsEnterWhileCompositionModule from '@libs/KeyboardShortcut/isEnterWhileComposition';
+
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
+jest.mock('@libs/hadTabNavigation', () => jest.requireActual<typeof HadTabNavigationModule>('@libs/hadTabNavigation/index.web'));
+jest.mock('@libs/KeyboardShortcut/isEnterWhileComposition', () => jest.requireActual<typeof IsEnterWhileCompositionModule>('@libs/KeyboardShortcut/isEnterWhileComposition/index.web'));
+
 // Mocked so isEnterWhileComposition's Safari-specific keyCode===229 path can be exercised without a real Safari UA.
 let mockBrowser = 'other';
 jest.mock('@libs/Browser', () => ({
@@ -37,7 +46,7 @@ const {resetCycle: resetArbiter, tryClaim, Priorities} = require<{
 const {resetForTests: resetHadTabNavigation, setupHadTabNavigation} = require<{
     resetForTests: () => void;
     setupHadTabNavigation: () => void;
-}>('../../src/libs/hadTabNavigation.ts');
+}>('../../src/libs/hadTabNavigation/index.web.ts');
 const {
     captureTriggerForRoute,
     nominateTriggerFallback,

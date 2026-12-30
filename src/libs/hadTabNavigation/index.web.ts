@@ -1,17 +1,19 @@
+import {isTextFieldElement} from '@libs/FormElementUtils';
+import isHTMLElement from '@libs/isHTMLElement';
+
 import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
-import {isTextFieldElement} from './FormElementUtils';
-import isHTMLElement from './isHTMLElement';
+import type {GetHadTabNavigation, MarkHadTabNavigation, ResetForTests, SetupHadTabNavigation, TeardownHadTabNavigation} from './types';
 
 /** True when the user is keyboard-navigating; false when typing or using a mouse. Only Tab sets true; printable/typing keys clear it. */
 let hadTabNavigation = false;
 let teardown: (() => void) | null = null;
 
-function markHadTabNavigation(): void {
+const markHadTabNavigation: MarkHadTabNavigation = () => {
     hadTabNavigation = true;
-}
+};
 
-function setup(): void {
+const setupHadTabNavigation: SetupHadTabNavigation = () => {
     if (teardown || typeof document === 'undefined') {
         return;
     }
@@ -57,19 +59,17 @@ function setup(): void {
         document.removeEventListener('mousedown', pointerActivationHandler, true);
         teardown = null;
     };
-}
+};
 
-function teardownHadTabNavigation(): void {
+const teardownHadTabNavigation: TeardownHadTabNavigation = () => {
     teardown?.();
-}
+};
 
-function getHadTabNavigation(): boolean {
-    return hadTabNavigation;
-}
+const getHadTabNavigation: GetHadTabNavigation = () => hadTabNavigation;
 
-function resetForTests(): void {
+const resetForTests: ResetForTests = () => {
     hadTabNavigation = false;
-}
+};
 
 export default getHadTabNavigation;
-export {markHadTabNavigation, teardownHadTabNavigation, resetForTests, setup as setupHadTabNavigation};
+export {markHadTabNavigation, teardownHadTabNavigation, resetForTests, setupHadTabNavigation};

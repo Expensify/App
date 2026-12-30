@@ -1,5 +1,9 @@
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
 import type {EventHandler} from '@libs/KeyboardShortcut';
 import type * as BindHandlerToKeydownEventWebModule from '@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index';
+
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
 
 // Jest resolves the native build, which has no notion of focused elements, so the web one is loaded by its file name.
 const {default: bindHandlerToKeydownEvent} = jest.requireActual<typeof BindHandlerToKeydownEventWebModule>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.web.ts');

@@ -3,30 +3,14 @@
  * Only runs after Tab so a mouse click cannot start keyboard navigation,
  * which is the same split EmojiPickerMenu uses with isUsingKeyboardMovement.
  */
+import DomUtils from '@libs/DomUtils';
+import getHadTabNavigation from '@libs/hadTabNavigation';
+
 import CONST from '@src/CONST';
 
-import type {HostInstance} from 'react-native';
+import type {GetAdjacentHorizontalIndex, KeyDownEventTarget, MoveFocusWithArrowKey, ToolbarButtonSelector, ToolbarKeyDownEvent} from './types';
 
-import DomUtils from './DomUtils';
-import getHadTabNavigation from './hadTabNavigation';
-
-type KeyDownEventTarget = EventTarget | HostInstance | number;
-
-type ToolbarKeyModifiers = {
-    altKey?: boolean;
-    ctrlKey?: boolean;
-    metaKey?: boolean;
-    shiftKey?: boolean;
-};
-
-type ToolbarKeyDownEvent = ToolbarKeyModifiers & {
-    key?: string;
-    nativeEvent?: ToolbarKeyModifiers & {key?: string};
-    currentTarget?: KeyDownEventTarget | null;
-    preventDefault: () => void;
-};
-
-const TOOLBAR_BUTTON_SELECTOR = `[role="${CONST.ROLE.BUTTON}"]`;
+const TOOLBAR_BUTTON_SELECTOR: ToolbarButtonSelector = `[role="${CONST.ROLE.BUTTON}"]`;
 
 function getPressedKey(event: ToolbarKeyDownEvent): string {
     if (typeof event.key === 'string') {
@@ -46,7 +30,7 @@ function isHorizontalArrowKey(key: string): boolean {
  * Returns the next index in a horizontal toolbar for a left or right arrow key.
  * Movement wraps from one end to the other. Other keys keep the current index.
  */
-function getAdjacentHorizontalIndex(currentIndex: number, key: string, lastIndex: number): number {
+const getAdjacentHorizontalIndex: GetAdjacentHorizontalIndex = (currentIndex, key, lastIndex) => {
     if (key === CONST.KEYBOARD_SHORTCUTS.ARROW_RIGHT.shortcutKey) {
         return currentIndex >= lastIndex ? 0 : currentIndex + 1;
     }
@@ -54,7 +38,7 @@ function getAdjacentHorizontalIndex(currentIndex: number, key: string, lastIndex
         return currentIndex <= 0 ? lastIndex : currentIndex - 1;
     }
     return currentIndex;
-}
+};
 
 function canQueryToolbarButtons(node: KeyDownEventTarget | null | undefined): node is Node & ParentNode {
     return typeof node === 'object' && !!node && 'querySelectorAll' in node && typeof node.querySelectorAll === 'function';
@@ -129,15 +113,15 @@ function moveToolbarFocusWithArrowKey(event: ToolbarKeyDownEvent, toolbar: KeyDo
     }
 }
 
-function moveMiniToolbarFocusWithArrowKey(event: ToolbarKeyDownEvent): void {
+const moveMiniToolbarFocusWithArrowKey: MoveFocusWithArrowKey = (event) => {
     if (!getHadTabNavigation()) {
         return;
     }
 
     moveToolbarFocusWithArrowKey(event, event.currentTarget);
-}
+};
 
-function moveFullContextMenuFocusWithArrowKey(event: ToolbarKeyDownEvent): void {
+const moveFullContextMenuFocusWithArrowKey: MoveFocusWithArrowKey = (event) => {
     if (!getHadTabNavigation()) {
         return;
     }
@@ -160,7 +144,7 @@ function moveFullContextMenuFocusWithArrowKey(event: ToolbarKeyDownEvent): void 
     }
 
     moveToolbarFocusWithArrowKey(event, reactionRow);
-}
+};
 
 export default moveMiniToolbarFocusWithArrowKey;
 export {getAdjacentHorizontalIndex, moveFullContextMenuFocusWithArrowKey, TOOLBAR_BUTTON_SELECTOR};

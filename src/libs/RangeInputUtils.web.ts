@@ -22,7 +22,6 @@ type KeyModifiers = Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shif
 type KeyPress = KeyModifiers & Pick<KeyboardEvent, 'key'>;
 
 function isRangeInput(target: EventTarget | null | undefined): target is HTMLInputElement {
-    // `isHTMLElement` first, since `HTMLInputElement` doesn't exist on native, where `instanceof` would throw.
     return isHTMLElement(target) && target instanceof HTMLInputElement && target.type === 'range';
 }
 
