@@ -164,14 +164,15 @@ describe('tag visibility helpers', () => {
         {disabled: 'Sales and Engineering', tagListName: 'Department', tagNames: ['Sales', 'Engineering'], expected: [bob, carol]},
         {disabled: 'Apollo', tagListName: 'Project', tagNames: ['Apollo'], expected: []},
         {disabled: 'every Department tag', tagListName: 'Department', tagNames: ['Sales', 'Engineering', 'Marketing'], expected: [alice, bob, carol]},
-        {disabled: 'every Project tag', tagListName: 'Project', tagNames: ['Apollo', 'Gemini'], expected: []},
+        {disabled: 'every Project tag', tagListName: 'Project', tagNames: ['Apollo', 'Gemini'], expected: [alice, bob, carol]},
     ])('finds $expected without a tag when $disabled is disabled', ({tagListName, tagNames, expected}) => {
         // Given Bob can use Sales and Engineering, Carol only Sales, and nobody is restricted on Project
         // When the tags are about to be disabled
         const members = getMembersWithoutVisibleTags(policyTagLists[tagListName], tagNames, [alice, bob, carol]);
 
         // Then only the members left with no tag in that list are blocked. A member who keeps Project tags still needs
-        // a Department tag, so each list is checked on its own.
+        // a Department tag, so each list is checked on its own. Disabling a list's last tags blocks everyone even when
+        // nobody is restricted there, since the backend rejects that as well.
         expect(members).toEqual(expected);
     });
 

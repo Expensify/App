@@ -32,6 +32,8 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
+
 import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
@@ -46,6 +48,12 @@ jest.mock('@native-html/render', () => {
         RenderHTMLConfigProvider: ({children}: {children: React.ReactNode}) => children,
         RenderHTMLSource: () => <MockView />,
     };
+});
+
+// A tag list's bulk menu runs the chosen action once its popover has closed, which the real modal never reports under Jest.
+jest.mock('@components/Modal/ReanimatedModal', () => {
+    const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
+    return MockReanimatedModal;
 });
 
 const WorkspaceStack = createPlatformStackNavigator<WorkspaceSplitNavigatorParamList>();
@@ -142,7 +150,12 @@ describe('Disabling tags members can only use', () => {
         it.each([
             {description: 'blocks the disable on Control when a member would be left with no tag in the list', type: CONST.POLICY.TYPE.CORPORATE, isRestricted: true, shouldBlock: true},
             {description: 'lets Collect disable the tags', type: CONST.POLICY.TYPE.TEAM, isRestricted: true, shouldBlock: false},
-            {description: 'lets Control disable every tag of an optional list when nobody is restricted', type: CONST.POLICY.TYPE.CORPORATE, isRestricted: false, shouldBlock: false},
+            {
+                description: 'blocks Control from disabling the last tags of an optional list even when nobody is restricted',
+                type: CONST.POLICY.TYPE.CORPORATE,
+                isRestricted: false,
+                shouldBlock: true,
+            },
         ])('$description', async ({type, isRestricted, shouldBlock}) => {
             // Given optional Department tags that, when restricted, only the member can use, and a Project list they
             // can use freely, which doesn't help them pick a Department tag
@@ -207,8 +220,8 @@ describe('Disabling tags members can only use', () => {
             }
             await waitForBatchedUpdatesWithAct();
 
-            // Then a restriction on Control names the member and the list and keeps the tags enabled. Collect, or a
-            // Control list nobody is restricted on, disables them, since there's no visibility to update.
+            // Then Control names the member and the list and keeps the tags enabled without calling the API, restricted
+            // or not, since the backend rejects leaving a member with no tag in the list. Collect disables them.
             if (shouldBlock) {
                 expect(showMembersNeedTagModal).toHaveBeenCalledWith([MEMBER_ACCOUNT_ID], tagNames, TAG_LIST_NAME);
                 expect(setWorkspaceTagEnabled).not.toHaveBeenCalled();
