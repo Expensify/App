@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -91,6 +92,8 @@ function BusinessCentralBankAccountSelectPage({policy, route}: BusinessCentralBa
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, selectBankAccount, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -99,12 +102,12 @@ function BusinessCentralBankAccountSelectPage({policy, route}: BusinessCentralBa
             shouldBeBlocked={shouldBeBlocked}
             displayName="BusinessCentralBankAccountSelectPage"
             title={`workspace.businessCentral.advanced.${translationKey}.label`}
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={selectBankAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={selectedBankAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL}

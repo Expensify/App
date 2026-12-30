@@ -1,7 +1,7 @@
 import {decodeURIComponentSafely} from './Url';
 
 /**
- * Converts a file:// URI to the POSIX path that filesystem APIs (RNFS, ReactNativeBlobUtil) expect.
+ * Converts a file:// URI to the POSIX path that filesystem APIs (ReactNativeBlobUtil) expect.
  *
  * Only file:// URIs are percent-decoded. The share extension emits them encoded (NSURL absoluteString
  * on iOS, Uri.toString() on Android). Every other producer in the app stores raw decoded paths, so
