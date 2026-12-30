@@ -33,7 +33,9 @@ globals conflict with the app's. It isn't in the set of projects `npm run typech
 
 Covers the three calls in `.github/actions/javascript/proposalPoliceComment` that need judgment.
 Whether a comment follows the proposal template is decided in code by `isProposal`, so it needs no
-eval — `tests/unit/ProposalUtilsTest.ts` covers it for free.
+eval — `tests/unit/ProposalUtilsTest.ts` covers it for free. The same goes for the contributor details
+MelvinBot asks for: `isContributorDetails` recognizes that reply before the intent call, so it never
+reaches the model and `tests/tooling/isContributorDetails.test.ts` covers it.
 
 | Suite | What it guards |
 | --- | --- |
