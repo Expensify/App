@@ -7,10 +7,8 @@ import SearchAdvancedFiltersContent from '@components/Search/FilterComponents/Ad
 import SearchNLFilterContent from '@components/Search/FilterComponents/AdvancedFilters/SearchNLFilterContent';
 import useFilterPanesKeyboardNavigation from '@components/Search/hooks/useFilterPanesKeyboardNavigation';
 import useUpdateFilterQuery from '@components/Search/hooks/useUpdateFilterQuery';
-import type {SearchQueryJSON} from '@components/Search/types';
 import SpacerView from '@components/SpacerView';
 import Text from '@components/Text';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useAdvancedSearchFilters from '@hooks/useAdvancedSearchFilters';
 import {useDebounceWithControls} from '@hooks/useDebounce';
@@ -37,10 +35,12 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 
-import type {ComponentRef, Ref} from 'react';
+import type {ComponentRef} from 'react';
 
 import React, {Activity, useRef, useState} from 'react';
 import {View} from 'react-native';
+
+import type SearchAdvancedFiltersPopupProps from './types';
 
 import AmountFilterContentPopupWrapper from './AmountFilterContentPopupWrapper';
 import DateFilterContentPopupWrapper from './DateFilterContentPopupWrapper';
@@ -48,16 +48,6 @@ import ListFilterContentPopupWrapper from './ListFilterContentPopupWrapper';
 import MerchantFilterContentPopupWrapper from './MerchantFilterContentPopupWrapper';
 import ReportFieldFilterContentPopupWrapper from './ReportFieldFilterContentPopupWrapper';
 import TextInputFilterContentPopupWrapper from './TextInputFilterContentPopupWrapper';
-
-type SearchAdvancedFiltersPopupProps = {
-    queryJSON: SearchQueryJSON;
-
-    /** Closes the filters popover overlay */
-    closeOverlay: () => void;
-
-    /** Ref to the filter search input, so the popover can focus it once it has opened */
-    filterSearchInputRef?: Ref<BaseTextInputRef>;
-};
 
 /** Which filter contents are mounted and what each was given. */
 type MountedFilterState = {

@@ -8,8 +8,8 @@ function useEarlyRenewalConfirmation() {
     const {translate} = useLocalize();
     const {isIncentivizedPeriod} = useEarlyRenewalPeriod();
 
-    const showEarlyRenewalConfirmation = () => {
-        return showConfirmModal({
+    const showEarlyRenewalConfirmation = async () => {
+        await showConfirmModal({
             title: isIncentivizedPeriod ? translate('earlyRenewal.incentivizedTitle') : translate('earlyRenewal.title'),
             prompt: isIncentivizedPeriod ? translate('earlyRenewal.mobileClaimPrompt') : translate('earlyRenewal.mobileRenewPrompt'),
             confirmText: translate('common.buttonConfirm'),
