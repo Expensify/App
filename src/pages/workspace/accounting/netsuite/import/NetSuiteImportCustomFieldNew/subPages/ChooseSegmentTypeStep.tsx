@@ -7,16 +7,15 @@ import useLocalize from '@hooks/useLocalize';
 import useNetSuiteImportAddCustomSegmentFormSubmit from '@hooks/useNetSuiteImportAddCustomSegmentForm';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isRecord} from '@libs/ObjectUtils';
 import {isRequiredFulfilled} from '@libs/ValidationUtils';
 
 import NetSuiteCustomSegmentMappingPicker from '@pages/workspace/accounting/netsuite/import/NetSuiteImportCustomFieldNew/NetSuiteCustomSegmentMappingPicker';
 import type {CustomFieldSubPageWithPolicy} from '@pages/workspace/accounting/netsuite/types';
 
-import type CONST from '@src/CONST';
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/NetSuiteCustomFieldForm';
-
-import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
@@ -38,8 +37,13 @@ function ChooseSegmentTypeStep({onNext, setCustomSegmentType, isEditing, netSuit
 
     const handleSubmit = useNetSuiteImportAddCustomSegmentFormSubmit({
         fieldIds: STEP_FIELDS,
-        onNext: () => {
-            setCustomSegmentType?.(netSuiteCustomFieldFormValues[INPUT_IDS.SEGMENT_TYPE] as ValueOf<typeof CONST.NETSUITE_CUSTOM_RECORD_TYPES>);
+        onNext: (stepValues) => {
+            // Read the value just submitted: the draft from the last render can still hold the previous choice
+            const submittedType = isRecord(stepValues) ? stepValues[INPUT_IDS.SEGMENT_TYPE] : undefined;
+            const segmentType = Object.values(CONST.NETSUITE_CUSTOM_RECORD_TYPES).find((recordType) => recordType === submittedType);
+            if (segmentType) {
+                setCustomSegmentType?.(segmentType);
+            }
             onNext();
         },
         shouldSaveDraft: true,

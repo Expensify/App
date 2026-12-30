@@ -1,4 +1,4 @@
-import type {Chunk, Compiler, NormalModule} from '@rspack/core';
+import type {Chunk, Compiler} from '@rspack/core';
 
 import {rspack} from '@rspack/core';
 import path from 'path';
@@ -63,8 +63,8 @@ class ModuleInitTimingPlugin {
                 if (id === null) {
                     continue;
                 }
-                const resource = 'resource' in module ? (module as NormalModule).resource : undefined;
-                if (!resource) {
+                const resource = 'resource' in module ? module.resource : undefined;
+                if (!resource || typeof resource !== 'string') {
                     continue;
                 }
                 const relativePath = `./${path.relative(compiler.context, resource).replaceAll('\\', '/')}`;

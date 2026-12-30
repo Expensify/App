@@ -33,6 +33,7 @@ groupCurrency
 tag = "tag"i { return "tag"; }
 tagLevel = "tagLevel"i / "tag-level"i { return "tagLevel"; }
 tagParent = "tagParent"i / "tag-parent"i { return "tagParent"; }
+excludedViolations = ("excludedViolations"i / "excluded-violations"i) { return "excludedViolations"; }
 category = "category"i { return "category"; }
 vendor = "vendor"i { return "vendor"; }
 to = "to"i { return "to"; }
@@ -81,6 +82,9 @@ withdrawalStatus
 paidStatus
   = "paidStatus"
   / "paid-status"i { return "paidStatus"; }
+approvalChange
+  = "approvalChange"i { return "approvalChange"; }
+  / "approval-change"i { return "approvalChange"; }
 withdrawalID
   = "withdrawalID"i
   / "withdrawal-id"i { return "withdrawalID"; }

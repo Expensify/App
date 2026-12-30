@@ -235,7 +235,7 @@ function DynamicIOURequestStepSubrate({
                             items={validOptions}
                             sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.PER_DIEM_SUBRATE_FIELD}
                             onValueChange={(value) => {
-                                setSubrateValue(value as string);
+                                setSubrateValue(typeof value === 'string' ? value : undefined);
 
                                 // Focus the Quantity input after the subrate list closes.
                                 // TransitionTracker's callback fires synchronously inside Reanimated's animation

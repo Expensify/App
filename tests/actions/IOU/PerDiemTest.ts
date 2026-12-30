@@ -4,18 +4,21 @@ import type {PerDiemExpenseTransactionParams} from '@libs/actions/IOU/PerDiem';
 import {
     addSubrate,
     clearSubrates,
+    commitPerDiemExpense,
     computePerDiemExpenseAmount,
     getPerDiemExpenseInformation,
     getPerDiemExpensePolicyID,
     hasCompletePerDiemCustomUnit,
+    planPerDiemExpense,
     removeSubrate,
-    submitPerDiemExpense,
     submitPerDiemExpenseForSelfDM,
     updateSubrate,
 } from '@libs/actions/IOU/PerDiem';
 import type RequestMoneyParticipantParams from '@libs/actions/IOU/types/RequestMoneyParticipantParams';
+import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
+import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Policy, PolicyTagLists, RecentlyUsedTags, Report} from '@src/types/onyx';
@@ -66,6 +69,27 @@ const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
     [RORY_EMAIL]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
 };
 const TRANSACTION_ID = 'test-txn-1';
+
+type PerDiemExpenseInformation = Parameters<typeof planPerDiemExpense>[0];
+
+function planAndCommitPerDiemExpense(perDiemExpenseInformation: PerDiemExpenseInformation) {
+    const plan = planPerDiemExpense(perDiemExpenseInformation);
+    if (!plan) {
+        throw new Error('Expected the per diem expense to be planned');
+    }
+    commitPerDiemExpense(plan);
+}
+
+// These watchers live at module scope because no-multiple-api-calls counts API tokens in every enclosing function.
+// Neither replaces the method, so a committed write still applies its optimistic data to Onyx.
+
+function watchWrite() {
+    return jest.spyOn(API, 'write');
+}
+
+function watchWriteWhenReady() {
+    return jest.spyOn(API, 'writeWhenReady');
+}
 
 describe('PerDiem', () => {
     const currentUserPersonalDetails: CurrentUserPersonalDetails = {
@@ -1143,7 +1167,7 @@ describe('PerDiem', () => {
         });
     });
 
-    describe('submitPerDiemExpense', () => {
+    describe('planPerDiemExpense and commitPerDiemExpense', () => {
         it('should update policyRecentlyUsedTags when tag is provided', async () => {
             // Given a transaction with a tag
             const iouReportID = '2';
@@ -1193,7 +1217,7 @@ describe('PerDiem', () => {
             });
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
-            submitPerDiemExpense({
+            planAndCommitPerDiemExpense({
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1245,7 +1269,109 @@ describe('PerDiem', () => {
             expect(newPolicyRecentlyUsedTags[tagName].at(0)).toBe(transactionTag);
         });
 
+        function buildPerDiemExpenseInformation(overrides: Partial<PerDiemExpenseInformation> = {}): PerDiemExpenseInformation {
+            return {
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                currentUserAccountIDParam: currentUserPersonalDetails.accountID,
+                currentUserEmailParam: currentUserPersonalDetails.login ?? '',
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: true,
+                participantParams: {
+                    payeeEmail: currentUserPersonalDetails.login,
+                    payeeAccountID: currentUserPersonalDetails.accountID,
+                    participant: {},
+                },
+                report: {reportID: '1'},
+                transactionParams: {
+                    created: DateUtils.getDBTime(),
+                    currency: CONST.CURRENCY.USD,
+                    customUnit: {
+                        customUnitID: 'A',
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        customUnitRateID: 'B',
+                        subRates: [{id: '1', name: 'rate_a', quantity: 1, rate: 2}],
+                        attributes: {dates: {end: '', start: ''}},
+                    },
+                },
+                policyRecentlyUsedCurrencies: [],
+                policyParams: {policy: createRandomPolicy(1)},
+                quickAction: undefined,
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                policyTags: {},
+                formatPhoneNumber,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                rules: undefined,
+                ...overrides,
+            };
+        }
+
+        it('writes nothing while planning, and writes the expense at the planned transaction ID once the plan is committed', async () => {
+            // Given a complete per diem expense
+            const writeSpy = watchWrite();
+            const writeWhenReadySpy = watchWriteWhenReady();
+            const onyxWriteSpies = [
+                jest.spyOn(Onyx, 'merge'),
+                jest.spyOn(Onyx, 'set'),
+                jest.spyOn(Onyx, 'update'),
+                jest.spyOn(Onyx, 'multiSet'),
+                jest.spyOn(Onyx, 'mergeCollection'),
+                jest.spyOn(Onyx, 'setCollection'),
+            ];
+
+            try {
+                // When it is only planned
+                const plan = planPerDiemExpense(buildPerDiemExpenseInformation());
+                await waitForBatchedUpdates();
+                if (!plan) {
+                    throw new Error('Expected the per diem expense to be planned');
+                }
+
+                // Then no request is queued and nothing is in Onyx yet, so planning has no effect a caller could depend on
+                expect(writeSpy).not.toHaveBeenCalled();
+                expect(writeWhenReadySpy).not.toHaveBeenCalled();
+                for (const onyxWriteSpy of onyxWriteSpies) {
+                    expect(onyxWriteSpy).not.toHaveBeenCalled();
+                }
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`)).toBeUndefined();
+
+                // When the plan is committed
+                commitPerDiemExpense(plan);
+                await waitForBatchedUpdates();
+
+                // Then exactly one request goes out with the planned parameters, and the optimistic transaction lands at the planned ID
+                expect(writeWhenReadySpy).toHaveBeenCalledTimes(1);
+                expect(writeWhenReadySpy.mock.calls.at(0)?.at(0)).toBe(WRITE_COMMANDS.CREATE_PER_DIEM_REQUEST);
+                expect(writeWhenReadySpy.mock.calls.at(0)?.at(1)).toBe(plan.parameters);
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`))?.transactionID).toBe(plan.transactionID);
+            } finally {
+                writeSpy.mockRestore();
+                writeWhenReadySpy.mockRestore();
+                for (const onyxWriteSpy of onyxWriteSpies) {
+                    onyxWriteSpy.mockRestore();
+                }
+            }
+        });
+
+        it('returns no plan when the workspace is missing or the custom unit is incomplete', () => {
+            // Given one per diem expense without a workspace, and one whose custom unit has no sub-rates
+            const withoutWorkspace = buildPerDiemExpenseInformation({policyParams: {policy: undefined}});
+            const complete = buildPerDiemExpenseInformation();
+            const withoutSubRates = buildPerDiemExpenseInformation({
+                transactionParams: {...complete.transactionParams, customUnit: {...complete.transactionParams.customUnit, subRates: []}},
+            });
+
+            // When each is planned
+            const plans = [withoutWorkspace, withoutSubRates].map((perDiemExpenseInformation) => planPerDiemExpense(perDiemExpenseInformation));
+
+            // Then neither has a plan, so the caller can tell there is nothing to write and keep the draft
+            expect(plans).toEqual([undefined, undefined]);
+        });
+
         it('should use the UI-provided optimisticTransactionID as the created transaction reportID', async () => {
+            // Given a transaction ID the UI picked before submitting
             const iouReportID = '3';
             const policyID = 'B';
             const optimisticTransactionID = 'ui-provided-per-diem-99';
@@ -1283,41 +1409,10 @@ describe('PerDiem', () => {
             });
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
-            submitPerDiemExpense({
-                isVendorMatchingBetaEnabled: false,
-                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
-                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                currentUserAccountIDParam: currentUserPersonalDetails.accountID,
-                currentUserEmailParam: currentUserPersonalDetails.login ?? '',
-                hasViolations: false,
-                isASAPSubmitBetaEnabled: true,
-                participantParams,
-                report,
-                transactionParams: {
-                    created: DateUtils.getDBTime(),
-                    currency: CONST.CURRENCY.USD,
-                    customUnit: {
-                        customUnitID: 'A',
-                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
-                        customUnitRateID: 'B',
-                        subRates: [{id: '1', name: 'rate_a', quantity: 1, rate: 2}],
-                        attributes: {dates: {end: '', start: ''}},
-                    },
-                },
-                policyRecentlyUsedCurrencies: [],
-                policyParams: {
-                    policy: {...createRandomPolicy(1)},
-                },
-                quickAction: undefined,
-                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
-                policyTags,
-                optimisticTransactionID,
-                formatPhoneNumber,
-                delegateAccountID: undefined,
-                isTrackIntentUser: false,
-                rules: undefined,
-            });
+            // When the per diem expense is planned with that ID and committed
+            planAndCommitPerDiemExpense(buildPerDiemExpenseInformation({participantParams, report, policyTags, optimisticTransactionID}));
 
+            // Then the expense is saved at that ID, so whatever the UI already points at it keeps working
             await waitForBatchedUpdates();
             const transactions = await new Promise<OnyxCollection<Transaction>>((resolve) => {
                 const connection = Onyx.connectWithoutView({
@@ -1418,7 +1513,7 @@ describe('PerDiem', () => {
         });
     });
 
-    describe('submitPerDiemExpense with personalDetails', () => {
+    describe('planPerDiemExpense and commitPerDiemExpense with personalDetails', () => {
         it('should correctly submit per diem expense with personalDetails', async () => {
             // Given a valid per diem expense setup with personalDetails
             const iouReportID = '2';
@@ -1460,7 +1555,7 @@ describe('PerDiem', () => {
             });
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
-            submitPerDiemExpense({
+            planAndCommitPerDiemExpense({
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1512,7 +1607,7 @@ describe('PerDiem', () => {
             expect(perDiemTransactions.length).toBeGreaterThan(0);
         });
 
-        it('finalizes a deferred batch report state when submitPerDiemExpense is the last item', async () => {
+        it('finalizes a deferred batch report state when the per diem expense is the last item', async () => {
             // Given an Instant Submit workspace (ASAP beta off) and an open report created by an earlier deferred batch item
             const policyID = 'per-diem-batch-policy';
             const chatReportID = 'per-diem-batch-chat';
@@ -1550,7 +1645,7 @@ describe('PerDiem', () => {
             await waitForBatchedUpdates();
 
             // When the final per diem expense in the batch runs with shouldDeferAutoSubmit set to false
-            submitPerDiemExpense({
+            planAndCommitPerDiemExpense({
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,

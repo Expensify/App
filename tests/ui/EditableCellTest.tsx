@@ -25,6 +25,7 @@ import React, {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const ROUTE_KEY = 'expense-report-route';
@@ -38,7 +39,7 @@ jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@libs/Accessibility/blurActiveElement', () => jest.fn());
 
 // Jest resolves `.native` files, where Wide RHPs never show, so load the web hook.
-jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => jest.requireActual<Record<string, unknown>>('@hooks/useResponsiveLayoutOnWideRHP/index.ts'));
+jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => jest.requireActual<Record<string, unknown>>('@hooks/useResponsiveLayoutOnWideRHP/index.web.ts'));
 
 // The native provider doesn't export its state context, and the web one hits an import cycle with the styles in Jest.
 jest.mock('@components/WideRHPContextProvider', () => {
@@ -386,5 +387,27 @@ describe('EditableCell', () => {
         // Then the cell re-renders and becomes editable
         expect(mockedUseResponsiveLayout).toHaveBeenCalled();
         expect(await screen.findByTestId('mock-edit-button')).toBeOnTheScreen();
+    });
+
+    it('names the edit button after the cell, so each row reads differently', async () => {
+        // Given a cell that is described by its column and value
+        mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
+
+        // When the cell renders
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <EditableCell
+                    canEdit
+                    isEditing={false}
+                    onStartEditing={() => {}}
+                    accessibilityLabel="Name, Travel"
+                >
+                    <Text>Travel</Text>
+                </EditableCell>
+            </ComposeProviders>,
+        );
+
+        // Then the edit button reads the action followed by the cell's description instead of a bare "Edit"
+        expect(await screen.findByTestId('mock-edit-button')).toHaveProp('accessibilityLabel', `${translateLocal('common.edit')}, Name, Travel`);
     });
 });

@@ -1,3 +1,5 @@
+import {isRecord} from '@libs/ObjectUtils';
+
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
@@ -34,11 +36,10 @@ const isAtTabRootLevel = (name: string | undefined): boolean => !name || SCREENS
 
 // Deepest `screen` in a `{screen, params}` chain (e.g. WORKSPACE_NAV → WORKSPACE_SPLIT_NAV → WORKSPACE.INITIAL).
 const getPushTargetLeaf = (params: unknown): string | undefined => {
-    const p = params as {screen?: unknown; params?: unknown} | undefined;
-    if (typeof p?.screen !== 'string') {
+    if (!isRecord(params) || typeof params.screen !== 'string') {
         return undefined;
     }
-    return getPushTargetLeaf(p.params) ?? p.screen;
+    return getPushTargetLeaf(params.params) ?? params.screen;
 };
 
 type TabRouteLike = {
@@ -59,3 +60,4 @@ function isTabRouteAtRoot(route: TabRouteLike | undefined): boolean {
 }
 
 export default isTabRouteAtRoot;
+export {isAtTabRootLevel};

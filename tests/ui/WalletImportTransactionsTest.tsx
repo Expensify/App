@@ -128,6 +128,32 @@ describe('Wallet import transactions to an existing card', () => {
         expect(importTransactionsFromCSV).toHaveBeenCalledWith(SPREADSHEET, ACCOUNT_ID, CARD_ID, SAVED_LAYOUT, EXISTING_CARD_SETTINGS);
     });
 
+    it('blocks the import and shows the tag error for an oversized tag on a valid row', async () => {
+        // Given an existing card and a CSV with a mapped Tag column
+        await seedExistingCard({});
+        await Onyx.set(ONYXKEYS.IMPORTED_SPREADSHEET, {
+            ...SPREADSHEET,
+            data: [...SPREADSHEET.data, ['Tag', 'a'.repeat(CONST.API_TRANSACTION_TAG_MAX_LENGTH + 1)]],
+            columns: [...Object.values(SPREADSHEET.columns), CONST.CSV_IMPORT_COLUMNS.TAG],
+        });
+        render(
+            <TransactionsImportedPage
+                route={createMock<TransactionsImportedPageProps['route']>({name: SCREENS.SETTINGS.WALLET.TRANSACTIONS_IMPORTED, params: {cardID: String(CARD_ID)}})}
+                navigation={createMock<TransactionsImportedPageProps['navigation']>({})}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user tries to import the file
+        await act(async () => {
+            await jest.mocked(ImportSpreadsheetColumns).mock.lastCall?.[0].importFunction();
+        });
+
+        // Then validation stops the upload and tells the user which field needs fixing
+        expect(importTransactionsFromCSV).not.toHaveBeenCalled();
+        expect(jest.mocked(ImportSpreadsheetColumns).mock.lastCall?.[0].errors).toHaveProperty('tagTooLong', expect.any(String));
+    });
+
     it('uploads the bank statement with the stored account, card and custom card name', async () => {
         // Given a bank statement upload for a renamed card with no saved spreadsheet layout, since only those cards accept statements
         await seedExistingCard({});

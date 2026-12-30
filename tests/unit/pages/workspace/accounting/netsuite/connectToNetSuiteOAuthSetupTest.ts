@@ -28,19 +28,19 @@ describe('connectToNetSuiteOAuthSetup (native)', () => {
     });
 
     it('navigates to the in-app NetSuite setup screen', () => {
-        connectToNetSuiteOAuthSetup(POLICY_ID, ACCOUNT_ID, ENVIRONMENT_URL);
+        connectToNetSuiteOAuthSetup(POLICY_ID, ACCOUNT_ID, ENVIRONMENT_URL, undefined, undefined);
 
         expect(mockedNavigate).toHaveBeenCalledWith(ROUTES.POLICY_ACCOUNTING_NETSUITE_SETUP.getRoute(POLICY_ID, ACCOUNT_ID));
     });
 
     it('does not open an external browser tab', () => {
-        connectToNetSuiteOAuthSetup(POLICY_ID, ACCOUNT_ID, ENVIRONMENT_URL);
+        connectToNetSuiteOAuthSetup(POLICY_ID, ACCOUNT_ID, ENVIRONMENT_URL, undefined, undefined);
 
         expect(mockedOpenLink).not.toHaveBeenCalled();
     });
 
     it('leaves the RHP open so the setup screen it just pushed stays mounted', () => {
-        connectToNetSuiteOAuthSetup(POLICY_ID, ACCOUNT_ID, ENVIRONMENT_URL);
+        connectToNetSuiteOAuthSetup(POLICY_ID, ACCOUNT_ID, ENVIRONMENT_URL, undefined, undefined);
 
         expect(mockedDismissModal).not.toHaveBeenCalled();
     });
@@ -48,7 +48,7 @@ describe('connectToNetSuiteOAuthSetup (native)', () => {
     it('passes isMigration to the setup route when migrating a TBA connection to OAuth', () => {
         // Given a TBA → OAuth migration
         // When the OAuth setup is triggered with isMigration: true
-        connectToNetSuiteOAuthSetup(POLICY_ID, ACCOUNT_ID, ENVIRONMENT_URL, true);
+        connectToNetSuiteOAuthSetup(POLICY_ID, ACCOUNT_ID, ENVIRONMENT_URL, true, undefined);
 
         // Then the setup screen is opened with the migration flag so the backend knows to migrate
         expect(mockedNavigate).toHaveBeenCalledWith(ROUTES.POLICY_ACCOUNTING_NETSUITE_SETUP.getRoute(POLICY_ID, ACCOUNT_ID, true));

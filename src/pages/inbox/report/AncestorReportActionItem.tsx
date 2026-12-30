@@ -133,6 +133,7 @@ function AncestorReportActionItem({
             },
             isInNarrowPaneModal,
             canUserPerformWriteActionReportUtils(report, isArchived),
+            currentUserAccountID,
             ancestorParentReportActions,
         );
     };

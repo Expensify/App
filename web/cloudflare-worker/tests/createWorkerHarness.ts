@@ -32,7 +32,59 @@ const FAKE_WEB_BUILD: Record<string, string | Uint8Array> = {
     'service-worker.js.br': brotliCompressSync(SERVICE_WORKER),
     'workbox-01234567.js': 'self.fixtureWorkbox = true;',
     'version.json': '{"version":"1.0.0-0"}',
+    // The first path segments of the routes behind the navigation fixture's New Expensify paths, including some that Classic also serves
+    'routeFirstSegments.json': JSON.stringify([
+        'a',
+        'add-payment-card',
+        'auto-submit',
+        'avatar',
+        'bank-connection-complete',
+        'concierge',
+        'connection-complete',
+        'flag',
+        'home',
+        'home-page',
+        'inbox',
+        'keyboard-shortcuts',
+        'merge',
+        'policy',
+        'r',
+        'referral',
+        'reports',
+        'search',
+        'settings',
+        'sign-in-with-saml',
+        'statements',
+        'task-details',
+        'transition',
+        'travel',
+        'two-factor-auth',
+        'u',
+        'v',
+        'workspaces',
+    ]),
     '.well-known/apple-app-site-association': '{"applinks":{"details":[]}}',
+    '.well-known/assetlinks.json': '[]',
+    'ExpensifyNeue-Regular.bfe6e44ce4.woff2': 'font',
+    'apple-touch-icon.png': 'icon',
+    'canvaskit-0.41.1.wasm': 'wasm',
+    'cmaps/LICENSE': 'license',
+    'cmaps/78-EUC-H.bcmap': 'font map',
+    'css/AnnotationLayer.css': '.annotationLayer {}',
+    'css/TextLayer.css': '.textLayer {}',
+    'css/pdf.css': '.pdf {}',
+    'docs/index.html': '<!doctype html><title>Storybook fixture</title>',
+    'expensify-app-icon.svg': '<svg></svg>',
+    'favicon-concierge-unread.png': 'icon',
+    'favicon-unread.png': 'icon',
+    'favicon.png': 'icon',
+    'gib.js': 'self.fixtureGib = true;',
+    'manifest.json': '{}',
+    'module-names.json': '{}',
+    'og-preview-image.png': 'image',
+    'pdfs/sample.pdf': 'pdf',
+    'robots.txt': 'User-agent: *',
+    'sounds/done.mp3': 'sound',
 };
 
 type PreviousBuildFile = {
@@ -48,13 +100,15 @@ type PreviousBuildsEnv = {
 
 type WorkerHarness = {
     server: ReturnType<typeof createTestHarness>;
+    /** The fake build's directory, which the Worker serves as it is on disk. */
+    assetsDir: string;
     /** Stores files in the Worker's local PREVIOUS_BUILDS bucket, as a deploy of an earlier build would have. */
     addPreviousBuildFiles: (files: PreviousBuildFile[]) => Promise<void>;
     cleanup: () => Promise<void>;
 };
 
-function writeFakeWebBuild(assetsDir: string, omittedFiles: string[]) {
-    for (const [filePath, contents] of Object.entries(FAKE_WEB_BUILD)) {
+function writeFakeWebBuild(assetsDir: string, omittedFiles: string[], files: Record<string, string>) {
+    for (const [filePath, contents] of Object.entries({...FAKE_WEB_BUILD, ...files})) {
         if (omittedFiles.includes(filePath)) {
             continue;
         }
@@ -70,10 +124,13 @@ function writeFakeWebBuild(assetsDir: string, omittedFiles: string[]) {
  * override the assets directory, so this writes a temporary config that changes `main` and `assets.directory`, and
  * copies .assetsignore itself in place of the `build` command.
  */
-function createWorkerHarness(env?: 'test-staging' | 'staging' | 'production', {omittedFiles = [], vars = {}}: {omittedFiles?: string[]; vars?: Record<string, string>} = {}): WorkerHarness {
+function createWorkerHarness(
+    env?: 'test-staging' | 'staging' | 'production' | 'shared-staging' | 'shared-production',
+    {omittedFiles = [], files = {}, vars = {}}: {omittedFiles?: string[]; files?: Record<string, string>; vars?: Record<string, string>} = {},
+): WorkerHarness {
     const tempDir = mkdtempSync(path.join(tmpdir(), 'new-expensify-worker-'));
     const assetsDir = path.join(tempDir, 'dist');
-    writeFakeWebBuild(assetsDir, omittedFiles);
+    writeFakeWebBuild(assetsDir, omittedFiles, files);
 
     const {rawConfig} = experimental_readRawConfig({config: path.join(WORKER_DIR, 'wrangler.jsonc')});
     const {$schema: _schema, build: _build, ...config} = rawConfig;
@@ -91,6 +148,7 @@ function createWorkerHarness(env?: 'test-staging' | 'staging' | 'production', {o
     const workerName = (env ? rawConfig.env?.[env]?.name : undefined) ?? rawConfig.name ?? '';
     return {
         server,
+        assetsDir,
         addPreviousBuildFiles: async (files) => {
             const {PREVIOUS_BUILDS: previousBuilds} = await server.getWorker<PreviousBuildsEnv>(workerName).getEnv();
             if (!previousBuilds) {
@@ -108,3 +166,4 @@ function createWorkerHarness(env?: 'test-staging' | 'staging' | 'production', {o
 }
 
 export default createWorkerHarness;
+export {FAKE_WEB_BUILD};

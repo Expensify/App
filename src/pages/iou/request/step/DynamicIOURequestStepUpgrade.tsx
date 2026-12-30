@@ -32,7 +32,7 @@ import getAllMatchingQueryParams from '@libs/getAllMatchingQueryParams';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
-import {navigateToCreatedReportInReports} from '@libs/Navigation/helpers/getCreateReportRoute';
+import {getCreatedReportDestination, navigateToCreatedReportInReports} from '@libs/Navigation/helpers/getCreateReportRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
@@ -254,11 +254,13 @@ function DynamicIOURequestStepUpgrade({
             }
             case CONST.UPGRADE_PATHS.REPORTS:
                 if (action === CONST.IOU.ACTION.CREATE && policyID) {
-                    const {reportID: newReportID} = createReportForCurrentUser(policyID);
+                    // The report is opened from a reports search below, so that search's results get it too.
+                    const createdReportDestination = getCreatedReportDestination(currentUserPersonalDetails.accountID);
+                    const {reportID: newReportID} = createReportForCurrentUser(policyID, {additionalSnapshotHashes: createdReportDestination.additionalSnapshotHashes});
                     Navigation.goBack();
                     // Wait until the upgrade RHP is closed before opening the created report from Reports.
                     Navigation.setNavigationActionToMicrotaskQueue(() => {
-                        navigateToCreatedReportInReports(newReportID);
+                        navigateToCreatedReportInReports(newReportID, createdReportDestination);
                     });
                 } else {
                     Navigation.goBack();

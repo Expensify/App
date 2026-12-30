@@ -1,4 +1,4 @@
-import {useFeatureTrainingActions, useFeatureTrainingState} from '@components/FeatureTraining/context';
+import {useFeatureTrainingActions} from '@components/FeatureTraining/context';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -19,27 +19,13 @@ type ConfirmButtonProps = {
 };
 
 function ConfirmButton({children, sentryLabel, style}: ConfirmButtonProps) {
-    const {shouldShowLoadingImmediatelyOnPress, isCarousel, isLastPage} = useFeatureTrainingState();
-    const {handleConfirm, advance} = useFeatureTrainingActions();
-
-    const isNextPageAction = isCarousel && !isLastPage;
-
-    const onSubmit = () => {
-        if (isNextPageAction && advance) {
-            advance();
-            return;
-        }
-        handleConfirm();
-    };
-
-    const loading = isNextPageAction ? false : shouldShowLoadingImmediatelyOnPress;
+    const {handleConfirm} = useFeatureTrainingActions();
 
     return (
         <FormAlertWithSubmitButton
-            onSubmit={onSubmit}
+            onSubmit={handleConfirm}
             buttonText={children}
             enabledWhenOffline
-            shouldShowLoadingImmediatelyOnPress={loading}
             sentryLabel={sentryLabel}
             containerStyles={style}
         />

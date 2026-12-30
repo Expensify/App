@@ -208,6 +208,6 @@ describe('AncestorReportActionItem press', () => {
 
         // Then the navigation gets them in the RHP, where they tell whether a screen below shows the message inline, and nowhere else
         expect(navigateSpy).toHaveBeenCalledTimes(1);
-        expect(navigateSpy.mock.calls.at(0)?.at(3)).toEqual(expectedReportActions);
+        expect(navigateSpy.mock.calls.at(0)?.at(4)).toEqual(expectedReportActions);
     });
 });
