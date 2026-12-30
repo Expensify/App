@@ -13660,6 +13660,8 @@ const translations = {
             noWorkspacesMessage: 'There are no workspaces on this domain. A workspace is required to enable this restriction.',
             restrictDefaultLoginSelection: 'Restrict default login selection',
             restrictDefaultLoginSelectionDescription: 'Prevent members from changing their login email away from their company domain to avoid policy restrictions.',
+            strictlyEnforceWorkspaceRulesDisabledMessage:
+                "You can't strictly enforce workspace rules when the preferred workspace's Submissions setting is Instantly. Change it in that workspace's settings, or choose a different preferred workspace.",
             expensifyCardPreferredWorkspaceDisabledMessage:
                 'To enable this setting, please first enable a preferred workspace and set up an Expensify Card or a company card feed on your domain.',
             findGroup: 'Find group',
