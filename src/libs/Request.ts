@@ -12,8 +12,10 @@ import {getCurrentActiveServerState} from './ApiUtils';
 import isStartupNetworkRequest from './AppStartupNetworkRequest';
 import HttpUtils from './HttpUtils';
 import Log from './Log';
+import canRenewExpiredSession from './Network/canRenewExpiredSession';
 import enhanceParameters from './Network/enhanceParameters';
 import {getAuthTokenType, hasReadRequiredDataFromStorage} from './Network/NetworkStore';
+import PrefetchQueries from './Prefetch/PrefetchQueries';
 import {cancelSpan, endSpanWithAttributes} from './telemetry/activeSpans';
 import {endOperation, startOperation} from './telemetry/frameDrops/frameDropTimeline';
 import getRequestPhaseSpanNames, {getNextRequestPhaseAttempt, getRequestPhaseApplyAttributes} from './telemetry/measuredRequestPhaseCommands';
@@ -55,6 +57,11 @@ function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response
             authTokenType: getAuthTokenType(),
             server: getCurrentActiveServerState().activeServer,
         });
+
+        // The server would answer with a 407, so reauthenticate without waiting for it. Prefetched commands get a new authToken natively, so their answer may already be here.
+        if (canRenewExpiredSession() && shouldReauthenticate(request) && !request.data?.authToken && !PrefetchQueries.has(request.command)) {
+            return Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+        }
         return HttpUtils.xhr(request.command, finalParameters, request.type, request.shouldUseSecure, request.initiatedOffline);
     });
 }
