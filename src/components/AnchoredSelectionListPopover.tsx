@@ -1,3 +1,4 @@
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSelectionListPopoverLayout from '@hooks/useSelectionListPopoverLayout';
 
 import CONST from '@src/CONST';
@@ -83,6 +84,10 @@ function AnchoredSelectionListPopover({
 }: AnchoredSelectionListPopoverProps) {
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
 
+    // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout because the container becomes a bottom sheet by screen width, also inside the RHP
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
+    const {isSmallScreenWidth} = useResponsiveLayout();
+
     const {popoverDimensions, innerContainerStyle, outerStyle, avoidKeyboard, contentStyle} = useSelectionListPopoverLayout({
         optionCount,
         isSearchable,
@@ -107,6 +112,8 @@ function AnchoredSelectionListPopover({
             shouldEnableNewFocusManagement
             shouldMeasureAnchorPositionFromTop={shouldMeasureAnchorPositionFromTop}
             shouldDisplayBelowModals
+            // Back closes the bottom sheet and leaves the screen under it, with what the user entered there
+            shouldHandleNavigationBack={isSmallScreenWidth}
             enableEdgeToEdgeBottomSafeAreaPadding
             avoidKeyboard={avoidKeyboard}
             outerStyle={outerStyle}
