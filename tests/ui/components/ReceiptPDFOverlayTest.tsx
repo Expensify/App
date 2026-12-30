@@ -1,13 +1,20 @@
 import {act, render, renderHook, screen, waitFor} from '@testing-library/react-native';
 
 import {useSharedReceiptPDFSource} from '@components/PDFView/sharedReceiptPDF.web';
+import useStoredPDFSource from '@components/PDFView/useStoredPDFSource.web';
 import type ReceiptPDFOverlayProps from '@components/ReportActionItem/ReceiptPDFOverlay/types';
 
+import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {ComponentType, ReactNode} from 'react';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import createMock from '../../utils/createMock';
+import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 type MockThumbnailProps = {
     pageNumber: number;
@@ -16,7 +23,17 @@ type MockThumbnailProps = {
     onRenderError?: () => void;
 };
 
+type MockDocumentProps = {
+    file: string;
+    options: {cMapUrl: string};
+    children: ReactNode;
+    onLoadSuccess?: (document: typeof mockLoadedDocument) => void;
+    onPassword?: () => void;
+};
+
 const mockRenderedThumbnails: MockThumbnailProps[] = [];
+// Every file and options object the overlay asked react-pdf to load. A new one of either makes it load again
+const mockLoads = new Set<unknown>();
 const mockLoadedDocument = {
     getData: jest.fn(async () => new Uint8Array([1, 2, 3])),
     numPages: 2,
@@ -25,12 +42,16 @@ const mockLoadedDocument = {
 const mockPageSize = {originalWidth: 300, originalHeight: 900};
 let mockIsPasswordProtected = false;
 
+// The mocked document below never asks for bytes, so an empty constructor is enough
+jest.mock('react-pdf', () => ({pdfjs: {PDFDataRangeTransport: jest.fn()}}));
+
 jest.mock('@components/PDFThumbnail', () => {
     const {useEffect} = jest.requireActual<typeof React>('react');
     const {Text: MockText} = jest.requireActual<{
         Text: ComponentType<{children: ReactNode}>;
     }>('react-native');
-    function MockDocument({children, onLoadSuccess, onPassword}: {children: ReactNode; onLoadSuccess?: (document: typeof mockLoadedDocument) => void; onPassword?: () => void}) {
+    function MockDocument({file, options, children, onLoadSuccess, onPassword}: MockDocumentProps) {
+        mockLoads.add(file).add(options);
         useEffect(() => {
             if (mockIsPasswordProtected) {
                 onPassword?.();
@@ -87,7 +108,7 @@ class MockResizeObserver {
     disconnect() {}
 }
 
-function renderOverlay(props: Omit<ReceiptPDFOverlayProps, 'sourceURL'>) {
+function renderOverlay(props: Partial<ReceiptPDFOverlayProps>) {
     // createNodeMock gives the container's ref a node to observe, as the DOM would
     return render(
         <ReceiptPDFOverlay
@@ -109,6 +130,7 @@ describe('ReceiptPDFOverlay', () => {
 
     beforeEach(() => {
         mockRenderedThumbnails.length = 0;
+        mockLoads.clear();
         mockIsPasswordProtected = false;
         mockLoadedDocument.numPages = 2;
         mockPageSize.originalWidth = 300;
@@ -336,5 +358,108 @@ describe('ReceiptPDFOverlay', () => {
                 Reflect.deleteProperty(URL, name);
             }
         }
+    });
+
+    describe('with a protected receipt', () => {
+        const PROTECTED_URL = `${CONFIG.EXPENSIFY.EXPENSIFY_URL}receipts/w_receipt.pdf`;
+        const originalDescriptors = [
+            [global, 'Response', Object.getOwnPropertyDescriptor(global, 'Response')],
+            [window, 'caches', Object.getOwnPropertyDescriptor(window, 'caches')],
+            [URL, 'createObjectURL', Object.getOwnPropertyDescriptor(URL, 'createObjectURL')],
+            [URL, 'revokeObjectURL', Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')],
+        ] as const;
+        const storedFiles = new Map<string, unknown>();
+        let fetchPDF: jest.SpyInstance<ReturnType<typeof fetch>, Parameters<typeof fetch>>;
+
+        // The full-screen viewer looks for the overlay's bytes first and for a stored file second
+        const openViewer = (token: string) => renderHook(() => useStoredPDFSource(useSharedReceiptPDFSource(`${PROTECTED_URL}?encryptedAuthToken=${token}`, true)));
+
+        beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+        beforeEach(async () => {
+            const bytes = Uint8Array.from('%PDF-1.7', (character) => character.charCodeAt(0));
+            const file = {arrayBuffer: () => Promise.resolve(bytes.buffer), blob: () => Promise.resolve(createMock<Blob>({}))};
+            storedFiles.clear();
+            const cache = {
+                match: (key: string) => Promise.resolve(storedFiles.get(key)),
+                put: (key: string, response: unknown) => {
+                    storedFiles.set(key, response);
+                    return Promise.resolve();
+                },
+            };
+            Object.defineProperty(global, 'Response', {value: jest.fn(() => file), configurable: true, writable: true});
+            Object.defineProperty(window, 'caches', {value: {open: () => Promise.resolve(cache)}, configurable: true, writable: true});
+            Object.defineProperty(URL, 'createObjectURL', {value: () => 'blob:receipt-copy', configurable: true, writable: true});
+            Object.defineProperty(URL, 'revokeObjectURL', {value: jest.fn(), configurable: true, writable: true});
+            fetchPDF = jest.spyOn(global, 'fetch').mockImplementation(() => Promise.resolve(createMock<Response>({ok: true, arrayBuffer: file.arrayBuffer})));
+            await Onyx.set(ONYXKEYS.SESSION, {encryptedAuthToken: 'first'});
+            await waitForBatchedUpdates();
+        });
+
+        afterEach(async () => {
+            fetchPDF.mockRestore();
+            for (const [target, name, descriptor] of originalDescriptors) {
+                if (descriptor) {
+                    Object.defineProperty(target, name, descriptor);
+                } else {
+                    Reflect.deleteProperty(target, name);
+                }
+            }
+            await Onyx.clear();
+        });
+
+        it('shares one download with the full-screen viewer, and needs none on the next visit', async () => {
+            // Given a receipt opened for the first time in the expense panel
+            const firstVisit = renderOverlay({sourceURL: PROTECTED_URL, isAuthTokenRequired: true});
+            await waitFor(() => expect(storedFiles.size).toBe(1));
+            expect(screen.getByText('page-1')).toBeTruthy();
+
+            // When the full-screen viewer opens the same receipt
+            const viewer = openViewer('first');
+            await waitFor(() => expect(viewer.result.current.file).toBe('blob:receipt-copy'));
+
+            // Then both used the same download
+            expect(fetchPDF).toHaveBeenCalledTimes(1);
+            expect(fetchPDF.mock.calls.at(0)?.[0]).toBe(`${PROTECTED_URL}?encryptedAuthToken=first`);
+
+            // When the expense is closed and opened again
+            viewer.unmount();
+            firstVisit.unmount();
+            renderOverlay({sourceURL: PROTECTED_URL, isAuthTokenRequired: true});
+            await act(async () => {
+                await waitForBatchedUpdates();
+            });
+
+            // Then the receipt is drawn from the cache
+            expect(screen.getByText('page-1')).toBeTruthy();
+            expect(fetchPDF).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps the drawn page when the session is renewed, and lends it under the new URL', async () => {
+            // Given a single-page landscape receipt on screen, centered in its frame
+            mockLoadedDocument.numPages = 1;
+            mockPageSize.originalWidth = 900;
+            mockPageSize.originalHeight = 300;
+            renderOverlay({sourceURL: PROTECTED_URL, isAuthTokenRequired: true});
+            await waitFor(() => expect(storedFiles.size).toBe(1));
+            const loads = [...mockLoads];
+            const pageTop = getPageTop();
+
+            // When the session gets a new token
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'second'});
+                await waitForBatchedUpdates();
+            });
+
+            // Then react-pdf has nothing new to load, and the page is still centered
+            expect([...mockLoads]).toEqual(loads);
+            expect(mockLoads.size).toBe(2);
+            expect(getPageTop()).toBe(pageTop);
+
+            // And the full-screen viewer, which now asks for the new URL, still gets the overlay's bytes
+            const viewer = openViewer('second');
+            await waitFor(() => expect(viewer.result.current.file).toBe('blob:receipt-copy'));
+            expect(fetchPDF).toHaveBeenCalledTimes(1);
+        });
     });
 });

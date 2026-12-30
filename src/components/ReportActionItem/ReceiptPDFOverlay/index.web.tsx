@@ -1,6 +1,7 @@
-import {Document, PDF_DOCUMENT_OPTIONS, Thumbnail} from '@components/PDFThumbnail';
+import {Document, Thumbnail} from '@components/PDFThumbnail';
 import type {SharedReceiptDocument} from '@components/PDFView/sharedReceiptPDF';
 import {shareReceiptPDF} from '@components/PDFView/sharedReceiptPDF';
+import useStoredPDFSource from '@components/PDFView/useStoredPDFSource';
 
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -138,7 +139,10 @@ function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure
         // eslint-disable-next-line react-hooks/exhaustive-deps -- Run once on mount; canvas limits are one-time browser measurements that don't change
     }, []);
 
-    const fileURL = isAuthTokenRequired ? addEncryptedAuthTokenToURL(sourceURL, session?.encryptedAuthToken ?? '') : sourceURL;
+    const signedURL = isAuthTokenRequired ? addEncryptedAuthTokenToURL(sourceURL, session?.encryptedAuthToken ?? '') : sourceURL;
+    const {file, options} = useStoredPDFSource(signedURL);
+    // A renewed session changes the signed URL, but not the file that is already open
+    const fileURL = file ?? signedURL;
 
     // Track which URL failed so hasFailed resets automatically when fileURL changes (e.g. after auth token refresh),
     // mirroring the pattern in ThumbnailImage. No useEffect needed — the comparison runs synchronously during render.
@@ -164,8 +168,8 @@ function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure
         if (!loadedDocument) {
             return;
         }
-        return shareReceiptPDF(fileURL, loadedDocument);
-    }, [fileURL, loadedDocument]);
+        return shareReceiptPDF(signedURL, loadedDocument);
+    }, [signedURL, loadedDocument]);
 
     // If the PDF can't be rendered, fall back to the thumbnail underneath by rendering nothing.
     if (hasFailed) {
@@ -199,7 +203,7 @@ function ReceiptPDFOverlay({sourceURL, isAuthTokenRequired = true, onLoadFailure
                 {oversampleWidth > 0 && (
                     <Document
                         file={fileURL}
-                        options={PDF_DOCUMENT_OPTIONS}
+                        options={options}
                         loading={null}
                         error={null}
                         onLoadSuccess={(document: SharedReceiptDocument & {numPages: number}) => {

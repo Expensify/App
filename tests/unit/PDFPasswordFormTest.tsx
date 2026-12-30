@@ -19,7 +19,7 @@ type MockPDFPreviewerProps = {
 };
 
 jest.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs', () => '', {virtual: true});
-jest.mock('react-pdf', () => ({pdfjs: {GlobalWorkerOptions: {}}}));
+jest.mock('react-pdf', () => ({pdfjs: {GlobalWorkerOptions: {}, PDFDataRangeTransport: class {}}}));
 // The real previewer asks for the password form only after it loads a protected file
 jest.mock('react-fast-pdf', () => ({
     PDFPreviewer: ({renderPasswordForm}: MockPDFPreviewerProps) => renderPasswordForm({isPasswordInvalid: false, onSubmit: jest.fn(), onPasswordChange: jest.fn()}),

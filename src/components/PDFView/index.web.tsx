@@ -40,6 +40,7 @@ import type {PDFViewProps} from './types';
 import focusPDFScrollerWhenReady from './focusPDFScrollerWhenReady';
 import PDFPasswordForm from './PDFPasswordForm';
 import {useSharedReceiptPDFSource} from './sharedReceiptPDF';
+import useStoredPDFSource from './useStoredPDFSource';
 
 const LOADING_THUMBNAIL_HEIGHT = 250;
 const LOADING_THUMBNAIL_WIDTH = 250;
@@ -159,7 +160,7 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
 }
 
 function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
-    const file = useSharedReceiptPDFSource(sourceURL, !!isUsedInAttachmentModal && !isUsedAsChatAttachment);
+    const sharedSource = useSharedReceiptPDFSource(sourceURL, !!isUsedInAttachmentModal && !isUsedAsChatAttachment);
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -176,7 +177,9 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const containerRef = useRef<ComponentRef<typeof View>>(null);
     const actions = useAttachmentCarouselPagerActions();
     const httpHeaders = getAPIAuthorizationHeader(sourceURL, authToken);
-    const documentOptions = httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS;
+    // Only the viewer sends the header a file from the API needs, so it downloads that one itself
+    const {file, options} = useStoredPDFSource(sharedSource, !httpHeaders);
+    const documentOptions = httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : options;
 
     /**
      * On small screens notify parent that the keyboard has opened or closed.

@@ -22,6 +22,7 @@ type PreviewProps = {
 const mockPreview = jest.fn<null, [PreviewProps]>(() => null);
 let mockScaleChanged: (scale: number) => void;
 
+jest.mock('react-pdf', () => ({pdfjs: {PDFDataRangeTransport: class {}}}));
 jest.mock('react-fast-pdf', () => ({PDFPreviewer: (props: PreviewProps) => mockPreview(props)}));
 jest.mock('@userActions/CanvasSize', () => ({retrieveMaxCanvasArea: jest.fn(), retrieveMaxCanvasHeight: jest.fn(), retrieveMaxCanvasWidth: jest.fn()}));
 jest.mock('@libs/Browser', () => ({...jest.requireActual<typeof Browser>('@libs/Browser'), isMobile: () => true}));
