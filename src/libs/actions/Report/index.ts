@@ -9620,7 +9620,9 @@ function buildOptimisticChangePolicyData({
     const sourceCurrency = report.currency;
     const destinationCurrency = policy.outputCurrency;
     const isReportCurrencyChanged = !!sourceCurrency && !!destinationCurrency && sourceCurrency !== destinationCurrency;
-    const staleConversionData = getStaleConversionOnyxData(activeReportTransactions, updatedReportTransactions, isReportCurrencyChanged);
+    // Without a report currency, nothing says which currency the conversions are in, so they are treated as stale.
+    const hasStaleConversionCurrency = !!destinationCurrency && sourceCurrency !== destinationCurrency;
+    const staleConversionData = getStaleConversionOnyxData(activeReportTransactions, updatedReportTransactions, hasStaleConversionCurrency);
     optimisticData.push(...staleConversionData.optimisticData);
     successData.push(...staleConversionData.successData);
     failureData.push(...staleConversionData.failureData);
