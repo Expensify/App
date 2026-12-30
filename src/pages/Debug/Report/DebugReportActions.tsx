@@ -83,6 +83,7 @@ function DebugReportActions({reportID}: DebugReportActionsProps) {
                     isReportArchived,
                     formatPhoneNumber,
                     reportIDToName,
+                    accountIDToName,
                 }).messageText ?? translate('report.noActivityYet'),
             );
         }
