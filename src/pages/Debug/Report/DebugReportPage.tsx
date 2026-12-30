@@ -1,17 +1,18 @@
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useGuideAccountIDs from '@hooks/useGuideAccountIDs';
+import useIsReportEmpty from '@hooks/useIsReportEmpty';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
-import {useDerivedIsEmptyReport, useReportAttributesByID} from '@hooks/useReportAttributes';
+import {useReportAttributesByID} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -96,7 +97,7 @@ function DebugReportPage({
     const isReportArchived = useReportIsArchived(reportID);
     const guideAccountIDs = useGuideAccountIDs();
     const hasGuidesEmails = hasExpensifyGuidesEmails(Object.keys(report?.participants ?? {}).map(Number), guideAccountIDs);
-    const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
+    const derivedIsEmptyReport = useIsReportEmpty(reportID);
 
     let metadata: Metadata[];
     if (!report) {
@@ -290,10 +291,7 @@ function DebugReportPage({
         >
             {({safeAreaPaddingBottomStyle}) => (
                 <View style={[styles.flex1, safeAreaPaddingBottomStyle]}>
-                    <HeaderWithBackButton
-                        title={`${translate('debug.debug')} - ${translate('debug.report')}`}
-                        onBackButtonPress={Navigation.goBack}
-                    />
+                    <HeaderWithBackButtonAndTitle title={`${translate('debug.debug')} - ${translate('debug.report')}`} />
                     <DebugTabNavigator
                         id={CONST.DEBUG.FORMS.REPORT}
                         routes={routes}

@@ -97,6 +97,24 @@ Who can pay reports depends on whether a business bank account is connected:
 
 ---
 
+## How to collect bank account details for reimbursement outside Expensify
+
+If you reimburse members through payroll or another payment system, enable **Collect bank account details** to gather their bank details in New Expensify. Collection-only accounts cannot be used for direct reimbursement through Expensify. Enabling collection does not send a payment.
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Workflows > Payments**.
+2. Enable **Collect bank account details**.
+3. Select **Business bank account countries**.
+4. Choose the countries where your business has bank accounts and can reimburse members locally.
+5. Select **Save**.
+
+These countries determine when members can provide local transfer details, where supported. Members provide international wire details if a workspace collecting their details cannot reimburse locally in their bank's country. This can happen even when you select the country here, if another collecting workspace does not include it. This setting does not expand Expensify's direct-reimbursement coverage or restrict which member countries can provide details. Countries associated with connected withdrawal accounts stay selected and cannot be removed.
+
+Members provide their own bank details; you do not enter their details on this page. Learn how members [provide bank details for reimbursement outside Expensify](/articles/new-expensify/wallet-and-payments/Connect-a-Personal-Bank-Account).
+
+You can configure collection and business bank account countries here without switching to Expensify Classic. The existing bank-detail export process is unchanged.
+
+---
+
 ## How to choose who pays currency conversion fees
 
 For cross-border reimbursements, the **Currency conversion fees** setting in the **Payments** section controls whether your company or your employee absorbs the foreign exchange (FX) rate difference and conversion fee when a reimbursement is paid in a currency other than your workspace currency.

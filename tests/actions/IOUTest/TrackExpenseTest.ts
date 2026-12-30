@@ -6,6 +6,7 @@ import {
     convertBulkTrackedExpensesToIOU,
     deleteTrackExpense,
     getDeleteTrackExpenseInformation,
+    getNavigationUrlAfterTrackExpenseDelete,
     getTrackExpenseInformation,
     hasManualDistanceOverride,
     planTrackExpense,
@@ -3015,6 +3016,7 @@ describe('actions/IOU/TrackExpense', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -3132,6 +3134,7 @@ describe('actions/IOU/TrackExpense', () => {
                 hasReportActions: true,
                 reportID: thread.reportID,
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 participants,
                 personalDetails: allPersonalDetails,
                 newReportObject: thread,
@@ -3359,10 +3362,12 @@ describe('actions/IOU/TrackExpense', () => {
 
         afterEach(PusherHelper.teardown);
 
-        it('should call API.write with delete money request onyx data for selfDM track expenses and return the parent report route in single transaction view', () => {
-            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+        it('should call API.writeWhenReady with delete money request onyx data for selfDM track expenses', () => {
+            // Given: a tracked expense in the self DM
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
 
-            const result = deleteTrackExpense({
+            // When: it is deleted
+            deleteTrackExpense({
                 isArchivedIOUReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionThreadReport: thread,
@@ -3378,7 +3383,6 @@ describe('actions/IOU/TrackExpense', () => {
                 chatIOUReport: undefined,
                 transactions: {},
                 violations: {},
-                isSingleTransactionView: true,
                 isChatReportArchived: false,
                 isChatIOUReportArchived: false,
                 allTransactionViolationsParam: {},
@@ -3386,7 +3390,7 @@ describe('actions/IOU/TrackExpense', () => {
                 currentUserEmail: TEST_USER_LOGIN,
             });
 
-            expect(result).toBe(ROUTES.REPORT_WITH_ID.getRoute(selfDMReport.reportID));
+            // Then: the delete is sent for that expense
             expect(writeSpy).toHaveBeenCalledWith(
                 WRITE_COMMANDS.DELETE_MONEY_REQUEST,
                 expect.objectContaining({
@@ -3398,6 +3402,7 @@ describe('actions/IOU/TrackExpense', () => {
                     successData: expect.any(Array),
                     failureData: expect.any(Array),
                 }),
+                expect.any(Function),
             );
 
             // Then: the passed thread is cleared on success and restored on failure, so a failed delete doesn't lose it
@@ -3408,12 +3413,11 @@ describe('actions/IOU/TrackExpense', () => {
             writeSpy.mockRestore();
         });
 
-        it('should use the passed transaction thread for non-selfDM track expenses and return the IOU report route in single transaction view', () => {
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.write once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
-            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+        it('should use the passed transaction thread for non-selfDM track expenses', () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.writeWhenReady once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
 
-            // Given: a policy expense chat (not a self DM) with an expense report holding two expenses, so the report itself is kept.
-            // The thread is only passed as a param, which is the branch where getNavigationUrlAfterTrackExpenseDelete used to look it up itself.
+            // Given: a policy expense chat (not a self DM) with an expense report holding two expenses, so the report itself is kept
             const policyExpenseChat: Report = {
                 ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
                 reportID: '30',
@@ -3426,8 +3430,8 @@ describe('actions/IOU/TrackExpense', () => {
             };
             const otherTransaction: Transaction = {...createRandomTransaction(2), transactionID: 'otherTransaction', reportID: expenseReport.reportID};
 
-            // When: the track expense is deleted from the single transaction view
-            const result = deleteTrackExpense({
+            // When: the track expense is deleted
+            deleteTrackExpense({
                 isArchivedIOUReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionThreadReport: thread,
@@ -3444,7 +3448,6 @@ describe('actions/IOU/TrackExpense', () => {
                 chatIOUReport: policyExpenseChat,
                 transactions: {},
                 violations: {},
-                isSingleTransactionView: true,
                 isChatReportArchived: false,
                 isChatIOUReportArchived: false,
                 allTransactionViolationsParam: {},
@@ -3452,15 +3455,124 @@ describe('actions/IOU/TrackExpense', () => {
                 currentUserEmail: TEST_USER_LOGIN,
             });
 
-            // Then: the user goes back to the expense report, which only happens when the thread is known to be deleted
-            expect(result).toBe(ROUTES.REPORT_WITH_ID.getRoute(expenseReport.reportID));
-
             // Then: the passed thread is cleared on success and restored on failure
             const [, , onyxData] = writeSpy.mock.calls.at(0) ?? [];
             const threadKey = `${ONYXKEYS.COLLECTION.REPORT}${thread?.reportID}`;
             expect(onyxData?.successData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: null})]));
             expect(onyxData?.failureData).toEqual(expect.arrayContaining([expect.objectContaining({key: threadKey, value: thread})]));
             writeSpy.mockRestore();
+        });
+
+        it('should make the delete of a non-selfDM track expense wait on the passed write barrier', () => {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Each test spies on API.writeWhenReady once; the rule's ancestor scan combines sibling tests. The spy blocks requests and doesn't chain API calls.
+            const writeSpy = jest.spyOn(API, 'writeWhenReady').mockImplementation(jest.fn());
+
+            // Given: a track expense in a policy expense chat, which deleteTrackExpense deletes through deleteMoneyRequest
+            const policyExpenseChat: Report = {
+                ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: '30',
+            };
+            const expenseReport: Report = {
+                ...createRandomReport(3, undefined),
+                reportID: '31',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: policyExpenseChat.reportID,
+            };
+            const writeBarrier = () => Promise.resolve();
+
+            // When: it is deleted by a caller that passes a write barrier
+            deleteTrackExpense({
+                isArchivedIOUReport: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionThreadReport: thread,
+                transactionThreadReportActions: undefined,
+                chatReportID: policyExpenseChat.reportID,
+                chatReport: policyExpenseChat,
+                chatReportActions: undefined,
+                transactionID: transaction?.transactionID,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                reportAction: iouReportAction!,
+                iouReport: expenseReport,
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                iouReportTransactions: [transaction!],
+                chatIOUReport: policyExpenseChat,
+                transactions: {},
+                violations: {},
+                isChatReportArchived: false,
+                isChatIOUReportArchived: false,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+                writeBarrier,
+            });
+
+            // Then: the request waits on that same barrier, because losing it on the way would send the delete right away
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            expect(writeSpy.mock.calls.at(0)?.at(3)).toBe(writeBarrier);
+            writeSpy.mockRestore();
+        });
+
+        it('should navigate to the self DM after deleting a track expense from its own thread', () => {
+            // Given: a tracked expense in the self DM, opened in its own thread
+            if (!transaction || !iouReportAction) {
+                throw new Error('The tracked expense was not created');
+            }
+
+            // When: the route to open after deleting it is calculated
+            const urlToNavigateBack = getNavigationUrlAfterTrackExpenseDelete({
+                chatReportID: selfDMReport.reportID,
+                chatReport: selfDMReport,
+                transactionID: transaction.transactionID,
+                reportAction: iouReportAction,
+                transactionThreadReport: thread,
+                iouReport: undefined,
+                iouReportTransactions: [],
+                chatIOUReport: undefined,
+                isChatReportArchived: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                isSingleTransactionView: true,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+            });
+
+            // Then: the user goes to the self DM, because the open thread is deleted with the expense
+            expect(urlToNavigateBack).toBe(ROUTES.REPORT_WITH_ID.getRoute(selfDMReport.reportID));
+        });
+
+        it('should navigate to the expense report after deleting a non-selfDM track expense from its own thread', () => {
+            // Given: an expense report holding two expenses, so it is kept when one of them is deleted
+            if (!transaction || !iouReportAction) {
+                throw new Error('The tracked expense was not created');
+            }
+            const policyExpenseChat: Report = {
+                ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: '30',
+            };
+            const expenseReport: Report = {
+                ...createRandomReport(3, undefined),
+                reportID: '31',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: policyExpenseChat.reportID,
+            };
+            const otherTransaction: Transaction = {...createRandomTransaction(2), transactionID: 'otherTransaction', reportID: expenseReport.reportID};
+
+            // When: the route to open after deleting one expense from its own thread is calculated
+            const urlToNavigateBack = getNavigationUrlAfterTrackExpenseDelete({
+                chatReportID: policyExpenseChat.reportID,
+                chatReport: policyExpenseChat,
+                transactionID: transaction.transactionID,
+                reportAction: iouReportAction,
+                transactionThreadReport: thread,
+                iouReport: expenseReport,
+                iouReportTransactions: [transaction, otherTransaction],
+                chatIOUReport: policyExpenseChat,
+                isChatReportArchived: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                isSingleTransactionView: true,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+            });
+
+            // Then: the user goes back to the expense report, which only happens when the thread is known to be deleted
+            expect(urlToNavigateBack).toBe(ROUTES.REPORT_WITH_ID.getRoute(expenseReport.reportID));
         });
     });
 

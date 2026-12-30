@@ -6,6 +6,8 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import Log from '@libs/Log';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -13,6 +15,7 @@ import CONST from '@src/CONST';
 import type {SharedValue} from 'react-native-reanimated';
 
 import React from 'react';
+import {ErrorBoundary} from 'react-error-boundary';
 import {PixelRatio, View} from 'react-native';
 import Animated, {clamp, SensorType, useAnimatedReaction, useAnimatedSensor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring} from 'react-native-reanimated';
 
@@ -123,14 +126,19 @@ function AnimatedEmptyStateBackground() {
 
     return (
         <View style={StyleUtils.getReportWelcomeBackgroundContainerStyle()}>
-            {/* The sensor is only read while the image moves with the phone and the user can see this screen */}
-            {shouldMoveWithPhone && isScreenVisible && (
-                <GyroscopeOffset
-                    xOffset={xOffset}
-                    yOffset={yOffset}
-                    minVisibleShift={minVisibleShift}
-                />
-            )}
+            {/* Keep the boundary mounted so denied sensor access is not retried when visibility changes. */}
+            <ErrorBoundary
+                fallbackRender={() => null}
+                onError={(error) => Log.warn('[AnimatedEmptyStateBackground] Gyroscope unavailable, decorative motion disabled', {error: error.message})}
+            >
+                {shouldMoveWithPhone && isScreenVisible && (
+                    <GyroscopeOffset
+                        xOffset={xOffset}
+                        yOffset={yOffset}
+                        minVisibleShift={minVisibleShift}
+                    />
+                )}
+            </ErrorBoundary>
             <Animated.View style={[StyleUtils.getReportWelcomeBackgroundImageStyle(shouldUseNarrowLayout), animatedStyles]}>
                 {Array.from({length: numberOfRepeats}).map((_, index) => (
                     <ImageSVG

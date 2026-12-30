@@ -6,22 +6,25 @@
 
 import {act, renderHook} from '@testing-library/react-native';
 
+import * as SuppressFocusRingModule from '@libs/suppressFocusRing';
+
 import type {RefObject} from 'react';
+
+jest.mock('@libs/suppressFocusRing', () => jest.requireActual<typeof SuppressFocusRingModule>('../../src/libs/suppressFocusRing/index.web.ts'));
 
 // Jest resolves index.native.ts by default, and that one is a no-op.
 const useBulkActionBarFocus = require<{
     default: (barRef: RefObject<unknown>, isCoveredByScreen: boolean) => {suppressStrayFocusRing: () => void; isFocusInsideBar: boolean};
-}>('../../src/components/BulkActionBar/useBulkActionBarFocus/index.ts').default;
+}>('../../src/components/BulkActionBar/useBulkActionBarFocus/index.web.ts').default;
 const {setActivePopoverLauncher, markActivePopoverLauncherDeactivated, resetLauncherStackForTests} = require<{
     setActivePopoverLauncher: (element: HTMLElement) => void;
     markActivePopoverLauncherDeactivated: (element?: HTMLElement) => void;
     resetLauncherStackForTests: () => void;
-}>('../../src/libs/LauncherStack.ts');
+}>('../../src/libs/LauncherStack.web.ts');
 const {setupHadTabNavigation, resetForTests: resetHadTabNavigation} = require<{
     setupHadTabNavigation: () => void;
     resetForTests: () => void;
 }>('../../src/libs/hadTabNavigation.ts');
-const {isFocusRingSuppressed} = require<{isFocusRingSuppressed: (element: Element | null) => boolean}>('../../src/libs/suppressFocusRing.ts');
 
 function createButton(label: string) {
     const button = document.createElement('button');
@@ -208,7 +211,7 @@ describe('useBulkActionBarFocus', () => {
         act(() => result.current.suppressStrayFocusRing());
 
         // Then the checkbox is marked as hiding its ring, which also keeps the browser's own outline off it
-        expect(isFocusRingSuppressed(checkbox)).toBe(true);
+        expect(SuppressFocusRingModule.isFocusRingSuppressed(checkbox)).toBe(true);
     });
 
     it('leaves the focus ring alone on a checkbox the keyboard reached', () => {
@@ -226,7 +229,7 @@ describe('useBulkActionBarFocus', () => {
         act(() => result.current.suppressStrayFocusRing());
 
         // Then nothing is suppressed, because a keyboard user has to keep seeing where focus is
-        expect(isFocusRingSuppressed(checkbox)).toBe(false);
+        expect(SuppressFocusRingModule.isFocusRingSuppressed(checkbox)).toBe(false);
     });
     it('lets the checkbox show its ring again once focus moves on', () => {
         // Given a select all checkbox clicked with the mouse, whose ring the cleared selection hid
@@ -245,6 +248,6 @@ describe('useBulkActionBarFocus', () => {
         focus(elsewhere);
 
         // Then the checkbox is back to showing a ring on its next visit, rather than staying silent forever
-        expect(isFocusRingSuppressed(checkbox)).toBe(false);
+        expect(SuppressFocusRingModule.isFocusRingSuppressed(checkbox)).toBe(false);
     });
 });

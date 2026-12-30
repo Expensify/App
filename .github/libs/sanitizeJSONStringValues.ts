@@ -2,17 +2,17 @@ export default function sanitizeJSONStringValues(inputString: string): string {
     function replacer(str: string): string {
         return (
             {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '\\': '\\\\',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '\t': '\\t',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '\n': '\\n',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '\r': '\\r',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '\f': '\\f',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '"': '\\"',
             }[str] ?? ''
         );
@@ -31,8 +31,8 @@ export default function sanitizeJSONStringValues(inputString: string): string {
             }
             if (obj && typeof obj === 'object') {
                 const result: Record<string, unknown> = {};
-                for (const key of Object.keys(obj)) {
-                    result[key] = sanitizeValues((obj as Record<string, unknown>)[key]);
+                for (const [key, value] of Object.entries(obj)) {
+                    result[key] = sanitizeValues(value);
                 }
                 return result;
             }

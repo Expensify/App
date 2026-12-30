@@ -1,4 +1,4 @@
-import sanitizeLogParams, {sanitizeLogRecord, sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
+import sanitizeLogParams, {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
 
 describe('sanitizeLogParams', () => {
     it('redacts wallet authentication and provisioning material from API logs', () => {
@@ -32,23 +32,6 @@ describe('sanitizeLogParams', () => {
         expect(result).toEqual({authToken: '<redacted>', password: '<redacted>', token: '<redacted>'});
     });
 
-    it('redacts the explanation query from both API and network logs', () => {
-        // Given an Insights explanation query with card evidence.
-        const command = 'GetInsightsExplanation';
-        const data = {jsonQuery: JSON.stringify({evidence: {total: 4623}}), hash: 123};
-
-        // When the API logger sanitizes the flat request record and the network logger the nested one, and another command logs the same data
-        const apiLog = sanitizeLogRecord({command, ...data});
-        const networkLog = sanitizeLogParams({command, data});
-        const otherCommandLog = sanitizeLogParams({command: 'GetInsights', data});
-
-        // Then only the explanation command's evidence is redacted, and the request itself is unchanged
-        expect(apiLog).toEqual({command, jsonQuery: '<redacted>', hash: 123});
-        expect(networkLog).toEqual({command, data: {jsonQuery: '<redacted>', hash: 123}});
-        expect(otherCommandLog).toEqual({command: 'GetInsights', data});
-        expect(data.jsonQuery).toContain('4623');
-    });
-
     it('redacts card number and CVV so payment card details never reach the logs', () => {
         const result = sanitizeLogParams({
             command: 'AddPaymentCard',
@@ -68,7 +51,8 @@ describe('sanitizeLogParams', () => {
                 cardCVV: '<redacted>',
                 cardMonth: '04',
                 cardYear: '2030',
-                addressZip: '94105',
+                // The billing ZIP is personal address data, so it's redacted along with the personal details keys.
+                addressZip: '<redacted>',
             },
         });
     });
@@ -188,6 +172,30 @@ describe('sanitizeLogParams', () => {
     it('redacts sensitive keys nested inside arrays', () => {
         const result = sanitizeLogParams({cards: [{cardNumber: '4111111111111111'}, {cardNumber: '5500000000000004'}]});
         expect(result).toEqual({cards: [{cardNumber: '<redacted>'}, {cardNumber: '<redacted>'}]});
+    });
+
+    it('redacts private personal details sent by UpdatePrivatePersonalDetails', () => {
+        // Given the personal details params, which carry the user's legal name, DOB, phone and address
+        const params = {
+            legalFirstName: 'Jane',
+            legalLastName: 'Doe',
+            dob: '1990-01-01',
+            phoneNumber: '+15555555555',
+            addressStreet: '123 Main St',
+            addressStreet2: 'Apt 4B',
+            addressCity: 'Springfield',
+            addressState: 'IL',
+            addressProvince: '',
+            addressZip: '62701',
+            addressCountry: 'US',
+            validateCode: '123456',
+        };
+
+        // When the API logger sanitizes them
+        const result = sanitizeLogParams(params);
+
+        // Then none of the personal values reach the logs
+        expect(result).toEqual(Object.fromEntries(Object.keys(params).map((key) => [key, '<redacted>'])));
     });
 
     it('stops recursing past the max depth', () => {

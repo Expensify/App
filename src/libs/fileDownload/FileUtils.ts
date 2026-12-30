@@ -9,6 +9,7 @@ import {decodeURIComponentSafely} from '@libs/Url';
 
 import CONST from '@src/CONST';
 import type {FileObject, ImagePickerResponse} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ValueOf} from 'type-fest';
 
@@ -98,6 +99,19 @@ function showCameraPermissionsAlert(translate: LocalizedTranslate) {
         ],
         {cancelable: false},
     );
+}
+
+/**
+ * Returns the ID that keys the download state of a chat attachment in Onyx, so every place that can download the same
+ * attachment shows the same spinner. The URL names the action the file was uploaded to, and one action can hold several
+ * attachments, so the file name is part of the ID.
+ */
+function getAttachmentDownloadID(url: string | undefined): string | undefined {
+    const [, actionID, fileName] = url?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_DOWNLOAD_ID) ?? [];
+    if (!actionID || !fileName) {
+        return undefined;
+    }
+    return `${actionID}_${fileName}`;
 }
 
 /**
@@ -489,7 +503,7 @@ function validateImageForCorruption(file: FileObject): Promise<{width: number; h
                 if (size.height <= 0 || size.width <= 0) {
                     return reject(new Error('Error reading file: The file is corrupted'));
                 }
-                resolve();
+                resolve(size);
             })
             .catch(() => {
                 return reject(new Error('Error reading file: The file is corrupted'));
@@ -546,6 +560,11 @@ function getFileResolution(targetFile: FileObject | undefined): Promise<{width: 
     // If the file already has width and height, return them directly
     if ('width' in targetFile && 'height' in targetFile) {
         return Promise.resolve({width: targetFile.width ?? 0, height: targetFile.height ?? 0});
+    }
+
+    // PDFs, videos and other non-image files can't be decoded as an image, so don't try
+    if (!Str.isImage(targetFile.name ?? '') && !targetFile.type?.startsWith('image/')) {
+        return Promise.resolve(null);
     }
 
     // Otherwise, attempt to get the image resolution
@@ -792,7 +811,7 @@ const getFileValidationErrorText = (
             reason: '',
         };
     }
-    const maxSize = options.isValidatingReceipt ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
+    const maxSize = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
 
     if (validationError.isValidatingMultipleFiles) {
         switch (validationError.error) {
@@ -877,9 +896,10 @@ const MAX_CANVAS_SIZE = 4096;
 const JPEG_QUALITY = 0.85;
 
 /**
- * Canvas fallback for converting HEIC to JPEG in web browsers
+ * Converts HEIC to JPEG with the browser's own decoder. Rejects in browsers that can't decode HEIC.
+ * By default the photo is made smaller, so it fits the canvas limit of older mobile browsers.
  */
-const canvasFallback = (blob: Blob, fileName: string): Promise<File> => {
+const canvasFallback = (blob: Blob, fileName: string, shouldReduceSize = true): Promise<File> => {
     if (typeof createImageBitmap === 'undefined') {
         return Promise.reject(new Error('Canvas fallback not supported in this browser'));
     }
@@ -887,21 +907,28 @@ const canvasFallback = (blob: Blob, fileName: string): Promise<File> => {
     return createImageBitmap(blob).then((imageBitmap) => {
         const canvas = document.createElement('canvas');
 
-        const scale = Math.min(1, MAX_CANVAS_SIZE / Math.max(imageBitmap.width, imageBitmap.height));
+        const scale = shouldReduceSize ? Math.min(1, MAX_CANVAS_SIZE / Math.max(imageBitmap.width, imageBitmap.height)) : 1;
 
         canvas.width = Math.floor(imageBitmap.width * scale);
         canvas.height = Math.floor(imageBitmap.height * scale);
 
         const ctx = canvas.getContext('2d');
         if (!ctx) {
+            // A full-size photo can take hundreds of MB, so don't keep it in memory while the caller tries another way to convert it
+            imageBitmap.close();
             throw new Error('Could not get canvas context');
         }
 
         ctx.drawImage(imageBitmap, 0, 0, canvas.width, canvas.height);
+        imageBitmap.close();
 
         return new Promise<File>((resolve, reject) => {
             canvas.toBlob(
                 (convertedBlob) => {
+                    // Free the canvas memory right away, as heic-to does, since a full-size photo can take hundreds of MB and mobile Safari limits the total canvas memory
+                    canvas.width = 0;
+                    canvas.height = 0;
+
                     if (!convertedBlob) {
                         reject(new Error('Canvas conversion failed - returned null blob'));
                         return;
@@ -912,7 +939,8 @@ const canvasFallback = (blob: Blob, fileName: string): Promise<File> => {
                     resolve(jpegFile);
                 },
                 CONST.IMAGE_FILE_FORMAT.JPEG,
-                JPEG_QUALITY,
+                // At full size, use the browser's default quality like heic-to does, so the JPEG matches what heic-to would produce
+                shouldReduceSize ? JPEG_QUALITY : undefined,
             );
         });
     });
@@ -924,7 +952,7 @@ function getFileWithUri(file: File) {
     return newFile;
 }
 
-function getFilesFromClipboardEvent(event: DragEvent) {
+function getFilesFromClipboardEvent(event: WebDragEvent) {
     const files = event.dataTransfer?.files;
     if (!files || files?.length === 0) {
         return [];
@@ -972,6 +1000,7 @@ export {
     isUnknownMimeType,
     appendExtensionFromMimeType,
     getFileName,
+    getAttachmentDownloadID,
     getDownloadFileName,
     getFileNameWithFallback,
     getFileType,

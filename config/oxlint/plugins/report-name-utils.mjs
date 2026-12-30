@@ -2,7 +2,7 @@
  * oxlint JS plugin that enforces architectural constraints on ReportNameUtils.ts.
  *
  * `getReportName` must remain a pure read-only function — it reads from
- * pre-computed `reportAttributesDerivedValue` and must never call other
+ * pre-computed `reportAttributes` and must never call other
  * functions. All computation belongs in `computeReportName` (src/libs/computeReportName.ts).
  */
 

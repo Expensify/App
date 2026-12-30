@@ -2,7 +2,7 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
-import {updateRilletAutoCreateVendor, updateRilletFxExpenseAccount} from '@src/libs/actions/connections/Rillet';
+import {updateRilletAutoCreateVendor, updateRilletFxExpenseAccount, updateRilletSettlementStreamBankAccount, updateRilletSettlementStreamEnabled} from '@src/libs/actions/connections/Rillet';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
@@ -155,6 +155,132 @@ describe('actions/connections/Rillet', () => {
                                     config: {
                                         export: {[CONST.RILLET_CONFIG.AUTO_CREATE_VENDOR]: false},
                                         errorFields: {[CONST.RILLET_CONFIG.AUTO_CREATE_VENDOR]: ANY_VALUE},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+            });
+        });
+    });
+
+    describe('updateRilletSettlementStreamEnabled', () => {
+        it('sends UpdateRilletSettlementStreamEnabled with stream-scoped optimistic, success, and failure Onyx updates', () => {
+            // Given a Rillet GBP settlement stream that is currently disabled
+            const streamKey = CONST.RILLET_SETTLEMENT_STREAM.GBP;
+            const feedbackKey = `${CONST.RILLET_CONFIG.SETTLEMENT_STREAM_PREFIX}${streamKey}_${CONST.RILLET_SETTLEMENT_STREAM_SETTING.ENABLED}`;
+
+            // When the admin turns the GBP settlement stream on
+            updateRilletSettlementStreamEnabled(MOCK_POLICY_ID, streamKey, true, false);
+
+            // Then API.write sends the stream key and enabled flag, and rolls back to false with an error on failure
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_RILLET_SETTLEMENT_STREAM_ENABLED,
+                {
+                    policyID: MOCK_POLICY_ID,
+                    settlementStream: streamKey,
+                    enabled: true,
+                },
+                expect.anything(),
+            );
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                rillet: {
+                                    config: {
+                                        sync: {settlementStreams: {[streamKey]: {enabled: true}}},
+                                        pendingFields: {[feedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                        errorFields: {[feedbackKey]: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                successData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                rillet: {
+                                    config: {
+                                        pendingFields: {[feedbackKey]: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                failureData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                rillet: {
+                                    config: {
+                                        sync: {settlementStreams: {[streamKey]: {enabled: false}}},
+                                        pendingFields: {[feedbackKey]: null},
+                                        errorFields: {[feedbackKey]: ANY_VALUE},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+            });
+        });
+    });
+
+    describe('updateRilletSettlementStreamBankAccount', () => {
+        it('sends UpdateRilletSettlementStreamBankAccount with stream-scoped optimistic, success, and failure Onyx updates', () => {
+            // Given a Rillet EUR settlement stream changing from an old bank account to a new one
+            const streamKey = CONST.RILLET_SETTLEMENT_STREAM.EUR;
+            const feedbackKey = `${CONST.RILLET_CONFIG.SETTLEMENT_STREAM_PREFIX}${streamKey}_${CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID}`;
+
+            // When the admin picks the new EUR bank account
+            updateRilletSettlementStreamBankAccount(MOCK_POLICY_ID, streamKey, 'bank-eur-new', 'bank-eur-old');
+
+            // Then API.write sends the stream key and bank account ID, and restores the old ID on failure
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_RILLET_SETTLEMENT_STREAM_BANK_ACCOUNT,
+                {
+                    policyID: MOCK_POLICY_ID,
+                    settlementStream: streamKey,
+                    settlementsBankAccountID: 'bank-eur-new',
+                },
+                expect.anything(),
+            );
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                rillet: {
+                                    config: {
+                                        sync: {settlementStreams: {[streamKey]: {bankAccountID: 'bank-eur-new'}}},
+                                        pendingFields: {[feedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                        errorFields: {[feedbackKey]: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                failureData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                rillet: {
+                                    config: {
+                                        sync: {settlementStreams: {[streamKey]: {bankAccountID: 'bank-eur-old'}}},
+                                        pendingFields: {[feedbackKey]: null},
+                                        errorFields: {[feedbackKey]: ANY_VALUE},
                                     },
                                 },
                             },

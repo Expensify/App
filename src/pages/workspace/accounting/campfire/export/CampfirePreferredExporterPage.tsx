@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -9,7 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearCampfireErrorField, updateCampfireExporter} from '@libs/actions/connections/Campfire';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getAccountingWriterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -32,7 +33,7 @@ function CampfirePreferredExporterPage({policy}: WithPolicyConnectionsProps) {
     const policyOwner = policy?.owner;
     const campfireConfig = policy?.connections?.campfire?.config;
     const exporter = campfireConfig?.export?.exporter ?? policyOwner;
-    const exporters = getAdminEmployees(policy);
+    const exporters = getAccountingWriterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_CAMPFIRE_EXPORT.getRoute(policyID) : undefined;
 
@@ -79,6 +80,8 @@ function CampfirePreferredExporterPage({policy}: WithPolicyConnectionsProps) {
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectExporter);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -86,10 +89,10 @@ function CampfirePreferredExporterPage({policy}: WithPolicyConnectionsProps) {
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="CampfirePreferredExporterPage"
             title="workspace.accounting.preferredExporter"
-            data={data}
+            data={draft.data}
             headerContent={headerContent}
-            onSelectRow={selectExporter}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={exporter}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE}

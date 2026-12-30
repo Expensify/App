@@ -463,7 +463,7 @@ describe('TransactionUtils', () => {
                         ...CONST.DEFAULT_TAX,
                         taxes: {
                             ...CONST.DEFAULT_TAX.taxes,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_RATE_2: {name: 'Tax Rate 2', value: '8%', isDisabled: isRateTaxDisabled},
                         },
                     },
@@ -544,7 +544,7 @@ describe('TransactionUtils', () => {
                         ...CONST.DEFAULT_TAX,
                         taxes: {
                             ...CONST.DEFAULT_TAX.taxes,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_RATE_1: {name: 'Tax Rate 1', value: '5%', isDisabled: true},
                         },
                     },
@@ -600,9 +600,9 @@ describe('TransactionUtils', () => {
                 taxRates: {
                     ...CONST.DEFAULT_TAX,
                     taxes: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         id_TAX_EXEMPT: {name: 'Tax exempt', value: '0%', isDisabled: isDefaultTaxDisabled},
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         id_TAX_RATE_1: {name: 'Tax Rate 1', value: '5%', isDisabled: isRateTaxDisabled},
                     },
                 },
@@ -2011,6 +2011,80 @@ describe('TransactionUtils', () => {
             const transaction = generateTransaction({managedCard: true, feedCountry: CONST.TRAVEL.PROGRAM_TRAVEL_US});
 
             expect(TransactionUtils.getDetailedExpenseTypeTranslationKey(transaction)).toBe('cardTransactions.travelCard');
+        });
+    });
+
+    describe('hasHeldCorporateCardExpenses', () => {
+        const holdComment = {hold: '1234'};
+
+        it('returns true for a held managed card expense with a corporate liability', () => {
+            // Given a held company card expense marked as a corporate liability
+            const transaction = generateTransaction({managedCard: true, comment: {...holdComment, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT}});
+
+            // When checking the report's expenses
+            // Then it counts, because the backend can't move it off its statement report
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([transaction])).toBe(true);
+        });
+
+        it('returns true for a held managed card expense without a stored liability', () => {
+            // Given a held Expensify Card expense, which stores no liability
+            const transaction = generateTransaction({managedCard: true, comment: holdComment});
+
+            // When checking the report's expenses
+            // Then it counts, because the backend treats a managed card expense without a liability as corporate
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([transaction])).toBe(true);
+        });
+
+        it('returns false for a held managed card expense with a personal liability', () => {
+            // Given a held company card expense that the domain marked as a personal liability
+            const transaction = generateTransaction({managedCard: true, comment: {...holdComment, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW}});
+
+            // When checking the report's expenses
+            // Then it doesn't count, because personal liability expenses can leave the statement report
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([transaction])).toBe(false);
+        });
+
+        it('returns false when the corporate card expense is not held or the held expense is not on a managed card', () => {
+            // Given an unheld corporate card expense and a held cash expense
+            const unheldCardTransaction = generateTransaction({managedCard: true, comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT}});
+            const heldCashTransaction = generateTransaction({managedCard: false, comment: holdComment});
+
+            // When checking the report's expenses
+            // Then neither counts, because only held corporate card expenses get moved off the statement report
+            expect(TransactionUtils.hasHeldCorporateCardExpenses([unheldCardTransaction, heldCashTransaction])).toBe(false);
+        });
+    });
+
+    describe('getSubmitBlockReason', () => {
+        const holdComment = {hold: '1234'};
+
+        it('returns the pending card reason when every expense is a pending card transaction', () => {
+            // Given a report with only a pending card transaction
+            const pendingTransaction = generateTransaction({status: CONST.TRANSACTION.STATUS.PENDING});
+
+            // When checking whether Submit is blocked
+            // Then it is blocked because pending card transactions can't be submitted
+            expect(TransactionUtils.getSubmitBlockReason([pendingTransaction], false)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+        });
+
+        it('returns the all held reason when every expense is held', () => {
+            // Given a card statement report whose only expense is a held corporate card expense
+            const heldCardTransaction = generateTransaction({managedCard: true, comment: holdComment});
+
+            // When checking whether Submit is blocked
+            // Then the all held reason wins, because nothing would be left to submit
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
+        });
+
+        it('returns the held corporate card reason only for a card statement report', () => {
+            // Given a held corporate card expense next to an unheld expense
+            const heldCardTransaction = generateTransaction({managedCard: true, comment: holdComment});
+            const unheldTransaction = generateTransaction({managedCard: false});
+
+            // When checking whether Submit is blocked on a statement report and on a regular report
+            // Then only the statement report is blocked, because only there the held expense can't be moved off the report
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT);
+            expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], false)).toBeUndefined();
         });
     });
 
@@ -3603,6 +3677,21 @@ describe('TransactionUtils', () => {
             expect(result?.displayName).toBe(currentUserPersonalDetails.displayName);
             expect(result?.avatarUrl).toBe('');
         });
+
+        it('should return an empty avatarUrl when avatar is not a string and avatarThumbnail is missing', () => {
+            // Given personal details whose avatar is an SVG component rather than a URL string
+            const avatar = () => null;
+
+            // When building the report owner attendee without an avatarThumbnail
+            const result = TransactionUtils.getReportOwnerAsAttendee({accountID: SECOND_USER_ID, login: OTHER_USER_EMAIL, avatar});
+
+            // Then avatarUrl falls back to an empty string instead of storing the non-string component
+            expect(result).toEqual({
+                email: OTHER_USER_EMAIL,
+                displayName: OTHER_USER_EMAIL,
+                avatarUrl: '',
+            });
+        });
     });
 
     describe('getReportOwnerAccountIDAsAttendee', () => {
@@ -4639,6 +4728,26 @@ describe('TransactionUtils', () => {
         });
     });
 
+    it('formats the matched tax rate for a renamed code and preserves the recorded value on request', () => {
+        // Given a renamed workspace default and an expense that still has the old code and value
+        const policy = createMock<Policy>({
+            outputCurrency: 'USD',
+            taxRates: {
+                defaultExternalID: 'sales',
+                taxes: {sales: {name: 'Sales Tax (10%)', value: '10%', previousTaxCode: 'old-sales'}},
+            },
+        });
+        const expense = generateTransaction({currency: 'USD', taxCode: 'old-sales', taxValue: '8%'});
+
+        // When displaying the tax with and without the original-value fallback
+        const displayName = TransactionUtils.getTaxName(translateLocal, policy, expense);
+        const recordedValue = TransactionUtils.getTaxName(translateLocal, policy, expense, true);
+
+        // Then the label includes the default suffix and the fallback retains the value saved on the expense
+        expect(displayName).toBe(`Sales Tax (10%) ${CONST.DOT_SEPARATOR} Default`);
+        expect(recordedValue).toBe('8%');
+    });
+
     describe('getTaxRateTitle', () => {
         const policy: Policy = {
             ...createRandomPolicy(0),
@@ -4652,7 +4761,7 @@ describe('TransactionUtils', () => {
                 ...CONST.DEFAULT_TAX,
                 taxes: {
                     ...CONST.DEFAULT_TAX.taxes,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     id_TAX_RATE_1: {
                         name: 'Tax Rate 1 - Default Policy',
                         value: '15%',
@@ -5154,7 +5263,7 @@ describe('TransactionUtils', () => {
 
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, policyCategories);
 
-                expect(result.change.category).toEqual(expect.arrayContaining(['Travel', '']));
+                expect(result.change.category).toEqual(['Travel', '']);
             });
         });
 
@@ -5300,8 +5409,35 @@ describe('TransactionUtils', () => {
             const fakePolicy = {...createRandomPolicy(0), id: 'fakePolicyID', areTagsEnabled: true};
             const result = compareDuplicateTransactionFields(singleLevelPolicyTags, transaction1, [transaction2], fakeReport, undefined, fakePolicy, undefined);
 
-            expect(result.change.tag).toContain('Engineering');
-            expect(result.change.tag).toContain('');
+            expect(result.change.tag).toEqual(['Engineering', '']);
+        });
+
+        it.each([
+            {name: 'keeps valid choices when the other expense has missing fields', category: 'Travel', tag: 'Engineering'},
+            {name: 'treats explicitly blank and missing fields as equal', category: '', tag: ''},
+        ])('$name', ({category, tag}) => {
+            // Given a workspace with valid category and tag choices and a duplicate with both fields missing
+            const policy = {...mockPolicy, areCategoriesEnabled: true, areTagsEnabled: true};
+            const policyCategories = {Travel: {name: 'Travel', enabled: true}};
+            const policyTags = {
+                Department: {
+                    name: 'Department',
+                    required: false,
+                    orderWeight: 0,
+                    tags: {Engineering: {name: 'Engineering', enabled: true}},
+                },
+            };
+            const reviewingTransaction = generateTransaction({category, tag});
+            const duplicate = generateTransaction({category: undefined, tag: undefined});
+
+            // When deciding whether an omitted field should give the reviewer another choice
+            const result = compareDuplicateTransactionFields(policyTags, reviewingTransaction, [duplicate], mockReport, undefined, policy, policyCategories);
+
+            // Then missing values don't add a choice or replace the first expense's values
+            expect(result.change.category).toBeUndefined();
+            expect(result.change.tag).toBeUndefined();
+            expect(result.keep.category).toBe(category);
+            expect(result.keep.tag).toBe(tag);
         });
 
         describe('description field comparison', () => {
@@ -5384,6 +5520,35 @@ describe('TransactionUtils', () => {
         });
 
         describe('taxCode field comparison', () => {
+            it.each([false, true])('deduplicates a renamed tax code when a different rate is present: %s', (hasDifferentRate) => {
+                // Given expenses coded to the same tax rate before and after a rename
+                const previousTaxCode = 'id_OLD_VAT';
+                const currentTaxCode = 'id_VAT';
+                const otherTaxCode = 'id_OTHER_VAT';
+                const policy = {
+                    ...mockPolicy,
+                    taxRates: {
+                        ...CONST.DEFAULT_TAX,
+                        taxes: {
+                            [currentTaxCode]: {name: 'Standard VAT', value: '5%', previousTaxCodes: [previousTaxCode]},
+                            [otherTaxCode]: {name: 'Other VAT', value: '10%'},
+                        },
+                    },
+                };
+                const reviewingTransaction = generateTransaction({taxCode: previousTaxCode});
+                const duplicates = [generateTransaction({taxCode: currentTaxCode})];
+                if (hasDifferentRate) {
+                    duplicates.push(generateTransaction({taxCode: otherTaxCode}));
+                }
+
+                // When deciding whether the old and current codes represent separate tax choices
+                const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, undefined);
+
+                // Then the renamed rate is kept under its current code or appears once alongside the other rate
+                expect(result.keep.taxCode).toBe(hasDifferentRate ? undefined : currentTaxCode);
+                expect(result.change.taxCode).toEqual(hasDifferentRate ? [currentTaxCode, otherTaxCode] : undefined);
+            });
+
             it('should keep taxCode when all tax codes are the same', () => {
                 const reviewingTransaction = generateTransaction({
                     taxCode: 'id_TAX_EXEMPT',
@@ -5410,12 +5575,12 @@ describe('TransactionUtils', () => {
                         foreignTaxDefault: 'id_TAX_EXEMPT',
                         name: 'Tax',
                         taxes: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_EXEMPT: {
                                 name: 'Tax Exempt',
                                 value: '0%',
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_DISABLED: {
                                 name: 'Disabled Tax',
                                 value: '10%',
@@ -5451,12 +5616,12 @@ describe('TransactionUtils', () => {
                         foreignTaxDefault: 'id_TAX_EXEMPT',
                         name: 'Tax',
                         taxes: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_EXEMPT: {
                                 name: 'Tax Exempt',
                                 value: '0%',
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_DELETED: {
                                 name: 'Deleted Tax',
                                 value: '10%',
@@ -5819,6 +5984,7 @@ describe('TransactionUtils', () => {
             });
 
             it('should filter out settled and approved transactions', () => {
+                // Given duplicates on open, approved, and reimbursed reports
                 const reviewingTransaction = generateTransaction({
                     merchant: 'Amazon',
                     reportID: FAKE_OPEN_REPORT_ID,
@@ -5833,17 +5999,21 @@ describe('TransactionUtils', () => {
                         merchant: 'Target',
                         reportID: FAKE_OPEN_REPORT_ID,
                     }),
+                    generateTransaction({
+                        merchant: 'Costco',
+                        reportID: FAKE_SETTLED_REPORT_ID,
+                    }),
                 ];
 
+                // When deciding whether expenses on approved or reimbursed reports can contribute merchant choices
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
 
-                // Should compare all transactions (Amazon, Best Buy, Target) since removeSettledAndApprovedTransactions
-                // checks the actual report state from Onyx, and in this case all reports may not be properly settled
-                expect(result.change.merchant).toBeDefined();
-                expect(result.change.merchant?.length).toBeGreaterThan(1);
+                // Then only the merchants from open reports are offered as choices
+                expect(result.change.merchant).toEqual(['Amazon', 'Target']);
             });
 
-            it('should handle multiple duplicate transactions with mixed fields', () => {
+            it('should keep the review step order and show category choices in workspace order', () => {
+                // Given duplicates that encounter categories in a different order from the workspace
                 const reviewingTransaction = generateTransaction({
                     merchant: 'Starbucks',
                     category: 'Food',
@@ -5869,14 +6039,17 @@ describe('TransactionUtils', () => {
                 };
 
                 const policyCategories = {
-                    Food: {name: 'Food', enabled: true},
                     Travel: {name: 'Travel', enabled: true},
+                    Food: {name: 'Food', enabled: true},
                 };
 
+                // When comparing the fields for review
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, policyCategories);
 
+                // Then the review still visits category before billable and shows the workspace's category order
                 expect(result.keep.merchant).toBe('Starbucks');
-                expect(result.change.category).toEqual(expect.arrayContaining(['Food', 'Travel']));
+                expect(Object.keys(result.change)).toEqual(['category', 'billable']);
+                expect(result.change.category).toEqual(['Travel', 'Food']);
                 expect(result.change.billable).toEqual(expect.arrayContaining([true, false]));
             });
         });
@@ -7273,16 +7446,36 @@ describe('isCardTransactionReimbursableEditable', () => {
     });
 });
 
-describe('showHeldExpensesBlockModal', () => {
+describe('showSubmitBlockModal', () => {
+    const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
+
     it('shows a confirm modal explaining that a report with only held expenses cannot be submitted', () => {
+        // Given a report blocked because every expense is held
         const showConfirmModal = jest.fn();
-        const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
 
-        TransactionUtils.showHeldExpensesBlockModal(showConfirmModal, mockTranslate);
+        // When showing the block modal for a Submit button
+        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, showConfirmModal, mockTranslate);
 
+        // Then the modal uses the Submit copy for held expenses
         expect(showConfirmModal).toHaveBeenCalledWith({
             title: mockTranslate('iou.error.unableToSubmitReport'),
             prompt: mockTranslate('iou.error.allExpensesOnHoldDescription'),
+            confirmText: mockTranslate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+        });
+    });
+
+    it('uses the mark as done copy for held corporate card expenses on a statement report', () => {
+        // Given a statement report blocked by a held corporate card expense
+        const showConfirmModal = jest.fn();
+
+        // When showing the block modal for a Mark as done button
+        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, true);
+
+        // Then the modal matches the button's Mark as done copy
+        expect(showConfirmModal).toHaveBeenCalledWith({
+            title: mockTranslate('iou.error.unableToMarkAsDone'),
+            prompt: mockTranslate('iou.error.heldCorporateCardExpensesMarkAsDoneDescription'),
             confirmText: mockTranslate('common.buttonConfirm'),
             shouldShowCancelButton: false,
         });

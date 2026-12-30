@@ -81,6 +81,7 @@ import {
     isBrokenConnectionPastDismissThreshold,
     isCardAlreadyAssigned,
     isCardConnectionBroken,
+    isCardDetailsLoadingError,
     isCardFrozen,
     isLastScrapePastDismissThreshold,
     isCSVFeedOrExpensifyCard,
@@ -92,6 +93,7 @@ import {
     isCardPendingDigitalWalletApproval,
     isExpensifyCard,
     isExpensifyCardFullySetUp,
+    isExpensifyCardLimitType,
     isExpensifyCardPending,
     isExpiredCard,
     isMatchingCard,
@@ -101,6 +103,7 @@ import {
     lastFourNumbersFromCardName,
     maskCardNumber,
     shouldShowPhoneNumberStep,
+    getIssueNewCardDataFromCard,
     getIssueNewCardShippingStepCount,
     getIssueNewCardStartStepIndex,
     shouldShowShippingAddressStep,
@@ -112,6 +115,7 @@ import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
+import type {SpendRuleForm} from '@src/types/form';
 import type {
     BankAccountList,
     Card,
@@ -288,7 +292,7 @@ const oAuthAccountDetails = {
 };
 
 const directFeedCardsSingleList: WorkspaceCardsList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '21570652': {
         accountID: 18439984,
         bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE,
@@ -306,7 +310,7 @@ const directFeedCardsSingleList: WorkspaceCardsList = {
 };
 
 const directFeedCardsMultipleList: WorkspaceCardsList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '21570655': {
         accountID: 18439984,
         bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE,
@@ -321,7 +325,7 @@ const directFeedCardsMultipleList: WorkspaceCardsList = {
         scrapeMinDate: '2024-08-27',
         state: 3,
     },
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '21570656': {
         accountID: 18439984,
         bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE,
@@ -338,7 +342,7 @@ const directFeedCardsMultipleList: WorkspaceCardsList = {
     },
 };
 const customFeedCardsList: WorkspaceCardsList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '21310091': {
         accountID: 18439984,
         bank: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
@@ -354,11 +358,11 @@ const customFeedCardsList: WorkspaceCardsList = {
     },
 };
 customFeedCardsList.cardList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '480801XXXXXX2111': 'ENCRYPTED_CARD_NUMBER',
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '480801XXXXXX2554': 'ENCRYPTED_CARD_NUMBER',
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     '480801XXXXXX2566': 'ENCRYPTED_CARD_NUMBER',
 };
 const customFeedName = 'Custom feed name';
@@ -458,7 +462,7 @@ const cardFeedsCollection: Record<string, CardFeeds> = {
     },
 };
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 const allCardsList = createMock<OnyxCollection<WorkspaceCardsList>>({
     [`cards_11111111_${CONST.COMPANY_CARD.FEED_BANK_NAME.CAPITAL_ONE}`]: directFeedCardsMultipleList,
     [`cards_11111111_${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`]: customFeedCardsList,
@@ -1360,7 +1364,6 @@ describe('CardUtils', () => {
 
     describe('checkIfNewFeedConnected', () => {
         it('Should retain the Plaid feed after the initial feed update', () => {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed keys that CompanyCardFeedWithDomainID cannot represent.
             const plaidFeed = 'plaid.ins_123456#1' as CompanyCardFeedWithDomainID;
             const cardFeeds = createMock<CombinedCardFeeds>({
                 [plaidFeed]: {
@@ -1580,7 +1583,6 @@ describe('CardUtils', () => {
 
         it('Should prefer a nickname over a special commercial feed default', () => {
             // Given a special commercial feed with a nickname from the admin
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Special backend feed keys are not all represented in the frontend feed union.
             const feed = 'cdfaoc2' as Parameters<typeof getCustomOrFormattedFeedName>[1];
             // When its title is formatted with and without the cards suffix
             const withSuffix = getCustomOrFormattedFeedName(translateLocal, feed, customFeedName);
@@ -2255,6 +2257,24 @@ describe('CardUtils', () => {
     });
 
     describe('getAllCardsForWorkspace', () => {
+        it.each([0, 9999])('includes only the matching linked domain feed at workspace account ID %s', (workspaceAccountID) => {
+            // Given a linked domain feed and unrelated card lists with overlapping identifiers
+            const feed = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+            const card = createMock<Card>({cardID: 1, state: CONST.EXPENSIFY_CARD.STATE.OPEN});
+            const cardFeeds = {[getCardFeedWithDomainID(feed, 123)]: {domainID: 123, feed}};
+            const cardLists: OnyxCollection<WorkspaceCardsList> = {
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}`]: {'1': card},
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}1234_${feed}`]: {'2': {...card, cardID: 2}},
+                [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}123_${feed}2`]: {'3': {...card, cardID: 3}},
+            };
+
+            // When collecting the workspace's assigned cards
+            const result = getAllCardsForWorkspace(workspaceAccountID, cardLists, cardFeeds);
+
+            // Then combined feed keys resolve to the exact domain card collection
+            expect(result).toEqual({'1': card});
+        });
+
         it('should return all cards for a given workspace', () => {
             const workspaceAccountID = 11111111;
             expect(getAllCardsForWorkspace(workspaceAccountID, allCardsList)).toEqual({
@@ -2436,6 +2456,26 @@ describe('CardUtils', () => {
 
             // Then Monthly is shown, rather than the Smart limit that getTranslationKeyForLimitType falls back to for a missing type
             expect(displayedLimitType).toBe(CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY);
+        });
+    });
+
+    describe('isExpensifyCardLimitType', () => {
+        it.each(Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES))('accepts the limit type %s', (limitType) => {
+            // Given a limit type that a row of the card limit type picker can hold
+            // When the limit type pages check the picked value before storing it
+            const isLimitType = isExpensifyCardLimitType(limitType);
+
+            // Then the value is accepted, so the page stores the picked limit type
+            expect(isLimitType).toBe(true);
+        });
+
+        it.each(['annual', '', 1, undefined])('rejects %p, which is not a limit type', (value) => {
+            // Given a value that no row of the card limit type picker holds
+            // When the limit type pages check the picked value before storing it
+            const isLimitType = isExpensifyCardLimitType(value);
+
+            // Then the value is rejected, so the page keeps the limit type it already shows
+            expect(isLimitType).toBe(false);
         });
     });
 
@@ -3546,8 +3586,7 @@ describe('CardUtils', () => {
         function makePersonalPlaidCard(cardID: number): Card {
             return createMock<Card>({
                 accountID: 1,
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime bank names that Card cannot represent.
-                bank: 'plaid.ins_109508' as Card['bank'],
+                bank: 'plaid.ins_109508',
                 cardID,
                 cardName: 'Chase Checking',
                 domainName: '',
@@ -4076,8 +4115,7 @@ describe('CardUtils', () => {
         });
 
         it('should handle plaid feed with domain ID', () => {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const result = splitCardFeedWithDomainID('plaid.ins_129663#12345' as Parameters<typeof splitCardFeedWithDomainID>[0]);
+            const result = splitCardFeedWithDomainID('plaid.ins_129663#12345');
             expect(result).toEqual({feedName: 'plaid.ins_129663', domainID: 12345});
         });
     });
@@ -4085,15 +4123,13 @@ describe('CardUtils', () => {
     describe('getPlaidInstitutionId', () => {
         it('should return institution ID from plaid feed name without domain ID', () => {
             const feedName = 'plaid.ins_123456';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const institutionId = getPlaidInstitutionId(feedName as Parameters<typeof getPlaidInstitutionId>[0]);
+            const institutionId = getPlaidInstitutionId(feedName);
             expect(institutionId).toBe('ins_123456');
         });
 
         it('should return institution ID from plaid feed name with domain ID', () => {
             const feedName = 'plaid.ins_129663#12345';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const institutionId = getPlaidInstitutionId(feedName as Parameters<typeof getPlaidInstitutionId>[0]);
+            const institutionId = getPlaidInstitutionId(feedName);
             expect(institutionId).toBe('ins_129663');
         });
 
@@ -4107,15 +4143,13 @@ describe('CardUtils', () => {
     describe('getPlaidInstitutionIconUrl', () => {
         it('should return correct icon URL for plaid feed without domain ID', () => {
             const feedName = 'plaid.ins_123456';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const iconUrl = getPlaidInstitutionIconUrl(feedName as Parameters<typeof getPlaidInstitutionIconUrl>[0]);
+            const iconUrl = getPlaidInstitutionIconUrl(feedName);
             expect(iconUrl).toBe(`${CONST.COMPANY_CARD_PLAID}ins_123456.png`);
         });
 
         it('should return correct icon URL for plaid feed with domain ID', () => {
             const feedName = 'plaid.ins_129663#12345';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that the production parameter type cannot represent.
-            const iconUrl = getPlaidInstitutionIconUrl(feedName as Parameters<typeof getPlaidInstitutionIconUrl>[0]);
+            const iconUrl = getPlaidInstitutionIconUrl(feedName);
             expect(iconUrl).toBe(`${CONST.COMPANY_CARD_PLAID}ins_129663.png`);
         });
     });
@@ -5047,6 +5081,90 @@ describe('shouldShowShippingAddressStep', () => {
         // Then neither gets the shipping address step
         expect(shouldShowShippingAddressStep(virtualCard)).toBe(false);
         expect(shouldShowShippingAddressStep(ukEuCard)).toBe(false);
+    });
+});
+
+describe('getIssueNewCardDataFromCard', () => {
+    const physicalCard: Card = {
+        cardID: 1234,
+        state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+        bank: CONST.EXPENSIFY_CARD.BANK,
+        availableSpend: 160000,
+        domainName: 'expensify-policy1234.exfy',
+        lastFourPAN: '4321',
+        lastUpdated: '',
+        fraud: 'none',
+        nameValuePairs: {
+            cardTitle: "Alice's card",
+            limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART,
+            unapprovedExpenseLimit: 200000,
+            isVirtual: false,
+        },
+    };
+
+    it('copies the limit, limit type and name, and keeps a physical card physical', () => {
+        // Given a physical card without a spend rule
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(physicalCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
+
+        // Then the new card gets the same details for the same cardholder, with no spend rule
+        expect(data).toMatchObject({
+            assigneeEmail: 'alice@example.com',
+            currency: CONST.CURRENCY.USD,
+            cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+            limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART,
+            limit: 200000,
+            cardTitle: "Alice's card",
+            spendRuleEnabled: false,
+        });
+        expect(data.validFrom).toBeUndefined();
+        expect(data.spendRuleID).toBeUndefined();
+    });
+
+    it('copies the expiration dates of a virtual card and the spend rule it uses', () => {
+        // Given a virtual card valid for December and January in Los Angeles, saved in UTC, with a spend rule
+        const virtualCard: Card = {
+            ...physicalCard,
+            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 08:00:00', validThru: '2027-02-01 07:59:59'},
+        };
+
+        const spendRule: SpendRuleForm = {
+            cardIDs: ['1234'],
+            restrictionAction: CONST.SPEND_RULES.ACTION.BLOCK,
+            merchantNames: [],
+            merchantMatchTypes: [],
+            categories: [],
+            currencies: [],
+            maxAmount: '100',
+        };
+
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, spendRule, 'America/Los_Angeles');
+
+        // Then the new card is virtual, gets the same calendar dates the issue card flow expects, and gets the rule as a new one because the old rule has no active card left
+        expect(data).toMatchObject({
+            cardType: CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL,
+            validFrom: '2026-12-01',
+            validThru: '2027-01-31',
+            spendRuleEnabled: true,
+            spendRuleOption: CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW,
+            spendRuleValue: {restrictionAction: CONST.SPEND_RULES.ACTION.BLOCK, maxAmount: '100'},
+        });
+        expect(data.spendRuleValue).not.toHaveProperty('cardIDs');
+    });
+
+    it('copies the expiration dates in UTC when the cardholder has no timezone', () => {
+        // Given a virtual card issued to a cardholder with no timezone, so the issue card flow saved its dates in UTC
+        const virtualCard: Card = {
+            ...physicalCard,
+            nameValuePairs: {...physicalCard.nameValuePairs, isVirtual: true, validFrom: '2026-12-01 00:00:00', validThru: '2027-01-31 23:59:59'},
+        };
+
+        // When the admin replaces it
+        const data = getIssueNewCardDataFromCard(virtualCard, 'alice@example.com', CONST.CURRENCY.USD, undefined, undefined);
+
+        // Then the new card keeps the same dates, so it isn't issued without them
+        expect(data).toMatchObject({validFrom: '2026-12-01', validThru: '2027-01-31'});
     });
 });
 
@@ -5994,5 +6112,17 @@ describe('canResolveTransactionCard', () => {
 
         // Then it cannot, since a move the backend refuses costs the whole batch
         expect(canResolve).toBe(false);
+    });
+});
+
+describe('isCardDetailsLoadingError', () => {
+    it.each([
+        ['cardPage.cardDetailsLoadingFailure', true],
+        ['cardPage.unexpectedError', true],
+        ['validateCodeForm.error.incorrectSecurityCode', false],
+        ['validateCodeForm.error.tooManyAttempts', false],
+    ] as const)('%s returns %s', (error, expected) => {
+        // Given the error a card reveal failed with, then only a card loading error lets the same code be sent again
+        expect(isCardDetailsLoadingError(error)).toBe(expected);
     });
 });

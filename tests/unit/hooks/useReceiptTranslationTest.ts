@@ -3,7 +3,6 @@ import {renderHook} from '@testing-library/react-native';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
-import usePermissions from '@hooks/usePermissions';
 import useReceiptTranslation from '@hooks/useReceiptTranslation';
 
 import CONST from '@src/CONST';
@@ -17,8 +16,6 @@ import Onyx from 'react-native-onyx';
 
 import createMock from '../../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
-
-jest.mock('@hooks/usePermissions');
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const OTHER_APPROVER_ACCOUNT_ID = 2;
@@ -73,7 +70,6 @@ describe('useReceiptTranslation', () => {
     });
 
     beforeEach(async () => {
-        jest.mocked(usePermissions).mockReturnValue(createMock<ReturnType<typeof usePermissions>>({isBetaEnabled: (beta) => beta === CONST.BETAS.RECEIPT_TRANSLATION}));
         await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
     });
 

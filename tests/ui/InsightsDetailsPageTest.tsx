@@ -1,8 +1,12 @@
 /** Verifies the expense searches behind a Compliance chart point. */
-import {render, waitFor} from '@testing-library/react-native';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import ComposeProviders from '@components/ComposeProviders';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {InsightsDetailsParamList} from '@libs/Navigation/types';
 import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
@@ -14,6 +18,7 @@ import useRequestInsightsDetails from '@pages/Insights/details/useRequestInsight
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import React from 'react';
@@ -36,6 +41,7 @@ jest.mock(
             children,
 );
 jest.mock('@components/BlockingViews/FullPageNotFoundView', () => jest.fn(() => null));
+jest.mock('@pages/Insights/details/InsightsBiggestChanges', () => jest.fn(() => null));
 jest.mock('@pages/Insights/details/InsightsTopExpenses', () => jest.fn(() => null));
 jest.mock('@pages/Insights/details/useInsightsTopExpenses', () => jest.fn(() => ({expenses: [], violationsByTransactionID: undefined, state: 'loading'})));
 jest.mock('@pages/Insights/details/useRequestInsightsDetails', () => jest.fn(() => ({requestDetails: jest.fn(), requestBiggestChanges: jest.fn()})));
@@ -110,6 +116,7 @@ describe('Compliance Details workspace scope', () => {
             expect(query?.inputQuery).toContain('has:submitted-violation');
         }
         expect(jest.mocked(useInsightsTopExpenses).mock.lastCall?.[0]?.hash).toBe(requested?.hash);
+        expect(shown?.snapshotHash).toBe(requested?.hash);
     });
 
     it('shows not found instead of searching every workspace when none in scope is eligible', async () => {
@@ -130,5 +137,60 @@ describe('Compliance Details workspace scope', () => {
         await waitFor(() => expect(FullPageNotFoundView).toHaveBeenCalled());
         expect(jest.mocked(useRequestInsightsDetails).mock.calls.every(([, query]) => !query)).toBe(true);
         expect(InsightsTopExpenses).not.toHaveBeenCalled();
+    });
+});
+
+const SUBMITTER_ACCOUNT_ID = 1;
+
+describe('Compliance Details Breakdown', () => {
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.clear();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${admin.id}`, admin);
+        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[SUBMITTER_ACCOUNT_ID]: {accountID: SUBMITTER_ACCOUNT_ID, displayName: 'Submitter'}});
+        await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {
+            [CONST.INSIGHTS.SEARCH_KEY.COMPLIANCE]: {query: 'groupBy:month date>=2026-09-01 date<=2026-10-31'},
+        });
+    });
+
+    it.each([
+        {name: 'the Date range', narrowing: {}, expectedPeriod: {}},
+        {
+            name: 'the one period',
+            narrowing: {start: '2026-09-01', end: '2026-09-30', period: CONST.SEARCH.GROUP_BY.MONTH},
+            expectedPeriod: {periodStart: '2026-09-01', periodEnd: '2026-09-30', periodGroupBy: CONST.SEARCH.GROUP_BY.MONTH},
+        },
+    ])('opens a Breakdown row for $name the panel covers', async ({narrowing, expectedPeriod}) => {
+        // Given a submitter's Details panel on Violations by submitter, with September and October selected
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        const params = {dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE, graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_BY_SUBMITTER, item: String(SUBMITTER_ACCOUNT_ID), ...narrowing};
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <InsightsDetailsPage
+                    route={{key: 'details', name: SCREENS.INSIGHTS_DETAILS, params}}
+                    navigation={navigation}
+                />
+            </ComposeProviders>,
+        );
+        await waitFor(() => expect(jest.mocked(useRequestInsightsDetails).mock.lastCall?.[0]).toBeDefined());
+        const hash = jest.mocked(useRequestInsightsDetails).mock.lastCall?.[0]?.hash;
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${hash}`, {
+            breakdown: {groupBy: CONST.SEARCH.GROUP_BY.VIOLATION, items: [{violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 2, shareOfTotal: 100}]},
+        });
+
+        // When a violation type in their Breakdown is pressed
+        fireEvent.press(await screen.findByText('Receipt required'));
+
+        // Then its panel covers what this panel covers, so violations only in September still show up there
+        expect(navigate).toHaveBeenCalledWith(
+            ROUTES.INSIGHTS_DETAILS.getRoute({
+                dashboardID: CONST.INSIGHTS.DASHBOARD.COMPLIANCE,
+                graphKey: CONST.INSIGHTS.GRAPH.TOP_VIOLATIONS,
+                itemKey: CONST.VIOLATIONS.RECEIPT_REQUIRED,
+                ...expectedPeriod,
+                violationStage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED,
+            }),
+        );
     });
 });

@@ -1,14 +1,16 @@
 // cspell:disable -- names and queries deliberately use diacritics, non-Latin scripts and misspelled forms
-/* eslint-disable @typescript-eslint/naming-convention -- logins and IDs are object keys throughout this file */
+/* eslint-disable hosted/naming-convention -- logins and IDs are object keys throughout this file */
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Logins, PersonalDetails, PersonalDetailsList, Policy, Report, ReportActions} from '@src/types/onyx';
-import type {ReportAttributes, SortedReportActionsDerivedValue, VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {Logins, PersonalDetails, PersonalDetailsList, Policy, Report, ReportActions, SortedReportActionsData, VisibleReportActions} from '@src/types/onyx';
+import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxCollection, OnyxMultiSetInput} from 'react-native-onyx';
 
+import {getSortedReportActionsData} from '@selectors/SortedReportActions';
+import {getAllVisibleReportActions} from '@selectors/VisibleReportActions';
 import Onyx from 'react-native-onyx';
 
 import getOnyxValue from '../getOnyxValue';
@@ -62,8 +64,8 @@ const REPORT_ID_TIMESTAMP_ORIGIN = 1000;
 /** The values Onyx derives from the fixture, which the app passes to the search next to the raw collections. */
 type SearchFixtureDerivedData = {
     reportAttributes: Record<string, ReportAttributes>;
-    visibleReportActions: VisibleReportActionsDerivedValue;
-    sortedReportActions: SortedReportActionsDerivedValue;
+    visibleReportActions: VisibleReportActions;
+    sortedReportActions: SortedReportActionsData;
 };
 
 type SearchFixture = {
@@ -740,14 +742,19 @@ function getOnyxEntries(fixture: SearchFixture): OnyxMultiSetInput {
 async function writeOnyxEntries(entries: OnyxMultiSetInput): Promise<SearchFixtureDerivedData> {
     await Onyx.multiSet(entries);
     await waitForBatchedUpdates();
-    const [reportAttributes, visibleReportActions, sortedReportActions] = await Promise.all([
+    const [reportAttributes, allReportActions, allReports, allReportNameValuePairs, allPolicies, session] = await Promise.all([
         readReportAttributes(),
-        getOnyxValue(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS),
-        getOnyxValue(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS),
+        getOnyxValue(ONYXKEYS.COLLECTION.REPORT_ACTIONS),
+        getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
+        getOnyxValue(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS),
+        getOnyxValue(ONYXKEYS.COLLECTION.POLICY),
+        getOnyxValue(ONYXKEYS.SESSION),
     ]);
+    const sortedReportActions = getSortedReportActionsData(allReportActions, allReports, false);
+    const visibleReportActions = getAllVisibleReportActions(allReportActions, allReports, allReportNameValuePairs, allPolicies, session?.accountID, session?.email);
 
     // Without derived values every report would silently fall back to defaults the app never computed
-    if (!reportAttributes?.reports || !visibleReportActions || !sortedReportActions) {
+    if (!reportAttributes?.reports || !sortedReportActions) {
         throw new Error('Onyx did not derive the report values; call initOnyxDerivedValues before writing the fixture');
     }
     return {

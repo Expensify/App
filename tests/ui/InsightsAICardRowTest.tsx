@@ -360,7 +360,7 @@ describe('InsightsAICardRow', () => {
         fireEvent.press(screen.getByRole('button', {name: 'Explain'}));
 
         // Then structured facts accompany the current filters, without making legacy cards unusable.
-        expect(askConcierge).toHaveBeenCalledWith(SPIKE.explainPrompt, {insightsScope: {...INSIGHTS_SCOPE, ...(hasContext && {insight: explainContext})}}, undefined);
+        expect(askConcierge).toHaveBeenCalledWith(SPIKE.explainPrompt, {insightsScope: {...INSIGHTS_SCOPE, ...(hasContext && {insight: explainContext})}});
     });
 
     it('tells screen readers which way the change went', async () => {
@@ -460,8 +460,8 @@ describe('InsightsAICardRow', () => {
         fireEvent.press(buttons[1]);
 
         // Then both requests use the card's parent without dropping its evidence or changing dashboard scope
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'US', insight: explainContext}}, undefined);
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'EU'}}, undefined);
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'US', insight: explainContext}});
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'EU'}});
         expect(scope).toStrictEqual({...INSIGHTS_SCOPE, tagLevel: 1});
     });
 
@@ -476,7 +476,7 @@ describe('InsightsAICardRow', () => {
         fireEvent.press(buttons[1]);
 
         // Then parent bytes survive and cards without metadata retain their original scope
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 3, tagParent: parentTagPath}}, undefined);
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, TREND.explainPrompt, {insightsScope: scope}, undefined);
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 3, tagParent: parentTagPath}});
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, TREND.explainPrompt, {insightsScope: scope});
     });
 });
