@@ -99,8 +99,8 @@ type FlightBookingCardLeg = FlightBookingCardFareRules & {
 
 /** The card the trip is paid with. Only its last four digits are sent. */
 type FlightBookingCardPaymentCard = {
-    /** The card's display name, such as Expensify Card. Not the cardholder's name. */
-    name: string;
+    /** The card's display name, such as Expensify Card. Not the cardholder's name. Missing when the travel provider has none. */
+    name?: string;
 
     /** The card's network, such as Visa */
     network: string;

@@ -94,7 +94,8 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
                 )}
                 <FlightBookingCardLayout.DetailRow
                     label={translate('flightBookingCard.payWith')}
-                    value={translate('flightBookingCard.paymentCard', {cardName: card.card.name, lastFour: card.card.lastFour})}
+                    // A card without a nickname is named by its network instead, such as MasterCard ending in 4444
+                    value={translate('flightBookingCard.paymentCard', {cardName: card.card.name ?? card.card.network, lastFour: card.card.lastFour})}
                 />
                 {legsShareRules && !!firstLeg && (
                     <>

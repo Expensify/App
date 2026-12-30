@@ -280,7 +280,7 @@ function parseCheckout(value: UnknownObject): FlightBookingCardCheckout | undefi
     if (
         !isUnknownObject(card) ||
         !hasOnlyKeys(card, PAYMENT_CARD_KEYS) ||
-        !isText(card.name) ||
+        !isOptionalText(card.name) ||
         !isText(card.network) ||
         typeof card.lastFour !== 'string' ||
         !LAST_FOUR_REGEX.test(card.lastFour) ||
@@ -301,7 +301,7 @@ function parseCheckout(value: UnknownObject): FlightBookingCardCheckout | undefi
         legs,
         policyViolations,
         ...(travelerName === undefined ? {} : {travelerName}),
-        card: {name: card.name, network: card.network, lastFour: card.lastFour, isCompanyCard: card.isCompanyCard},
+        card: {...(card.name === undefined ? {} : {name: card.name}), network: card.network, lastFour: card.lastFour, isCompanyCard: card.isCompanyCard},
         price: {
             ...(price.fare === undefined ? {} : {fare: price.fare}),
             ...(price.taxes === undefined ? {} : {taxes: price.taxes}),
