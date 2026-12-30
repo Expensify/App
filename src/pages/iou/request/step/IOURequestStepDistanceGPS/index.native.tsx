@@ -138,18 +138,29 @@ function IOURequestStepDistanceGPS({
     });
 
     const navigateToNextStep = async () => {
-        const [lastSelectedDistanceRates, quickAction, policyRecentlyUsedCurrencies, recentWaypoints, rules, introSelected, allTransactionDrafts, onboarding, conciergeChat] =
-            await Onyx.multiGet([
-                ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES,
-                ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
-                ONYXKEYS.RECENTLY_USED_CURRENCIES,
-                ONYXKEYS.NVP_RECENT_WAYPOINTS,
-                ONYXKEYS.COLLECTION.RULE,
-                ONYXKEYS.NVP_INTRO_SELECTED,
-                ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
-                ONYXKEYS.NVP_ONBOARDING,
-                `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
-            ]);
+        const [
+            lastSelectedDistanceRates,
+            quickAction,
+            policyRecentlyUsedCurrencies,
+            recentWaypoints,
+            rules,
+            introSelected,
+            allTransactionDrafts,
+            onboarding,
+            conciergeChat,
+            allReportNameValuePairs,
+        ] = await Onyx.multiGet([
+            ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES,
+            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+            ONYXKEYS.RECENTLY_USED_CURRENCIES,
+            ONYXKEYS.NVP_RECENT_WAYPOINTS,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+            ONYXKEYS.NVP_ONBOARDING,
+            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+            ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
+        ]);
         const gpsCoordinates = getStringifiedGPSCoordinates(gpsDraftDetails);
         const originalDistance = DistanceRequestUtils.convertDistanceUnit(gpsDraftDetails?.distanceInMeters ?? 0, unit);
         const modifiedDistance = gpsDraftDetails?.modifiedDistance !== undefined ? DistanceRequestUtils.convertDistanceUnit(gpsDraftDetails.modifiedDistance, unit) : undefined;
@@ -219,6 +230,7 @@ function IOURequestStepDistanceGPS({
             chatReportPreviewActions,
             existingTransactionDraft: allTransactionDrafts?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
             policyDraft: reportPolicyDraft,
+            allReportNameValuePairs,
         });
     };
 
