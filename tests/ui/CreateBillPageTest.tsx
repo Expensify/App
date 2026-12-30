@@ -7,11 +7,14 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type PDFThumbnailProps from '@components/PDFThumbnail/types';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
+import Accessibility from '@libs/Accessibility';
 import * as BillPay from '@libs/actions/BillPay';
+import * as HadTabNavigation from '@libs/hadTabNavigation';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {resetCycle} from '@libs/ScreenFocusArbiter';
 import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
+import * as SuppressFocusRing from '@libs/suppressFocusRing';
 import type * as ValidateAttachmentFileModule from '@libs/validateAttachmentFile';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
@@ -1330,6 +1333,79 @@ describe('CreateBillPage', () => {
         expect(discardReceiptSpy).toHaveBeenCalledWith(corruptedPDF.uri);
     });
 
+    it('lets the user dismiss a PDF attachment error without removing an existing valid PDF and restores focus to the PDF button', async () => {
+        // Given the Create bill page with a valid PDF attached and a password-protected PDF error shown
+        const moveAccessibilityFocusSpy = jest.spyOn(Accessibility, 'moveAccessibilityFocus').mockImplementation(jest.fn());
+        const hadTabNavigationSpy = jest.spyOn(HadTabNavigation, 'default').mockReturnValue(false);
+        const suppressFocusRingSpy = jest.spyOn(SuppressFocusRing, 'default').mockImplementation(jest.fn());
+        const validPDF: FileObject = {
+            name: 'valid.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/valid.pdf',
+        };
+        const protectedPDF: FileObject = {
+            name: 'locked.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/locked.pdf',
+        };
+
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            mockPickedFiles = [validPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            });
+
+            mockPDFValidationMode = 'password';
+            mockPickedFiles = [protectedPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+            });
+
+            // When the user dismisses the PDF error without keyboard Tab navigation
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the PDF error disappears, focus moves back to the PDF button with the focus ring suppressed, and the valid PDF stays attached
+            expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
+            expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'})).not.toBeOnTheScreen();
+            expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            const pdfButtonTarget = moveAccessibilityFocusSpy.mock.calls.at(0)?.at(0);
+            expect(moveAccessibilityFocusSpy).toHaveBeenCalledTimes(1);
+            expect(pdfButtonTarget).toBeTruthy();
+            expect(suppressFocusRingSpy).toHaveBeenCalledWith(pdfButtonTarget);
+
+            // When another PDF error appears and the user dismisses it during keyboard Tab navigation
+            moveAccessibilityFocusSpy.mockClear();
+            suppressFocusRingSpy.mockClear();
+            hadTabNavigationSpy.mockReturnValue(true);
+            mockPDFValidationMode = 'password';
+            mockPickedFiles = [protectedPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+            });
+
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then focus moves back to the PDF button without suppressing the keyboard focus ring
+            expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
+            expect(moveAccessibilityFocusSpy).toHaveBeenCalledWith(pdfButtonTarget);
+            expect(suppressFocusRingSpy).not.toHaveBeenCalled();
+        } finally {
+            moveAccessibilityFocusSpy.mockRestore();
+            hadTabNavigationSpy.mockRestore();
+            suppressFocusRingSpy.mockRestore();
+        }
+    });
+
     it('deletes unused native durable copies on replace, remove, rejection, and discard, but keeps the submitted copy', async () => {
         // Given durable native PDF copies in the receipts folder
         const firstPDF: FileObject = {
@@ -1578,6 +1654,127 @@ describe('CreateBillPage', () => {
             createBillSpy.mockRestore();
             dismissModalSpy.mockRestore();
             revealRouteSpy.mockRestore();
+        }
+    });
+
+    it('does not show a required error on amount when changing currency from a focused empty amount input', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            fireEvent(amountInput, 'focus');
+
+            // When the admin opens the currency picker, the amount input blurs, and the admin selects EUR
+            fireEvent.press(screen.getByLabelText('Currency, USD'));
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText('EUR - €'));
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the currency updates to EUR without showing a required error on amount, even after editing another field
+            expect(screen.getByLabelText('Currency, EUR')).toBeOnTheScreen();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('This field is required')).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('still validates an empty amount input when blurring it without opening the currency picker', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            fireEvent(amountInput, 'focus');
+
+            // When the admin blurs the amount input without opening the currency picker
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows on the amount input
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not show a required error when tabbing from an empty amount input to the currency button, and validates once focus leaves the field', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            const currencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: `Currency, ${CONST.CURRENCY.USD}`});
+            const currencyButtonInstance: unknown = currencyButton.parent?.instance;
+            expect(currencyButtonInstance).toBeTruthy();
+
+            fireEvent(amountInput, 'focus');
+
+            // When the admin tabs from the amount input to the currency button
+            fireEvent(amountInput, 'blur', {nativeEvent: {relatedTarget: currencyButtonInstance}});
+            fireEvent(currencyButton, 'focus');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no required field error shows while focus is on the currency button
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin activates the currency button via keyboard, which blurs the button before calling onPress, and picks EUR
+            fireEvent(currencyButton, 'pressIn');
+            fireEvent(currencyButton, 'pressOut');
+            fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+            fireEvent.press(currencyButton);
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText('EUR - €'));
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the currency updates to EUR without showing a required field error
+            expect(screen.getByLabelText(`Currency, ${CONST.CURRENCY.EUR}`)).toBeOnTheScreen();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin focuses the currency button again and tabs out to another field without opening the picker
+            const updatedCurrencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: `Currency, ${CONST.CURRENCY.EUR}`});
+            fireEvent(updatedCurrencyButton, 'focus');
+            fireEvent(updatedCurrencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows on the amount input
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
         }
     });
 });

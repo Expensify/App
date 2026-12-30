@@ -61,6 +61,7 @@ const SENTRY_LABEL = {
     },
     CREATE_BILL: {
         ATTACH_PDF_BUTTON: 'CreateBill-AttachPDFButton',
+        DISMISS_PDF_ERROR: 'CreateBill-DismissPDFError',
     },
     PAY_MENU: {
         OPTION: {
@@ -4217,6 +4218,9 @@ const SENTRY_LABEL = {
         GO_TO_CONCIERGE: 'ExportDownloadStatusModal-GoToConcierge',
         DOWNLOAD_FILE: 'ExportDownloadStatusModal-DownloadFile',
         CLOSE: 'ExportDownloadStatusModal-Close',
+    },
+    SKIPPED_ABA_REPORTS_MESSAGES: {
+        VIEW_REPORTS: 'SkippedABAReportsMessages-ViewReports',
     },
     CHECKBOX_WITH_LABEL: {
         CHECKBOX: 'CheckboxWithLabel-Checkbox',
