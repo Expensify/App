@@ -5,6 +5,8 @@ import type {TaxControllerProps} from '@components/MoneyRequestConfirmationList/
 
 import {setMoneyRequestTaxAmount, setMoneyRequestTaxRateValues} from '@libs/actions/IOU/MoneyRequest';
 
+import CONST from '@src/CONST';
+
 import React from 'react';
 
 jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
@@ -14,6 +16,7 @@ jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
 
 let mockCategoryTaxCode: string | undefined;
 let mockShouldHoldBackDefault = false;
+let mockTaxAmountInSmallestCurrencyUnits = 10000;
 
 jest.mock('@components/MoneyRequestConfirmationList/hooks/useTaxAmount', () => ({
     __esModule: true,
@@ -23,7 +26,7 @@ jest.mock('@components/MoneyRequestConfirmationList/hooks/useTaxAmount', () => (
         defaultTaxValue: '10%',
         shouldHoldBackDefault: mockShouldHoldBackDefault,
         shouldKeepCurrentTaxSelection: false,
-        taxAmountInSmallestCurrencyUnits: 10000,
+        taxAmountInSmallestCurrencyUnits: mockTaxAmountInSmallestCurrencyUnits,
         areRulesLoading: false,
     }),
 }));
@@ -31,7 +34,7 @@ jest.mock('@components/MoneyRequestConfirmationList/hooks/useTaxAmount', () => (
 const mockSetMoneyRequestTaxRateValues = jest.mocked(setMoneyRequestTaxRateValues);
 const mockSetMoneyRequestTaxAmount = jest.mocked(setMoneyRequestTaxAmount);
 
-const baseProps: TaxControllerProps = {
+const baseProps = {
     transactionID: 'txn1',
     policyID: 'policy1',
     isReadOnly: false,
@@ -48,13 +51,14 @@ const baseProps: TaxControllerProps = {
     policy: undefined,
     policyForMovingExpenses: undefined,
     customUnitRateID: '',
-};
+} satisfies TaxControllerProps;
 
 describe('TaxController', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockCategoryTaxCode = undefined;
         mockShouldHoldBackDefault = false;
+        mockTaxAmountInSmallestCurrencyUnits = 10000;
     });
 
     it('writes the category rule rate onto a track expense being moved', () => {
@@ -115,5 +119,32 @@ describe('TaxController', () => {
 
         // Then the default is written as before, so holding it back is limited to the move
         expect(mockSetMoneyRequestTaxRateValues).toHaveBeenCalledWith('txn1', {taxCode: 'tax_default', taxValue: '10%', taxAmount: null});
+    });
+
+    it('restores the distance tax amount when switching workspaces with the same calculated tax', () => {
+        // Given a new distance expense whose tax is the same in both workspaces
+        mockTaxAmountInSmallestCurrencyUnits = 200;
+        const distanceState = {distance: 12000, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES};
+        const {rerender} = render(
+            <TaxController
+                {...baseProps}
+                distanceState={distanceState}
+                transaction={{...baseProps.transaction, taxCode: 'tax_default', taxValue: '10%', taxAmount: 200}}
+            />,
+        );
+        jest.clearAllMocks();
+
+        // When changing To clears the draft tax fields without changing the calculated amount
+        rerender(
+            <TaxController
+                {...baseProps}
+                policyID="policy2"
+                distanceState={distanceState}
+            />,
+        );
+
+        // Then the default-rate write restores the amount even though the amount-only effect does not rerun
+        expect(mockSetMoneyRequestTaxRateValues).toHaveBeenCalledWith('txn1', {taxCode: 'tax_default', taxValue: '10%', taxAmount: 200});
+        expect(mockSetMoneyRequestTaxAmount).not.toHaveBeenCalled();
     });
 });

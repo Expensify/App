@@ -110,13 +110,13 @@ describe('AmountField composed with the real AmountFormField', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user presses Flip
-        fireEvent.press(screen.getByLabelText('iou.flip'));
+        fireEvent.press(screen.getByLabelText('iou.flip, iou.amount'));
 
         // Then the negated backend amount is saved to the draft
         expect(setMoneyRequestAmount).toHaveBeenLastCalledWith('1', -1000, 'USD');
 
         // When the user presses Flip again
-        fireEvent.press(screen.getByLabelText('iou.flip'));
+        fireEvent.press(screen.getByLabelText('iou.flip, iou.amount'));
 
         // Then the original positive amount is saved again
         expect(setMoneyRequestAmount).toHaveBeenLastCalledWith('1', 1000, 'USD');
@@ -142,7 +142,7 @@ describe('AmountField composed with the real AmountFormField', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then there is nothing to flip, but the currency can still be changed
-        expect(screen.queryByLabelText('iou.flip')).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText('iou.flip, iou.amount')).not.toBeOnTheScreen();
         expect(screen.getByLabelText('common.selectCurrency, USD')).toBeOnTheScreen();
     });
 });

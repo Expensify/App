@@ -19,7 +19,7 @@ const TRANSACTION_ID = '11111';
 const SIBLING_TRANSACTION_ID = '22222';
 
 // Inlined because a `jest.mock` factory may only close over locals initialized with a literal.
-const TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS_KEY = 'transactionThreadNavigationTransactionIDs';
+const TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS_KEY = 'ramOnlyTransactionThreadNavigationTransactionIDs';
 
 const mockNavigate = jest.fn();
 
@@ -127,7 +127,7 @@ describe('OneTransactionThreadRedirectHandler', () => {
     });
 
     it('mocks the sibling set under the key the handler subscribes to', () => {
-        expect(TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS_KEY).toBe(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+        expect(TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS_KEY).toBe(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
     });
 
     it('keeps the thread route while the prev/next carousel is stepping through a sibling set', async () => {
