@@ -888,4 +888,27 @@ describe('Expense pages spinner', () => {
         // Then it is created once, because this button is the last step and the user already confirmed the expense
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.CREATE_DISTANCE_REQUEST, 1);
     });
+
+    it('Distance: switching from Map to Manual tab during the spinner wait does not save twice', async () => {
+        // Given a map distance expense opened in edit mode on the Map tab with another route picked
+        await openPage(SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE, mapDistanceExpense, CONST.IOU.ACTION.EDIT, CONST.TAB_REQUEST.DISTANCE_MAP);
+        await pickOtherRoute();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses Save on the Map tab, then switches to the Manual tab and presses Save before the first save starts
+        stopTimers();
+        pressButton('common.save');
+        await flushPromises();
+        expect(isSpinning('common.save')).toBe(true);
+        expect(updateMoneyRequestDistance).not.toHaveBeenCalled();
+
+        mockDistanceTab = CONST.TAB_REQUEST.DISTANCE_MANUAL;
+        await act(async () => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastMessageText: 'switch tab'}));
+        typeDistance('25');
+        pressButton('common.save');
+        await restartTimers();
+
+        // Then only one distance update is sent, because both buttons share one lock
+        expect(updateMoneyRequestDistance).toHaveBeenCalledTimes(1);
+    });
 });

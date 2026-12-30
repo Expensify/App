@@ -44,6 +44,7 @@ function createMockScreenNavigation(): MockScreenNavigation {
             };
         }),
         setParams: jest.fn(),
+        getParent: () => undefined,
     } as unknown as ConfirmationScreenNavigation;
 
     return {

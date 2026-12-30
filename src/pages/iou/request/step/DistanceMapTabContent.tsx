@@ -4,7 +4,6 @@ import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import DraggableList from '@components/DraggableList';
 
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
-import type {StartWithLoading} from '@hooks/usePressLoading';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
@@ -12,7 +11,6 @@ import type {Policy} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type Transaction from '@src/types/onyx/Transaction';
 import type {WaypointCollection} from '@src/types/onyx/Transaction';
-import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type TransactionStateType from '@src/types/utils/TransactionStateType';
 
 import type {ComponentRef} from 'react';
@@ -47,7 +45,11 @@ type DistanceMapTabContentProps = {
     navigateToWaypointEditPage: (index: number) => void;
     transaction: OnyxEntry<Transaction>;
     policy: OnyxEntry<Policy>;
-    submitWaypoints: (event?: PressEvent, startWithLoading?: StartWithLoading) => void;
+    submitWaypoints: () => void;
+
+    /** Whether the distance is being saved, which shows a spinner on Save. Next on a new expense is fast and doesn't pass it. */
+    isSaving?: boolean;
+
     buttonText: string;
     errorState: ErrorState;
     loadingState: LoadingState;
@@ -70,6 +72,7 @@ function DistanceMapTabContent({
     transaction,
     policy,
     submitWaypoints,
+    isSaving = false,
     buttonText,
     errorState,
     loadingState,
@@ -132,7 +135,7 @@ function DistanceMapTabContent({
                         size={CONST.BUTTON_SIZE.LARGE}
                         style={[styles.w100, styles.mb5, styles.ph5, styles.flexShrink0]}
                         onPress={submitWaypoints}
-                        isLoading={!isOffline && (isLoadingRoute || shouldFetchRoute || isLoading)}
+                        isLoading={isSaving || (!isOffline && (isLoadingRoute || shouldFetchRoute || isLoading))}
                         sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.DISTANCE_MAP_NEXT_BUTTON}
                     >
                         <Button.KeyboardShortcut allowBubble />

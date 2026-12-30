@@ -24,7 +24,7 @@ import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePreMountDestination from '@hooks/usePreMountDestination';
-import type {StartWithLoading} from '@hooks/usePressLoading';
+import usePressLoading from '@hooks/usePressLoading';
 import usePrevious from '@hooks/usePrevious';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
@@ -50,7 +50,6 @@ import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isMapOrGPSRequired} from '@libs/PolicyDistanceRatesUtils';
 import {isPolicyExpenseChat as isPolicyExpenseChatUtil, isSelfDM} from '@libs/ReportUtils';
-import runWithLoading from '@libs/runWithLoading';
 import {getDistanceInMeters, getRateID, getRequestType, getSelectedRouteKey, hasManualDistanceOverride, haveWaypointAddressesChanged} from '@libs/TransactionUtils';
 import hasManualMapDistanceOverride from '@libs/TransactionUtils/hasManualMapDistanceOverride';
 
@@ -63,7 +62,6 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {WaypointCollection} from '@src/types/onyx/Transaction';
 import type Transaction from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type TransactionStateType from '@src/types/utils/TransactionStateType';
 
 import type {ComponentRef} from 'react';
@@ -532,20 +530,22 @@ function DynamicIOURequestStepDistance({
         });
     };
 
-    const saveWithLoading = (save: () => void, startWithLoading?: StartWithLoading) => {
+    // Shared by the Save buttons of both tabs, so switching tabs while one of them waits can't save twice
+    const {isLoading: isSaving, startWithLoading} = usePressLoading();
+    const saveWithLoading = (save: () => void) => {
         // The user can go back before the save runs. The expense already counts as saved then, so leaving doesn't ask about
         // discarding the change or restore the old distance.
         transactionWasSaved.current = true;
         suppressDiscardPrompt();
-        runWithLoading(() => {
+        startWithLoading(() => {
             // From here the save sets both itself, so a save that fails can still be discarded
             transactionWasSaved.current = false;
             suppressDiscardPrompt(false);
             save();
-        }, startWithLoading);
+        });
     };
 
-    const submitWaypoints = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
+    const submitWaypoints = () => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -638,7 +638,7 @@ function DynamicIOURequestStepDistance({
                 // immediately, instead of the stale backup, while the API request is still in flight.
                 removeBackupTransaction(transaction?.transactionID);
                 navigateBackAfterSave();
-            }, startWithLoading);
+            });
             return;
         }
 
@@ -653,7 +653,7 @@ function DynamicIOURequestStepDistance({
         navigateToNextStep();
     };
 
-    const submitManualDistance = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
+    const submitManualDistance = () => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -772,7 +772,7 @@ function DynamicIOURequestStepDistance({
             // immediately, instead of the stale backup, while the API request is still in flight.
             removeBackupTransaction(transaction?.transactionID);
             navigateBackAfterSave();
-        }, startWithLoading);
+        });
     };
 
     const renderItem = ({item, drag, isActive, getIndex}: RenderItemParams<string>) => (
@@ -819,6 +819,7 @@ function DynamicIOURequestStepDistance({
                 transaction={currentTransaction}
                 policy={policy}
                 submitWaypoints={submitWaypoints}
+                isSaving={isSaving}
                 buttonText={buttonText}
                 errorState={errorState}
                 loadingState={loadingState}
@@ -833,6 +834,7 @@ function DynamicIOURequestStepDistance({
                 currentDistance={currentDistance}
                 distanceUnit={distanceUnit}
                 onSubmit={submitManualDistance}
+                isSaving={isSaving}
                 manualFormError={manualFormError}
                 onInputChange={handleManualInputChange}
                 manualTextInputRef={manualTextInputRef}
@@ -881,6 +883,7 @@ function DynamicIOURequestStepDistance({
                 transaction={currentTransaction}
                 policy={policy}
                 submitWaypoints={submitWaypoints}
+                isSaving={isSaving}
                 buttonText={buttonText}
                 errorState={errorState}
                 loadingState={loadingState}

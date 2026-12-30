@@ -28,7 +28,7 @@ import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import type {StartWithLoading} from '@hooks/usePressLoading';
+import usePressLoading from '@hooks/usePressLoading';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSplitEffectivePolicy from '@hooks/useSplitEffectivePolicy';
@@ -61,7 +61,6 @@ import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isSplitAction} from '@libs/ReportSecondaryActionUtils';
 import {getTransactionDetails, isReportApproved, isSelfDM, isSettled as isSettledReportUtils} from '@libs/ReportUtils';
 import type {TransactionDetails} from '@libs/ReportUtils';
-import runWithLoading from '@libs/runWithLoading';
 import {getActiveGroupSearchHashes} from '@libs/SearchUIUtils';
 import {computeSplitSaveErrorMessage, computeSplitWarningMessage} from '@libs/SplitExpenseUtils';
 import type {TranslationPathOrText} from '@libs/TransactionPreviewUtils';
@@ -76,7 +75,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {ValueOf} from 'type-fest';
@@ -341,7 +339,10 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
         );
     };
 
-    const onSaveSplitExpense = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
+    // Shared by the Save buttons of all tabs, so switching tabs while one of them waits can't save twice
+    const {isLoading: isSaving, startWithLoading} = usePressLoading();
+
+    const onSaveSplitExpense = () => {
         if (isPerDiemRequest(transaction) && hasCustomUnitOutOfPolicyViolation) {
             showConfirmModal({
                 title: translate('iou.splitExpense'),
@@ -407,7 +408,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             return;
         }
 
-        const save = async () => {
+        startWithLoading(async () => {
             const [
                 reportDrafts,
                 allSnapshots,
@@ -479,8 +480,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
                 accountIDToName,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
-        };
-        runWithLoading(save, startWithLoading);
+        });
     };
 
     const onSplitExpenseValueChange = (id: string, value: number, mode: ValueOf<typeof CONST.TAB.SPLIT>) => {
@@ -586,6 +586,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
                 size={CONST.BUTTON_SIZE.LARGE}
                 style={[styles.w100]}
                 onPress={onSaveSplitExpense}
+                isLoading={isSaving}
                 sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.SAVE_BUTTON}
             >
                 <Button.KeyboardShortcut enterKeyEventListenerPriority={1} />

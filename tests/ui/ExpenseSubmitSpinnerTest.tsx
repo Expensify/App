@@ -54,12 +54,14 @@ jest.mock('@rnmapbox/maps', () => ({default: jest.fn(), MarkerView: jest.fn(), s
 jest.mock('@components/ProductTrainingContext', () => ({useProductTrainingContext: () => [false]}));
 
 // The swipeable tabs of the split expense page can't load in Jest, so only its first tab is rendered
+// The tab the split page shows, because the real tabs need a native pager
+let mockSplitTab = 'amount';
 jest.mock('@libs/Navigation/OnyxTabNavigator', () => {
     const renderChildren = ({children}: {children: React.ReactNode}) => children;
     return {
         __esModule: true,
         default: renderChildren,
-        TopTab: {Screen: ({name, children}: {name: string; children: () => React.ReactNode}) => (name === 'amount' ? children() : null)},
+        TopTab: {Screen: ({name, children}: {name: string; children: () => React.ReactNode}) => (name === mockSplitTab ? children() : null)},
         TabScreenWithFocusTrapWrapper: renderChildren,
     };
 });
@@ -1007,5 +1009,29 @@ describe('Creating an expense', () => {
         // Then the expense is saved once and the report in the side panel stays open
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.REQUEST_MONEY, 1);
         expect(getOpenScreens()).toEqual(screensOfReport);
+    });
+
+    it('Save of a split expense does not save twice when the user switches tabs during the spinner wait', async () => {
+        // Given the split expense page open on the Amount tab
+        await renderApp();
+        await openSplitExpense();
+
+        // When the user presses Save on Amount, then switches to Percentage and presses Save before the first save starts
+        stopTimers();
+        pressButton('Save');
+        await flushPromises();
+        expect(isSpinning()).toBe(true);
+        expect(updateSplitTransactionsFromSplitExpensesFlow).not.toHaveBeenCalled();
+
+        mockSplitTab = CONST.TAB.SPLIT.PERCENTAGE;
+        await act(async () => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_ID}`, {lastMessageText: 'switch tab'}));
+        pressButton('Save');
+        await settle();
+
+        mockSplitTab = CONST.TAB.SPLIT.AMOUNT;
+
+        // Then the split is saved once, because all tabs share one lock
+        expect(updateSplitTransactionsFromSplitExpensesFlow).toHaveBeenCalledTimes(1);
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SPLIT_TRANSACTION, 1);
     });
 });
