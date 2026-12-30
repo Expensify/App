@@ -430,7 +430,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                         comment: {...moneyRequestTransaction.comment, liabilityType},
                     };
                     // And the expense's report is either a card statement report from Automatic Statement Reporting or a regular report
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+                    // eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
                     const cardStatementReportNameValuePairs = {expensify_statementCardID: 12345};
                     const reportNameValuePairs = isCardStatementReport ? {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${IOUReportID}`]: cardStatementReportNameValuePairs} : undefined;
 

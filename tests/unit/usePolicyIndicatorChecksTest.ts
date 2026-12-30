@@ -737,7 +737,7 @@ describe('usePolicyIndicatorChecks', () => {
                 validated: true,
                 accountID: domainAccountID,
                 email: 'domain.com',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_defaultSecurityGroupID: '',
             };
             Reflect.set(domainWithAdmin, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${domainAdminAccountID}`, domainAdminAccountID);
@@ -766,7 +766,7 @@ describe('usePolicyIndicatorChecks', () => {
                 validated: true,
                 accountID: domainAccountID,
                 email: 'domain.com',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_defaultSecurityGroupID: '',
             };
             Reflect.set(domainWithAdmin, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${domainAdminAccountID}`, domainAdminAccountID);
