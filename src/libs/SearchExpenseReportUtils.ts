@@ -1,3 +1,6 @@
+/**
+ * Builds Search queries for expense reports.
+ */
 import type {SearchQueryString} from '@components/Search/types';
 
 import CONST from '@src/CONST';
@@ -12,4 +15,5 @@ function buildExpenseReportsSearchQuery(reportIDs: string[]): SearchQueryString 
     return buildSearchQueryString(normalizedQueryJSON);
 }
 
-export default buildExpenseReportsSearchQuery;
+// eslint-disable-next-line import/prefer-default-export -- Utility file with a single named export for now; other expense report Search helpers belong here too.
+export {buildExpenseReportsSearchQuery};

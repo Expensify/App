@@ -1,4 +1,4 @@
-import buildExpenseReportsSearchQuery from '@libs/buildExpenseReportsSearchQuery';
+import {buildExpenseReportsSearchQuery} from '@libs/SearchExpenseReportUtils';
 import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
