@@ -837,7 +837,7 @@ function getSpacersIndexes(allEmojis: EmojiPickerList): number[] {
 /** Splits the text with emojis into array if emojis exist in the text */
 function splitTextWithEmojis(text = ''): TextWithEmoji[] {
     // The shared EMOJIS regex has no global flag, so test() keeps no state between calls and needs no copy.
-    // Most text has no emoji, so this returns before building the regex the matches are walked with.
+    // Most text has no emoji, so we return before building the global regex that `exec()` needs below.
     if (!text || !CONST.REGEX.EMOJIS.test(text)) {
         return [];
     }
