@@ -26,11 +26,12 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {Route} from '@src/ROUTES';
+import type {PressEvent, WebElement} from '@src/types/utils/PlatformTypes';
 import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 import type WithTestID from '@src/types/utils/TestID';
 
 import type {ComponentRef, PropsWithChildren, Ref} from 'react';
-import type {AccessibilityState, GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {AccessibilityState, GestureResponderEvent, Role, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useContext, useRef} from 'react';
 import {View} from 'react-native';
@@ -40,7 +41,7 @@ type MenuItemRootProps = PropsWithChildren &
     WithTestID &
     ForwardedFSClassProps & {
         /** Function to fire when the row is pressed */
-        onPress?: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+        onPress?: (event: PressEvent) => void | Promise<void>;
 
         /** Renders the row as a link to this route on web, so it can be opened in a new tab */
         linkRoute?: Route;
@@ -71,6 +72,21 @@ type MenuItemRootProps = PropsWithChildren &
         /** Accessibility state for the row, e.g. `{expanded}`. Lands on the pressable, which is what a screen reader focuses. */
         accessibilityState?: AccessibilityState;
 
+        /** Called when the row gets keyboard focus, e.g. to keep a list's focused index in step with Tab */
+        onFocus?: () => void;
+
+        /** Called when the row loses keyboard focus */
+        onBlur?: () => void;
+
+        /** The row's role, e.g. a tab. Only the default button role turns into a link when the row has a `linkRoute`. */
+        role?: Role;
+
+        /**
+         * Whether hover is tracked with native DOM events, for a row that opens a popover over itself,
+         * since a portalled popover can otherwise leave the row stuck hovered (web only)
+         */
+        shouldUseNativeHoverEvents?: boolean;
+
         /**
          * Whether the row is one element for screen readers. Turn it off for a row without `onPress` whose
          * buttons must stay reachable, since an accessible parent hides its children on iOS.
@@ -94,6 +110,10 @@ function MenuItemRoot({
     style,
     shouldAllowTextSelection = false,
     accessibilityState,
+    onFocus,
+    onBlur,
+    role = CONST.ROLE.BUTTON,
+    shouldUseNativeHoverEvents = false,
     shouldBeAccessible = true,
     ref,
     forwardedFSClass,
@@ -106,7 +126,7 @@ function MenuItemRoot({
     const isInteractive = !!onPress;
     const group = useContext(MenuItemGroupContext);
     const rowLinkRoute = isInteractive ? linkRoute : undefined;
-    const rowRole = rowLinkRoute && !isDisabled ? CONST.ROLE.LINK : CONST.ROLE.BUTTON;
+    const rowRole = rowLinkRoute && !isDisabled && role === CONST.ROLE.BUTTON ? CONST.ROLE.LINK : role;
     const shouldEnableTextSelection = shouldAllowTextSelection && getPlatform() === CONST.PLATFORM.WEB;
     const {
         didTouchStartOnCopyableText,
@@ -126,7 +146,7 @@ function MenuItemRoot({
 
     useRemoveNonInteractiveClickHandler(pressableRef, isInteractive);
 
-    const onPressAction = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const onPressAction = (event: PressEvent | undefined) => {
         if (isDisabled || !isInteractive) {
             return;
         }
@@ -170,8 +190,8 @@ function MenuItemRoot({
     const pressProps = onPress ? {onPress: onPressAction, sentryLabel} : {};
 
     return (
-        <MenuItemConfigContext.Provider value={{isDisabled, isInteractive, isCompact, shouldAllowTextSelection: shouldEnableTextSelection}}>
-            <Hoverable>
+        <MenuItemConfigContext.Provider value={{isDisabled, isInteractive, isCompact, isFocused, shouldAllowTextSelection: shouldEnableTextSelection}}>
+            <Hoverable shouldUseNativeHoverEvents={shouldUseNativeHoverEvents}>
                 {(isRowHovered) => {
                     const isHovered = group?.isHovered ?? isRowHovered;
                     return (
@@ -217,8 +237,10 @@ function MenuItemRoot({
                                 ] as StyleProp<ViewStyle>
                             }
                             disabled={isDisabled}
-                            ref={mergeRefs<HTMLDivElement | ComponentRef<typeof View> | ComponentRef<typeof Text> | undefined>(pressableRef, ref)}
+                            ref={mergeRefs<WebElement<HTMLDivElement> | ComponentRef<typeof View> | ComponentRef<typeof Text> | undefined>(pressableRef, ref)}
                             role={isInteractive ? rowRole : undefined}
+                            onFocus={onFocus}
+                            onBlur={onBlur}
                             linkRoute={rowLinkRoute}
                             accessibilityLabel={rowAccessibility.accessibilityLabel}
                             accessibilityHint={rowAccessibility.accessibilityHint}

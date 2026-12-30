@@ -20,7 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {MapState} from '@rnmapbox/maps';
 
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import Mapbox, {MarkerView} from '@rnmapbox/maps';
 import {getForegroundPermissionsAsync} from 'expo-location';
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -63,6 +63,7 @@ function MapView({
     const [userLocation] = useOnyx(ONYXKEYS.USER_LOCATION);
     const {isOffline} = useNetwork();
     const {translate, preferredLocale} = useLocalize();
+    const navigation = useNavigation();
     const styles = useThemeStyles();
     const theme = useTheme();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Crosshair', 'Expand', 'MapCurrentLocation']);
@@ -80,10 +81,11 @@ function MapView({
     useMapboxLanguage(preferredLocale);
 
     // Determines if map can be panned to user's detected
-    // location without bothering the user. It will return
+    // location without bothering the user. It will be
     // false if user has already started dragging the map or
     // if there are one or more waypoints present.
-    const shouldPanMapToCurrentPosition = () => !userInteractedWithMap && shouldDisplayCurrentLocation && (!waypoints || waypoints.length === 0);
+    const hasWaypoints = !!waypoints?.length;
+    const shouldPanMapToCurrentPosition = !userInteractedWithMap && shouldDisplayCurrentLocation && !hasWaypoints;
 
     const setCurrentPositionToInitialState: GeolocationErrorCallback = (error) => {
         if (error?.code !== GeolocationErrorCode.PERMISSION_DENIED || !initialLocation) {
@@ -104,7 +106,7 @@ function MapView({
 
             shouldInitializeCurrentPosition.current = false;
 
-            if (!shouldPanMapToCurrentPosition()) {
+            if (!shouldPanMapToCurrentPosition) {
                 setCurrentPositionToInitialState();
                 return;
             }
@@ -133,11 +135,16 @@ function MapView({
     );
 
     useEffect(() => {
-        if (!currentPosition || !cameraRef.current) {
+        if (currentPositionLongitude === undefined || currentPositionLatitude === undefined || !cameraRef.current) {
             return;
         }
 
-        if (!shouldPanMapToCurrentPosition()) {
+        if (!shouldPanMapToCurrentPosition) {
+            return;
+        }
+
+        // A hidden map does not need to move, because the focus effect below frames it when it is shown again.
+        if (!navigation.isFocused()) {
             return;
         }
 
@@ -145,9 +152,9 @@ function MapView({
             zoomLevel: CONST.MAPBOX.DEFAULT_ZOOM,
             animationDuration: CONST.MAPBOX.ANIMATION_DURATION_LONG,
             animationMode: CONST.MAPBOX.CAMERA_ANIMATION_MODE,
-            centerCoordinate: [currentPosition.longitude, currentPosition.latitude],
+            centerCoordinate: [currentPositionLongitude, currentPositionLatitude],
         });
-    }, [currentPosition, shouldPanMapToCurrentPosition]);
+    }, [currentPositionLongitude, currentPositionLatitude, navigation, shouldPanMapToCurrentPosition]);
 
     const allDirectionCoordinates = utils.getCoordinatesFromAllDirections(directionCoordinates, alternateDirection);
 
@@ -300,8 +307,6 @@ function MapView({
             sw: southWest,
         };
     }
-
-    const hasWaypoints = !!waypoints?.length;
 
     let defaultSettings: Mapbox.CameraStop | undefined;
     if (interactive) {

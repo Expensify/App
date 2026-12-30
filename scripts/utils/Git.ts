@@ -87,7 +87,7 @@ type DiffResult = {
 
 type ChangedFile = {
     filename: string;
-    status: 'added' | 'modified' | 'removed' | 'renamed';
+    status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed' | 'unchanged';
     previousFilename?: string;
 };
 
@@ -417,7 +417,8 @@ class Git {
             console.log(`🔄 Fetching missing ref: ${ref}`);
             // Only shallow-fetch in CI; a local --depth=1 fetch would convert a full clone into a shallow one.
             const depthArg = IS_CI ? '--depth=1' : '';
-            await exec(`git fetch ${remote} ${ref} --no-tags --quiet ${depthArg}`);
+            // See "Fast fetch" in .github/workflows/README.md for the setting
+            await exec(`git -c core.alternateRefsCommand=true fetch ${remote} ${ref} --no-tags --quiet ${depthArg}`);
 
             // Verify the ref is now available
             if (!this.isValidRef(ref)) {
@@ -435,7 +436,8 @@ class Git {
         if (IS_CI || remote) {
             // Only shallow-fetch in CI; a local --depth=1 fetch would convert a full clone into a shallow one.
             const depthArg = IS_CI ? '--depth=1' : '';
-            await exec(`git fetch ${remote ?? 'origin'} ${baseRefName} --no-tags ${depthArg}`);
+            // See "Fast fetch" in .github/workflows/README.md for the setting
+            await exec(`git -c core.alternateRefsCommand=true fetch ${remote ?? 'origin'} ${baseRefName} --no-tags ${depthArg}`);
         }
 
         // In CI, use a simpler approach - just use the remote main branch directly
@@ -504,7 +506,7 @@ class Git {
 
     /**
      * Get changed files with their status (added, modified, removed, renamed).
-     * In CI, uses the GitHub API with pagination for accuracy.
+     * In CI, uses the GitHub API with pagination for accuracy, which can also return copied, changed or unchanged.
      * Locally, uses git diff against the provided ref.
      */
     static async getChangedFilesWithStatus(fromRef: string, toRef?: string, shouldIncludeUntrackedFiles = false, untrackedFileExtensions?: string[]): Promise<ChangedFile[]> {
@@ -512,15 +514,15 @@ class Git {
             const files = await GitHubUtils.paginate(GitHubUtils.octokit.pulls.listFiles, {
                 owner: CONST.GITHUB_OWNER,
                 repo: CONST.APP_REPO,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 pull_number: context.payload.pull_request?.number ?? 0,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 per_page: 100,
             });
 
             return files.map((file) => ({
                 filename: file.filename,
-                status: file.status as 'added' | 'modified' | 'removed' | 'renamed',
+                status: file.status,
                 previousFilename: file.previous_filename,
             }));
         }

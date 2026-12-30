@@ -1,5 +1,5 @@
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useLocalize from '@hooks/useLocalize';
@@ -9,7 +9,6 @@ import usePrevious from '@hooks/usePrevious';
 
 import {getReportPrivateNote} from '@libs/actions/Report';
 import getComponentDisplayName from '@libs/getComponentDisplayName';
-import Navigation from '@libs/Navigation/Navigation';
 import {isArchivedReport, isSelfDM} from '@libs/ReportUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
@@ -34,20 +33,21 @@ type WithReportAndPrivateNotesOrNotFoundOnyxProps = {
 
 type WithReportAndPrivateNotesOrNotFoundProps = WithReportOrNotFoundProps & WithReportAndPrivateNotesOrNotFoundOnyxProps;
 
-type WithReportAndPrivateNotesOrNotFoundImplProps<TProps extends WithReportAndPrivateNotesOrNotFoundProps> = {
-    WrappedComponent: ComponentType<TProps>;
+type WithReportAndPrivateNotesOrNotFoundImplProps<TProps extends WithReportOrNotFoundProps> = {
+    WrappedComponent: ComponentType<TProps & WithReportAndPrivateNotesOrNotFoundOnyxProps>;
     pageTitle: TranslationPaths;
-} & Omit<TProps, keyof WithReportAndPrivateNotesOrNotFoundOnyxProps>;
+    wrappedProps: TProps;
+};
 
-function WithReportAndPrivateNotesOrNotFoundImpl<TProps extends WithReportAndPrivateNotesOrNotFoundProps>({
+function WithReportAndPrivateNotesOrNotFoundImpl<TProps extends WithReportOrNotFoundProps>({
     WrappedComponent,
     pageTitle,
-    ...props
+    wrappedProps,
 }: WithReportAndPrivateNotesOrNotFoundImplProps<TProps>) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const {route, report, reportLoadingState} = props;
+    const {route, report, reportLoadingState} = wrappedProps;
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`);
     const accountID = ('accountID' in route.params && route.params.accountID) || '';
     const isPrivateNotesFetchTriggered = reportLoadingState?.isLoadingPrivateNotes !== undefined;
@@ -86,12 +86,7 @@ function WithReportAndPrivateNotesOrNotFoundImpl<TProps extends WithReportAndPri
                     includeSafeAreaPaddingBottom
                     testID="PrivateNotesOfflinePage"
                 >
-                    <HeaderWithBackButton
-                        title={translate('privateNotes.title')}
-                        onBackButtonPress={() => Navigation.goBack()}
-                        shouldShowBackButton
-                        onCloseButtonPress={() => Navigation.dismissModal()}
-                    />
+                    <HeaderWithBackButtonAndTitle title={translate('privateNotes.title')} />
                     <FullPageOfflineBlockingView>
                         <View />
                     </FullPageOfflineBlockingView>
@@ -107,7 +102,7 @@ function WithReportAndPrivateNotesOrNotFoundImpl<TProps extends WithReportAndPri
 
     return (
         <WrappedComponent
-            {...(props as unknown as TProps)}
+            {...wrappedProps}
             accountID={session?.accountID}
         />
     );
@@ -115,14 +110,14 @@ function WithReportAndPrivateNotesOrNotFoundImpl<TProps extends WithReportAndPri
 
 export default function (pageTitle: TranslationPaths) {
     return <TProps extends WithReportAndPrivateNotesOrNotFoundProps>(
-        WrappedComponent: ComponentType<TProps>,
+        WrappedComponent: ComponentType<TProps> & ComponentType<Omit<NoInfer<TProps>, keyof WithReportAndPrivateNotesOrNotFoundOnyxProps> & WithReportAndPrivateNotesOrNotFoundOnyxProps>,
     ): React.ComponentType<Omit<TProps, keyof WithReportAndPrivateNotesOrNotFoundOnyxProps>> => {
         function WithReportAndPrivateNotesOrNotFound(props: Omit<TProps, keyof WithReportAndPrivateNotesOrNotFoundOnyxProps>) {
             return (
                 <WithReportAndPrivateNotesOrNotFoundImpl
                     WrappedComponent={WrappedComponent}
                     pageTitle={pageTitle}
-                    {...props}
+                    wrappedProps={props}
                 />
             );
         }

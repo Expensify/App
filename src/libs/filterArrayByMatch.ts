@@ -2,8 +2,6 @@
  * This file is a slim version of match-sorter library (https://github.com/kentcdodds/match-sorter) adjusted to the needs.
    Use `threshold` option with one of the rankings defined below to control the strictness of the match.
 */
-import type {ValueOf} from 'type-fest';
-
 import StringUtils from './StringUtils';
 
 const MATCH_RANK = {
@@ -15,8 +13,6 @@ const MATCH_RANK = {
     MATCHES: 1,
     NO_MATCH: 0,
 } as const;
-
-type Ranking = ValueOf<typeof MATCH_RANK>;
 
 /** A string with the two forms the ranking compares, so a value that is compared many times is only normalized once. */
 type PreparedRankingValue = {
@@ -38,7 +34,7 @@ function prepareRankingValue(value: string): PreparedRankingValue {
  * @param valueToRank - the string to rank
  * @returns the ranking for how well valueToRank matches testValue
  */
-function getMatchRankingOfPrepared(testValue: PreparedRankingValue, valueToRank: PreparedRankingValue): Ranking {
+function getMatchRankingOfPrepared(testValue: PreparedRankingValue, valueToRank: PreparedRankingValue): number {
     const testString = testValue.normalized;
     const stringToRank = valueToRank.normalized;
     // too long
@@ -94,7 +90,7 @@ function getMatchRankingOfPrepared(testValue: PreparedRankingValue, valueToRank:
     const inOrderPercentage = matchingInOrderCharCount / stringToRank.length;
     const ranking = MATCH_RANK.MATCHES + inOrderPercentage * spreadPercentage;
 
-    return ranking as Ranking;
+    return ranking;
 }
 
 /** Whether the ranking of the two prepared strings is high enough for filterArrayByMatch to keep the item. */

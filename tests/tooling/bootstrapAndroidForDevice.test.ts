@@ -16,7 +16,7 @@ import {
     validateAndroidApplicationID,
 } from '../../scripts/bootstrapForDevice';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 const registeredClient = (packageName: string, appID: string) => ({
     client_info: {
         mobilesdk_app_id: appID,
@@ -46,7 +46,7 @@ const googleServicesFixture = {
         registeredClient('org.me.mobiexpensifyg.appTestFork', 'test-fork-app-id'),
     ],
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 describe('bootstrapAndroidForDevice', () => {
     test('selects both platforms by default and only the explicitly selected platform otherwise', () => {
@@ -81,45 +81,47 @@ describe('bootstrapAndroidForDevice', () => {
     test('uses local debug signing and disables R8 for release builds', () => {
         const buildGradle = `
             defaultConfig {
-                applicationId "org.me.mobiexpensifyg"
+                applicationId = "org.me.mobiexpensifyg"
             }
             buildTypes {
-                release {
-                    signingConfig signingConfigs.release
-                    minifyEnabled true
-                    proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+                getByName("release") {
+                    signingConfig = signingConfigs.getByName("release")
+                    isMinifyEnabled = true
+                    proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
                 }
             }`;
 
         const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch');
-        expect(patched).toContain('applicationId "com.example.expensify.branch"');
-        expect(patched).toContain('signingConfig signingConfigs.debug');
-        expect(patched).toContain('minifyEnabled false');
-        expect(patched).toContain("// proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'");
+        expect(patched).toContain('applicationId = "com.example.expensify.branch"');
+        expect(patched).toContain('signingConfig = signingConfigs.getByName("debug")');
+        expect(patched).toContain('isMinifyEnabled = false');
+        expect(patched).toContain('// proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")');
         expect(patchAndroidBuildGradle(patched, 'com.example.expensify.branch')).toBe(patched);
     });
 
     test('only patches the selected release-derived Android build types', () => {
         const buildGradle = `
             defaultConfig {
-                applicationId "org.me.mobiexpensifyg"
+                applicationId = "org.me.mobiexpensifyg"
             }
             buildTypes {
-                release {
-                    signingConfig signingConfigs.release
-                    minifyEnabled true
+                getByName("release") {
+                    signingConfig = signingConfigs.getByName("release")
+                    isMinifyEnabled = true
                 }
-                adhoc {
-                    initWith release
-                    applicationIdSuffix ".adhoc"
+                create("adhoc") {
+                    initWith(buildTypes.getByName("release"))
+                    applicationIdSuffix = ".adhoc"
                 }
             }`;
 
         const patched = patchAndroidBuildGradle(buildGradle, 'com.example.expensify.branch', ['adhoc']);
-        expect(patched).toContain('applicationId "com.example.expensify.branch"');
-        expect(patched).toContain('signingConfig signingConfigs.release');
-        expect(patched).toContain('minifyEnabled true');
-        expect(patched).toContain('initWith release\n                    minifyEnabled false\n                    signingConfig signingConfigs.debug');
+        expect(patched).toContain('applicationId = "com.example.expensify.branch"');
+        expect(patched).toContain('signingConfig = signingConfigs.getByName("release")');
+        expect(patched).toContain('isMinifyEnabled = true');
+        expect(patched).toContain(
+            'initWith(buildTypes.getByName("release"))\n                    isMinifyEnabled = false\n                    signingConfig = signingConfigs.getByName("debug")',
+        );
     });
 
     test('adds a synthetic Google Services client for the release build by default', () => {
@@ -129,7 +131,7 @@ describe('bootstrapAndroidForDevice', () => {
         const syntheticRelease = clients.find((client) => JSON.stringify(client).includes(identifiers.release));
 
         expect(clients).toHaveLength(5);
-        /* eslint-disable @typescript-eslint/naming-convention */
+        /* eslint-disable hosted/naming-convention */
         const expectedClient = {
             client_info: {
                 mobilesdk_app_id: 'release-app-id',
@@ -138,7 +140,7 @@ describe('bootstrapAndroidForDevice', () => {
             oauth_client: [],
             api_key: [{current_key: 'api-key'}],
         };
-        /* eslint-enable @typescript-eslint/naming-convention */
+        /* eslint-enable hosted/naming-convention */
         expect(syntheticRelease).toMatchObject(expectedClient);
         expect(patchGoogleServicesConfig(patched, identifiers)).toEqual(patched);
     });

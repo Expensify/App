@@ -1,12 +1,21 @@
 import type {Attachment} from '@components/Attachments/types';
 
 import {getFileName, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
-import {getHtmlWithAttachmentID, getReportActionHtml, getReportActionMessage, getSortedReportActions, isMoneyRequestAction, isReportActionVisible} from '@libs/ReportActionsUtils';
+import {
+    getHtmlWithAttachmentID,
+    getOriginalMessage,
+    getReportActionHtml,
+    getReportActionMessage,
+    getSortedReportActions,
+    isModifiedExpenseAction,
+    isMoneyRequestAction,
+    isReportActionVisible,
+} from '@libs/ReportActionsUtils';
 import {canUserPerformWriteAction} from '@libs/ReportUtils';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
 import CONST from '@src/CONST';
-import type {Report, ReportAction, ReportActions, VisibleReportActionsDerivedValue} from '@src/types/onyx';
+import type {Report, ReportAction, ReportActions, VisibleReportActions} from '@src/types/onyx';
 import type {Note} from '@src/types/onyx/Report';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -27,6 +36,7 @@ function extractAttachments(
         report,
         isReportArchived,
         visibleReportActionsData,
+        currentUserAccountID,
     }: {
         privateNotes?: Record<number, Note>;
         accountID?: number;
@@ -34,7 +44,8 @@ function extractAttachments(
         reportActions?: OnyxEntry<ReportActions>;
         report: OnyxEntry<Report>;
         isReportArchived: boolean | undefined;
-        visibleReportActionsData?: VisibleReportActionsDerivedValue;
+        visibleReportActionsData?: VisibleReportActions;
+        currentUserAccountID: number;
     },
 ) {
     const targetNote = privateNotes?.[Number(accountID)]?.note ?? '';
@@ -146,13 +157,21 @@ function extractAttachments(
     }
     const actions = [...(parentReportAction ? [parentReportAction] : []), ...getSortedReportActions(Object.values(reportActions ?? {}))];
     for (const action of actions) {
-        if (!isReportActionVisible(action, reportID, canUserPerformAction, visibleReportActionsData) || isMoneyRequestAction(action)) {
+        if (!isReportActionVisible(action, reportID, canUserPerformAction, visibleReportActionsData, currentUserAccountID) || isMoneyRequestAction(action)) {
             continue;
         }
 
         const decision = getReportActionMessage(action)?.moderationDecision?.decision;
         const hasBeenFlagged = decision === CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE || decision === CONST.MODERATION.MODERATOR_DECISION_HIDDEN;
-        const html = getReportActionHtml(action)
+
+        let actionHtml = getReportActionHtml(action);
+
+        if (isModifiedExpenseAction(action)) {
+            const originalMessage = getOriginalMessage(action);
+            actionHtml = `${originalMessage?.newComment ?? ''}${originalMessage?.oldComment ?? ''}`;
+        }
+
+        const html = actionHtml
             .replaceAll('/>', `data-flagged="${hasBeenFlagged}" data-id="${action.reportActionID}"/>`)
             .replaceAll('<video ', `<video data-flagged="${hasBeenFlagged}" data-id="${action.reportActionID}" `);
         htmlParser.write(getHtmlWithAttachmentID(html, action.reportActionID));

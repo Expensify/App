@@ -6,7 +6,6 @@ import useReimbursementAccountStepFormSubmit from '@hooks/useReimbursementAccoun
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
 import CONST from '@src/CONST';
-import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {SafeString} from 'expensify-common';
@@ -35,7 +34,7 @@ function Address({onNext, isEditing, onMove, isUserEnteringHisOwnData, ownerBein
         city: SafeString(reimbursementAccountDraft?.[inputKeys.city]),
         state: SafeString(reimbursementAccountDraft?.[inputKeys.state]),
         zipCode: SafeString(reimbursementAccountDraft?.[inputKeys.zipCode]),
-        country: (reimbursementAccountDraft?.[inputKeys.country] ?? '') as Country | '',
+        country: SafeString(reimbursementAccountDraft?.[inputKeys.country]),
     };
 
     const formTitle = translate(isUserEnteringHisOwnData ? 'ownershipInfoStep.whatsYourAddress' : 'ownershipInfoStep.whatsTheOwnersAddress');

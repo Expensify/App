@@ -3,7 +3,8 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
+import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -47,7 +48,7 @@ function BusinessCentralBankAccountSelectPage({policy, route}: BusinessCentralBa
     const businessCentralConfig = policy?.connections?.businessCentral?.config;
     const selectedBankAccountID = businessCentralConfig?.sync?.[settingName];
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_ADVANCED.getRoute(policyID) : undefined;
-    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const allCardSettings = useExpensifyCardProgramFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {}).some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
     const shouldBeBlocked = isSettlementsBankAccount
         ? !isExpensifyCardsEnabled || !(businessCentralConfig?.sync?.syncExpensifyCardSettlements ?? false)
@@ -91,6 +92,8 @@ function BusinessCentralBankAccountSelectPage({policy, route}: BusinessCentralBa
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, selectBankAccount, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -99,12 +102,12 @@ function BusinessCentralBankAccountSelectPage({policy, route}: BusinessCentralBa
             shouldBeBlocked={shouldBeBlocked}
             displayName="BusinessCentralBankAccountSelectPage"
             title={`workspace.businessCentral.advanced.${translationKey}.label`}
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={selectBankAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={selectedBankAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL}

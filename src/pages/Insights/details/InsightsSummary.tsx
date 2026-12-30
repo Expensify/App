@@ -1,5 +1,4 @@
 /** Parts of the Details panel's Summary section: its card, period label, total and average. */
-import ChartErrorState from '@components/Search/ChartErrorState';
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 import Text from '@components/Text';
 
@@ -50,25 +49,16 @@ function InsightsSummaryContainer({children}: InsightsSummaryContainerProps) {
 type InsightsSummaryContentProps = {
     query: InsightsDetailsQuery;
     state: InsightsDetailsSectionState;
-    onRetry: () => void;
     children: ReactNode;
 };
 
-/** Summary's content, showing its loading, offline and error states until it's ready */
-function InsightsSummaryContent({query, state, onRetry, children}: InsightsSummaryContentProps) {
+/** Summary's content, showing its loading and offline states until it's ready */
+function InsightsSummaryContent({query, state, children}: InsightsSummaryContentProps) {
     const styles = useThemeStyles();
 
     return (
         <>
             {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
-            {(state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) && (
-                <View style={styles.pt5}>
-                    <ChartErrorState
-                        isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
-                        onRetry={onRetry}
-                    />
-                </View>
-            )}
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsSummarySkeleton shouldShowPeriod={!query.isTimeGrouped} />}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY && <View style={[styles.p4, styles.gap5]}>{children}</View>}
         </>

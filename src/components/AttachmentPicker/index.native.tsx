@@ -26,7 +26,6 @@ import type {FileObject, ImagePickerResponse as FileResponse} from '@src/types/u
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {FileToCopy} from '@react-native-documents/picker';
 import type {Asset, Callback, CameraOptions, ImageLibraryOptions, ImagePickerResponse} from 'react-native-image-picker';
 
 import {keepLocalCopy, pick, types} from '@react-native-documents/picker';
@@ -319,13 +318,17 @@ function AttachmentPicker({
             allowMultiSelection: fileLimit !== 1,
         });
 
+        const [firstFileToCopy, ...otherFilesToCopy] = pickedFiles.map((file) => ({
+            uri: file.uri,
+            fileName: file.name ?? '',
+        }));
+        // Android document providers can return a successful picker result without any file URIs.
+        if (!firstFileToCopy) {
+            return [];
+        }
+
         const localCopies = await keepLocalCopy({
-            files: pickedFiles.map((file) => {
-                return {
-                    uri: file.uri,
-                    fileName: file.name ?? '',
-                };
-            }) as [FileToCopy, ...FileToCopy[]],
+            files: [firstFileToCopy, ...otherFilesToCopy],
             destination: 'cachesDirectory',
         });
 

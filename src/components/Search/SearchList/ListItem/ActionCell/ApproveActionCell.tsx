@@ -45,7 +45,7 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
 
     // The button reads the report and transactions from the hook, so its options match what gets approved.
     const {
-        onApprove,
+        approveExpenseReport,
         isAnyTransactionOnHold,
         moneyRequestReport: iouReport,
         transactions,
@@ -71,8 +71,7 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
         bankAccountList,
         currentUserDetails.login ?? '',
         currentUserDetails.accountID,
-        // Matches ApprovePrimaryAction so Spend and the report header show the same approval amounts.
-        undefined,
+        transactions,
         false,
         isChatReportArchived,
         invoiceReceiverPolicy,
@@ -86,7 +85,7 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
             bankAccountList,
             currentUserDetails.login ?? '',
             currentUserDetails.accountID,
-            undefined,
+            transactions,
             true,
             isChatReportArchived,
             invoiceReceiverPolicy,
@@ -96,7 +95,8 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
         <ExpenseHeaderApprovalButton
             isAnyTransactionOnHold={isAnyTransactionOnHold}
             isDelegateAccessRestricted={isDelegateAccessRestricted}
-            onApprove={onApprove}
+            onApprove={approveExpenseReport}
+            shouldPassMenuHidden
             anchorAlignment={{
                 horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
                 vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,

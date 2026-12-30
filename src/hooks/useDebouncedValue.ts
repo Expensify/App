@@ -10,7 +10,7 @@ import {useEffect, useState} from 'react';
  * `value === debouncedValue` can be true. This prevents false positives
  * on mount when using the hook to detect typing pauses.
  */
-function useDebouncedValue<T>(value: T, delay: number = CONST.TIMING.USE_DEBOUNCED_STATE_DELAY): T {
+function useDebouncedValue<T>(value: T, delay: number = CONST.TIMING.USE_DEBOUNCED_STATE_DELAY): T | undefined {
     const [debouncedValue, setDebouncedValue] = useState<T | undefined>(undefined);
 
     useEffect(() => {
@@ -18,7 +18,7 @@ function useDebouncedValue<T>(value: T, delay: number = CONST.TIMING.USE_DEBOUNC
         return () => clearTimeout(timer);
     }, [value, delay]);
 
-    return debouncedValue as T;
+    return debouncedValue;
 }
 
 export default useDebouncedValue;

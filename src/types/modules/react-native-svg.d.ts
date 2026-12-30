@@ -18,7 +18,7 @@ declare module 'react-native-svg' {
         style?: StyleProp<ViewStyle>;
         testID?: string;
         preserveAspectRatio?: string;
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- `aria-hidden` is the ARIA attribute name and can't be camelCased
+        // eslint-disable-next-line hosted/naming-convention -- `aria-hidden` is the ARIA attribute name and can't be camelCased
         'aria-hidden'?: boolean;
     }
 

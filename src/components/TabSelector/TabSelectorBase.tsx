@@ -36,6 +36,7 @@ function TabSelectorBase<K extends string = string>({
     equalWidth = false,
     contentContainerStyles,
     tabButtonStyles,
+    inactiveIconColor,
     shouldShowScrollFade = false,
     itemRole,
     itemGroupAccessibilityLabel,
@@ -170,6 +171,7 @@ function TabSelectorBase<K extends string = string>({
                                 key={tab.key}
                                 tabRef={tab.tabRef}
                                 icon={tab.icon}
+                                inactiveIconColor={inactiveIconColor}
                                 title={tab.title}
                                 onPress={handlePress}
                                 // Only wire the secondary interaction for tabs that opt in. Otherwise every tab would
