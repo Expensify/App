@@ -47,21 +47,6 @@ type GetSearchOnyxUpdateParams = {
     writtenSnapshotPolicyKeys?: Set<string>;
 };
 
-/** Whether a report of the given workspace matches the query's workspace filter. A report without a workspace only matches a negated filter. */
-function matchesPolicyFilter(queryJSON: Readonly<SearchQueryJSON>, policyID: string | undefined): boolean {
-    const {value: policyIDs, isNegated} = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
-    if (!policyIDs?.length) {
-        return true;
-    }
-    const isListed = !!policyID && policyIDs.includes(policyID);
-    return isNegated ? !isListed : isListed;
-}
-
-/** Whether the query has no filters other than status and workspace, which are matched separately, and the footer selections, which restrict nothing. */
-function hasOnlyStatusAndPolicyFilters(queryJSON: Readonly<SearchQueryJSON>): boolean {
-    return queryJSON.flatFilters.every(({key}) => FOOTER_FILTER_KEYS.has(key) || key === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS || key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
-}
-
 //  Determines whether the current search results should be optimistically updated
 function shouldOptimisticallyUpdateSearch(
     currentSearchQueryJSON: Readonly<SearchQueryJSON>,
@@ -78,8 +63,17 @@ function shouldOptimisticallyUpdateSearch(
         return false;
     }
 
-    if (!matchesPolicyFilter(currentSearchQueryJSON, iouReport?.policyID)) {
-        return false;
+    const currentSearchPolicyIDs = getFilterFromQuery(currentSearchQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    if (currentSearchPolicyIDs.value?.length) {
+        if (!iouReport?.policyID) {
+            if (!currentSearchPolicyIDs.isNegated) {
+                return false;
+            }
+        } else if (!currentSearchPolicyIDs.isNegated && !currentSearchPolicyIDs.value.includes(iouReport.policyID)) {
+            return false;
+        } else if (currentSearchPolicyIDs.isNegated && currentSearchPolicyIDs.value.includes(iouReport.policyID)) {
+            return false;
+        }
     }
 
     const shouldOptimisticallyUpdateByStatus = isEligibleForStatus(currentSearchQueryJSON, iouReport, transaction?.reportID);
@@ -477,31 +471,33 @@ type BillSearchOnyxUpdate = {
 };
 
 /**
- * Adds a new bill to every bill search it is known to match, so Spend shows it before the server responds. A bill has
- * no transaction in the app until then, so it can't use getSearchOnyxUpdate.
- *
- * It needs no successData: Onyx copies the live report's `pendingFields` to the snapshots that hold the report.
+ * Adds a new bill to the bill searches it matches. A bill has no transaction until the server responds, so getSearchOnyxUpdate can't add it.
+ * There is no successData, because Onyx copies the live bill's `pendingFields` to these snapshots.
  */
-function getBillSearchOnyxUpdate({bill, personalDetails}: GetBillSearchOnyxUpdateParams): BillSearchOnyxUpdate | undefined {
+function getBillSearchOnyxUpdate({bill, personalDetails}: GetBillSearchOnyxUpdateParams): BillSearchOnyxUpdate {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
     const writtenHashes = new Set<number>();
     const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}` as const;
 
-    for (const {queryJSON} of getCandidateSearchQueries(getQueriesByHash([buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL})]))) {
+    for (const {queryJSON, snapshot} of getCandidateSearchQueries(getQueriesByHash([buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL})]))) {
+        if (writtenHashes.has(queryJSON.hash)) {
+            continue;
+        }
+
+        // Only the status can be checked locally. The bill has no workspace until the server responds, so even a workspace filter has to wait for it.
         const matchesBill =
             queryJSON.type === CONST.SEARCH.DATA_TYPES.BILL &&
-            !queryJSON.groupBy &&
-            hasOnlyStatusAndPolicyFilters(queryJSON) &&
-            matchesPolicyFilter(queryJSON, bill.policyID) &&
+            queryJSON.flatFilters.every(({key}) => FOOTER_FILTER_KEYS.has(key) || key === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS) &&
             isEligibleForStatus(queryJSON, bill);
-        if (!matchesBill || writtenHashes.has(queryJSON.hash)) {
+        if (!matchesBill) {
             continue;
         }
         writtenHashes.add(queryJSON.hash);
 
         const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const;
-        const data: NullishDeep<SearchResultDataType> = {personalDetailsList: personalDetails};
+        const data: NullishDeep<SearchResultDataType> = {};
+        data[ONYXKEYS.PERSONAL_DETAILS_LIST] = personalDetails;
         data[reportKey] = bill;
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -513,14 +509,16 @@ function getBillSearchOnyxUpdate({bill, personalDetails}: GetBillSearchOnyxUpdat
             },
         });
 
-        const failedData: NullishDeep<SearchResultDataType> = {};
-        failedData[reportKey] = null;
-        failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: snapshotKey, value: {data: failedData}});
+        if (snapshot) {
+            const failedData: NullishDeep<SearchResultDataType> = {};
+            failedData[reportKey] = null;
+            failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: snapshotKey, value: {data: failedData}});
+        } else {
+            // Without the bill, a snapshot that didn't exist before would count as a loaded empty list, and the page wouldn't request the real one.
+            failureData.push({onyxMethod: Onyx.METHOD.SET, key: snapshotKey, value: null});
+        }
     }
 
-    if (optimisticData.length === 0) {
-        return;
-    }
     return {optimisticData: [...optimisticData, getSnapshotAccessUpdate(writtenHashes)], failureData};
 }
 

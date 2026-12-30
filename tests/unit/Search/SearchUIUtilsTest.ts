@@ -8929,6 +8929,22 @@ describe('SearchUIUtils', () => {
                 expect(item?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             });
 
+            it('should fall back to pendingFields.createReport for a report that waits to be created', () => {
+                // Given a report created offline, which only marks its creation as pending
+                const data = makeReportFilterTestData({
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    pendingAction: undefined,
+                    pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+                });
+
+                // When the Reports list builds its rows
+                const [sections] = callGetReportSections(data);
+
+                // Then the row is pending, so the user can tell that the report isn't on the server yet
+                const item = sections.find((s) => s.keyForList === rptFilterReportID);
+                expect(item?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+            });
+
             it('should not set pendingAction when neither pendingAction nor pendingFields.preview exists', () => {
                 const data = makeReportFilterTestData({
                     type: CONST.REPORT.TYPE.EXPENSE,

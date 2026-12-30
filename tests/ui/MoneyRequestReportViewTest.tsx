@@ -141,11 +141,11 @@ const mockReportActions: OnyxTypes.ReportAction[] = [
     },
 ];
 
-const renderMoneyRequestReportView = (onLayout: (event: LayoutChangeEvent) => void) =>
+const renderMoneyRequestReportView = (onLayout: (event: LayoutChangeEvent) => void, report = mockReport) =>
     render(
         <MoneyRequestReportView
-            report={mockReport}
-            reportIDFromRoute={mockReport.reportID}
+            report={report}
+            reportIDFromRoute={report.reportID}
             reportLoadingState={mockReportLoadingState}
             shouldDisplayReportFooter={false}
             backToRoute={undefined}
@@ -227,6 +227,22 @@ describe('MoneyRequestReportView', () => {
         expect(mockReportActionsSkeletonView.mock.calls.at(-1)?.at(0)).toEqual(expect.objectContaining({shouldAnimate: false}));
         expect(mockReportActionsListBody).not.toHaveBeenCalled();
         expect(mockMoneyRequestReportActionsList).not.toHaveBeenCalled();
+    });
+
+    it.each<{state: string; creationState: Partial<OnyxTypes.Report>}>([
+        {state: 'waits to be created', creationState: {pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}}},
+        {state: 'could not be created', creationState: {errorFields: {createReport: {error: 'Not created'}}}},
+    ])('shows a report without actions that $state', ({creationState}) => {
+        // Given a report without actions that exists only in the app, such as a bill created offline
+        jest.spyOn(ReportActionsUtils, 'getFilteredReportActionsForReportView').mockReturnValue([]);
+        jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockReturnValue(true);
+
+        // When the user opens it
+        renderMoneyRequestReportView(jest.fn(), {...mockReport, ...creationState});
+
+        // Then the report shows right away, because the server has no actions that would end a skeleton
+        expect(screen.queryByTestId('ReportActionsSkeletonCover')).toBeNull();
+        expect(mockMoneyRequestReportActionsList).toHaveBeenCalled();
     });
 
     it('uses the bottom-padded cover while the app is loading', () => {

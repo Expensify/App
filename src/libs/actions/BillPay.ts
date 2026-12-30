@@ -9,7 +9,7 @@ import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
-import {getPersonalDetailByEmail} from '@libs/PersonalDetailsUtils';
+import {getPersonalDetail, getPersonalDetailByLogin} from '@libs/PersonalDetailsStore';
 import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, generateReportID, getReimbursableTotal} from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
@@ -27,7 +27,6 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 
-import {getAllPersonalDetails} from './IOU';
 import mergeAdditionalPayOnyxData from './IOU/mergeAdditionalPayOnyxData';
 import {getBillSearchOnyxUpdate} from './IOU/SearchUpdate';
 
@@ -74,7 +73,7 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
     const invoiceReportID = generateReportID();
     const created = DateUtils.getDBTime();
     const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
-    const vendorDetails = getPersonalDetailByEmail(params.submitterEmail);
+    const vendorDetails = getPersonalDetailByLogin(params.submitterEmail);
     const optimisticBill: Report = {
         reportID,
         type: CONST.REPORT.TYPE.BILL,
@@ -83,7 +82,9 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
         // Classic submits the bill to the technical contact, who owns and approves it.
         ownerAccountID: receiverAccountID,
         managerID: receiverAccountID,
-        billSenderAccountID: vendorDetails?.accountID,
+
+        // The bill would keep a generated account if the server didn't replace it, so only the Search row below gets one.
+        billSenderAccountID: vendorDetails?.isOptimisticPersonalDetail ? undefined : vendorDetails?.accountID,
 
         // A bill stores the amount owed as a negative total, like an expense report.
         total: -params.amount,
@@ -95,11 +96,11 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
         pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
     };
 
-    // The app may not know the vendor yet. Only the Search row gets a generated account, because the live bill would keep it if the server didn't replace it.
     const senderAccountID = vendorDetails?.accountID ?? generateAccountID(params.submitterEmail);
-    const receiverDetails = receiverAccountID ? getAllPersonalDetails()?.[receiverAccountID] : undefined;
+    const receiverDetails = getPersonalDetail(receiverAccountID);
     const searchOnyxData = getBillSearchOnyxUpdate({
-        bill: {...optimisticBill, billSenderAccountID: senderAccountID},
+        // The row counts the bill's one expense, which only the server creates.
+        bill: {...optimisticBill, billSenderAccountID: senderAccountID, transactionCount: 1},
         personalDetails: {
             [senderAccountID]: vendorDetails ?? {accountID: senderAccountID, login: params.submitterEmail, displayName: params.submitterEmail},
             ...(receiverDetails && {[receiverDetails.accountID]: receiverDetails}),
@@ -113,7 +114,7 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
                 key: reportKey,
                 value: optimisticBill,
             },
-            ...(searchOnyxData?.optimisticData ?? []),
+            ...searchOnyxData.optimisticData,
         ],
         successData: [
             {
@@ -133,7 +134,7 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
                     },
                 },
             },
-            ...(searchOnyxData?.failureData ?? []),
+            ...searchOnyxData.failureData,
         ],
     };
 
