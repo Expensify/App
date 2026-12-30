@@ -5,6 +5,7 @@ import CONST from '@src/CONST';
 import type {ReportAction, ReportActions} from '@src/types/onyx';
 
 const REPORT_ID = '1';
+const CURRENT_USER_ACCOUNT_ID = 1;
 
 function makeAction(action: Partial<ReportAction> & Pick<ReportAction, 'reportActionID' | 'actionName'>): ReportAction {
     return {
@@ -29,7 +30,7 @@ describe('getSendMessageListWeight', () => {
             makeAction({reportActionID: '4', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, created: '2024-01-01 00:00:03.000'}),
         ]);
 
-        const result = getSendMessageListWeight(actions, REPORT_ID, true);
+        const result = getSendMessageListWeight(actions, CURRENT_USER_ACCOUNT_ID, REPORT_ID, true);
 
         expect(result.reportActionCount).toBe(4);
         expect(result.moneyRequestPreviewCount).toBe(2);
@@ -44,7 +45,7 @@ describe('getSendMessageListWeight', () => {
             makeAction({reportActionID: '4', actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, created: '2024-01-01 00:00:03.000', shouldShow: false, pendingAction: undefined}),
         ]);
 
-        const result = getSendMessageListWeight(actions, REPORT_ID, true);
+        const result = getSendMessageListWeight(actions, CURRENT_USER_ACCOUNT_ID, REPORT_ID, true);
 
         expect(result.reportActionCount).toBe(3);
         expect(result.moneyRequestPreviewCount).toBe(1);
@@ -57,9 +58,9 @@ describe('getSendMessageListWeight', () => {
         ]);
 
         // Without the reportID fallback these actions have no reportID and getSortedReportActionsForDisplay drops them.
-        expect(getSendMessageListWeight(actions, undefined, true).reportActionCount).toBe(0);
-        expect(getSendMessageListWeight(actions, REPORT_ID, true).reportActionCount).toBe(2);
-        expect(getSendMessageListWeight(actions, REPORT_ID, true).moneyRequestPreviewCount).toBe(1);
+        expect(getSendMessageListWeight(actions, CURRENT_USER_ACCOUNT_ID, undefined, true).reportActionCount).toBe(0);
+        expect(getSendMessageListWeight(actions, CURRENT_USER_ACCOUNT_ID, REPORT_ID, true).reportActionCount).toBe(2);
+        expect(getSendMessageListWeight(actions, CURRENT_USER_ACCOUNT_ID, REPORT_ID, true).moneyRequestPreviewCount).toBe(1);
     });
 
     it.each([CONST.REPORT.ACTIONS.TYPE.SUBMITTED, CONST.REPORT.ACTIONS.TYPE.FORWARDED])('includes the synthetic routed action for %s', (actionName) => {
@@ -74,7 +75,7 @@ describe('getSendMessageListWeight', () => {
         ]);
 
         // When telemetry counts actions without sorting
-        const result = getSendMessageListWeight(actions, REPORT_ID, true);
+        const result = getSendMessageListWeight(actions, CURRENT_USER_ACCOUNT_ID, REPORT_ID, true);
         const displayedActions = getSortedReportActionsForDisplay(actions, true, false, undefined, REPORT_ID);
 
         // Then counts include synthetic rows and match the display pipeline
@@ -83,8 +84,30 @@ describe('getSendMessageListWeight', () => {
         expect(result.moneyRequestPreviewCount).toBe(displayedActions.filter(isReportPreviewAction).length);
     });
 
+    it('counts a whispered action only for the account it is whispered to', () => {
+        const WHISPER_TARGET_ACCOUNT_ID = 959;
+
+        // Given a chat with a comment and a second comment whispered to one account
+        const actions = toCollection([
+            makeAction({reportActionID: '1', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: '2024-01-01 00:00:00.000'}),
+            makeAction({
+                reportActionID: '2',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2024-01-01 00:00:01.000',
+                message: [{html: 'whisper', type: 'COMMENT', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            }),
+        ]);
+
+        // When the actions are counted for a given account
+        // Then the whisper's target counts both actions
+        expect(getSendMessageListWeight(actions, WHISPER_TARGET_ACCOUNT_ID, REPORT_ID, true).reportActionCount).toBe(2);
+
+        // Then anyone else counts only the comment, because the whisper is targeted to someone else
+        expect(getSendMessageListWeight(actions, WHISPER_TARGET_ACCOUNT_ID + 1, REPORT_ID, true).reportActionCount).toBe(1);
+    });
+
     it('returns zero counts for an empty action list', () => {
-        const result = getSendMessageListWeight({}, REPORT_ID, true);
+        const result = getSendMessageListWeight({}, CURRENT_USER_ACCOUNT_ID, REPORT_ID, true);
 
         expect(result.reportActionCount).toBe(0);
         expect(result.moneyRequestPreviewCount).toBe(0);

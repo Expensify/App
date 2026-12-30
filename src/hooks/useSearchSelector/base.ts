@@ -268,7 +268,7 @@ function useSearchSelectorBase<TSelected extends Option = OptionData>({
     // Only the share destination list shows the chat preview line. A split or track action's transaction isn't part of its chat, so read it here for that preview.
     const splitAndTrackTransactionIDs =
         searchContext === CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_SHARE_DESTINATION
-            ? getSplitAndTrackTransactionIDs(defaultOptions.reports, sortedActions, visibleReportActionsData)
+            ? getSplitAndTrackTransactionIDs(defaultOptions.reports, sortedActions, currentUserAccountID, visibleReportActionsData)
             : undefined;
     const [splitAndTrackTransactions] = useTransactionsByID(splitAndTrackTransactionIDs);
 

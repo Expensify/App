@@ -88,7 +88,7 @@ function deleteTask(
     const canUserPerformWriteAction = canUserPerformWriteActionReportUtils(report, isReportArchived);
 
     // If the task report is the last visible action in the parent report, we should navigate back to the parent report
-    const shouldDeleteTaskReport = !doesReportHaveVisibleActions(report.reportID, reportActions, canUserPerformWriteAction);
+    const shouldDeleteTaskReport = !doesReportHaveVisibleActions(report.reportID, reportActions, canUserPerformWriteAction, currentUserAccountID);
     const optimisticReportAction: Partial<OptimisticTaskReportAction> = {
         pendingAction: shouldDeleteTaskReport ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
         previousMessage: parentReportAction?.message,

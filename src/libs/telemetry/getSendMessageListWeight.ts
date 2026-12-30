@@ -20,8 +20,8 @@ type SendMessageListWeight = {
  * ≈ mounted. It only really diverges if they scrolled far up (loading older pages) and then back down. Either way it's
  * fine here — this is a rough bucket for grouping send latency, not an exact render count.
  */
-function getSendMessageListWeight(reportActions: ReportActions, reportID?: string, canUserPerformWriteAction?: boolean): SendMessageListWeight {
-    const visibleReportActions = withDEWRoutedActionsArray(getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, undefined, reportID));
+function getSendMessageListWeight(reportActions: ReportActions, currentUserAccountID: number, reportID?: string, canUserPerformWriteAction?: boolean): SendMessageListWeight {
+    const visibleReportActions = withDEWRoutedActionsArray(getVisibleReportActionsForDisplay(reportActions, canUserPerformWriteAction, undefined, reportID, currentUserAccountID));
     return {
         reportActionCount: visibleReportActions.length,
         moneyRequestPreviewCount: visibleReportActions.filter(isReportPreviewAction).length,
