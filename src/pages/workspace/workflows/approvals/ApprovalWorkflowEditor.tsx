@@ -169,10 +169,12 @@ function ApprovalWorkflowEditor({approvalWorkflow, policy, policyID, mode, onMod
     ];
 
     return (
+        // The members list renders inside this ScrollView, so without "handled" the first tap on it only closes the keyboard
         <ScrollView
             style={styles.flex1}
             ref={ref}
             addBottomSafeAreaPadding
+            keyboardShouldPersistTaps="handled"
         >
             <View style={[styles.mh5, styles.pb5]}>
                 {isNewMemberWorkflow && <Text style={[styles.textHeadlineH1, styles.mv3]}>{translate('workflowsEditApprovalsPage.memberNewWorkflowHeader')}</Text>}
