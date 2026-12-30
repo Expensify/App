@@ -483,7 +483,7 @@ function buildIOUReportPolicyChangeData({
     // The report moves to the workspace currency with the repriced expenses totaled in it. Converting the other expenses needs exchange
     // rates the app doesn't have, so the report keeps its currency and total until the server responds unless every expense is already in the workspace currency.
     const isEveryExpenseInWorkspaceCurrency =
-        isEveryReportTransactionLoaded(iouReport, negatedTransactions) &&
+        isEveryReportTransactionLoaded(iouReport, reportTransactions) &&
         updatedTransactions.length > 0 &&
         updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
     const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;

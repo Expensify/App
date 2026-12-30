@@ -8844,10 +8844,12 @@ describe('actions/Report', () => {
             transaction = createP2PDistanceTransaction(),
             transactionViolations = {},
             reportTotals = {},
+            otherTransactions = [],
         }: {
             rate?: number;
             workspaceCurrency?: string;
             transaction?: OnyxTypes.Transaction;
+            otherTransactions?: OnyxTypes.Transaction[];
             transactionViolations?: OnyxCollection<OnyxTypes.TransactionViolations>;
             reportTotals?: Pick<OnyxTypes.Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'transactionCount'>;
         } = {}) {
@@ -8877,6 +8879,7 @@ describe('actions/Report', () => {
                 Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy),
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, reportActions),
                 Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction),
+                ...otherTransactions.map((otherTransaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${otherTransaction.transactionID}`, otherTransaction)),
                 Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`] ?? null),
             ]);
             await waitForBatchedUpdates();
@@ -8890,9 +8893,12 @@ describe('actions/Report', () => {
                 isVendorMatchingBetaEnabled: false,
             };
             if (inviteSubmitter) {
-                Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [transaction]);
+                Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [
+                    transaction,
+                    ...otherTransactions,
+                ]);
             } else {
-                Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction]);
+                Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction, ...otherTransactions]);
             }
             await waitForBatchedUpdates();
             const command = inviteSubmitter ? WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY;
@@ -9042,6 +9048,38 @@ describe('actions/Report', () => {
             // Then the report is in EUR and the $6.00 conversion is gone, so it doesn't show next to a €5.00 total
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'EUR', total: -500});
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+        });
+
+        it('moves the report to the workspace currency when its only other expense is waiting to be deleted', async () => {
+            // Given a USD IOU with a €5.00 distance expense cached as $6.00 and a $10.00 expense deleted offline, which the report still counts in transactionCount
+            const transaction = {...createP2PDistanceTransaction(), currency: CONST.CURRENCY.EUR, convertedAmount: 600};
+            const deletedTransaction: OnyxTypes.Transaction = {
+                transactionID: 'iouDeletedExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Taxi',
+                reimbursable: true,
+                comment: {},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+
+            // When the IOU report moves to a EUR workspace whose rate keeps the price
+            await moveIOUReport({
+                rate: 50,
+                workspaceCurrency: CONST.CURRENCY.EUR,
+                transaction,
+                otherTransactions: [deletedTransaction],
+                reportTotals: {total: 600, unheldTotal: 600, transactionCount: 2},
+            });
+
+            // Then the report is in EUR with only the €5.00 expense in its total, because every expense is loaded and the remaining one needs no conversion
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.EUR, total: -500, unheldTotal: -500});
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+
+            // Then the other expense is still waiting to be deleted, because moving the report must not revive it
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedTransaction.transactionID}`))?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
         });
 
         it('marks a manual expense pending while its conversion is stale and clears the marker when the move succeeds', async () => {
