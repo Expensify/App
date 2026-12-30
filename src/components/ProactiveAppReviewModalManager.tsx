@@ -25,7 +25,7 @@ function ProactiveAppReviewModalManager() {
     const activePolicy = useActivePolicy();
     // Only send a policyID for real group workspaces, not personal policies.
     const policyID = activePolicy && activePolicy.type !== CONST.POLICY.TYPE.PERSONAL ? activePolicy.id : undefined;
-    const [isAnyOtherModalActive] = useOnyx(ONYXKEYS.MODAL, {
+    const [isAnyOtherModalActive] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {
         selector: isModalActiveSelector,
     });
     const delegateAccountID = useDelegateAccountID();
@@ -37,7 +37,7 @@ function ProactiveAppReviewModalManager() {
     // Latch open: show the App Review modal only when the user is eligible AND
     // no other modal (e.g. attachment picker, settings) is on screen. Once latched,
     // it stays open even though the App Review modal's own BaseModal writes
-    // isVisible:true to ONYXKEYS.MODAL (which would otherwise self-dismiss it).
+    // isVisible:true to ONYXKEYS.RAM_ONLY_MODAL (which would otherwise self-dismiss it).
     // Using setState-during-render (React-recommended derived state pattern)
     // instead of useEffect to satisfy react-hooks/set-state-in-effect.
     if (shouldShowModal && !isAnyOtherModalActive && !isAppReviewModalOpen) {

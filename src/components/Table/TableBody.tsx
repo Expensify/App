@@ -16,7 +16,7 @@ import type {ListRenderItemInfo, ViewToken} from '@shopify/flash-list';
 import type {StyleProp, ViewProps, ViewStyle} from 'react-native';
 
 import {FlashList} from '@shopify/flash-list';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useId, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 
 import type {TableData} from '.';
@@ -34,7 +34,13 @@ import {
 } from './buildTableListData';
 import {TABLE_COLUMN_SCROLLER_DATA_SET} from './columnResize/columnWidthExpressions';
 import dismissKeyboardOnDrag from './dismissKeyboardOnDrag';
-import {getRowGroupAccessibilityProps, getTableContainerAccessibilityProps, getVirtualizedRowSemanticID, shouldUseTableSemantics} from './tableAccessibility';
+import {
+    getPageHeaderOwnerAccessibilityProps,
+    getRowGroupAccessibilityProps,
+    getTableContainerAccessibilityProps,
+    getVirtualizedRowSemanticID,
+    shouldUseTableSemantics,
+} from './tableAccessibility';
 import {TableRowSemanticIDContext, useTableContext} from './TableContext';
 
 /**
@@ -138,6 +144,7 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const scrollEnabled = useScrollEnabled();
+    const pageHeaderID = useId();
     const [isListLoaded, setIsListLoaded] = useState(false);
     const [hasActivatedStickyHeader, setHasActivatedStickyHeader] = useState(false);
     const [activeStickyHeaderIndex, setActiveStickyHeaderIndex] = useState(-1);
@@ -228,7 +235,12 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
     // Only tables keeping their filter bar in the list scroll here. The rest are scrolled by an ancestor (see
     // `TableSemanticContainer`). Web-only: native can't measure text, so it never content-sizes columns.
     const isColumnScrollEnabled = !!scrollWidth && tableListMetadata.hasPageHeader && hasRows;
-    const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
+    // Keep a primitive boolean so React Compiler can cache the page header across the hooks below.
+    const isTableSemanticsEnabled = !!shouldUseTableSemantics(shouldUseNarrowTableLayout);
+    // Keep ownership stable when search removes every row, so the focused input stays in the same accessibility subtree.
+    const shouldOwnPageHeader = isTableSemanticsEnabled && tableListMetadata.hasPageHeader;
+    // Only own the persistent page header. Owning recycled rows can cause VoiceOver focus and scroll jumps.
+    const pageHeaderOwnerElement = shouldOwnPageHeader ? <View {...getPageHeaderOwnerAccessibilityProps(pageHeaderID)} /> : null;
     const shouldApplyPageHeaderTable = isTableSemanticsEnabled && tableListMetadata.hasPageHeader && hasRows;
     const shouldApplyBodyRowGroup = isTableSemanticsEnabled && !tableListMetadata.hasPageHeader;
     const semanticTableHasHeader = rendersColumnHeader(tableListMetadata);
@@ -299,6 +311,7 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
 
     const pageHeaderElement = tableListMetadata.hasPageHeader ? (
         <View
+            id={shouldOwnPageHeader ? pageHeaderID : undefined}
             style={isColumnScrollEnabled && [columnScrollPageHeaderStyle, tableWidth > 0 && StyleUtils.getWidthStyle(tableWidth)]}
             // Measured unconditionally, so the height is known by the time the columns overflow and need it.
             onLayout={(event) => setPageHeaderHeight(event.nativeEvent.layout.height)}
@@ -380,29 +393,32 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
 
     if (!shouldRenderFlashList) {
         return (
-            <View
-                ref={listContainerRef}
-                style={[styles.flex1, styles.mnh0, styles.flexColumn, style]}
-                onLayout={onLayout}
-                {...getRowGroupAccessibilityProps(shouldApplyBodyRowGroup)}
-                {...props}
-            >
-                {pageHeaderElement}
-                <View style={emptyStateContainerStyle}>
-                    {/* Keep empty content centered when it fits, but let it scroll when the keyboard
-                    or a short viewport leaves less space than the empty card needs. */}
-                    <ScrollView
-                        testID="table-empty-state-scroll-view"
-                        style={[styles.flex1, styles.mnh0]}
-                        contentContainerStyle={[styles.flexGrow1, tableBodyContentContainerStyle]}
-                        keyboardShouldPersistTaps="handled"
-                        onScrollBeginDrag={handleScrollBeginDrag}
-                    >
-                        <View style={[styles.flexGrow1, styles.justifyContentCenter]}>{emptyStateContent}</View>
-                        {!!footerElement && <View style={emptyStateFooterStyle}>{footerElement}</View>}
-                    </ScrollView>
+            <>
+                {pageHeaderOwnerElement}
+                <View
+                    ref={listContainerRef}
+                    style={[styles.flex1, styles.mnh0, styles.flexColumn, style]}
+                    onLayout={onLayout}
+                    {...getRowGroupAccessibilityProps(shouldApplyBodyRowGroup)}
+                    {...props}
+                >
+                    {pageHeaderElement}
+                    <View style={emptyStateContainerStyle}>
+                        {/* Keep empty content centered when it fits, but let it scroll when the keyboard
+                        or a short viewport leaves less space than the empty card needs. */}
+                        <ScrollView
+                            testID="table-empty-state-scroll-view"
+                            style={[styles.flex1, styles.mnh0]}
+                            contentContainerStyle={[styles.flexGrow1, tableBodyContentContainerStyle]}
+                            keyboardShouldPersistTaps="handled"
+                            onScrollBeginDrag={handleScrollBeginDrag}
+                        >
+                            <View style={[styles.flexGrow1, styles.justifyContentCenter]}>{emptyStateContent}</View>
+                            {!!footerElement && <View style={emptyStateFooterStyle}>{footerElement}</View>}
+                        </ScrollView>
+                    </View>
                 </View>
-            </View>
+            </>
         );
     }
 
@@ -490,57 +506,60 @@ function TableBodyList({contentContainerStyle, emptyMessage, onLayout, style, ..
     };
 
     return (
-        <View
-            ref={listContainerRef}
-            style={[styles.flex1, styles.mnh0, style]}
-            onLayout={onLayout}
-            {...tableBodyAccessibilityProps}
-            {...props}
-        >
-            <HorizontalSafeAreaContext.Provider value={contentPlacement}>
-                <FlashList<TableData>
-                    ref={(instance) => {
-                        listRef.current = instance;
-                        measureScrollbarRef(instance);
-                    }}
-                    data={listData}
-                    style={listStyle}
-                    maintainVisibleContentPosition={{disabled: true}}
-                    ListHeaderComponent={listHeaderContent}
-                    ListHeaderComponentStyle={[
-                        ListHeaderComponentStyle,
-                        // An unmeasured page header leaves nothing to offset the stack by, and 0 would pin it instead.
-                        pageHeaderHeight > 0 && shouldRenderColumnHeaderInListHeader && StyleUtils.getStickyListHeaderStyle(pageHeaderHeight),
-                    ]}
-                    ListEmptyComponent={shouldRenderEmptyStateInList ? emptyStateContent : ListEmptyComponent}
-                    ListEmptyComponentStyle={[ListEmptyComponentStyle, shouldRenderEmptyStateInList && styles.flexGrow1, shouldRenderEmptyStateInList && styles.justifyContentCenter]}
-                    ListFooterComponent={ListFooterComponent}
-                    ListFooterComponentStyle={shouldRenderEmptyStateInList ? emptyStateFooterStyle : ListFooterComponentStyle}
-                    onLoad={handleLoad}
-                    onChangeStickyIndex={handleChangeStickyIndex}
-                    stickyHeaderIndices={hasRows && canRenderStickyHeader ? adjustedStickyHeaderIndices : undefined}
-                    contentContainerStyle={listContentStyle}
-                    keyboardShouldPersistTaps="handled"
-                    onScrollBeginDrag={handleScrollBeginDrag}
-                    renderItem={renderListItem}
-                    keyExtractor={keyExtractorForList}
-                    getItemType={getItemTypeForList}
-                    onEndReached={hasRows ? onEndReached : undefined}
-                    onStartReached={hasRows ? onStartReached : undefined}
-                    initialScrollIndex={initialScrollIndexForList}
-                    onViewableItemsChanged={hasRows && onViewableItemsChanged ? handleViewableItemsChanged : undefined}
-                    overrideItemLayout={overrideItemLayout ? overrideItemLayoutForList : undefined}
-                    viewabilityConfigCallbackPairs={hasRows ? viewabilityConfigCallbackPairsForList : undefined}
-                    onScroll={(event) => {
-                        trackScrollOffset(event);
-                        onScroll?.(event);
-                    }}
-                    {...restListProps}
-                    scrollEnabled={scrollEnabled}
-                    overrideProps={isColumnScrollEnabled ? getColumnScrollOverrideProps(styles.overflowXAuto, overrideProps) : overrideProps}
-                />
-            </HorizontalSafeAreaContext.Provider>
-        </View>
+        <>
+            {pageHeaderOwnerElement}
+            <View
+                ref={listContainerRef}
+                style={[styles.flex1, styles.mnh0, style]}
+                onLayout={onLayout}
+                {...tableBodyAccessibilityProps}
+                {...props}
+            >
+                <HorizontalSafeAreaContext.Provider value={contentPlacement}>
+                    <FlashList<TableData>
+                        ref={(instance) => {
+                            listRef.current = instance;
+                            measureScrollbarRef(instance);
+                        }}
+                        data={listData}
+                        style={listStyle}
+                        maintainVisibleContentPosition={{disabled: true}}
+                        ListHeaderComponent={listHeaderContent}
+                        ListHeaderComponentStyle={[
+                            ListHeaderComponentStyle,
+                            // An unmeasured page header leaves nothing to offset the stack by, and 0 would pin it instead.
+                            pageHeaderHeight > 0 && shouldRenderColumnHeaderInListHeader && StyleUtils.getStickyListHeaderStyle(pageHeaderHeight),
+                        ]}
+                        ListEmptyComponent={shouldRenderEmptyStateInList ? emptyStateContent : ListEmptyComponent}
+                        ListEmptyComponentStyle={[ListEmptyComponentStyle, shouldRenderEmptyStateInList && styles.flexGrow1, shouldRenderEmptyStateInList && styles.justifyContentCenter]}
+                        ListFooterComponent={ListFooterComponent}
+                        ListFooterComponentStyle={shouldRenderEmptyStateInList ? emptyStateFooterStyle : ListFooterComponentStyle}
+                        onLoad={handleLoad}
+                        onChangeStickyIndex={handleChangeStickyIndex}
+                        stickyHeaderIndices={hasRows && canRenderStickyHeader ? adjustedStickyHeaderIndices : undefined}
+                        contentContainerStyle={listContentStyle}
+                        keyboardShouldPersistTaps="handled"
+                        onScrollBeginDrag={handleScrollBeginDrag}
+                        renderItem={renderListItem}
+                        keyExtractor={keyExtractorForList}
+                        getItemType={getItemTypeForList}
+                        onEndReached={hasRows ? onEndReached : undefined}
+                        onStartReached={hasRows ? onStartReached : undefined}
+                        initialScrollIndex={initialScrollIndexForList}
+                        onViewableItemsChanged={hasRows && onViewableItemsChanged ? handleViewableItemsChanged : undefined}
+                        overrideItemLayout={overrideItemLayout ? overrideItemLayoutForList : undefined}
+                        viewabilityConfigCallbackPairs={hasRows ? viewabilityConfigCallbackPairsForList : undefined}
+                        onScroll={(event) => {
+                            trackScrollOffset(event);
+                            onScroll?.(event);
+                        }}
+                        {...restListProps}
+                        scrollEnabled={scrollEnabled}
+                        overrideProps={isColumnScrollEnabled ? getColumnScrollOverrideProps(styles.overflowXAuto, overrideProps) : overrideProps}
+                    />
+                </HorizontalSafeAreaContext.Provider>
+            </View>
+        </>
     );
 }
 

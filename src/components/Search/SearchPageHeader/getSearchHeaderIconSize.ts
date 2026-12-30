@@ -2,13 +2,14 @@ import type IconSize from '@components/Icon/types';
 
 import CONST from '@src/CONST';
 
-/** Maps the responsive-layout state to the icon size used by search header action buttons. */
+/** Returns the icon size of the Filters and Display icon buttons. */
 function getSearchHeaderIconSize(isMediumScreenWidth: boolean, shouldUseNarrowLayout: boolean): IconSize | undefined {
-    if (isMediumScreenWidth) {
-        return CONST.ICON_SIZE.EXTRA_SMALL;
-    }
+    // A narrow pane on a medium screen uses the narrow button, so check the narrow layout first
     if (shouldUseNarrowLayout) {
         return CONST.ICON_SIZE.SMALL;
+    }
+    if (isMediumScreenWidth) {
+        return CONST.ICON_SIZE.EXTRA_SMALL;
     }
     return undefined;
 }

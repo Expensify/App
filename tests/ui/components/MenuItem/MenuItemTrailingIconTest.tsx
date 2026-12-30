@@ -29,7 +29,7 @@ describe('MenuItem.TrailingIcon', () => {
 
         // When a caller supplies its own glyph and completion state through the compound API
         render(
-            <MenuItemConfigContext.Provider value={{isDisabled, isInteractive, isCompact: false, shouldAllowTextSelection: false}}>
+            <MenuItemConfigContext.Provider value={{isDisabled, isInteractive, isCompact: false, isFocused: false, shouldAllowTextSelection: false}}>
                 <MenuItemInteractionContext.Provider value={{isHovered, isPressed}}>
                     <MenuItem.TrailingIcon
                         src={MockIcon}

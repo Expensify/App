@@ -706,6 +706,15 @@ jobs:
         with:
           ref: ${{ needs.prep.outputs.DEPLOY_SHA }}
 
+      - id: node-version
+        run: echo "version=$(cat "$GITHUB_WORKSPACE/.nvmrc")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Node from cache
+        uses: actions/cache/restore@v5.0.1
+        with:
+          path: ${{ runner.tool_cache }}/node/${{ steps.node-version.outputs.version }}
+          key: ${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node-version.outputs.version }}
+
       - name: Setup Node
         # v6.1.0
         uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
@@ -770,6 +779,20 @@ jobs:
           ./.github/scripts/verifyDeploy.sh "$HOST" "$APP_VERSION"
         env:
           HOST: ${{ env.DEPLOY_ENV == 'production' && vars.WEB_PRODUCTION_HOST || vars.WEB_STAGING_HOST }}
+
+      # New Expensify's own host is already deployed and verified, so a failure here leaves the shared host on its previous build.
+      - name: Deploy to the shared host Cloudflare Worker
+        continue-on-error: true
+        working-directory: web/cloudflare-worker
+        run: |
+          # The router finds New Expensify's pages with this file, so a build without it must not be deployed
+          test -s ../../dist/routeFirstSegments.json
+          # SHARED_HOST_ROUTING is set on the Worker in Cloudflare, and a deploy without --keep-vars would remove it
+          npx wrangler deploy --env "shared-$DEPLOY_ENV" --keep-vars
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: false
 
   buildStorybook:
     name: Build storybook docs
@@ -1015,7 +1038,7 @@ jobs:
             echo "Release ${{ needs.prep.outputs.TAG }} already exists, skipping creating it again."
           else
             echo "Release ${{ needs.prep.outputs.TAG }} does not exist, creating it now."
-            readonly CREATE_MAX_RETRIES=5
+            readonly CREATE_MAX_RETRIES=4
             for ((i = 0; i <= CREATE_MAX_RETRIES; i++)); do
               if gh release create "${{ needs.prep.outputs.TAG }}" ${{ env.DEPLOY_ENV == 'staging' && '--prerelease' || '' }} \
                 --repo "${{ github.repository }}" \
@@ -1033,8 +1056,9 @@ jobs:
                 break
               fi
               if [[ $i -lt $CREATE_MAX_RETRIES ]]; then
-                echo "Failed to create release. Retrying in 3 seconds... ($((CREATE_MAX_RETRIES - i)) attempts left)"
-                sleep 3
+                RETRY_DELAY_SECONDS=$((2 ** (i + 1)))
+                echo "Failed to create release. Retrying in ${RETRY_DELAY_SECONDS} seconds... ($((CREATE_MAX_RETRIES - i)) attempts left)"
+                sleep "$RETRY_DELAY_SECONDS"
               else
                 echo "Failed to create release after $((CREATE_MAX_RETRIES + 1)) attempts"
                 exit 1

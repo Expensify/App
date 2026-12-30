@@ -120,6 +120,42 @@ describe('ImageWithSizeCalculation', () => {
         expect(mockLogHmmm).toHaveBeenCalledWith('Unable to fetch image to calculate size');
         expect(onLoadFailure).toHaveBeenCalledTimes(1);
     });
+
+    it('does not cover a thumbnail that is still loading offline with the offline icon', () => {
+        // Given an offline device opening a thumbnail, like a cached distance map that takes a while to arrive
+        mockIsOffline = true;
+        const {onMeasure, onLoadFailure} = renderImage();
+        fireEvent(screen.getByTestId('image'), 'loadStart');
+
+        // When the load is still running long after it started
+        act(() => {
+            jest.advanceTimersByTime(CONST.TIMING.IMAGE_LOAD_CEILING_TIMEOUT);
+        });
+
+        // Then no offline icon covers the thumbnail, because the image can still arrive
+        expect(screen.queryByTestId('offline-indicator')).toBeNull();
+
+        // When the image arrives
+        fireEvent(screen.getByTestId('image'), 'load', {nativeEvent: {width: 400, height: 300}});
+
+        // Then it is measured and shown, without a failure
+        expect(onMeasure).toHaveBeenCalledWith({width: 400, height: 300});
+        expect(onLoadFailure).not.toHaveBeenCalled();
+    });
+
+    it('reports a load that fails offline so the thumbnail can show its offline fallback', () => {
+        // Given an offline device loading a thumbnail that is not cached
+        mockIsOffline = true;
+        const {onLoadFailure} = renderImage();
+        fireEvent(screen.getByTestId('image'), 'loadStart');
+
+        // When the image fails to load
+        fireEvent(screen.getByTestId('image'), 'error');
+
+        // Then the failure reaches ThumbnailImage, which shows the offline icon in place of the image
+        expect(onLoadFailure).toHaveBeenCalledTimes(1);
+    });
+
     it('watches a new source from scratch when a recycled row swaps the image', () => {
         // Given a receipt thumbnail whose load stalled, like a Search row on a slow network
         const reportImageLoadEvent = jest.fn();
