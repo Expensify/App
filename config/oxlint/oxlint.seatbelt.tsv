@@ -783,7 +783,7 @@
 "../../src/libs/API/makeRequest.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/CacheAPI/index.native.ts"	"rulesdir/require-platform-contract"	1
 "../../src/libs/CacheAPI/index.web.ts"	"rulesdir/require-platform-contract"	1
-"../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
+"../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	5
 "../../src/libs/CategoryOptionListUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/ChronosUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
