@@ -1043,30 +1043,28 @@ describe('WorkspaceMembers', () => {
             confirmModalSpy.mockRestore();
         });
 
-        it('sends the members to the server when every selected member is blocked by Expensify Card expenses', async () => {
-            // Given the member's Expensify Card expenses block removing them, even though their card would also be deactivated
-            await flagMembers({[adminEmail]: {hasBlockingExpensifyCardExpenses: true, hasExpensifyCardToDeactivateOnRemoval: true}});
-            const saveWorkflowsSpy = jest.spyOn(Workflow, 'saveApprovalWorkflowsOnApproversRemoval').mockImplementation(() => {});
+        it('sends nothing and marks the rows when every selected member is blocked by Expensify Card expenses', async () => {
+            // Given the only selected member's Expensify Card expenses block removing them. The flag can be stale, so a request could
+            // still remove them after their submitters were left with them as approver.
+            await flagMembers({[userEmail]: {hasBlockingExpensifyCardExpenses: true}});
             const removeMembersSpy = jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
-            const {showConfirmModal, confirmModalSpy} = mockConfirmModal(ModalActions.CONFIRM);
+            const blockedErrorsSpy = jest.spyOn(Member, 'setBlockedMemberRemovalErrors').mockImplementation(() => {});
+            const saveWorkflowsSpy = jest.spyOn(Workflow, 'saveApprovalWorkflowsOnApproversRemoval').mockImplementation(() => {});
+            const {confirmModalSpy} = mockConfirmModal(ModalActions.CONFIRM);
             const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
             await waitForBatchedUpdatesWithAct();
 
-            // When the admin removes only that member and confirms
-            await removeSelectedMembers(['Admin']);
+            // When the admin removes them and confirms
+            await removeSelectedMembers(['Member']);
 
-            // Then the usual prompt shows instead of the card warning, which would name the member in its title, since the server keeps the member and their card
-            expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1})}));
-
-            // And the member is sent to the server, which rejects them with its own error
-            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [adminEmail], expect.anything(), {});
-
+            // Then no request is sent, and their row says why they stayed
+            expect(removeMembersSpy).not.toHaveBeenCalled();
             expect(saveWorkflowsSpy).not.toHaveBeenCalled();
-            expect(showConfirmModal.mock.calls.at(0)?.[0]?.prompt).toBe(TestHelper.translateLocal('workspace.people.removeMembersPrompt', {count: 1, memberName: 'Admin User'}));
+            expect(blockedErrorsSpy).toHaveBeenCalledWith(policy.id, {
+                [userEmail]: TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: userEmail}),
+            });
 
             unmount();
-            saveWorkflowsSpy.mockRestore();
-            removeMembersSpy.mockRestore();
             confirmModalSpy.mockRestore();
         });
 

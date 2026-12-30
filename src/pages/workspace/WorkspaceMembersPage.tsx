@@ -53,6 +53,7 @@ import {
     downloadMembersCSV,
     openWorkspaceMembersPage,
     removeMembers,
+    setBlockedMemberRemovalErrors,
     setMembersSelectedForRoleChange,
     setWorkspaceMembersSelectedForBulkEdit,
 } from '@libs/actions/Policy/Member';
@@ -270,7 +271,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
 
     const blockedEmployees = selectedEmployees.filter((email) => hasBlockingExpensifyCardExpenses(policy, email));
     const removableEmployees = selectedEmployees.filter((email) => !hasBlockingExpensifyCardExpenses(policy, email));
-    // Mixed requests skip blocked members so the server can remove the others. If everyone is blocked, the server returns its own error.
+    // Blocked members are left out of the request so the server can remove the others. When everyone is blocked, nothing is sent and their rows show why.
     const employeesToRemove = removableEmployees.length > 0 ? removableEmployees : selectedEmployees;
     const employeesToSkip = removableEmployees.length > 0 ? blockedEmployees : [];
     // Members without loaded personal details still have a login in the workspace.
@@ -346,10 +347,16 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
      * Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
      */
     const removeUsers = () => {
+        if (removableEmployees.length === 0) {
+            setSelectedEmployees([]);
+            setBlockedMemberRemovalErrors(policyID, Object.fromEntries(blockedEmployees.map((email) => [email, getBlockedMemberError(email)])));
+            return;
+        }
+
         // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
         // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
         const ownerEmail = ownerDetails?.login ?? policy?.owner;
-        if (ownerEmail && removableEmployees.length > 0) {
+        if (ownerEmail) {
             saveApprovalWorkflowsOnApproversRemoval({
                 policy,
                 approvalWorkflows,

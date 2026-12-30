@@ -733,6 +733,8 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         it('shows the usual prompt when the member has unreported or draft Expensify Card expenses', async () => {
             // Given the member's Expensify Card expenses block removing them, even though their card would also be deactivated
+            const blockedErrorsSpy = jest.spyOn(MemberActions, 'setBlockedMemberRemovalErrors').mockImplementation(() => {});
+
             // When the admin removes them and confirms
             const {showConfirmModal, removeMembersSpy, unmount} = await openRemoveModal(
                 {hasBlockingExpensifyCardExpenses: true, hasExpensifyCardToDeactivateOnRemoval: true},
@@ -747,8 +749,12 @@ describe('WorkspaceMemberDetailsPage', () => {
                 }),
             );
 
-            // And the removal is sent to the server, which rejects it with its own error
-            expect(removeMembersSpy).toHaveBeenCalledWith(expect.objectContaining({id: policy.id}), [invitedEmail], {[invitedEmail]: invitedAccountID});
+            // And no removal is sent, since the blocked flag can be stale and the server could then remove them before their submitters move to another approver.
+            // Their row says why they stayed instead.
+            expect(removeMembersSpy).not.toHaveBeenCalled();
+            expect(blockedErrorsSpy).toHaveBeenCalledWith(policy.id, {
+                [invitedEmail]: TestHelper.translateLocal('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: invitedEmail}),
+            });
 
             unmount();
             await waitForBatchedUpdatesWithAct();
@@ -770,11 +776,14 @@ describe('WorkspaceMemberDetailsPage', () => {
             const saveWorkflowsSpy = jest.spyOn(Workflow, 'saveApprovalWorkflowsOnApproversRemoval').mockImplementation(() => {});
             const preventSelfApprovalSpy = jest.spyOn(PolicyActions, 'setPolicyPreventSelfApproval').mockImplementation(() => {});
 
-            // When removal is confirmed, the server remains responsible for rejecting it
+            const blockedErrorsSpy = jest.spyOn(MemberActions, 'setBlockedMemberRemovalErrors').mockImplementation(() => {});
+
+            // When removal is confirmed
             const {showConfirmModal, removeMembersSpy, unmount} = await openRemoveModal({hasBlockingExpensifyCardExpenses: true}, ModalActions.CONFIRM);
 
-            // Then no separate request changes approvals for the member who stays
-            expect(removeMembersSpy).toHaveBeenCalledWith(expect.anything(), [invitedEmail], {[invitedEmail]: invitedAccountID});
+            // Then nothing is sent that removes the member or changes approvals for the member who stays, and their row says why
+            expect(removeMembersSpy).not.toHaveBeenCalled();
+            expect(blockedErrorsSpy).toHaveBeenCalledTimes(1);
             expect(saveWorkflowsSpy).not.toHaveBeenCalled();
             expect(preventSelfApprovalSpy).not.toHaveBeenCalled();
             expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: TestHelper.translateLocal('workspace.people.removeMemberPrompt', 'Invited User')}));

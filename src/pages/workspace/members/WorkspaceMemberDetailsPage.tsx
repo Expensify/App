@@ -105,7 +105,7 @@ import variables from '@styles/variables';
 
 import {openPublicProfilePage} from '@userActions/PersonalDetails';
 import {clearPolicyMemberCategoryVisibilityError} from '@userActions/Policy/Category';
-import {clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers} from '@userActions/Policy/Member';
+import {clearWorkspaceOwnerChangeFlow, openPolicyMemberProfilePage, removeMembers, setBlockedMemberRemovalErrors} from '@userActions/Policy/Member';
 import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -500,17 +500,25 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         removeMembers(policy, [memberLogin], {[memberLogin]: accountID});
         const previousEmployeesCount = Object.keys(policy?.employeeList ?? {}).length;
         const remainingEmployeeCount = previousEmployeesCount - 1;
-        if (!hasBlockingCardExpenses && remainingEmployeeCount === 1 && policy?.preventSelfApproval) {
+        if (remainingEmployeeCount === 1 && policy?.preventSelfApproval) {
             // We can't let the "Prevent Self Approvals" enabled if there's only one workspace user
             setPolicyPreventSelfApproval(policyID, false, policy.preventSelfApproval);
         }
     };
 
     const removeUser = () => {
+        // The server refuses to remove this member, so nothing is sent and their row shows why
+        if (hasBlockingCardExpenses) {
+            setBlockedMemberRemovalErrors(policyID, {
+                [memberLogin]: translate('workspace.people.error.removeBlockedByExpensifyCardExpenses', {email: formatPhoneNumber(memberLogin)}),
+            });
+            return;
+        }
+
         // Fall back to the policy owner, so submitters are still reassigned when personal details aren't loaded.
         const ownerEmail = ownerDetails?.login ?? policy?.owner;
 
-        if (!hasBlockingCardExpenses && memberLogin && ownerEmail) {
+        if (memberLogin && ownerEmail) {
             saveApprovalWorkflowsOnApproversRemoval({
                 policy,
                 approvalWorkflows,
