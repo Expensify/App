@@ -69,7 +69,7 @@ import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {useIsFocused} from '@react-navigation/native';
+import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import lodashIsEmpty from 'lodash/isEmpty';
 import React, {useEffect, useRef, useState} from 'react';
@@ -105,7 +105,6 @@ function IOURequestStepDistanceOdometer({
     },
     transaction,
     currentUserPersonalDetails,
-    navigation,
 }: IOURequestStepDistanceOdometerProps) {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {translate, fromLocaleDigit, numberFormat} = useLocalize();
@@ -152,6 +151,8 @@ function IOURequestStepDistanceOdometer({
 
     // isEditing: we're changing an already existing odometer expense; isEditingConfirmation: we navigated here by pressing 'Distance' field from the confirmation step during the creation of a new odometer expense to adjust the input before submitting
     const isEditing = action === CONST.IOU.ACTION.EDIT;
+    // Not the prop, which belongs to the whole start page when this is one of its tabs
+    const navigation = useNavigation();
     const isEditingSplit = (iouType === CONST.IOU.TYPE.SPLIT || iouType === CONST.IOU.TYPE.SPLIT_EXPENSE) && isEditing;
     const currentTransaction = isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? splitDraftTransaction : transaction;
     const isEditingConfirmation = routeName !== SCREENS.MONEY_REQUEST.DISTANCE_CREATE && !isEditing;
@@ -385,23 +386,8 @@ function IOURequestStepDistanceOdometer({
         odometerEndImage,
     });
 
-    const navigateBackAfterSave = () => {
-        // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
-        if (!navigation.isFocused()) {
-            return;
-        }
-        Navigation.goBack();
-    };
-
     // Navigate to next page following Manual tab pattern
-    const navigateToNextPage = async () => {
-        // On a busy device the user can go back before this runs, and the next step would open over the screen they went back to
-        if (isCreatingNewRequest && !shouldSkipConfirmation && !navigation.isFocused()) {
-            return;
-        }
-        // Leaving this page has to ask again when this fails or when the user comes back from the next step
-        shouldBypassDiscardConfirmationRef.current = false;
-
+    const navigateToNextPage = (startWithLoading?: StartWithLoading) => {
         const start = parseFloat(DistanceRequestUtils.normalizeOdometerText(startReading, fromLocaleDigit));
         const end = parseFloat(DistanceRequestUtils.normalizeOdometerText(endReading, fromLocaleDigit));
         const calculatedDistance = getOdometerTotalDistance(start, end, currentTransaction?.comment);
@@ -422,7 +408,7 @@ function IOURequestStepDistanceOdometer({
                 // saved unchanged must not replace the split's distance with the whole trip's distance
                 const hasReadingChanges = splitDraftTransaction?.comment?.odometerStart !== start || splitDraftTransaction?.comment?.odometerEnd !== end;
                 if (!hasReadingChanges) {
-                    navigateBackAfterSave();
+                    Navigation.goBack();
                     return;
                 }
                 setDraftSplitTransaction(
@@ -439,7 +425,7 @@ function IOURequestStepDistanceOdometer({
                     policy,
                     personalPolicy?.outputCurrency,
                 );
-                navigateBackAfterSave();
+                Navigation.goBack();
                 return;
             }
 
@@ -449,7 +435,12 @@ function IOURequestStepDistanceOdometer({
             const previousEnd = transaction?.comment?.odometerEnd;
             const hasChanges = previousDistance !== calculatedDistance || previousStart !== start || previousEnd !== end;
 
-            if (hasChanges) {
+            if (!hasChanges) {
+                Navigation.goBack();
+                return;
+            }
+
+            runWithLoading(async () => {
                 const [rules, recentWaypoints, introSelected, policyTags, policyCategories, reportPolicyTags, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] =
                     // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
                     await Onyx.multiGet([
@@ -497,8 +488,12 @@ function IOURequestStepDistanceOdometer({
                     rules,
                     parentReportNameValuePairs,
                 });
-            }
-            navigateBackAfterSave();
+                // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
+                if (!navigation.isFocused()) {
+                    return;
+                }
+                Navigation.goBack();
+            }, startWithLoading);
             return;
         }
 
@@ -518,28 +513,35 @@ function IOURequestStepDistanceOdometer({
             return;
         }
 
-        if (shouldSkipConfirmation) {
-            // Skip-confirmation submit navigates away and should never be blocked by discard modal
-            shouldBypassDiscardConfirmationRef.current = true;
-        }
+        // Skip-confirmation submit navigates away and should never be blocked by discard modal. Next has saved the readings
+        // to the draft, so going back before the next step opens doesn't have to ask either.
+        shouldBypassDiscardConfirmationRef.current = true;
+        runWithLoading(async () => {
+            // The user can come back from the next step, and leaving this page has to ask again then
+            shouldBypassDiscardConfirmationRef.current = shouldSkipConfirmation;
+            // On a busy device the user can leave or switch tabs before this runs, and the next step would open over what they went to
+            if (!shouldSkipConfirmation && !navigation.isFocused()) {
+                return;
+            }
 
-        startSpan(CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION, {
-            name: CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION,
-            op: CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION,
-            attributes: {
-                [CONST.TELEMETRY.ATTRIBUTE_IOU_TYPE]: iouType,
-                [CONST.TELEMETRY.ATTRIBUTE_HAS_RECEIPT]: !!(odometerStartImage ?? odometerEndImage),
-            },
-        });
+            startSpan(CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION, {
+                name: CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION,
+                op: CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION,
+                attributes: {
+                    [CONST.TELEMETRY.ATTRIBUTE_IOU_TYPE]: iouType,
+                    [CONST.TELEMETRY.ATTRIBUTE_HAS_RECEIPT]: !!(odometerStartImage ?? odometerEndImage),
+                },
+            });
 
-        navigateToNextStep({
-            odometerStart: start,
-            odometerEnd: end,
-            odometerUnit,
-            odometerDistance: calculatedDistance,
-            unit,
-            previousOdometerDraft: odometerDraft,
-        });
+            await navigateToNextStep({
+                odometerStart: start,
+                odometerEnd: end,
+                odometerUnit,
+                odometerDistance: calculatedDistance,
+                unit,
+                previousOdometerDraft: odometerDraft,
+            });
+        }, startWithLoading);
     };
 
     // Handle form submission with validation
@@ -579,10 +581,8 @@ function IOURequestStepDistanceOdometer({
             return;
         }
 
-        // Going back while the spinner waits to be drawn closes the page without asking, the same as after Next
-        shouldBypassDiscardConfirmationRef.current = true;
-        // When validation passes, call navigateToNextPage. An edit from the confirmation only updates the draft, so it needs no spinner.
-        runWithLoading(navigateToNextPage, isEditingConfirmation ? undefined : startWithLoading);
+        // When validation passes, call navigateToNextPage
+        navigateToNextPage(startWithLoading);
     };
 
     const getHasUnsavedChanges = () =>

@@ -3,7 +3,6 @@ import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
-import usePrevious from '@hooks/usePrevious';
 import useReportOwnerAsAttendee from '@hooks/useReportOwnerAsAttendee';
 import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
 import useUpdateTransactionAttendees from '@hooks/useUpdateTransactionAttendees';
@@ -45,7 +44,8 @@ function DynamicIOURequestStepAttendees({
     const {updateAttendees} = useUpdateTransactionAttendees({transactionID, transaction, updateParams, isEditing});
     const reportOwnerAsAttendee = useReportOwnerAsAttendee(transaction);
     const [attendees, setAttendees] = useState<Attendee[]>(() => getOriginalAttendees(transaction, reportOwnerAsAttendee));
-    const previousAttendees = usePrevious(attendees);
+    // The page renders again between the pick and the save, for example for the spinner, so the previous render can't tell what changed
+    const [initialAttendees] = useState(attendees);
     const {translate} = useLocalize();
     useRestartOnReceiptFailure(transaction, reportID, iouType, action);
 
@@ -71,14 +71,18 @@ function DynamicIOURequestStepAttendees({
         if (attendees.length <= 0) {
             return;
         }
-        const save = () => {
-            if (!deepEqual(previousAttendees, attendees)) {
-                updateAttendees(attendees);
-            }
+        if (deepEqual(initialAttendees, attendees)) {
             navigateBackAfterSave();
-        };
+            return;
+        }
         // Only saving an existing expense is slow. For a new expense this just updates the draft.
-        runWithLoading(save, isEditing ? startWithLoading : undefined);
+        runWithLoading(
+            () => {
+                updateAttendees(attendees);
+                navigateBackAfterSave();
+            },
+            isEditing ? startWithLoading : undefined,
+        );
     };
 
     const navigateBack = () => {

@@ -6,8 +6,6 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import Navigation from '@libs/Navigation/Navigation';
-import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
 
 import IOURequestStepHours from '@pages/iou/request/step/IOURequestStepHours';
 
@@ -24,7 +22,6 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
-import createMock from '../utils/createMock';
 import {signInWithTestUser} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -41,6 +38,7 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: jest.fn(() => ({
         navigate: jest.fn(),
         addListener: jest.fn(() => jest.fn()),
+        isFocused: () => true,
     })),
     useIsFocused: jest.fn(() => true),
     useFocusEffect: jest.fn((callback: () => void) => callback()),
@@ -135,7 +133,8 @@ describe('IOURequestStepHours', () => {
                                     },
                                     name: routeName,
                                 }}
-                                navigation={createMock<PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof routeName>['navigation']>({isFocused: () => true})}
+                                // @ts-expect-error we don't need navigation param here
+                                navigation={undefined}
                             />
                         </CurrencyListContextProvider>
                     </LocaleContextProvider>

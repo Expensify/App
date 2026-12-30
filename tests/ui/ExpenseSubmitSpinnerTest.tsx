@@ -457,9 +457,11 @@ const getOpenScreens = (routes: OpenRoute[] = navigationRef.getRootState().route
 
 /** Goes back one step at a time until these screens are the open ones */
 const goBackTo = (screens: unknown[]) => {
-    while (JSON.stringify(getOpenScreens()) !== JSON.stringify(screens)) {
+    // More steps than any flow here has, so a page that can't be left fails the test instead of hanging it
+    for (let step = 0; step < 10 && JSON.stringify(getOpenScreens()) !== JSON.stringify(screens); step++) {
         act(() => navigationRef.goBack());
     }
+    expect(getOpenScreens()).toEqual(screens);
 };
 
 const ONLY_TABS = [[NAVIGATORS.TAB_NAVIGATOR, [NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR]]];
@@ -832,7 +834,8 @@ describe('Creating an expense', () => {
         // When the user presses Create
         stopTimers();
         pressButton('Create expense');
-        await settle();
+        // Shorter than the 5 seconds after which the spinner clears by itself
+        await act(async () => jest.advanceTimersByTimeAsync(1500));
 
         // Then the failure is logged and the button is ready again on the same page
         expect(alertSpy).toHaveBeenCalledTimes(1);
@@ -968,5 +971,41 @@ describe('Creating an expense', () => {
 
         // Then the button is ready again, because the page is still open and nothing was saved
         expect(isSpinning()).toBe(false);
+    });
+
+    it('starts the scan location check without waiting for a spinner frame', async () => {
+        // Given a scanned receipt that requires location permission
+        await renderApp();
+        await openConfirmation(CONST.IOU.TYPE.SUBMIT, {
+            ...scanDraft,
+            reportID: WORKSPACE_CHAT_ID,
+            participants: workspaceDraft.participants,
+        });
+        jest.mocked(check).mockClear();
+
+        // When the user confirms before any deferred work can run
+        stopTimers();
+        pressButton('Create expense');
+        await flushPromises();
+
+        // Then the existing permission lookup has already started
+        expect(check).toHaveBeenCalled();
+    });
+
+    it('Global create leaves a report opened from Spend open when the user goes back to it before the update has started', async () => {
+        // Given a global-create confirmation open on top of a report in the side panel over Spend
+        await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, [SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT]);
+        const screensOfReport = getOpenScreens();
+        await openConfirmation(CONST.IOU.TYPE.SUBMIT, {...workspaceDraft, isFromGlobalCreate: true});
+
+        // When the user presses Create and goes back to the report before the deferred submit starts
+        stopTimers();
+        pressButton('Create expense');
+        goBackTo(screensOfReport);
+        await settle();
+
+        // Then the expense is saved once and the report in the side panel stays open
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.REQUEST_MONEY, 1);
+        expect(getOpenScreens()).toEqual(screensOfReport);
     });
 });

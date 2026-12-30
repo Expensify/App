@@ -31,7 +31,7 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -57,9 +57,10 @@ function IOURequestStepHours({
     },
     transaction,
     explicitPolicyID,
-    navigation,
 }: IOURequestStepHoursProps) {
     const isEditingConfirmation = routeName === SCREENS.MONEY_REQUEST.STEP_HOURS_EDIT;
+    // Not the prop, which belongs to the whole start page when this is one of its tabs
+    const navigation = useNavigation();
     const isEmbeddedInStartPage = routeName === SCREENS.MONEY_REQUEST.CREATE;
     const policyID = explicitPolicyID ?? report?.policyID;
     const isTransactionDraft = shouldUseTransactionDraft(action);
@@ -121,14 +122,30 @@ function IOURequestStepHours({
 
     const navigateBack = () => Navigation.goBack(isEditingConfirmation ? ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, iouType, transactionID, reportID) : undefined);
 
-    const saveTime = async (validRate: number, count: number) => {
-        // On a busy device the user can go back before this runs, and the next step would open over the screen they went back to
-        if (!isEditingConfirmation && !navigation.isFocused()) {
+    // The draft is saved at the press, and only opening the next page waits for the spinner
+    const openConfirmation = (confirmationReportID: string, startWithLoading?: StartWithLoading) =>
+        runWithLoading(() => {
+            // On a busy device the user can leave or switch tabs before this runs, and the next page would open over what they went to
+            if (!navigation.isFocused()) {
+                return;
+            }
+            navigateToConfirmationPage(iouType, transactionID, confirmationReportID, backToReport);
+        }, startWithLoading);
+
+    const saveTime = async (startWithLoading?: StartWithLoading) => {
+        if (rate === undefined) {
             return;
         }
 
-        setMoneyRequestAmount(transactionID, computeTimeAmount(validRate, count), currency);
-        setMoneyRequestMerchant(transactionID, formatTimeMerchant(count, validRate, currency, translate, convertToDisplayString), isTransactionDraft);
+        const count = parseFloat(moneyRequestTimeInputRef.current?.getNumber() ?? '');
+        if (Number.isNaN(count) || count <= 0) {
+            setFormError(translate('iou.error.quantityGreaterThanZero'));
+            return;
+        }
+
+        suppressDiscardPrompt();
+        setMoneyRequestAmount(transactionID, computeTimeAmount(rate, count), currency);
+        setMoneyRequestMerchant(transactionID, formatTimeMerchant(count, rate, currency, translate, convertToDisplayString), isTransactionDraft);
         setMoneyRequestTimeCount(transactionID, count, isTransactionDraft);
 
         if (isEditingConfirmation) {
@@ -136,7 +153,7 @@ function IOURequestStepHours({
             return;
         }
 
-        setMoneyRequestTimeRate(transactionID, validRate, isTransactionDraft);
+        setMoneyRequestTimeRate(transactionID, rate, isTransactionDraft);
 
         if (isEmbeddedInStartPage) {
             if (explicitPolicyID) {
@@ -152,28 +169,12 @@ function IOURequestStepHours({
                 setTransactionReport(transactionID, {reportID: policyExpenseChat.reportID}, isTransactionDraft);
                 setMoneyRequestParticipantsFromReport(transactionID, policyExpenseChat, accountID);
 
-                return Navigation.setNavigationActionToMicrotaskQueue(() => navigateToConfirmationPage(iouType, transactionID, policyExpenseChat.reportID, backToReport));
+                return Navigation.setNavigationActionToMicrotaskQueue(() => openConfirmation(policyExpenseChat.reportID, startWithLoading));
             }
             setMoneyRequestParticipantsFromReport(transactionID, report, accountID);
         }
 
-        navigateToConfirmationPage(iouType, transactionID, reportID, backToReport);
-    };
-
-    const validateAndSaveTime = (startWithLoading?: StartWithLoading) => {
-        if (rate === undefined) {
-            return;
-        }
-
-        const count = parseFloat(moneyRequestTimeInputRef.current?.getNumber() ?? '');
-        if (Number.isNaN(count) || count <= 0) {
-            setFormError(translate('iou.error.quantityGreaterThanZero'));
-            return;
-        }
-
-        suppressDiscardPrompt();
-        // An edit from the confirmation only updates the draft, so it needs no spinner
-        runWithLoading(() => saveTime(rate, count), isEditingConfirmation ? undefined : startWithLoading);
+        openConfirmation(reportID, startWithLoading);
     };
 
     const handleNext = async (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
@@ -189,7 +190,7 @@ function IOURequestStepHours({
                 return;
             }
         }
-        validateAndSaveTime(startWithLoading);
+        saveTime(startWithLoading);
     };
 
     return (

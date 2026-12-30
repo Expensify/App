@@ -27,7 +27,6 @@ import {getAmountHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getParticipantsOption, getReportOption} from '@libs/OptionsListUtils';
 import {getTransactionDetails, isMoneyRequestReport, isPolicyExpenseChat, isSelfDM, shouldEnableNegative} from '@libs/ReportUtils';
-import runWithLoading from '@libs/runWithLoading';
 import {getRequestType, isDistanceRequest, isExpenseUnreported} from '@libs/TransactionUtils';
 
 import MoneyRequestAmountForm from '@pages/iou/MoneyRequestAmountForm';
@@ -264,43 +263,40 @@ function IOURequestStepAmount({
             return;
         }
         suppressDiscardPrompt();
-        const submit = () => {
-            submitAmount({
-                isVendorMatchingBetaEnabled,
-                getCurrencyDecimals,
-                getCurrencySymbol,
-                convertToDisplayString,
-                translate,
-                dateFnsLocale,
-                report,
-                transaction,
-                splitDraftTransaction,
-                policy,
-                selectedCurrency,
-                decimals,
-                iouType,
-                transactionID,
-                reportID,
-                action,
-                backTo,
-                backToReport,
-                shouldKeepUserInput,
-                shouldSkipConfirmation,
-                isReportArchived,
-                currentUserPersonalDetails,
-                navigateBack: saveAndNavigateBack,
-                amount,
-                paymentMethod,
-                formatPhoneNumber,
-                isTrackIntentUser,
-                isOffline,
-                policyTags,
-                reportPolicyTags,
-                ...submitData,
-            });
-        };
-        // Only saving an existing expense is slow. A new expense just opens the next page, so it needs no spinner.
-        runWithLoading(submit, isEditing ? startWithLoading : undefined);
+        submitAmount({
+            isVendorMatchingBetaEnabled,
+            getCurrencyDecimals,
+            getCurrencySymbol,
+            convertToDisplayString,
+            translate,
+            dateFnsLocale,
+            report,
+            transaction,
+            splitDraftTransaction,
+            policy,
+            selectedCurrency,
+            decimals,
+            iouType,
+            transactionID,
+            reportID,
+            action,
+            backTo,
+            backToReport,
+            shouldKeepUserInput,
+            shouldSkipConfirmation,
+            isReportArchived,
+            currentUserPersonalDetails,
+            navigateBack: saveAndNavigateBack,
+            amount,
+            paymentMethod,
+            formatPhoneNumber,
+            isTrackIntentUser,
+            isOffline,
+            policyTags,
+            reportPolicyTags,
+            startWithLoading,
+            ...submitData,
+        });
     };
 
     const hideCurrencyPicker = () => {

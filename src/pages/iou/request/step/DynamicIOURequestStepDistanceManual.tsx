@@ -242,15 +242,7 @@ function DynamicIOURequestStepDistanceManual({
         translate,
     });
 
-    const navigateBackAfterSave = () => {
-        // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
-        if (!navigation.isFocused()) {
-            return;
-        }
-        Navigation.goBack(backTo);
-    };
-
-    const navigateToNextPage = async (amount: string) => {
+    const navigateToNextPage = async (amount: string, startWithLoading?: StartWithLoading) => {
         const distanceAsFloat = roundToTwoDecimalPlaces(parseFloat(amount));
 
         if (action === CONST.IOU.ACTION.EDIT) {
@@ -267,7 +259,7 @@ function DynamicIOURequestStepDistanceManual({
                     policy,
                     personalPolicy?.outputCurrency,
                 );
-                navigateBackAfterSave();
+                Navigation.goBack(backTo);
                 return;
             }
 
@@ -276,7 +268,12 @@ function DynamicIOURequestStepDistanceManual({
             const isDistanceUnitChanged = transactionDistanceUnit && transactionDistanceUnit !== unit;
             const shouldUpdateTransaction = isDistanceChanged || isDistanceUnitChanged;
 
-            if (shouldUpdateTransaction) {
+            if (!shouldUpdateTransaction) {
+                Navigation.goBack(backTo);
+                return;
+            }
+
+            runWithLoading(async () => {
                 const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] =
                     // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
                     await Onyx.multiGet([
@@ -320,8 +317,12 @@ function DynamicIOURequestStepDistanceManual({
                     rules,
                     parentReportNameValuePairs,
                 });
-            }
-            navigateBackAfterSave();
+                // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
+                if (!navigation.isFocused()) {
+                    return;
+                }
+                Navigation.goBack(backTo);
+            }, startWithLoading);
             return;
         }
 
@@ -422,8 +423,7 @@ function DynamicIOURequestStepDistanceManual({
         }
 
         suppressDiscardPrompt();
-        // Only saving an existing expense is slow. A new expense just opens the next page, so it needs no spinner.
-        runWithLoading(() => navigateToNextPage(value), isEditing ? startWithLoading : undefined);
+        navigateToNextPage(value, startWithLoading);
     };
 
     return (

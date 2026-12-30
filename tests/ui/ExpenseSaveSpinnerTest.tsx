@@ -305,6 +305,8 @@ const CASES_THAT_STAY_OPEN_ON_FAILURE = SAVE_CASES.filter(({name}) => name !== '
 type NextCase = Omit<PageCase, 'tab' | 'change' | 'saved'> & {
     /** Types another value that can be used */
     correct: () => void;
+    /** Makes the slow part after Next fail once */
+    failNextStep: () => void;
 };
 
 const NEXT_CASES: NextCase[] = [
@@ -316,6 +318,8 @@ const NEXT_CASES: NextCase[] = [
         correct: () => typeEndReading('125'),
         getError: () => TestHelper.translateLocal('iou.error.invalidReadings'),
         action: jest.mocked(setMoneyRequestDistance),
+        // The stored data the next step needs can't be read
+        failNextStep: () => jest.spyOn(Onyx, 'multiGet').mockRejectedValueOnce(new Error('read failed')),
     },
     {
         name: 'Hours',
@@ -325,6 +329,10 @@ const NEXT_CASES: NextCase[] = [
         correct: () => typeHours('5'),
         getError: () => TestHelper.translateLocal('iou.error.quantityGreaterThanZero'),
         action: jest.mocked(setMoneyRequestTimeCount),
+        failNextStep: () =>
+            jest.mocked(Navigation.navigate).mockImplementationOnce(() => {
+                throw new Error('navigation failed');
+            }),
     },
 ];
 
@@ -637,14 +645,12 @@ describe('Expense pages spinner', () => {
     });
 
     it('Odometer: a failed Next still asks about the typed reading', async () => {
-        // Given a typed reading, and work that throws
+        // Given a typed reading, and a next step that fails to open
         jest.spyOn(Log, 'alert').mockImplementation(() => {});
-        jest.mocked(setMoneyRequestDistance).mockImplementationOnce(() => {
-            throw new Error('work failed');
-        });
         await openPage(SCREENS.MONEY_REQUEST.DISTANCE_CREATE, odometerExpense, CONST.IOU.ACTION.CREATE);
         typeEndReading('125');
         await waitForBatchedUpdatesWithAct();
+        jest.spyOn(Onyx, 'multiGet').mockRejectedValueOnce(new Error('read failed'));
         stopTimers();
         pressButton('common.next');
         await restartTimers();
@@ -661,25 +667,25 @@ describe('Expense pages spinner', () => {
         expect(getCurrentScreen()).toBe(SCREENS.MONEY_REQUEST.DISTANCE_CREATE);
     });
 
-    describe.each(NEXT_CASES)('Next on $name', ({screenName, transaction, makeInvalid, correct, getError, action}) => {
-        it('shows the spinner before the work starts, opens the next step once and is ready again on return', async () => {
+    describe.each(NEXT_CASES)('Next on $name', ({screenName, transaction, makeInvalid, correct, getError, action, failNextStep}) => {
+        it('saves the value at once, shows the spinner, opens the next step once and is ready again on return', async () => {
             // Given a new expense with a valid value
             const navigateSpy = openNextStepOnNavigate();
             await openPage(screenName, transaction, CONST.IOU.ACTION.CREATE);
 
-            // When the user presses Next twice, with the timers stopped so that the work can't start yet
+            // When the user presses Next twice, with the timers stopped so that the next step can't open yet
             stopTimers();
             pressButton('common.next');
             pressButton('common.next');
             await flushPromises();
 
-            // Then the spinner is up before the work starts
+            // Then the value is in the draft and the spinner is up before the slow part, which is opening the next step
+            expect(action).toHaveBeenCalled();
             expect(isSpinning('common.next')).toBe(true);
-            expect(action).not.toHaveBeenCalled();
+            expect(navigateSpy).not.toHaveBeenCalled();
 
             // And the next step opens once, because the second press is ignored while the first one waits
             await restartTimers();
-            expect(action).toHaveBeenCalledTimes(1);
             expect(navigateSpy).toHaveBeenCalledTimes(1);
             expect(getCurrentScreen()).toBe(NEXT_STEP);
 
@@ -717,14 +723,12 @@ describe('Expense pages spinner', () => {
             expect(getCurrentScreen()).toBe('Expense');
         });
 
-        it('clears the spinner when the work throws, so the user can try again', async () => {
-            // Given work that throws the first time
-            openNextStepOnNavigate();
+        it('clears the spinner when the next step fails to open, so the user can try again', async () => {
+            // Given a next step that fails to open the first time
             const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
-            action.mockImplementationOnce(() => {
-                throw new Error('work failed');
-            });
+            openNextStepOnNavigate();
             await openPage(screenName, transaction, CONST.IOU.ACTION.CREATE);
+            failNextStep();
 
             // When the user presses Next
             pressButton('common.next');
@@ -763,5 +767,94 @@ describe('Expense pages spinner', () => {
             pressButton('common.next');
             await waitFor(() => expect(getCurrentScreen()).toBe(NEXT_STEP));
         });
+    });
+
+    it.each(NEXT_CASES)('$name leaves a replacement draft alone', async ({screenName, transaction, correct}) => {
+        // Given an edited draft whose values differ from the original
+        openNextStepOnNavigate();
+        await openPage(screenName, transaction, CONST.IOU.ACTION.CREATE);
+        correct();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the shared draft is rebuilt before the deferred work starts
+        stopTimers();
+        pressButton('common.next');
+        await flushPromises();
+        await flushPromises();
+
+        await act(async () =>
+            Onyx.set(TRANSACTION_DRAFT_KEY, {
+                ...cashExpense,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+            }),
+        );
+        await restartTimers();
+
+        // Then the manual expense keeps its amount and has no time or mileage
+        const draft = await getOnyxValue(TRANSACTION_DRAFT_KEY);
+        expect({
+            amount: draft?.amount,
+            count: draft?.comment?.units?.count,
+            end: draft?.comment?.odometerEnd,
+        }).toEqual({
+            amount: cashExpense.amount,
+            count: undefined,
+            end: undefined,
+        });
+    });
+
+    it.each(NEXT_CASES)('$name does not drop input after Next', async ({screenName, transaction, correct}) => {
+        // Given a value that differs from the draft
+        openNextStepOnNavigate();
+        await openPage(screenName, transaction, CONST.IOU.ACTION.CREATE);
+        correct();
+        await waitForBatchedUpdatesWithAct();
+
+        // When Back follows Next before deferred work starts
+        stopTimers();
+        pressButton('common.next');
+        await flushPromises();
+        act(() => navigationRef.goBack());
+        await restartTimers();
+
+        // Then the draft has the value, because Next saves it before the spinner
+        const draft = await getOnyxValue(TRANSACTION_DRAFT_KEY);
+        expect(screenName === SCREENS.MONEY_REQUEST.DISTANCE_CREATE ? draft?.comment?.odometerEnd : draft?.comment?.units?.count).toBe(
+            screenName === SCREENS.MONEY_REQUEST.DISTANCE_CREATE ? 125 : 5,
+        );
+    });
+
+    it.each(SAVE_CASES.filter(({name}) => ['Amount', 'Manual distance', 'Attendees', 'Odometer'].includes(name)))(
+        'unchanged $name closes without a spinner',
+        async ({screenName, transaction, action}) => {
+            // Given an existing expense with no edits
+            await openPage(screenName, transaction, CONST.IOU.ACTION.EDIT);
+
+            // When Save is pressed without changing the value
+            stopTimers();
+            pressButton('common.save');
+            const spinning = getCurrentScreen() === screenName && isSpinning('common.save');
+            await restartTimers();
+
+            // Then a no-op requires neither an update nor a spinner
+            expect(action).not.toHaveBeenCalled();
+            expect(spinning).toBe(false);
+        },
+    );
+
+    it('Attendees: an update of the report between the pick and Save does not lose the pick', async () => {
+        // Given another attendee picked, and a new message in the report before the user saves
+        await openPage(SCREENS.MONEY_REQUEST.DYNAMIC_STEP_ATTENDEES, cashExpense, CONST.IOU.ACTION.EDIT);
+        pressAttendee(COLLEAGUE_NAME);
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastMessageText: 'new message'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses Save
+        pressButton('common.save');
+        await waitFor(() => expect(getCurrentScreen()).toBe('Expense'));
+
+        // Then the attendees are saved
+        expect(updateMoneyRequestAttendees).toHaveBeenCalledTimes(1);
     });
 });

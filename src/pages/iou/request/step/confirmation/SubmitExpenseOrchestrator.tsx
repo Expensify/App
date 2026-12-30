@@ -444,13 +444,6 @@ function SubmitExpenseOrchestrator({
             setIsConfirming(false);
         };
 
-        // On a busy device the user can leave the flow before this runs. The report they went back to is then on top, and
-        // dismissing would close it.
-        if (hasLeftFlow()) {
-            runAfterDismiss();
-            return;
-        }
-
         if (isReportOpenInSuperWideRHP(rootState)) {
             dismissSuperWideRHP(destinationReportID, runAfterDismiss);
             return;
@@ -466,8 +459,16 @@ function SubmitExpenseOrchestrator({
     };
 
     const dispatchSubmitHandler = (locationPermissionGranted: boolean) => {
-        startSubmitSpans();
         const rootState = navigationRef.getRootState();
+        // On a busy device the user can leave the flow before this runs. The report they went back to is then on top, and
+        // dismissing would close it.
+        if (hasLeftFlow() && isReportOpenInRHP(rootState) && !Navigation.getIsFullscreenPreInsertedUnderRHP()) {
+            createTransaction({locationPermissionGranted, shouldHandleNavigation: false});
+            setIsConfirming(false);
+            return;
+        }
+
+        startSubmitSpans();
         const snapshot = buildNavigationSnapshot(rootState);
         const handler = getSubmitHandler(snapshot);
 
@@ -490,10 +491,19 @@ function SubmitExpenseOrchestrator({
     // memoizing every handler + all their captured props for no measurable gain.
     const onConfirm = () => {
         setIsConfirming(true);
-        // The submit work would block the spinner that isConfirming turns on, so it runs once the spinner is on screen.
+        if (gpsRequired) {
+            hasLocationPermission().then((isGranted) => dispatchSubmitHandler(isGranted));
+            return;
+        }
+        // The submit work would block the spinner that isConfirming turns on, so it waits until the spinner can be drawn.
         // This also covers the Ctrl+Enter shortcut, which confirms without pressing the button.
-        startWithLoading(async () => {
-            dispatchSubmitHandler(gpsRequired ? await hasLocationPermission() : false);
+        startWithLoading(() => {
+            try {
+                dispatchSubmitHandler(false);
+            } catch (error) {
+                setIsConfirming(false);
+                throw error;
+            }
         });
     };
 

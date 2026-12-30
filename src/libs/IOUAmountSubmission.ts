@@ -1,6 +1,7 @@
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 
 import CONST from '@src/CONST';
 import type {IOUAction, IOUType} from '@src/CONST';
@@ -51,6 +52,7 @@ import {getParticipantsOption, getReportOption} from './OptionsListUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isTaxTrackingEnabled} from './PolicyUtils';
 import {getPolicyExpenseChat, getTransactionDetails, isMoneyRequestReport, isPolicyExpenseChat, isSelfDM, shouldEnableNegative} from './ReportUtils';
+import runWithLoading from './runWithLoading';
 import shouldUseDefaultExpensePolicy from './shouldUseDefaultExpensePolicy';
 import {
     calculateTaxAmount,
@@ -65,6 +67,9 @@ import {
 } from './TransactionUtils';
 
 type SubmitAmountArgs = {
+    /** Shows the spinner of the pressed button before a slow save runs */
+    startWithLoading?: StartWithLoading;
+
     dateFnsLocale: DateFnsLocale | undefined;
     report: OnyxEntry<OnyxTypes.Report>;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
@@ -776,6 +781,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
         navigateBack,
         getCurrencyDecimals,
         getCurrencySymbol,
+        startWithLoading,
     } = args;
     const {currentTransaction, allowNegative, disableOppositeConversion, isSplitBill, currentUserAccountID, currentUserEmail, isASAPSubmitBetaEnabled, newAmount} = ctx;
 
@@ -804,33 +810,35 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
     const parentReport = report?.parentReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`] : undefined;
     const parentReportNameValuePairs = report?.parentReportID ? allReportNVPs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.parentReportID}`] : undefined;
 
-    updateSavedExpenseAmount({
-        translate,
-        policy,
-        transactionID,
-        transaction,
-        transactionThreadReport: report,
-        parentReport,
-        iouReportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, allPersonalDetails),
-        amount: newAmount,
-        currency: selectedCurrency,
-        duplicateTransactions: args.duplicateTransactions,
-        duplicateTransactionViolations: args.duplicateTransactionViolations,
-        policyCategories: args.policyCategories,
-        currentUserAccountID,
-        currentUserEmail,
-        isASAPSubmitBetaEnabled,
-        policyRecentlyUsedCurrencies: args.policyRecentlyUsedCurrencies,
-        delegateAccountID: args.delegateAccountID,
-        reportPolicyTags: args.reportPolicyTags,
-        isTrackIntentUser: args.isTrackIntentUser,
-        getCurrencyDecimals,
-        getCurrencySymbol,
-        rules: args.rules,
-        isVendorMatchingBetaEnabled: ctx.isVendorMatchingBetaEnabled,
-        parentReportNameValuePairs,
-    });
-    navigateBack();
+    runWithLoading(() => {
+        updateSavedExpenseAmount({
+            translate,
+            policy,
+            transactionID,
+            transaction,
+            transactionThreadReport: report,
+            parentReport,
+            iouReportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, allPersonalDetails),
+            amount: newAmount,
+            currency: selectedCurrency,
+            duplicateTransactions: args.duplicateTransactions,
+            duplicateTransactionViolations: args.duplicateTransactionViolations,
+            policyCategories: args.policyCategories,
+            currentUserAccountID,
+            currentUserEmail,
+            isASAPSubmitBetaEnabled,
+            policyRecentlyUsedCurrencies: args.policyRecentlyUsedCurrencies,
+            delegateAccountID: args.delegateAccountID,
+            reportPolicyTags: args.reportPolicyTags,
+            isTrackIntentUser: args.isTrackIntentUser,
+            getCurrencyDecimals,
+            getCurrencySymbol,
+            rules: args.rules,
+            isVendorMatchingBetaEnabled: ctx.isVendorMatchingBetaEnabled,
+            parentReportNameValuePairs,
+        });
+        navigateBack();
+    }, startWithLoading);
 }
 
 function submitAmount(args: SubmitAmountArgs): void {
