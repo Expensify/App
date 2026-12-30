@@ -23,9 +23,31 @@ const StampSearchResponse: Middleware = async (requestResponse, request) => {
             return update;
         }
 
+        const refreshedFromGroups = Object.fromEntries(
+            Object.entries(value.data)
+                .filter(
+                    ([key, group]) =>
+                        key.startsWith(CONST.SEARCH.GROUP_PREFIX) &&
+                        isRecord(group) &&
+                        typeof group.count === 'number' &&
+                        typeof group.total === 'number' &&
+                        Number.isFinite(group.count) &&
+                        Number.isFinite(group.total),
+                )
+                .map(([key]) => [key, null]),
+        );
+        // A complete first page can also establish that an invalidated group no longer has any matching expenses.
+        const hasCompleteFirstPage = isRecord(value.search) && value.search.offset === 0 && value.search.hasMoreResults === false;
+        const groupInvalidation: {invalidatedFromGroups?: Record<string, null> | null} = {};
+        if (hasCompleteFirstPage) {
+            groupInvalidation.invalidatedFromGroups = null;
+        } else if (Object.keys(refreshedFromGroups).length > 0) {
+            groupInvalidation.invalidatedFromGroups = refreshedFromGroups;
+        }
+
         // A separate write can certify old rows before a deferred response lands, or outlive a discarded snapshot.
         const stampedUpdate = {...update};
-        Object.assign(stampedUpdate, {value: {...value, search: {...(isRecord(value.search) ? value.search : {}), resultsInputQuery: query.inputQuery}}});
+        Object.assign(stampedUpdate, {value: {...value, search: {...(isRecord(value.search) ? value.search : {}), resultsInputQuery: query.inputQuery, ...groupInvalidation}}});
         return stampedUpdate;
     });
     return {...response, onyxData};

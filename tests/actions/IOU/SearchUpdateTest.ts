@@ -18,7 +18,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList, Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {SearchMemberGroup, SearchResultDataType} from '@src/types/onyx/SearchResults';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import Onyx from 'react-native-onyx';
@@ -1799,6 +1799,279 @@ describe('actions/IOU', () => {
                     ]);
                 },
             );
+        });
+
+        it.each([
+            {sourcePolicyID: '730001', sourceState: CONST.REPORT.STATE_NUM.OPEN, destinationReportID: '9002', expectedCount: 1, expectedTotal: 5000},
+            {sourcePolicyID: '999999', sourceState: CONST.REPORT.STATE_NUM.OPEN, destinationReportID: '9002', expectedCount: 2, expectedTotal: 10000},
+            {sourcePolicyID: '730001', sourceState: CONST.REPORT.STATE_NUM.SUBMITTED, destinationReportID: '9002', expectedCount: 2, expectedTotal: 10000},
+            {sourcePolicyID: '730001', sourceState: CONST.REPORT.STATE_NUM.OPEN, destinationReportID: '9001', expectedCount: 2, expectedTotal: 10000},
+            {
+                sourcePolicyID: '730001',
+                sourceState: CONST.REPORT.STATE_NUM.OPEN,
+                sourceReportID: CONST.REPORT.TRASH_REPORT_ID,
+                destinationReportID: '9002',
+                expectedCount: 2,
+                expectedTotal: 10000,
+            },
+        ])(
+            'does not recount a matching expense in a collapsed From group: $sourcePolicyID/$sourceState/$destinationReportID',
+            async ({sourcePolicyID, sourceState, sourceReportID = '9001', destinationReportID, expectedCount, expectedTotal}) => {
+                // Given an admin moves an existing employee expense while only the group's aggregate is cached.
+                const query = buildSearchQueryJSON('type:expense groupBy:from from:200 policyID:730001 status:drafts');
+                if (!query) {
+                    throw new Error('Expected a valid grouped query');
+                }
+                const source = {
+                    ...createRandomReport(9001),
+                    reportID: sourceReportID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    ownerAccountID: 200,
+                    policyID: sourcePolicyID,
+                    stateNum: sourceState,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                };
+                const destination = {...source, reportID: destinationReportID, policyID: '730001', stateNum: CONST.REPORT.STATE_NUM.OPEN};
+                const transaction = {...createRandomTransaction(9901), transactionID: '9901', reportID: source.reportID, amount: -5000, currency: 'USD', cardID: CARD_ID};
+                const key = `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}` as const;
+                const groupKey = `${CONST.SEARCH.GROUP_PREFIX}200` as const;
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${source.reportID}`, source);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+                await Onyx.set(key, {
+                    search: {hash: query.hash, type: query.type, inputQuery: query.inputQuery},
+                    data: {[groupKey]: {accountID: 200, count: 1, total: 5000, currency: 'USD'}},
+                });
+                await waitForBatchedUpdates();
+
+                // When the destination remains in the same displayed From group, membership depends on the source filters.
+                const result = getSearchOnyxUpdate({
+                    transaction: {...transaction, reportID: destination.reportID},
+                    iouReport: destination,
+                    iouAction: createMock<ReportAction>({actorAccountID: RORY_ACCOUNT_ID}),
+                    cardList: createMock<CardList>({[CARD_ID]: {cardID: CARD_ID, accountID: 200}}),
+                    participant: {accountID: RORY_ACCOUNT_ID},
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID},
+                    transactionThreadReportID: undefined,
+                });
+                await Onyx.update(result?.optimisticData ?? []);
+
+                // Then an already matching $50 expense stays at $50, but a newly matching expense is added once.
+                const group = (await getOnyxValue(key))?.data.group_200;
+                expect(group?.count).toBe(expectedCount);
+                expect(group?.total).toBe(expectedTotal);
+                expect((await getOnyxValue(key))?.data.transactions_9901?.reportID).toBe(destination.reportID);
+            },
+        );
+
+        it.each([
+            {amount: -7500, currency: 'USD', isRowCached: false},
+            {amount: -2500, currency: 'USD', isRowCached: true},
+            {amount: 2500, currency: 'USD', isRowCached: false},
+            {amount: -7500, currency: 'GBP', isRowCached: false},
+        ])('updates a matching group after repricing and rolls back only its own fields: $amount/$currency/$isRowCached', async ({amount, currency, isRowCached}) => {
+            // Given a cached From group whose existing expense will be repriced by a workspace move.
+            const query = buildSearchQueryJSON('type:expense groupBy:from from:200');
+            if (!query) {
+                throw new Error('Expected a valid grouped query');
+            }
+            const source = {...createRandomReport(9001), reportID: '9001', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 200, policyID: '730001'};
+            const destination = {...source, reportID: '9002', policyID: '730002'};
+            const transaction = {...createRandomTransaction(9901), transactionID: '9901', reportID: source.reportID, amount: -5000, currency: 'USD', cardID: CARD_ID};
+            const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
+            const key = `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}` as const;
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}200` as const;
+            const group = {
+                accountID: 200,
+                count: 1,
+                total: 5000,
+                currency: 'USD',
+                reimbursableTotal: 5000,
+                nonReimbursableTotal: 0,
+                billableTotal: 0,
+                nonBillableTotal: 5000,
+                percentOfTotal: 100,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${source.reportID}`, source);
+            await Onyx.set(transactionKey, transaction);
+            const snapshotData: SearchResultDataType = {[groupKey]: group};
+            if (isRowCached) {
+                snapshotData[transactionKey] = transaction;
+            }
+            await Onyx.set(key, {
+                search: {hash: query.hash, type: query.type, inputQuery: query.inputQuery, total: 5000},
+                data: snapshotData,
+            });
+            await waitForBatchedUpdates();
+
+            // When a matching move changes the price, the existing expense must not be counted again.
+            const result = getSearchOnyxUpdate({
+                transaction: {...transaction, reportID: destination.reportID, modifiedAmount: amount, modifiedCurrency: currency},
+                iouReport: destination,
+                cardList: createMock<CardList>({[CARD_ID]: {cardID: CARD_ID, accountID: 200}}),
+                participant: {accountID: RORY_ACCOUNT_ID},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID},
+                transactionThreadReportID: undefined,
+            });
+            await Onyx.update(result?.optimisticData ?? []);
+
+            // Then same-currency totals use the new price, while an unconvertible aggregate waits for refresh.
+            const moved = await getOnyxValue(key);
+            expect(moved?.data.group_200).toEqual(currency === 'USD' ? {accountID: 200, count: 1, total: -amount, currency: 'USD'} : undefined);
+            expect(moved?.search.total).toBeUndefined();
+            expect(moved?.data[transactionKey].modifiedAmount).toBe(amount);
+
+            // When the request fails after another row and note were written, rollback must preserve those later writes.
+            const laterData: NullishDeep<SearchResultDataType> = {};
+            const laterGroupKey = `${CONST.SEARCH.GROUP_PREFIX}777` as const;
+            laterData[laterGroupKey] = {accountID: 777, count: 1, total: 100, currency: 'USD'};
+            laterData[transactionKey] = {comment: {comment: 'Later note'}};
+            await Onyx.merge(key, {data: laterData});
+            await Onyx.update(result?.failureData ?? []);
+
+            // Then the cached price returns and only the affected aggregate waits for refresh.
+            const rolledBack = await getOnyxValue(key);
+            expect(rolledBack?.data.group_200).toBeUndefined();
+            expect(rolledBack?.search.total).toBeUndefined();
+            expect(rolledBack?.search.invalidatedFromGroups?.group_200).toBe(true);
+            expect(rolledBack?.data.group_777?.total).toBe(100);
+            if (isRowCached) {
+                expect(rolledBack?.data[transactionKey].reportID).toBe(source.reportID);
+                expect(rolledBack?.data[transactionKey].modifiedAmount).toBe(transaction.modifiedAmount);
+                expect(rolledBack?.data[transactionKey].modifiedCurrency).toBe(transaction.modifiedCurrency);
+                expect(rolledBack?.data[transactionKey].comment?.comment).toBe('Later note');
+            } else {
+                expect(rolledBack?.data[transactionKey]).toBeUndefined();
+            }
+        });
+
+        it.each([false, true])('accumulates repricing within a move and invalidates its aggregate on failure: %s', async (changesCurrency) => {
+            // Given two existing expenses in one collapsed group, before either optimistic write reaches Onyx.
+            const query = buildSearchQueryJSON('type:expense groupBy:from from:200');
+            if (!query) {
+                throw new Error('Expected a valid grouped query');
+            }
+            const source = {...createRandomReport(9001), reportID: '9001', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 200};
+            const destination = {...source, reportID: '9002'};
+            const transactions = [5000, 2500].map((amount, index) => ({
+                ...createRandomTransaction(9901 + index),
+                transactionID: String(9901 + index),
+                reportID: source.reportID,
+                amount: -amount,
+                currency: 'USD',
+                cardID: CARD_ID,
+            }));
+            const key = `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}` as const;
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}200` as const;
+            const group = {accountID: 200, count: 2, total: 7500, currency: 'USD'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${source.reportID}`, source);
+            for (const transaction of transactions) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            }
+            await Onyx.set(key, {search: {hash: query.hash, type: query.type, inputQuery: query.inputQuery}, data: {[groupKey]: group}});
+            await waitForBatchedUpdates();
+            const updatedSearchGroups = new Map<string, SearchMemberGroup | null>();
+
+            // When both repriced moves are assembled synchronously, later expenses must retain the earlier change or invalidation.
+            const updates = transactions.map((transaction, index) =>
+                getSearchOnyxUpdate({
+                    transaction: {
+                        ...transaction,
+                        reportID: destination.reportID,
+                        modifiedAmount: index === 0 ? -7500 : -4000,
+                        modifiedCurrency: changesCurrency && index === 0 ? 'GBP' : 'USD',
+                    },
+                    iouReport: destination,
+                    cardList: createMock<CardList>({[CARD_ID]: {cardID: CARD_ID, accountID: 200}}),
+                    participant: {accountID: RORY_ACCOUNT_ID},
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID},
+                    transactionThreadReportID: undefined,
+                    updatedSearchGroups,
+                }),
+            );
+            await Onyx.update(updates.flatMap((update) => update?.optimisticData ?? []));
+
+            // Then a known total includes both deltas, but a currency change cannot recreate a partial group total.
+            expect((await getOnyxValue(key))?.data.group_200).toEqual(changesCurrency ? undefined : {...group, total: 11500});
+            await Onyx.update(updates.flatMap((update) => update?.failureData ?? []));
+            expect((await getOnyxValue(key))?.data.group_200).toBeUndefined();
+            expect((await getOnyxValue(key))?.search.invalidatedFromGroups?.group_200).toBe(true);
+        });
+
+        it.each(['USD', 'GBP'])('keeps later same-group expenses when repricing fails and waits for a refreshed aggregate: %s', async (currency) => {
+            // Given a move reprices one of the cached group's expenses while other requests can still change that group.
+            const query = buildSearchQueryJSON('type:expense groupBy:from from:200');
+            if (!query) {
+                throw new Error('Expected a valid grouped query');
+            }
+            const source = {...createRandomReport(9001), reportID: '9001', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 200};
+            const destination = {...source, reportID: '9002'};
+            const transaction = {...createRandomTransaction(9901), transactionID: '9901', reportID: source.reportID, amount: -5000, currency: 'USD', cardID: CARD_ID};
+            const key = `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}` as const;
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}200` as const;
+            const otherGroupKey = `${CONST.SEARCH.GROUP_PREFIX}777` as const;
+            const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
+            const snapshotData: SearchResultDataType = {};
+            snapshotData[groupKey] = {accountID: 200, count: 1, total: 5000, currency: 'USD'};
+            snapshotData[otherGroupKey] = {accountID: 777, count: 1, total: 100, currency: 'USD'};
+            snapshotData[transactionKey] = transaction;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${source.reportID}`, source);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await Onyx.set(key, {
+                search: {hash: query.hash, type: query.type, inputQuery: query.inputQuery, total: 5000},
+                data: snapshotData,
+            });
+            await waitForBatchedUpdates();
+            const buildUpdate = (expense: Transaction) =>
+                getSearchOnyxUpdate({
+                    transaction: expense,
+                    iouReport: destination,
+                    cardList: createMock<CardList>({[CARD_ID]: {cardID: CARD_ID, accountID: 200}}),
+                    participant: {accountID: RORY_ACCOUNT_ID},
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID},
+                    transactionThreadReportID: undefined,
+                });
+
+            // When another expense reaches this group after the repricing request was queued.
+            const repricing = buildUpdate({...transaction, reportID: destination.reportID, modifiedAmount: -7500, modifiedCurrency: currency});
+            await Onyx.update(repricing?.optimisticData ?? []);
+            await waitForBatchedUpdates();
+            const laterExpense = {...transaction, transactionID: '9902', reportID: destination.reportID, amount: -1000};
+            await Onyx.update(buildUpdate(laterExpense)?.optimisticData ?? []);
+            expect((await getOnyxValue(key))?.data.group_200).toEqual(currency === 'USD' ? {accountID: 200, count: 2, total: 8500, currency: 'USD'} : undefined);
+            await Onyx.update(repricing?.failureData ?? []);
+
+            // Then rollback keeps both expenses and the unrelated group, without restoring an obsolete count or total.
+            const rolledBack = await getOnyxValue(key);
+            if (!rolledBack) {
+                throw new Error('Expected the cached expenses to survive rollback');
+            }
+            expect(rolledBack?.data.group_200).toBeUndefined();
+            expect(rolledBack?.search.total).toBeUndefined();
+            expect(rolledBack?.search.invalidatedFromGroups?.group_200).toBe(true);
+            expect(rolledBack?.data.transactions_9901?.modifiedAmount).toBe(transaction.modifiedAmount);
+            expect(rolledBack?.data.transactions_9901?.amount).toBe(-5000);
+            expect(rolledBack?.data.transactions_9902?.amount).toBe(-1000);
+            expect(rolledBack?.data.group_777?.total).toBe(100);
+
+            // When the cached marker survives storage and a third expense is queued before a Search refresh.
+            await Onyx.set(key, structuredClone(rolledBack));
+            await waitForBatchedUpdates();
+            const thirdExpense = {...laterExpense, transactionID: '9903', amount: -2000};
+            await Onyx.update(buildUpdate(thirdExpense)?.optimisticData ?? []);
+
+            // Then a partial aggregate is not recreated, but the third expense remains available in the cache.
+            const afterLaterWrite = await getOnyxValue(key);
+            expect(afterLaterWrite?.data.group_200).toBeUndefined();
+            expect(afterLaterWrite?.data.transactions_9903?.amount).toBe(-2000);
+            expect(afterLaterWrite?.search.invalidatedFromGroups?.group_200).toBe(true);
+
+            // When a successful Search supplies the complete aggregate and releases its invalidation.
+            await Onyx.merge(key, {search: {invalidatedFromGroups: null}, data: {[groupKey]: {accountID: 200, count: 3, total: 8000, currency: 'USD'}}});
+            await waitForBatchedUpdates();
+            await Onyx.update(buildUpdate({...laterExpense, transactionID: '9904', amount: -500})?.optimisticData ?? []);
+
+            // Then normal offline additions resume from the proven total rather than remaining blocked.
+            expect((await getOnyxValue(key))?.data.group_200).toEqual({accountID: 200, count: 4, total: 8500, currency: 'USD'});
         });
 
         it.each([false, true])('preserves an existing grouped child snapshot and initializes a missing one: %s', async (isChildCached) => {

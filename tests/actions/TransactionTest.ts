@@ -1129,6 +1129,101 @@ describe('actions/Transaction', () => {
             expect(updated?.modifiedMerchant).toContain('mi');
         });
 
+        it.each(['USD', 'GBP'])('rolls back a repriced move and its collapsed From group: %s', async (currency) => {
+            // Given a distance expense whose destination workspace charges a different rate.
+            const sourcePolicy = createRandomPolicy(1, CONST.POLICY.TYPE.TEAM, 'Source workspace');
+            const policy = {
+                ...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM, 'Destination workspace'),
+                customUnits: {
+                    distance: {
+                        customUnitID: 'distance',
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        enabled: true,
+                        attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        rates: {destinationRate: {customUnitRateID: 'destinationRate', currency, rate: 750, enabled: true, name: 'Destination rate', subRates: []}},
+                    },
+                },
+            };
+            const source: Report = {
+                reportID: 'source-distance-report',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID: sourcePolicy.id,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                currency: 'USD',
+                total: -5000,
+                transactionCount: 1,
+            };
+            const destination = {...source, reportID: 'destination-distance-report', policyID: policy.id, total: 0, transactionCount: 0};
+            const transaction: Transaction = {
+                transactionID: 'repriced-distance',
+                reportID: source.reportID,
+                amount: -5000,
+                currency: 'USD',
+                merchant: '10.00 mi @ $5.00 / mi',
+                created: '2026-12-17',
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: 'sourceRate', distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, quantity: 10},
+                },
+            };
+            const query = buildSearchQueryJSON(`type:expense groupBy:from from:${RORY_ACCOUNT_ID}`);
+            if (!query) {
+                throw new Error('Expected a valid grouped query');
+            }
+            const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}` as const;
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${RORY_ACCOUNT_ID}` as const;
+            const originalGroup = {accountID: RORY_ACCOUNT_ID, count: 1, total: 5000, currency: 'USD'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${source.reportID}`, source);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${destination.reportID}`, destination);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await Onyx.set(snapshotKey, {search: {hash: query.hash, inputQuery: query.inputQuery, type: query.type}, data: {[groupKey]: originalGroup}});
+            await waitForBatchedUpdates();
+
+            // When the actual move builder reprices the expense, its request must carry Search rollback as well.
+            const result = getChangeTransactionsReportOnyxData({
+                transactionIDs: [transaction.transactionID],
+                transactions: [transaction],
+                newReport: destination,
+                policy,
+                policies: {[`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`]: sourcePolicy},
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${source.reportID}`]: source, [`${ONYXKEYS.COLLECTION.REPORT}${destination.reportID}`]: destination},
+                accountID: RORY_ACCOUNT_ID,
+                email: RORY_EMAIL,
+                currentUserPersonalDetails,
+                isASAPSubmitBetaEnabled: false,
+                isVendorMatchingBetaEnabled: false,
+                isTrackIntentUser: false,
+                policyTagList: undefined,
+                rules: undefined,
+                cardList: undefined,
+                selfDMReportActions: undefined,
+                delegateAccountID: undefined,
+                personalPolicyOutputCurrency: 'USD',
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+            await Onyx.update(result?.optimisticData ?? []);
+
+            // Then the known total changes without adding an expense; an unknown converted total is not fabricated.
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`))?.modifiedAmount).toBe(-7500);
+            expect((await getOnyxValue(snapshotKey))?.data[groupKey]).toEqual(currency === 'USD' ? {...originalGroup, total: 7500} : undefined);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, {comment: {comment: 'Later note'}});
+            await Onyx.update(result?.failureData ?? []);
+
+            // Then failure restores the live price and defers the affected aggregate, which later requests may have changed.
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`))?.modifiedAmount).toBeUndefined();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`))?.modifiedCurrency).toBeUndefined();
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`))?.comment?.customUnit?.customUnitRateID).toBe('sourceRate');
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`))?.comment?.comment).toBe('Later note');
+            expect((await getOnyxValue(snapshotKey))?.data[groupKey]).toBeUndefined();
+            expect((await getOnyxValue(snapshotKey))?.search.invalidatedFromGroups?.[groupKey]).toBe(true);
+        });
+
         it('does not save Search row display fields on the moved transaction', async () => {
             // Given an unreported expense selected from Search, which hands over the whole row item with its display-only fields
             const policyID = generatePolicyID();

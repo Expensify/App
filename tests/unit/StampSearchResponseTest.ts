@@ -15,6 +15,7 @@ import createMock from '../utils/createMock';
 const HASH = 123;
 const SNAPSHOT_KEY = `${ONYXKEYS.COLLECTION.SNAPSHOT}${HASH}` as const;
 const INPUT_QUERY = 'type:expense policyID!=1111 policyID!=2222';
+const GROUP_KEY = `${CONST.SEARCH.GROUP_PREFIX}200` as const;
 const request = createMock<Request<OnyxKey>>({command: READ_COMMANDS.SEARCH, searchResultsQuery: {hash: HASH, inputQuery: INPUT_QUERY}});
 
 describe('StampSearchResponse', () => {
@@ -53,6 +54,27 @@ describe('StampSearchResponse', () => {
 
         // Then no marker is invented or written separately from returned rows.
         expect(stamped).toEqual(original);
+    });
+
+    it.each([
+        {offset: 0, hasMoreResults: false, data: {}, expected: null},
+        {offset: 0, hasMoreResults: true, data: {[GROUP_KEY]: {accountID: 200, count: 2, total: 6000, currency: 'USD'}}, expected: {[GROUP_KEY]: null}},
+        {offset: 50, hasMoreResults: false, data: {[GROUP_KEY]: {accountID: 200, count: 2, total: 6000, currency: 'USD'}}, expected: {[GROUP_KEY]: null}},
+        {offset: 0, hasMoreResults: true, data: {[GROUP_KEY]: {pendingAction: null}}, expected: undefined},
+    ])('releases only aggregates established by the successful page: $offset/$hasMoreResults', async ({offset, hasMoreResults, data, expected}) => {
+        // Given a successful Search may return one group, or prove that its complete first page has no groups.
+        const response = createMock<Response<OnyxKey>>({
+            jsonCode: CONST.JSON_CODE.SUCCESS,
+            onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: SNAPSHOT_KEY, value: {search: {offset, hasMoreResults}, data}}],
+        });
+        const original = structuredClone(response);
+
+        // When the response is stamped before it can be deferred alongside other writes.
+        const stamped = await StampSearchResponse(Promise.resolve(response), request, false);
+
+        // Then returned groups may be updated again, while absent groups on partial pages remain invalidated.
+        expect(stamped?.onyxData?.[0].value).toEqual({search: {offset, hasMoreResults, resultsInputQuery: INPUT_QUERY, invalidatedFromGroups: expected}, data});
+        expect(response).toEqual(original);
     });
 
     it('leaves a discarded snapshot and a rejected transport untouched', async () => {

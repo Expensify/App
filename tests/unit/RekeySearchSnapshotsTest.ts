@@ -1,4 +1,5 @@
 import RekeySearchSnapshots from '@libs/migrations/RekeySearchSnapshots';
+import {buildSpecificGroupQuery} from '@libs/SearchGroupQueryUtils';
 import {buildSearchQueryJSON, getQueryHashes} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -59,6 +60,63 @@ describe('RekeySearchSnapshots', () => {
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
+
+    it.each(['complete', 'partial', 'wrong count', 'excluded workspace', 'pending', 'pending group', 'different currency', 'invalid amount', 'missing child'])(
+        'recovers From totals only from a complete matching legacy child: %s',
+        async (reason) => {
+            // Given broader group totals cannot prove which expenses match the repeated workspace clauses.
+            const {query, hash, snapshot} = createLegacySnapshot('type:expense groupBy:from from:200 policyID!=1111 policyID!=2222');
+            const childQuery = buildSpecificGroupQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, 200);
+            if (!childQuery) {
+                throw new Error('Expected a valid child query');
+            }
+            const child = createLegacySnapshot(childQuery.inputQuery);
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}200` as const;
+            snapshot.data = {[groupKey]: {accountID: 200, count: 10, total: 90000, currency: 'USD'}};
+            child.snapshot.data[REPORT_KEY].ownerAccountID = 200;
+            if (reason === 'partial') {
+                child.snapshot.search.hasMoreResults = true;
+            }
+            if (reason === 'wrong count') {
+                child.snapshot.search.count = 10;
+            }
+            if (reason === 'excluded workspace') {
+                child.snapshot.data[REPORT_KEY].policyID = '2222';
+            }
+            if (reason === 'pending') {
+                child.snapshot.data[TRANSACTION_KEY].pendingFields = {amount: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
+            }
+            if (reason === 'pending group') {
+                snapshot.data.group_200.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+            }
+            if (reason === 'different currency') {
+                child.snapshot.data[TRANSACTION_KEY].currency = 'EUR';
+            }
+            if (reason === 'invalid amount') {
+                child.snapshot.data[TRANSACTION_KEY].amount = NaN;
+            }
+            const oldKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}` as const;
+            await Onyx.set(oldKey, snapshot);
+            if (reason !== 'missing child') {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${child.hash}`, child.snapshot);
+            }
+
+            // When startup recovers the group without an online response, including a repeated launch.
+            await RekeySearchSnapshots();
+            await RekeySearchSnapshots();
+
+            // Then only proven child rows supply totals; broader aggregates and ambiguous groups stay untouched.
+            const recovered = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`);
+            if (reason === 'complete') {
+                expect(recovered?.data.group_200).toEqual({accountID: 200, count: 1, total: 1234, currency: 'USD'});
+                expect(recovered?.search.count).toBeUndefined();
+                expect(recovered?.search.resultsInputQuery).toBeUndefined();
+            } else {
+                expect(recovered).toBeUndefined();
+            }
+            expect(await getOnyxValue(oldKey)).toEqual(snapshot);
+        },
+    );
 
     it.each(['type:expense policyID!=1111 policyID!=2222', 'type:expense status:drafts status!=paid', 'type:expense policyID:3333,4444 policyID!=2222 status:drafts status!=paid'])(
         'recovers validated pre-update rows for %s without certifying or deleting the old cache',

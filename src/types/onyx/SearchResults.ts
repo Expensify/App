@@ -58,6 +58,9 @@ type SearchResultsInfo = {
     /** Query that returned these rows successfully; unlike inputQuery, failed or incomplete responses never replace it. */
     resultsInputQuery?: string;
 
+    /** From group keys whose aggregates must wait for Search after a move invalidates them. Stored so later offline edits cannot rebuild partial totals. */
+    invalidatedFromGroups?: Record<string, true>;
+
     /** Client-only footer breakdown the snapshot's `total` answers. Written once a response lands, as it can replace `snapshot.search` */
     footerTotal?: SearchFooterTotal;
 

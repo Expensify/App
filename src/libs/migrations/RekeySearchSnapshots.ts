@@ -3,35 +3,23 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import Log from '@libs/Log';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
+import {getTransactionDisplayAmount} from '@libs/ReportUtils';
+import {buildSpecificGroupQuery} from '@libs/SearchGroupQueryUtils';
 import {isReportEntry} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, getQueryHashes, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
 import {isEligibleForStatus} from '@libs/SearchSuggestionUtils';
+import {getCurrency} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, SearchResults} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
-import type {OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-/** Recovers only rows whose workspace and status can be checked without trusting an attempted query. */
-function getRecoverableLegacySnapshot(snapshot: SearchResults, query: SearchQueryJSON, oldHash: string): SearchResults | undefined {
-    if (
-        snapshot.search.resultsInputQuery !== undefined ||
-        (query.type !== CONST.SEARCH.DATA_TYPES.EXPENSE && query.type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) ||
-        snapshot.search.type !== query.type ||
-        String(snapshot.search.hash) !== oldHash ||
-        query.groupBy ||
-        snapshot.search.state !== CONST.SEARCH.SNAPSHOT_STATE.LOADED ||
-        snapshot.search.isLoading ||
-        Object.keys(snapshot.errors ?? {}).length > 0 ||
-        (snapshot.search.responseJsonCode !== undefined && snapshot.search.responseJsonCode !== CONST.JSON_CODE.SUCCESS) ||
-        !snapshot.data
-    ) {
-        return;
-    }
-
+function getLegacyQueryHash(query: SearchQueryJSON): number {
     // Before this hash change only the first workspace and status clauses contributed to the key.
     const seenKeys = new Set<string>();
     const legacyFilters = query.flatFilters.filter(({key}) => {
@@ -44,8 +32,76 @@ function getRecoverableLegacySnapshot(snapshot: SearchResults, query: SearchQuer
         seenKeys.add(key);
         return true;
     });
-    if (String(getQueryHashes({...query, flatFilters: legacyFilters}).primaryHash) !== oldHash) {
+    return getQueryHashes({...query, flatFilters: legacyFilters}).primaryHash;
+}
+
+/** Recovers only rows whose workspace and status can be checked without trusting an attempted query. */
+function getRecoverableLegacySnapshot(snapshot: SearchResults, query: SearchQueryJSON, oldHash: string, snapshots: OnyxCollection<SearchResults>): SearchResults | undefined {
+    if (
+        snapshot.search.resultsInputQuery !== undefined ||
+        (query.type !== CONST.SEARCH.DATA_TYPES.EXPENSE && query.type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) ||
+        snapshot.search.type !== query.type ||
+        String(snapshot.search.hash) !== oldHash ||
+        (query.groupBy && (query.groupBy !== CONST.SEARCH.GROUP_BY.FROM || query.type !== CONST.SEARCH.DATA_TYPES.EXPENSE)) ||
+        snapshot.search.state !== CONST.SEARCH.SNAPSHOT_STATE.LOADED ||
+        snapshot.search.isLoading ||
+        Object.keys(snapshot.errors ?? {}).length > 0 ||
+        (snapshot.search.responseJsonCode !== undefined && snapshot.search.responseJsonCode !== CONST.JSON_CODE.SUCCESS) ||
+        !snapshot.data ||
+        String(getLegacyQueryHash(query)) !== oldHash
+    ) {
         return;
+    }
+
+    if (query.groupBy === CONST.SEARCH.GROUP_BY.FROM) {
+        const data: SearchResultDataType = {};
+        let recoveredGroups = 0;
+        const groupKeys = Object.keys(snapshot.data).filter((key): key is `${typeof CONST.SEARCH.GROUP_PREFIX}${string}` => key.startsWith(CONST.SEARCH.GROUP_PREFIX));
+        for (const groupKey of groupKeys) {
+            const group = snapshot.data[groupKey];
+            if (!group || !('accountID' in group) || 'handledBy' in group || group.accountID <= 0 || group.pendingAction || groupKey !== `${CONST.SEARCH.GROUP_PREFIX}${group.accountID}`) {
+                continue;
+            }
+            const childQuery = buildSpecificGroupQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, group.accountID);
+            if (!childQuery) {
+                continue;
+            }
+            const childHash = getLegacyQueryHash(childQuery);
+            const child = snapshots?.[`${ONYXKEYS.COLLECTION.SNAPSHOT}${childHash}`];
+            if (!child || child.search.inputQuery !== childQuery.inputQuery || child.search.offset !== 0 || child.search.hasMoreResults !== false) {
+                continue;
+            }
+            const recovered = getRecoverableLegacySnapshot(child, childQuery, String(childHash), snapshots);
+            if (!recovered) {
+                continue;
+            }
+            const transactionKeys = Object.keys(recovered.data).filter((entry): entry is `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}` =>
+                entry.startsWith(ONYXKEYS.COLLECTION.TRANSACTION),
+            );
+            // A partial page or mixed currencies cannot establish the group's count and total offline.
+            if (
+                child.search.count !== transactionKeys.length ||
+                transactionKeys.some((entry) => !Number.isFinite(recovered.data[entry].amount) || getCurrency(recovered.data[entry]) !== group.currency)
+            ) {
+                continue;
+            }
+            const total = transactionKeys.reduce((sum, entry) => {
+                const transaction = recovered.data[entry];
+                const report = recovered.data[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`];
+                return sum + getTransactionDisplayAmount(transaction, report, recovered.data[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`]);
+            }, 0);
+            if (!Number.isFinite(total)) {
+                continue;
+            }
+            Object.assign(data, recovered.data);
+            // The parent may still contain totals from a broader query, so only its validated child rows supply this group.
+            data[groupKey] = {accountID: group.accountID, count: transactionKeys.length, total, currency: group.currency};
+            recoveredGroups++;
+        }
+        if (!recoveredGroups) {
+            return;
+        }
+        return {...snapshot, data, search: {...snapshot.search, hash: query.hash, offset: 0, count: undefined, total: undefined, hasResults: true, hasMoreResults: true}};
     }
 
     const policyFilters = query.flatFilters.filter(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
@@ -119,7 +175,7 @@ export default async function RekeySearchSnapshots(): Promise<void> {
             if (snapshots?.[newKey] || movedKeys.has(newKey)) {
                 continue;
             }
-            const recovered = getRecoverableLegacySnapshot(snapshot, query, oldHash);
+            const recovered = getRecoverableLegacySnapshot(snapshot, query, oldHash, snapshots);
             if (!recovered) {
                 continue;
             }

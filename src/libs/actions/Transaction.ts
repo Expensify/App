@@ -73,6 +73,7 @@ import {
     shouldClearConvertedAmount,
     waypointHasValidAddress,
 } from '@libs/TransactionUtils';
+import getTransactionRevertValues from '@libs/TransactionUtils/getTransactionRevertValues';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
@@ -1198,7 +1199,7 @@ function getChangeTransactionsReportOnyxData({
     };
 
     const writtenSnapshotPolicyKeys = new Set<string>();
-    const updatedSearchGroups = new Map<string, SearchMemberGroup>();
+    const updatedSearchGroups = new Map<string, SearchMemberGroup | null>();
 
     for (const transaction of transactions) {
         const isDeletedExpense = isDeletedTransaction(transaction);
@@ -1479,33 +1480,16 @@ function getChangeTransactionsReportOnyxData({
                         optimisticValue.modifiedCurrency = updatedCurrency;
                     }
 
+                    const optimisticTransaction = {...optimisticValue, comment: optimisticComment};
                     optimisticData.push({
                         onyxMethod: Onyx.METHOD.MERGE,
                         key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                        value: {...optimisticValue, comment: optimisticComment},
+                        value: optimisticTransaction,
                     });
-                    const previousCustomUnit = transaction.comment?.customUnit;
                     failureData.push({
                         onyxMethod: Onyx.METHOD.MERGE,
                         key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                        value: {
-                            comment: {
-                                customUnit: {
-                                    customUnitRateID: currentRateID ?? null,
-                                    defaultP2PRate: previousCustomUnit?.defaultP2PRate,
-                                    distanceUnit: existingDistanceUnit,
-                                    quantity: previousCustomUnit?.quantity,
-                                    commuterExclusion: previousCustomUnit?.commuterExclusion ?? null,
-                                    reimbursableDistance: previousCustomUnit?.reimbursableDistance ?? null,
-                                    commuterExclusionType: previousCustomUnit?.commuterExclusionType ?? null,
-                                    commuterExclusionMethod: previousCustomUnit?.commuterExclusionMethod ?? null,
-                                },
-                            },
-                            amount: transaction.amount,
-                            modifiedAmount: transaction.modifiedAmount,
-                            modifiedMerchant: transaction.modifiedMerchant,
-                            modifiedCurrency: transaction.modifiedCurrency,
-                        },
+                        value: getTransactionRevertValues(transaction, optimisticTransaction),
                     });
                     transactionForViolations = {
                         ...updatedTransaction,
@@ -2013,6 +1997,9 @@ function getChangeTransactionsReportOnyxData({
         }
         if (searchUpdate?.successData) {
             successData.push(...searchUpdate.successData);
+        }
+        if (searchUpdate?.failureData) {
+            failureData.push(...searchUpdate.failureData);
         }
 
         // Build unhold report action only when moving to unreported (self DM) report
