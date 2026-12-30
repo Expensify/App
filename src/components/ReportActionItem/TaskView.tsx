@@ -27,8 +27,8 @@ import useTaskCheckboxAccessibility from '@hooks/useTaskCheckboxAccessibility';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurElement from '@libs/blurElement';
 import getButtonState from '@libs/getButtonState';
-import isHTMLElement from '@libs/isHTMLElement';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
@@ -160,8 +160,8 @@ function TaskView({report, parentReport, action}: TaskViewProps) {
                                         if (isDisableInteractive) {
                                             return;
                                         }
-                                        if (e?.type === 'click' && isHTMLElement(e.currentTarget)) {
-                                            e.currentTarget.blur();
+                                        if (e?.type === 'click') {
+                                            blurElement(e.currentTarget);
                                         }
 
                                         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TASK_TITLE.path));

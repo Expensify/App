@@ -7,6 +7,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
+import getDOMKeyboardEvent from '@libs/getDOMKeyboardEvent';
 import HapticFeedback from '@libs/HapticFeedback';
 import type {Shortcut} from '@libs/KeyboardShortcut';
 import mergeRefs from '@libs/mergeRefs';
@@ -214,10 +215,7 @@ function GenericPressable({
 
         if (isRoleLink && !hasHref && event.nativeEvent.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
             event.preventDefault();
-
-            // On web the native event is the DOM keyboard event. React Native's own key events are not DOM events, so those press without one.
-            const keyboardEvent = typeof KeyboardEvent !== 'undefined' && event.nativeEvent instanceof KeyboardEvent ? event.nativeEvent : undefined;
-            onPressHandler(keyboardEvent);
+            onPressHandler(getDOMKeyboardEvent(event));
         }
     };
 

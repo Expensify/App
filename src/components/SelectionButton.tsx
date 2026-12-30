@@ -3,7 +3,9 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import collapseSelectionAndFocus from '@libs/collapseSelectionAndFocus';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import getDOMKeyboardEvent from '@libs/getDOMKeyboardEvent';
 
 import type {Color, ThemeColors} from '@styles/theme/types';
 import variables from '@styles/variables';
@@ -189,9 +191,7 @@ function SelectionButton({
 
         event.preventDefault();
 
-        // On web the native event is the DOM keyboard event. React Native's own key events are not DOM events, so those press without one.
-        const keyboardEvent = typeof KeyboardEvent !== 'undefined' && event.nativeEvent instanceof KeyboardEvent ? event.nativeEvent : undefined;
-        onPress(keyboardEvent);
+        onPress(getDOMKeyboardEvent(event));
     };
 
     const firePressHandlerOnClick = (event?: PressEvent) => {
@@ -217,13 +217,7 @@ function SelectionButton({
                 // selection and move focus to the control — unless the consumer already prevented default to keep focus where it is. Covers radios too.
                 if (e.shiftKey && !disabled) {
                     if (!e.defaultPrevented) {
-                        const selection = window.getSelection();
-                        if (selection && !selection.isCollapsed) {
-                            selection.removeAllRanges();
-                        }
-                        if (e.currentTarget instanceof HTMLElement) {
-                            e.currentTarget.focus({preventScroll: true});
-                        }
+                        collapseSelectionAndFocus(e.currentTarget);
                     }
                     e.preventDefault();
                 }

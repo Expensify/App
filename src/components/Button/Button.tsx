@@ -7,6 +7,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurElement from '@libs/blurElement';
 import castToSentryLabel from '@libs/castToSentryLabel';
 import HapticFeedback from '@libs/HapticFeedback';
 
@@ -78,8 +79,8 @@ function Button({
 
     // Entry point for a pointer press
     const pressWithFeedback = (event?: PressEvent) => {
-        if (event?.type === 'click' && event.currentTarget instanceof HTMLElement) {
-            event.currentTarget.blur();
+        if (event?.type === 'click') {
+            blurElement(event.currentTarget);
         }
 
         if (enableHapticFeedback) {

@@ -14,6 +14,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import isInputElement from '@libs/isInputElement';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
 
@@ -394,7 +395,7 @@ export default function TableRow({
                     }
 
                     // Inputs must receive the mousedown so they can take focus.
-                    if (target instanceof HTMLElement && target.tagName === CONST.ELEMENT_NAME.INPUT) {
+                    if (isInputElement(target)) {
                         return;
                     }
 

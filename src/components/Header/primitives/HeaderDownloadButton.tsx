@@ -6,6 +6,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useThrottledButtonState from '@hooks/useThrottledButtonState';
 
+import blurElement from '@libs/blurElement';
 import getButtonState from '@libs/getButtonState';
 
 import CONST from '@src/CONST';
@@ -39,8 +40,7 @@ function HeaderDownloadButton({onPress, isLoading = false, iconFill}: HeaderDown
             tooltipText={translate('common.download')}
             onPress={(event) => {
                 // Blur to avoid overlapping a Growl notification with the Tooltip (#15271)
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- web-only DOM interop to blur the pressable
-                (event?.currentTarget as HTMLElement)?.blur();
+                blurElement(event?.currentTarget);
 
                 if (!isDownloadButtonActive) {
                     return;
