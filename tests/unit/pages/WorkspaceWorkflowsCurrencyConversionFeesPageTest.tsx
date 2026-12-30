@@ -119,4 +119,40 @@ describe('WorkspaceWorkflowsCurrencyConversionFeesPage', () => {
         // Then Employee pays stays enabled, because the linked account currency equals the workspace currency
         expect(getEmployeePaysItem()?.isDisabled).toBe(false);
     });
+
+    it.each([CONST.BANK_ACCOUNT.STATE.OPEN, CONST.BANK_ACCOUNT.STATE.LOCKED])(
+        'disables Employee pays when the workspace currency differs from the linked account currency and the account is %s',
+        async (state) => {
+            // Given a NOK workspace linked to an EUR Corpay account in the given state
+            mockPolicy = createMock<Policy>({
+                id: POLICY_ID,
+                outputCurrency: 'NOK',
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                achAccount: {bankAccountID: BANK_ACCOUNT_ID, state},
+            });
+            await Onyx.merge(
+                ONYXKEYS.BANK_ACCOUNT_LIST,
+                createMock<BankAccountList>({
+                    [String(BANK_ACCOUNT_ID)]: {
+                        methodID: BANK_ACCOUNT_ID,
+                        bankCurrency: CONST.CURRENCY.EUR,
+                        bankCountry: 'DE',
+                        accountData: {
+                            state,
+                            type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                            additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+                        },
+                    },
+                }),
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // When the page renders
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then Employee pays is disabled, because the company must pay the conversion fees
+            expect(getEmployeePaysItem()?.isDisabled).toBe(true);
+        },
+    );
 });

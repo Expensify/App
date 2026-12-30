@@ -212,10 +212,17 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
     const policyName = policy?.name ?? '';
     const policyDescription = policy?.description ?? translate('workspace.common.defaultDescription');
     const policyCurrency = policy?.outputCurrency ?? '';
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const disabledCurrencyMessageCurrency = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY)
-        ? (getPolicyBankAccountCurrency(policy?.achAccount, bankAccountList) ?? policyCurrency)
-        : policyCurrency;
+    const [disabledCurrencyMessageCurrency] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
+        selector: (bankAccountList) => {
+            if (!isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY)) {
+                return policyCurrency;
+            }
+            if (!shouldBlockCurrencyChange && isBankAccountVerified) {
+                return bankAccountList?.[settings?.paymentBankAccountID ?? CONST.DEFAULT_NUMBER_ID]?.bankCurrency ?? policyCurrency;
+            }
+            return getPolicyBankAccountCurrency(policy?.achAccount, bankAccountList) ?? policyCurrency;
+        },
+    });
     const readOnly = !canEditWorkspaceSettings(policy);
     const currencyReadOnly = readOnly || isBankAccountVerified;
     const isCurrencyInteractive = !shouldBlockCurrencyChange && !currencyReadOnly;
@@ -749,7 +756,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                                 <MenuItem.HelpText
                                     message={
                                         shouldBlockCurrencyChange || isBankAccountVerified
-                                            ? translate('workspace.editor.currencyInputDisabledText', disabledCurrencyMessageCurrency)
+                                            ? translate('workspace.editor.currencyInputDisabledText', disabledCurrencyMessageCurrency ?? policyCurrency)
                                             : translate('workspace.editor.currencyInputHelpText')
                                     }
                                 />

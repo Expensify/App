@@ -27,6 +27,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {useRoute} from '@react-navigation/native';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {WithPolicyAndFullscreenLoadingProps} from './withPolicyAndFullscreenLoading';
 
@@ -39,7 +40,6 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
     const route = useRoute<PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.CURRENCY | typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_CURRENCY>>();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [reimbursementAccountAchState] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {selector: (reimbursementAccount) => reimbursementAccount?.achData?.state});
     const isForcedToChangeCurrency = !!route.params?.isForcedToChangeCurrency;
     const shouldStartExpensifyCardEnrollment = !!route.params?.shouldStartExpensifyCardEnrollment;
@@ -63,10 +63,12 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
         applyWorkspaceCurrencyChange(currencyCode, {isForcedToChangeCurrency, shouldStartExpensifyCardEnrollment, backTo: isDynamicRoute ? backPath : undefined});
     };
 
-    const onSelectCurrency = (item: CurrencyListItem) => {
+    const onSelectCurrency = async (item: CurrencyListItem) => {
         if (!policy) {
             return;
         }
+
+        const [bankAccountList] = await Onyx.multiGet([ONYXKEYS.BANK_ACCOUNT_LIST]);
 
         if (
             isCurrencyChangeBlockedByDirectReimbursement(
@@ -152,7 +154,9 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                 />
                 <CurrencySelectionList
                     searchInputLabel={translate('workspace.editor.currencyInputLabel')}
-                    onSelect={onSelectCurrency}
+                    onSelect={(item) => {
+                        onSelectCurrency(item);
+                    }}
                     initiallySelectedCurrencyCode={policy?.outputCurrency}
                     addBottomSafeAreaPadding
                 />

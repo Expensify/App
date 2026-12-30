@@ -48,14 +48,10 @@ function WorkspaceWorkflowsCurrencyConversionFeesPage({policy, route}: Workspace
     const styles = useThemeStyles();
     const canConfigureCurrencyConversionFees = useCanConfigureCurrencyConversionFees(policy);
     const {isBetaEnabled} = usePermissions();
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const isEmployeePaysDisabled = isPolicyBankAccountCurrencyMismatched(
-        policy?.achAccount,
-        policy?.outputCurrency,
-        isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY),
-        bankAccountList,
-        true,
-    );
+    const [isEmployeePaysDisabled] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
+        selector: (bankAccountList) =>
+            isPolicyBankAccountCurrencyMismatched(policy?.achAccount, policy?.outputCurrency, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY), bankAccountList, true),
+    });
 
     const selectedPreference = policy?.globalReimbursementFXPreferCompany
         ? CONST.POLICY.GLOBAL_REIMBURSEMENT_FX_PREFERENCE.COMPANY
@@ -140,6 +136,7 @@ function WorkspaceWorkflowsCurrencyConversionFeesPage({policy, route}: Workspace
                         initiallyFocusedItemKey={selectedPreference}
                         customListHeaderContent={listHeaderContent}
                         confirmButtonOptions={confirmButtonOptions}
+                        alternateNumberOfSupportedLines={3}
                         addBottomSafeAreaPadding
                     />
                 </OfflineWithFeedback>

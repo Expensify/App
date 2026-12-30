@@ -11,7 +11,7 @@ import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
+import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
 import {REIMBURSEMENT_ACCOUNT_ROUTE_NAMES} from '@libs/ReimbursementAccountUtils';
 import {appendParam} from '@libs/Url';
 
@@ -23,7 +23,7 @@ import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
 import type {PaymentMethodPressHandlerParams} from '@pages/settings/Wallet/WalletPage/types';
 
 import {setReimbursementAccountLoading} from '@userActions/BankAccounts';
-import {setWorkspaceReimbursement} from '@userActions/Policy/Policy';
+import {setWorkspaceCurrencyConversionFeesPreference, setWorkspaceReimbursement} from '@userActions/Policy/Policy';
 import {navigateToBankAccountRoute, prepareNewBankAccountSetup} from '@userActions/ReimbursementAccount';
 
 import CONST from '@src/CONST';
@@ -83,6 +83,14 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
         const [lastPaymentMethod, bankAccountList] = await Onyx.multiGet([ONYXKEYS.NVP_LAST_PAYMENT_METHOD, ONYXKEYS.BANK_ACCOUNT_LIST]);
         if (bankAccountList && methodID && methodID !== connectedAccountBankAccountID && methodID !== policy?.achAccount?.bankAccountID) {
             setIsSelectingBankAccount(true);
+            const selectedBankAccount = bankAccountList[methodID];
+            const isMismatchedCurrencyAccount =
+                !!selectedBankAccount &&
+                selectedBankAccount.bankCurrency !== policyCurrency &&
+                canUseMismatchedCurrencyBankAccount(selectedBankAccount, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY));
+            if (isMismatchedCurrencyAccount && !policy?.globalReimbursementFXPreferCompany) {
+                setWorkspaceCurrencyConversionFeesPreference(policyID, true, policy?.globalReimbursementFXPreferCompany);
+            }
             setWorkspaceReimbursement({
                 policyID,
                 currentAchAccount: policy?.achAccount,

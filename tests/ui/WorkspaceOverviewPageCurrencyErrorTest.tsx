@@ -156,6 +156,7 @@ describe('WorkspaceOverviewPage currency error', () => {
     describe('with a USD workspace linked to an EUR account', () => {
         const WORKSPACE_ACCOUNT_ID = 77;
         const BANK_ACCOUNT_ID = 123;
+        const CARD_SETTLEMENT_BANK_ACCOUNT_ID = 456;
 
         const setupLinkedEurAccount = async (betas: Beta[]) => {
             await setupPolicy({
@@ -177,22 +178,34 @@ describe('WorkspaceOverviewPage currency error', () => {
                                 additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
                             },
                         },
+                        [CARD_SETTLEMENT_BANK_ACCOUNT_ID]: {
+                            methodID: CARD_SETTLEMENT_BANK_ACCOUNT_ID,
+                            bankCurrency: CONST.CURRENCY.USD,
+                            bankCountry: 'US',
+                            accountData: {
+                                state: CONST.BANK_ACCOUNT.STATE.OPEN,
+                                type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
+                            },
+                        },
                     }),
                 );
-                await Onyx.set(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${WORKSPACE_ACCOUNT_ID}`, createMock<ExpensifyCardSettings>({paymentBankAccountID: BANK_ACCOUNT_ID}));
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${WORKSPACE_ACCOUNT_ID}`,
+                    createMock<ExpensifyCardSettings>({paymentBankAccountID: CARD_SETTLEMENT_BANK_ACCOUNT_ID}),
+                );
             });
         };
 
-        it('names the account currency in the disabled currency text when the beta is on', async () => {
-            // Given the beta is on and the workspace is linked to an EUR account
+        it('names the card settlement account currency in the disabled currency text when the beta is on', async () => {
+            // Given the beta is on, the workspace is linked to an EUR account, and a USD card settlement account blocks the currency
             await setupLinkedEurAccount([CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY]);
 
             // When the admin opens the workspace overview
             renderPage();
             await waitForBatchedUpdatesWithAct();
 
-            // Then the text names the EUR account currency
-            expect(screen.getByText("The default currency can't be changed because this workspace is linked to a EUR bank account.")).toBeOnTheScreen();
+            // Then the text names the USD card settlement account currency, not the EUR reimbursement account
+            expect(screen.getByText("The default currency can't be changed because this workspace is linked to a USD bank account.")).toBeOnTheScreen();
         });
 
         it('names the workspace currency in the disabled currency text when the beta is off', async () => {

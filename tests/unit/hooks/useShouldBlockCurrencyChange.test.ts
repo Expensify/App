@@ -23,8 +23,7 @@ function mockBeta(isEnabled: boolean) {
     );
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-const CORPAY_EUR_BANK_ACCOUNT_LIST = {
+const CORPAY_EUR_BANK_ACCOUNT_LIST = createMock<BankAccountList>({
     [`${BANK_ACCOUNT_ID}`]: {
         methodID: BANK_ACCOUNT_ID,
         bankCurrency: 'EUR',
@@ -36,7 +35,7 @@ const CORPAY_EUR_BANK_ACCOUNT_LIST = {
             additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
         },
     },
-} as unknown as BankAccountList;
+});
 
 describe('useShouldBlockCurrencyChange', () => {
     beforeAll(() => {
