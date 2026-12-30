@@ -211,6 +211,7 @@ function SearchMergeReports() {
 
         const policyID = destinationReport.policyID;
         mergeReports({
+            translate,
             isVendorMatchingBetaEnabled,
             destinationReportID,
             sourceReportIDs,

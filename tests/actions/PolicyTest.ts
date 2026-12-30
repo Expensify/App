@@ -71,6 +71,7 @@ const TEST_NON_PUBLIC_DOMAIN_EMAIL = 'esh@example.com';
 const TEST_SMS_DOMAIN_EMAIL = 'esh@expensify.sms';
 
 const emptyIOUExpenseData = {
+    translate: TestHelper.translateLocal,
     policyCategories: undefined,
     policyTagList: undefined,
     transactionViolations: undefined,

@@ -278,6 +278,7 @@ const parseGuidedSetupData = (value: string): GuidedSetupData => {
 type APIWriteSpy = jest.SpiedFunction<typeof API.write>;
 
 const emptyChangePolicyExpenseData = {
+    translate: TestHelper.translateLocal,
     sourcePolicy: undefined,
     policies: undefined,
     policyCategories: undefined,
@@ -7838,6 +7839,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
             const common = {
                 report,
+                translate: TestHelper.translateLocal,
                 policy,
                 sourcePolicy,
                 reportActions,
@@ -8813,6 +8815,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
             const expenseData = {
                 policyCategories: {},
+                translate: TestHelper.translateLocal,
                 policyTagList: {},
                 transactionViolations,
                 reportActions,
@@ -16770,6 +16773,7 @@ describe('actions/Report', () => {
             mockFetch.pause();
 
             Report.mergeReports({
+                translate: TestHelper.translateLocal,
                 isChatReportArchived: false,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -16872,6 +16876,7 @@ describe('actions/Report', () => {
 
             // When the reports are merged
             Report.mergeReports({
+                translate: TestHelper.translateLocal,
                 isChatReportArchived: false,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -16912,6 +16917,7 @@ describe('actions/Report', () => {
             mockFetch.pause();
 
             Report.mergeReports({
+                translate: TestHelper.translateLocal,
                 isChatReportArchived: false,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -16994,6 +17000,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             Report.mergeReports({
+                translate: TestHelper.translateLocal,
                 isChatReportArchived: false,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
@@ -17073,6 +17080,7 @@ describe('actions/Report', () => {
 
             // When other reports are merged into it
             Report.mergeReports({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
                 cardList: undefined,

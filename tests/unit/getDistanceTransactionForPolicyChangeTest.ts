@@ -9,7 +9,7 @@ import type {Unit} from '@src/types/onyx/Policy';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import createRandomPolicy, {createCategoryTaxRulesCollection} from '../utils/collections/policies';
-import {getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../utils/TestHelper';
+import {getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../utils/TestHelper';
 
 function createPolicy(id: string, rate: number, currency = 'USD', unit: Unit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES) {
     return {
@@ -78,6 +78,7 @@ function createParams(rate = 80, currency = 'USD', unit: Unit = CONST.CUSTOM_UNI
     };
     return {
         transaction,
+        translate: translateLocal,
         policy: createPolicy('destination', rate, currency, unit),
         sourcePolicy,
         policies: {[`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`]: sourcePolicy},
@@ -89,6 +90,20 @@ function createParams(rate = 80, currency = 'USD', unit: Unit = CONST.CUSTOM_UNI
 }
 
 describe('getDistanceTransactionForPolicyChange', () => {
+    it('uses the supplied translator when rebuilding the distance merchant', () => {
+        // Given a repriced expense and a caller-owned translator
+        const translate = jest.fn(() => 'Translated distance merchant');
+        const getMerchantSpy = jest.spyOn(DistanceRequestUtils, 'getDistanceMerchant').mockImplementation((...args) => args[5]('iou.expense'));
+
+        // When the policy change rebuilds its merchant
+        const result = getDistanceTransactionForPolicyChange({...createParams(), translate});
+
+        // Then the exact caller translator controls the optimistic merchant
+        expect(getMerchantSpy.mock.calls[0]?.[5]).toBe(translate);
+        expect(result.updatedTransaction.modifiedMerchant).toBe('Translated distance merchant');
+        getMerchantSpy.mockRestore();
+    });
+
     it.each(['matching', 'fallback', 'samePrice', 'currency'])('selects and prices a %s rate without mutating the source', (scenario) => {
         // Given an expense whose destination has an equivalent or fallback rate
         const params = createParams(scenario === 'matching' ? 50 : 80, scenario === 'currency' ? 'EUR' : 'USD');

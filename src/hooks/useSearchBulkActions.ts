@@ -1672,6 +1672,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         : undefined;
                     const submitterLogin = getLoginByAccountID(itemReport?.ownerAccountID, personalDetails);
                     const expenseData = {
+                        translate,
                         policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${adminPolicy.id}`],
                         policyTagList: allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${adminPolicy.id}`],
                         transactionViolations: allTransactionViolations,

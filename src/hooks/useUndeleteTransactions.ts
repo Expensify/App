@@ -11,11 +11,13 @@ import Onyx from 'react-native-onyx';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
+import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 
 function useUndeleteTransactions() {
+    const {translate} = useLocalize();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
@@ -40,6 +42,7 @@ function useUndeleteTransactions() {
         ]);
 
         undeleteTransactions({
+            translate,
             isVendorMatchingBetaEnabled,
             transactionIDs,
             isASAPSubmitBetaEnabled,

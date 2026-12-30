@@ -1,3 +1,5 @@
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 /**
  * Builds the Onyx updates made when a report's expenses move to another workspace: distance rate repricing,
  * violations, Concierge actions and the recalculated report totals.
@@ -29,6 +31,7 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 type ChangePolicyExpenseData = {
+    translate: LocalizedTranslate;
     sourcePolicy: OnyxEntry<Policy>;
     policies: OnyxCollection<Policy>;
     policyCategories: OnyxEntry<PolicyCategories>;
@@ -173,6 +176,7 @@ function getPolicyChangeReportTotalsOnyxValues(originalReport: Report, currency:
  * The transactions must already use expense report amounts.
  */
 function buildDistanceRatePolicyChangeData({
+    translate,
     report,
     policy,
     transactions,
@@ -221,7 +225,7 @@ function buildDistanceRatePolicyChangeData({
     let hasRepricedTransaction = false;
     const updatedTransactions = transactions.map((transaction) => {
         const {updatedTransaction, repricedTransaction, isFallback, isRepriced, commuterExclusionUpdate} = shouldMigrateDistanceRates
-            ? getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, isExpenseReport: true, getCurrencySymbol, getCurrencyDecimals})
+            ? getDistanceTransactionForPolicyChange({translate, transaction, policy, sourcePolicy, policies, rules, isExpenseReport: true, getCurrencySymbol, getCurrencyDecimals})
             : {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
         hasFallbackDistanceRate ||= isFallback;
         hasRepricedTransaction ||= !!repricedTransaction;

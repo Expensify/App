@@ -114,6 +114,7 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                     });
                 } else {
                     changeTransactionsReport({
+                        translate,
                         isVendorMatchingBetaEnabled,
                         transactionIDs: selectedIds,
                         isASAPSubmitBetaEnabled,

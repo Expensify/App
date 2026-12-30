@@ -133,6 +133,7 @@ const CARLOS_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
 type LegacyChangeTransactionsReportProps = Omit<
     Parameters<typeof changeTransactionsReportAction>[0],
     | 'transactions'
+    | 'translate'
     | 'allTransactionViolation'
     | 'personalPolicyOutputCurrency'
     | 'selfDMReportActions'
@@ -152,6 +153,7 @@ type LegacyChangeTransactionsReportProps = Omit<
 function changeTransactionsReport({allTransactions, transactionIDs, transactionViolations, personalPolicyOutputCurrency, selfDMReportActions, ...rest}: LegacyChangeTransactionsReportProps) {
     const transactions = transactionIDs.map((id) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`]).filter((transaction): transaction is Transaction => !!transaction);
     changeTransactionsReportAction({
+        translate: translateLocal,
         transactionIDs,
         transactions,
         allTransactionViolation: transactionViolations,
@@ -2475,6 +2477,7 @@ describe('actions/Transaction', () => {
             const transactions = Object.values(allTransactions ?? {}).filter((t): t is Transaction => t?.transactionID === trashedExpenseID);
 
             undeleteTransactionsAction({
+                translate: translateLocal,
                 transactionIDs: [trashedExpenseID],
                 transactions,
                 isASAPSubmitBetaEnabled: false,
