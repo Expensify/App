@@ -12,7 +12,6 @@ import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 import useWindowHeightWhileTyping from '@hooks/useWindowHeightWhileTyping';
 
-import getModalKeyboardPadding from '@libs/getModalKeyboardPadding';
 import isTablet from '@libs/isTablet';
 
 import CONST from '@src/CONST';
@@ -26,7 +25,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import {useIsFocused} from '@react-navigation/core';
 import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
 import React, {useRef, useState} from 'react';
-import {Dimensions, View} from 'react-native';
+import {View} from 'react-native';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 
@@ -86,23 +85,15 @@ function FilterPopupButton({
         addOfflineIndicatorBottomSafeAreaPadding: false,
     });
     const StyleUtils = useStyleUtils();
-    const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom} = useSafeAreaPaddings(true);
+    const {paddingBottom: safeAreaPaddingBottom} = useSafeAreaPaddings(true);
     // The modal's avoidKeyboard pads from a modal-local frame and falls short when the modal window is inset, so on phones the sheet pads itself and drops the landscape height cap that would clip it.
     const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
     const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
     const {windowHeight: currentWindowHeight} = useWindowDimensions();
     const windowHeight = useWindowHeightWhileTyping(currentWindowHeight);
     const viewportOffsetTop = useViewportOffsetTop();
-    const modalWindowHeight = Dimensions.get('window').height;
-    const keyboardRoomStyle = useAnimatedStyle(() => ({
-        paddingBottom: getModalKeyboardPadding({
-            keyboardHeight: -keyboardOffset.get(),
-            frameHeight: windowHeight,
-            windowHeight: modalWindowHeight,
-            safeAreaPaddingTop,
-            safeAreaPaddingBottom,
-        }),
-    }));
+    // The keyboard's offset is negative while it is open. It covers the navigation bar, so the sheet pads for whichever is taller.
+    const keyboardRoomStyle = useAnimatedStyle(() => ({paddingBottom: Math.max(safeAreaPaddingBottom, -keyboardOffset.get())}));
     const triggerRef = useRef<ComponentRef<typeof View> | null>(null);
     const anchorRef = useRef<ComponentRef<typeof View> | null>(null);
     const [isOverlayVisible, setIsOverlayVisible] = useState(false);
