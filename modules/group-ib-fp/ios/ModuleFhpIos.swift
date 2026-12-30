@@ -1,3 +1,4 @@
+import ExternalAccessory
 import GIBMobileSdk
 import React
 
@@ -8,7 +9,10 @@ public class ModuleFhpIos: NSObject {
         case targetUrlError
         case capabilityIdNotExist
     }
-    
+
+    // `run` can block for seconds, so it must not hold up the queue React Native shares between modules.
+    @objc public let methodQueue = DispatchQueue(label: "com.expensify.group-ib-fp", qos: .utility)
+
     @objc(enableCapability:responseHandler:)
     func enableCapability(capabilityId: Int, responseHandler: @escaping RCTResponseSenderBlock) {
         DispatchQueue.main.async {
@@ -68,6 +72,8 @@ public class ModuleFhpIos: NSObject {
     
     @objc(run:)
     func run(errorHandler: @escaping RCTResponseSenderBlock) {
+        // The SDK reads this singleton on the main thread, and creating it there can hang the app.
+        _ = EAAccessoryManager.shared()
         DispatchQueue.main.async {
             do {
                 try GIBMobileSDK.run()
