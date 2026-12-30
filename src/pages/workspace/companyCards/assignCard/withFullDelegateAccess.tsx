@@ -1,4 +1,7 @@
-/** Prevents restricted delegates from mounting assignment screens and running their effects. */
+/**
+ * Blocks Limited copilots from the card assignment screens that invite members or reconnect a feed, because the server refuses those actions for them.
+ * They can use the other assignment screens on purpose, since product decided that they can assign company cards.
+ */
 import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -9,14 +12,14 @@ import type {ComponentType} from 'react';
 
 import React from 'react';
 
-function withAssignCardAccess<TProps extends Record<string, unknown>>(WrappedComponent: ComponentType<TProps>) {
-    function WithAssignCardAccess(props: TProps) {
+function withFullDelegateAccess<TProps extends Record<string, unknown>>(WrappedComponent: ComponentType<TProps>) {
+    function WithFullDelegateAccess(props: TProps) {
         const {isDelegateAccessRestricted} = useDelegateNoAccessState();
 
         if (isDelegateAccessRestricted) {
             return (
                 <ScreenWrapper
-                    testID="WithAssignCardAccess"
+                    testID="WithFullDelegateAccess"
                     enableEdgeToEdgeBottomSafeAreaPadding
                 >
                     <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.SUBMITTER]} />
@@ -27,7 +30,7 @@ function withAssignCardAccess<TProps extends Record<string, unknown>>(WrappedCom
         return <WrappedComponent {...props} />;
     }
 
-    return WithAssignCardAccess;
+    return WithFullDelegateAccess;
 }
 
-export default withAssignCardAccess;
+export default withFullDelegateAccess;

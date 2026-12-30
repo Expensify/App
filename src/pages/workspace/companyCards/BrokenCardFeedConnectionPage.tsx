@@ -20,7 +20,7 @@ import type SCREENS from '@src/SCREENS';
 import React, {useEffect} from 'react';
 
 import PlaidConnectionStep from './addNew/PlaidConnectionStep';
-import withAssignCardAccess from './assignCard/withAssignCardAccess';
+import withFullDelegateAccess from './assignCard/withFullDelegateAccess';
 import BankConnection from './BankConnection';
 
 type BrokenCardFeedConnectionPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_BROKEN_CARD_FEED_CONNECTION> &
@@ -79,4 +79,4 @@ function BrokenCardFeedConnectionPage({route, policy}: BrokenCardFeedConnectionP
     );
 }
 
-export default withAssignCardAccess(withPolicyAndFullscreenLoading(BrokenCardFeedConnectionPage));
+export default withFullDelegateAccess(withPolicyAndFullscreenLoading(BrokenCardFeedConnectionPage));
