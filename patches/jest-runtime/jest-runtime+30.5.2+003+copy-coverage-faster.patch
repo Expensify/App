@@ -1,0 +1,40 @@
+diff --git a/node_modules/jest-runtime/build/index.js b/node_modules/jest-runtime/build/index.js
+index 6934dac..133b03a 100644
+--- a/node_modules/jest-runtime/build/index.js
++++ b/node_modules/jest-runtime/build/index.js
+@@ -4785,6 +4785,26 @@ const getModuleNameMapper = config => {
+   }
+   return null;
+ };
++// Copies Istanbul coverage. It's plain data, so this small copy does the same
++// as `deepCyclicCopy` in a fraction of the time. It doesn't call methods of
++// `value`, because a test can change those.
++function copyCoverage(value) {
++  if (typeof value !== 'object' || value === null) {
++    return value;
++  }
++  if (Array.isArray(value)) {
++    return Array.from({
++      length: value.length
++    }, (_, index) => copyCoverage(value[index]));
++  }
++  const copy = {};
++  for (const key in value) {
++    if (Object.hasOwn(value, key)) {
++      copy[key] = copyCoverage(value[key]);
++    }
++  }
++  return copy;
++}
+ class Runtime {
+   fileCache;
+   _config;
+@@ -5179,7 +5199,7 @@ class Runtime {
+     return this.v8Coverage.stop();
+   }
+   getAllCoverageInfoCopy() {
+-    return (0, _jestUtil().deepCyclicCopy)(this._environment.global.__coverage__);
++    return copyCoverage(this._environment.global.__coverage__);
+   }
+   getAllV8CoverageInfoCopy() {
+     return this.v8Coverage.getResult();

@@ -1,6 +1,7 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -50,12 +51,14 @@ function QuickbooksCustomersDisplayedAsPage({policy}: WithPolicyProps) {
                 Navigation.navigate(
                     ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.REPORT_FIELDS_FEATURE.qbo.customers, ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_CUSTOMERS.getRoute(policyID)),
                 );
-                return;
+                return false;
             }
             updateQuickbooksOnlineSyncCustomers(policyID, row.value, qboConfig?.syncCustomers);
         }
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_CUSTOMERS.getRoute(policyID));
     };
+
+    const draft = useAccountingSelectionDraft(data, selectDisplayedAs);
 
     return (
         <SelectionScreen
@@ -63,10 +66,10 @@ function QuickbooksCustomersDisplayedAsPage({policy}: WithPolicyProps) {
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="QuickbooksCustomersDisplayedAsPage"
-            data={data}
+            data={draft.data}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_CUSTOMERS.getRoute(policyID))}
-            onSelectRow={(selection) => selectDisplayedAs(selection as CardListItem)}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((item) => item.isSelected)?.keyForList}
             title="workspace.common.displayedAs"
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}

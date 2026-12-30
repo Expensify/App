@@ -2,13 +2,10 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {RootNavigatorParamList} from '@libs/Navigation/types';
 
 import type SCREENS from '@src/SCREENS';
-import type ModalType from '@src/types/utils/ModalType';
 
 import type {AttachmentModalBaseContentProps} from './AttachmentModalBaseContent/types';
 
 type AttachmentModalContainerModalProps = {
-    modalType?: ModalType;
-
     /** Callback to fire when the modal is shown */
     onShow?: () => void;
 
