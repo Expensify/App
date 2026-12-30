@@ -11,14 +11,13 @@ import React from 'react';
 import createMock from '../../../../../utils/createMock';
 
 type ToggleProps = {
-    title?: string;
     isActive?: boolean;
     switchSentryLabel?: string;
 };
 
 const mockRenderedToggles: ToggleProps[] = [];
 
-jest.mock('@pages/workspace/withPolicyConnections', () => ({
+jest.mock('@pages/workspace/withPolicy', () => ({
     __esModule: true,
     default: (Component: ComponentType) => Component,
 }));
@@ -82,8 +81,8 @@ jest.mock('@components/MenuItem/presets/MenuItemField', () => {
     };
 });
 jest.mock('@pages/workspace/workflows/ToggleSettingsOptionRow', () => {
-    function MockToggleSettingOptionRow(props: ToggleProps) {
-        mockRenderedToggles.push(props);
+    function MockToggleSettingOptionRow({isActive, switchSentryLabel}: ToggleProps) {
+        mockRenderedToggles.push({isActive, switchSentryLabel});
         return null;
     }
     return {
