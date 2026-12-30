@@ -1,6 +1,7 @@
 import {
     doLegsShareRules,
     getAirportChanges,
+    getBagsDescription,
     getDurationInSeconds,
     getFlightBookingCard,
     getFlightDescription,
@@ -419,6 +420,17 @@ describe('FlightBookingCardUtils', () => {
             // Then the change of airport is found
             expect(getAirportChanges(flights)).toEqual([{arrival: 'SNA', departure: 'LAX'}]);
             expect(getAirportChanges([buildFlight({destination: 'PHX'}), buildFlight({origin: 'PHX'})])).toEqual([]);
+        });
+
+        it('says nothing about bags the travel provider did not list', () => {
+            // Given a fare with bags and a checkout leg whose bag lists are empty because the provider sent none
+            const withBags = {fareName: 'Main', cabin: 'ECONOMY', refund: '', change: '', carryOn: ['1 carry-on bag'], checkedBags: ['1 checked bag']};
+            const unknownBags = {...withBags, carryOn: [], checkedBags: []};
+
+            // When their bags are described
+            // Then only the listed bags show, and an empty list never claims that no bag is included
+            expect(getBagsDescription(withBags)).toBe('1 carry-on bag • 1 checked bag');
+            expect(getBagsDescription(unknownBags)).toBe('');
         });
 
         it('only states bag and change rules once when every leg has the same ones', () => {
