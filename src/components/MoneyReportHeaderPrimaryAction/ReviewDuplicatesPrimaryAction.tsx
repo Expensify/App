@@ -21,6 +21,7 @@ import {loginSelector} from '@src/selectors/PersonalDetails';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {SimpleActionProps} from './types';
 
@@ -32,13 +33,6 @@ function ReviewDuplicatesPrimaryAction({reportID, chatReportID, isDisabled}: Sim
 
     const {moneyRequestReport, transactionThreadReportID} = useTransactionThreadData(reportID, chatReportID);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
-    const [fullPolicySnapshotLastModified] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`, {
-        selector: fullPolicySnapshotLastModifiedSelector,
-    });
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [ownerLogin] = usePersonalDetail(moneyRequestReport?.ownerAccountID, loginSelector);
 
@@ -62,41 +56,51 @@ function ReviewDuplicatesPrimaryAction({reportID, chatReportID, isDisabled}: Sim
     const [duplicateThreadReportExists] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(duplicateThreadReportID)}`, {selector: (report) => !!report?.reportID});
     const [personalDetails] = usePersonalDetailsByIDs([accountID, moneyRequestReport?.ownerAccountID, moneyRequestReport?.managerID, duplicateActorAccountID]);
 
+    const reviewDuplicates = async () => {
+        let threadID = transactionThreadReportID;
+        if (threadID === undefined && duplicateTransaction) {
+            const [fullPolicySnapshot, introSelected, conciergeReportID, onboarding] = await Onyx.multiGet([
+                `${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.CONCIERGE_REPORT_ID,
+                ONYXKEYS.NVP_ONBOARDING,
+            ]);
+            const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+            const fullPolicySnapshotLastModified = fullPolicySnapshotLastModifiedSelector(fullPolicySnapshot);
+            const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
+            threadID = getOrCreateTransactionThreadReportID(
+                {
+                    threadReportID: duplicateThreadReportID,
+                    threadReportExists: !!duplicateThreadReportExists,
+                    iouReport: moneyRequestReport,
+                    iouReportAction: duplicateIOUAction,
+                    transaction: duplicateTransaction,
+                },
+                {
+                    introSelected,
+                    conciergeChat,
+                    isSelfTourViewed,
+                    hasCompletedGuidedSetupFlow,
+                    currentUserEmail: email,
+                    currentUserAccountID: accountID,
+                    personalDetails,
+                    fullPolicySnapshotLastModifiedByPolicyID:
+                        moneyRequestReport?.policyID && fullPolicySnapshotLastModified ? {[moneyRequestReport.policyID]: fullPolicySnapshotLastModified} : undefined,
+                },
+            );
+        }
+        if (threadID) {
+            // Navigate on the microtask queue so the optimistic transaction thread is committed to Onyx before we navigate.
+            Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_REVIEW.getRoute(threadID))));
+        }
+    };
+
     return (
         <Button
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.REVIEW_DUPLICATES}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             isDisabled={isDisabled}
-            onPress={() => {
-                const threadID =
-                    transactionThreadReportID ??
-                    (duplicateTransaction
-                        ? getOrCreateTransactionThreadReportID(
-                              {
-                                  threadReportID: duplicateThreadReportID,
-                                  threadReportExists: !!duplicateThreadReportExists,
-                                  iouReport: moneyRequestReport,
-                                  iouReportAction: duplicateIOUAction,
-                                  transaction: duplicateTransaction,
-                              },
-                              {
-                                  introSelected,
-                                  conciergeChat,
-                                  isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
-                                  hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
-                                  currentUserEmail: email,
-                                  currentUserAccountID: accountID,
-                                  personalDetails,
-                                  fullPolicySnapshotLastModifiedByPolicyID:
-                                      moneyRequestReport?.policyID && fullPolicySnapshotLastModified ? {[moneyRequestReport.policyID]: fullPolicySnapshotLastModified} : undefined,
-                              },
-                          )
-                        : undefined);
-                if (threadID) {
-                    // Navigate on the microtask queue so the optimistic transaction thread is committed to Onyx before we navigate.
-                    Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_REVIEW.getRoute(threadID))));
-                }
-            }}
+            onPress={reviewDuplicates}
         >
             <Button.Text>{translate('iou.reviewDuplicates')}</Button.Text>
         </Button>

@@ -1,5 +1,8 @@
 import {act, render} from '@testing-library/react-native';
 
+import {CurrentUserPersonalDetailsContext} from '@components/CurrentUserPersonalDetailsProvider';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
+import type {ModalStateChangePayload} from '@components/Modal/Global/ModalContext';
 import MoneyRequestHeaderSecondaryActions from '@components/MoneyRequestHeaderSecondaryActions';
 import type * as OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type * as SearchContext from '@components/Search/SearchContext';
@@ -10,20 +13,28 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {navigateAwayFromDeletedLastExpenseReport} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {duplicateExpenseTransaction} from '@libs/actions/IOU/Duplicate';
+import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
+import initSplitExpense from '@libs/actions/SplitExpenses';
 import getTopmostFullScreenRoute from '@libs/Navigation/helpers/getTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getOriginalMessage} from '@libs/ReportActionsUtils';
 import {getSecondaryTransactionThreadActions} from '@libs/ReportSecondaryActionUtils';
+import {rejectMoneyRequestReason} from '@libs/ReportUtils';
+
+import {createDraftTransactionAndNavigateToParticipantSelector} from '@userActions/IOU/StartExpenseFlows';
+import {setNameValuePair} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {RecentWaypoint, Report, ReportAction, Transaction} from '@src/types/onyx';
 import type QuickAction from '@src/types/onyx/QuickAction';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
+import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -40,6 +51,7 @@ const TEST_IOU_REPORT_ID = '3003';
 const TEST_TRANSACTION_ID = '4004';
 const TEST_PARENT_ACTION_ID = '5005';
 const TEST_CONCIERGE_REPORT_ID = '6006';
+const INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL};
 
 const report: Report = {...createRandomReport(1), reportID: TEST_REPORT_ID, parentReportID: TEST_PARENT_REPORT_ID, parentReportActionID: TEST_PARENT_ACTION_ID};
 const parentReport: Report = {...createRandomReport(2), reportID: TEST_PARENT_REPORT_ID};
@@ -67,7 +79,7 @@ const mockIouReportTransactionsByKey: Record<string, Transaction> = {
     [`${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`]: transaction,
 };
 
-let mockCapturedDropdownOptions: Array<{value: string; onSelected: (this: void) => void}> = [];
+let mockCapturedDropdownOptions: Array<{value: string; shouldPassMenuHidden?: boolean; onSelected: (this: void, menuHidden?: Promise<void>) => void}> = [];
 const mockDeleteTransactions = jest.fn<{action: string}, Parameters<ReturnType<typeof useDeleteTransactions>['deleteTransactions']>>(() => ({action: 'deleted'}));
 const mockRemoveTransaction = jest.fn();
 const TEST_DEFAULT_POLICY_ID = 'defaultPolicyID';
@@ -88,7 +100,7 @@ jest.mock('@libs/actions/IOU/DeleteMoneyRequest', () => ({
 
 jest.mock('@components/ButtonWithDropdownMenu', () => ({
     __esModule: true,
-    default: (props: {options: Array<{value: string; onSelected: (this: void) => void}>}) => {
+    default: (props: {options: typeof mockCapturedDropdownOptions}) => {
         mockCapturedDropdownOptions = props.options;
         return null;
     },
@@ -104,11 +116,10 @@ jest.mock('@hooks/useDefaultExpensePolicy', () => ({
     default: jest.fn(() => mockDefaultExpensePolicy),
 }));
 
+const mockShowConfirmModal = jest.fn(() => Promise.resolve({action: 'CONFIRM'}));
 jest.mock('@hooks/useConfirmModal', () => ({
     __esModule: true,
-    default: jest.fn(() => ({
-        showConfirmModal: jest.fn(() => Promise.resolve({action: 'CONFIRM'})),
-    })),
+    default: () => ({showConfirmModal: mockShowConfirmModal}),
 }));
 
 jest.mock('@hooks/useDeleteTransactions', () => ({
@@ -134,6 +145,43 @@ jest.mock('@libs/ReportSecondaryActionUtils', () => ({
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
     useRoute: jest.fn(() => ({key: 'test-route', name: 'Report', params: {}})),
+}));
+
+jest.mock('@libs/actions/IOU/Hold', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/Hold'),
+    changeMoneyRequestHoldStatus: jest.fn(),
+}));
+
+jest.mock('@libs/actions/SplitExpenses', () => ({
+    __esModule: true,
+    default: jest.fn(),
+}));
+
+jest.mock('@libs/ReportUtils', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/ReportUtils'),
+    rejectMoneyRequestReason: jest.fn(),
+}));
+
+jest.mock('@userActions/IOU/StartExpenseFlows', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@userActions/IOU/StartExpenseFlows'),
+    createDraftTransactionAndNavigateToParticipantSelector: jest.fn(),
+}));
+
+jest.mock('@userActions/User', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@userActions/User'),
+    setNameValuePair: jest.fn(),
+}));
+
+const mockShowHoldSubmitterEducationalModal = jest.fn<Promise<ModalStateChangePayload>, []>();
+jest.mock('@hooks/useHoldSubmitterEducationalModal', () => ({
+    __esModule: true,
+    default: () => ({showHoldSubmitterEducationalModal: mockShowHoldSubmitterEducationalModal}),
+}));
+
+const mockShowHoldOrRejectEducationalModal = jest.fn<Promise<ModalStateChangePayload>, []>();
+jest.mock('@hooks/useHoldRejectEducationalModal', () => ({
+    __esModule: true,
+    default: () => ({showHoldOrRejectEducationalModal: mockShowHoldOrRejectEducationalModal}),
 }));
 
 jest.mock('@hooks/useOnyx', () => jest.fn());
@@ -404,7 +452,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         });
     });
 
-    it('duplicates the expense with the stored quick action, waypoints, currencies, Concierge chat, target policy data and tour status', async () => {
+    it('duplicates the expense with the stored quick action, waypoints, currencies, Concierge chat, target policy data, onboarding data and drafts', async () => {
         // Given a manual expense duplicated into the default workspace, with every value the copy is built from stored in Onyx
         const manualTransaction: Transaction = {...transaction, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL, comment: {}};
         const quickAction: QuickAction = {action: CONST.QUICK_ACTIONS.REQUEST_MANUAL, chatReportID: '7007'};
@@ -414,22 +462,23 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         const targetPolicyCategories = {Food: {name: 'Food', enabled: true}};
         const targetPolicyTags = {Tag: {name: 'Tag', required: false, tags: {}, orderWeight: 0}};
         const policyDraft = {...createRandomPolicy(8), id: TEST_DEFAULT_POLICY_ID};
+        const optimisticTransactionDraft = createRandomTransaction(9);
         await Onyx.multiSet({
             [ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE]: quickAction,
             [ONYXKEYS.NVP_RECENT_WAYPOINTS]: recentWaypoints,
             [ONYXKEYS.RECENTLY_USED_CURRENCIES]: policyRecentlyUsedCurrencies,
+            [ONYXKEYS.CONCIERGE_REPORT_ID]: TEST_CONCIERGE_REPORT_ID,
             [`${ONYXKEYS.COLLECTION.REPORT}${TEST_CONCIERGE_REPORT_ID}` as const]: conciergeChat,
             [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${TEST_DEFAULT_POLICY_ID}` as const]: targetPolicyCategories,
             [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${TEST_DEFAULT_POLICY_ID}` as const]: targetPolicyTags,
             [`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${TEST_DEFAULT_POLICY_ID}` as const]: policyDraft,
             [ONYXKEYS.NVP_ONBOARDING]: {selfTourViewed: true},
+            [ONYXKEYS.NVP_INTRO_SELECTED]: INTRO_SELECTED,
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}` as const]: optimisticTransactionDraft,
         });
         mockedGetSecondaryTransactionThreadActions.mockReturnValue([CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DUPLICATE]);
         const defaultUseOnyx = mockedUseOnyx.getMockImplementation();
         mockedUseOnyx.mockImplementation((key, ...args) => {
-            if (key === ONYXKEYS.CONCIERGE_REPORT_ID) {
-                return [TEST_CONCIERGE_REPORT_ID, {status: 'loaded'}];
-            }
             if (key === `${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`) {
                 return [manualTransaction, {status: 'loaded'}];
             }
@@ -462,7 +511,260 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
                 targetPolicyTags,
                 policyDraft,
                 isSelfTourViewed: true,
+                introSelected: INTRO_SELECTED,
+                isTrackIntentUser: true,
+                optimisticTransactionDraft,
             }),
         );
+    });
+
+    // The hold explanation applies to a DM expense, the reject one to an expense in a workspace chat
+    function mockExpenseChat(isDM: boolean) {
+        const expenseChat: Report = {
+            ...parentReport,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: isDM ? undefined : CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            parentReportID: undefined,
+            parentReportActionID: undefined,
+        };
+        const defaultUseOnyx = mockedUseOnyx.getMockImplementation();
+        mockedUseOnyx.mockImplementation((key, ...args) => {
+            if (key === `${ONYXKEYS.COLLECTION.REPORT}${TEST_PARENT_REPORT_ID}`) {
+                return [expenseChat, {status: 'loaded'}];
+            }
+            return defaultUseOnyx?.(key, ...args) ?? [undefined, {status: 'loaded'}];
+        });
+    }
+
+    async function selectFromMoreMenu(action: ValueOf<typeof CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS>, menuHidden?: Promise<void>) {
+        mockedGetSecondaryTransactionThreadActions.mockReturnValue([action]);
+        render(
+            <CurrentUserPersonalDetailsContext.Provider value={{accountID: mockDefaultExpensePolicy.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID}}>
+                <MoneyRequestHeaderSecondaryActions
+                    reportID={TEST_REPORT_ID}
+                    onBackButtonPress={() => {}}
+                />
+            </CurrentUserPersonalDetailsContext.Provider>,
+        );
+        const option = mockCapturedDropdownOptions.find(({value}) => value === action);
+        expect(option).toBeDefined();
+        await act(async () => {
+            option?.onSelected(menuHidden);
+            await waitForBatchedUpdates();
+        });
+    }
+
+    it.each([
+        {name: 'a DM expense once the hold explanation was dismissed', isDM: true},
+        {name: 'a workspace expense once the reject explanation was dismissed', isDM: false},
+    ])('holds $name, without showing it again', async ({isDM}) => {
+        // Given a track-intent user who dismissed only the explanation that applies to this expense
+        mockExpenseChat(isDM);
+        await Onyx.multiSet({
+            [ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: isDM,
+            [ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: !isDM,
+            [ONYXKEYS.NVP_INTRO_SELECTED]: INTRO_SELECTED,
+        });
+
+        // When the user picks Hold
+        await selectFromMoreMenu(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
+
+        // Then the hold starts right away with the stored onboarding choice, because the user has already read the explanation
+        expect(mockShowHoldSubmitterEducationalModal).not.toHaveBeenCalled();
+        expect(mockShowHoldOrRejectEducationalModal).not.toHaveBeenCalled();
+        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true}));
+    });
+
+    it.each([
+        {explanation: 'hold', isDM: true, showExplanation: mockShowHoldSubmitterEducationalModal},
+        {explanation: 'hold and reject', isDM: false, showExplanation: mockShowHoldOrRejectEducationalModal},
+    ])('holds the expense only after the $explanation explanation is dismissed', async ({isDM, showExplanation}) => {
+        // Given a track-intent user who dismissed only the other explanation
+        mockExpenseChat(isDM);
+        await Onyx.multiSet({
+            [ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: !isDM,
+            [ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: isDM,
+            [ONYXKEYS.NVP_INTRO_SELECTED]: INTRO_SELECTED,
+        });
+        const {promise: explanationDismissed, resolve: dismissExplanation} = Promise.withResolvers<ModalStateChangePayload>();
+        showExplanation.mockReturnValue(explanationDismissed);
+
+        // When the user picks Hold
+        await selectFromMoreMenu(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
+
+        // Then the explanation opens first, and the hold waits for it
+        expect(showExplanation).toHaveBeenCalledTimes(1);
+        expect(changeMoneyRequestHoldStatus).not.toHaveBeenCalled();
+
+        // When the user dismisses the explanation
+        await act(async () => {
+            dismissExplanation({action: ModalActions.CONFIRM});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the hold starts with the stored onboarding choice
+        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true}));
+    });
+
+    it('keeps the hold explanation dismissed when every request is set to fail', async () => {
+        // Given a DM expense whose explanation is not dismissed yet, with the debug setting that fails every request turned on
+        mockExpenseChat(true);
+        await Onyx.multiSet({[ONYXKEYS.NETWORK]: {shouldFailAllRequests: true}});
+        mockShowHoldSubmitterEducationalModal.mockResolvedValue({action: ModalActions.CONFIRM});
+
+        // When the user picks Hold and dismisses the explanation
+        await selectFromMoreMenu(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
+
+        // Then the dismissal is saved without reverting it on failure, otherwise the explanation would come back on every hold
+        expect(setNameValuePair).toHaveBeenCalledWith(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, false);
+    });
+
+    it('removes the hold with the stored onboarding choice', async () => {
+        // Given a track-intent user
+        await Onyx.multiSet({[ONYXKEYS.NVP_INTRO_SELECTED]: INTRO_SELECTED});
+
+        // When the user picks Unhold
+        await selectFromMoreMenu(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REMOVE_HOLD);
+
+        // Then the stored choice reaches the hold action, which builds the next step from it
+        expect(changeMoneyRequestHoldStatus).toHaveBeenCalledWith(expect.objectContaining({isTrackIntentUser: true}));
+    });
+
+    it('opens the reject page right away once the reject explanation was dismissed', async () => {
+        // Given a user who has already dismissed the reject explanation
+        await Onyx.multiSet({[ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: true});
+
+        // When the user picks Reject
+        await selectFromMoreMenu(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT);
+
+        // Then the reject page opens for this expense without the explanation
+        expect(mockShowHoldOrRejectEducationalModal).not.toHaveBeenCalled();
+        expect(rejectMoneyRequestReason).toHaveBeenCalledWith(parentReportAction);
+    });
+
+    it('splits the expense with the stored self DM', async () => {
+        // Given the ID of the user's self DM
+        const selfDMReportID = '8008';
+        await Onyx.multiSet({[ONYXKEYS.SELF_DM_REPORT_ID]: selfDMReportID});
+
+        // When the user picks Split
+        await selectFromMoreMenu(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
+
+        // Then the split flow gets that self DM, which it needs for splits that aren't on a report
+        // The 4th argument is selfDMReportID
+        expect(jest.mocked(initSplitExpense).mock.lastCall?.[3]).toBe(selfDMReportID);
+    });
+
+    it.each([
+        {name: 'someone', action: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SEND_TO_SOMEONE, submitDestination: undefined},
+        {name: 'the employer', action: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SEND_TO_EMPLOYER, submitDestination: CONST.IOU.SUBMIT_DESTINATION.EMPLOYER},
+    ])('sends a tracked expense to $name with the stored onboarding, billing and draft data', async ({action, submitDestination}) => {
+        // Given the onboarding choice, billing data and a leftover draft in Onyx
+        const billingGracePeriodKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}1` as const;
+        await Onyx.multiSet({
+            [ONYXKEYS.NVP_INTRO_SELECTED]: INTRO_SELECTED,
+            [billingGracePeriodKey]: {value: 999},
+            [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: 5000,
+            [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: 1234567890,
+            [`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TEST_TRANSACTION_ID}` as const]: transaction,
+        });
+
+        // When the user sends the expense from the More menu
+        await selectFromMoreMenu(action);
+
+        // Then the flow starts for the picked destination with the billing data it checks and the ID of the leftover draft it has to clear
+        expect(createDraftTransactionAndNavigateToParticipantSelector).toHaveBeenCalledWith(
+            expect.objectContaining({
+                introSelected: INTRO_SELECTED,
+                userBillingGracePeriodEnds: {[billingGracePeriodKey]: {value: 999}},
+                amountOwed: 5000,
+                ownerBillingGracePeriodEnd: 1234567890,
+                draftTransactionIDs: [TEST_TRANSACTION_ID],
+            }),
+        );
+        expect(jest.mocked(createDraftTransactionAndNavigateToParticipantSelector).mock.lastCall?.[0].submitDestination).toBe(submitDestination);
+    });
+
+    it.each([
+        {
+            name: 'a member of a workspace whose owner is past due',
+            setBillingData: () => Onyx.set(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${mockDefaultExpensePolicy.ownerAccountID}`, {value: 1}),
+        },
+        {
+            name: 'a workspace owner who is past due',
+            setBillingData: () => Onyx.multiSet({[ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: 1, [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: 5000}),
+        },
+    ])('opens the restricted page instead of duplicating for $name', async ({setBillingData}) => {
+        // Given billing data that restricts the workspace the copy would go to
+        await setBillingData();
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+
+        // When the user picks Duplicate
+        await selectFromMoreMenu(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DUPLICATE);
+
+        // Then the restricted page opens and no copy is made, because the workspace can't take new expenses until the bill is paid
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(TEST_DEFAULT_POLICY_ID));
+        expect(duplicateExpenseTransaction).not.toHaveBeenCalled();
+        navigateSpy.mockRestore();
+    });
+
+    it.each([
+        {action: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD, outcome: changeMoneyRequestHoldStatus},
+        {action: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REMOVE_HOLD, outcome: changeMoneyRequestHoldStatus},
+        {action: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT, outcome: initSplitExpense},
+        {action: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT, outcome: rejectMoneyRequestReason},
+        {action: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SEND_TO_SOMEONE, outcome: createDraftTransactionAndNavigateToParticipantSelector},
+        {action: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SEND_TO_EMPLOYER, outcome: createDraftTransactionAndNavigateToParticipantSelector},
+    ])('runs More > $action only once the menu has hidden', async ({action, outcome}) => {
+        // Given an expense whose explanations were already dismissed
+        await Onyx.multiSet({[ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: true, [ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: true});
+        const {promise: menuHidden, resolve: finishHidingMenu} = Promise.withResolvers<void>();
+
+        // When the menu runs the action at the press and is still on screen
+        await selectFromMoreMenu(action, menuHidden);
+
+        // Then nothing has run yet, because on iOS a page or modal opened over a closing menu can freeze the app
+        expect(mockCapturedDropdownOptions.at(0)?.shouldPassMenuHidden).toBe(true);
+        expect(outcome).not.toHaveBeenCalled();
+
+        // When the explanations are reset before the menu has hidden
+        await act(async () => {
+            await Onyx.multiSet({[ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION]: false, [ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION]: false});
+            finishHidingMenu();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the action runs without an explanation, because the explanations were dismissed when the user pressed
+        expect(outcome).toHaveBeenCalledTimes(1);
+        expect(mockShowHoldSubmitterEducationalModal).not.toHaveBeenCalled();
+        expect(mockShowHoldOrRejectEducationalModal).not.toHaveBeenCalled();
+    });
+
+    it('explains why a per diem expense cannot be duplicated only once the menu has hidden', async () => {
+        // Given a per diem expense from another workspace than the default one, so Duplicate closes the menu instead of making a copy
+        const defaultUseOnyx = mockedUseOnyx.getMockImplementation();
+        mockedUseOnyx.mockImplementation((key, ...args) => {
+            if (key === `${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`) {
+                return [{...transaction, iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM}, {status: 'loaded'}];
+            }
+            return defaultUseOnyx?.(key, ...args) ?? [undefined, {status: 'loaded'}];
+        });
+        const {promise: menuHidden, resolve: finishHidingMenu} = Promise.withResolvers<void>();
+
+        // When the user picks Duplicate and the menu is still on screen
+        await selectFromMoreMenu(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DUPLICATE, menuHidden);
+
+        // Then the explanation waits, because on iOS a modal opened over a closing menu can freeze the app
+        expect(mockCapturedDropdownOptions.at(0)?.shouldPassMenuHidden).toBe(true);
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            finishHidingMenu();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the explanation opens
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
     });
 });

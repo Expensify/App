@@ -56,7 +56,6 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {ReportsSplitNavigatorParamList, RightModalNavigatorParamList} from '@libs/Navigation/types';
-import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {sortAndSectionPopoverMenuItems, TRANSACTION_MORE_MENU_SECTIONS} from '@libs/PopoverMenuSections';
 import {getOriginalMessage, getTrackExpenseActionableWhisper, isMoneyRequestAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {getTransactionThreadPrimaryAction} from '@libs/ReportPrimaryActionUtils';
@@ -98,10 +97,10 @@ import type {ValueOf} from 'type-fest';
 
 import {useRoute} from '@react-navigation/native';
 import {shouldFailAllRequestsSelector} from '@selectors/Network';
-import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import {billingRestrictionPolicySelector, createFilteredPoliciesInfoSelector, createHasWorkspaceToSubmitToSelector} from '@selectors/Policy';
-import {validTransactionDraftsSelector} from '@selectors/TransactionDraft';
+import {validTransactionDraftIDsSelector, validTransactionDraftsSelector} from '@selectors/TransactionDraft';
 import React, {useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -178,26 +177,15 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     // Collection Onyx subscriptions (isolated here to prevent parent header re-renders)
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const rawTransactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction?.transactionID}`];
-    const [transactionDrafts] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftsSelector});
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
 
     // NVP subscriptions
-    const [dismissedRejectUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
-    const [dismissedHoldUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION);
     const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [shouldFailAllRequests] = useOnyx(ONYXKEYS.NETWORK, {selector: shouldFailAllRequestsSelector});
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const splitEffectivePolicy = useSplitEffectivePolicy(report, undefined, transaction);
     const personalPolicy = usePersonalPolicy();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(policy);
-    const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
 
     const activePolicy = useActivePolicy();
     const lastWorkspaceNumber = useLastWorkspaceNumber();
@@ -206,7 +194,6 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const filteredPoliciesInfoSelector = createFilteredPoliciesInfoSelector(currentUserEmail);
     const [filteredPoliciesInfo] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: filteredPoliciesInfoSelector});
     const [preferredPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(preferredPolicyID)}`, {selector: billingRestrictionPolicySelector});
-    const draftTransactionIDs = Object.keys(transactionDrafts ?? {});
 
     // Custom hooks
     const defaultExpensePolicy = useDefaultExpensePolicy();
@@ -295,22 +282,29 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             quickAction,
             recentWaypoints,
             policyRecentlyUsedCurrencies,
-            conciergeChat,
+            conciergeReportID,
             duplicateTargetPolicyCategories,
             duplicateTargetPolicyTags,
             duplicateTargetPolicyDraft,
             onboarding,
+            transactionDraftsCollection,
+            introSelected,
         ] = await Onyx.multiGet([
             ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
             ONYXKEYS.NVP_RECENT_WAYPOINTS,
             ONYXKEYS.RECENTLY_USED_CURRENCIES,
-            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+            ONYXKEYS.CONCIERGE_REPORT_ID,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
             `${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
             ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+            ONYXKEYS.NVP_INTRO_SELECTED,
         ]);
+        const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
         const isSelfTourViewed = hasSeenTourSelector(onboarding);
+        const transactionDrafts = validTransactionDraftsSelector(transactionDraftsCollection);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         const targetPolicyTags = duplicateTargetPolicyTags ?? {};
 
         const optimisticChatReportID = generateReportID();
@@ -319,7 +313,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
 
         for (const item of transactions) {
             const existingTransactionID = getExistingTransactionID(item.linkedTrackedExpenseReportAction);
-            const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;
+            const existingTransactionDraft = existingTransactionID ? transactionDrafts[existingTransactionID] : undefined;
 
             duplicateTransactionAction({
                 isVendorMatchingBetaEnabled,
@@ -338,7 +332,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                 targetPolicyCategories: activePolicyCategoriesMap,
                 targetReport: duplicateTargetReport,
                 existingTransactionDraft,
-                optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
+                optimisticTransactionDraft: transactionDrafts[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 personalDetails,
                 recentWaypoints,
                 targetPolicyTags,
@@ -357,7 +351,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
         }
     };
 
-    const dismissModalAndUpdateUseHold = () => {
+    const dismissModalAndUpdateUseHold = (isTrackIntentUser: boolean, shouldFailAllRequests: boolean) => {
         setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
         if (parentReportAction) {
             changeMoneyRequestHoldStatus({
@@ -377,7 +371,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
         }
     };
 
-    const dismissRejectModalBasedOnAction = (rejectModalAction: RejectModalAction) => {
+    const dismissRejectModalBasedOnAction = (rejectModalAction: RejectModalAction, isTrackIntentUser?: boolean) => {
         if (rejectModalAction === CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD) {
             dismissRejectUseExplanation();
             if (parentReportAction) {
@@ -438,26 +432,35 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     // Shared params for converting a self-tracked expense through the participant selector, used by both
     // "Send to someone" (friend) and "Submit to my employer" (employer) menu actions. Mirrors the Inbox
     // track-expense whisper flow (see ChatActionableButtons' baseDraftTransactionParams).
-    const sendTrackedExpenseParams = {
-        reportID: parentReport?.reportID,
-        actionName: CONST.IOU.ACTION.SUBMIT,
-        reportActionID: getTrackExpenseActionableWhisper(transaction?.transactionID, parentReport?.reportID, parentReportActions)?.reportActionID,
-        reportActions: parentReportActions,
-        introSelected,
-        draftTransactionIDs,
-        activePolicy,
-        userBillingGracePeriodEnds,
-        amountOwed,
-        ownerBillingGracePeriodEnd,
-        restrictedPreferredPolicy: isRestrictedToPreferredPolicy ? preferredPolicy : undefined,
-        isRestrictedPolicyCreation,
-        showRestrictedPolicyCreationModal,
-        transaction,
-        currentUserAccountID: accountID,
-        currentUserEmail: currentUserEmail ?? '',
-        currentUserLocalCurrency: localCurrencyCode ?? CONST.CURRENCY.USD,
-        filteredPoliciesCount: filteredPoliciesInfo?.filteredPoliciesCount ?? 0,
-        firstPolicy: filteredPoliciesInfo?.firstPolicy,
+    const getSendTrackedExpenseParams = async () => {
+        const [introSelected, transactionDraftsCollection, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet([
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+        ]);
+        return {
+            reportID: parentReport?.reportID,
+            actionName: CONST.IOU.ACTION.SUBMIT,
+            reportActionID: getTrackExpenseActionableWhisper(transaction?.transactionID, parentReport?.reportID, parentReportActions)?.reportActionID,
+            reportActions: parentReportActions,
+            introSelected,
+            draftTransactionIDs: validTransactionDraftIDsSelector(transactionDraftsCollection),
+            activePolicy,
+            userBillingGracePeriodEnds,
+            amountOwed,
+            ownerBillingGracePeriodEnd,
+            restrictedPreferredPolicy: isRestrictedToPreferredPolicy ? preferredPolicy : undefined,
+            isRestrictedPolicyCreation,
+            showRestrictedPolicyCreationModal,
+            transaction,
+            currentUserAccountID: accountID,
+            currentUserEmail: currentUserEmail ?? '',
+            currentUserLocalCurrency: localCurrencyCode ?? CONST.CURRENCY.USD,
+            filteredPoliciesCount: filteredPoliciesInfo?.filteredPoliciesCount ?? 0,
+            firstPolicy: filteredPoliciesInfo?.firstPolicy,
+        };
     };
 
     const secondaryActionsImplementation: Partial<
@@ -468,10 +471,22 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             icon: expensifyIcons.Stopwatch,
             value: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.HOLD,
-            onSelected: () => {
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden) => {
                 if (!parentReportAction) {
                     throw new Error('Parent action does not exist');
                 }
+
+                // Read Onyx before the menu hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
+                const [dismissedHoldUseExplanation, dismissedRejectUseExplanation, introSelected, network] = await Onyx.multiGet([
+                    ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION,
+                    ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION,
+                    ONYXKEYS.NVP_INTRO_SELECTED,
+                    ONYXKEYS.NETWORK,
+                ]);
+                const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
+                const shouldFailAllRequests = shouldFailAllRequestsSelector(network);
+                await menuHidden;
 
                 if (isDelegateAccessRestricted) {
                     showDelegateNoAccessModal();
@@ -496,9 +511,9 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                         rules,
                     });
                 } else if (shouldShowHoldEducationalModal) {
-                    showHoldSubmitterEducationalModal({isDM: isParentChatReportDM}).finally(dismissModalAndUpdateUseHold);
+                    showHoldSubmitterEducationalModal({isDM: isParentChatReportDM}).finally(() => dismissModalAndUpdateUseHold(isTrackIntentUser, shouldFailAllRequests));
                 } else {
-                    showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD));
+                    showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD, isTrackIntentUser));
                 }
             },
         },
@@ -507,10 +522,15 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             icon: expensifyIcons.Stopwatch,
             value: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REMOVE_HOLD,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REMOVE_HOLD,
-            onSelected: () => {
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden) => {
                 if (!parentReportAction) {
                     throw new Error('Parent action does not exist');
                 }
+
+                const introSelected = await Onyx.get(ONYXKEYS.NVP_INTRO_SELECTED);
+                const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
+                await menuHidden;
 
                 if (isDelegateAccessRestricted) {
                     showDelegateNoAccessModal();
@@ -538,7 +558,11 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             icon: expensifyIcons.ArrowSplit,
             value: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.SPLIT,
-            onSelected: () => {
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden) => {
+                const selfDMReportID = await Onyx.get(ONYXKEYS.SELF_DM_REPORT_ID);
+                await menuHidden;
+
                 initSplitExpense(transaction, report, splitEffectivePolicy, selfDMReportID, restrictedActionPolicyID, personalPolicy?.outputCurrency, getCurrencyDecimals, getCurrencySymbol);
             },
         },
@@ -560,7 +584,15 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             iconFill: isDuplicateActive ? undefined : theme.icon,
             value: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DUPLICATE,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.DUPLICATE_EXPENSE,
-            onSelected: () => {
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden) => {
+                const [ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed] = await Onyx.multiGet([
+                    ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                    ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                    ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                ]);
+                await menuHidden;
+
                 if (duplicateTargetPolicy && shouldRestrictUserBillableActions(duplicateTargetPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
                     dropdownMenuRef.current?.setIsMenuVisible(false);
                     Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(duplicateTargetPolicy.id));
@@ -727,7 +759,11 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             icon: expensifyIcons.ThumbsDown,
             value: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.REJECT,
-            onSelected: () => {
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden) => {
+                const dismissedRejectUseExplanation = await Onyx.get(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
+                await menuHidden;
+
                 if (isDelegateAccessRestricted) {
                     showDelegateNoAccessModal();
                     return;
@@ -776,7 +812,11 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             icon: expensifyIcons.Send,
             value: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SEND_TO_SOMEONE,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.SEND_TO_SOMEONE,
-            onSelected: () => {
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden) => {
+                const sendTrackedExpenseParams = await getSendTrackedExpenseParams();
+                await menuHidden;
+
                 if (isDelegateAccessRestricted) {
                     showDelegateNoAccessModal();
                     return;
@@ -790,7 +830,11 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             icon: expensifyIcons.Building,
             value: CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SEND_TO_EMPLOYER,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.SEND_TO_EMPLOYER,
-            onSelected: () => {
+            shouldPassMenuHidden: true,
+            onSelected: async (menuHidden) => {
+                const sendTrackedExpenseParams = await getSendTrackedExpenseParams();
+                await menuHidden;
+
                 if (isDelegateAccessRestricted) {
                     showDelegateNoAccessModal();
                     return;
