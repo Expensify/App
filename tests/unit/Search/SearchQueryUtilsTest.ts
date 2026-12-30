@@ -16,6 +16,7 @@ import {
     buildFilterQueryWithSortDefaults,
     buildFilterValuesString,
     buildQueryStringFromFilterFormValues,
+    buildSearchBoxTextQueryJSON,
     buildSearchQueryJSON,
     buildSearchQueryString,
     buildUserReadableQueryString,
@@ -71,7 +72,7 @@ import {
     buildQueryStringWithResetFilters,
     getDisplayDefaultQueryJSON,
 } from '@src/libs/SearchQueryUtils';
-import {getKeywordQueryForSearchInput, isSearchTextReadAsReportID} from '@src/libs/SearchQueryValueUtils';
+import {getKeywordQueryForSearchInput} from '@src/libs/SearchQueryValueUtils';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -7124,19 +7125,35 @@ describe('SearchQueryUtils', () => {
         });
 
         it.each([
-            {text: 'R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expected: true},
-            {text: ' R00321AGdhZN  R00XfZH8CO33 ', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expected: true},
-            {text: 'R00321AGdhZN lunch', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expected: false},
-            {text: '"R00321AGdhZN"', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expected: false},
-            {text: '', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expected: false},
-            {text: 'R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, expected: false},
-        ])('reads search box text "$text" in a $searchType search as a report filter: $expected', ({text, searchType, expected}) => {
-            // Given text submitted from the search box, which clears itself once the text becomes the Report ID filter
-            // When it is checked against the parser's rule for bare short report references
-            const result = isSearchTextReadAsReportID(text, searchType);
+            {text: 'R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN'], expectedKeywords: []},
+            {text: 'R00321AGdhZN R00XfZH8CO33', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN', 'R00XfZH8CO33'], expectedKeywords: []},
+            {text: 'R00321AGdhZN "team dinner"', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN'], expectedKeywords: ['team dinner']},
+            {text: 'type:foo R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN'], expectedKeywords: ['type:foo']},
+            {text: 'R00321AGdhZN lunch', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: [], expectedKeywords: ['R00321AGdhZN', 'lunch']},
+            {text: '"R00321AGdhZN"', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: [], expectedKeywords: ['R00321AGdhZN']},
+            {text: 'R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, expectedReportIDs: [], expectedKeywords: ['R00321AGdhZN']},
+        ])('parses search box text $text in a $searchType search as it is submitted', ({text, searchType, expectedReportIDs, expectedKeywords}) => {
+            // Given text submitted from the search box, which keeps only its keywords once its references become the Report ID filter
+            // When it is parsed the way it is submitted
+            const result = buildSearchBoxTextQueryJSON(text, searchType);
 
-            // Then only an expense search whose every word is a bare short reference is read as a report filter
-            expect(result).toBe(expected);
+            // Then bare short references become a report filter, as the parser decides, even next to quoted or escaped words
+            const getValues = (key: string) => result?.flatFilters.filter((filter) => filter.key === key).flatMap((filter) => filter.filters.map(({value}) => value.toString())) ?? [];
+            expect(getValues(CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)).toEqual(expectedReportIDs);
+            expect(getValues(CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)).toEqual(expectedKeywords);
+        });
+
+        it('replaces a report filter with a short report reference typed next to a quoted phrase', () => {
+            // Given an expense search with a report filter of short references
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN');
+
+            // When another reference is typed next to a quoted phrase, which the parser still reads as a report filter
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('R00XfZH8CO33 "team dinner"', currentQueryJSON)) : undefined;
+
+            // Then the new reference replaces the old one, since both reports would have to match and two different reports match no expense
+            expect(result?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)).toEqual([
+                {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00XfZH8CO33'}]},
+            ]);
         });
 
         it('searches a short report reference typed into the expense search box as a report filter', () => {

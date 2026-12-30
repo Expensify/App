@@ -45,21 +45,16 @@ function isKeywordReadAsReportID(keyword: string, searchType: SearchQueryJSON['t
     );
 }
 
-/** Whether the parser reads text submitted from the search box as a report filter, which it does when every word is a short report reference */
-function isSearchTextReadAsReportID(text: string, searchType: SearchQueryJSON['type'] | undefined) {
-    const words = text.trim().split(/\s+/).filter(Boolean);
-    return words.length > 0 && words.every((word) => isKeywordReadAsReportID(word, searchType));
-}
-
 /**
- * Whether text submitted from the search box replaces the report filter of the search. Text read as a report filter
- * replaces one clause of positive short references, the kind it makes, since both clauses would have to match and two
- * different reports match no expense. A Report ID chosen in Filters looks the same, so keywords or an empty box leave
- * the filter alone. Another clause, such as a `-reportID:` exclusion, makes the filter more than the box could have
- * typed, so it is kept too.
+ * Whether text submitted from the search box replaces the report filter of the search. The text is passed parsed as it
+ * is submitted, since the parser decides which of its words become a report filter. Text with a report filter replaces
+ * one clause of positive short references, the kind it makes, since both clauses would have to match and two different
+ * reports match no expense. A Report ID chosen in Filters looks the same, so keywords or an empty box leave the filter
+ * alone. Another clause, such as a `-reportID:` exclusion, makes the filter more than the box could have typed, so it is
+ * kept too.
  */
-function isReportFilterReplacedByText(text: string, queryJSON: Pick<SearchQueryJSON, 'type' | 'flatFilters'>) {
-    if (!isSearchTextReadAsReportID(text, queryJSON.type)) {
+function isReportFilterReplacedByText(textQueryJSON: Pick<SearchQueryJSON, 'flatFilters'> | undefined, queryJSON: Pick<SearchQueryJSON, 'type' | 'flatFilters'>) {
+    if (!textQueryJSON?.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)) {
         return false;
     }
     const reportIDGroups = queryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID);
@@ -85,13 +80,4 @@ function getKeywordQueryForSearchInput(keywords: string[], searchType: SearchQue
     return keywordQuery;
 }
 
-export {
-    getExcludedViolationsSegment,
-    getKeywordQueryForSearchInput,
-    isKeywordReadAsReportID,
-    isReportFilterReplacedByText,
-    isSearchTextReadAsReportID,
-    sanitizeFilterValue,
-    sanitizeSearchValue,
-    sanitizeTagParentValue,
-};
+export {getExcludedViolationsSegment, getKeywordQueryForSearchInput, isKeywordReadAsReportID, isReportFilterReplacedByText, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue};

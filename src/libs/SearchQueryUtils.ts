@@ -3259,9 +3259,15 @@ function traverseAndUpdatedQuery(
     return standardQuery;
 }
 
+/** Parses text from the search box as it is submitted, since the parser decides which of its words become a report filter */
+function buildSearchBoxTextQueryJSON(text: string, searchType: SearchQueryJSON['type']) {
+    return buildSearchQueryJSON(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE}:${searchType} ${escapeKeyword(text)}`);
+}
+
 function getKeywordQueryWithCurrentSearchContext(queryString: SearchQueryString, currentQueryJSON: Readonly<SearchQueryJSON>): SearchQueryString {
     const {KEYWORD, REPORT_ID} = CONST.SEARCH.SYNTAX_FILTER_KEYS;
-    const ownedKeys = new Set<string>([KEYWORD, ...(isReportFilterReplacedByText(queryString, currentQueryJSON) ? [REPORT_ID] : [])]);
+    const isReportFilterReplaced = isReportFilterReplacedByText(buildSearchBoxTextQueryJSON(queryString, currentQueryJSON.type), currentQueryJSON);
+    const ownedKeys = new Set<string>([KEYWORD, ...(isReportFilterReplaced ? [REPORT_ID] : [])]);
     const currentFiltersWithoutKeywords = currentQueryJSON.flatFilters.filter((filter) => !ownedKeys.has(filter.key));
     const currentQueryString = buildSearchQueryString({...currentQueryJSON, flatFilters: currentFiltersWithoutKeywords});
     return `${currentQueryString} ${escapeKeyword(queryString)}`;
@@ -3895,6 +3901,7 @@ function getAllMatchingReportQuery(queryJSON: SearchQueryJSON, excludedTransacti
 }
 
 export {
+    buildSearchBoxTextQueryJSON,
     canEditShownSearchTable,
     getValidGroupBy,
     getAllMatchingReportQuery,
