@@ -14528,6 +14528,7 @@ ${reportName}`,
         members: {
             title: 'Μέλη',
             accountMergeRequestDenied: 'Η συγχώνευση λογαριασμού απορρίφθηκε.',
+            accountMergeRequestApproved: 'Η συγχώνευση λογαριασμού εγκρίθηκε.',
             findMember: 'Εύρεση μέλους',
             addMember: 'Προσθήκη μέλους',
             emptyMembers: {

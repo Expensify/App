@@ -19,7 +19,6 @@ import {
     createFilteredOptionList,
     createOption,
     createOptionFromReport,
-    doesReportMatchSearchTerms,
     filterAndOrderOptions,
     filterReports,
     filterSelfDMChat,
@@ -46,6 +45,7 @@ import {
     recentReportComparator,
 } from '@libs/OptionsListUtils';
 import {getCurrentUserSearchTerms, getPersonalDetailSearchTerms} from '@libs/OptionsListUtils/searchMatchUtils';
+import {doesReportMatchPreparedTerms, prepareSearchTerms} from '@libs/OptionsListUtils/searchTextCache';
 import {canCreateTaskInReport, canUserPerformWriteAction, isCanceledTaskReport} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
@@ -8348,7 +8348,7 @@ describe('OptionsListUtils', () => {
         });
     });
 
-    describe('doesReportMatchSearchTerms()', () => {
+    describe('doesReportMatchPreparedTerms()', () => {
         const report: SearchOption<Report> = {
             reportID: 'email',
             keyForList: 'email',
@@ -8360,7 +8360,7 @@ describe('OptionsListUtils', () => {
         it('matches an email query against an email address', () => {
             // Given a report with a matching email address
             // When the query is an email search
-            const doesMatch = doesReportMatchSearchTerms(report, ['person@'], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(report, prepareSearchTerms(['person@']), translateLocal);
 
             // Then the report matches
             expect(doesMatch).toBe(true);
@@ -8376,7 +8376,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the query uses the same accented name in uppercase
-            const doesMatch = doesReportMatchSearchTerms(groupReport, ['JOSÉ'], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(groupReport, prepareSearchTerms(['JOSÉ']), translateLocal);
 
             // Then the group report matches
             expect(doesMatch).toBe(true);
@@ -8398,7 +8398,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the query uses that participant name
-            const doesMatch = doesReportMatchSearchTerms(groupReport, [displayName], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(groupReport, prepareSearchTerms([displayName]), translateLocal);
 
             // Then the group report matches
             expect(doesMatch).toBe(true);
@@ -8413,7 +8413,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the query is the localized word the current user uses to refer to themselves
-            const doesMatch = doesReportMatchSearchTerms(selfDMReport, [searchTerm], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(selfDMReport, prepareSearchTerms([searchTerm]), translateLocal);
 
             // Then the self DM matches, so it shows up in pickers like New chat
             expect(doesMatch).toBe(true);
