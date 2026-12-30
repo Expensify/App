@@ -102,7 +102,8 @@ function ChatMessageContent({
                 />
             ) : (
                 <View style={displayAsGroup && hasBeenFlagged ? styles.blockquote : {}}>
-                    {getFlightBookingCardData(action) === undefined ? (
+                    {/* A message moderation has hidden shows as hidden, so its card stays hidden too */}
+                    {getFlightBookingCardData(action) === undefined || isHidden ? (
                         reportActionItemMessage
                     ) : (
                         <FlightBookingMessage
