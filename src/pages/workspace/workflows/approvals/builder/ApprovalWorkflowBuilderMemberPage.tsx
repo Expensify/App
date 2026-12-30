@@ -54,9 +54,11 @@ function ApprovalWorkflowBuilderMemberPage({policy, route}: ApprovalWorkflowBuil
     const formRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
     const context = approvalWorkflow?.memberWorkflow;
-    const hasChanges = !!approvalWorkflow && hasMemberApprovalWorkflowChanges(approvalWorkflow);
+    // What a save would write. From Simple it has no conditions, even while the draft still holds them.
+    const workflowToSave = approvalWorkflow && {...approvalWorkflow, approvers: getApproversToSave(approvalWorkflow.approvers)};
+    const hasChanges = !!workflowToSave && hasMemberApprovalWorkflowChanges(workflowToSave);
     const requiresUpgrade = !!context && (context.isConfirmed || hasChanges) && !isControlPolicy(policy) && (!context.destination || !context.destination.isDefault);
-    const hasUnsafeLegacyDestination = !shouldUseApprovalWorkflowRules && !!approvalWorkflow && hasUnsafeLegacyMemberWorkflowChanges(approvalWorkflow, policy);
+    const hasUnsafeLegacyDestination = !shouldUseApprovalWorkflowRules && !!workflowToSave && hasUnsafeLegacyMemberWorkflowChanges(workflowToSave, policy);
     const isPermissionDenied =
         !!policy &&
         (!canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS) ||
@@ -72,10 +74,9 @@ function ApprovalWorkflowBuilderMemberPage({policy, route}: ApprovalWorkflowBuil
         isPermissionDenied;
 
     const saveWorkflow = async () => {
-        if (shouldShowNotFoundView || hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade) || !approvalWorkflow || !context) {
+        if (shouldShowNotFoundView || hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade) || !approvalWorkflow || !workflowToSave || !context) {
             return;
         }
-        const workflowToSave = {...approvalWorkflow, approvers: getApproversToSave(approvalWorkflow.approvers)};
         if (!validateApprovalBuilderWorkflow(workflowToSave)) {
             return;
         }

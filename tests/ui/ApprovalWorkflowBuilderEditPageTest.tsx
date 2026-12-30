@@ -704,6 +704,51 @@ describe('ApprovalWorkflowBuilderEditPage', () => {
             options?.afterTransition?.();
         }
 
+        it.each([false, true])('counts dropping the conditions as a change from a member profile (Carol shared with another member: %s)', async (isCarolShared) => {
+            // Given Bob's profile shows Carol's chain, where reports over 1000.00 also go to Alice, saved that way on the legacy backend
+            const approvers: Approver[] = [
+                {email: CAROL_EMAIL, displayName: 'carol'},
+                {email: ALICE_EMAIL, displayName: 'alice', overLimitAmount: 100000},
+            ];
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                    employeeList: {
+                        [CAROL_EMAIL]: {approvalLimit: 100000, overLimitForwardsTo: ALICE_EMAIL},
+                        ...(isCarolShared ? {[ALICE_EMAIL]: {submitsTo: CAROL_EMAIL}} : {}),
+                    },
+                });
+                await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
+                    ...INITIAL_APPROVAL_WORKFLOW,
+                    action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                    members: [{email: BOB_EMAIL, displayName: 'bob'}],
+                    approvers,
+                    originalApprovers: approvers,
+                    memberWorkflow: {policyID: POLICY_ID, member: {email: BOB_EMAIL, displayName: 'bob'}, isConfirmed: false},
+                });
+            });
+            renderEditPage({...mockRoute, params: {...mockRoute.params, memberToMove: BOB_EMAIL}});
+            await waitForBatchedUpdatesWithAct();
+            const getSaveButton = () => screen.getByRole('button', {name: translateLocal('workflowsApprovalPanel.saveWorkflow')});
+            expect(getSaveButton()).toBeDisabled();
+
+            // When the admin switches to Simple, which saves every step without its condition
+            fireEvent.press(screen.getByRole(CONST.ROLE.TAB, {name: new RegExp(translateLocal('workflowsApprovalPanel.simple'))}));
+            await waitForBatchedUpdatesWithAct();
+
+            if (isCarolShared) {
+                // Then Save stays disabled, since dropping the condition would also reroute the other member's reports
+                expect(getSaveButton()).toBeDisabled();
+                return;
+            }
+
+            // Then Save is enabled, and pressing it warns about the conditions before saving
+            expect(getSaveButton()).not.toBeDisabled();
+            fireEvent.press(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow')));
+            await waitForBatchedUpdatesWithAct();
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: translateLocal('workflowsApprovalPanel.removeAdvancedSettingsTitle')}));
+            expect(Navigation.goBack).toHaveBeenCalledTimes(1);
+        });
+
         it('lets the admin press Save with an empty step, and points at the step instead of saving', async () => {
             // Given Alice's workflow has a second step with no approver yet
             await resumeEditWithApprovers([aliceApprover, {email: '', displayName: ''}]);
