@@ -8531,6 +8531,7 @@ describe('updateSplitTransactions', () => {
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
+            reportTransactionsAndViolations: undefined,
             allReportNameValuePairsList: {
                 ...allReportNameValuePairs,
                 [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${splitTransaction1?.reportID}`]: splitReportNameValuePairs,

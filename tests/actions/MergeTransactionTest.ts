@@ -272,7 +272,7 @@ describe('mergeTransactionRequest', () => {
             reportID: targetExpenseReport.reportID,
         };
         const targetTransactionThreadParentReportNameValuePairs = {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expensify_text_title: {
                 fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
                 name: 'Title',

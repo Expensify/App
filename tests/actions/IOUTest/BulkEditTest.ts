@@ -3045,7 +3045,7 @@ describe('actions/IOU/BulkEdit', () => {
                 getCurrencySymbol: getCurrencySymbolLocal,
                 rules: undefined,
                 reportNameValuePairs: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`]: {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]},
                 },
             });
