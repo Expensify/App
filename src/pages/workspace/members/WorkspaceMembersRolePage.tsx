@@ -102,14 +102,20 @@ function WorkspaceMembersRolePage({policy, route}: WorkspaceMembersRolePageProps
             return;
         }
 
-        startWithLoading(() => {
-            if (loginsToUpdate.length > 0) {
-                updateWorkspaceMembersRole(policy, loginsToUpdate, accountIDsToUpdate, selectedRole);
-            }
-
+        const finishAndGoBack = () => {
             hasSaved.current = true;
             clearMembersSelectedForRoleChange(policyID);
             goBackIfFocused(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID));
+        };
+
+        if (!loginsToUpdate.length) {
+            finishAndGoBack();
+            return;
+        }
+
+        startWithLoading(() => {
+            updateWorkspaceMembersRole(policy, loginsToUpdate, accountIDsToUpdate, selectedRole);
+            finishAndGoBack();
         });
     };
 

@@ -71,6 +71,9 @@ function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMemb
     const selectedMembersOfficeIDs = new Set(selectedMembers.map((member) => member.officeID));
     const officeID = chosenOfficeID ?? (selectedMembersOfficeIDs.size === 1 ? [...selectedMembersOfficeIDs].at(0) : undefined);
 
+    // Members already in the chosen office are left out, so a member following the primary office keeps following it
+    const accountIDsToUpdate = selectedMembers.filter((member) => member.officeID !== officeID).map((member) => member.accountID);
+
     const navigateBackToMembers = () => {
         Navigation.goBack(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID));
     };
@@ -79,9 +82,6 @@ function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMemb
         if (!officeID || !selectedAccountIDs?.length) {
             return;
         }
-
-        // Members already in the chosen office are left out, so a member following the primary office keeps following it
-        const accountIDsToUpdate = selectedMembers.filter((member) => member.officeID !== officeID).map((member) => member.accountID);
         if (accountIDsToUpdate.length) {
             updateEmployeeOfficeLocation(policy, accountIDsToUpdate, officeID, personalDetails);
         }
@@ -128,7 +128,7 @@ function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMemb
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeOfficeLocation}
-                        shouldShowLoadingImmediatelyOnPress
+                        shouldShowLoadingImmediatelyOnPress={accountIDsToUpdate.length > 0}
                         isDisabled={!officeID}
                     >
                         <Button.KeyboardShortcut />

@@ -339,6 +339,10 @@ const openPage = async ({screenName, params, policyData, onyxData, makeChange}: 
                         component={WorkArrangementScreen}
                     />
                     <Stack.Screen
+                        name={SCREENS.WORKSPACE.INVITE_WORK_ARRANGEMENT}
+                        component={WorkArrangementScreen}
+                    />
+                    <Stack.Screen
                         name={SCREENS.WORKSPACE.MEMBERS_CHANGE_WORK_ARRANGEMENT}
                         component={WorkspaceMembersChangeWorkArrangementPage}
                     />
@@ -441,6 +445,7 @@ describe('Workspace settings buttons spinner', () => {
         it('shows the spinner before the save starts and saves once', async () => {
             // Given the page with a change to save
             await openPage(spinnerCase);
+            expect(isSpinning()).toBe(false);
 
             // When the user presses the button twice, with the timers stopped so that the save can't start yet
             stopTimers();
@@ -456,7 +461,10 @@ describe('Workspace settings buttons spinner', () => {
             await restartTimers();
             expect(mockAction).toHaveBeenCalledTimes(1);
         });
+    });
 
+    // The failed owner change page is left out, because it closes before it does anything that can throw
+    describe.each([...SAVE_CASES, COPY_CASE].filter(({name}) => name !== 'Failed owner change'))('$name', (spinnerCase) => {
         it('clears the spinner when the save throws, so the user can try again', async () => {
             // Given a save that throws the first time
             const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
@@ -471,6 +479,10 @@ describe('Workspace settings buttons spinner', () => {
             // Then the failure is logged and the spinner is gone
             await waitFor(() => expect(alertSpy).toHaveBeenCalledTimes(1));
             await waitFor(() => expect(isSpinning()).toBe(false));
+
+            // And a second press saves
+            pressButton(spinnerCase);
+            await waitFor(() => expect(mockAction).toHaveBeenCalledTimes(2));
         });
     });
 
@@ -514,13 +526,18 @@ describe('Workspace settings buttons spinner', () => {
     };
 
     it.each([
-        {name: 'Require fields', changes: {makeChange: undefined}},
-        {name: 'Prohibited expenses', changes: {makeChange: undefined}},
-        {name: 'Commuter exclusions', changes: {makeChange: undefined}},
-        {name: 'Tax value', changes: {makeChange: undefined}},
-    ])('$name closes right away without a spinner when nothing changed', async ({name, changes}) => {
+        'Require fields',
+        'Prohibited expenses',
+        'Commuter exclusions',
+        'Tax value',
+        'Office of a member',
+        'Office of the selected members',
+        'Work arrangement of a member',
+        'Work arrangement of the selected members',
+        'Role of the selected members',
+    ])('%s closes right away without a spinner when nothing changed', async (name) => {
         // Given the page without a change
-        const spinnerCase = {...findCase(name), ...changes};
+        const spinnerCase = {...findCase(name), makeChange: undefined};
         await openPage(spinnerCase);
 
         // When the user presses the button, with the timers stopped so that a spinner would stay
@@ -528,9 +545,50 @@ describe('Workspace settings buttons spinner', () => {
         pressButton(spinnerCase);
 
         // Then the page closes at once, because there is nothing to wait for
+        expect(isSpinning()).toBe(false);
         expect(goBackSpy).toHaveBeenCalledTimes(1);
         await restartTimers();
         expect(mockAction).not.toHaveBeenCalled();
+    });
+
+    it('Work arrangement of an invite closes right away without a spinner', async () => {
+        // Given the same page opened while inviting a member, with another arrangement picked
+        const spinnerCase: SpinnerCase = {...findCase('Work arrangement of a member'), screenName: SCREENS.WORKSPACE.INVITE_WORK_ARRANGEMENT, params: undefined};
+        await openPage(spinnerCase);
+
+        // When the user confirms, with the timers stopped so that a spinner would stay
+        stopTimers();
+        pressButton(spinnerCase);
+
+        // Then the page closes at once and the draft has the new arrangement, because storing a draft is instant
+        expect(isSpinning()).toBe(false);
+        expect(goBackSpy).toHaveBeenCalledTimes(1);
+        await restartTimers();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_WORK_ARRANGEMENT_DRAFT}${POLICY_ID}`)).toBe(true);
+    });
+
+    it('Commuter exclusions shows the spinner and saves once for Enter in the distance field and the button', async () => {
+        // Given a new fixed distance
+        const spinnerCase = {
+            ...findCase('Commuter exclusions'),
+            makeChange: async () => {
+                await pressText(translate('workspace.distanceRates.commuterExclusions.optionFixedDistanceTitle'))();
+                fireEvent.changeText(screen.getByDisplayValue(''), '10');
+                await waitForBatchedUpdatesWithAct();
+            },
+        };
+        await openPage(spinnerCase);
+
+        // When the user presses Enter in the field and then the button, before the save has started
+        stopTimers();
+        fireEvent(screen.getByDisplayValue('10'), 'submitEditing');
+        pressButton(spinnerCase);
+
+        // Then the button spins for Enter too, and the distance is saved once
+        expect(isSpinning()).toBe(true);
+        expect(mockAction).not.toHaveBeenCalled();
+        await restartTimers();
+        expect(mockAction).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -695,6 +753,21 @@ describe('Workspace settings buttons spinner', () => {
             expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_BULK_EDIT)).toBeUndefined();
         },
     );
+
+    it('Role of the selected members tells the table about the save when the user leaves before it has started', async () => {
+        // Given a new role for the members picked in the table
+        const spinnerCase = findCase('Role of the selected members');
+        await openPage(spinnerCase);
+
+        // When the user saves and leaves before the save has started
+        stopTimers();
+        pressButton(spinnerCase);
+        act(() => navigationRef.goBack());
+        await restartTimers();
+
+        // Then the selection is empty instead of dropped, which is how the table knows that it can clear its rows
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_ROLE_CHANGE)).toEqual({policyID: POLICY_ID, logins: []});
+    });
 
     describe.each(['Role of a member', 'Role of the selected members'])('%s with Ctrl+Enter', (name) => {
         /** The Ctrl+Enter handlers that are subscribed right now */

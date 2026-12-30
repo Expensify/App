@@ -112,7 +112,7 @@ function WorkspaceMemberOfficeLocationPage({policy, route}: WorkspaceMemberOffic
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeOfficeLocation}
-                        shouldShowLoadingImmediatelyOnPress
+                        shouldShowLoadingImmediatelyOnPress={officeID !== currentOfficeID}
                         isDisabled={!officeID}
                     >
                         <Button.KeyboardShortcut />

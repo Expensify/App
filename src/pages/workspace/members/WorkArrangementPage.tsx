@@ -85,7 +85,11 @@ function WorkArrangementPage({policy, route}: WorkArrangementPageProps) {
     const isOffice = chosenIsOffice ?? currentIsOffice;
 
     const navigateBackToDetails = () => {
-        goBackIfFocused(isInviteFlow ? inviteBackPath : ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, memberAccountID));
+        if (isInviteFlow) {
+            goBackIfFocused(inviteBackPath);
+            return;
+        }
+        goBackIfFocused(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, memberAccountID));
     };
 
     const changeWorkArrangement = () => {
@@ -154,7 +158,8 @@ function WorkArrangementPage({policy, route}: WorkArrangementPageProps) {
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeWorkArrangement}
-                        shouldShowLoadingImmediatelyOnPress
+                        // The invite flow only stores a draft, which is instant
+                        shouldShowLoadingImmediatelyOnPress={!isInviteFlow && isOffice !== currentIsOffice}
                     >
                         <Button.KeyboardShortcut />
                         <Button.Text>{translate('common.confirm')}</Button.Text>

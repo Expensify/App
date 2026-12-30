@@ -74,6 +74,9 @@ function WorkspaceMembersChangeWorkArrangementPage({policy, route}: WorkspaceMem
     const selectedMembersIsOffice = new Set(selectedMembers.map((member) => member.isOffice));
     const isOffice = chosenIsOffice ?? (selectedMembersIsOffice.size === 1 ? [...selectedMembersIsOffice].at(0) : undefined);
 
+    // Members already on the chosen arrangement are left out, so a member following the workspace default keeps following it
+    const accountIDsToUpdate = selectedMembers.filter((member) => member.isOffice !== isOffice).map((member) => member.accountID);
+
     const navigateBackToMembers = () => {
         Navigation.goBack(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID));
     };
@@ -82,9 +85,6 @@ function WorkspaceMembersChangeWorkArrangementPage({policy, route}: WorkspaceMem
         if (isOffice === undefined || !selectedAccountIDs?.length) {
             return;
         }
-
-        // Members already on the chosen arrangement are left out, so a member following the workspace default keeps following it
-        const accountIDsToUpdate = selectedMembers.filter((member) => member.isOffice !== isOffice).map((member) => member.accountID);
         if (accountIDsToUpdate.length) {
             setEmployeeWorkArrangement(policy, accountIDsToUpdate, isOffice, personalDetails);
         }
@@ -122,7 +122,7 @@ function WorkspaceMembersChangeWorkArrangementPage({policy, route}: WorkspaceMem
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeWorkArrangement}
-                        shouldShowLoadingImmediatelyOnPress
+                        shouldShowLoadingImmediatelyOnPress={accountIDsToUpdate.length > 0}
                         isDisabled={isOffice === undefined}
                     >
                         <Button.KeyboardShortcut />
