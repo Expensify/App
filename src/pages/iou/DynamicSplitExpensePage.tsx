@@ -28,6 +28,7 @@ import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSplitEffectivePolicy from '@hooks/useSplitEffectivePolicy';
@@ -60,6 +61,7 @@ import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {isSplitAction} from '@libs/ReportSecondaryActionUtils';
 import {getTransactionDetails, isReportApproved, isSelfDM, isSettled as isSettledReportUtils} from '@libs/ReportUtils';
 import type {TransactionDetails} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import {getActiveGroupSearchHashes} from '@libs/SearchUIUtils';
 import {computeSplitSaveErrorMessage, computeSplitWarningMessage} from '@libs/SplitExpenseUtils';
 import type {TranslationPathOrText} from '@libs/TransactionPreviewUtils';
@@ -74,6 +76,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {ValueOf} from 'type-fest';
@@ -338,7 +341,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
         );
     };
 
-    const onSaveSplitExpense = async () => {
+    const onSaveSplitExpense = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (isPerDiemRequest(transaction) && hasCustomUnitOutOfPolicyViolation) {
             showConfirmModal({
                 title: translate('iou.splitExpense'),
@@ -404,77 +407,80 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             return;
         }
 
-        const [
-            reportDrafts,
-            allSnapshots,
-            policyRecentlyUsedCurrencies,
-            quickAction,
-            allPolicyTags,
-            policyCategories,
-            policyRecentlyUsedCategories,
-            introSelected,
-            allReportTransactions,
-            allTransactionViolations,
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
-        ] = await Onyx.multiGet([
-            ONYXKEYS.COLLECTION.REPORT_DRAFT,
-            ONYXKEYS.COLLECTION.SNAPSHOT,
-            ONYXKEYS.RECENTLY_USED_CURRENCIES,
-            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
-            ONYXKEYS.COLLECTION.POLICY_TAGS,
-            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`,
-            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getIOURequestPolicyID(transaction, currentReport)}`,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-            ONYXKEYS.COLLECTION.TRANSACTION,
-            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
-        ]);
-        updateSplitTransactionsFromSplitExpensesFlow({
-            translate,
-            isVendorMatchingBetaEnabled,
-            getCurrencyDecimals,
-            getCurrencySymbol,
-            allTransactionsList: allTransactions,
-            reportTransactionsAndViolations: getReportTransactionsAndViolationsIndex(allReportTransactions, allTransactionViolations),
-            allReportsList: allReports,
-            reportDrafts,
-            allReportActionsList: allReportActions,
-            allReportNameValuePairsList: allReportNameValuePairs,
-            allSnapshots,
-            allPolicyTags,
-            transactionData: {
-                reportID: draftTransaction?.reportID ?? String(CONST.DEFAULT_NUMBER_ID),
-                originalTransactionID: draftTransaction?.comment?.originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID),
-                splitExpenses,
-                splitExpensesTotal: draftTransaction?.comment?.splitExpensesTotal ?? 0,
-            },
-            searchContext: {
-                currentSearchHash: isSearchBackPath ? currentSearchHash : undefined,
-                currentSearchQueryJSON: isSearchBackPath ? currentSearchQueryJSON : undefined,
-                activeGroupSearchHashes,
-                clearSelectedTransactions,
-            },
-            policyCategories,
-            policy: expenseReportPolicy,
-            policyRecentlyUsedCategories,
-            iouReport,
-            firstIOU: iouActions.at(0),
-            extraIOUActions: iouActions.slice(1),
-            isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
-            currentUserPersonalDetails,
-            transactionViolations,
-            policyRecentlyUsedCurrencies: policyRecentlyUsedCurrencies ?? [],
-            quickAction,
-            personalDetails,
-            transactionReport: draftTransactionReport,
-            expenseReport,
-            isOffline,
-            delegateAccountID,
-            isTrackIntentUser: isTrackIntentUserSelector(introSelected),
-            formatPhoneNumber,
-            rules,
-            accountIDToName,
-            personalDetailsByLogins: getPersonalDetailsByLogin(),
-        });
+        const save = async () => {
+            const [
+                reportDrafts,
+                allSnapshots,
+                policyRecentlyUsedCurrencies,
+                quickAction,
+                allPolicyTags,
+                policyCategories,
+                policyRecentlyUsedCategories,
+                introSelected,
+                allReportTransactions,
+                allTransactionViolations,
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+            ] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.REPORT_DRAFT,
+                ONYXKEYS.COLLECTION.SNAPSHOT,
+                ONYXKEYS.RECENTLY_USED_CURRENCIES,
+                ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+                ONYXKEYS.COLLECTION.POLICY_TAGS,
+                `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`,
+                `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getIOURequestPolicyID(transaction, currentReport)}`,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.COLLECTION.TRANSACTION,
+                ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+            ]);
+            updateSplitTransactionsFromSplitExpensesFlow({
+                translate,
+                isVendorMatchingBetaEnabled,
+                getCurrencyDecimals,
+                getCurrencySymbol,
+                allTransactionsList: allTransactions,
+                reportTransactionsAndViolations: getReportTransactionsAndViolationsIndex(allReportTransactions, allTransactionViolations),
+                allReportsList: allReports,
+                reportDrafts,
+                allReportActionsList: allReportActions,
+                allReportNameValuePairsList: allReportNameValuePairs,
+                allSnapshots,
+                allPolicyTags,
+                transactionData: {
+                    reportID: draftTransaction?.reportID ?? String(CONST.DEFAULT_NUMBER_ID),
+                    originalTransactionID: draftTransaction?.comment?.originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID),
+                    splitExpenses,
+                    splitExpensesTotal: draftTransaction?.comment?.splitExpensesTotal ?? 0,
+                },
+                searchContext: {
+                    currentSearchHash: isSearchBackPath ? currentSearchHash : undefined,
+                    currentSearchQueryJSON: isSearchBackPath ? currentSearchQueryJSON : undefined,
+                    activeGroupSearchHashes,
+                    clearSelectedTransactions,
+                },
+                policyCategories,
+                policy: expenseReportPolicy,
+                policyRecentlyUsedCategories,
+                iouReport,
+                firstIOU: iouActions.at(0),
+                extraIOUActions: iouActions.slice(1),
+                isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
+                currentUserPersonalDetails,
+                transactionViolations,
+                policyRecentlyUsedCurrencies: policyRecentlyUsedCurrencies ?? [],
+                quickAction,
+                personalDetails,
+                transactionReport: draftTransactionReport,
+                expenseReport,
+                isOffline,
+                delegateAccountID,
+                isTrackIntentUser: isTrackIntentUserSelector(introSelected),
+                formatPhoneNumber,
+                rules,
+                accountIDToName,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
+            });
+        };
+        runWithLoading(save, startWithLoading);
     };
 
     const onSplitExpenseValueChange = (id: string, value: number, mode: ValueOf<typeof CONST.TAB.SPLIT>) => {

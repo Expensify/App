@@ -4,6 +4,7 @@ import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import DraggableList from '@components/DraggableList';
 
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
@@ -11,6 +12,7 @@ import type {Policy} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type Transaction from '@src/types/onyx/Transaction';
 import type {WaypointCollection} from '@src/types/onyx/Transaction';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type TransactionStateType from '@src/types/utils/TransactionStateType';
 
 import type {ComponentRef} from 'react';
@@ -45,7 +47,7 @@ type DistanceMapTabContentProps = {
     navigateToWaypointEditPage: (index: number) => void;
     transaction: OnyxEntry<Transaction>;
     policy: OnyxEntry<Policy>;
-    submitWaypoints: () => void;
+    submitWaypoints: (event?: PressEvent, startWithLoading?: StartWithLoading) => void;
     buttonText: string;
     errorState: ErrorState;
     loadingState: LoadingState;

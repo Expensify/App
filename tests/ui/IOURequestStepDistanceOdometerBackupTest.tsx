@@ -26,6 +26,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import {signInWithTestUser} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -207,8 +208,9 @@ function renderEditFromConfirmationOdometer() {
             <CurrentUserPersonalDetailsProvider>
                 <IOURequestStepDistanceOdometer
                     route={createOdometerRoute()}
-                    // @ts-expect-error minimal navigation for test
-                    navigation={undefined}
+                    navigation={createMock<PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.STEP_DISTANCE_ODOMETER>['navigation']>({
+                        isFocused: () => true,
+                    })}
                 />
             </CurrentUserPersonalDetailsProvider>
         </OnyxListItemProvider>,
@@ -293,8 +295,9 @@ describe('IOURequestStepDistanceOdometer - discard guard detects user image chan
                     <TabSwitchGuardContext.Provider value={register}>
                         <IOURequestStepDistanceOdometer
                             route={createOdometerRoute()}
-                            // @ts-expect-error minimal navigation for test
-                            navigation={undefined}
+                            navigation={createMock<PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.STEP_DISTANCE_ODOMETER>['navigation']>({
+                                isFocused: () => true,
+                            })}
                         />
                     </TabSwitchGuardContext.Provider>
                 </CurrentUserPersonalDetailsProvider>
@@ -520,8 +523,9 @@ describe('IOURequestStepDistanceOdometer - an image add/revert must not drop the
                     <TabSwitchGuardContext.Provider value={register}>
                         <IOURequestStepDistanceOdometer
                             route={createDistanceCreateRoute()}
-                            // @ts-expect-error minimal navigation for test
-                            navigation={undefined}
+                            navigation={createMock<PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.DISTANCE_CREATE>['navigation']>({
+                                isFocused: () => true,
+                            })}
                         />
                     </TabSwitchGuardContext.Provider>
                 </CurrentUserPersonalDetailsProvider>

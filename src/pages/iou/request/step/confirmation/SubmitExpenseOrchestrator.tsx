@@ -1,5 +1,6 @@
 import useOnyx from '@hooks/useOnyx';
 import type {AfterTransition} from '@hooks/usePreMountDestination';
+import usePressLoading from '@hooks/usePressLoading';
 
 import {armTransitionBarrier} from '@libs/API';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
@@ -119,6 +120,9 @@ type SubmitExpenseOrchestratorProps = {
 
     /** Reveals the pre-mounted destination behind the confirmation RHP and dismisses the modal. */
     revealPreMountDestination: (afterTransition?: AfterTransition) => void;
+
+    /** Whether the user has closed the create flow. Going back one step inside it doesn't count. */
+    hasLeftFlow: () => boolean;
 };
 
 /**
@@ -152,11 +156,13 @@ function SubmitExpenseOrchestrator({
     isFromGlobalCreateOnTransaction,
     isFromFloatingActionButtonOnTransaction,
     revealPreMountDestination,
+    hasLeftFlow,
     children,
 }: SubmitExpenseOrchestratorProps) {
     const [destinationReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${destinationReportID}`);
     const [destinationReportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${destinationReportID}`);
     const [isConfirming, setIsConfirming] = useState(false);
+    const {startWithLoading} = usePressLoading();
     const confirmingSafetyTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
     useEffect(() => {
@@ -438,6 +444,13 @@ function SubmitExpenseOrchestrator({
             setIsConfirming(false);
         };
 
+        // On a busy device the user can leave the flow before this runs. The report they went back to is then on top, and
+        // dismissing would close it.
+        if (hasLeftFlow()) {
+            runAfterDismiss();
+            return;
+        }
+
         if (isReportOpenInSuperWideRHP(rootState)) {
             dismissSuperWideRHP(destinationReportID, runAfterDismiss);
             return;
@@ -477,11 +490,11 @@ function SubmitExpenseOrchestrator({
     // memoizing every handler + all their captured props for no measurable gain.
     const onConfirm = () => {
         setIsConfirming(true);
-        if (!gpsRequired) {
-            dispatchSubmitHandler(false);
-            return;
-        }
-        hasLocationPermission().then((isGranted) => dispatchSubmitHandler(isGranted));
+        // The submit work would block the spinner that isConfirming turns on, so it runs once the spinner is on screen.
+        // This also covers the Ctrl+Enter shortcut, which confirms without pressing the button.
+        startWithLoading(async () => {
+            dispatchSubmitHandler(gpsRequired ? await hasLocationPermission() : false);
+        });
     };
 
     return children({onConfirm, isConfirming});

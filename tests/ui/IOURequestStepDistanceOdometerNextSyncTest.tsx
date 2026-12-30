@@ -23,6 +23,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import {signInWithTestUser} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -186,8 +187,7 @@ function renderCreateOdometer() {
             <CurrentUserPersonalDetailsProvider>
                 <IOURequestStepDistanceOdometer
                     route={createDistanceCreateRoute()}
-                    // @ts-expect-error minimal navigation for test
-                    navigation={undefined}
+                    navigation={createMock<PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.DISTANCE_CREATE>['navigation']>({isFocused: () => true})}
                 />
             </CurrentUserPersonalDetailsProvider>
         </OnyxListItemProvider>,

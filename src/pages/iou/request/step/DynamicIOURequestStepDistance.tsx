@@ -24,6 +24,7 @@ import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePreMountDestination from '@hooks/usePreMountDestination';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import usePrevious from '@hooks/usePrevious';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
@@ -49,6 +50,7 @@ import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isMapOrGPSRequired} from '@libs/PolicyDistanceRatesUtils';
 import {isPolicyExpenseChat as isPolicyExpenseChatUtil, isSelfDM} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import {getDistanceInMeters, getRateID, getRequestType, getSelectedRouteKey, hasManualDistanceOverride, haveWaypointAddressesChanged} from '@libs/TransactionUtils';
 import hasManualMapDistanceOverride from '@libs/TransactionUtils/hasManualMapDistanceOverride';
 
@@ -61,6 +63,7 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {WaypointCollection} from '@src/types/onyx/Transaction';
 import type Transaction from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type TransactionStateType from '@src/types/utils/TransactionStateType';
 
 import type {ComponentRef} from 'react';
@@ -98,6 +101,7 @@ function DynamicIOURequestStepDistance({
     },
     transaction,
     currentUserPersonalDetails,
+    navigation,
 }: DynamicIOURequestStepDistanceProps) {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE.path);
@@ -402,6 +406,10 @@ function DynamicIOURequestStepDistance({
 
     const navigateBackAfterSave = () => {
         // Suppress the discard prompt — otherwise `beforeRemove` treats this post-save navigation as an abandoned dirty edit.
+        // On a busy device the user can leave before the save runs, and closing again would close the screen they went to
+        if (!navigation.isFocused()) {
+            return;
+        }
         suppressDiscardPrompt();
         // When editing an individual split, the previous RHP screen is the edit-split page the user
         // wants to return to — `closeRHPFlow` would tear it down too. Use `goBack` so the RHP stays
@@ -524,7 +532,20 @@ function DynamicIOURequestStepDistance({
         });
     };
 
-    const submitWaypoints = () => {
+    const saveWithLoading = (save: () => void, startWithLoading?: StartWithLoading) => {
+        // The user can go back before the save runs. The expense already counts as saved then, so leaving doesn't ask about
+        // discarding the change or restore the old distance.
+        transactionWasSaved.current = true;
+        suppressDiscardPrompt();
+        runWithLoading(() => {
+            // From here the save sets both itself, so a save that fails can still be discarded
+            transactionWasSaved.current = false;
+            suppressDiscardPrompt(false);
+            save();
+        }, startWithLoading);
+    };
+
+    const submitWaypoints = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -578,44 +599,46 @@ function DynamicIOURequestStepDistance({
                 navigateBackAfterSave();
                 return;
             }
-            if (transaction?.transactionID && report?.reportID) {
-                updateMoneyRequestDistance({
-                    translate,
-                    isVendorMatchingBetaEnabled,
-                    transaction,
-                    transactionThreadReport: report,
-                    parentReport,
-                    iouReportOwnerLogin,
-                    waypoints,
-                    recentWaypoints,
-                    ...(hasRouteChanged ? {routes: transaction?.routes} : {}),
-                    // Sent when dropping an override too: it is what carries `selectedRouteDistance` to the BE, which is
-                    // the distance the expense is rewritten to.
-                    ...(shouldUpdateSelectedRoute || shouldDropManualDistance ? {selectedRouteKey} : {}),
-                    policy,
-                    policyTagList: policyTags,
-                    policyCategories,
-                    transactionBackup,
-                    currentUserAccountIDParam,
-                    currentUserEmailParam,
-                    isASAPSubmitBetaEnabled,
-                    delegateAccountID,
-                    distanceOriginalPolicy,
-                    reportPolicyTags,
-                    isTrackIntentUser,
-                    personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
-                    violations: allTransactionViolations,
-                    getCurrencyDecimals,
-                    getCurrencySymbol,
-                    rules,
-                    parentReportNameValuePairs,
-                });
-            }
-            transactionWasSaved.current = true;
-            // Remove the backup eagerly so the parent report view reads the optimistic transaction
-            // immediately, instead of the stale backup, while the API request is still in flight.
-            removeBackupTransaction(transaction?.transactionID);
-            navigateBackAfterSave();
+            saveWithLoading(() => {
+                if (transaction?.transactionID && report?.reportID) {
+                    updateMoneyRequestDistance({
+                        translate,
+                        isVendorMatchingBetaEnabled,
+                        transaction,
+                        transactionThreadReport: report,
+                        parentReport,
+                        iouReportOwnerLogin,
+                        waypoints,
+                        recentWaypoints,
+                        ...(hasRouteChanged ? {routes: transaction?.routes} : {}),
+                        // Sent when dropping an override too: it is what carries `selectedRouteDistance` to the BE, which is
+                        // the distance the expense is rewritten to.
+                        ...(shouldUpdateSelectedRoute || shouldDropManualDistance ? {selectedRouteKey} : {}),
+                        policy,
+                        policyTagList: policyTags,
+                        policyCategories,
+                        transactionBackup,
+                        currentUserAccountIDParam,
+                        currentUserEmailParam,
+                        isASAPSubmitBetaEnabled,
+                        delegateAccountID,
+                        distanceOriginalPolicy,
+                        reportPolicyTags,
+                        isTrackIntentUser,
+                        personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                        violations: allTransactionViolations,
+                        getCurrencyDecimals,
+                        getCurrencySymbol,
+                        rules,
+                        parentReportNameValuePairs,
+                    });
+                }
+                transactionWasSaved.current = true;
+                // Remove the backup eagerly so the parent report view reads the optimistic transaction
+                // immediately, instead of the stale backup, while the API request is still in flight.
+                removeBackupTransaction(transaction?.transactionID);
+                navigateBackAfterSave();
+            }, startWithLoading);
             return;
         }
 
@@ -630,7 +653,7 @@ function DynamicIOURequestStepDistance({
         navigateToNextStep();
     };
 
-    const submitManualDistance = () => {
+    const submitManualDistance = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -712,42 +735,44 @@ function DynamicIOURequestStepDistance({
         // override of that route. `selectedRouteKey` alone is what carries the new distance to the BE.
         const isRouteSelectionOnlyChange = shouldUpdateSelectedRoute && !isDistanceChanged && !isDistanceUnitChanged && !haveWaypointsChanged;
         const hasRouteChanged = haveWaypointsChanged && !deepEqual(transactionBackup?.routes, transaction?.routes);
-        updateMoneyRequestDistance({
-            translate,
-            isVendorMatchingBetaEnabled,
-            transaction,
-            transactionThreadReport: report,
-            parentReport,
-            iouReportOwnerLogin,
-            waypoints,
-            ...(isRouteSelectionOnlyChange ? {} : {distance: distanceAsFloat}),
-            ...(hasRouteChanged ? {routes: transaction?.routes} : {}),
-            // We need to pass selectedRouteKey to ensure that updating manual distance won't cause alternate route to be overridden with the primary one
-            ...(wasOriginallyMapDistance ? {selectedRouteKey} : {}),
-            transactionBackup,
-            policy,
-            policyTagList: policyTags,
-            policyCategories,
-            currentUserAccountIDParam,
-            currentUserEmailParam,
-            isASAPSubmitBetaEnabled,
-            delegateAccountID,
-            recentWaypoints,
-            distanceOriginalPolicy,
-            reportPolicyTags,
-            isTrackIntentUser,
-            personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
-            violations: allTransactionViolations,
-            getCurrencyDecimals,
-            getCurrencySymbol,
-            rules,
-            parentReportNameValuePairs,
-        });
-        transactionWasSaved.current = true;
-        // Remove the backup eagerly so the parent report view reads the optimistic transaction
-        // immediately, instead of the stale backup, while the API request is still in flight.
-        removeBackupTransaction(transaction?.transactionID);
-        navigateBackAfterSave();
+        saveWithLoading(() => {
+            updateMoneyRequestDistance({
+                translate,
+                isVendorMatchingBetaEnabled,
+                transaction,
+                transactionThreadReport: report,
+                parentReport,
+                iouReportOwnerLogin,
+                waypoints,
+                ...(isRouteSelectionOnlyChange ? {} : {distance: distanceAsFloat}),
+                ...(hasRouteChanged ? {routes: transaction?.routes} : {}),
+                // We need to pass selectedRouteKey to ensure that updating manual distance won't cause alternate route to be overridden with the primary one
+                ...(wasOriginallyMapDistance ? {selectedRouteKey} : {}),
+                transactionBackup,
+                policy,
+                policyTagList: policyTags,
+                policyCategories,
+                currentUserAccountIDParam,
+                currentUserEmailParam,
+                isASAPSubmitBetaEnabled,
+                delegateAccountID,
+                recentWaypoints,
+                distanceOriginalPolicy,
+                reportPolicyTags,
+                isTrackIntentUser,
+                personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+                violations: allTransactionViolations,
+                getCurrencyDecimals,
+                getCurrencySymbol,
+                rules,
+                parentReportNameValuePairs,
+            });
+            transactionWasSaved.current = true;
+            // Remove the backup eagerly so the parent report view reads the optimistic transaction
+            // immediately, instead of the stale backup, while the API request is still in flight.
+            removeBackupTransaction(transaction?.transactionID);
+            navigateBackAfterSave();
+        }, startWithLoading);
     };
 
     const renderItem = ({item, drag, isActive, getIndex}: RenderItemParams<string>) => (

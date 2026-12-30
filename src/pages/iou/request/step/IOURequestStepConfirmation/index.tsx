@@ -639,6 +639,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         isFromGlobalCreateOnTransaction: !!transaction?.isFromGlobalCreate,
         isFromFloatingActionButtonOnTransaction: !!transaction?.isFromFloatingActionButton,
         revealPreMountDestination,
+        hasLeftFlow: () => navigation.getParent()?.isFocused() === false,
     };
 
     const listProps: ConfirmationVariantProps['listProps'] = {

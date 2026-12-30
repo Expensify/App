@@ -12,6 +12,7 @@ import usePermissions from '@hooks/usePermissions';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePreMountDestination from '@hooks/usePreMountDestination';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
@@ -26,6 +27,7 @@ import {getAmountHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getParticipantsOption, getReportOption} from '@libs/OptionsListUtils';
 import {getTransactionDetails, isMoneyRequestReport, isPolicyExpenseChat, isSelfDM, shouldEnableNegative} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import {getRequestType, isDistanceRequest, isExpenseUnreported} from '@libs/TransactionUtils';
 
 import MoneyRequestAmountForm from '@pages/iou/MoneyRequestAmountForm';
@@ -74,6 +76,7 @@ function IOURequestStepAmount({
     },
     transaction,
     shouldKeepUserInput = false,
+    navigation,
 }: IOURequestStepAmountProps) {
     const {translate, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -209,6 +212,10 @@ function IOURequestStepAmount({
     };
 
     const saveAndNavigateBack = () => {
+        // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
+        if (!navigation.isFocused()) {
+            return;
+        }
         Navigation.goBack(backTo, {shouldSkipFocusRestore: true});
     };
 
@@ -250,46 +257,50 @@ function IOURequestStepAmount({
     const [parentReportPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`, {selector: selectReportPolicyID});
     const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReportPolicyID)}`);
 
-    const handleSubmit = ({amount, paymentMethod}: {amount: string; paymentMethod?: PaymentMethodType}) => {
+    const handleSubmit = ({amount, paymentMethod}: {amount: string; paymentMethod?: PaymentMethodType}, startWithLoading?: StartWithLoading) => {
         const submitData = submitDataRef.current;
         if (!submitData) {
             Log.hmmm('[IOURequestStepAmount] Skipping amount submit: submit data not ready');
             return;
         }
         suppressDiscardPrompt();
-        submitAmount({
-            isVendorMatchingBetaEnabled,
-            getCurrencyDecimals,
-            getCurrencySymbol,
-            convertToDisplayString,
-            translate,
-            dateFnsLocale,
-            report,
-            transaction,
-            splitDraftTransaction,
-            policy,
-            selectedCurrency,
-            decimals,
-            iouType,
-            transactionID,
-            reportID,
-            action,
-            backTo,
-            backToReport,
-            shouldKeepUserInput,
-            shouldSkipConfirmation,
-            isReportArchived,
-            currentUserPersonalDetails,
-            navigateBack: saveAndNavigateBack,
-            amount,
-            paymentMethod,
-            formatPhoneNumber,
-            isTrackIntentUser,
-            isOffline,
-            policyTags,
-            reportPolicyTags,
-            ...submitData,
-        });
+        const submit = () => {
+            submitAmount({
+                isVendorMatchingBetaEnabled,
+                getCurrencyDecimals,
+                getCurrencySymbol,
+                convertToDisplayString,
+                translate,
+                dateFnsLocale,
+                report,
+                transaction,
+                splitDraftTransaction,
+                policy,
+                selectedCurrency,
+                decimals,
+                iouType,
+                transactionID,
+                reportID,
+                action,
+                backTo,
+                backToReport,
+                shouldKeepUserInput,
+                shouldSkipConfirmation,
+                isReportArchived,
+                currentUserPersonalDetails,
+                navigateBack: saveAndNavigateBack,
+                amount,
+                paymentMethod,
+                formatPhoneNumber,
+                isTrackIntentUser,
+                isOffline,
+                policyTags,
+                reportPolicyTags,
+                ...submitData,
+            });
+        };
+        // Only saving an existing expense is slow. A new expense just opens the next page, so it needs no spinner.
+        runWithLoading(submit, isEditing ? startWithLoading : undefined);
     };
 
     const hideCurrencyPicker = () => {

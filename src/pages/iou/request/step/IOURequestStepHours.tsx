@@ -8,6 +8,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -18,6 +19,7 @@ import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getDefaultTimeTrackingRate} from '@libs/PolicyUtils';
 import {getPolicyExpenseChat} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {computeTimeAmount, formatTimeMerchant} from '@libs/TimeTrackingUtils';
 
@@ -27,6 +29,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {useFocusEffect} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
@@ -54,6 +57,7 @@ function IOURequestStepHours({
     },
     transaction,
     explicitPolicyID,
+    navigation,
 }: IOURequestStepHoursProps) {
     const isEditingConfirmation = routeName === SCREENS.MONEY_REQUEST.STEP_HOURS_EDIT;
     const isEmbeddedInStartPage = routeName === SCREENS.MONEY_REQUEST.CREATE;
@@ -117,20 +121,14 @@ function IOURequestStepHours({
 
     const navigateBack = () => Navigation.goBack(isEditingConfirmation ? ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, iouType, transactionID, reportID) : undefined);
 
-    const saveTime = async () => {
-        if (rate === undefined) {
+    const saveTime = async (validRate: number, count: number) => {
+        // On a busy device the user can go back before this runs, and the next step would open over the screen they went back to
+        if (!isEditingConfirmation && !navigation.isFocused()) {
             return;
         }
 
-        const count = parseFloat(moneyRequestTimeInputRef.current?.getNumber() ?? '');
-        if (Number.isNaN(count) || count <= 0) {
-            setFormError(translate('iou.error.quantityGreaterThanZero'));
-            return;
-        }
-
-        suppressDiscardPrompt();
-        setMoneyRequestAmount(transactionID, computeTimeAmount(rate, count), currency);
-        setMoneyRequestMerchant(transactionID, formatTimeMerchant(count, rate, currency, translate, convertToDisplayString), isTransactionDraft);
+        setMoneyRequestAmount(transactionID, computeTimeAmount(validRate, count), currency);
+        setMoneyRequestMerchant(transactionID, formatTimeMerchant(count, validRate, currency, translate, convertToDisplayString), isTransactionDraft);
         setMoneyRequestTimeCount(transactionID, count, isTransactionDraft);
 
         if (isEditingConfirmation) {
@@ -138,7 +136,7 @@ function IOURequestStepHours({
             return;
         }
 
-        setMoneyRequestTimeRate(transactionID, rate, isTransactionDraft);
+        setMoneyRequestTimeRate(transactionID, validRate, isTransactionDraft);
 
         if (isEmbeddedInStartPage) {
             if (explicitPolicyID) {
@@ -162,7 +160,23 @@ function IOURequestStepHours({
         navigateToConfirmationPage(iouType, transactionID, reportID, backToReport);
     };
 
-    const handleNext = async () => {
+    const validateAndSaveTime = (startWithLoading?: StartWithLoading) => {
+        if (rate === undefined) {
+            return;
+        }
+
+        const count = parseFloat(moneyRequestTimeInputRef.current?.getNumber() ?? '');
+        if (Number.isNaN(count) || count <= 0) {
+            setFormError(translate('iou.error.quantityGreaterThanZero'));
+            return;
+        }
+
+        suppressDiscardPrompt();
+        // An edit from the confirmation only updates the draft, so it needs no spinner
+        runWithLoading(() => saveTime(rate, count), isEditingConfirmation ? undefined : startWithLoading);
+    };
+
+    const handleNext = async (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (policy) {
             const [userBillingGracePeriodEnds, ownerBillingGracePeriodEnd, amountOwed] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
@@ -175,7 +189,7 @@ function IOURequestStepHours({
                 return;
             }
         }
-        saveTime();
+        validateAndSaveTime(startWithLoading);
     };
 
     return (

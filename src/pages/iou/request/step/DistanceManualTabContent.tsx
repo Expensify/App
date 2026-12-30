@@ -6,18 +6,20 @@ import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 import type {Unit} from '@src/types/onyx/Policy';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React, {useState} from 'react';
 
 type DistanceManualTabContentProps = {
     currentDistance: number | undefined;
     distanceUnit: Unit;
-    onSubmit: () => void;
+    onSubmit: (event?: PressEvent, startWithLoading?: StartWithLoading) => void;
     manualFormError: string;
     onInputChange: (value: string) => void;
     manualTextInputRef: React.RefObject<BaseTextInputRef | null>;

@@ -28,6 +28,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import {signInWithTestUser} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -215,8 +216,7 @@ function odometerStepElement(route: DistanceCreateRoute): React.ReactElement {
                 <TabSwitchGuardContext.Provider value={() => () => {}}>
                     <IOURequestStepDistanceOdometer
                         route={route}
-                        // @ts-expect-error minimal navigation for test
-                        navigation={undefined}
+                        navigation={createMock<PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.DISTANCE_CREATE>['navigation']>({isFocused: () => true})}
                     />
                 </TabSwitchGuardContext.Provider>
             </CurrentUserPersonalDetailsProvider>
@@ -235,8 +235,7 @@ function renderCreateFlow(register: RegisterTabSwitchGuard) {
                 <TabSwitchGuardContext.Provider value={register}>
                     <IOURequestStepDistanceOdometer
                         route={createDistanceCreateRoute()}
-                        // @ts-expect-error minimal navigation for test
-                        navigation={undefined}
+                        navigation={createMock<PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.DISTANCE_CREATE>['navigation']>({isFocused: () => true})}
                     />
                 </TabSwitchGuardContext.Provider>
             </CurrentUserPersonalDetailsProvider>

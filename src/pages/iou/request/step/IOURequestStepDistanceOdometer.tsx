@@ -26,6 +26,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -51,6 +52,7 @@ import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {getOdometerImageIdentity, getOdometerTotalDistance} from '@libs/OdometerUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isPolicyExpenseChat as isPolicyExpenseChatUtils} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import shouldUseDefaultExpensePolicyUtil from '@libs/shouldUseDefaultExpensePolicy';
 import {startSpan} from '@libs/telemetry/activeSpans';
 
@@ -63,6 +65,7 @@ import SCREENS from '@src/SCREENS';
 import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
 import type Transaction from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -102,6 +105,7 @@ function IOURequestStepDistanceOdometer({
     },
     transaction,
     currentUserPersonalDetails,
+    navigation,
 }: IOURequestStepDistanceOdometerProps) {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {translate, fromLocaleDigit, numberFormat} = useLocalize();
@@ -381,8 +385,23 @@ function IOURequestStepDistanceOdometer({
         odometerEndImage,
     });
 
+    const navigateBackAfterSave = () => {
+        // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
+        if (!navigation.isFocused()) {
+            return;
+        }
+        Navigation.goBack();
+    };
+
     // Navigate to next page following Manual tab pattern
     const navigateToNextPage = async () => {
+        // On a busy device the user can go back before this runs, and the next step would open over the screen they went back to
+        if (isCreatingNewRequest && !shouldSkipConfirmation && !navigation.isFocused()) {
+            return;
+        }
+        // Leaving this page has to ask again when this fails or when the user comes back from the next step
+        shouldBypassDiscardConfirmationRef.current = false;
+
         const start = parseFloat(DistanceRequestUtils.normalizeOdometerText(startReading, fromLocaleDigit));
         const end = parseFloat(DistanceRequestUtils.normalizeOdometerText(endReading, fromLocaleDigit));
         const calculatedDistance = getOdometerTotalDistance(start, end, currentTransaction?.comment);
@@ -403,7 +422,7 @@ function IOURequestStepDistanceOdometer({
                 // saved unchanged must not replace the split's distance with the whole trip's distance
                 const hasReadingChanges = splitDraftTransaction?.comment?.odometerStart !== start || splitDraftTransaction?.comment?.odometerEnd !== end;
                 if (!hasReadingChanges) {
-                    Navigation.goBack();
+                    navigateBackAfterSave();
                     return;
                 }
                 setDraftSplitTransaction(
@@ -420,7 +439,7 @@ function IOURequestStepDistanceOdometer({
                     policy,
                     personalPolicy?.outputCurrency,
                 );
-                Navigation.goBack();
+                navigateBackAfterSave();
                 return;
             }
 
@@ -479,7 +498,7 @@ function IOURequestStepDistanceOdometer({
                     parentReportNameValuePairs,
                 });
             }
-            Navigation.goBack();
+            navigateBackAfterSave();
             return;
         }
 
@@ -524,7 +543,7 @@ function IOURequestStepDistanceOdometer({
     };
 
     // Handle form submission with validation
-    const handleNext = () => {
+    const handleNext = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -560,8 +579,10 @@ function IOURequestStepDistanceOdometer({
             return;
         }
 
-        // When validation passes, call navigateToNextPage
-        navigateToNextPage();
+        // Going back while the spinner waits to be drawn closes the page without asking, the same as after Next
+        shouldBypassDiscardConfirmationRef.current = true;
+        // When validation passes, call navigateToNextPage. An edit from the confirmation only updates the draft, so it needs no spinner.
+        runWithLoading(navigateToNextPage, isEditingConfirmation ? undefined : startWithLoading);
     };
 
     const getHasUnsavedChanges = () =>

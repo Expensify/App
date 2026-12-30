@@ -23,6 +23,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -40,6 +41,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {rand64, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {generateReportID, isMoneyRequestReport as isMoneyRequestReportReportUtils, isPolicyExpenseChat as isPolicyExpenseChatUtils} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import shouldUseDefaultExpensePolicyUtil from '@libs/shouldUseDefaultExpensePolicy';
 import {getDistanceInMeters} from '@libs/TransactionUtils';
 
@@ -52,6 +54,7 @@ import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
 import {reportPreviewActionsSelector} from '@src/selectors/ReportAction';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
 import type Transaction from '@src/types/onyx/Transaction';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -80,6 +83,7 @@ function DynamicIOURequestStepDistanceManual({
     },
     transaction,
     currentUserPersonalDetails,
+    navigation,
 }: DynamicIOURequestStepDistanceManualProps) {
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE_MANUAL.path);
     // The page is also mounted on the static distance create screen, where there is nothing to go back to within the flow.
@@ -238,6 +242,14 @@ function DynamicIOURequestStepDistanceManual({
         translate,
     });
 
+    const navigateBackAfterSave = () => {
+        // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
+        if (!navigation.isFocused()) {
+            return;
+        }
+        Navigation.goBack(backTo);
+    };
+
     const navigateToNextPage = async (amount: string) => {
         const distanceAsFloat = roundToTwoDecimalPlaces(parseFloat(amount));
 
@@ -255,7 +267,7 @@ function DynamicIOURequestStepDistanceManual({
                     policy,
                     personalPolicy?.outputCurrency,
                 );
-                Navigation.goBack(backTo);
+                navigateBackAfterSave();
                 return;
             }
 
@@ -309,7 +321,7 @@ function DynamicIOURequestStepDistanceManual({
                     parentReportNameValuePairs,
                 });
             }
-            Navigation.goBack(backTo);
+            navigateBackAfterSave();
             return;
         }
 
@@ -391,7 +403,7 @@ function DynamicIOURequestStepDistanceManual({
         });
     };
 
-    const submitAndNavigateToNextPage = () => {
+    const submitAndNavigateToNextPage = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -410,7 +422,8 @@ function DynamicIOURequestStepDistanceManual({
         }
 
         suppressDiscardPrompt();
-        navigateToNextPage(value);
+        // Only saving an existing expense is slow. A new expense just opens the next page, so it needs no spinner.
+        runWithLoading(() => navigateToNextPage(value), isEditing ? startWithLoading : undefined);
     };
 
     return (

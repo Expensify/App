@@ -201,7 +201,7 @@ const POLICY_ID = 'policy-1';
 const PARTICIPANT_ACCOUNT_ID = 2;
 type IOURequestStepDistanceProps = React.ComponentProps<typeof DynamicIOURequestStepDistance>;
 
-const mockNavigation = createMock<IOURequestStepDistanceProps['navigation']>({});
+const mockNavigation = createMock<IOURequestStepDistanceProps['navigation']>({isFocused: () => true});
 const createRoute = (action: IOURequestStepDistanceProps['route']['params']['action']): IOURequestStepDistanceProps['route'] =>
     createMock<IOURequestStepDistanceProps['route']>({
         key: 'Money_Request_Step_Distance-test',
@@ -1068,6 +1068,7 @@ describe('IOURequestStepDistance - re-saving a waypoint with a manual distance o
 
         // The Map-tab Save button is the first "common.save" → submitWaypoints
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         expect(updateMoneyRequestDistance).toHaveBeenCalledWith(expect.objectContaining({selectedRouteKey: 'route0'}));
         expect(updateMoneyRequestDistance).not.toHaveBeenCalledWith(expect.objectContaining({distance: expect.anything()}));
@@ -1084,6 +1085,7 @@ describe('IOURequestStepDistance - re-saving a waypoint with a manual distance o
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         expect(updateMoneyRequestDistance).toHaveBeenCalledWith(expect.objectContaining({selectedRouteKey: 'route0'}));
         expect(updateMoneyRequestDistance).not.toHaveBeenCalledWith(expect.objectContaining({distance: expect.anything()}));
@@ -1099,6 +1101,7 @@ describe('IOURequestStepDistance - re-saving a waypoint with a manual distance o
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         expect(updateMoneyRequestDistance).not.toHaveBeenCalled();
     });
@@ -1189,6 +1192,7 @@ describe('IOURequestStepDistance - editing the waypoints of an expense with an a
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         // `selectedRouteKey` is what makes `updateMoneyRequestDistance` send `selectedRouteDistance`; a `distance` on top
         // of it would be stored as a manual override of the route distance.
@@ -1206,6 +1210,7 @@ describe('IOURequestStepDistance - editing the waypoints of an expense with an a
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         expect(updateMoneyRequestDistance).toHaveBeenCalledWith(expect.objectContaining({routes: expect.objectContaining({route0: expect.objectContaining({distance: miles(80)})})}));
         expect(updateMoneyRequestDistance).not.toHaveBeenCalledWith(expect.objectContaining({distance: expect.anything()}));
@@ -1222,6 +1227,7 @@ describe('IOURequestStepDistance - editing the waypoints of an expense with an a
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         expect(updateMoneyRequestDistance).not.toHaveBeenCalled();
     });
@@ -1236,6 +1242,7 @@ describe('IOURequestStepDistance - editing the waypoints of an expense with an a
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         expect(updateMoneyRequestDistance).not.toHaveBeenCalled();
     });
@@ -1250,6 +1257,7 @@ describe('IOURequestStepDistance - editing the waypoints of an expense with an a
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         expect(updateMoneyRequestDistance).toHaveBeenCalledWith(expect.objectContaining({selectedRouteKey: 'route1'}));
     });
@@ -1265,6 +1273,7 @@ describe('IOURequestStepDistance - editing the waypoints of an expense with an a
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getAllByText('common.save').at(0)!);
+        await waitForBatchedUpdatesWithAct();
 
         // Comparing the override against the primary route0 (100 mi) instead would read as "no override" and skip the
         // save, leaving the 200 mi override on an expense the user has switched to a 120 mi route.
@@ -1284,6 +1293,7 @@ describe('IOURequestStepDistance - editing the waypoints of an expense with an a
         fireEvent.changeText(getDistanceInput(), '150');
         // The Manual-tab Save button is the second "common.save" → submitManualDistance
         fireEvent.press(screen.getAllByText('common.save').at(1)!);
+        await waitForBatchedUpdatesWithAct();
 
         // The manual value has to travel with the route selection: without `selectedRouteKey` the BE would fall back
         // to the primary route and silently drop the user's pick.

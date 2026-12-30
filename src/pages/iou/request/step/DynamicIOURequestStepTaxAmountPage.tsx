@@ -6,6 +6,7 @@ import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import useOnyx from '@hooks/useOnyx';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
 import useUpdateTransactionTaxAmount from '@hooks/useUpdateTransactionTaxAmount';
 
@@ -14,6 +15,7 @@ import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getTransactionDetails} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import {calculateTaxAmount, getAmount, getDefaultTaxCode, getTaxValue, getTaxAmount as getTransactionTaxAmount} from '@libs/TransactionUtils';
 
 import type {CurrentMoney} from '@pages/iou/MoneyRequestAmountForm';
@@ -62,6 +64,7 @@ function DynamicIOURequestStepTaxAmountPage({
     },
     transaction,
     report,
+    navigation,
 }: DynamicIOURequestStepTaxAmountPageProps) {
     const {policy} = usePolicyForTransaction({transaction, reportPolicyID: report?.policyID, action, iouType});
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAX_AMOUNT.path);
@@ -100,10 +103,14 @@ function DynamicIOURequestStepTaxAmountPage({
     };
 
     const saveAndNavigateBack = () => {
+        // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
+        if (!navigation.isFocused()) {
+            return;
+        }
         Navigation.goBack(backPath, {shouldSkipFocusRestore: true});
     };
 
-    const updateTaxAmount = (currentAmount: CurrentMoney) => {
+    const updateTaxAmount = (currentAmount: CurrentMoney, startWithLoading?: StartWithLoading) => {
         const taxAmountInSmallestCurrencyUnits = convertToBackendAmount(Number.parseFloat(currentAmount.amount));
 
         if (isEditingSplitBill) {
@@ -117,8 +124,10 @@ function DynamicIOURequestStepTaxAmountPage({
                 saveAndNavigateBack();
                 return;
             }
-            updateSavedExpenseTaxAmount(taxAmountInSmallestCurrencyUnits);
-            saveAndNavigateBack();
+            runWithLoading(() => {
+                updateSavedExpenseTaxAmount(taxAmountInSmallestCurrencyUnits);
+                saveAndNavigateBack();
+            }, startWithLoading);
             return;
         }
 

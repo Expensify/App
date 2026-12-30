@@ -20,6 +20,7 @@ import useOpenReport from '@hooks/useOpenReport';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import usePressLoading from '@hooks/usePressLoading';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useTheme from '@hooks/useTheme';
@@ -58,7 +59,7 @@ import Onyx from 'react-native-onyx';
 
 type SplitBillDetailsPageProps = WithReportAndReportActionOrNotFoundProps & PlatformStackScreenProps<SplitDetailsNavigatorParamList, typeof SCREENS.SPLIT_DETAILS.DYNAMIC_ROOT>;
 
-function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPageProps) {
+function DynamicSplitBillDetailsPage({report, reportAction, navigation}: SplitBillDetailsPageProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol, convertToDisplayString} = useCurrencyListActions();
@@ -166,13 +167,12 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const isEditingSplitBill =
         session?.accountID === actorAccountID && (areRequiredFieldsEmpty(transaction, transactionReport) || (transaction?.amount === 0 && !hasReceipt(transaction))) && !isDistanceRequest;
     const isMapDistanceRequest = isMapDistanceRequestUtil(transaction);
-    const [isConfirmed, setIsConfirmed] = useState(false);
+    const {isLoading: isConfirmed, startWithLoading} = usePressLoading();
 
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const delegateAccountID = useDelegateAccountID();
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const completeSplit = async () => {
-        setIsConfirmed(true);
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, which never read a Search snapshot
         const [quickAction, introSelected, allTransactions, allTransactionViolations] = await Onyx.multiGet([
             ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
@@ -204,6 +204,10 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             policyDraft,
         });
         cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
+        // On a busy device the user can close this page before the split runs, and dismissing would close the report they went back to
+        if (navigation.getParent()?.isFocused() === false) {
+            return;
+        }
         dismissModalAndOpenReportInInboxTab(reportID, undefined, hasChatReportTransactions);
     };
 
@@ -255,7 +259,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
                                 reportID={reportID}
                                 reportActionID={reportAction?.reportActionID}
                                 transaction={isEditingSplitBill && draftTransaction ? draftTransaction : transaction}
-                                onConfirm={completeSplit}
+                                onConfirm={() => startWithLoading(completeSplit)}
                                 isPolicyExpenseChat={isPolicyExpenseChat(report)}
                                 policyID={isPolicyExpenseChat(report) ? report?.policyID : undefined}
                                 action={isEditingSplitBill ? CONST.IOU.ACTION.EDIT : CONST.IOU.ACTION.CREATE}
