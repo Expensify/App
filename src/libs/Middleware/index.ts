@@ -21,6 +21,7 @@ import ReconcileConciergeProcessingStatus from './ReconcileConciergeProcessingSt
 import RecordFullReconnectTime from './RecordFullReconnectTime';
 import ReplaceOptimisticAgentAccountID from './ReplaceOptimisticAgentAccountID';
 import ReplaceOptimisticMemberAccountID from './ReplaceOptimisticMemberAccountID';
+import RestartConciergeTurnWindow from './RestartConciergeTurnWindow';
 import SaveResponseInOnyx from './SaveResponseInOnyx';
 import SentryServerTiming from './SentryServerTiming';
 import StampInsightsResponse from './StampInsightsResponse';
@@ -42,6 +43,7 @@ export {
     RecordFullReconnectTime,
     ReconcileBulkEditReportAction,
     ReconcileConciergeProcessingStatus,
+    RestartConciergeTurnWindow,
     FailureTracking,
     FlagSearchTransactionWrites,
     StampInsightsResponse,

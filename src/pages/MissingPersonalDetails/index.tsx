@@ -3,15 +3,24 @@ import useOnyx from '@hooks/useOnyx';
 
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import type {MissingPersonalDetailsParamList} from '@libs/Navigation/types';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type SCREENS from '@src/SCREENS';
 
 import React from 'react';
 
 import MissingPersonalDetailsContent from './MissingPersonalDetailsContent';
 
-function MissingPersonalDetails({route: {params: {cardID = ''} = {}}}) {
+type MissingPersonalDetailsProps = PlatformStackScreenProps<MissingPersonalDetailsParamList, typeof SCREENS.DYNAMIC_MISSING_PERSONAL_DETAILS>;
+
+function MissingPersonalDetails({
+    route: {
+        params: {cardID = '', walletEnrollmentID},
+    },
+}: MissingPersonalDetailsProps) {
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT);
 
@@ -20,7 +29,7 @@ function MissingPersonalDetails({route: {params: {cardID = ''} = {}}}) {
     const basePath = useDynamicBackPath(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.path);
 
     const handleComplete = () => {
-        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE.getRoute(cardID), basePath), {forceReplace: true});
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE.getRoute(cardID, walletEnrollmentID), basePath), {forceReplace: true});
     };
 
     return (
@@ -30,6 +39,7 @@ function MissingPersonalDetails({route: {params: {cardID = ''} = {}}}) {
             onComplete={handleComplete}
             cardID={cardID}
             basePath={basePath}
+            walletEnrollmentID={walletEnrollmentID}
         />
     );
 }

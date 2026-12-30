@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -83,6 +84,8 @@ function BusinessCentralDefaultVendorSelectPage({policy}: WithPolicyConnectionsP
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectVendor, options);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -90,13 +93,13 @@ function BusinessCentralDefaultVendorSelectPage({policy}: WithPolicyConnectionsP
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="BusinessCentralDefaultVendorSelectPage"
             title="workspace.businessCentral.defaultCompanyCardVendor.label"
-            data={data}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
             shouldShowListEmptyContent={!textInputOptions.value}
-            onSelectRow={selectVendor}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={defaultVendorID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL}

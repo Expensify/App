@@ -17,16 +17,19 @@ const mockIsOnDisk = (path?: string) => mockExisting.has(fileURIToPath(path ?? '
 let mockHoldRead: Promise<void> | undefined;
 const mockStat = (path?: string) => (mockHoldRead ? mockHoldRead.then(() => mockIsOnDisk(path)) : Promise.resolve(mockIsOnDisk(path)));
 
-jest.mock('react-native-fs', () => ({
-    exists: (path: string) => Promise.resolve(mockExisting.has(path) || mockDirectories.has(path)),
-    moveFile: jest.fn(),
-    mkdir: () => Promise.resolve(),
-    unlink: (path: string) => {
-        mockExisting.delete(path);
-        return Promise.resolve();
+jest.mock('react-native-blob-util', () => ({
+    fs: {
+        exists: (path: string) => Promise.resolve(mockExisting.has(path) || mockDirectories.has(path)),
+        isDir: (path: string) => Promise.resolve(mockDirectories.has(path)),
+        mv: jest.fn(),
+        mkdir: () => Promise.resolve(),
+        unlink: (path: string) => {
+            mockExisting.delete(path);
+            return Promise.resolve();
+        },
+        ls: () => Promise.resolve([]),
+        writeFile: () => Promise.resolve(0),
     },
-    readDir: () => Promise.resolve([]),
-    writeFile: () => Promise.resolve(),
 }));
 
 jest.mock('@libs/fileDownload/checkFileExists', () => ({
@@ -64,7 +67,7 @@ jest.mock('@libs/IOUUtils', () => ({
 
 const {default: validateReceiptFile}: {default: typeof ValidateReceiptFileNative} = jest.requireActual('@libs/fileDownload/validateReceiptFile/index.native.ts');
 
-const mockMoveFile: jest.Mock<Promise<void>, [string, string]> = jest.requireMock<{moveFile: jest.Mock<Promise<void>, [string, string]>}>('react-native-fs').moveFile;
+const mockMoveFile: jest.Mock<Promise<void>, [string, string]> = jest.requireMock<{fs: {mv: jest.Mock<Promise<void>, [string, string]>}}>('react-native-blob-util').fs.mv;
 
 async function holdSwapWithReceiptMissing() {
     let release: () => void = () => {};

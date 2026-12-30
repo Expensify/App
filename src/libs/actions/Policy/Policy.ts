@@ -2,7 +2,6 @@ import type {ReportExportType} from '@components/ButtonWithDropdownMenu/types';
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
-import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import type PolicyData from '@hooks/usePolicyData/types';
 
 import * as API from '@libs/API';
@@ -100,6 +99,7 @@ import {createFile, splitExtensionFromFileName} from '@libs/fileDownload/FileUti
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import getWorkspaceCreatedAnalyticsEvent from '@libs/getWorkspaceCreatedAnalyticsEvent';
 import GoogleTagManager from '@libs/GoogleTagManager';
+import {getGovernmentRateCountryCode} from '@libs/GovernmentRateUtils';
 import Log from '@libs/Log';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
@@ -124,11 +124,15 @@ import * as ReportUtils from '@libs/ReportUtils';
 import {isApprovalWorkflowRule} from '@libs/RuleUtils';
 import {getNegatedAmountTransaction} from '@libs/TransactionUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
+import {pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {Feature} from '@pages/OnboardingInterestedFeatures/types';
 
 import * as PaymentMethods from '@userActions/PaymentMethods';
 import * as PersistedRequests from '@userActions/PersistedRequests';
+import {buildIOUReportPolicyChangeData, getReportTotalsRollbackValue} from '@userActions/Report/PolicyChange';
+import type {MoveIOUReportExpenseData} from '@userActions/Report/PolicyChange';
+import {evictBillSearchSnapshots} from '@userActions/SearchSnapshotCache';
 import {buildTaskData, getOnboardingTaskCompletionOnSuccessData, withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
 import {getIntroSelectedCompanySize, getOnboardingMessages} from '@userActions/Welcome/OnboardingFlow';
@@ -263,10 +267,12 @@ type CreateWorkspaceFromIOUPaymentOptions = {
     localeTranslate: LocalizedTranslate;
     reportActionsList: OnyxCollection<ReportActions>;
     doesEmployeePersonalDetailExist: boolean;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     /** Whether the current user already owns a paid workspace. CreatePolicy leaves the #admins room unpinned when they do. */
     hasOwnedPaidPolicy: boolean;
+    rules: OnyxCollection<Rule>;
+    /** Data for repricing the distance expenses and recalculating violations. `reportActions` holds the IOU report's actions. */
+    expenseData: MoveIOUReportExpenseData;
 };
 
 type PolicyCashExpenseMode = ValueOf<typeof CONST.POLICY.CASH_EXPENSE_REIMBURSEMENT_CHOICES>;
@@ -1475,6 +1481,11 @@ function setWorkspaceApprovalMode(
         };
         // eslint-disable-next-line rulesdir/no-multiple-api-calls
         API.write(WRITE_COMMANDS.SET_WORKSPACE_APPROVAL_MODE, params, {optimisticData, failureData, successData});
+    }
+
+    // Drop cached bill search snapshots that are not mounted so returning to them fetches results for the new policy approval mode.
+    if (!getIsOffline() && policy.approvalMode !== approvalMode) {
+        evictBillSearchSnapshots();
     }
 }
 
@@ -4776,9 +4787,10 @@ function createWorkspaceFromIOUPayment({
     localeTranslate,
     reportActionsList,
     doesEmployeePersonalDetailExist,
-    getCurrencyDecimals,
     reportTransactions,
     hasOwnedPaidPolicy,
+    rules,
+    expenseData,
 }: CreateWorkspaceFromIOUPaymentOptions): WorkspaceFromIOUCreationData | undefined {
     // This flow only works for IOU reports
     if (!iouReport || !ReportUtils.isIOUReportUsingReport(iouReport)) {
@@ -4888,6 +4900,7 @@ function createWorkspaceFromIOUPayment({
             | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
             | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
             | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
             | typeof ONYXKEYS.REIMBURSEMENT_ACCOUNT
             | WorkspaceMembersChats['onyxOptimisticData'][number]['key']
         >
@@ -4953,6 +4966,7 @@ function createWorkspaceFromIOUPayment({
             | typeof ONYXKEYS.COLLECTION.REPORT
             | typeof ONYXKEYS.COLLECTION.REPORT_METADATA
             | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION
             | WorkspaceMembersChats['onyxSuccessData'][number]['key']
         >
     > = [
@@ -5024,7 +5038,13 @@ function createWorkspaceFromIOUPayment({
     successData.push(...employeeWorkspaceChat.onyxSuccessData);
 
     const failureData: Array<
-        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.REIMBURSEMENT_ACCOUNT>
+        OnyxUpdate<
+            | typeof ONYXKEYS.COLLECTION.REPORT
+            | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION
+            | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
+            | typeof ONYXKEYS.REIMBURSEMENT_ACCOUNT
+        >
     > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -5092,13 +5112,39 @@ function createWorkspaceFromIOUPayment({
         fieldList: newWorkspace.fieldList,
     };
 
+    // Create the MOVED report action and add it to the DM chat which indicates to the user where the report has been moved
+    const movedReportAction = ReportUtils.buildOptimisticMovedReportAction(oldPersonalPolicyID, policyID, memberData.workspaceChatReportID, iouReportID, workspaceName, true);
+
+    const movedIouReportAction = ReportUtils.buildOptimisticMovedReportAction(oldPersonalPolicyID, policyID, memberData.workspaceChatReportID, iouReportID, workspaceName);
+
+    const {
+        optimisticData: distanceRateOptimisticData,
+        successData: distanceRateSuccessData,
+        failureData: distanceRateFailureData,
+        reportTotalsValue,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData,
+    } = buildIOUReportPolicyChangeData({
+        iouReport,
+        expenseReport,
+        policy: newWorkspace,
+        reportTransactions,
+        movedReportActionCreated: movedIouReportAction.created,
+        currentUserAccountID,
+        ownerLogin: iouReportOwnerEmail,
+        rules,
+        expenseData,
+    });
+    // The report name and preview message use the totals, so they are computed after repricing.
+    Object.assign(expenseReport, reportTotalsValue);
+
     const transactionsRecord: Record<string, Transaction> = {};
     for (const transaction of reportTransactions) {
         if (transaction?.transactionID) {
             transactionsRecord[transaction.transactionID] = transaction;
         }
     }
-    const computedExpenseReportName = ReportUtils.computeOptimisticReportName(expenseReport, newWorkspace as Policy, policyID, transactionsRecord, getCurrencyDecimals);
+    const computedExpenseReportName = ReportUtils.computeOptimisticReportName(expenseReport, newWorkspace as Policy, policyID, transactionsRecord, expenseData.getCurrencyDecimals);
     if (computedExpenseReportName !== null) {
         expenseReport.reportName = computedExpenseReportName;
     }
@@ -5111,7 +5157,7 @@ function createWorkspaceFromIOUPayment({
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`,
-        value: iouReport,
+        value: {...iouReport, ...getReportTotalsRollbackValue(iouReport)},
     });
 
     // For performance reasons, we are going to compose a merge collection data for transactions
@@ -5128,6 +5174,11 @@ function createWorkspaceFromIOUPayment({
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}`,
         value: transactionsOptimisticData,
     });
+    // The repriced values apply on top of the negated amounts.
+    optimisticData.push(...distanceRateOptimisticData);
+    successData.push(...distanceRateSuccessData);
+    // The rollback restores the original IOU transactions last, because the repricing rollback holds negated amounts.
+    failureData.push(...distanceRateFailureData);
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}`,
@@ -5180,7 +5231,7 @@ function createWorkspaceFromIOUPayment({
                     message: [
                         {
                             type: CONST.REPORT.MESSAGE.TYPE.TEXT,
-                            text: ReportUtils.getReportPreviewReportActionMessage({reportOrID: expenseReport, policy: newWorkspace}, getCurrencyDecimals),
+                            text: ReportUtils.getReportPreviewReportActionMessage({reportOrID: expenseReport, policy: newWorkspace}, expenseData.getCurrencyDecimals),
                         },
                     ],
                     created: DateUtils.getDBTime(),
@@ -5203,11 +5254,6 @@ function createWorkspaceFromIOUPayment({
             value: {[reportPreviewAction.reportActionID]: null},
         });
     }
-
-    // Create the MOVED report action and add it to the DM chat which indicates to the user where the report has been moved
-    const movedReportAction = ReportUtils.buildOptimisticMovedReportAction(oldPersonalPolicyID, policyID, memberData.workspaceChatReportID, iouReportID, workspaceName, true);
-
-    const movedIouReportAction = ReportUtils.buildOptimisticMovedReportAction(oldPersonalPolicyID, policyID, memberData.workspaceChatReportID, iouReportID, workspaceName);
 
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,
@@ -5290,6 +5336,8 @@ function createWorkspaceFromIOUPayment({
         reportActionID: movedReportAction.reportActionID,
         expenseMovedReportActionID: movedIouReportAction.reportActionID,
         currency: iouReport?.currency ?? CONST.CURRENCY.USD,
+        distanceRateUpdatedReportActionID,
+        transactionIDToReportActionAndThreadData: JSON.stringify(transactionIDToReportActionAndThreadData),
     };
 
     API.write(WRITE_COMMANDS.CREATE_WORKSPACE_FROM_IOU_PAYMENT, params, {optimisticData, successData, failureData});
@@ -5734,7 +5782,7 @@ function buildGovernmentRatesOnTaxEnable(policy: OnyxEntry<Policy>, updatedPolic
 
     // This key is shared by workspaces, so cached rates can belong to a different country or currency.
     const referenceRates = governmentMileageRates?.filter(
-        (rate) => rate.currency === CONST.CURRENCY.GBP && rate.sourceRateID.split('_').at(0) === CONST.CUSTOM_UNITS.GOVERNMENT_RATE_FUEL_BAND_COUNTRY,
+        (rate) => rate.currency === CONST.CURRENCY.GBP && getGovernmentRateCountryCode(rate.sourceRateID) === CONST.CUSTOM_UNITS.GOVERNMENT_RATE_FUEL_BAND_COUNTRY,
     );
     if (!referenceRates?.length) {
         return;
@@ -5861,7 +5909,7 @@ function enablePolicyTaxes(
         if (shouldAddDefaultTaxRatesData) {
             taxPolicyUpdate.taxRates = defaultTaxRates;
         }
-        ReportUtils.pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, taxPolicyUpdate);
+        pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, taxPolicyUpdate);
     }
 
     const parameters: EnablePolicyTaxesParams = {policyID, enabled};
@@ -5972,6 +6020,11 @@ function enablePolicyWorkflows(
     // We can't use writeWithNoDuplicatesEnableFeatureConflicts because the workflows data is also changed when disabling/enabling this feature
     API.write(WRITE_COMMANDS.ENABLE_POLICY_WORKFLOWS, parameters, onyxData);
 
+    // Disabling workflows resets policy approvalMode to optional, which changes bill search membership.
+    if (!getIsOffline() && !enabled && currentApprovalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL) {
+        evictBillSearchSnapshots();
+    }
+
     if (enabled && getIsNarrowLayout()) {
         goBackWhenEnableFeature();
     }
@@ -6044,7 +6097,7 @@ function enablePolicyRules(policy: OnyxEntry<Policy>, enabled: boolean, isVendor
     };
     if (policyData) {
         // Recomputing with requiresCategory off clears "Missing category" violations on expenses already loaded
-        ReportUtils.pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, {
+        pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, {
             areRulesEnabled: enabled,
             preventSelfApproval: false,
             ...(!enabled ? DISABLED_MAX_EXPENSE_VALUES : {}),
@@ -6069,6 +6122,11 @@ function enablePolicyRules(policy: OnyxEntry<Policy>, enabled: boolean, isVendor
 
     // We can't use writeWithNoDuplicatesEnableFeatureConflicts because the expense rule values are also changed when disabling/enabling this feature
     API.write(WRITE_COMMANDS.SET_POLICY_RULES_ENABLED, parameters, onyxData);
+
+    // Disabling rules turns off preventSelfApproval on the policy, which changes which bills appear in Needs approval.
+    if (!getIsOffline() && !enabled && policy.preventSelfApproval) {
+        evictBillSearchSnapshots();
+    }
 
     if (enabled && getIsNarrowLayout() && shouldGoBack) {
         goBackWhenEnableFeature();
@@ -8024,6 +8082,11 @@ function setPolicyPreventSelfApproval(
     };
 
     API.write(WRITE_COMMANDS.SET_POLICY_PREVENT_SELF_APPROVAL, parameters, withReviewWorkspaceSettingsTaskData({optimisticData, successData, failureData}, reviewWorkspaceSettingsTaskData));
+
+    // Changing preventSelfApproval on a policy changes which bills appear in Needs approval.
+    if (!getIsOffline()) {
+        evictBillSearchSnapshots();
+    }
 }
 
 /**

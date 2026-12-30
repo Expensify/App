@@ -26,7 +26,7 @@ describe('src/setup attaches the API middlewares', () => {
         // When app setup runs
         appSetup();
 
-        // Then all 27 middlewares are attached, including archive cleanup.
-        expect(jest.mocked(addMiddleware)).toHaveBeenCalledTimes(27);
+        // Then all 28 middlewares are attached, including archive cleanup.
+        expect(jest.mocked(addMiddleware)).toHaveBeenCalledTimes(28);
     });
 });

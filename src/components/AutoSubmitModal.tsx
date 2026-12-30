@@ -84,7 +84,6 @@ function AutoSubmitModal() {
         >
             <FeatureTraining
                 onConfirm={onConfirm}
-                onClose={handleClose}
                 width={variables.holdEducationModalWidth}
                 shouldUseScrollView
             >

@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/ListItem/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -53,13 +54,16 @@ function NetSuiteJournalEntryApprovalLevelSelectPage({policy}: WithPolicyConnect
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(policyID));
     };
 
+    const draft = useAccountingSelectionDraft(data, selectJournalApprovalLevel);
+
     return (
         <SelectionScreen
             displayName="NetSuiteJournalEntryApprovalLevelSelectPage"
             title="workspace.netsuite.advancedConfig.exportJournalsTo.label"
             headerContent={headerContent}
-            data={data}
-            onSelectRow={selectJournalApprovalLevel}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
