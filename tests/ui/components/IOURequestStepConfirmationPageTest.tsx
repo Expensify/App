@@ -372,7 +372,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
     });
 
     it('shows invoice participants saved after confirmation opens from global FAB without restarting', async () => {
-        // Given an invoice creation flow started from global FAB menu
+        // Given a manually entered invoice whose recipient is still being saved
+        await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
         const routeReportID = '1';
         const participantReportID = '2';
 
@@ -380,12 +381,14 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
                 transactionID: TRANSACTION_ID,
                 isFromGlobalCreate: true,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
             });
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
                 [PARTICIPANT_ACCOUNT_ID]: {accountID: PARTICIPANT_ACCOUNT_ID, displayName: 'Late participant', login: 'recipient@example.com'},
             });
         });
 
+        // When confirmation opens before the draft has a recipient
         render(
             <OnyxListItemProvider>
                 <HTMLProviderWrapper>
@@ -412,8 +415,9 @@ describe('IOURequestStepConfirmationPageTest', () => {
 
         await waitForBatchedUpdatesWithAct();
 
-        // Then startMoneyRequest should not be called from IOURequestConfirmationPage.
+        // Then confirmation stays in front while the selected recipient is being saved
         expect(MoneyRequest.startMoneyRequest).not.toHaveBeenCalled();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
 
         // When the participant save finishes after the page has mounted
         await act(async () => {
