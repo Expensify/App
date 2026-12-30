@@ -1,5 +1,5 @@
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
-import {isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible, shouldHidePayAction} from '@libs/ReportActionsUtils';
+import {getLatestExportOutcomeCreated, isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible, shouldHidePayAction} from '@libs/ReportActionsUtils';
 
 import filterHiddenSupportTicketSurveys from '@pages/inbox/report/ReportActionsList/filterHiddenSupportTicketSurveys';
 
@@ -51,6 +51,7 @@ function useReportActionsVisibility({
         selector: (value) => value?.reopenedAsReportID,
     });
     const visibleReportActionsData = useVisibleReportActions(reportID);
+    const latestExportOutcomeCreated = useOnyxState((state) => getLatestExportOutcomeCreated(state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]), {shouldUseLiveData: true});
 
     const reportTransactions = useReportTransactionsCollection(reportID);
     const areTransactionsLoaded = useOnyxState(areTransactionsLoadedSelector, {shouldUseLiveData: true});
@@ -69,7 +70,17 @@ function useReportActionsVisibility({
         }
 
         const actionReportID = reportAction.reportID ?? reportID;
-        if (!isReportActionVisible(reportAction, actionReportID, canPerformWriteAction, visibleReportActionsData, currentUserAccountID)) {
+        if (
+            !isReportActionVisible(
+                reportAction,
+                actionReportID,
+                canPerformWriteAction,
+                visibleReportActionsData,
+                currentUserAccountID,
+                undefined,
+                actionReportID === reportID ? latestExportOutcomeCreated : undefined,
+            )
+        ) {
             return false;
         }
 

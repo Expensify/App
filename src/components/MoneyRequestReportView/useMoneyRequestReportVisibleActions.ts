@@ -9,12 +9,21 @@
  * re-derive or re-sort them.
  */
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useOnyxState from '@hooks/useOnyxState';
 import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
 import {isActionVisibleOnMoneyRequestReport} from '@libs/MoneyRequestReportUtils';
-import {getFirstVisibleReportActionID, isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible, shouldHidePayAction} from '@libs/ReportActionsUtils';
+import {
+    getFirstVisibleReportActionID,
+    getLatestExportOutcomeCreated,
+    isDeletedParentAction,
+    isIOUActionMatchingTransactionList,
+    isReportActionVisible,
+    shouldHidePayAction,
+} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 type UseMoneyRequestReportVisibleActionsParams = {
@@ -69,6 +78,7 @@ function useMoneyRequestReportVisibleActions({
     isWaitingOnBankAccount = false,
 }: UseMoneyRequestReportVisibleActionsParams): UseMoneyRequestReportVisibleActionsResult {
     const visibleReportActionsData = useVisibleReportActions(reportID);
+    const latestExportOutcomeCreated = useOnyxState((state) => getLatestExportOutcomeCreated(state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]), {shouldUseLiveData: true});
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const reportTransactionIDsSet = new Set(reportTransactionIDs);
@@ -85,7 +95,17 @@ function useMoneyRequestReportVisibleActions({
         }
 
         const actionReportID = reportAction.reportID ?? reportID;
-        if (!isReportActionVisible(reportAction, actionReportID, canPerformWriteAction, visibleReportActionsData, currentUserAccountID)) {
+        if (
+            !isReportActionVisible(
+                reportAction,
+                actionReportID,
+                canPerformWriteAction,
+                visibleReportActionsData,
+                currentUserAccountID,
+                undefined,
+                actionReportID === reportID ? latestExportOutcomeCreated : undefined,
+            )
+        ) {
             return false;
         }
 

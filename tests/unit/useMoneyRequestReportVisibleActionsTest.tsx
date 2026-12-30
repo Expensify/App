@@ -4,6 +4,8 @@ import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersona
 import useMoneyRequestReportVisibleActions from '@components/MoneyRequestReportView/useMoneyRequestReportVisibleActions';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {buildOptimisticExportIntegrationAction} from '@libs/ReportUtils';
+
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
 import CONST from '@src/CONST';
@@ -100,6 +102,29 @@ describe('useMoneyRequestReportVisibleActions', () => {
         await Onyx.clear();
         TestHelper.signInWithTestUser(1, 'test@test.com');
         await waitForBatchedUpdates();
+    });
+
+    it('hides resolved export starts in money reports without changing the paginated chain', async () => {
+        // Given an export start whose outcome is outside the current money-report page
+        const start = {...buildOptimisticExportIntegrationAction(CONST.POLICY.CONNECTIONS.NAME.QBO), reportActionID: 'start', reportID: REPORT_ID, created: '2026-12-30 10:00:00.000'};
+        await setReportActions([start]);
+        await waitForBatchedUpdates();
+        const {result, unmount} = renderHook(() => useMoneyRequestReportVisibleActions(buildParams([start])), {wrapper});
+        await waitForBatchedUpdates();
+        expect(result.current.visibleReportActions).toEqual([start]);
+
+        // When an acknowledged failure message arrives under a separate ID
+        const outcome = buildComment('2', {actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE, created: '2026-12-30 10:00:01.000'});
+        await act(async () => {
+            await setReportActions([outcome]);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the old start is excluded from both display orderings and last-action selection
+        expect(result.current.visibleReportActions).toEqual([]);
+        expect(result.current.visibleReportActionsNewestFirst).toEqual([]);
+        expect(result.current.lastAction).toBeUndefined();
+        unmount();
     });
 
     it('should return the visible actions in both orderings', async () => {

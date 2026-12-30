@@ -96,7 +96,7 @@ import {
     shouldHideNewMarker,
     wasActionTakenByCurrentUser,
 } from '../../src/libs/ReportActionsUtils';
-import {buildOptimisticCreatedReportForUnapprovedAction} from '../../src/libs/ReportUtils';
+import {buildOptimisticCreatedReportForUnapprovedAction, buildOptimisticExportIntegrationAction, isExportInProgress} from '../../src/libs/ReportUtils';
 import ONYXKEYS from '../../src/ONYXKEYS';
 import shouldDisplayNewMarkerOnReportAction, {getUnreadMarkerReportAction} from '../../src/pages/inbox/report/shouldDisplayNewMarkerOnReportAction';
 import createRandomReportAction from '../utils/collections/reportActions';
@@ -1715,6 +1715,105 @@ describe('ReportActionsUtils', () => {
 
             // Then the whisper is invisible and the older comment supplies the message
             expect(result.lastMessageText).toBe('Older comment');
+        });
+    });
+
+    describe('resolved pending export visibility', () => {
+        const reportID = 'export-report';
+        function buildStart(markedManually = false): ReportAction {
+            return {
+                ...buildOptimisticExportIntegrationAction(CONST.POLICY.CONNECTIONS.NAME.QBO, markedManually),
+                reportActionID: 'start',
+                reportID,
+                created: '2026-12-30 10:00:00.000',
+            };
+        }
+
+        it.each([CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION, CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE])(
+            'hides a pending start after an acknowledged %s without changing export state',
+            (actionName) => {
+                // Given the server uses separate IDs for the start, queued bookkeeping, and outcome
+                const start = buildStart();
+                const queued = getFakeReportAction(2, {reportID, actionName: CONST.REPORT.ACTIONS.TYPE.QUEUED_FOR_EXPORT, created: '2026-12-30 10:00:01.000'});
+                const outcome = getFakeReportAction(3, {reportID, actionName, created: '2026-12-30 10:00:02.000'});
+                const actions = {[start.reportActionID]: start, [queued.reportActionID]: queued, [outcome.reportActionID]: outcome};
+                const snapshot = JSON.stringify(actions);
+
+                // When timeline and last-action visibility are computed from the same stored history
+                const visible = ReportActionsUtils.getVisibleReportActionsForDisplay(actions, true, undefined, reportID);
+                const lastAction = ReportActionsUtils.getLastVisibleAction(reportID, true, {}, {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: actions});
+
+                // Then only the real outcome is displayed and the raw pending start is retained for existing progress logic
+                expect(visible).toEqual([outcome]);
+                expect(lastAction).toEqual(outcome);
+                expect(JSON.stringify(actions)).toBe(snapshot);
+                expect(start.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+                expect(isExportInProgress(actions)).toBe(false);
+            },
+        );
+
+        it.each([
+            {description: 'an older outcome', created: '2026-12-30 09:59:59.000', pendingAction: undefined, expected: true},
+            {description: 'an outcome at the same timestamp', created: '2026-12-30 10:00:00.000', pendingAction: undefined, expected: false},
+            {description: 'a still-pending outcome', created: '2026-12-30 10:00:01.000', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, expected: true},
+        ])('handles $description with the same ordering as export progress', ({created, pendingAction, expected}) => {
+            // Given a pending start whose outcome may predate it or still be optimistic
+            const start = buildStart();
+            const outcome = getFakeReportAction(2, {reportID, actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION, created, pendingAction});
+            const actions = {[start.reportActionID]: start, [outcome.reportActionID]: outcome};
+
+            // When the candidate start is checked against its own report snapshot
+            const visible = ReportActionsUtils.isReportActionVisible(start, reportID, true, undefined, undefined, actions);
+
+            // Then equal timestamps resolve it, but older or unacknowledged outcomes do not
+            expect(visible).toBe(expected);
+        });
+
+        it('keeps error rows and Mark as exported visible despite later outcomes', () => {
+            // Given a rejected export and a manually marked export, both followed by a real outcome
+            const errored = {...buildStart(), errors: {exportError: 'Export failed'}};
+            const manual = {...buildStart(true), reportActionID: 'manual'};
+            const outcome = getFakeReportAction(2, {reportID, actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION, created: '2026-12-30 10:00:02.000'});
+            const actions = {start: errored, manual, [outcome.reportActionID]: outcome};
+
+            // When applying the new suppression rule
+            const visible = ReportActionsUtils.getVisibleReportActionsForDisplay(actions, true, undefined, reportID);
+
+            // Then error feedback and the manual action remain displayed
+            expect(visible).toContainEqual(errored);
+            expect(visible).toContainEqual(manual);
+        });
+
+        it('hides only the resolved attempt while keeping a newer retry or offline start visible', () => {
+            // Given a completed attempt followed by another pending start
+            const start = buildStart();
+            const outcome = getFakeReportAction(2, {reportID, actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE, created: '2026-12-30 10:00:02.000'});
+            const retry = {...start, reportActionID: 'retry', created: '2026-12-30 10:00:03.000'};
+            const actions = {start, [outcome.reportActionID]: outcome, retry};
+
+            // When history is filtered while the report as a whole is still exporting
+            const visible = ReportActionsUtils.getVisibleReportActionsForDisplay(actions, true, undefined, reportID);
+
+            // Then the older row disappears without hiding the current attempt or changing its progress
+            expect(visible).toEqual([outcome, retry]);
+            expect(isExportInProgress(actions)).toBe(true);
+            expect(ReportActionsUtils.getVisibleReportActionsForDisplay({start}, true, undefined, reportID)).toEqual([start]);
+        });
+
+        it('uses merged outcomes for last-message selection and does not treat queueing or approval resets as completion', () => {
+            // Given a start and only bookkeeping/reset actions, which are not export outcomes
+            const start = buildStart();
+            const queued = getFakeReportAction(2, {reportID, actionName: CONST.REPORT.ACTIONS.TYPE.QUEUED_FOR_EXPORT, created: '2026-12-30 10:00:01.000'});
+            const reset = getFakeReportAction(3, {reportID, actionName: CONST.REPORT.ACTIONS.TYPE.UNAPPROVED, created: '2026-12-30 10:00:02.000'});
+            const actions = {start, [queued.reportActionID]: queued, [reset.reportActionID]: reset};
+            expect(ReportActionsUtils.isReportActionVisible(start, reportID, true, undefined, undefined, actions)).toBe(true);
+            const outcome = getFakeReportAction(4, {reportID, actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION, created: start.created});
+
+            // When an equal-timestamp outcome is included in an optimistic merged snapshot
+            const lastAction = ReportActionsUtils.getLastVisibleAction(reportID, true, {[outcome.reportActionID]: outcome}, {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`]: {start}});
+
+            // Then the stale pending row cannot win the last-action timestamp tie
+            expect(lastAction).toEqual(outcome);
         });
     });
 
