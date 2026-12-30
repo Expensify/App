@@ -414,6 +414,23 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
     });
 
+    it('stays on an old message that is opened again after its jump was given up for another link', async () => {
+        // Given the pill pressed on old message A, and old message B opened before the newest page loaded
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        act(() => result.current.requestLiveTailJump());
+        await act(waitForBatchedUpdates);
+        rerender({...params, linkedReportActionID: '3'});
+        await act(() => finishOpenReport());
+
+        // When the reader opens A again
+        rerender({...params, linkedReportActionID: '2'});
+        await act(waitForBatchedUpdates);
+
+        // Then A stays open, because the reader asked for this message after giving up the jump
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+    });
+
     it('shows the cached newest messages when a send already waits for them and the request fails after a pill press', async () => {
         // Given a send from an old message, whose request for the newest page is pending
         const params = buildParams({linkedReportActionID: '2'});

@@ -93,6 +93,10 @@ function useReportActionsNewActionLiveTail({
     const [pendingNewestPage, setPendingNewestPage] = useState<PendingNewestPage>();
     // A report or link opened since the request started makes it stale, so its result neither clears that link nor scrolls away from it.
     const currentNewestPage = pendingNewestPage?.reportID === reportID && pendingNewestPage.linkedReportActionID === shownLinkedReportActionID ? pendingNewestPage : undefined;
+    // Drop the stale request, or it would leave its link again when the reader reopens it.
+    if (pendingNewestPage && !currentNewestPage) {
+        setPendingNewestPage(undefined);
+    }
     // The loading flag is not enough to tell that the newest page arrived. It can clear while the OpenReport for that page is still queued,
     // or while its response waits for the queue to drain or for missed updates. The result is recorded once the response is stored.
     const [newestPageResult] = useOnyx(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${getNonEmptyStringOnyxID(currentNewestPage?.resultID)}`);
