@@ -120,6 +120,9 @@ type EditMultipleExpensesFormProps = {
 
     pickerRoutes: EditMultiplePickerRoutes;
 
+    /** The fields to show, every field when not set */
+    fields?: Array<ValueOf<typeof CONST.EDIT_REQUEST_FIELD>>;
+
     onBackButtonPress: () => void;
 
     /** Called with only the fields the user set. It is called with no changes when nothing was set. */
@@ -135,6 +138,7 @@ function EditMultipleExpensesForm({
     description: formDescription,
     isSaving,
     pickerRoutes,
+    fields,
     onBackButtonPress,
     onSave,
 }: EditMultipleExpensesFormProps) {
@@ -154,6 +158,8 @@ function EditMultipleExpensesForm({
     const hasPerDiemOrTimeTransaction = transactionContexts.some(({transaction}) => isPerDiemRequest(transaction) || isTimeRequest(transaction));
 
     const hasSplitTransaction = hasSplitExpenseInSelection(transactionContexts.map(({transaction}) => transaction));
+
+    const shouldShowField = (field: ValueOf<typeof CONST.EDIT_REQUEST_FIELD>) => !fields || fields.includes(field);
 
     const isFieldDisabledForAnyTransaction = (field: ValueOf<typeof CONST.EDIT_REQUEST_FIELD>) =>
         transactionContexts.some(({transaction, report, reportAction, reportActions, transactionPolicy, isDraft}) => {
@@ -440,102 +446,107 @@ function EditMultipleExpensesForm({
                     keyboardShouldPersistTaps="handled"
                 >
                     <Text style={[styles.ph5, styles.mb3, styles.textSupporting]}>{formDescription}</Text>
-                    {isAmountDisabled ? (
-                        <ExpenseFieldContainer>
-                            <DropdownFieldRow
-                                name={translate('iou.amount')}
-                                value={lockedAmountTitle}
-                                isInteractive={false}
-                                sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.AMOUNT_FIELD}
-                            />
-                        </ExpenseFieldContainer>
-                    ) : (
-                        <View style={[styles.mh4, styles.mv2]}>
-                            <AmountFormField
-                                value={draftAmount === undefined ? '' : convertToFrontendAmountAsString(draftAmount, decimals)}
-                                decimals={decimals}
-                                errorText={amountErrorText}
-                                onInputChange={saveDraftAmount}
-                                allowNegative={allowNegative}
-                            >
-                                <AmountFormField.Input
-                                    label={translate('iou.amount')}
-                                    prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, currency) ?? ''}
-                                    submitBehavior="blurAndSubmit"
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.AMOUNT) &&
+                        (isAmountDisabled ? (
+                            <ExpenseFieldContainer>
+                                <DropdownFieldRow
+                                    name={translate('iou.amount')}
+                                    value={lockedAmountTitle}
+                                    isInteractive={false}
+                                    sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.AMOUNT_FIELD}
+                                />
+                            </ExpenseFieldContainer>
+                        ) : (
+                            <View style={[styles.mh4, styles.mv2]}>
+                                <AmountFormField
+                                    value={draftAmount === undefined ? '' : convertToFrontendAmountAsString(draftAmount, decimals)}
+                                    decimals={decimals}
+                                    errorText={amountErrorText}
+                                    onInputChange={saveDraftAmount}
+                                    allowNegative={allowNegative}
                                 >
-                                    <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
-                                    <AmountFormField.CurrencyPickerButton
-                                        ref={currencyButtonRef}
-                                        currency={currency}
-                                        onPress={showCurrencyPicker}
-                                        shouldUseBorderlessStyle
-                                    />
-                                </AmountFormField.Input>
-                            </AmountFormField>
-                        </View>
-                    )}
-                    <View style={[styles.mh4, styles.mv2]}>
-                        <TextInput
-                            value={description}
-                            onChangeText={saveDraftDescription}
-                            submitBehavior={canUseHardwareKeyboard ? 'blurAndSubmit' : 'newline'}
-                            onSubmitEditing={canUseHardwareKeyboard ? () => save() : undefined}
-                            label={translate('common.description')}
-                            accessibilityLabel={translate('common.description')}
-                            errorText={descriptionErrorText}
-                            autoGrowHeight
-                            maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                            type="markdown"
-                            sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.DESCRIPTION_FIELD}
-                        />
-                    </View>
-                    {hasPartiallyEditableMerchantTransaction ? (
-                        <ExpenseFieldContainer>
-                            <DropdownFieldRow
-                                name={translate('common.merchant')}
-                                value={draftMerchant}
-                                numberOfLinesValue={2}
-                                isInteractive={false}
-                                sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.MERCHANT_FIELD}
-                            />
-                        </ExpenseFieldContainer>
-                    ) : (
+                                    <AmountFormField.Input
+                                        label={translate('iou.amount')}
+                                        prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, currency) ?? ''}
+                                        submitBehavior="blurAndSubmit"
+                                    >
+                                        <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
+                                        <AmountFormField.CurrencyPickerButton
+                                            ref={currencyButtonRef}
+                                            currency={currency}
+                                            onPress={showCurrencyPicker}
+                                            shouldUseBorderlessStyle
+                                        />
+                                    </AmountFormField.Input>
+                                </AmountFormField>
+                            </View>
+                        ))}
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.DESCRIPTION) && (
                         <View style={[styles.mh4, styles.mv2]}>
                             <TextInput
-                                value={merchantInput}
-                                onChangeText={saveDraftMerchant}
-                                onFocus={() => setIsMerchantInputFocused(true)}
-                                onBlur={() => setIsMerchantInputFocused(false)}
-                                label={translate('common.merchant')}
-                                accessibilityLabel={translate('common.merchant')}
-                                errorText={merchantErrorText}
-                                sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.MERCHANT_FIELD}
+                                value={description}
+                                onChangeText={saveDraftDescription}
+                                submitBehavior={canUseHardwareKeyboard ? 'blurAndSubmit' : 'newline'}
+                                onSubmitEditing={canUseHardwareKeyboard ? () => save() : undefined}
+                                label={translate('common.description')}
+                                accessibilityLabel={translate('common.description')}
+                                errorText={descriptionErrorText}
+                                autoGrowHeight
+                                maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
+                                type="markdown"
+                                sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.DESCRIPTION_FIELD}
                             />
                         </View>
                     )}
-                    {hasPartiallyEditableDateTransaction ? (
-                        <ExpenseFieldContainer>
-                            <DropdownFieldRow
-                                name={translate('common.date')}
-                                value={draftDate}
-                                isInteractive={false}
-                                sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.DATE_FIELD}
-                            />
-                        </ExpenseFieldContainer>
-                    ) : (
-                        <View style={styles.mh4}>
-                            <DatePicker
-                                inputID={DATE_INPUT_ID}
-                                value={draftDate}
-                                label={translate('common.date')}
-                                maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
-                                onInputChange={saveDraftDate}
-                                errorText={dateErrorText}
-                                shouldDeferShowUntilPositioned
-                            />
-                        </View>
-                    )}
-                    {areCategoriesEnabled && (
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.MERCHANT) &&
+                        (hasPartiallyEditableMerchantTransaction ? (
+                            <ExpenseFieldContainer>
+                                <DropdownFieldRow
+                                    name={translate('common.merchant')}
+                                    value={draftMerchant}
+                                    numberOfLinesValue={2}
+                                    isInteractive={false}
+                                    sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.MERCHANT_FIELD}
+                                />
+                            </ExpenseFieldContainer>
+                        ) : (
+                            <View style={[styles.mh4, styles.mv2]}>
+                                <TextInput
+                                    value={merchantInput}
+                                    onChangeText={saveDraftMerchant}
+                                    onFocus={() => setIsMerchantInputFocused(true)}
+                                    onBlur={() => setIsMerchantInputFocused(false)}
+                                    label={translate('common.merchant')}
+                                    accessibilityLabel={translate('common.merchant')}
+                                    errorText={merchantErrorText}
+                                    sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.MERCHANT_FIELD}
+                                />
+                            </View>
+                        ))}
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.DATE) &&
+                        (hasPartiallyEditableDateTransaction ? (
+                            <ExpenseFieldContainer>
+                                <DropdownFieldRow
+                                    name={translate('common.date')}
+                                    value={draftDate}
+                                    isInteractive={false}
+                                    sentryLabel={CONST.SENTRY_LABEL.SEARCH_EDIT_MULTIPLE.DATE_FIELD}
+                                />
+                            </ExpenseFieldContainer>
+                        ) : (
+                            <View style={styles.mh4}>
+                                <DatePicker
+                                    inputID={DATE_INPUT_ID}
+                                    value={draftDate}
+                                    label={translate('common.date')}
+                                    maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
+                                    onInputChange={saveDraftDate}
+                                    errorText={dateErrorText}
+                                    shouldDeferShowUntilPositioned
+                                />
+                            </View>
+                        ))}
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.CATEGORY) && areCategoriesEnabled && (
                         <ExpenseFieldContainer>
                             <DropdownField
                                 onVisibilityChange={setIsDropdownVisible}
@@ -561,7 +572,8 @@ function EditMultipleExpensesForm({
                             />
                         </ExpenseFieldContainer>
                     )}
-                    {areTagsEnabled &&
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.TAG) &&
+                        areTagsEnabled &&
                         policyTagLists.map((tagList, tagListIndex) => {
                             if (hasDependentTags && !shouldShowTagList.at(tagListIndex)) {
                                 return null;
@@ -593,7 +605,7 @@ function EditMultipleExpensesForm({
                                 </ExpenseFieldContainer>
                             );
                         })}
-                    {isTaxTrackingEnabled && (
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.TAX_RATE) && isTaxTrackingEnabled && (
                         <ExpenseFieldContainer>
                             <DropdownField
                                 onVisibilityChange={setIsDropdownVisible}
@@ -614,7 +626,7 @@ function EditMultipleExpensesForm({
                             />
                         </ExpenseFieldContainer>
                     )}
-                    {areSelectedTransactionsReimbursable && (
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.REIMBURSABLE) && areSelectedTransactionsReimbursable && (
                         <ExpenseFieldContainer>
                             <DropdownField
                                 onVisibilityChange={setIsDropdownVisible}
@@ -635,7 +647,7 @@ function EditMultipleExpensesForm({
                             />
                         </ExpenseFieldContainer>
                     )}
-                    {areSelectedTransactionsBillable && (
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.BILLABLE) && areSelectedTransactionsBillable && (
                         <ExpenseFieldContainer>
                             <DropdownField
                                 onVisibilityChange={setIsDropdownVisible}
@@ -656,7 +668,7 @@ function EditMultipleExpensesForm({
                             />
                         </ExpenseFieldContainer>
                     )}
-                    {areAttendeesEnabled && (
+                    {shouldShowField(CONST.EDIT_REQUEST_FIELD.ATTENDEES) && areAttendeesEnabled && (
                         <ExpenseFieldContainer>
                             <DropdownField
                                 onVisibilityChange={setIsDropdownVisible}
@@ -689,4 +701,4 @@ function EditMultipleExpensesForm({
 }
 
 export default EditMultipleExpensesForm;
-export type {EditMultiplePickerRoutes};
+export type {EditMultiplePickerRoutes, EditMultipleExpensesFormProps};

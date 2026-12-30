@@ -740,6 +740,10 @@ const CONST = {
             FAILED: 'failed',
         },
         DELETE_EXPENSES: 'deleteExpenses',
+        EDIT_EXPENSES: 'editExpenses',
+
+        /** The fields one request can set on several expenses, as keys of TransactionChanges */
+        EDIT_EXPENSES_FIELDS: ['merchant', 'comment', 'category', 'reimbursable', 'billable'],
 
         /** Why a bulk bank payment left a report unpaid, as the backend groups the skipped reports */
         SKIP_REASON: {

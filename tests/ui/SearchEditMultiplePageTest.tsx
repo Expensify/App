@@ -14,6 +14,8 @@ import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
 import type * as BulkEditActions from '@libs/actions/IOU/BulkEdit';
+import {queueBulkEditSelectedExpenses} from '@libs/actions/Search';
+import type * as SearchActions from '@libs/actions/Search';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -50,6 +52,11 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@libs/actions/IOU/BulkEdit', () => ({
     ...jest.requireActual<typeof BulkEditActions>('@libs/actions/IOU/BulkEdit'),
     updateMultipleMoneyRequests: jest.fn(),
+}));
+
+jest.mock('@libs/actions/Search', () => ({
+    ...jest.requireActual<typeof SearchActions>('@libs/actions/Search'),
+    queueBulkEditSelectedExpenses: jest.fn(),
 }));
 
 jest.mock('@userActions/Policy/Category', () => ({
@@ -560,7 +567,7 @@ describe('SearchEditMultiplePage', () => {
         await waitForBatchedUpdatesWithAct();
         fireEvent.press(screen.getByText('Save'));
         await waitForBatchedUpdatesWithAct();
-        expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(expect.objectContaining({changes: {merchant: 'Starbucks'}}));
+        expect(queueBulkEditSelectedExpenses).toHaveBeenCalledWith([OPEN_TRANSACTION_ID, actionlessTransactionID], {merchant: 'Starbucks'});
     });
 
     it('shows the currency on the amount input and saves a picked currency', async () => {

@@ -135,13 +135,15 @@ import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion';
 import type {SearchResultDataType, SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import type {TransactionChanges} from '@src/types/onyx/Transaction';
 import type Nullable from '@src/types/utils/Nullable';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
+import type {TupleToUnion, ValueOf} from 'type-fest';
 
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import isEmpty from 'lodash/isEmpty';
+import pick from 'lodash/pick';
 import Onyx from 'react-native-onyx';
 
 import type {RejectMoneyRequestData} from './IOU/RejectMoneyRequest';
@@ -2886,6 +2888,39 @@ function queueBulkDeleteExpenses(jsonQuery: string, excludedTransactionIDList: s
     write(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, {jsonQuery, bulkActionID, excludedTransactionIDList: excludedTransactionIDList.join(',')}, onyxData);
 }
 
+/** The changes one request can make to several expenses */
+type BulkEditExpensesChanges = Pick<TransactionChanges, TupleToUnion<typeof CONST.BULK_ACTION.EDIT_EXPENSES_FIELDS>>;
+
+function getBulkEditChangesParam(changes: BulkEditExpensesChanges) {
+    const comment = changes.comment === undefined ? undefined : getParsedComment(changes.comment);
+    return JSON.stringify({...pick(changes, CONST.BULK_ACTION.EDIT_EXPENSES_FIELDS), comment});
+}
+
+/** Queues an edit of the given fields on every expense matching a Select all search that the user can edit. */
+function queueBulkEditExpenses(allMatchingQuery: {jsonQuery: string; excludedTransactionIDList: string[]} | undefined, changes: BulkEditExpensesChanges) {
+    if (!allMatchingQuery) {
+        Log.info('[BulkEditExpenses] Dropping bulk edit: an excluded row could not be resolved');
+        return;
+    }
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.EDIT_EXPENSES);
+    write(
+        WRITE_COMMANDS.QUEUE_BULK_EDIT_EXPENSES,
+        {
+            jsonQuery: allMatchingQuery.jsonQuery,
+            bulkActionID,
+            excludedTransactionIDList: allMatchingQuery.excludedTransactionIDList.join(','),
+            changes: getBulkEditChangesParam(changes),
+        },
+        onyxData,
+    );
+}
+
+/** Queues an edit of the given fields on the expenses the user ticked. */
+function queueBulkEditSelectedExpenses(transactionIDs: string[], changes: BulkEditExpensesChanges) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.EDIT_EXPENSES);
+    write(WRITE_COMMANDS.QUEUE_BULK_EDIT_EXPENSES, {transactionIDList: transactionIDs.join(','), bulkActionID, changes: getBulkEditChangesParam(changes)}, onyxData);
+}
+
 /**
  * Queues a manual bulk "Mark as exported" for every report matching the given search query on the given connection.
  * The backend pages through all matches itself, so this covers reports beyond the currently loaded page(s) when
@@ -3361,6 +3396,8 @@ export {
     queueBulkChangeReportPolicy,
     queueBulkDeleteReports,
     queueBulkDeleteExpenses,
+    queueBulkEditExpenses,
+    queueBulkEditSelectedExpenses,
     queueBulkMarkAsExported,
     updateAdvancedFilters,
     setSearchContext,

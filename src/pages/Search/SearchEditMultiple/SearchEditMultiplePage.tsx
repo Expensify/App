@@ -1,5 +1,5 @@
 import {ModalActions} from '@components/Modal/Global/ModalContext';
-import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -13,9 +13,11 @@ import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import type {StartWithLoading} from '@hooks/usePressLoading';
 
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
+import {queueBulkEditExpenses, queueBulkEditSelectedExpenses} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
+import {getIsOffline} from '@libs/NetworkState';
 import {isReportApproved, isSettled} from '@libs/ReportUtils';
-import {getSearchBulkEditExpenseOwnerAccountID, getSearchBulkEditPolicyID} from '@libs/SearchUIUtils';
+import {getAllMatchingExpenseActionQuery, getSearchBulkEditExpenseOwnerAccountID, getSearchBulkEditPolicyID} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -37,13 +39,25 @@ const PICKER_ROUTES: EditMultiplePickerRoutes = {
     getAttendeesRoute: () => ROUTES.SEARCH_EDIT_MULTIPLE_ATTENDEES_RHP,
 };
 
+// The fields the backend sets on every expense matching a Select all search
+const SELECT_ALL_FIELDS = [
+    CONST.EDIT_REQUEST_FIELD.MERCHANT,
+    CONST.EDIT_REQUEST_FIELD.DESCRIPTION,
+    CONST.EDIT_REQUEST_FIELD.CATEGORY,
+    CONST.EDIT_REQUEST_FIELD.REIMBURSABLE,
+    CONST.EDIT_REQUEST_FIELD.BILLABLE,
+];
+
+const BULK_EDIT_FIELDS = new Set<string>(CONST.BULK_ACTION.EDIT_EXPENSES_FIELDS);
+
 function SearchEditMultiplePage() {
     const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
-    const {currentSearchHash} = useSearchQueryContext();
+    const {currentSearchHash, currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
     const {currentSearchResults} = useSearchResultsContext();
+    const {excludedTransactions} = useSearchSelectionContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {showConfirmModal} = useConfirmModal();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
@@ -53,6 +67,7 @@ function SearchEditMultiplePage() {
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
     const selectedTransactionIDs = draftTransaction?.selectedTransactionIDs ?? [];
+    const areAllMatchingItemsSelected = !!draftTransaction?.areAllMatchingItemsSelected;
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
@@ -85,6 +100,15 @@ function SearchEditMultiplePage() {
     const policy = policyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`] : undefined;
 
     const [isSaving, setIsSaving] = useState(false);
+
+    const clearSelectionAndDismiss = () => {
+        // Bulk edit can start from report (ID-based selection) or search (map-based selection),
+        // so clear both stores to keep deselection behavior consistent.
+        clearSelectedTransactions(true);
+        clearSelectedTransactions();
+
+        Navigation.dismissToPreviousRHP();
+    };
 
     const commit = (changes: TransactionChanges, startWithLoading?: StartWithLoading) => {
         setIsSaving(true);
@@ -121,12 +145,7 @@ function SearchEditMultiplePage() {
                 getCurrencySymbol,
                 rules,
             });
-            // Bulk edit can start from report (ID-based selection) or search (map-based selection),
-            // so clear both stores to keep deselection behavior consistent.
-            clearSelectedTransactions(true);
-            clearSelectedTransactions();
-
-            Navigation.dismissToPreviousRHP();
+            clearSelectionAndDismiss();
         };
 
         if (!startWithLoading) {
@@ -136,9 +155,29 @@ function SearchEditMultiplePage() {
         return startWithLoading(applyChanges);
     };
 
+    const queueEditOfAllMatchingExpenses = async (changes: TransactionChanges) => {
+        const {action} = await showConfirmModal({
+            title: translate('search.bulkActions.editAllSelectedExpensesTitle'),
+            prompt: translate('search.bulkActions.editAllSelectedExpensesConfirmation'),
+            confirmText: translate('common.yesContinue'),
+            cancelText: translate('common.cancel'),
+        });
+        if (action !== ModalActions.CONFIRM) {
+            return;
+        }
+        queueBulkEditExpenses(getAllMatchingExpenseActionQuery(currentSearchQueryJSON, excludedTransactions, snapshotData, currentSearchKey), changes);
+        clearSelectedTransactions();
+        Navigation.dismissToPreviousRHP();
+    };
+
     const save = async (changes: TransactionChanges, startWithLoading?: StartWithLoading) => {
         if (Object.keys(changes).length === 0) {
             Navigation.dismissToPreviousRHP();
+            return;
+        }
+
+        if (areAllMatchingItemsSelected) {
+            await queueEditOfAllMatchingExpenses(changes);
             return;
         }
 
@@ -154,18 +193,28 @@ function SearchEditMultiplePage() {
             }
         }
 
+        // The job can't set the other fields or record who acted for the owner, so those edits go one by one.
+        const canQueueBulkEdit = selectedTransactionIDs.length > 1 && !getIsOffline() && !delegateAccountID && Object.keys(changes).every((field) => BULK_EDIT_FIELDS.has(field));
+        if (canQueueBulkEdit) {
+            queueBulkEditSelectedExpenses(selectedTransactionIDs, changes);
+            clearSelectionAndDismiss();
+            return;
+        }
+
         commit(changes, startWithLoading);
     };
 
     return (
         <EditMultipleExpensesForm
-            transactionContexts={selectedTransactionContexts}
+            // Select all edits expenses that aren't loaded, and the backend skips the ones the user can't edit, so the loaded ones don't lock any field.
+            transactionContexts={areAllMatchingItemsSelected ? [] : selectedTransactionContexts}
             reports={mergedReports}
             policyID={policyID}
             ownerAccountID={selectedExpensesOwnerAccountID}
             description={translate('search.bulkActions.editMultipleDescription')}
             isSaving={isSaving}
             pickerRoutes={PICKER_ROUTES}
+            fields={areAllMatchingItemsSelected ? SELECT_ALL_FIELDS : undefined}
             onBackButtonPress={Navigation.goBack}
             onSave={save}
         />
