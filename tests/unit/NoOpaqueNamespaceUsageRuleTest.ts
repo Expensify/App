@@ -1,7 +1,8 @@
 import type {Rule} from 'eslint';
 
 import {RuleTester} from 'eslint';
-import {parser as tsParser} from 'typescript-eslint';
+
+import tsParser from '../utils/typeScriptRuleTestParser';
 
 type LocalRuleModule = Rule.RuleModule & {
     name: string;
@@ -59,6 +60,10 @@ describe('no-opaque-namespace-usage', () => {
             // When the rule checks how the namespace is used.
             // Then nothing is reported.
             {code: `${IMPORT} export const value = Utils.member;`},
+            // Given a deferred namespace import, its members are still available as named properties.
+            // When the rule checks access to one member.
+            // Then the syntax parses and the member access is allowed.
+            {code: "import defer * as Utils from '@libs/Utils'; export const value = Utils.member;"},
             // Given a string literal key, which knip resolves statically.
             // When the rule checks how the namespace is used.
             // Then nothing is reported.
