@@ -232,9 +232,8 @@ describe('canSubmitReport cheap checks', () => {
         ['the report has no expenses', openReport, false, []],
     ])('does not scan the expenses when %s', (_reason, report, isArchived, reportTransactions) => {
         // Given a report that cannot be submitted for a reason that is cheap to check
-        const violationsModule = require('@libs/TransactionUtils/violations');
-        const allHavePendingRTERViolationSpy = jest.spyOn(violationsModule, 'allHavePendingRTERViolation');
-        const hasAnyTransactionWithoutRTERViolationSpy = jest.spyOn(violationsModule, 'hasAnyTransactionWithoutRTERViolation');
+        const allHavePendingRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'allHavePendingRTERViolation');
+        const hasAnyTransactionWithoutRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'hasAnyTransactionWithoutRTERViolation');
 
         // When we check whether it can be submitted
         const result = canSubmitReport(report, undefined, basePolicy, reportTransactions, {}, isArchived, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
