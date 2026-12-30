@@ -3,6 +3,7 @@ import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 
 import {openReport, pruneReportActionPagesToNewestWindow} from '@libs/actions/Report';
 import {subscribeToNewActionEvent} from '@libs/actions/Report/reportActionSubscribers';
@@ -75,6 +76,7 @@ function useReportActionsNewActionLiveTail({
 }: UseReportActionsNewActionLiveTailParams) {
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
     const network = useNetwork();
     const {linkClearedWithNewestPageRef} = useActionListContext();
     const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
@@ -115,6 +117,10 @@ function useReportActionsNewActionLiveTail({
         // A cancelled or replaced request never records a result, so request the page again when nothing is pending anymore.
         const canRequestNewestPage = liveTailJumpRef.current.stage === 'idle' || (liveTailJumpRef.current.stage === 'open_report' && !isReportLoadPending);
         if (!canRequestNewestPage) {
+            // A pill press while a send waits for the same page still has to show the cached messages if that request fails.
+            if (isFromPill) {
+                liveTailJumpRef.current = {...liveTailJumpRef.current, isFromPill};
+            }
             return;
         }
         const resultID = rand64();
@@ -123,18 +129,29 @@ function useReportActionsNewActionLiveTail({
         openReportAtLiveTail(resultID);
     };
 
+    // Screen-scoped, so it clears this report route's param rather than the focused route's (e.g. an open RHP).
+    // The side panel's route is built from its NVP, so its link is cleared there instead of in the route.
+    const clearLinkedAction = () => {
+        if (!isInSidePanel) {
+            navigation.setParams({reportActionID: ''});
+            return;
+        }
+        if (linkedReportActionID) {
+            openSidePanel({reportID});
+        }
+    };
+
     // The linked page cannot be loaded again while there is no connection, so this leaves the link without pruning that page from the cache.
     const showCachedNewestMessages = () => {
         liveTailJumpRef.current = {stage: 'idle'};
         setTreatAsNoPaginationAnchor(false);
-        navigation.setParams({reportActionID: ''});
+        clearLinkedAction();
         setIsScrollToBottomEnabled(true);
     };
 
     const requestLiveTailJump = () => {
         // Without a link nothing remounts the list to run a deferred scroll, so scroll now.
-        // The side panel cannot clear its link, so a jump there would prune the linked page and keep the link.
-        if (!linkedReportActionID || isInSidePanel) {
+        if (!linkedReportActionID) {
             openReportAtLiveTail();
             reportScrollManager.scrollToBottom();
             return;
@@ -174,7 +191,7 @@ function useReportActionsNewActionLiveTail({
                 if (isOffline && linkedReportActionID && action?.actionName !== CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
                     liveTailJumpRef.current = {stage: 'await_prune'};
                     setTreatAsNoPaginationAnchor(true);
-                    navigation.setParams({reportActionID: ''});
+                    clearLinkedAction();
                 }
                 const index = sortedVisibleReportActions.findIndex((item) => item.reportActionID === action?.reportActionID);
                 if (action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
@@ -224,17 +241,11 @@ function useReportActionsNewActionLiveTail({
         liveTailJumpRef.current = {stage: 'idle'};
     }, [reportID]);
 
-    // Screen-scoped, so it clears this report route's param rather than the focused route's (e.g. an open RHP).
-    // In the side panel there is no navigator screen: the route is synthetic and carries no reportActionID, and
-    // `navigation` is the withNavigationFallback stub, so the call would only be a logged no-op.
-    // An effect event so `navigation` / `isInSidePanel` stay out of the caller's dependency list - neither triggers the jump.
-    const clearLinkedActionParam = useEffectEvent(() => {
-        if (isInSidePanel) {
-            return;
-        }
+    // An effect event so the values it reads stay out of the caller's dependency list - none of them triggers the jump.
+    const clearLinkedActionWithNewestPage = useEffectEvent(() => {
         // The newest page is already stored, so the route fetch for the cleared link would only request it again.
         linkClearedWithNewestPageRef.current = linkedReportActionID;
-        navigation.setParams({reportActionID: ''});
+        clearLinkedAction();
     });
 
     // An effect event so `navigation` stays out of the caller's dependency list.
@@ -281,7 +292,7 @@ function useReportActionsNewActionLiveTail({
         }
 
         setTreatAsNoPaginationAnchor(true);
-        clearLinkedActionParam();
+        clearLinkedActionWithNewestPage();
         liveTailJumpRef.current = {...liveTailJumpRef.current, stage: 'await_scroll'};
     }, [newestPageResult, setTreatAsNoPaginationAnchor]);
 

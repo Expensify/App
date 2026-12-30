@@ -58,6 +58,12 @@ jest.mock('@hooks/useIsInSidePanel', () => ({
     default: () => mockIsInSidePanel,
 }));
 
+const mockOpenSidePanel = jest.fn();
+jest.mock('@hooks/useSidePanelActions', () => ({
+    __esModule: true,
+    default: () => ({openSidePanel: mockOpenSidePanel}),
+}));
+
 jest.mock('@libs/Navigation/helpers/isReportTopmostSplitNavigator', () => ({
     __esModule: true,
     default: () => true,
@@ -411,22 +417,61 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockNavigationSetParams).toHaveBeenCalledWith({reportActionID: ''});
     });
 
-    it('keeps the linked page in the side panel, where the link cannot be cleared', async () => {
+    it('shows the cached newest messages when a send already waits for them and its request fails', async () => {
+        // Given a send from an old message, whose request for the newest page is pending
+        const params = buildParams({linkedReportActionID: '2'});
+        await setIsOpenReportQueued(params.reportID, true);
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+        act(() => newActionHandler?.(true, getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT})));
+        await act(waitForBatchedUpdates);
+
+        // When the reader presses the "Latest messages" pill and that request then fails
+        act(() => result.current.requestLiveTailJump());
+        await act(waitForBatchedUpdates);
+        await act(() => finishOpenReport(true));
+
+        // Then the chat leaves the link without a second request, because the press asked for the newest messages and would otherwise do nothing
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
+    });
+
+    it('leaves the old message in the side panel once the newest page has loaded', async () => {
         // Given the side panel open at an old message
         mockIsInSidePanel = true;
         const params = buildParams({linkedReportActionID: '2'});
         const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
 
-        // When the reader presses the "Latest messages" pill and the list lays out
+        // When the reader presses the "Latest messages" pill
         act(() => result.current.requestLiveTailJump());
         await act(waitForBatchedUpdates);
-        act(() => result.current.flushPendingScrollToBottom());
 
-        // Then it requests the newest page and only scrolls, because pruning to the newest page would leave the linked message alone in the chat
+        // Then the panel stays at the old message while the newest page loads, because scrolling would only reach the end of the old page
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
-        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
-        expect(params.setTreatAsNoPaginationAnchor).not.toHaveBeenCalled();
-        expect(mockPruneReportActionPages).not.toHaveBeenCalled();
+        expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
+        expect(mockOpenSidePanel).not.toHaveBeenCalled();
+
+        // When the page has loaded
+        await act(() => finishOpenReport());
+
+        // Then the panel reopens the chat without the link, because its route is built from the panel's own state
+        expect(mockOpenSidePanel.mock.calls).toEqual([[{reportID: params.reportID}]]);
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+    });
+
+    it('leaves the old message in the side panel offline for the cached newest messages', async () => {
+        // Given an offline side panel at an old message
+        mockIsInSidePanel = true;
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+        const offlineStatus = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
+
+        // When the reader presses the "Latest messages" pill
+        act(() => result.current.requestLiveTailJump());
+        offlineStatus.mockRestore();
+
+        // Then the panel drops the link at once, because no page can load and the old page never reaches the newest messages
+        expect(mockOpenReport).not.toHaveBeenCalled();
+        expect(mockOpenSidePanel.mock.calls).toEqual([[{reportID: params.reportID}]]);
     });
 
     it('leaves an old message link offline for the cached newest messages without a request', async () => {
