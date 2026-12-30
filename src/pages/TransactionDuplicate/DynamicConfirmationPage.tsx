@@ -59,6 +59,7 @@ import type SCREENS from '@src/SCREENS';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 function DynamicConfirmationPage() {
     const navigation = useNavigation();
@@ -320,7 +321,14 @@ function DynamicConfirmationPage() {
                                 }
                                 setMergeErrorMessage('');
                                 // The checks above run before the spinner starts, so a blocked merge shows its error without a flash of the spinner
-                                const sendDuplicatesAndClose = () => {
+                                const sendDuplicatesAndClose = async () => {
+                                    // Another tab can delete an expense while the spinner waits for a frame.
+                                    const confirmedIDs = [newTransaction.transactionID, ...transactionIDList];
+                                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The duplicate review modal sits outside SearchScopeProvider, so the preview also reads live transactions.
+                                    const expenses = await Onyx.multiGet(confirmedIDs.map((id) => `${ONYXKEYS.COLLECTION.TRANSACTION}${id}` as const));
+                                    if (expenses.some((expense) => !expense || TransactionUtils.isTransactionPendingDelete(expense) || TransactionUtils.isDeletedTransaction(expense))) {
+                                        return;
+                                    }
                                     setIsDismissing(true);
                                     if (isReportOwner) {
                                         handleMergeDuplicates();

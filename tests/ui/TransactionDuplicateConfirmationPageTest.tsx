@@ -424,9 +424,12 @@ describe('Confirming the details kept from duplicate expenses', () => {
         });
 
         it.each([SUBMITTER_ACCOUNT_ID, ADMIN_ACCOUNT_ID])('does not show Not Found while dismissing after Confirm for account %s', async (accountID) => {
-            // Given the submitter merges the duplicates or the admin resolves them
+            // Given the merge or hold must start before it can remove the source thread
+            const sendDuplicates = accountID === SUBMITTER_ACCOUNT_ID ? mergeDuplicates : resolveDuplicates;
             await renderPageAs(accountID);
             fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
+            expect(sendDuplicates).toHaveBeenCalledTimes(1);
 
             // When the source thread goes away before the screen finishes closing
             await act(async () => {
@@ -558,6 +561,27 @@ describe('Confirming the details kept from duplicate expenses', () => {
             expect(sendDuplicates).toHaveBeenCalledTimes(1);
             expect(Navigation[closePage]).toHaveBeenCalledTimes(1);
             await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+        });
+
+        it.each([SUBMITTER_ACCOUNT_ID, ADMIN_ACCOUNT_ID])('does not act on an expense deleted while Confirm is loading for account %s', async (accountID) => {
+            // Given the user presses Confirm and the spinner is waiting for its first frame
+            await renderPageAs(accountID);
+            fireEvent.press(screen.getByText('Confirm'));
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+
+            // When another tab deletes the kept expense before the button sends the request
+            await act(async () => {
+                await Onyx.merge(KEPT_TRANSACTION_KEY, {reportID: CONST.REPORT.TRASH_REPORT_ID});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the page shows the deletion instead of sending the stale selection or closing the review
+            expect(screen.getByTestId('FullPageNotFoundView')).toBeOnTheScreen();
+            expect(screen.queryByText('Confirm')).not.toBeOnTheScreen();
+            expect(mergeDuplicates).not.toHaveBeenCalled();
+            expect(resolveDuplicates).not.toHaveBeenCalled();
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(Navigation.dismissToSuperWideRHP).not.toHaveBeenCalled();
         });
 
         it('leaves the report open when the user leaves the review right after pressing Confirm', async () => {
