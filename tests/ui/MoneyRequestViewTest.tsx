@@ -2149,6 +2149,7 @@ describe('MoneyRequestView edit fields', () => {
             parentReportActionID,
         };
         const rejectionMessage = 'We couldn\'t create "Acme Supply" in Sage Intacct: Turn on automatic vendor numbering in Sage Intacct to create vendors from Expensify.';
+        const errorKey = '1700000000000000';
 
         await setupTestData();
         await act(async () => {
@@ -2156,7 +2157,7 @@ describe('MoneyRequestView edit fields', () => {
                 reimbursable: false,
                 errorFields: {
                     vendor: {
-                        1700000000000000: rejectionMessage,
+                        [errorKey]: rejectionMessage,
                     },
                 },
             });
@@ -2184,6 +2185,7 @@ describe('MoneyRequestView edit fields', () => {
         });
 
         // When the user dismisses the error
+        const mergeSpy = jest.spyOn(Onyx, 'merge');
         fireEvent.press(screen.getByLabelText('common.dismiss'));
         await waitForBatchedUpdatesWithAct();
 
@@ -2191,8 +2193,12 @@ describe('MoneyRequestView edit fields', () => {
         await waitFor(() => {
             expect(screen.queryByText(rejectionMessage)).not.toBeOnTheScreen();
         });
-        const updatedTransaction = await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
-        expect(updatedTransaction?.errorFields?.vendor).toBeFalsy();
+        expect(mergeSpy).toHaveBeenCalledWith(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+            errorFields: {
+                vendor: null,
+            },
+        });
+        mergeSpy.mockRestore();
     });
 
     describe('commuter exclusion in the Distance field', () => {

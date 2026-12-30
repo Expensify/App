@@ -4,6 +4,7 @@ import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 
 import type {ComponentType, ReactNode} from 'react';
+import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
@@ -17,49 +18,78 @@ type ToggleProps = {
 
 const mockRenderedToggles: ToggleProps[] = [];
 
-jest.mock('@pages/workspace/withPolicyConnections', () => (Component: ComponentType) => Component);
+jest.mock('@pages/workspace/withPolicyConnections', () => ({
+    __esModule: true,
+    default: (Component: ComponentType) => Component,
+}));
 
-const SageIntacctAdvancedPage = require<{default: ComponentType<{policy: Policy}>}>('@pages/workspace/accounting/intacct/advanced/SageIntacctAdvancedPage').default;
-
-jest.mock(
-    '@components/ConnectionLayout',
-    () =>
-        ({children}: {children: ReactNode}) =>
-            children,
-);
-jest.mock(
-    '@components/Accordion',
-    () =>
-        ({children}: {children: ReactNode}) =>
-            children,
-);
-jest.mock(
-    '@components/OfflineWithFeedback',
-    () =>
-        ({children}: {children: ReactNode}) =>
-            children,
-);
+jest.mock('@components/ConnectionLayout', () => {
+    function MockConnectionLayout({children}: {children: ReactNode}) {
+        return children;
+    }
+    return {
+        __esModule: true,
+        default: MockConnectionLayout,
+    };
+});
+jest.mock('@components/Accordion', () => {
+    function MockAccordion({children}: {children: ReactNode}) {
+        return children;
+    }
+    return {
+        __esModule: true,
+        default: MockAccordion,
+    };
+});
+jest.mock('@components/OfflineWithFeedback', () => {
+    function MockOfflineWithFeedback({children}: {children: ReactNode}) {
+        return children;
+    }
+    return {
+        __esModule: true,
+        default: MockOfflineWithFeedback,
+    };
+});
 jest.mock('@components/MenuItem', () => {
-    const Root = ({children}: {children: ReactNode}) => children;
-    const BrickRoadIndicator = () => null;
-    const Chevron = () => null;
-    const HelpText = () => null;
+    function Root({children}: {children: ReactNode}) {
+        return children;
+    }
+    function BrickRoadIndicator() {
+        return null;
+    }
+    function Chevron() {
+        return null;
+    }
+    function HelpText() {
+        return null;
+    }
     return {
         __esModule: true,
         default: {Root, BrickRoadIndicator, Chevron, HelpText},
     };
 });
 jest.mock('@components/MenuItem/presets/MenuItemField', () => {
-    const MenuItemField = () => null;
-    MenuItemField.Row = ({children}: {children: ReactNode}) => children;
+    function Row({children}: {children: ReactNode}) {
+        return children;
+    }
+    function MenuItemField() {
+        return null;
+    }
+    MenuItemField.Row = Row;
     return {
         __esModule: true,
         default: MenuItemField,
     };
 });
-jest.mock('@pages/workspace/workflows/ToggleSettingsOptionRow', () => (props: ToggleProps) => {
-    mockRenderedToggles.push(props);
-    return null;
+jest.mock('@pages/workspace/workflows/ToggleSettingsOptionRow', () => {
+    function MockToggleSettingOptionRow(props: ToggleProps) {
+        mockRenderedToggles.push(props);
+        return null;
+    }
+    return {
+        __esModule: true,
+        default: MockToggleSettingOptionRow,
+    };
 });
 
 jest.mock('@hooks/useAccordionAnimation', () => ({
@@ -100,7 +130,9 @@ jest.mock('@userActions/Policy/Policy', () => ({
     clearSageIntacctErrorField: jest.fn(),
 }));
 
-function buildIntacctPolicy(nonReimbursable: string, canCreateVendors?: boolean): Policy {
+const SageIntacctAdvancedPage = require<{default: ComponentType<{policy: Policy}>}>('@pages/workspace/accounting/intacct/advanced/SageIntacctAdvancedPage').default;
+
+function buildIntacctPolicy(nonReimbursable: ValueOf<typeof CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE>, canCreateVendors?: boolean): Policy {
     return createMock<Policy>({
         id: 'policy-intacct-1',
         connections: {
