@@ -170,7 +170,7 @@ function CloseAccountPage() {
                     style={[styles.flexGrow1, styles.mh5]}
                     buttonVariant={CONST.BUTTON_VARIANT.DANGER}
                     // onSubmit only opens a confirmation modal, so the press spinner would stay on forever when the modal
-                    // is dismissed or blocked; the loading state belongs to the validateCode page that sends the
+                    // is dismissed or blocked, the loading state belongs to the validateCode page that sends the
                     // CloseAccount request. The button only shows loading while the final bill this page asked for is calculated,
                     // since the loading flag is persisted and would stay on after a reload in the middle of that request.
                     shouldShowLoadingImmediatelyOnPress={false}

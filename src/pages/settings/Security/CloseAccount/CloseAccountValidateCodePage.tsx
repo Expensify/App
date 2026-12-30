@@ -67,7 +67,7 @@ function CloseAccountValidateCodePage() {
             return;
         }
 
-        requestValidateCodeAction({email: primaryLogin, reasonCode: null});
+        requestValidateCodeAction({email: primaryLogin, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT});
     };
 
     const handleSubmitForm = (validateCode: string) => {

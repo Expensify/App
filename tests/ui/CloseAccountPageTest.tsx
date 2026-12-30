@@ -127,6 +127,9 @@ describe('CloseAccountPage', () => {
 
     it('asks a validated account for a magic code before closing', async () => {
         // Given a validated account with no paid workspace that requires a final bill
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true});
+        });
         await Onyx.set(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, null);
         renderPage();
         await waitForBatchedUpdatesWithAct();
