@@ -4,6 +4,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {READ_COMMANDS} from '@libs/API/types';
 import {setForceOffline} from '@libs/NetworkState';
 
 import MergeTransactionsListContent from '@pages/TransactionMerge/MergeTransactionsListContent';
@@ -12,6 +13,8 @@ import CONST from '@src/CONST';
 import useOnyx from '@src/hooks/useOnyx';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction} from '@src/types/onyx';
+
+import type ReactNative from 'react-native';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -22,12 +25,20 @@ import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@components/RenderHTML', () => jest.fn(() => null));
+jest.mock('@components/ActivityIndicator', () => {
+    const {Text} = jest.requireActual<typeof ReactNative>('react-native');
+    return () => <Text>Spinner</Text>;
+});
+jest.mock('@components/Skeletons/MergeExpensesSkeleton', () => {
+    const {Text} = jest.requireActual<typeof ReactNative>('react-native');
+    return () => <Text>Skeleton</Text>;
+});
 jest.mock('@hooks/useScreenWrapperTransitionStatus', () => ({
     __esModule: true,
     default: () => ({didScreenTransitionEnd: true}),
 }));
 
-TestHelper.setupGlobalFetchMock();
+const mockFetch = TestHelper.setupGlobalFetchMock();
 
 const TARGET_ID = 'target';
 const MERGE_TRANSACTION_KEY = `${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${TARGET_ID}` as const;
@@ -65,16 +76,7 @@ const getContinueButton = () => screen.getByRole(CONST.ROLE.BUTTON, {name: 'Cont
 const getMerchants = () => screen.getAllByText(/^Merchant [ABC]$/).map((element) => ['A', 'B', 'C'].find((id) => within(element).queryByText(`Merchant ${id}`)));
 
 describe('MergeTransactionsListContent', () => {
-    beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS});
-    });
-
-    beforeEach(async () => {
-        await act(async () => {
-            await Onyx.clear();
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TARGET_ID}`, target);
-            await Onyx.set(MERGE_TRANSACTION_KEY, {targetTransactionID: TARGET_ID, eligibleTransactions: [expenseB, expenseA, expenseC]});
-        });
+    const renderList = async () => {
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <NavigationContainer>
@@ -83,10 +85,28 @@ describe('MergeTransactionsListContent', () => {
             </ComposeProviders>,
         );
         await waitForBatchedUpdatesWithAct();
+    };
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
     });
 
-    afterEach(() => {
+    beforeEach(async () => {
+        // The page asks the server to confirm a preview, so hold the answer back until a test sends its own with receiveServerList
+        mockFetch.pause();
+        await act(async () => {
+            await Onyx.clear();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TARGET_ID}`, target);
+            await Onyx.set(MERGE_TRANSACTION_KEY, {targetTransactionID: TARGET_ID, eligibleTransactions: [expenseB, expenseA, expenseC]});
+        });
+        await renderList();
+    });
+
+    afterEach(async () => {
         act(() => setForceOffline(false));
+        await act(async () => {
+            await mockFetch.resume();
+        });
     });
 
     const receiveServerList = async (eligibleTransactions: Transaction[]) => {
@@ -189,6 +209,67 @@ describe('MergeTransactionsListContent', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then they can continue without picking it again
+        expect(getContinueButton()).toBeEnabled();
+    });
+
+    it("should show that more expenses are loading until the server's list arrives", async () => {
+        // Given a preview, which can have fewer expenses than the server's list
+        await act(async () => {
+            await Onyx.merge(MERGE_TRANSACTION_KEY, {isEligibleTransactionsPreview: true});
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('Skeleton')).toBeOnTheScreen();
+        expect(within(getContinueButton()).getByText('Spinner')).toBeOnTheScreen();
+
+        // When the server's list arrives
+        await receiveServerList([expenseA, expenseB]);
+
+        // Then nothing looks like it is still loading, because the list is final
+        expect(screen.queryByText('Skeleton')).toBeNull();
+        expect(screen.queryByText('Spinner')).toBeNull();
+    });
+
+    it('should stop showing that more expenses are loading when the connection drops', async () => {
+        // Given a preview that waits for the server's list
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}A`, expenseA);
+            await Onyx.merge(MERGE_TRANSACTION_KEY, {isEligibleTransactionsPreview: true});
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('Skeleton')).toBeOnTheScreen();
+
+        // When the connection drops before the server answers
+        act(() => setForceOffline(true));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the loading state goes away, because the server's list can't arrive while offline
+        expect(screen.queryByText('Skeleton')).toBeNull();
+        expect(screen.queryByText('Spinner')).toBeNull();
+    });
+
+    it('should ask the server once more when the page is reloaded before the server answers', async () => {
+        // Given a preview with a picked expense that is still stored after a page reload, which cancelled its request
+        screen.unmount();
+        await act(async () => {
+            await Onyx.merge(MERGE_TRANSACTION_KEY, {sourceTransactionID: 'B', isEligibleTransactionsPreview: true});
+        });
+        mockFetch.mockClear();
+
+        // When the page opens again
+        await renderList();
+
+        // Then the server is asked again, because otherwise Continue would stay disabled
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING, 1);
+
+        // And other data changes don't send more requests, because the first one is still pending
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}C`, expenseC);
+        });
+        await waitForBatchedUpdatesWithAct();
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING, 1);
+
+        // And the user can continue with the expense they picked before the reload
+        await receiveServerList([expenseA, expenseB]);
         expect(getContinueButton()).toBeEnabled();
     });
 });
