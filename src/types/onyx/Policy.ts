@@ -2224,19 +2224,22 @@ type DualEntryAutoSync = {
     jobID?: string | null;
 };
 
+/** Accounting integrations that support UK/EU Expensify Card settlement streams. */
+type SettlementStreamConnectionName = typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE | typeof CONST.POLICY.CONNECTIONS.NAME.DUALENTRY;
+
 /** Key the backend stores a UK/EU settlement stream under, made of the card program and the currency. */
-type DualEntrySettlementStreamKey = ValueOf<typeof CONST.DUALENTRY_SETTLEMENT_STREAM>;
+type SettlementStreamKey = ValueOf<typeof CONST.ACCOUNTING_SETTLEMENT_STREAM>;
 
 /** Currency a UK/EU settlement stream settles in. */
-type DualEntrySettlementStreamCurrency = keyof typeof CONST.DUALENTRY_SETTLEMENT_STREAM;
+type SettlementStreamCurrency = keyof typeof CONST.ACCOUNTING_SETTLEMENT_STREAM;
 
-/** The two account settings of a settlement stream that an admin picks from the DualEntry accounts. */
-type DualEntrySettlementStreamAccountSetting = typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
+/** The two account settings of a settlement stream that an admin picks from the connected accounts. */
+type SettlementStreamAccountSetting = typeof CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
 
 /**
- * Settings of one UK/EU Expensify Card settlement stream in DualEntry.
+ * Settings of one UK/EU Expensify Card settlement stream.
  */
-type DualEntrySettlementStream = {
+type SettlementStream = {
     /** Whether the stream's settlements are synced. The backend only accepts true once both accounts are selected. */
     enabled?: boolean;
 
@@ -2273,11 +2276,11 @@ type DualEntrySync = {
     travelInvoicingSettlementsBankAccountID: string;
 
     /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
-    settlementStreams?: Partial<Record<DualEntrySettlementStreamKey, DualEntrySettlementStream>>;
+    settlementStreams?: Partial<Record<SettlementStreamKey, SettlementStream>>;
 };
 
 /** Offline feedback key for one setting of a settlement stream */
-type DualEntrySettlementStreamOfflineFeedbackKey = `${typeof CONST.DUALENTRY_CONFIG.SETTLEMENT_STREAM_PREFIX}${DualEntrySettlementStreamKey}_${keyof DualEntrySettlementStream}`;
+type SettlementStreamOfflineFeedbackKey = `${typeof CONST.ACCOUNTING_SETTLEMENT_STREAM_PREFIX}${SettlementStreamKey}_${keyof SettlementStream}`;
 
 /**
  * Connection config for DualEntry.
@@ -2310,11 +2313,7 @@ type DualEntryConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    | DualEntryCodingOfflineFeedbackKeys
-    | DualEntryExportOfflineFeedbackKeys
-    | keyof DualEntryAutoSync
-    | keyof Omit<DualEntrySync, 'settlementStreams'>
-    | DualEntrySettlementStreamOfflineFeedbackKey
+    DualEntryCodingOfflineFeedbackKeys | DualEntryExportOfflineFeedbackKeys | keyof DualEntryAutoSync | keyof Omit<DualEntrySync, 'settlementStreams'> | SettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -2591,6 +2590,9 @@ type CampfireSync = {
 
     /** Bank account used for travel billing settlements. */
     travelInvoicingSettlementsBankAccountID: string;
+
+    /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
+    settlementStreams?: Partial<Record<SettlementStreamKey, SettlementStream>>;
 };
 
 /**
@@ -2625,7 +2627,7 @@ type CampfireConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CampfireCodingOfflineFeedbackKeys | CampfireExportOfflineFeedbackKeys | keyof CampfireAutoSync | keyof CampfireSync
+    CampfireCodingOfflineFeedbackKeys | CampfireExportOfflineFeedbackKeys | keyof CampfireAutoSync | keyof Omit<CampfireSync, 'settlementStreams'> | SettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -3499,6 +3501,9 @@ type MergeConnectionConfigBase<Integration> = HRConnectionConfigBase &
     OnyxCommon.OnyxValueWithOfflineFeedback<{
         /** Integration provider slug identifying which HR/ATS system is linked */
         integration: Integration;
+
+        /** ID of the Merge Linked Account, which several workspaces can share so Merge bills it once */
+        accountID?: string;
 
         /** Approval mode controlling how reports are routed for approval */
         approvalMode: MergeApprovalMode | null;
@@ -5109,11 +5114,12 @@ export type {
     DualEntryVendor,
     DualEntryAccount,
     DualEntryConnectionData,
-    DualEntrySettlementStream,
-    DualEntrySettlementStreamAccountSetting,
-    DualEntrySettlementStreamCurrency,
-    DualEntrySettlementStreamKey,
-    DualEntrySettlementStreamOfflineFeedbackKey,
+    SettlementStream,
+    SettlementStreamAccountSetting,
+    SettlementStreamConnectionName,
+    SettlementStreamCurrency,
+    SettlementStreamKey,
+    SettlementStreamOfflineFeedbackKey,
     DualEntryExport,
     DualEntryAutoSync,
     DualEntrySync,
@@ -5124,6 +5130,7 @@ export type {
     CampfireExportDate,
     CampfireVendor,
     CampfireAccount,
+    CampfireConnectionData,
     CampfireExport,
     CampfireAutoSync,
     CampfireSync,

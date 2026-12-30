@@ -95,6 +95,7 @@ const config: KnipConfig = {
         '@fullstory/babel-plugin-annotate-react',
         'eslint-plugin-es',
         'shellcheck',
+        'tsrs',
         'patch-package',
         'diff-so-fancy',
         '@babel/plugin-proposal-class-properties',

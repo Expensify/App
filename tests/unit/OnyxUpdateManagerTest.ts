@@ -542,17 +542,17 @@ describe('OnyxUpdateManager', () => {
         expect(App.reconnectApp).toHaveBeenCalledTimes(1);
     });
 
-    it('should write the failure values for the flush data of a response it drops when escalating', async () => {
-        // Given a deferred response whose request stages a result for its flush data, like an OpenReport opened on a linked message
+    it('should write the failure values for the updates written with a response it drops when escalating', async () => {
+        // Given a deferred response whose request records a result with the response, like an OpenReport opened on a linked message
         const resultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}1` as const;
         const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1` as const;
         const baseUpdate = OnyxUpdateMockUtils.createUpdate(3);
-        const updateWithFlushData: AnyOnyxUpdatesFromServer = {
+        const updateWithResult: AnyOnyxUpdatesFromServer = {
             ...baseUpdate,
             request: {
                 ...baseUpdate.request,
                 command: WRITE_COMMANDS.OPEN_REPORT,
-                queueFlushedData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1'}}],
+                responseStoredData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1'}}],
                 failureData: [
                     {onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1', hasFailed: true}},
                     {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {reportName: 'Rolled back'}},
@@ -564,7 +564,7 @@ describe('OnyxUpdateManager', () => {
         App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
 
         // When the gap fetch doesn't advance the client, so the manager escalates to ReconnectApp and skips the deferred response
-        OnyxUpdateManager.handleMissingOnyxUpdates(updateWithFlushData);
+        OnyxUpdateManager.handleMissingOnyxUpdates(updateWithResult);
         await OnyxUpdateManager.queryPromise;
         await waitForBatchedUpdates();
 

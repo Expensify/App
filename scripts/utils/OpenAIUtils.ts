@@ -113,10 +113,10 @@ class OpenAIUtils {
     private static isRetryableError(error: unknown): boolean {
         // Handle known/predictable API errors
         if (error instanceof OpenAI.APIError) {
-            const status = error.status as number;
+            const status = error.status;
 
             // Retry 429 (rate limit) or 5xx errors
-            if (status === 429 || status >= 500) {
+            if (status === 429 || (status !== undefined && status >= 500)) {
                 return true;
             }
 

@@ -164,7 +164,6 @@ const renderConfirmationStep = (initialParams: SettingsNavigatorParamList[typeof
 const renderDirectConfirmationStep = (policyID: string) =>
     renderConfirmationStep({
         policyID,
-        // @ts-expect-error -- Plaid feed identifiers are accepted at runtime but are not represented by the company-feed union.
         feed: DIRECT_FEED,
         cardID: CARD_ID,
     });

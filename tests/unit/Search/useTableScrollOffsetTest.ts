@@ -15,7 +15,7 @@ import {createRoot} from 'react-dom/client';
 const {default: useTableScrollOffset} = jest.requireActual<{default: typeof UseTableScrollOffset}>('@components/Search/hooks/useTableScrollOffset/index.web.ts');
 
 // Jest maps `react-native` to the native build, so the ScrollView the web app renders is loaded from react-native-web itself.
-const ReactNativeWebScrollView = jest.requireActual<ComponentType<ScrollViewProps>>('react-native-web/dist/cjs/exports/ScrollView');
+const ReactNativeWebScrollView = jest.requireActual<{default: ComponentType<ScrollViewProps>}>('react-native-web/dist/exports/ScrollView').default;
 
 type ScrollToOptions = {x?: number; y?: number; animated?: boolean};
 

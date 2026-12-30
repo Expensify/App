@@ -1,5 +1,6 @@
 import type {ReceiptCameraMode} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {WebDataTransferItem} from '@src/types/utils/PlatformTypes';
 
 type CameraProps = {
     /**
@@ -19,7 +20,7 @@ type CameraProps = {
      * or dropped onto the upload zone (desktop web). Files must be validated by the consumer
      * before being treated as receipts; the camera shutter path stays on `onCapture`.
      */
-    onPicked: (files: FileObject[], items?: DataTransferItem[]) => void;
+    onPicked: (files: FileObject[], items?: WebDataTransferItem[]) => void;
 
     /** Whether we are replacing an existing receipt (affects drop zone icon/title on desktop) */
     isReplacingReceipt?: boolean;

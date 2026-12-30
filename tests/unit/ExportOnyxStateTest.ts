@@ -1020,6 +1020,28 @@ describe('integration credentials in the persisted request queue', () => {
     });
 });
 
+describe('access codes and sign-in tokens in the persisted request queue', () => {
+    it.each([
+        ['secureKey', 'JoinReportViaSecureLink'],
+        ['twoFactorAuthCode', 'DisableTwoFactorAuth'],
+        ['idToken', 'SignInWithApple'],
+        ['token', 'SignInWithGoogle'],
+    ])('masks %s on a queued and an ongoing %s request', (fieldName, command) => {
+        // Given the same request waiting in the queue and being sent, since the app stores those two under separate keys
+        const input = {
+            [ONYXKEYS.PERSISTED_REQUESTS]: [{command, data: {[fieldName]: 'queued-secret'}}],
+            [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: {command, data: {[fieldName]: 'ongoing-secret'}},
+        };
+
+        // When the state is exported with masking on
+        const exported = JSON.stringify(maskOnyxState(input, true));
+
+        // Then neither value appears in the export, because anyone who gets the file could use it
+        expect(exported).not.toContain('queued-secret');
+        expect(exported).not.toContain('ongoing-secret');
+    });
+});
+
 describe('Onyx key export bucket ordering', () => {
     // The buckets are written as ONYXKEYS.X references and kept in order of that name, not of the string it
     // resolves to. BETAS is listed before BETA_CONFIGURATION even though their values sort the other way

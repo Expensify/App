@@ -18,12 +18,15 @@ import {handleAddCardToWallet as addAndroid} from '@libs/Wallet/index.android';
 import {authorizeTransaction, denyTransaction, registerAuthenticationKey} from '@userActions/MultifactorAuthentication';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, ProvisioningCardData} from '@src/types/onyx';
 
 import type {TokenizationStatus} from '@expensify/react-native-wallet';
 
 import {addCardToGoogleWallet, getSecureWalletInfo} from '@expensify/react-native-wallet';
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect} from 'react';
+import Onyx from 'react-native-onyx';
 
 import createMock from '../../../utils/createMock';
 
@@ -97,6 +100,12 @@ async function startScenario() {
 }
 
 describe('Wallet MFA composed providers', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    afterEach(() => Onyx.clear());
+
     beforeEach(() => {
         jest.clearAllMocks();
         mockIsOffline = false;
@@ -302,8 +311,14 @@ describe('Wallet MFA composed providers', () => {
         expect(state.isAuthorizationComplete).toBe(false);
     });
 
-    it('requires the existing enrollment flow before wallet provisioning', async () => {
-        // Given a device without an enrolled credential.
+    it('requests the enrollment code at the primary contact before wallet provisioning', async () => {
+        // Given an unenrolled device and a session with a phone login.
+        const phoneLogin = `+12025550123${CONST.SMS.DOMAIN}`;
+        const workEmail = 'user@example.com';
+        const deviceCheck = Promise.withResolvers<boolean>();
+        await Onyx.set(ONYXKEYS.ACCOUNT, {primaryLogin: phoneLogin});
+        await Onyx.set(ONYXKEYS.SESSION, {email: phoneLogin});
+        mockBiometrics.doesDeviceSupportAuthenticationMethod.mockReturnValueOnce(deviceCheck.promise);
         mockBiometrics.areLocalCredentialsKnownToServer.mockResolvedValue(false);
         render(
             <MultifactorAuthenticationContextProviders>
@@ -311,11 +326,17 @@ describe('Wallet MFA composed providers', () => {
             </MultifactorAuthenticationContextProviders>,
         );
 
-        // When a UK/EU card starts wallet authentication.
+        // When the work email becomes primary during the device check.
         await startScenario();
+        await waitFor(() => expect(mockBiometrics.doesDeviceSupportAuthenticationMethod).toHaveBeenCalledTimes(1));
+        await act(async () => Onyx.set(ONYXKEYS.ACCOUNT, {primaryLogin: workEmail}));
+        await act(async () => {
+            deviceCheck.resolve(true);
+            await deviceCheck.promise;
+        });
 
-        // Then existing validate-code enrollment starts and no wallet/native authorization runs prematurely.
-        await waitFor(() => expect(requestValidateCodeAction).toHaveBeenCalled());
+        // Then the app requests the enrollment code at the work email before it authorizes the wallet.
+        await waitFor(() => expect(requestValidateCodeAction).toHaveBeenCalledWith({email: workEmail, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY}));
         expect(handleAddCardToWallet).not.toHaveBeenCalled();
         expect(mockBiometrics.authorize).not.toHaveBeenCalled();
     });

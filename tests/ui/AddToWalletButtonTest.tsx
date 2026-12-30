@@ -115,6 +115,16 @@ describe('AddToWalletButton', () => {
         jest.clearAllMocks();
         addEventListenerSpy = jest.spyOn(AppState, 'addEventListener');
         await Onyx.clear();
+
+        // These tests cover provisioning and the wallet status, so the user already has the personal details the wallet needs.
+        // Without them, tapping the button opens the personal details flow first instead of adding the card.
+        await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {
+            legalFirstName: 'Card',
+            legalLastName: 'Holder',
+            dob: '1990-01-01',
+            phoneNumber: '+15555555555',
+            addresses: [{street: '123 Main St', city: 'San Francisco', state: 'CA', zip: '94105', country: 'US', current: true}],
+        });
     });
 
     it.each<CardStatus>(['requireActivation', 'pending'])('hides the button and shows the added status when the wallet pass is "%s"', async (status) => {

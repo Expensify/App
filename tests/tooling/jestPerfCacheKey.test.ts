@@ -67,4 +67,21 @@ describe('Reassure perf caches', () => {
         const runners = new Set([...Object.values(seedWorkflow.jobs), ...Object.values(perfWorkflow.jobs)].map((job) => String(job['runs-on'])));
         expect([...runners]).toHaveLength(1);
     });
+
+    it('gives every perf shard the same Jest config as the seed job', () => {
+        // Given the arguments of the seed job, which doesn't split the tests, and of the three perf shards
+        const perfTestMatch = ['--testMatch', '**/__perf__/**/*.[jt]s?(x)', '**/*.(perf|perf-test).[jt]s?(x)'];
+        const runs = [[], ['--shard=1/3'], ['--shard=2/3'], ['--shard=3/3']];
+
+        // When each run loads jest.config.js, which reads those arguments
+        const configs = runs.map((args) => {
+            const {stdout} = Bun.spawnSync(['node', '-p', 'JSON.stringify(require("./jest.config.js"))', '--', ...perfTestMatch, ...args]);
+            return stdout.toString().trim();
+        });
+
+        // Then they are identical, because babel-jest puts the whole config into its cache keys.
+        // A shard with another config transforms its tests, mocks and packages again instead of using the seeded cache
+        expect(configs.at(0)).toStartWith('{');
+        expect(new Set(configs).size).toBe(1);
+    });
 });

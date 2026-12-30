@@ -1,5 +1,5 @@
 import Icon from '@components/Icon';
-import type BaseModalProps from '@components/Modal/types';
+import type PopoverProps from '@components/Popover/types';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import PopoverMenu from '@components/PopoverMenu';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
@@ -32,7 +32,6 @@ import React, {useEffect, useImperativeHandle, useLayoutEffect, useRef, useState
 import {View} from 'react-native';
 
 import type ThreeDotsMenuProps from './types';
-import type {ThreeDotsMenuHandle} from './types';
 
 /**
  * FlashList writes an explicit pixel width onto each row after the window has already resized, which moves this
@@ -111,7 +110,7 @@ function ThreeDotsMenu({
     threeDotsMenuRef,
     sentryLabel,
 }: ThreeDotsMenuProps) {
-    const [isCoveredByModal] = useOnyx(ONYXKEYS.MODAL, {selector: isModalCoveringSelector});
+    const [isCoveredByModal] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: isModalCoveringSelector});
 
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -119,7 +118,7 @@ function ThreeDotsMenu({
     // hide during it (for example when the menu's screen loses focus) wins and the pending open doesn't show the menu.
     const [menuState, setMenuState] = useState<'closed' | 'opening' | 'open'>('closed');
     const isPopupMenuVisible = menuState === 'open';
-    const [restoreFocusType, setRestoreFocusType] = useState<BaseModalProps['restoreFocusType']>();
+    const [restoreFocusType, setRestoreFocusType] = useState<PopoverProps['restoreFocusType']>();
     const [position, setPosition] = useState<AnchorPosition>();
     const buttonRef = useRef<ComponentRef<typeof View>>(null);
     const {translate} = useLocalize();
@@ -205,7 +204,7 @@ function ThreeDotsMenu({
         updateMenuPositionRef.current();
     };
 
-    useImperativeHandle(threeDotsMenuRef as React.RefObject<ThreeDotsMenuHandle & {onThreeDotsPress: () => void}> | undefined, () => ({
+    useImperativeHandle(threeDotsMenuRef, () => ({
         isPopupMenuVisible,
         hidePopoverMenu,
         onThreeDotsPress,

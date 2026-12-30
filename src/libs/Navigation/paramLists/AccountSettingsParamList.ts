@@ -200,6 +200,9 @@ type AccountSettingsParamList = {
     };
     [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_KYC_REVIEW]: {
         bankAccountID: string;
+
+        /** 'true' when the screen shows Wise's direct-debit page rather than its KYC form */
+        isDirectDebit?: string;
     };
     [SCREENS.SETTINGS.WALLET.DYNAMIC_WISE_ONBOARDING_STATUS]: {
         bankAccountID: string;
@@ -209,6 +212,9 @@ type AccountSettingsParamList = {
 
         /** The payment instrument Wise created when the admin authorized direct debit on its hosted page, under the name Wise gives it in the redirect */
         paymentInstrumentId?: string;
+
+        /** 'true' when the server marked the KYC form's redirect to continue to Wise's direct-debit page */
+        continueToDirectDebit?: string;
     };
     [SCREENS.SETTINGS.WALLET.EDIT_BANK_ACCOUNT_NICKNAME]: {
         bankAccountID: string;
@@ -370,6 +376,9 @@ type AccountSettingsParamList = {
     [SCREENS.SETTINGS.DYNAMIC_KEYBOARD_SHORTCUTS]: undefined;
     [SCREENS.SETTINGS.DYNAMIC_APP_DOWNLOAD_LINKS]: undefined;
     [SCREENS.SETTINGS.DYNAMIC_BETA_OVERRIDES]: undefined;
+    [SCREENS.SETTINGS.DYNAMIC_FIX_BANK_ACCOUNT]: {
+        bankAccountID: string;
+    };
 };
 
 export default AccountSettingsParamList;
