@@ -1,4 +1,4 @@
-/** Filters report actions for display. */
+/** Finds which actions of a report are visible. */
 import type {VisibleReportActions} from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions} from '@src/types/onyx/ReportAction';

@@ -106,12 +106,12 @@ describe('ReportActionsUtils', () => {
         await measureFunction(() => getLastVisibleAction(reportId, true, actionsToMerge));
     });
 
-    test('[ReportActionsUtils] getLastVisibleMessage on 10k ReportActions', async () => {
+    test('[ReportUtils] getLastVisibleActionMessage on 10k ReportActions', async () => {
         await waitForBatchedUpdates();
         await measureFunction(() => getLastVisibleActionMessage(reportId));
     });
 
-    test('[ReportActionsUtils] getLastVisibleMessage on 10k ReportActions with actionsToMerge', async () => {
+    test('[ReportUtils] getLastVisibleActionMessage on 10k ReportActions with actionsToMerge', async () => {
         const parentReportActionId = '1';
         const fakeParentAction = reportActions[parentReportActionId];
         const actionsToMerge: ActionsToMerge = {
@@ -139,7 +139,9 @@ describe('ReportActionsUtils', () => {
 
     test('[ReportActionsUtils] getSortedReportActionsForDisplay on 10k ReportActions', async () => {
         await waitForBatchedUpdates();
-        await measureFunction(() => getSortedReportActionsForDisplay(reportActions));
+        // Arrays skip the cache, so every run sorts
+        const reportActionsList = Object.values(reportActions);
+        await measureFunction(() => getSortedReportActionsForDisplay(reportActionsList));
     });
 
     test('[ReportActionsUtils] getLastClosedReportAction on 10k ReportActions', async () => {

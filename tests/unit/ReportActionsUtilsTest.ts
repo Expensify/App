@@ -956,6 +956,7 @@ describe('ReportActionsUtils', () => {
 
     describe('getSortedReportActionsForDisplay', () => {
         it('should sort the newest action first and keep the CREATED action last', () => {
+            // Given report actions where CREATED is not the oldest one
             const input: ReportAction[] = [
                 {
                     created: '2022-11-13 22:27:01.825',
@@ -1059,10 +1060,11 @@ describe('ReportActionsUtils', () => {
                 },
             ];
 
-            // Expected output should have the `CREATED` action at last
-            const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2), input[1]];
-
+            // When they are sorted for display
             const result = getSortedReportActionsForDisplay(input);
+
+            // Then CREATED still comes last, because it marks the start of the chat
+            const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2), input[1]];
             expect(result).toStrictEqual(expectedOutput);
         });
     });
@@ -1126,6 +1128,7 @@ describe('ReportActionsUtils', () => {
         });
 
         it('should filter out closed actions', () => {
+            // Given report actions that end with a CLOSED action
             const input: ReportAction[] = [
                 {
                     created: '2022-11-13 22:27:01.825',
@@ -1217,10 +1220,11 @@ describe('ReportActionsUtils', () => {
                 },
             ];
 
-            // Expected output should have the `CLOSED` action removed
-            const expectedOutput: ReportAction[] = input.slice(0, -1);
-
+            // When the visible actions are listed
             const result = getVisibleReportActionsForDisplay(input, true);
+
+            // Then CLOSED is left out, because a footer already explains why the report was closed
+            const expectedOutput: ReportAction[] = input.slice(0, -1);
             expect(result).toStrictEqual(expectedOutput);
         });
 
@@ -1659,7 +1663,7 @@ describe('ReportActionsUtils', () => {
         });
     });
 
-    describe('getLastVisibleMessage', () => {
+    describe('getLastVisibleActionMessage', () => {
         const REPORT_ID = '90301';
         const WHISPER_TARGET_ACCOUNT_ID = 111;
 
