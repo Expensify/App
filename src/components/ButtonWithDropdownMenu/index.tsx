@@ -10,6 +10,7 @@ import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePopoverPosition from '@hooks/usePopoverPosition';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
@@ -199,11 +200,11 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
     const nonSplitButtonStyle = buttonStyle ? [styles.w100, buttonStyle] : defaultStyle;
     const isTextTooLong = customText && customText?.length > 6;
 
-    const handlePress = (event?: PressEvent) => {
+    const handlePress = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (!isSplitButton) {
             setIsMenuVisible(!isMenuVisible);
         } else if (selectedItem?.value) {
-            onPress(event, selectedItem.value);
+            onPress(event, selectedItem.value, startWithLoading);
         }
     };
 

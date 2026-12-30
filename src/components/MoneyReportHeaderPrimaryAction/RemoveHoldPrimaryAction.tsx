@@ -103,6 +103,7 @@ function RemoveHoldPrimaryAction({reportID, chatReportID, isDisabled}: SimpleAct
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.REMOVE_HOLD}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             isDisabled={isDisabled}
+            shouldShowLoadingImmediatelyOnPress={!isDelegateAccessRestricted}
             onPress={removeHold}
         >
             <Button.Text>{translate('iou.unhold')}</Button.Text>

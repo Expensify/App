@@ -10,6 +10,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 
@@ -23,6 +24,7 @@ import {
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
+import runWithLoading from '@libs/runWithLoading';
 import {getSubmitBlockReason, getTransactionsByID, getTransactionViolations, showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
@@ -30,6 +32,7 @@ import {submitReport} from '@userActions/IOU/ReportWorkflow';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {TransactionViolations} from '@src/types/onyx';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
@@ -141,7 +144,7 @@ function SubmitActionButtonContent() {
     const isBlockSubmitDueToDeletedWorkspace = shouldBlockSubmitDueToDeletedWorkspace(isChatReportArchived, chatArchiveReason);
     const shouldBlockSubmit = isBlockSubmitDueToStrictPolicyRules || isBlockSubmitDueToPreventSelfApproval || isBlockSubmitDueToDeletedWorkspace;
 
-    const handleSubmit = () => {
+    const handleSubmit = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         // A domain that strictly enforces workspace rules, or a workspace that prevents self-approval, makes the backend
         // reject this submission, which the user only ever sees as a generic "Unexpected error". Bail out before any API
         // call. The button is disabled on the same condition, so this is the second layer, and it has to run before the
@@ -163,7 +166,7 @@ function SubmitActionButtonContent() {
             return;
         }
 
-        confirmSubmitReportViolations((shouldResolveAcknowledgedViolations) => {
+        const submit = (shouldResolveAcknowledgedViolations?: boolean) => {
             submitReport({
                 getCurrencyDecimals,
                 expenseReport: iouReport,
@@ -184,7 +187,8 @@ function SubmitActionButtonContent() {
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 isTrackIntentUser,
             });
-        });
+        };
+        confirmSubmitReportViolations((shouldResolveAcknowledgedViolations) => runWithLoading(() => submit(shouldResolveAcknowledgedViolations), startWithLoading));
     };
 
     return (

@@ -2,6 +2,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getNonHeldAndFullAmount, hasOnlyHeldExpenses as hasOnlyHeldExpensesReportUtils} from '@libs/ReportUtils';
@@ -33,8 +34,8 @@ type ExpenseHeaderApprovalButtonProps = {
     /** Whether delegate access is restricted */
     isDelegateAccessRestricted: boolean;
 
-    /** Callback when approval is confirmed */
-    onApprove: (isFullApproval: boolean, menuHidden?: Promise<void>) => void | Promise<void>;
+    /** Callback when approval is confirmed. The held expenses menu passes no `startWithLoading`, because its options are not buttons with a spinner. */
+    onApprove: (isFullApproval: boolean, menuHidden?: Promise<void>, startWithLoading?: StartWithLoading) => void | Promise<void>;
 
     /** Set it when onApprove reads Onyx, so the held expenses menu runs it at the press and passes menuHidden */
     shouldPassMenuHidden?: boolean;
@@ -220,7 +221,7 @@ function ExpenseHeaderApprovalButton({
     return (
         <Button
             variant={isSecondary ? undefined : CONST.BUTTON_VARIANT.SUCCESS}
-            onPress={() => onApprove(true)}
+            onPress={(_event, startWithLoading) => onApprove(true, undefined, startWithLoading)}
             sentryLabel={sentryLabel}
             isDisabled={isDisabled}
             isLoading={isLoading}

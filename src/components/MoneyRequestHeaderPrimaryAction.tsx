@@ -110,6 +110,7 @@ function MoneyRequestHeaderPrimaryAction({reportID}: MoneyRequestHeaderPrimaryAc
                 <Button
                     sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REQUEST_HEADER_PRIMARY_ACTION.REMOVE_HOLD}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
+                    shouldShowLoadingImmediatelyOnPress={!isDelegateAccessRestricted}
                     onPress={() => {
                         if (isDelegateAccessRestricted) {
                             showDelegateNoAccessModal();

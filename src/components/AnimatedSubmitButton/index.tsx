@@ -3,6 +3,7 @@ import Button from '@components/Button';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -13,6 +14,7 @@ import {clearPendingExpenseAction} from '@userActions/IOU/ReportWorkflow';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportMetadata} from '@src/types/onyx';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -29,7 +31,7 @@ type AnimatedSubmitButtonProps = WithRequiredSentryLabel & {
     text: string;
 
     /** Function to call when the button is pressed */
-    onPress: () => void | Promise<void>;
+    onPress: (event?: PressEvent, startWithLoading?: StartWithLoading) => void | Promise<void>;
 
     isSubmittingAnimationRunning: boolean;
     onAnimationFinish: () => void;
