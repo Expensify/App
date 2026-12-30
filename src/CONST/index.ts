@@ -385,6 +385,8 @@ const CONST = {
     MAX_TRANSITION_START_WAIT_MS: 1000,
     NAVIGATION_PREDICTION_WINDOW_MS: 150,
     EXPENSE_REPORT_DELETE_DELAY_MS: 300,
+    /** How long a control that appears under the pointer ignores presses, so it doesn't take the second press of a double press */
+    DOUBLE_PRESS_GUARD_MS: 500,
     ELEMENT_NAME: {
         INPUT: 'INPUT',
         TEXTAREA: 'TEXTAREA',
