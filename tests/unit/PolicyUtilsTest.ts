@@ -9205,7 +9205,7 @@ describe('PolicyUtils', () => {
                     ...createRandomPolicy(0),
                     connections: createMock<Connections>({
                         [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
-                            config: {sync: {syncOptions: {}}},
+                            config: {},
                             data: {
                                 vendors: [
                                     {id: 'odoo-1', name: 'John Doe', displayName: 'Acme, John Doe', email: 'john@acme.com', type: 'contact'},
