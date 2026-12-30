@@ -62,7 +62,8 @@ function AnchoredBox({anchor, hostElement, shouldFollowAnchor, children}: Anchor
         return () => cancelAnimationFrame(frameID);
     }, [anchor, hostElement, shouldFollowAnchor]);
 
-    return <View style={[styles.pAbsolute, styles.pointerEventsBoxNone, box]}>{children}</View>;
+    // Safari often doesn't repaint the area of a removed box, so its content stays visible. In a compositing layer of its own, the painted content goes away with the box.
+    return <View style={[styles.pAbsolute, styles.pointerEventsBoxNone, styles.willChangeTransform, box]}>{children}</View>;
 }
 
 export default AnchoredBox;
