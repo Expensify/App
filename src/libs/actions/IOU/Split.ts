@@ -308,7 +308,7 @@ type CompleteSplitBillActionParams = {
     /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet. */
     policyDraft: OnyxEntry<OnyxTypes.Policy>;
 
-    /** Needed in full because each participant's workspace chat and IOU report are looked up by IDs only known inside the loop */
+    /** Needed in full because the 1:1 chat is found by scanning every report for its participants, and each participant's workspace chat and IOU report are looked up by IDs only known inside the loop */
     allReports: OnyxCollection<OnyxTypes.Report>;
 };
 
