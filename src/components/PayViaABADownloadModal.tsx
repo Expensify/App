@@ -5,15 +5,19 @@
 import useLocalize from '@hooks/useLocalize';
 
 import HttpsError from '@libs/Errors/HttpsError';
+import MissingStoragePermissionError from '@libs/Errors/MissingStoragePermissionError';
+import {getErrorCode} from '@libs/ErrorUtils';
+import {showGeneralErrorAlert, showPermissionErrorAlert} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import saveTextFile from '@libs/saveTextFile';
+import showFileSavedAlert from '@libs/saveTextFile/showFileSavedAlert';
 
 import type {PayViaABAResult} from '@userActions/IOU/PayMoneyRequest';
 
 import CONST from '@src/CONST';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 
 import type {ModalProps} from './Modal/Global/ModalContext';
 
@@ -31,6 +35,7 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
     const [payViaABAResult, setPayViaABAResult] = useState<PayViaABAResult>();
     const abaFile = payViaABAResult?.abaFile;
     const [downloadFailedMessage, setDownloadFailedMessage] = useState<string>();
+    const isSavingRef = useRef(false);
 
     useEffect(() => {
         abaFileRequest
@@ -65,12 +70,30 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
             shouldTreatModalAsCovering
             shouldPreventDismissWhileGenerating
             onDownload={() => {
-                if (!abaFile) {
+                // Overlapping saves share one cache file, so one could delete it while the other still needs it
+                if (!abaFile || isSavingRef.current) {
                     return;
                 }
+                isSavingRef.current = true;
 
                 // Re-requesting the file again would pay the reports again, so this saves the copy from the first request
-                saveTextFile(abaFile).catch(() => Log.warn('[PayViaABADownloadModal] Failed to save the ABA file'));
+                saveTextFile(abaFile)
+                    .then(() => showFileSavedAlert(translate))
+                    .catch((error: unknown) => {
+                        // The message can hold the file's path and name, so only the code and error name are logged
+                        Log.warn('[PayViaABADownloadModal] Failed to save the ABA file', {
+                            errorCode: getErrorCode(error),
+                            errorName: error instanceof Error ? error.name : undefined,
+                        });
+                        if (error instanceof MissingStoragePermissionError) {
+                            showPermissionErrorAlert(translate);
+                            return;
+                        }
+                        showGeneralErrorAlert(translate);
+                    })
+                    .finally(() => {
+                        isSavingRef.current = false;
+                    });
             }}
         >
             {!!abaFile && !isEmptyObject(payViaABAResult?.skippedReportIDs) && <SkippedABAReportsMessages skippedReportIDs={payViaABAResult?.skippedReportIDs} />}
