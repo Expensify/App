@@ -13,7 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getFlightDescription, getFlightTimes} from '@libs/FlightBookingCardUtils';
+import {getFlightDescription, getFlightTimeRange, getFlightTimes} from '@libs/FlightBookingCardUtils';
 
 import variables from '@styles/variables';
 
@@ -22,6 +22,8 @@ import type {FlightBookingCardFare, FlightBookingCardItinerary} from '@src/types
 
 import React from 'react';
 import {View} from 'react-native';
+
+import FlightConnectionNotes from './FlightConnectionNotes';
 
 type FlightItineraryRowProps = {
     itinerary: FlightBookingCardItinerary;
@@ -46,8 +48,7 @@ function FlightItineraryRow({itinerary, outboundFareName, isExpanded, canPickFar
     const times = getFlightTimes(itinerary.flights, dateFnsLocale);
     const cheapestFare = itinerary.fares.reduce((cheapest, fare) => (fare.total < cheapest.total ? fare : cheapest));
     const fromPrice = translate('flightBookingCard.fromPrice', {price: convertToDisplayString(cheapestFare.total, cheapestFare.currency)});
-    const operatingAirline = itinerary.flights.find((flight) => !!flight.operatedBy)?.operatedBy;
-    const timeRange = translate('flightBookingCard.times', {departure: times.departure, arrival: times.arrival});
+    const timeRange = getFlightTimeRange(times, translate);
     const flightDescription = getFlightDescription(itinerary.flights, itinerary.duration, itinerary.stops, translate);
 
     return (
@@ -55,14 +56,14 @@ function FlightItineraryRow({itinerary, outboundFareName, isExpanded, canPickFar
             <PressableWithFeedback
                 accessibilityRole="button"
                 accessible
-                accessibilityLabel={`${timeRange}, ${flightDescription}, ${fromPrice}`}
+                accessibilityLabel={`${timeRange.accessibilityLabel}, ${flightDescription}, ${fromPrice}`}
                 accessibilityState={{expanded: isExpanded}}
                 onPress={onToggle}
                 style={[styles.p3, styles.gap1]}
                 sentryLabel={CONST.SENTRY_LABEL.REPORT.FLIGHT_BOOKING_FLIGHT_TOGGLE}
             >
                 <View style={[styles.flexRow, styles.justifyContentBetween, styles.gap3]}>
-                    <Text style={[styles.textStrong, styles.flexShrink1]}>{timeRange}</Text>
+                    <Text style={[styles.textStrong, styles.flexShrink1]}>{timeRange.text}</Text>
                     <Text style={styles.textStrong}>{fromPrice}</Text>
                 </View>
                 <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.gap3]}>
@@ -77,12 +78,14 @@ function FlightItineraryRow({itinerary, outboundFareName, isExpanded, canPickFar
                         />
                     </View>
                 </View>
-                {!!operatingAirline && <Text style={[styles.textLabelSupporting, styles.lh16]}>{translate('flightBookingCard.operatedBy', {airline: operatingAirline})}</Text>}
+                <FlightConnectionNotes flights={itinerary.flights} />
             </PressableWithFeedback>
             {isExpanded &&
-                itinerary.fares.map((fare) => (
+                itinerary.fares.map((fare, fareIndex) => (
                     <FareRow
-                        key={`${itinerary.option}-${fare.fareName}`}
+                        // A flight can offer two fares with the same name, and its fares keep their order for as long as the card exists
+                        // eslint-disable-next-line react/no-array-index-key
+                        key={fareIndex}
                         fare={fare}
                         isSameFareAsOutbound={!!outboundFareName && fare.fareName === outboundFareName}
                         canPickFare={canPickFare}

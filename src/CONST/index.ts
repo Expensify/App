@@ -11276,6 +11276,9 @@ const CONST = {
         /** A trip of this many legs is a round trip, whose legs are named outbound and return instead of counted */
         ROUND_TRIP_LEG_COUNT: 2,
 
+        /** The departure day on a card, written the long way in the traveler's language, such as Thursday, January 14th, 2027 */
+        DATE_FORMAT: 'PPPP',
+
         /** How many flights a results card lists before "Show all" */
         COLLAPSED_FLIGHT_COUNT: 4,
     },

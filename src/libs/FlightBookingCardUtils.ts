@@ -47,10 +47,11 @@ const LOCAL_DATE_TIME_REGEX = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}
 const DURATION_REGEX = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/;
 
 const AIRPORT_CODE_REGEX = /^[A-Z]{3}$/;
+const AIRLINE_CODE_REGEX = /^[A-Z0-9]{2}$/;
 const CURRENCY_CODE_REGEX = /^[A-Z]{3}$/;
 const LAST_FOUR_REGEX = /^\d{4}$/;
 
-const FLIGHT_KEYS = ['airline', 'flightNumber', 'operatedBy', 'origin', 'destination', 'departureTime', 'arrivalTime'] as const;
+const FLIGHT_KEYS = ['airline', 'airlineName', 'flightNumber', 'operatedBy', 'origin', 'destination', 'departureTime', 'arrivalTime'] as const;
 const FARE_RULE_KEYS = ['fareName', 'cabin', 'refund', 'change', 'carryOn', 'checkedBags'] as const;
 const FARE_KEYS = [...FARE_RULE_KEYS, 'total', 'currency', 'policyViolations', 'isListed'] as const;
 const ITINERARY_KEYS = ['option', 'flights', 'stops', 'duration', 'fares'] as const;
@@ -131,9 +132,11 @@ function parseFlight(value: unknown): FlightBookingCardFlight | undefined {
     if (!isUnknownObject(value) || !hasOnlyKeys(value, FLIGHT_KEYS)) {
         return undefined;
     }
-    const {airline, flightNumber, operatedBy, origin, destination, departureTime, arrivalTime} = value;
+    const {airline, airlineName, flightNumber, operatedBy, origin, destination, departureTime, arrivalTime} = value;
     if (
-        !isText(airline) ||
+        typeof airline !== 'string' ||
+        !AIRLINE_CODE_REGEX.test(airline) ||
+        !isOptionalText(airlineName) ||
         !isText(flightNumber) ||
         !isOptionalText(operatedBy) ||
         typeof origin !== 'string' ||
@@ -145,7 +148,16 @@ function parseFlight(value: unknown): FlightBookingCardFlight | undefined {
     ) {
         return undefined;
     }
-    return {airline, flightNumber, ...(operatedBy === undefined ? {} : {operatedBy}), origin, destination, departureTime, arrivalTime};
+    return {
+        airline,
+        ...(airlineName === undefined ? {} : {airlineName}),
+        flightNumber,
+        ...(operatedBy === undefined ? {} : {operatedBy}),
+        origin,
+        destination,
+        departureTime,
+        arrivalTime,
+    };
 }
 
 function parseFlights(value: unknown): FlightBookingCardFlight[] | undefined {
@@ -259,7 +271,7 @@ function parseCheckout(value: UnknownObject): FlightBookingCardCheckout | undefi
     const {travelerName, card, price, previousTotal} = value;
     const legs = parseList(value.legs, 1, MAX_LEGS, parseLeg);
     const policyViolations = parseTextList(value.policyViolations);
-    if (!legs || !policyViolations || !isText(travelerName) || (previousTotal !== undefined && !isCents(previousTotal))) {
+    if (!legs || !policyViolations || !isOptionalText(travelerName) || (previousTotal !== undefined && !isCents(previousTotal))) {
         return undefined;
     }
     if (
@@ -285,7 +297,7 @@ function parseCheckout(value: UnknownObject): FlightBookingCardCheckout | undefi
         type: CONST.FLIGHT_BOOKING_CARD.TYPE.CHECKOUT,
         legs,
         policyViolations,
-        travelerName,
+        ...(travelerName === undefined ? {} : {travelerName}),
         card: {name: card.name, network: card.network, lastFour: card.lastFour, isCompanyCard: card.isCompanyCard},
         price: {
             ...(price.fare === undefined ? {} : {fare: price.fare}),
@@ -366,23 +378,37 @@ function getFlightBookingCard(action: OnyxEntry<ReportAction>, isFlightBookingBe
     return parseFlightBookingCard(getFlightBookingCardData(action));
 }
 
+/** A flight's local date and time, kept apart from any timezone */
+type LocalDateTime = {
+    /** The date and time without an offset, such as 2027-01-14T08:30:00, which formatting reads as UTC so no timezone moves it */
+    wallClock: string;
+
+    /** Whole days from 1970-01-01 to the date, for counting how many days later a flight lands */
+    dayNumber: number;
+};
+
 /**
- * Turns a local date and time into a Date with the same wall clock time on this device.
- * A flight's times are the airport's local time, so they are shown as written instead of in the traveler's timezone.
+ * Reads a flight's local date and time, as the flight tools send it.
+ * A flight's times are the airport's local time, so they are checked and shown in UTC: the traveler's own timezone,
+ * and its daylight saving gaps, must never move or reject them.
  */
-function parseLocalDateTime(value: string): Date | undefined {
+function parseLocalDateTime(value: string): LocalDateTime | undefined {
     const match = LOCAL_DATE_TIME_REGEX.exec(value);
     if (!match) {
         return undefined;
     }
     const [year, month, day, hours, minutes] = match.slice(1, 6).map(Number);
-    const date = new Date(year, month - 1, day, hours, minutes);
+    const time = Date.UTC(year, month - 1, day, hours, minutes);
+    const date = new Date(time);
 
     // Date rolls invalid parts over, such as February 30th into March, so a date that changed was never a real one
-    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day || date.getHours() !== hours || date.getMinutes() !== minutes) {
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || date.getUTCHours() !== hours || date.getUTCMinutes() !== minutes) {
         return undefined;
     }
-    return date;
+    return {
+        wallClock: `${match.at(1)}-${match.at(2)}-${match.at(3)}T${match.at(4)}:${match.at(5)}:00`,
+        dayNumber: Math.floor(time / (CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND)),
+    };
 }
 
 /** Converts an ISO 8601 duration such as PT2H11M into seconds, or undefined when it isn't one */
@@ -397,14 +423,48 @@ function getDurationInSeconds(duration: string): number | undefined {
     return days * CONST.DATE.SECONDS_PER_DAY + hours * CONST.DATE.SECONDS_PER_HOUR + minutes * CONST.DATE.SECONDS_PER_MINUTE + seconds;
 }
 
-/** Joins the flight numbers of an itinerary, such as "UA 2192 + UA 18" for a connection */
+/** Joins the flight numbers of an itinerary, such as "UA2192 + UA18" for a connection. Each number already starts with its airline's code. */
 function getFlightNumbers(flights: FlightBookingCardFlight[]): string {
     return flights.map((flight) => flight.flightNumber).join(' + ');
+}
+
+/** Names an itinerary by its flight numbers, after the first airline's name when the travel provider sent one, such as "Delta DL2721" */
+function getFlightName(flights: FlightBookingCardFlight[]): string {
+    const airlineName = flights.at(0)?.airlineName;
+    const flightNumbers = getFlightNumbers(flights);
+    return airlineName ? `${airlineName} ${flightNumbers}` : flightNumbers;
 }
 
 /** The airports an itinerary starts and ends at. Parsed flight lists are never empty. */
 function getFlightRoute(flights: FlightBookingCardFlight[]): {origin: string; destination: string} {
     return {origin: flights.at(0)?.origin ?? '', destination: flights.at(-1)?.destination ?? ''};
+}
+
+/** Every airline that flies one of the itinerary's flights for another airline, once each */
+function getOperatingAirlines(flights: FlightBookingCardFlight[]): string[] {
+    return [...new Set(flights.flatMap((flight) => (flight.operatedBy ? [flight.operatedBy] : [])))];
+}
+
+/** Each connection where the traveler lands at one airport and leaves from another, such as landing at SNA and leaving from LAX */
+function getAirportChanges(flights: FlightBookingCardFlight[]): Array<{arrival: string; departure: string}> {
+    const changes: Array<{arrival: string; departure: string}> = [];
+    for (const [index, flight] of flights.entries()) {
+        const nextFlight = flights.at(index + 1);
+        if (nextFlight && nextFlight.origin !== flight.destination) {
+            changes.push({arrival: flight.destination, departure: nextFlight.origin});
+        }
+    }
+    return changes;
+}
+
+/** Whether every leg has the same bags, change rule and refund rule, so the card can state them once for the whole trip */
+function doLegsShareRules(legs: FlightBookingCardLeg[]): boolean {
+    const firstLeg = legs.at(0);
+    if (!firstLeg) {
+        return true;
+    }
+    const getRules = (leg: FlightBookingCardLeg) => JSON.stringify([leg.carryOn, leg.checkedBags, leg.change, leg.refund]);
+    return legs.every((leg) => getRules(leg) === getRules(firstLeg));
 }
 
 /** Names a leg of a trip: outbound or return on a round trip, else its number. A one-way trip's only leg has no name. */
@@ -418,34 +478,82 @@ function getFlightLegName(legIndex: number, legCount: number, translate: Localiz
     return undefined;
 }
 
-/** Describes an itinerary as its airline and flight numbers, how long it takes, and how many stops it makes */
+/** Says how many stops an itinerary makes and, when they are its connections, where */
+function getStopsDescription(flights: FlightBookingCardFlight[], stops: number, translate: LocalizedTranslate): string {
+    if (stops === 0) {
+        return translate('flightBookingCard.nonstop');
+    }
+
+    // A stop the plane makes without the traveler changing flights is in no flight's data, so only connections can be named
+    const connectionAirports = flights.slice(0, -1).map((flight) => flight.destination);
+    if (connectionAirports.length !== stops) {
+        return translate('flightBookingCard.stopCount', {count: stops});
+    }
+    return translate('flightBookingCard.stopsIn', {count: stops, airports: connectionAirports.join(', ')});
+}
+
+/** Describes an itinerary by its flights, how long it takes, and its stops */
 function getFlightDescription(flights: FlightBookingCardFlight[], duration: string, stops: number, translate: LocalizedTranslate): string {
-    const stopsText = stops === 0 ? translate('flightBookingCard.nonstop') : translate('flightBookingCard.stopCount', {count: stops});
-    return [`${flights.at(0)?.airline ?? ''} ${getFlightNumbers(flights)}`, DateUtils.getFormattedDuration(translate, getDurationInSeconds(duration) ?? 0), stopsText].join(
+    return [getFlightName(flights), DateUtils.getFormattedDuration(translate, getDurationInSeconds(duration) ?? 0), getStopsDescription(flights, stops, translate)].join(
         ` ${CONST.DOT_SEPARATOR} `,
     );
 }
 
+type FlightTimes = {
+    /** The departure day */
+    date: string;
+    departure: string;
+    arrival: string;
+
+    /** How many days after the departure day the itinerary lands, 0 when it lands the same day */
+    arrivalDayOffset: number;
+};
+
 /** The departure day and the departure and arrival times of an itinerary, in each airport's local time */
-function getFlightTimes(flights: FlightBookingCardFlight[], dateFnsLocale: DateFnsLocale | undefined): {date: string; departure: string; arrival: string} {
+function getFlightTimes(flights: FlightBookingCardFlight[], dateFnsLocale: DateFnsLocale | undefined): FlightTimes {
     const departure = parseLocalDateTime(flights.at(0)?.departureTime ?? '');
     const arrival = parseLocalDateTime(flights.at(-1)?.arrivalTime ?? '');
     if (!departure || !arrival) {
-        return {date: '', departure: '', arrival: ''};
+        return {date: '', departure: '', arrival: '', arrivalDayOffset: 0};
     }
-    const formattedDeparture = DateUtils.getFormattedTransportDateAndHour(departure, dateFnsLocale);
-    return {date: formattedDeparture.date, departure: formattedDeparture.hour, arrival: DateUtils.getFormattedTransportDateAndHour(arrival, dateFnsLocale).hour};
+    return {
+        date: DateUtils.formatWithUTCTimeZone(departure.wallClock, CONST.FLIGHT_BOOKING_CARD.DATE_FORMAT, dateFnsLocale),
+        departure: DateUtils.formatWithUTCTimeZone(departure.wallClock, CONST.DATE.LOCAL_TIME_FORMAT, dateFnsLocale),
+        arrival: DateUtils.formatWithUTCTimeZone(arrival.wallClock, CONST.DATE.LOCAL_TIME_FORMAT, dateFnsLocale),
+        arrivalDayOffset: arrival.dayNumber - departure.dayNumber,
+    };
+}
+
+/**
+ * Writes an itinerary's times, such as "9:30 PM → 3:05 PM +1" for a flight that lands the next day.
+ * The "+1" is easy to miss when read aloud, so the accessibility label says it in words.
+ */
+function getFlightTimeRange(times: FlightTimes, translate: LocalizedTranslate): {text: string; accessibilityLabel: string} {
+    const text = translate('flightBookingCard.times', {departure: times.departure, arrival: times.arrival});
+    if (times.arrivalDayOffset <= 0) {
+        return {text, accessibilityLabel: text};
+    }
+    return {
+        text: `${text} ${translate('flightBookingCard.arrivalDayOffset', {count: times.arrivalDayOffset})}`,
+        accessibilityLabel: `${text}, ${translate('flightBookingCard.arrivesDaysLater', {count: times.arrivalDayOffset})}`,
+    };
 }
 
 export {
+    doLegsShareRules,
+    getAirportChanges,
     getDurationInSeconds,
     getFlightBookingCard,
     getFlightBookingCardData,
     getFlightDescription,
     getFlightLegName,
+    getFlightName,
     getFlightNumbers,
     getFlightRoute,
+    getFlightTimeRange,
     getFlightTimes,
+    getOperatingAirlines,
     parseFlightBookingCard,
     parseLocalDateTime,
 };
+export type {FlightTimes};

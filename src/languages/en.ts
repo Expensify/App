@@ -5935,7 +5935,17 @@ const translations = {
             one: '1 stop',
             other: `${count} stops`,
         }),
-        operatedBy: ({airline}: {airline: string}) => `Operated by ${airline}`,
+        operatedBy: ({airlines}: {airlines: string}) => `Operated by ${airlines}`,
+        stopsIn: ({count, airports}: {count: number; airports: string}) => ({
+            one: `1 stop in ${airports}`,
+            other: `${count} stops in ${airports}`,
+        }),
+        airportChange: ({arrival, departure}: {arrival: string; departure: string}) => `Change airports: land at ${arrival}, leave from ${departure}`,
+        arrivalDayOffset: ({count}: {count: number}) => `+${count}`,
+        arrivesDaysLater: ({count}: {count: number}) => ({
+            one: 'Arrives 1 day later',
+            other: `Arrives ${count} days later`,
+        }),
         noBagsIncluded: 'No bags included',
         showAllFlights: ({count}: {count: number}) => ({
             one: 'Show 1 flight',
@@ -5944,8 +5954,7 @@ const translations = {
         showFewerFlights: 'Show fewer flights',
         sameFareAsOutbound: 'Same fare as outbound',
         overPolicy: 'Over policy',
-        fareReply: ({option, airline, flightNumber, fareName, price}: {option: number; airline: string; flightNumber: string; fareName: string; price: string}) =>
-            `Option ${option}: ${airline} ${flightNumber}, ${fareName}, ${price}`,
+        fareReply: ({option, flight, fareName, price}: {option: number; flight: string; fareName: string; price: string}) => `Option ${option}: ${flight}, ${fareName}, ${price}`,
         reviewTrip: 'Review your trip',
         priceChanged: ({previousTotal, total}: {previousTotal: string; total: string}) => `The airline changed the price from ${previousTotal} to ${total}.`,
         traveler: 'Traveler',

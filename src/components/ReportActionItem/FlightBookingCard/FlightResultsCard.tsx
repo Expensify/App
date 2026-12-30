@@ -9,7 +9,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getFlightLegName, getFlightNumbers, getFlightRoute, getFlightTimes} from '@libs/FlightBookingCardUtils';
+import {getFlightLegName, getFlightName, getFlightNumbers, getFlightRoute, getFlightTimes} from '@libs/FlightBookingCardUtils';
 
 import CONST from '@src/CONST';
 import type {FlightBookingCardFare, FlightBookingCardItinerary, FlightBookingCardResults} from '@src/types/onyx/FlightBookingCard';
@@ -49,12 +49,10 @@ function FlightResultsCard({card, canReply, onReply}: FlightResultsCardProps) {
     const visibleItineraries = isShowingAllFlights ? card.itineraries : card.itineraries.slice(0, CONST.FLIGHT_BOOKING_CARD.COLLAPSED_FLIGHT_COUNT);
 
     const pickFare = (itinerary: FlightBookingCardItinerary, fare: FlightBookingCardFare) => {
-        const firstFlight = itinerary.flights.at(0);
         onReply(
             translate('flightBookingCard.fareReply', {
                 option: itinerary.option,
-                airline: firstFlight?.airline ?? '',
-                flightNumber: getFlightNumbers(itinerary.flights),
+                flight: getFlightName(itinerary.flights),
                 fareName: fare.fareName,
                 price: convertToDisplayString(fare.total, fare.currency),
             }),

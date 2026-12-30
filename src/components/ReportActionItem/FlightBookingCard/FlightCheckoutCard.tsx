@@ -11,7 +11,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getFlightDescription, getFlightLegName, getFlightRoute, getFlightTimes} from '@libs/FlightBookingCardUtils';
+import {doLegsShareRules, getFlightDescription, getFlightLegName, getFlightRoute, getFlightTimeRange, getFlightTimes} from '@libs/FlightBookingCardUtils';
 
 import CONST from '@src/CONST';
 import type {FlightBookingCardCheckout, FlightBookingCardLeg} from '@src/types/onyx/FlightBookingCard';
@@ -20,6 +20,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import FlightBookingCardLayout from './FlightBookingCardLayout';
+import FlightConnectionNotes from './FlightConnectionNotes';
 
 type FlightCheckoutCardProps = {
     card: FlightBookingCardCheckout;
@@ -40,9 +41,11 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
     const total = formatAmount(card.price.total);
     const firstLegRoute = getFlightRoute(card.legs.at(0)?.flights ?? []);
     const feesTotal = card.price.fees.reduce((sum, fee) => sum + fee.amount, 0);
-    const bags = card.legs.flatMap((leg) => [...leg.carryOn, ...leg.checkedBags]);
-    const changes = [...new Set(card.legs.map((leg) => leg.change).filter((rule) => !!rule))].join(` ${CONST.DOT_SEPARATOR} `);
-    const refunds = [...new Set(card.legs.map((leg) => leg.refund).filter((rule) => !!rule))].join(` ${CONST.DOT_SEPARATOR} `);
+
+    // Rules that differ between legs are shown on each leg, so one leg's checked bag is never read as covering the whole trip
+    const legsShareRules = doLegsShareRules(card.legs);
+    const firstLeg = card.legs.at(0);
+    const bags = firstLeg ? [...firstLeg.carryOn, ...firstLeg.checkedBags] : [];
     const isOverPolicy = card.policyViolations.length > 0;
 
     return (
@@ -65,35 +68,42 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
                         leg={leg}
                         name={getFlightLegName(legIndex, card.legs.length, translate)}
                         hasTopBorder={legIndex > 0}
+                        shouldShowRules={!legsShareRules}
                     />
                 ))}
             </View>
             <View style={styles.gap2}>
-                <FlightBookingCardLayout.DetailRow
-                    label={translate('flightBookingCard.traveler')}
-                    value={card.travelerName}
-                    // A traveler's legal name is personal data, and Concierge chats are otherwise recorded unmasked
-                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-                />
+                {!!card.travelerName && (
+                    <FlightBookingCardLayout.DetailRow
+                        label={translate('flightBookingCard.traveler')}
+                        value={card.travelerName}
+                        // A traveler's legal name is personal data, and Concierge chats are otherwise recorded unmasked
+                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                    />
+                )}
                 <FlightBookingCardLayout.DetailRow
                     label={translate('flightBookingCard.payWith')}
                     value={translate('flightBookingCard.paymentCard', {cardName: card.card.name, lastFour: card.card.lastFour})}
                 />
-                <FlightBookingCardLayout.DetailRow
-                    label={translate('flightBookingCard.bags')}
-                    value={bags.length > 0 ? [...new Set(bags)].join(` ${CONST.DOT_SEPARATOR} `) : translate('flightBookingCard.noBagsIncluded')}
-                />
-                {!!changes && (
-                    <FlightBookingCardLayout.DetailRow
-                        label={translate('flightBookingCard.changes')}
-                        value={changes}
-                    />
-                )}
-                {!!refunds && (
-                    <FlightBookingCardLayout.DetailRow
-                        label={translate('flightBookingCard.refunds')}
-                        value={refunds}
-                    />
+                {legsShareRules && (
+                    <>
+                        <FlightBookingCardLayout.DetailRow
+                            label={translate('flightBookingCard.bags')}
+                            value={bags.length > 0 ? bags.join(` ${CONST.DOT_SEPARATOR} `) : translate('flightBookingCard.noBagsIncluded')}
+                        />
+                        {!!firstLeg?.change && (
+                            <FlightBookingCardLayout.DetailRow
+                                label={translate('flightBookingCard.changes')}
+                                value={firstLeg.change}
+                            />
+                        )}
+                        {!!firstLeg?.refund && (
+                            <FlightBookingCardLayout.DetailRow
+                                label={translate('flightBookingCard.refunds')}
+                                value={firstLeg.refund}
+                            />
+                        )}
+                    </>
                 )}
                 <FlightBookingCardLayout.DetailRow
                     label={translate('flightBookingCard.policy')}
@@ -150,25 +160,44 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
 
 type CheckoutLegProps = {
     leg: FlightBookingCardLeg;
+
     /** Missing on a one-way trip, whose only leg needs no name */
     name: string | undefined;
     hasTopBorder: boolean;
+
+    /** Shows the leg's own bags and rules, set when they differ between the trip's legs */
+    shouldShowRules: boolean;
 };
 
-function CheckoutLeg({leg, name, hasTopBorder}: CheckoutLegProps) {
+function CheckoutLeg({leg, name, hasTopBorder, shouldShowRules}: CheckoutLegProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
 
     const times = getFlightTimes(leg.flights, dateFnsLocale);
     const route = getFlightRoute(leg.flights);
+    const timeRange = getFlightTimeRange({...times, departure: `${times.departure} ${route.origin}`, arrival: `${times.arrival} ${route.destination}`}, translate);
     const flightDescription = getFlightDescription(leg.flights, leg.duration, leg.stops, translate);
+    const bags = [...leg.carryOn, ...leg.checkedBags];
+    const rules = [leg.change, leg.refund].filter((rule) => !!rule).join(` ${CONST.DOT_SEPARATOR} `);
 
     return (
         <View style={[styles.p3, styles.gap1, hasTopBorder && styles.borderTop]}>
             <Text style={styles.textMicroSupporting}>{[name, times.date].filter((part) => !!part).join(` ${CONST.DOT_SEPARATOR} `)}</Text>
-            <Text style={styles.textStrong}>{translate('flightBookingCard.times', {departure: `${times.departure} ${route.origin}`, arrival: `${times.arrival} ${route.destination}`})}</Text>
+            <Text
+                style={styles.textStrong}
+                accessibilityLabel={timeRange.accessibilityLabel}
+            >
+                {timeRange.text}
+            </Text>
             <Text style={[styles.textLabelSupporting, styles.lh16]}>{flightDescription}</Text>
+            <FlightConnectionNotes flights={leg.flights} />
             <Text style={[styles.textLabel, styles.textStrong]}>{leg.fareName}</Text>
+            {shouldShowRules && (
+                <>
+                    <Text style={styles.textMicroSupporting}>{bags.length > 0 ? bags.join(` ${CONST.DOT_SEPARATOR} `) : translate('flightBookingCard.noBagsIncluded')}</Text>
+                    {!!rules && <Text style={styles.textMicroSupporting}>{rules}</Text>}
+                </>
+            )}
         </View>
     );
 }

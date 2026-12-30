@@ -4,7 +4,13 @@ import type {ValueOf} from 'type-fest';
 
 /** One flight of an itinerary. Times are the airport's local time as an ISO 8601 date and time. */
 type FlightBookingCardFlight = {
+    /** The airline's two-character code, which `flightNumber` already starts with */
     airline: string;
+
+    /** The airline's full name, sent only when the travel provider has it */
+    airlineName?: string;
+
+    /** Starts with the airline's code, such as AS101 */
     flightNumber: string;
 
     /** The airline that flies a codeshare, when it isn't the marketing airline */
@@ -128,7 +134,8 @@ type FlightBookingCardCheckout = {
     type: typeof CONST.FLIGHT_BOOKING_CARD.TYPE.CHECKOUT;
     legs: FlightBookingCardLeg[];
     policyViolations: string[];
-    travelerName: string;
+    /** Missing when the traveler changed their name after this checkout */
+    travelerName?: string;
     card: FlightBookingCardPaymentCard;
     price: FlightBookingCardCheckoutPrice;
 

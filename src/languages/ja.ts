@@ -5604,7 +5604,17 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             one: '経由1回',
             other: `経由${count}回`,
         }),
-        operatedBy: ({airline}: {airline: string}) => `${airline}運航`,
+        operatedBy: ({airlines}: {airlines: string}) => `${airlines}運航`,
+        stopsIn: ({count, airports}: {count: number; airports: string}) => ({
+            one: `${airports}で1回経由`,
+            other: `${airports}で${count}回経由`,
+        }),
+        airportChange: ({arrival, departure}: {arrival: string; departure: string}) => `空港の移動: ${arrival}に到着し、${departure}から出発`,
+        arrivalDayOffset: ({count}: {count: number}) => `+${count}`,
+        arrivesDaysLater: ({count}: {count: number}) => ({
+            one: '1日後に到着',
+            other: `${count}日後に到着`,
+        }),
         noBagsIncluded: '手荷物なし',
         showAllFlights: ({count}: {count: number}) => ({
             one: '1便を表示',
@@ -5613,8 +5623,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
         showFewerFlights: '表示するフライトを減らす',
         sameFareAsOutbound: '往路と同じ運賃',
         overPolicy: 'ポリシー外',
-        fareReply: ({option, airline, flightNumber, fareName, price}: {option: number; airline: string; flightNumber: string; fareName: string; price: string}) =>
-            `オプション${option}: ${airline} ${flightNumber}、${fareName}、${price}`,
+        fareReply: ({option, flight, fareName, price}: {option: number; flight: string; fareName: string; price: string}) => `オプション${option}: ${flight}、${fareName}、${price}`,
         reviewTrip: '旅行内容を確認',
         priceChanged: ({previousTotal, total}: {previousTotal: string; total: string}) => `航空会社が料金を${previousTotal}から${total}に変更しました。`,
         traveler: '旅行者',
