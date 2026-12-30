@@ -193,7 +193,7 @@ describe('WorkspaceOverviewPage currency error', () => {
                 );
                 await Onyx.set(
                     `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${WORKSPACE_ACCOUNT_ID}`,
-                    createMock<ExpensifyCardSettings>({paymentBankAccountID: CARD_SETTLEMENT_BANK_ACCOUNT_ID}),
+                    createMock<ExpensifyCardSettings>({[CONST.COUNTRY.US]: {paymentBankAccountID: CARD_SETTLEMENT_BANK_ACCOUNT_ID}}),
                 );
             });
         };
