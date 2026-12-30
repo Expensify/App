@@ -8455,6 +8455,31 @@ describe('actions/Report', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(originalTotals);
         });
 
+        it('leaves an expense waiting to be deleted out of the total when its conversion is still in the cached total', async () => {
+            // Given a USD report with a $5.00 distance expense and a €10.00 expense deleted offline. Its $12.00 is still in the cached total, since a delete can't subtract another currency.
+            const deletedTransaction: OnyxTypes.Transaction = {
+                transactionID: 'deletedForeignExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: -1000,
+                currency: CONST.CURRENCY.EUR,
+                convertedAmount: -1200,
+                merchant: 'Taxi',
+                reimbursable: true,
+                comment: {},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+
+            // When the report moves to a USD workspace that reprices the distance expense to $8.00
+            await changeWorkspace({
+                transactions: [createDistanceTransaction(), deletedTransaction],
+                reportOverrides: {total: -1700, unheldTotal: -1700, transactionCount: 2},
+            });
+
+            // Then the total is only the $8.00 expense, because every expense is loaded and the deleted one no longer counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({total: -800, unheldTotal: -800});
+        });
+
         it('keeps the rate of an expense awaiting waypoints and posts no rate message', async () => {
             // Given an expense awaiting waypoints, whose price on the workspace rate needs their distance
             const transaction = {...createDistanceTransaction(), pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
@@ -9042,6 +9067,28 @@ describe('actions/Report', () => {
 
             // Then the other expense is still waiting to be deleted, because moving the report must not revive it
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedTransaction.transactionID}`))?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        });
+
+        it('leaves an expense waiting to be deleted out of the total when its conversion is still in the cached total', async () => {
+            // Given a USD IOU with a $5.00 distance expense and a €10.00 expense deleted offline. Its $12.00 is still in the cached total, since a delete can't subtract another currency.
+            const deletedTransaction: OnyxTypes.Transaction = {
+                transactionID: 'iouDeletedForeignExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: 1000,
+                currency: CONST.CURRENCY.EUR,
+                convertedAmount: 1200,
+                merchant: 'Taxi',
+                reimbursable: true,
+                comment: {},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+
+            // When the IOU report moves to a USD workspace that reprices the distance expense to $8.00
+            await moveIOUReport({otherTransactions: [deletedTransaction], reportTotals: {total: 1700, unheldTotal: 1700, transactionCount: 2}});
+
+            // Then the total is only the $8.00 expense, because every expense is loaded and the deleted one no longer counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.USD, total: -800, unheldTotal: -800});
         });
 
         it('marks a manual expense pending while its conversion is stale and clears the marker when the move succeeds', async () => {

@@ -52,7 +52,10 @@ function hasPolicyMoveChangedPrice(originalTransaction: Transaction, updatedTran
 
 type ReportTotals = Pick<Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'unheldReimbursableTotal' | 'unheldNonReimbursableTotal'>;
 
-/** Whether the transactions are all of the report's. Search can load only some of a report's expenses, while its cached totals count all of them. */
+/**
+ * Whether the transactions are all of the report's. Search can load only some of a report's expenses, while its cached totals count all of them.
+ * Pass the ones waiting to be deleted too, since transactionCount includes them until the server deletes them.
+ */
 function isEveryReportTransactionLoaded(report: Pick<Report, 'transactionCount'>, transactions: Transaction[]): boolean {
     return report.transactionCount !== undefined && transactions.length >= report.transactionCount;
 }
@@ -95,15 +98,17 @@ function getPolicyChangeReportTotals({
     updatedTransactions,
     sourceCurrency,
     destinationCurrency,
+    isEveryTransactionLoaded,
 }: {
-    report: ReportTotals & Pick<Report, 'transactionCount'>;
+    report: ReportTotals;
     originalTransactions: Transaction[];
     updatedTransactions: Transaction[];
     sourceCurrency: string | undefined;
     destinationCurrency: string;
+    /** Whether the report's totals can be rebuilt from its transactions, because none are missing */
+    isEveryTransactionLoaded: boolean;
 }): ReportTotals {
     const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
-    const isEveryTransactionLoaded = isEveryReportTransactionLoaded(report, originalTransactions);
     const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
         if (getCurrency(transaction) === destinationCurrency) {
             if (transaction.amount == null && !hasValidModifiedAmount(transaction)) {
@@ -531,6 +536,7 @@ function buildIOUReportPolicyChangeData({
             updatedTransactions,
             sourceCurrency: iouReport.currency,
             destinationCurrency: reportCurrency,
+            isEveryTransactionLoaded: isEveryReportTransactionLoaded(iouReport, reportTransactions),
         });
         const {optimisticValue, successValue} = getPolicyChangeReportTotalsOnyxValues(iouReport, reportCurrency, newTotals);
         reportTotalsValue = optimisticValue;
@@ -561,5 +567,6 @@ export {
     getReportTotalsRollbackValue,
     getStaleConversionOnyxData,
     isEveryExpenseInWorkspaceCurrency,
+    isEveryReportTransactionLoaded,
 };
 export type {ChangePolicyExpenseData, MoveIOUReportExpenseData};
