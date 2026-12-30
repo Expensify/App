@@ -25,9 +25,9 @@ const ERROR_REGEX = /^error TS\d+:|: error TS\d+:/;
 // for a side-effect import. A `require()` of a missing module is not a type error, so this can't catch it.
 const MISSING_MODULE_ERROR_REGEX = /^.+?\(\d+,\d+\): error TS(?:2307|2882):/;
 
-// tsc exits with 0 when it finds no errors and with 1 when it reports some, because the native project sets `noEmit`. Any other
-// code means it crashed (a Go panic exits with 2) or was killed (128 + the signal number), so it may have printed only part of its errors.
-const FINISHED_EXIT_CODES = new Set([0, 1]);
+// tsrs exits with 0 when it finds no errors and with 1 or 2 when it reports some. Any other code means it crashed (a panic exits
+// with 5) or was killed (128 + the signal number), so it may have printed only part of its errors.
+const FINISHED_EXIT_CODES = new Set([0, 1, 2]);
 
 const UPDATE_ALL = 'all' as const;
 const UPDATE_FORMS = '`TYPECHECK_BASELINE_UPDATE=<path>[,<path>...]` updates the rows for those files, and `TYPECHECK_BASELINE_UPDATE=ALL` rewrites every row';
@@ -126,7 +126,7 @@ type BaselineComparison = {
     improved: FileCount[];
 };
 
-/** Whether tsc ran to the end, so the errors it printed are all of them and can be compared with the baseline or written to it. */
+/** Whether tsrs ran to the end, so the errors it printed are all of them and can be compared with the baseline or written to it. */
 function isFinishedRun(exitCode: number): boolean {
     return FINISHED_EXIT_CODES.has(exitCode);
 }

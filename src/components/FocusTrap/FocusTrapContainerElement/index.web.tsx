@@ -1,6 +1,8 @@
 /**
  * A wrapper View component allowing us to register a container element for a FocusTrap
  */
+import isHTMLElement from '@libs/isHTMLElement';
+
 import React from 'react';
 import {View} from 'react-native';
 
@@ -16,7 +18,7 @@ function FocusTrapContainerElement({onContainerElementChanged, ref, ...props}: F
                 } else if (r) {
                     r.current = node;
                 }
-                onContainerElementChanged?.(node as unknown as HTMLElement | null);
+                onContainerElementChanged?.(isHTMLElement(node) ? node : null);
             }}
             {...props}
         />

@@ -220,6 +220,25 @@ describe('DebugUtils', () => {
         });
     });
 
+    describe('getFieldValueFromRouteParams', () => {
+        it.each([
+            ['a single value', {currency: 'USD'}, 'USD'],
+            ['an empty value, which clears the field', {currency: ''}, ''],
+            ['the first value when the URL repeats the name', {currency: ['USD', 'EUR']}, 'USD'],
+            ['an empty first value when the URL repeats the name', {currency: ['', 'USD']}, ''],
+            ['undefined when a repeated name starts with a bare key (?currency&currency=USD)', {currency: [null, 'USD']}, undefined],
+            ['undefined when the param is missing', {}, undefined],
+            ['undefined when the route has no params', undefined, undefined],
+        ])('returns %s', (_description, routeParams, expected) => {
+            // Given the params of a Debug page route, which hold an array when the URL repeats a name
+            // When the selector reads its field from them
+            const fieldValue = DebugUtils.getFieldValueFromRouteParams(routeParams, 'currency');
+
+            // Then it gets one text value, so the form never receives an array
+            expect(fieldValue).toBe(expected);
+        });
+    });
+
     describe('validateNumber', () => {
         it('does not throw SyntaxError when value is "undefined"', () => {
             expect(() => {
@@ -952,6 +971,7 @@ describe('DebugUtils', () => {
         });
         it('returns null when report is not defined', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: undefined,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -968,6 +988,7 @@ describe('DebugUtils', () => {
         it('returns correct reason when report has a valid draft comment', async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}1`, 'Hello world!');
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -983,6 +1004,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has GBR', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     lastMentionedTime: '2024-08-10 18:70:44.171',
@@ -1002,6 +1024,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report is pinned', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     isPinned: true,
@@ -1020,6 +1043,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has add workspace room errors', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     errorFields: {
@@ -1045,6 +1069,7 @@ describe('DebugUtils', () => {
                 accountID: 1234,
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 1234,
                 report: {
                     ...baseReport,
                     participants: {
@@ -1077,6 +1102,7 @@ describe('DebugUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${baseReport.reportID}`, reportNameValuePairs);
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(baseReport?.reportID));
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                 },
@@ -1095,6 +1121,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report is self DM', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
@@ -1113,6 +1140,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report is temporarily focused', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -1176,6 +1204,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 12345,
                 report: MOCK_TRANSACTION_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1240,6 +1269,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 12345,
                 report: MOCK_EXPENSE_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1256,6 +1286,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has errors', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 hasRBR: true,

@@ -205,21 +205,21 @@ Set a pre-departure day threshold for when bookings become out-of-policy.
 
 ## Refundable tickets
 
-Determine whether refundable tickets are considered in policy. If you select "Don't allow", all refundable tickets will be out of policy (except when the cost of the refundable fare is lower than the non-refundable one on the same flight). Options include:
-- Any (allow all)
-- Fully refundable only
-- Partially refundable only
-- Non-refundable fares allowed
+Determine which refund rules a fare must have to be in policy. Options include:
+- **Any (allow all)**: All fares are in policy, whatever their refund rules.
+- **Fully refundable fares only**: Only fares that can be fully refunded without a fee are in policy.
+- **Partially refundable fares only**: Only fares that can be partially refunded, such as for a fee, are in policy. Fully refundable and non-refundable fares are out of policy.
+- **Non-refundable fares only**: Only non-refundable fares are in policy. Fully and partially refundable fares are out of policy.
 
 ---
 
 ## Changeable tickets
 
-Set the changeable status of tickets that are considered in policy:
-- Any (allow all)
-- Fully changeable only
-- Partially changeable only
-- Non-changeable fares allowed
+Determine which change rules a fare must have to be in policy. Options include:
+- **Any (allow all)**: All fares are in policy, whatever their change rules.
+- **Fully changeable fares only**: Only fares that can be changed without a fee are in policy.
+- **Partially changeable fares only**: Only fares that can be changed for a fee are in policy. Fully changeable and non-changeable fares are out of policy.
+- **Non-changeable fares only**: Only non-changeable fares are in policy. Fully and partially changeable fares are out of policy.
 
 ---
 

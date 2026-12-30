@@ -2,7 +2,6 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import HighlightableMenuItemWithTopDescription from '@components/HighlightableMenuItemWithTopDescription';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
@@ -27,7 +26,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePrevious from '@hooks/usePrevious';
-import {useReportName} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportNames';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useSplitEffectivePolicy from '@hooks/useSplitEffectivePolicy';
 import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
@@ -392,7 +391,13 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                         return;
                     }
 
-                    initDraftSplitExpenseDataForEdit(originalTransactionDraft, splitExpenseTransactionID, reportID, CONST.IOU.OPTIMISTIC_DISTANCE_SPLIT_TRANSACTION_ID);
+                    initDraftSplitExpenseDataForEdit(
+                        originalTransactionDraft,
+                        allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionDraft?.comment?.originalTransactionID}`],
+                        splitExpenseTransactionID,
+                        reportID,
+                        CONST.IOU.OPTIMISTIC_DISTANCE_SPLIT_TRANSACTION_ID,
+                    );
                     Navigation.navigate(
                         createDynamicRoute(
                             DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE.getRoute(
@@ -552,34 +557,35 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                                     return null;
                                 }
 
+                                const tagForDisplay = getTagForDisplay(splitExpenseDraftTransaction, index);
+
                                 return (
-                                    <HighlightableMenuItemWithTopDescription
-                                        sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_TAG_FIELD}
-                                        shouldShowRightIcon
+                                    <MenuItem.Highlight
                                         key={name}
-                                        highlighted={!getTagForDisplay(splitExpenseDraftTransaction, index) && !prevShouldShow}
-                                        title={getTagForDisplay(splitExpenseDraftTransaction, index)}
-                                        description={name}
-                                        shouldShowBasicTitle
-                                        shouldShowDescriptionOnTop
-                                        numberOfLinesTitle={2}
-                                        rightLabel={isTagRequired ? translate('common.required') : ''}
-                                        onPress={() => {
-                                            Navigation.navigate(
-                                                createDynamicRoute(
-                                                    DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAG.getRoute(
-                                                        CONST.IOU.ACTION.EDIT,
-                                                        CONST.IOU.TYPE.SPLIT_EXPENSE,
-                                                        index,
-                                                        CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
-                                                        reportID,
+                                        isHighlighted={!tagForDisplay && !prevShouldShow}
+                                    >
+                                        <MenuItemField
+                                            sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_TAG_FIELD}
+                                            name={name}
+                                            value={tagForDisplay}
+                                            numberOfLinesValue={2}
+                                            onPress={() => {
+                                                Navigation.navigate(
+                                                    createDynamicRoute(
+                                                        DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAG.getRoute(
+                                                            CONST.IOU.ACTION.EDIT,
+                                                            CONST.IOU.TYPE.SPLIT_EXPENSE,
+                                                            index,
+                                                            CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                                                            reportID,
+                                                        ),
                                                     ),
-                                                ),
-                                            );
-                                        }}
-                                        style={[styles.moneyRequestMenuItem]}
-                                        titleStyle={styles.flex1}
-                                    />
+                                                );
+                                            }}
+                                        >
+                                            {isTagRequired && !tagForDisplay && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
+                                        </MenuItemField>
+                                    </MenuItem.Highlight>
                                 );
                             })}
                         <MenuItemField
@@ -646,7 +652,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 style={[styles.w100, styles.mb4]}
                                 onPress={() => {
-                                    removeSplitExpenseField(draftTransactionWithSplitExpenses, splitExpenseTransactionID, getCurrencyDecimals, frozenSplitsContext);
+                                    removeSplitExpenseField(draftTransactionWithSplitExpenses, transaction, splitExpenseTransactionID, getCurrencyDecimals, frozenSplitsContext);
                                     Navigation.goBack(backTo);
                                 }}
                                 sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.REMOVE_SPLIT_BUTTON}

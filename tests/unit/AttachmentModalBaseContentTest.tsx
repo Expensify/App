@@ -5,9 +5,10 @@ import AttachmentCarousel from '@components/Attachments/AttachmentCarousel';
 import AttachmentView from '@components/Attachments/AttachmentView';
 import type * as AttachmentViewModule from '@components/Attachments/AttachmentView';
 import type {ButtonProps} from '@components/Button';
-// eslint-disable-next-line no-restricted-imports -- The subject uses this child, so the test must observe that exact dependency.
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderDownloadButton from '@components/Header/primitives/HeaderDownloadButton';
 import Text from '@components/Text';
+
+import useOnyx from '@hooks/useOnyx';
 
 import getPlatform from '@libs/getPlatform';
 
@@ -15,6 +16,7 @@ import AttachmentModalBaseContent from '@pages/media/AttachmentModalScreen/Attac
 import type {AttachmentContentProps, AttachmentModalBaseContentProps} from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent/types';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
@@ -32,7 +34,7 @@ jest.mock('@components/Attachments/AttachmentView', () => ({
     checkIsFileImage: jest.requireActual<{default: typeof AttachmentView; checkIsFileImage: typeof AttachmentViewModule.checkIsFileImage}>('@components/Attachments/AttachmentView')
         .checkIsFileImage,
 }));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
+jest.mock('@components/Header/primitives/HeaderDownloadButton', () => jest.fn(() => null));
 jest.mock('@components/Button', () => {
     const Native = jest.requireActual<typeof ReactNative>('react-native');
     return {
@@ -74,6 +76,8 @@ function renderAttachmentModal(props: AttachmentModalBaseContentProps = {}) {
 describe('AttachmentModalBaseContent files', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        // clearAllMocks keeps implementations, so a test that stubs an Onyx value must not leak it into the next one
+        jest.mocked(useOnyx).mockImplementation(() => [undefined, {status: 'loaded'}]);
         jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
     });
 
@@ -215,6 +219,18 @@ describe('AttachmentModalBaseContent files', () => {
 
         // Then neither route confirms a blocked send
         expect(onConfirm).not.toHaveBeenCalled();
-        expect(jest.mocked(HeaderWithBackButton)).toHaveBeenCalled();
+    });
+
+    it('shows the header download spinner while the video player menu downloads the same chat attachment', () => {
+        // Given a chat video whose download was started from the video player menu, which stores it in Onyx
+        const source = 'https://www.expensify.com/chat-attachments/123/w_abc.mp4';
+        const downloadKey = `${ONYXKEYS.COLLECTION.DOWNLOAD}123_w_abc.mp4`;
+        jest.mocked(useOnyx).mockImplementation((key) => [key === downloadKey ? {isDownloading: true} : undefined, {status: 'loaded'}]);
+
+        // When the attachment screen shows that video
+        renderAttachmentModal({source, onDownloadAttachment: jest.fn(), shouldAllowDownloadOutsideReportContext: true});
+
+        // Then its header Download button shows a spinner too
+        expect(jest.mocked(HeaderDownloadButton).mock.calls.at(-1)?.[0].isLoading).toBe(true);
     });
 });

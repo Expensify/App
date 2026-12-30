@@ -1,5 +1,6 @@
 import useOnyx from '@hooks/useOnyx';
 
+import {canRoleWriteAccounting} from '@libs/PolicyUtils/permissions';
 import {isArchivedOrPendingDeletePolicy} from '@libs/PolicyUtils/policyType';
 
 import {shouldShowNetSuiteOAuthMigrationNudge} from '@pages/workspace/accounting/netsuite/utils';
@@ -12,11 +13,11 @@ type NetSuiteMigrationPolicy = {
     policyName: string;
 };
 
-function useTimeSensitiveNetSuiteMigration() {
+function useTimeSensitiveNetSuiteMigration(): {netSuiteMigrationPolicies: readonly NetSuiteMigrationPolicy[]} {
     const [netSuiteMigrationPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (allPolicies): NetSuiteMigrationPolicy[] =>
             Object.values(allPolicies ?? {}).flatMap((p) => {
-                if (!p || p.role !== CONST.POLICY.ROLE.ADMIN || isArchivedOrPendingDeletePolicy(p) || !shouldShowNetSuiteOAuthMigrationNudge(p, allPolicies)) {
+                if (!p || !canRoleWriteAccounting(p.role) || isArchivedOrPendingDeletePolicy(p) || !shouldShowNetSuiteOAuthMigrationNudge(p, allPolicies)) {
                     return [];
                 }
                 return [{policyID: p.id, policyName: p.name}];

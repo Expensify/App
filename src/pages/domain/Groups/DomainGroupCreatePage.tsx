@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -13,6 +13,7 @@ import useIsDomainUsingCard from '@hooks/useIsDomainUsingCard';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVerifyDomainForPreferredWorkspace from '@hooks/useVerifyDomainForPreferredWorkspace';
 
 import {addErrorMessage} from '@libs/ErrorUtils';
 
@@ -63,6 +64,7 @@ function DomainGroupCreatePage({route}: DomainGroupCreatePageProps) {
     });
     const [adminPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createAdminPoliciesSelector()});
     const {isDomainUsingCard} = useIsDomainUsingCard(domainAccountID);
+    const {isDomainValidated, showVerifyDomainModal} = useVerifyDomainForPreferredWorkspace(domainAccountID);
 
     const firstAdminPolicy = Object.values(adminPolicies ?? {})
         .sort((a, b) => localeCompare(a?.created ?? '', b?.created ?? ''))
@@ -71,7 +73,7 @@ function DomainGroupCreatePage({route}: DomainGroupCreatePageProps) {
     const preferredWorkspaceName = preferredPolicyName ?? firstAdminPolicy?.name;
 
     // A toggle's dependency can disappear while this page is open, so we keep its value and flag it on Create (see onSubmit).
-    const canEnablePreferredWorkspace = hasAdminPolicies;
+    const canEnablePreferredWorkspace = isDomainValidated && hasAdminPolicies;
     const canEnableCardPreferredWorkspace = preferredWorkspace && isDomainUsingCard;
 
     useEffect(() => {
@@ -89,7 +91,7 @@ function DomainGroupCreatePage({route}: DomainGroupCreatePageProps) {
                 testID="DomainGroupCreatePage"
                 includeSafeAreaPaddingBottom
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('domain.groups.createNewGroupButton')}
                     onBackButtonPress={() => {
                         Navigation.goBack(ROUTES.DOMAIN_GROUPS.getRoute(domainAccountID));
@@ -211,6 +213,10 @@ function DomainGroupCreatePage({route}: DomainGroupCreatePageProps) {
                         isActive={preferredWorkspace}
                         disabled={!canEnablePreferredWorkspace && !preferredWorkspace}
                         disabledAction={() => {
+                            if (!isDomainValidated) {
+                                showVerifyDomainModal();
+                                return;
+                            }
                             showConfirmModal({
                                 title: translate('workspace.distanceRates.oopsNotSoFast'),
                                 prompt: translate('domain.groups.noWorkspacesMessage'),

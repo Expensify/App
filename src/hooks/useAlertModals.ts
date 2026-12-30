@@ -2,7 +2,7 @@ import useDecisionModal from './useDecisionModal';
 import useLocalize from './useLocalize';
 
 /**
- * Provides the one-button "You appear to be offline" and "Download failed" alerts shown through the global decision modal.
+ * Provides one-button alerts through the global decision modal.
  */
 function useAlertModals() {
     const {translate} = useLocalize();
@@ -24,7 +24,15 @@ function useAlertModals() {
         });
     };
 
-    return {showOfflineModal, showDownloadErrorModal};
+    const showMoveReportUnavailableModal = () => {
+        showDecisionModal({
+            title: translate('search.mergeReportsSuggestion.destinationUnavailableTitle'),
+            prompt: translate('search.mergeReportsSuggestion.destinationUnavailableDescription'),
+            secondOptionText: translate('common.buttonConfirm'),
+        });
+    };
+
+    return {showOfflineModal, showDownloadErrorModal, showMoveReportUnavailableModal};
 }
 
 export default useAlertModals;

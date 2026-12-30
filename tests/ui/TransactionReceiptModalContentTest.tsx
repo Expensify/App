@@ -8,6 +8,9 @@ import type useOnyx from '@hooks/useOnyx';
 
 import {replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt';
 import cropOrRotateImage from '@libs/cropOrRotateImage';
+import discardImage from '@libs/cropOrRotateImage/discardImage';
+import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
+import fetchImage from '@libs/fetchImage';
 import Log from '@libs/Log';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import type * as ReportActionsUtils from '@libs/ReportActionsUtils';
@@ -32,7 +35,9 @@ import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/cropOrRotateImage', () => ({__esModule: true, default: jest.fn()}));
-jest.mock('@components/ReceiptCropView', () => ({__esModule: true, default: () => null}));
+jest.mock('@libs/cropOrRotateImage/discardImage', () => ({__esModule: true, default: jest.fn(() => Promise.resolve())}));
+jest.mock('@libs/fileDownload/getImageResolution', () => ({__esModule: true, default: jest.fn(() => Promise.resolve({width: 4000, height: 3000}))}));
+jest.mock('@libs/fetchImage', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/actions/IOU/Receipt', () => ({
     detachReceipt: jest.fn(),
     navigateToStartStepIfScanFileCannotBeRead: jest.fn(),
@@ -61,12 +66,13 @@ jest.mock('@hooks/useAllTransactions', () => ({__esModule: true, default: jest.f
 jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: jest.requireActual<{useOnyx: typeof useOnyx}>('react-native-onyx').useOnyx}));
 jest.mock('@hooks/usePolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useRestartOnOdometerImagesFailure', () => ({__esModule: true, default: jest.fn()}));
-jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: () => ({showConfirmModal: jest.fn()})}));
+const mockShowConfirmModal = jest.fn();
+jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: () => ({showConfirmModal: (options: unknown): unknown => mockShowConfirmModal(options)})}));
 jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: false})}));
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({})}));
-jest.mock('@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment', () => ({__esModule: true, default: () => jest.fn()}));
+jest.mock('@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment', () => ({__esModule: true, default: () => ({downloadAttachment: jest.fn(), downloadingSources: []})}));
 
 jest.mock('@components/Button', () => {
     const {Pressable, Text} = jest.requireActual<typeof ReactNative>('react-native');
@@ -84,6 +90,21 @@ jest.mock('@components/Button', () => {
         );
     }
     return {__esModule: true, default: Object.assign(ReceiptButton, {Icon: () => null, Text})};
+});
+
+jest.mock('@components/ReceiptCropView', () => {
+    const {Pressable, Text} = jest.requireActual<typeof ReactNative>('react-native');
+    function MockReceiptCropView({onCropChange}: {onCropChange: (crop: {x: number; y: number; width: number; height: number}) => void}) {
+        return (
+            <Pressable
+                accessibilityRole="button"
+                onPress={() => onCropChange({x: 10, y: 20, width: 4000, height: 3000})}
+            >
+                <Text>Select crop</Text>
+            </Pressable>
+        );
+    }
+    return {__esModule: true, default: MockReceiptCropView};
 });
 
 // Isolate the receipt controls so the test does not require the carousel or navigation stack.
@@ -118,6 +139,114 @@ describe('TransactionReceiptModalContent', () => {
         jest.mocked(ReceiptStorage.adopt).mockResolvedValue('durable.jpeg');
         jest.mocked(ReceiptStorage.toLocalUri).mockReturnValue(durableUri);
         jest.mocked(ReceiptStorage.resolve).mockImplementation((source) => (typeof source === 'string' ? source : undefined));
+    });
+
+    async function renderReceipt() {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, createMock<Report>({reportID, type: CONST.REPORT.TYPE.EXPENSE}));
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+        render(
+            <TransactionReceiptModalContent
+                navigation={createMock<ReceiptScreenProps['navigation']>({goBack: jest.fn()})}
+                route={{key: 'receipt', name: SCREENS.TRANSACTION_RECEIPT, params: {reportID, transactionID}}}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    it('keeps all four consecutive rotation uploads within the size limit', async () => {
+        // Given every rotation initially generates an oversized image
+        const maxSize = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
+        const image = {uri: manipulatedUri, width: 4000, height: 3000, size: maxSize, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG};
+        let encodingCount = 0;
+        jest.mocked(cropOrRotateImage).mockImplementation(() => {
+            encodingCount++;
+            return Promise.resolve({...image, size: encodingCount % 2 ? maxSize + 1 : maxSize});
+        });
+        await renderReceipt();
+
+        // When the user rotates four times, waiting for each edit to finish
+        for (let rotation = 1; rotation <= 4; rotation++) {
+            fireEvent.press(screen.getByText('common.rotate'));
+            await waitFor(() => expect(replaceReceipt).toHaveBeenCalledTimes(rotation));
+            await waitFor(() => expect(screen.getByRole('button', {name: 'common.rotate'})).not.toBeDisabled());
+        }
+
+        // Then only validated outputs are adopted and uploaded, with no quality reduction
+        expect(ReceiptStorage.adopt).toHaveBeenCalledTimes(4);
+        expect(cropOrRotateImage).toHaveBeenCalledTimes(8);
+        for (const [replacement] of jest.mocked(replaceReceipt).mock.calls) {
+            expect(replacement.file?.size).toBeLessThanOrEqual(maxSize);
+        }
+        for (const [, , editOptions] of jest.mocked(cropOrRotateImage).mock.calls) {
+            expect(editOptions.compress).toBe(1);
+        }
+    });
+
+    it('reduces an oversized crop before adoption and closes crop mode after saving', async () => {
+        // Given cropping produces an oversized PNG that fits after resizing
+        const maxSize = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
+        jest.mocked(useAllTransactions).mockReturnValue({
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: {
+                ...receiptTransaction,
+                receipt: {...receiptTransaction.receipt, source: 'file:///receipts/original.png', filename: 'receipt.png', type: CONST.IMAGE_FILE_FORMAT.PNG},
+            },
+        });
+        jest.mocked(cropOrRotateImage)
+            .mockResolvedValueOnce({uri: manipulatedUri, width: 4000, height: 3000, size: maxSize + 1, name: 'receipt.png', type: CONST.IMAGE_FILE_FORMAT.PNG})
+            .mockResolvedValueOnce({uri: 'file:///cache/resized.png', width: 3200, height: 2400, size: maxSize, name: 'receipt.png', type: CONST.IMAGE_FILE_FORMAT.PNG});
+        await renderReceipt();
+
+        // When the user selects and saves a crop
+        fireEvent.press(screen.getByText('receipt.crop'));
+        fireEvent.press(screen.getByText('Select crop'));
+        fireEvent.press(screen.getByText('common.save'));
+
+        // Then only the resized result is adopted and the editor is usable again
+        await waitFor(() => expect(replaceReceipt).toHaveBeenCalledTimes(1));
+        expect(ReceiptStorage.adopt).toHaveBeenCalledWith('file:///cache/resized.png', 'receipt.png');
+        expect(jest.mocked(replaceReceipt).mock.calls.at(0)?.[0].file?.size).toBe(maxSize);
+        await waitFor(() => expect(screen.queryByText('common.save')).toBeNull());
+        expect(screen.getByText('receipt.crop')).toBeOnTheScreen();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {edit: 'rotate', size: 0, reason: 'missingSize'},
+        {edit: 'crop', size: 0, reason: 'missingSize'},
+        {edit: 'rotate', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1, reason: 'exceedsMaxSize'},
+        {edit: 'crop', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1, reason: 'exceedsMaxSize'},
+    ])('preserves the previous receipt and resets $edit state for rejected size $size', async ({edit, size, reason}) => {
+        // Given an edit cannot prove that its output fits, even after bounded retries
+        const logAlertSpy = jest.spyOn(Log, 'alert');
+        jest.mocked(cropOrRotateImage).mockResolvedValue({uri: manipulatedUri, width: 4000, height: 3000, size, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+        await renderReceipt();
+
+        // When the user attempts either edit path
+        if (edit === 'crop') {
+            fireEvent.press(screen.getByText('receipt.crop'));
+            fireEvent.press(screen.getByText('Select crop'));
+            fireEvent.press(screen.getByText('common.save'));
+        } else {
+            fireEvent.press(screen.getByText('common.rotate'));
+        }
+
+        // Then no adoption or replacement occurs and the log says why, so size failures can be told apart from native ones
+        await waitFor(() => expect(logAlertSpy).toHaveBeenCalledWith(`[Receipt] ${edit}Failed`, expect.objectContaining({reason})));
+        // Then the user is told once that the edit failed, since the receipt looks the same as before
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: 'attachmentPicker.errorWhileConvertingImage', shouldShowCancelButton: false}));
+        expect(ReceiptStorage.adopt).not.toHaveBeenCalled();
+        expect(replaceReceipt).not.toHaveBeenCalled();
+        expect(receiptTransaction.receipt?.source).toBe(originalUri);
+        if (edit === 'crop') {
+            // Then the editor stays open and usable, so the failed crop doesn't look saved and can be tried again
+            await waitFor(() => expect(screen.getByRole('button', {name: 'common.save'})).not.toBeDisabled());
+            expect(screen.getByText('common.cancel')).not.toBeDisabled();
+        } else {
+            expect(screen.getByRole('button', {name: 'common.rotate'})).not.toBeDisabled();
+        }
+        expect(discardImage).toHaveBeenCalled();
+        logAlertSpy.mockRestore();
     });
 
     it('preserves native receipt data and blocks cancellation while saving a crop', async () => {
@@ -221,5 +350,156 @@ describe('TransactionReceiptModalContent', () => {
         await waitFor(() => expect(replaceReceipt).toHaveBeenCalledTimes(1));
         expect(logAlertSpy).toHaveBeenCalledWith('[Receipt] rotateFailed', expect.objectContaining({reason: 'originalFallback'}));
         logAlertSpy.mockRestore();
+    });
+
+    describe('fetchImage blob URL lifecycle', () => {
+        const remoteSourceA = 'https://www.expensify.com/receipts/w_receipt_a.jpg';
+        const remoteSourceB = 'https://www.expensify.com/receipts/w_receipt_b.jpg';
+        const blobUrl1 = 'blob:https://new.expensify.com/fetched-receipt-1';
+        const blobUrl2 = 'blob:https://new.expensify.com/fetched-receipt-2';
+        const externalBlobUrl = 'blob:https://new.expensify.com/local-receipt';
+
+        function receiptViewer(source: string) {
+            const transaction = createMock<Transaction>({
+                transactionID,
+                reportID,
+                receipt: {source, filename: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG, state: CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE},
+            });
+            jest.mocked(useAllTransactions).mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction});
+            return (
+                <TransactionReceiptModalContent
+                    navigation={createMock<ReceiptScreenProps['navigation']>({goBack: jest.fn()})}
+                    route={{key: 'receipt', name: SCREENS.TRANSACTION_RECEIPT, params: {reportID, transactionID}}}
+                />
+            );
+        }
+
+        let revokeObjectURLSpy: jest.SpyInstance;
+
+        beforeEach(async () => {
+            revokeObjectURLSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, createMock<Report>({reportID, type: CONST.REPORT.TYPE.EXPENSE}));
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, encryptedAuthToken: 'token-1', creationDate: Date.now()});
+        });
+
+        afterEach(() => {
+            revokeObjectURLSpy.mockRestore();
+        });
+
+        it('waits for a usable token and reuses the image on refresh until the receipt changes', async () => {
+            // Given a synced receipt opened before the session is ready
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+            jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1).mockResolvedValueOnce(blobUrl2);
+            const {rerender, unmount} = render(receiptViewer(remoteSourceA));
+            await waitForBatchedUpdatesWithAct();
+            expect(fetchImage).not.toHaveBeenCalled();
+
+            // When the restored session is expired, the image must wait for reauthentication
+            await Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'expired', creationDate: Date.now() - CONST.SESSION_EXPIRATION_TIME_MS});
+            await waitForBatchedUpdatesWithAct();
+            expect(fetchImage).not.toHaveBeenCalled();
+
+            await Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'token-1', creationDate: Date.now()});
+            await waitFor(() => expect(fetchImage).toHaveBeenCalledWith(remoteSourceA, 'token-1'));
+            await Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'token-2', creationDate: Date.now()});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the viewer keeps the current image and uses the new token for the next receipt
+            expect(fetchImage).toHaveBeenCalledTimes(1);
+            expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+            rerender(receiptViewer(remoteSourceB));
+            await waitFor(() => expect(fetchImage).toHaveBeenNthCalledWith(2, remoteSourceB, 'token-2'));
+            expect(revokeObjectURLSpy).toHaveBeenCalledWith(blobUrl1);
+            await waitForBatchedUpdatesWithAct();
+            unmount();
+            expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1], [blobUrl2]]);
+        });
+
+        it.each(['before', 'after'])('retries a failed download when the token changes %s the failure', async (timing) => {
+            // Given a receipt downloading with the original token
+            const download = Promise.withResolvers<string>();
+            jest.mocked(fetchImage).mockReturnValueOnce(download.promise).mockResolvedValueOnce(blobUrl1);
+            const {unmount} = render(receiptViewer(remoteSourceA));
+            await waitFor(() => expect(fetchImage).toHaveBeenCalledWith(remoteSourceA, 'token-1'));
+
+            // When the download fails and the session refreshes, in either order
+            const refresh = () => Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'token-2', creationDate: Date.now()});
+            const fail = () => download.reject(new Error('Offline'));
+            const [first, second] = timing === 'before' ? [refresh, fail] : [fail, refresh];
+            await first();
+            await waitForBatchedUpdatesWithAct();
+            expect(fetchImage).toHaveBeenCalledTimes(1);
+
+            await second();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then Crop can use the single retry and closing releases its URL
+            expect(fetchImage).toHaveBeenCalledTimes(2);
+            expect(fetchImage).toHaveBeenLastCalledWith(remoteSourceA, 'token-2');
+            fireEvent.press(screen.getByText('receipt.crop'));
+            expect(screen.UNSAFE_getByType(ReceiptCropView).props.imageUri).toBe(blobUrl1);
+            unmount();
+            expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]);
+        });
+
+        it('discards a late download without replacing or revoking a local receipt', async () => {
+            // Given the viewer is still waiting for the original image
+            const download = Promise.withResolvers<string>();
+            jest.mocked(fetchImage).mockReturnValueOnce(download.promise);
+            const {rerender, unmount} = render(receiptViewer(remoteSourceA));
+            await waitFor(() => expect(fetchImage).toHaveBeenCalledTimes(1));
+
+            // When a local receipt replaces it before the download finishes
+            rerender(receiptViewer(externalBlobUrl));
+            download.resolve(blobUrl1);
+            await waitFor(() => expect(revokeObjectURLSpy).toHaveBeenCalledWith(blobUrl1));
+
+            // Then Crop uses the local image and only the discarded download is released
+            fireEvent.press(screen.getByText('receipt.crop'));
+            expect(screen.UNSAFE_getByType(ReceiptCropView).props.imageUri).toBe(externalBlobUrl);
+            unmount();
+            expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]);
+        });
+
+        it('does not edit the previous receipt when the replacement fails to load', async () => {
+            // Given an image ready to edit
+            jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1).mockRejectedValueOnce(new Error('Offline'));
+            const {rerender} = render(receiptViewer(remoteSourceA));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the next receipt cannot be downloaded
+            rerender(receiptViewer(remoteSourceB));
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('common.rotate'));
+
+            // Then Rotate cannot use the previous receipt
+            expect(revokeObjectURLSpy).toHaveBeenCalledWith(blobUrl1);
+            expect(cropOrRotateImage).not.toHaveBeenCalled();
+        });
+
+        it.each(['rotate', 'crop'])('keeps the image available when closing during a %s', async (edit) => {
+            // Given an edit that still needs to read the downloaded image
+            const pendingEdit = Promise.withResolvers<CustomRNImageManipulatorResult>();
+            jest.mocked(fetchImage).mockResolvedValueOnce(blobUrl1);
+            jest.mocked(cropOrRotateImage).mockReturnValueOnce(pendingEdit.promise);
+            const {unmount} = render(receiptViewer(remoteSourceA));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the viewer closes before the edit finishes
+            if (edit === 'crop') {
+                fireEvent.press(screen.getByText('receipt.crop'));
+                fireEvent(screen.UNSAFE_getByType(ReceiptCropView), 'cropChange', {x: 0, y: 0, width: 320, height: 240});
+                fireEvent.press(screen.getByText('common.save'));
+            } else {
+                fireEvent.press(screen.getByText('common.rotate'));
+            }
+            expect(cropOrRotateImage).toHaveBeenCalledWith(blobUrl1, expect.anything(), expect.anything());
+            unmount();
+            expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+
+            // Then even a failed edit releases its image exactly once
+            pendingEdit.reject(new Error('Edit failed'));
+            await waitFor(() => expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]));
+        });
     });
 });

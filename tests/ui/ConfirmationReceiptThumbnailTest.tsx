@@ -1,7 +1,7 @@
 import {act, render, screen} from '@testing-library/react-native';
 
 import ConfirmationReceiptThumbnail from '@components/MoneyRequestConfirmationListFooter/ConfirmationReceiptThumbnail';
-import type PDFThumbnailProps from '@components/PDFThumbnail/types';
+import type LocalPDFReceiptPreviewProps from '@components/ReportActionItem/LocalPDFReceiptPreview/types';
 
 import CONST from '@src/CONST';
 
@@ -15,13 +15,17 @@ jest.mock('@hooks/useLocalize', () =>
 
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 
-// Capture the callbacks of every PDFThumbnail render so the test can simulate the renderer finishing a load.
-let latestPDFThumbnailProps: PDFThumbnailProps | undefined;
-jest.mock('@components/PDFThumbnail', () => {
+// Capture the callbacks of every PDF preview render so the test can simulate the renderer finishing a load.
+let latestPDFPreviewProps: LocalPDFReceiptPreviewProps | undefined;
+jest.mock('@components/ReportActionItem/LocalPDFReceiptPreview', () => {
     const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
-    return (props: PDFThumbnailProps) => {
-        latestPDFThumbnailProps = props;
-        return <RN.View testID="pdf-thumbnail" />;
+    return {
+        __esModule: true,
+        PreparePDFViewer: () => null,
+        default: (props: LocalPDFReceiptPreviewProps) => {
+            latestPDFPreviewProps = props;
+            return <RN.View testID="pdf-preview" />;
+        },
     };
 });
 
@@ -89,14 +93,26 @@ function renderThumbnail(props: TestProps = {}) {
 }
 
 function loadPDF(pageCount?: number) {
-    const onLoadSuccess = latestPDFThumbnailProps?.onLoadSuccess;
+    const onLoadSuccess = latestPDFPreviewProps?.onLoadSuccess;
     act(() => onLoadSuccess?.(pageCount));
 }
 
 describe('ConfirmationReceiptThumbnail', () => {
     beforeEach(() => {
-        latestPDFThumbnailProps = undefined;
+        latestPDFPreviewProps = undefined;
         latestReceiptImageOnLoad = undefined;
+    });
+
+    it('prepares the PDF viewer only when the receipt can be opened', () => {
+        // Given a local PDF that cannot be opened yet
+        const {rerenderWith} = renderThumbnail({shouldDisplayReceipt: false});
+        expect(latestPDFPreviewProps?.children).toBeFalsy();
+
+        // When the receipt becomes available on the confirmation screen
+        rerenderWith({shouldDisplayReceipt: true});
+
+        // Then the thumbnail can prepare the viewer before the user presses it
+        expect(latestPDFPreviewProps?.children).toBeTruthy();
     });
 
     it('shows the page count badge for a receipt taken over several photos', () => {
@@ -160,7 +176,7 @@ describe('ConfirmationReceiptThumbnail', () => {
     it('ignores a load that resolves for the previous receipt after it was replaced', () => {
         // Given a local PDF whose load callback is captured before it resolves
         const {rerenderWith} = renderThumbnail();
-        const staleOnLoadSuccess = latestPDFThumbnailProps?.onLoadSuccess;
+        const staleOnLoadSuccess = latestPDFPreviewProps?.onLoadSuccess;
 
         // When the receipt is replaced and only then does the old file finish loading
         rerenderWith({resolvedReceiptImage: SECOND_PDF, effectiveReceiptSource: SECOND_PDF});
@@ -195,8 +211,8 @@ describe('ConfirmationReceiptThumbnail', () => {
         loadPDF(3);
 
         // When the PDF then reports a load error
-        const onLoadError = latestPDFThumbnailProps?.onLoadError;
-        act(() => onLoadError?.());
+        const onLoadFailure = latestPDFPreviewProps?.onLoadFailure;
+        act(() => onLoadFailure?.());
 
         // Then the badge is removed instead of keeping the last good count
         expect(screen.queryByTestId('receipt-page-count-badge')).toBeNull();

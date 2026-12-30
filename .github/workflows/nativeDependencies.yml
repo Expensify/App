@@ -17,7 +17,7 @@ on:
       - 'ios/**.c'
       - 'ios/**.cpp'
       - 'ios/**.cc'
-      - 'android/app/build.gradle'
+      - 'android/app/build.gradle.kts'
       - 'android/app/dependency-usage.json'
       - 'android/app/**.java'
       - 'android/app/**.kt'

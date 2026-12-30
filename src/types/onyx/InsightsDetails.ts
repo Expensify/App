@@ -25,39 +25,68 @@ type InsightsDetailsSummary = {
     averagePeriodCount: number;
 };
 
-/** One period of an item's recent spend, identified by fields that depend on the panel's period */
+/** One period of an item's recent spend or violations, identified by fields that depend on the panel's period */
 type InsightsDetailsHistoryPeriod = {
-    /** Spend in the period, in the group currency's smallest unit */
+    /** Spend in the period, in the group currency's smallest unit. On Compliance, the number of violations instead. */
     total: number;
 
+    /** Expenses in the period. On Compliance, the expenses with at least one violation. */
     count: number;
 } & ({year: number; month: number} | {year: number; quarter: number} | {year: number} | {week: string} | {day: string});
 
 /** The field each Biggest changes item is named by, for each grouping */
 type InsightsBiggestChangeItemByGroupBy = Record<typeof CONST.SEARCH.GROUP_BY.CATEGORY, {category: string}> &
     Record<typeof CONST.SEARCH.GROUP_BY.MERCHANT, {merchant: string}> &
-    Record<typeof CONST.SEARCH.GROUP_BY.FROM, {accountID: number}>;
+    Record<typeof CONST.SEARCH.GROUP_BY.FROM, {accountID: number}> &
+    Record<typeof CONST.SEARCH.GROUP_BY.APPROVER, {accountID: number}> &
+    Record<typeof CONST.SEARCH.GROUP_BY.VIOLATION, {violation: string}>;
 
-/** What the Biggest changes section groups the period's spend by */
+/** What the Biggest changes section groups the period's spend or violations by */
 type InsightsBiggestChangesGroupBy = keyof InsightsBiggestChangeItemByGroupBy;
 
-/** One item of the Biggest changes section, with its spend in the summarized period and its own average */
+/** One item of the Biggest changes section, with its spend or violations in the summarized period and its own average */
 type InsightsDetailsBiggestChange<TGroupBy extends InsightsBiggestChangesGroupBy = InsightsBiggestChangesGroupBy> = {
-    total: number;
+    /** Spend in the period, in the currency's smallest unit. Missing on Compliance. */
+    total?: number;
+
+    /** Expenses in the period, or violations on Compliance */
     count: number;
-    currency: string;
+
+    /** Missing on Compliance */
+    currency?: string;
+
+    /** The item's spend per period before the summarized one, or its violations on Compliance */
     average: number;
 } & InsightsBiggestChangeItemByGroupBy[TGroupBy];
+
+/** What the Breakdown section lists: submitters on a violation type's panel, violation types on a member's */
+type InsightsBreakdownGroupBy = typeof CONST.SEARCH.GROUP_BY.FROM | typeof CONST.SEARCH.GROUP_BY.VIOLATION;
+
+/** The item's violations across the Date range, broken down by the other dimension, most violations first */
+type InsightsDetailsBreakdown = {
+    groupBy: InsightsBreakdownGroupBy;
+    items: Array<
+        {
+            /** Expense-level violations, leaving out report-level ones */
+            count: number;
+
+            /** Percentage of the panel's item's violations */
+            shareOfTotal: number;
+        } & ({accountID: number} | {violation: string})
+    >;
+};
 
 /** Data of one Insights Details panel */
 type InsightsDetails = {
     summary?: InsightsDetailsSummary;
 
-    /** The item's spend in the summarized period and the ones before it, newest first */
+    /** The item's spend or violations in the summarized period and the ones before it, newest first */
     recentHistory?: InsightsDetailsHistoryPeriod[];
 
     /** Items with the largest change from their own average, largest first, keyed by grouping */
     biggestChanges?: {[TGroupBy in InsightsBiggestChangesGroupBy]?: Array<InsightsDetailsBiggestChange<TGroupBy>>};
+
+    breakdown?: InsightsDetailsBreakdown;
 
     /** Errors of the request for the whole panel */
     detailsErrors?: Errors;
@@ -75,5 +104,5 @@ type InsightsDetails = {
     eligiblePolicyIDs?: string[];
 };
 
-export type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsHistoryPeriod, InsightsDetailsSummary};
+export type {InsightsBiggestChangesGroupBy, InsightsBreakdownGroupBy, InsightsDetailsBiggestChange, InsightsDetailsBreakdown, InsightsDetailsHistoryPeriod, InsightsDetailsSummary};
 export default InsightsDetails;

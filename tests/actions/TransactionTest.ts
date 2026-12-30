@@ -15,6 +15,7 @@ import '@libs/actions/IOU/MoneyRequest';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, isDeletedAction, isMoneyRequestAction, shouldReportActionBeVisible} from '@libs/ReportActionsUtils';
 import {buildOptimisticActionableTrackExpenseWhisper, buildOptimisticIOUReportAction, getReportOrDraftReport} from '@libs/ReportUtils';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
 
@@ -819,7 +820,7 @@ describe('actions/Transaction', () => {
                 await moveFirstTransactionToDestination();
 
                 // Then the moved expense is gone from the carousel, so the arrows only page through the expenses still in the report
-                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
                 expect(carouselTransactionIDs).toEqual(transactionIDs.slice(1));
             });
 
@@ -836,7 +837,7 @@ describe('actions/Transaction', () => {
 
                 // Then the failure leaves the carousel alone, because by the time it lands the screen that owned the list
                 // may already have cleared it, and writing it back would leave an orphaned list that nothing clears
-                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
                 expect(carouselTransactionIDs).toEqual(transactionIDs.slice(1));
             });
 
@@ -881,7 +882,7 @@ describe('actions/Transaction', () => {
                 await moveFirstTransactionToDestination();
 
                 // Then the search carousel keeps every expense, since the moved one still matches the search
-                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
                 expect(carouselTransactionIDs).toEqual(transactionIDs);
             });
         });
@@ -1392,6 +1393,123 @@ describe('actions/Transaction', () => {
             });
         });
 
+        describe('bulk search snapshot policy deduplication', () => {
+            it('includes policy once per distinct search snapshot hash when moving multiple expenses in one batch', async () => {
+                const policyID = 'policy-bulk-dedupe-1';
+                const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+                const stalePolicy: Policy = {
+                    ...createRandomPolicy(10),
+                    id: policyID,
+                    name: 'Stale Policy Name',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    outputCurrency: CONST.CURRENCY.USD,
+                };
+                const freshPolicy: Policy = {
+                    ...createRandomPolicy(11),
+                    id: policyID,
+                    name: 'Fresh Policy Name',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    outputCurrency: CONST.CURRENCY.USD,
+                };
+                const targetReport: Report = {
+                    ...createRandomReport(901, undefined),
+                    reportID: 'report-bulk-target',
+                    policyID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    ownerAccountID: RORY_ACCOUNT_ID,
+                    managerID: RORY_ACCOUNT_ID,
+                    currency: CONST.CURRENCY.USD,
+                };
+                const expensesQuery = 'type:expense sortBy:date sortOrder:desc';
+                const reportsQuery = 'type:expense-report sortBy:date sortOrder:desc';
+                const expensesQueryJSON = buildSearchQueryJSON(expensesQuery);
+                const reportsQueryJSON = buildSearchQueryJSON(reportsQuery);
+                if (!expensesQueryJSON || !reportsQueryJSON) {
+                    throw new Error('Failed to build bulk move search queries');
+                }
+                const expensesSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${expensesQueryJSON.hash}` as const;
+                const reportsSnapKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${reportsQueryJSON.hash}` as const;
+
+                const txIDs = ['tx-bulk-1', 'tx-bulk-2', 'tx-bulk-3'];
+                const allTransactions: OnyxCollection<Transaction> = {};
+                await Onyx.set(ONYXKEYS.SESSION, {email: RORY_EMAIL, accountID: RORY_ACCOUNT_ID});
+                await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RORY_ACCOUNT_ID]: createPersonalDetails(RORY_ACCOUNT_ID)});
+                await Onyx.set(policyKey, freshPolicy);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${targetReport.reportID}`, targetReport);
+                await Onyx.merge(expensesSnapKey, {
+                    search: {hash: expensesQueryJSON.hash, type: expensesQueryJSON.type, inputQuery: expensesQuery},
+                    data: {[policyKey]: stalePolicy},
+                });
+                await Onyx.merge(reportsSnapKey, {
+                    search: {hash: reportsQueryJSON.hash, type: reportsQueryJSON.type, inputQuery: reportsQuery},
+                    data: {},
+                });
+                await Promise.all(
+                    txIDs.map((txID, idx) => {
+                        const tx: Transaction = {
+                            transactionID: txID,
+                            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                            amount: -(1500 + idx * 100),
+                            currency: CONST.CURRENCY.USD,
+                            created: '2026-12-01',
+                            merchant: `Bulk Merchant ${idx + 1}`,
+                            comment: {},
+                        };
+                        allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${txID}`] = tx;
+                        return Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txID}`, tx);
+                    }),
+                );
+                await waitForBatchedUpdates();
+
+                const onyxUpdateSpy = jest.spyOn(Onyx, 'update');
+
+                changeTransactionsReport({
+                    isVendorMatchingBetaEnabled: false,
+                    transactionIDs: txIDs,
+                    isASAPSubmitBetaEnabled: false,
+                    accountID: RORY_ACCOUNT_ID,
+                    email: RORY_EMAIL,
+                    newReport: targetReport,
+                    policy: freshPolicy,
+                    policyCategories: undefined,
+                    policyTagList: undefined,
+                    reports: undefined,
+                    cardList: undefined,
+                    allTransactions,
+                    transactionViolations: undefined,
+                    isTrackIntentUser: false,
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory'},
+                });
+                await waitForBatchedUpdates();
+
+                const hasPolicyInUpdate = (update: {key?: string; value?: unknown}, targetKey: string): boolean => {
+                    if (update.key !== targetKey || !update.value || typeof update.value !== 'object' || !('data' in update.value)) {
+                        return false;
+                    }
+                    const updateData = update.value.data;
+                    return !!updateData && typeof updateData === 'object' && policyKey in updateData;
+                };
+                const allFlattenedUpdates = onyxUpdateSpy.mock.calls.flatMap(([updates]) => updates);
+                const expensesPolicyWrites = allFlattenedUpdates.filter((u) => hasPolicyInUpdate(u, expensesSnapKey));
+                const reportsPolicyWrites = allFlattenedUpdates.filter((u) => hasPolicyInUpdate(u, reportsSnapKey));
+                expect(expensesPolicyWrites).toHaveLength(1);
+                expect(reportsPolicyWrites).toHaveLength(1);
+
+                const updatedExpensesSnap = await getOnyxValue(expensesSnapKey);
+                const updatedReportsSnap = await getOnyxValue(reportsSnapKey);
+                expect(updatedExpensesSnap?.data?.[policyKey]).toEqual(freshPolicy);
+                expect(updatedReportsSnap?.data?.[policyKey]).toEqual(freshPolicy);
+                for (const txID of txIDs) {
+                    expect(updatedExpensesSnap?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${txID}`]?.reportID).toBe(targetReport.reportID);
+                    expect(updatedReportsSnap?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${txID}`]?.reportID).toBe(targetReport.reportID);
+                }
+
+                onyxUpdateSpy.mockRestore();
+            });
+        });
+
         describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             it("should update split transaction's description correctly ", async () => {
                 const amount = 10000;
@@ -1544,6 +1662,7 @@ describe('actions/Transaction', () => {
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
                     allReportsList: allReports,
                     reportDrafts: {},
                     allReportActionsList: undefined,
@@ -1737,6 +1856,7 @@ describe('actions/Transaction', () => {
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
                     allReportsList: allReports,
                     reportDrafts: {},
                     allReportActionsList: undefined,
@@ -1944,6 +2064,7 @@ describe('actions/Transaction', () => {
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
                     allReportsList: allReports,
                     reportDrafts: {},
                     allReportActionsList: undefined,
@@ -2198,6 +2319,7 @@ describe('actions/Transaction', () => {
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
                     allReportsList: allReports,
                     reportDrafts: {},
                     allReportActionsList: allReportActions,

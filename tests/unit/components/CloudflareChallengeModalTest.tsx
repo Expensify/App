@@ -39,10 +39,10 @@ jest.mock('@hooks/useThemeStyles', () => () => ({}));
 
 // Jest selects the native entry point by default, but this test exercises the browser widget.
 jest.mock('@components/CloudflareChallengeModal/TurnstileWidget', () =>
-    jest.requireActual<{default: typeof TurnstileWidget}>('@components/CloudflareChallengeModal/TurnstileWidget/index.ts'),
+    jest.requireActual<{default: typeof TurnstileWidget}>('@components/CloudflareChallengeModal/TurnstileWidget/index.web.ts'),
 );
 
-const useCloudflareChallengeModal = jest.requireActual<{default: () => void}>('@components/CloudflareChallengeModal/useCloudflareChallengeModal/index.ts').default;
+const useCloudflareChallengeModal = jest.requireActual<{default: () => void}>('@components/CloudflareChallengeModal/useCloudflareChallengeModal/index.web.ts').default;
 
 function ChallengeModalHost() {
     useCloudflareChallengeModal();

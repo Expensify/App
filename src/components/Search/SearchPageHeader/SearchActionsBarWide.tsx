@@ -1,5 +1,6 @@
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {SearchResults} from '@src/types/onyx';
@@ -9,6 +10,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import React from 'react';
 import {View} from 'react-native';
 
+import ExpenseTableEditToolbar from './ExpenseTableEditToolbar';
 import SearchActionsBarCreateButton from './SearchActionsBarCreateButton';
 import SearchAdvancedFiltersButton from './SearchAdvancedFiltersButton';
 import SearchDisplayDropdownButton from './SearchDisplayDropdownButton';
@@ -23,6 +25,7 @@ type SearchActionsBarWideProps = {
 
 function SearchActionsBarWide({queryJSON, searchResults, onSort}: SearchActionsBarWideProps) {
     const styles = useThemeStyles();
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
 
     return (
         <View style={[styles.searchActionsBarContainer]}>
@@ -31,13 +34,20 @@ function SearchActionsBarWide({queryJSON, searchResults, onSort}: SearchActionsB
                 <SearchFiltersBarWide queryJSON={queryJSON} />
             </View>
             <View style={styles.filtersBar}>
-                <SearchAdvancedFiltersButton queryJSON={queryJSON} />
-                <SearchDisplayDropdownButton
-                    queryJSON={queryJSON}
-                    searchResults={searchResults}
-                    onSort={onSort}
-                />
-                <SearchActionsBarCreateButton />
+                {isTableEditActive ? (
+                    <ExpenseTableEditToolbar.EditModeActions />
+                ) : (
+                    <>
+                        <SearchAdvancedFiltersButton queryJSON={queryJSON} />
+                        <SearchDisplayDropdownButton
+                            queryJSON={queryJSON}
+                            searchResults={searchResults}
+                            onSort={onSort}
+                        />
+                        <ExpenseTableEditToolbar.EditButton />
+                        <SearchActionsBarCreateButton />
+                    </>
+                )}
             </View>
         </View>
     );

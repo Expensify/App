@@ -22,9 +22,9 @@ import Navigation from '@navigation/Navigation';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Dimensions} from '@src/types/utils/Layout';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {SourceLoadEventPayload} from 'expo-video';
-import type {GestureResponderEvent} from 'react-native';
 
 import {useNavigation} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
@@ -42,7 +42,7 @@ type VideoPlayerPreviewProps = {
     thumbnailUrl?: string;
 
     fileName: string;
-    onShowModalPress: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+    onShowModalPress: (event?: PressEvent) => void | Promise<void>;
     isDeleted?: boolean;
 };
 

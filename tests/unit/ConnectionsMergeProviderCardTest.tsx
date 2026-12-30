@@ -77,8 +77,9 @@ describe('ConnectionsMergeProviderCard rows', () => {
 
         // When each row is pressed.
         expect(screen.getByText('Default approver')).toBeOnTheScreen();
-        fireEvent.press(screen.getByText('Import settings'), {nativeEvent: {}});
-        fireEvent.press(screen.getByText('Manager from provider'), {nativeEvent: {}});
+        // Writable rows are links, and a link prevents the browser's own navigation, so the event needs preventDefault.
+        fireEvent.press(screen.getByText('Import settings'), {nativeEvent: {}, preventDefault: jest.fn()});
+        fireEvent.press(screen.getByText('Manager from provider'), {nativeEvent: {}, preventDefault: jest.fn()});
 
         // Then read-only rows stay inert, while writable rows keep their exact routes and errors stay visible.
         expect(navigate).toHaveBeenCalledTimes(canWrite ? 2 : 0);
