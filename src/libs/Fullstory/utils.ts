@@ -185,7 +185,7 @@ function buildFullstoryUserVars({
         userStatus = hasCompletedOnboarding ? 'returning' : 'new';
     }
 
-    /* eslint-disable @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys. */
+    /* eslint-disable hosted/naming-convention -- FullStory schema uses external snake_case keys. */
     return filterObject(
         {
             user_type_path: buildUserTypePath(currentOnboardingChoice, companySize, account?.isFromPublicDomain),
@@ -208,7 +208,7 @@ function buildFullstoryUserVars({
         } satisfies FullstoryUserVars,
         (_key, value) => value !== undefined,
     );
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 }
 
 function trackFullstoryEvent<TEventName extends FullstoryEventName>(eventName: TEventName, eventProperties: FullstoryEventPropertiesMap[TEventName]) {
@@ -219,16 +219,16 @@ function trackFullstoryEvent<TEventName extends FullstoryEventName>(eventName: T
 }
 
 function buildPageViewedEvent(screenName: string, currentPath: string, entryPoint?: string): FullstoryEventPropertiesMap['Page_viewed'] {
-    /* eslint-disable @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys. */
+    /* eslint-disable hosted/naming-convention -- FullStory schema uses external snake_case keys. */
     return {
         screen_name: screenName,
         entry_point: entryPoint,
         onb_step: getOnboardingStep(currentPath),
     };
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 }
 
-/* eslint-disable @typescript-eslint/naming-convention -- The comparable snapshot preserves FullStory's external snake_case field names. */
+/* eslint-disable hosted/naming-convention -- The comparable snapshot preserves FullStory's external snake_case field names. */
 type ComparableFullstoryUserVars = Omit<FullstoryUserVars, 'free_trial_end_date' | 'nps_response_date' | 'nudged_date'> & {
     free_trial_end_date?: string;
     nps_response_date?: string;
@@ -243,6 +243,6 @@ function getComparableFullstoryUserVars(userVars: FullstoryUserVars): Comparable
         nudged_date: userVars.nudged_date?.toISOString(),
     };
 }
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 export {buildFullstoryUserVars, buildPageViewedEvent, getComparableFullstoryUserVars, getOnboardingStep, trackFullstoryEvent};

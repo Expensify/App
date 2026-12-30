@@ -34,6 +34,6 @@ describe('Onyx state export', () => {
 
         await saveOnyxStateFile(content);
 
-        expect(saveTextFile).toHaveBeenCalledWith({fileName: CONST.DEFAULT_ONYX_DUMP_FILE_NAME, content});
+        expect(saveTextFile).toHaveBeenCalledWith({fileName: CONST.DEFAULT_ONYX_DUMP_FILE_NAME, content, shouldShare: true});
     });
 });

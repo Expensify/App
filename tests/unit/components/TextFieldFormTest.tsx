@@ -45,7 +45,6 @@ function renderForm(props: Partial<TextFieldFormProps<typeof ONYXKEYS.FORMS.WORK
             defaultValue="VAT"
             onSave={onSave}
             onClose={onClose}
-            // eslint-disable-next-line react/jsx-props-no-spreading -- each test overrides only the props it is about
             {...props}
         />,
     );
