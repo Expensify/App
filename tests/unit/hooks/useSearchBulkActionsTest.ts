@@ -601,6 +601,47 @@ describe('useSearchBulkActions - CSV export flow', () => {
             // Then the existing create-split action retains its label.
             expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.split');
         });
+
+        it('offers Edit splits for a complete mixed-sign split', () => {
+            // Given an original of -100 completely split into -150 and +50 (signed sum equals -100).
+            const mixedOriginal: Transaction = {...originalTransaction, amount: -100};
+            const mixedChild1: Transaction = {...childTransactions[0], transactionID: 'child1', amount: -150};
+            const mixedChild2: Transaction = {...childTransactions[1], transactionID: 'child2', amount: 50};
+            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true, hasBeenSplit: true})};
+            mockCurrentSearchResults = {
+                data: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: mixedOriginal,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}child1`]: mixedChild1,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}child2`]: mixedChild2,
+                },
+            };
+
+            // When the menu is built.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then Edit splits is offered instead of treating the absolute sum (200) as incomplete.
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.editSplits');
+        });
+
+        it('hides Edit splits for an incomplete mixed-sign split whose absolute amounts match the original', () => {
+            // Given an original of -300 with only -200 and +100 loaded (signed sum -100, missing another -200 child).
+            const mixedChild1: Transaction = {...childTransactions[0], transactionID: 'child1', amount: -200};
+            const mixedChild2: Transaction = {...childTransactions[1], transactionID: 'child2', amount: 100};
+            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true, hasBeenSplit: true})};
+            mockCurrentSearchResults = {
+                data: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: originalTransaction,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}child1`]: mixedChild1,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}child2`]: mixedChild2,
+                },
+            };
+
+            // When the menu is built.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then Edit splits stays hidden instead of accepting the matching absolute sum (300).
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)).toBeUndefined();
+        });
     });
 
     it.each([

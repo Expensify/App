@@ -1,9 +1,12 @@
 import {openReport} from '@libs/actions/Report';
 import {getReportActionsFromSearchSnapshot} from '@libs/actions/Search';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
+import {isSelfDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import type Transaction from '@src/types/onyx/Transaction';
 
@@ -15,6 +18,23 @@ import {useEffect, useRef} from 'react';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
+import useSelfDMReportID from './useSelfDMReportID';
+
+function isReport(value: unknown): value is Report {
+    return typeof value === 'object' && value !== null && 'reportID' in value && typeof value.reportID === 'string';
+}
+
+function getSelfDMReportIDFromSearchData(searchResultsData: SearchResults['data'] | undefined): string | undefined {
+    if (!searchResultsData) {
+        return undefined;
+    }
+    for (const [key, value] of Object.entries(searchResultsData)) {
+        if (isReport(value) && key === `${ONYXKEYS.COLLECTION.REPORT}${value.reportID}` && isSelfDM(value) && !isThread(value)) {
+            return value.reportID;
+        }
+    }
+    return undefined;
+}
 
 type UseLoadMissingSplitOriginalParams = {
     /** The only selected expense, or undefined when several are selected */
@@ -42,27 +62,25 @@ function useLoadMissingSplitOriginal({selectedTransaction, originalTransaction, 
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const [liveReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selectedTransaction?.reportID}`);
+    const isUnreported = selectedTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+    const selfDMReportID = useSelfDMReportID();
+    const snapshotSelfDMReportID = isUnreported && !selfDMReportID ? getSelfDMReportIDFromSearchData(searchResultsData) : undefined;
+    const resolvedReportID = isUnreported ? (selfDMReportID ?? snapshotSelfDMReportID) : selectedTransaction?.reportID;
+    const [liveReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${resolvedReportID}`);
     const requestedReportIDs = useRef(new Set<string>());
 
     const isSplitChild = selectedTransaction?.comment?.source === CONST.IOU.TYPE.SPLIT && !!selectedTransaction.comment.originalTransactionID;
     const shouldLoadSplit = isSplitChild && !areAllSplitsLoaded && !isOffline;
 
     // The search results hold the IOU action of every listed expense, the live actions only exist for reports that were opened
-    const reportActions = getReportActionsFromSearchSnapshot(
-        selectedTransaction?.reportID,
-        searchResultsData,
-        {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selectedTransaction?.reportID}`]: liveReportActions},
-        true,
-    );
+    const reportActions = getReportActionsFromSearchSnapshot(resolvedReportID, searchResultsData, {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${resolvedReportID}`]: liveReportActions}, true);
     const iouAction = selectedTransaction ? getIOUActionForTransactionID(Object.values(reportActions ?? {}), selectedTransaction.transactionID) : undefined;
     const transactionThreadReportID = iouAction?.childReportID;
 
-    const expenseReportID = selectedTransaction?.reportID;
-    const isExpenseReportOpenable = !!expenseReportID && expenseReportID !== CONST.REPORT.UNREPORTED_REPORT_ID && expenseReportID !== CONST.REPORT.SPLIT_REPORT_ID;
+    const isExpenseReportOpenable = !!resolvedReportID && resolvedReportID !== CONST.REPORT.UNREPORTED_REPORT_ID && resolvedReportID !== CONST.REPORT.SPLIT_REPORT_ID;
     const hasTransactionThread = !!transactionThreadReportID && transactionThreadReportID !== CONST.FAKE_REPORT_ID;
     const threadReportIDToOpen = !originalTransaction && hasTransactionThread ? transactionThreadReportID : undefined;
-    const expenseReportIDToOpen = isExpenseReportOpenable ? expenseReportID : undefined;
+    const expenseReportIDToOpen = isExpenseReportOpenable ? resolvedReportID : undefined;
 
     useEffect(() => {
         if (!shouldLoadSplit) {

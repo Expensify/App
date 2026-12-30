@@ -14,7 +14,7 @@ import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplit
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import React from 'react';
@@ -216,11 +216,36 @@ describe('DynamicSplitExpensePage', () => {
             stateNum: CONST.REPORT.STATE_NUM.OPEN,
             statusNum: CONST.REPORT.STATUS_NUM.OPEN,
         };
+        const snapshotAction: ReportAction = {
+            reportActionID: 'snapshotAction1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: '2024-01-01',
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: ORIGINAL_TRANSACTION_ID, amount: 300, currency: CONST.CURRENCY.USD},
+        };
+        const overriddenSnapshotAction: ReportAction = {
+            reportActionID: 'sharedAction1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: '2024-01-01',
+            message: [{type: 'COMMENT', html: 'stale snapshot', text: 'stale snapshot'}],
+        };
+        const liveAction: ReportAction = {
+            reportActionID: 'sharedAction1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: '2024-01-02',
+            message: [{type: 'COMMENT', html: 'live update', text: 'live update'}],
+        };
+        searchResultsData[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SELF_DM_REPORT_ID}`] = {
+            snapshotAction1: snapshotAction,
+            sharedAction1: overriddenSnapshotAction,
+        };
         mockSearchResultsData = searchResultsData;
         await Onyx.multiSet({
             [`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_TRANSACTION_ID}` as const]: null,
             [`${ONYXKEYS.COLLECTION.TRANSACTION}${OPEN_SPLIT_TRANSACTION_ID}` as const]: null,
             [`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}` as const]: null,
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SELF_DM_REPORT_ID}` as const]: {
+                sharedAction1: liveAction,
+            },
             [SPLIT_DRAFT_KEY]: {
                 ...original,
                 reportID: SELF_DM_REPORT_ID,
@@ -242,7 +267,7 @@ describe('DynamicSplitExpensePage', () => {
         fireEvent.press(screen.getByText(TestHelper.translateLocal('common.save')));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the page remains available and sends the original and both existing siblings to the save flow.
+        // Then the page remains available and sends the original, both existing siblings, and merged report actions (live winning) to the save flow.
         expect(updateSplitTransactionsFromSplitExpensesFlow).toHaveBeenCalledWith(
             expect.objectContaining({
                 allTransactionsList: expect.objectContaining({
@@ -254,6 +279,12 @@ describe('DynamicSplitExpensePage', () => {
                 // The report only the search snapshot has must reach the save flow as well, or it saves as if the report were missing.
                 transactionReport: expect.objectContaining({reportID: SELF_DM_REPORT_ID}),
                 allReportsList: expect.objectContaining({[`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`]: expect.objectContaining({reportID: SELF_DM_REPORT_ID})}),
+                allReportActionsList: expect.objectContaining({
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SELF_DM_REPORT_ID}`]: {
+                        snapshotAction1: snapshotAction,
+                        sharedAction1: liveAction,
+                    },
+                }),
             }),
         );
     });

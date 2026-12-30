@@ -119,4 +119,66 @@ describe('useLoadMissingSplitOriginal', () => {
         expect(openReport).toHaveBeenCalledTimes(1);
         expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: REPORT_ID}));
     });
+
+    it('resolves an unreported split child through the stored self-DM report ID', async () => {
+        // Given an unreported split child whose IOU action lives under the self-DM report, not report 0.
+        const selfDMReportID = 'selfDM1';
+        const selfDMActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReportID}` as const;
+        const unreportedChild: Transaction = {...child, reportID: CONST.REPORT.UNREPORTED_REPORT_ID};
+        const selfDMSearchResults = createMock<SearchResults['data']>({
+            [selfDMActionsKey]: {
+                action1: {
+                    reportActionID: 'action1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    childReportID: THREAD_REPORT_ID,
+                    originalMessage: {IOUTransactionID: unreportedChild.transactionID},
+                },
+            },
+        });
+        await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+
+        // When that unreported split child is selected with an empty cache.
+        renderHook(() =>
+            useLoadMissingSplitOriginal({selectedTransaction: unreportedChild, originalTransaction: undefined, areAllSplitsLoaded: false, searchResultsData: selfDMSearchResults}),
+        );
+        await waitForBatchedUpdates();
+
+        // Then both the transaction thread and the self-DM report are opened to load the original and siblings.
+        expect(openReport).toHaveBeenCalledTimes(2);
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: THREAD_REPORT_ID, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true}));
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: selfDMReportID, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true}));
+    });
+
+    it('resolves an unreported split child through a search-only self-DM report when SELF_DM_REPORT_ID is absent', async () => {
+        // Given an unreported split child and a self-DM report that exist only in the search snapshot.
+        const selfDMReportID = 'snapshotSelfDM';
+        const selfDMReportKey = `${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}` as const;
+        const selfDMActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReportID}` as const;
+        const unreportedChild: Transaction = {...child, reportID: CONST.REPORT.UNREPORTED_REPORT_ID};
+        const selfDMSearchResults = createMock<SearchResults['data']>({
+            [selfDMReportKey]: {
+                reportID: selfDMReportID,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+            },
+            [selfDMActionsKey]: {
+                action1: {
+                    reportActionID: 'action1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    childReportID: THREAD_REPORT_ID,
+                    originalMessage: {IOUTransactionID: unreportedChild.transactionID},
+                },
+            },
+        });
+
+        // When that unreported split child is selected before Onyx knows SELF_DM_REPORT_ID.
+        renderHook(() =>
+            useLoadMissingSplitOriginal({selectedTransaction: unreportedChild, originalTransaction: undefined, areAllSplitsLoaded: false, searchResultsData: selfDMSearchResults}),
+        );
+        await waitForBatchedUpdates();
+
+        // Then both the transaction thread and the snapshot self-DM report are opened.
+        expect(openReport).toHaveBeenCalledTimes(2);
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: THREAD_REPORT_ID, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true}));
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: selfDMReportID, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true}));
+    });
 });

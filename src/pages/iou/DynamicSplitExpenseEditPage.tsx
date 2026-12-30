@@ -208,7 +208,11 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const canRemoveSplit = !requiresExactSum || otherSplitExpenses.some((item) => !frozenSplitTransactionIDs.has(item.transactionID));
 
     // The draft here is the unsaved split transaction, not a REPORT_DRAFT entry: its report is the expense report being split.
-    const draftTransactionReport = getReportOrDraftReport({reportID: splitExpenseDraftTransaction?.reportID, reportDraft: {}});
+    const draftTransactionReport = getReportOrDraftReport({
+        reportID: splitExpenseDraftTransaction?.reportID,
+        report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(splitExpenseDraftTransaction?.reportID)}`],
+        reportDraft: {},
+    });
     const isSelfDMSplit = isSelfDM(draftTransactionReport);
     const isExpenseUnreported = isSelfDMSplit;
     const [draftTransactionPolicyType] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${draftTransactionReport?.policyID}`, {

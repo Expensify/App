@@ -1347,7 +1347,8 @@ function getChildTransactions(transactions: OnyxCollection<Transaction>, origina
 }
 
 /**
- * Whether the given children are every split of the original, judged by their amounts adding up to the original's.
+ * Whether the given children are every split of the original, judged by their signed amounts adding up to the original's.
+ * Signed amounts preserve negative splits so mixed-sign sets are neither rejected when complete nor accepted when a sibling is missing.
  * Spend results are filtered and paginated, so the children found there can be a partial set that would open the
  * wrong flow or leave a sibling out of the edit. Without the original there is nothing to compare against.
  */
@@ -1355,8 +1356,8 @@ function hasAllSplitChildren(originalTransaction: OnyxEntry<Transaction>, childT
     if (!originalTransaction || childTransactions.length === 0) {
         return false;
     }
-    const childrenTotal = childTransactions.reduce((total, child) => total + getAmount(child), 0);
-    return childrenTotal === getAmount(originalTransaction);
+    const childrenTotal = childTransactions.reduce((total, child) => total + getAmount(child, true), 0);
+    return childrenTotal === getAmount(originalTransaction, true);
 }
 
 /**
