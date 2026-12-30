@@ -13,7 +13,6 @@ import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceS
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updatePolicyTaxValue, validateTaxValue} from '@libs/actions/TaxRate';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getTaxByID} from '@libs/PolicyUtils';
@@ -68,7 +67,7 @@ function ValuePage({
         editorRef.current?.updateNumber(defaultValue);
     }, [typedValue, defaultValue]);
 
-    const goBack = () => Navigation.goBack(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
+    const goBack = () => goBackIfFocused(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
 
     const validate = (value: string) => validateTaxValue({value: value.trim()}, translate).value ?? '';
 
@@ -87,7 +86,7 @@ function ValuePage({
             return;
         }
         updatePolicyTaxValue(policyID, taxID, Number(currentValue), policy?.taxRates?.taxes[taxID], getReviewWorkspaceSettingsTaskCompletion());
-        goBackIfFocused(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
+        goBack();
     };
 
     if (!currentTaxRate) {

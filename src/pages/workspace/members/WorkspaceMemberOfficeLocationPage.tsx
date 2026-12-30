@@ -15,7 +15,6 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateEmployeeOfficeLocation} from '@libs/actions/Policy/DistanceRate';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getAssignableOfficeLocations, getMemberOfficeLocation, hasOfficeLocations} from '@libs/OfficeLocationUtils';
@@ -58,7 +57,7 @@ function WorkspaceMemberOfficeLocationPage({policy, route}: WorkspaceMemberOffic
     const officeID = chosenOfficeID ?? currentOfficeID;
 
     const navigateBackToDetails = () => {
-        Navigation.goBack(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
+        goBackIfFocused(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
     };
 
     const changeOfficeLocation = () => {
@@ -70,7 +69,7 @@ function WorkspaceMemberOfficeLocationPage({policy, route}: WorkspaceMemberOffic
         if (officeID !== currentOfficeID) {
             updateEmployeeOfficeLocation(policy, [accountID], officeID, personalDetails);
         }
-        goBackIfFocused(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
+        navigateBackToDetails();
     };
 
     const options: ListItem[] = officeLocations.map((officeLocation) => ({

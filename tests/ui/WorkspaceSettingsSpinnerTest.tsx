@@ -195,7 +195,7 @@ const pressText = (text: string) => async () => {
     await waitForBatchedUpdatesWithAct();
 };
 const pressFirstSwitch = async () => {
-    fireEvent.press(screen.getAllByRole('switch').at(0) ?? screen.root);
+    fireEvent.press(screen.getAllByRole(CONST.ROLE.SWITCH).at(0) ?? screen.root);
     await waitForBatchedUpdatesWithAct();
 };
 
@@ -204,6 +204,8 @@ type SpinnerCase = {
     screenName: keyof TestStackParamList;
     params?: Record<string, string>;
     buttonText: () => string;
+    /** The route the page goes back to. Without one it closes itself */
+    backTo?: string;
     policyData?: Partial<Policy>;
     onyxData?: OnyxMultiSetInput;
     /** Makes a change on the page, so that the button has something to save */
@@ -220,6 +222,7 @@ const SAVE_CASES: SpinnerCase[] = [
     {
         name: 'Role of a member',
         screenName: SCREENS.WORKSPACE.MEMBER_DETAILS_ROLE,
+        backTo: ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(POLICY_ID, MEMBER_ACCOUNT_ID),
         params: member,
         buttonText: save,
         makeChange: () => pressText(translate('workspace.common.roleName', CONST.POLICY.ROLE.AUDITOR))(),
@@ -227,14 +230,23 @@ const SAVE_CASES: SpinnerCase[] = [
     {
         name: 'Role of the selected members',
         screenName: SCREENS.WORKSPACE.MEMBERS_ROLE,
+        backTo: ROUTES.WORKSPACE_MEMBERS.getRoute(POLICY_ID),
         buttonText: save,
         onyxData: {[ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_ROLE_CHANGE]: {policyID: POLICY_ID, logins: [MEMBER_EMAIL]}},
         makeChange: () => pressText(translate('workspace.common.roleName', CONST.POLICY.ROLE.AUDITOR))(),
     },
-    {name: 'Office of a member', screenName: SCREENS.WORKSPACE.MEMBER_OFFICE_LOCATION, params: member, buttonText: confirm, makeChange: pressText('South office')},
+    {
+        name: 'Office of a member',
+        screenName: SCREENS.WORKSPACE.MEMBER_OFFICE_LOCATION,
+        backTo: ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(POLICY_ID, MEMBER_ACCOUNT_ID),
+        params: member,
+        buttonText: confirm,
+        makeChange: pressText('South office'),
+    },
     {
         name: 'Office of the selected members',
         screenName: SCREENS.WORKSPACE.MEMBERS_CHANGE_OFFICE_LOCATION,
+        backTo: ROUTES.WORKSPACE_MEMBERS.getRoute(POLICY_ID),
         buttonText: confirm,
         onyxData: {[ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_BULK_EDIT]: {policyID: POLICY_ID, accountIDs: [MEMBER_ACCOUNT_ID]}},
         makeChange: pressText('South office'),
@@ -242,6 +254,7 @@ const SAVE_CASES: SpinnerCase[] = [
     {
         name: 'Work arrangement of a member',
         screenName: SCREENS.WORKSPACE.MEMBER_WORK_ARRANGEMENT,
+        backTo: ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(POLICY_ID, MEMBER_ACCOUNT_ID),
         params: member,
         buttonText: confirm,
         makeChange: () => pressText(translate('workspace.people.workArrangementPage.optionOfficeBasedHelp'))(),
@@ -249,23 +262,35 @@ const SAVE_CASES: SpinnerCase[] = [
     {
         name: 'Work arrangement of the selected members',
         screenName: SCREENS.WORKSPACE.MEMBERS_CHANGE_WORK_ARRANGEMENT,
+        backTo: ROUTES.WORKSPACE_MEMBERS.getRoute(POLICY_ID),
         buttonText: confirm,
         onyxData: {[ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_BULK_EDIT]: {policyID: POLICY_ID, accountIDs: [MEMBER_ACCOUNT_ID]}},
         makeChange: () => pressText(translate('workspace.people.workArrangementPage.optionOfficeBasedHelp'))(),
     },
-    {name: 'Failed owner change', screenName: SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_ERROR, buttonText: () => translate('common.buttonConfirm')},
+    {name: 'Failed owner change', screenName: SCREENS.WORKSPACE.DYNAMIC_OWNER_CHANGE_ERROR, backTo: 'Workspace', buttonText: () => translate('common.buttonConfirm')},
     {name: 'HR groups', screenName: SCREENS.WORKSPACE.HR_MERGE_GROUPS, buttonText: save, policyData: connectedHR},
     {
         name: 'Commuter exclusions',
         screenName: SCREENS.WORKSPACE.DISTANCE_RATES_COMMUTER_EXCLUSIONS,
+        backTo: ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(POLICY_ID),
         buttonText: save,
         makeChange: () => pressText(translate('workspace.distanceRates.commuterExclusions.optionDisabledTitle'))(),
+    },
+    {
+        name: 'Commuter exclusions from home to office',
+        screenName: SCREENS.WORKSPACE.DISTANCE_RATES_COMMUTER_EXCLUSIONS,
+        backTo: ROUTES.WORKSPACE_DISTANCE_RATES_SETTINGS.getRoute(POLICY_ID),
+        buttonText: save,
+        policyData: {commuterExclusions: undefined},
+        onyxData: {[ONYXKEYS.BETAS]: [CONST.BETAS.COMMUTER_EXCLUSIONS]},
+        makeChange: () => pressText(translate('workspace.distanceRates.commuterExclusions.optionHomeAndOfficeTitle'))(),
     },
     {name: 'Recruiting approval mode', screenName: SCREENS.WORKSPACE.RECRUITING_MERGE_APPROVAL_MODE, buttonText: save, policyData: connectedATS},
     {name: 'Recruiting filters', screenName: SCREENS.WORKSPACE.RECRUITING_MERGE_IMPORT_SETTINGS, buttonText: save, policyData: connectedATS},
     {
         name: 'Tax value',
         screenName: SCREENS.WORKSPACE.TAX_VALUE,
+        backTo: ROUTES.WORKSPACE_TAX_EDIT.getRoute(POLICY_ID, TAX_ID),
         params: {taxID: TAX_ID},
         buttonText: () => translate('workspace.editor.save'),
         makeChange: async () => {
@@ -388,7 +413,7 @@ const openPage = async ({screenName, params, policyData, onyxData, makeChange}: 
     await makeChange?.();
 };
 
-const pressButton = ({buttonText}: SpinnerCase) => fireEvent.press(screen.getByRole('button', {name: buttonText()}));
+const pressButton = ({buttonText}: SpinnerCase) => fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: buttonText()}));
 /** Holds a save back between the press and its start, which is when the spinner has to show */
 const stopTimers = () => jest.useFakeTimers({doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask']});
 const restartTimers = async () => {
@@ -407,7 +432,7 @@ const flushPromises = () =>
 const isSpinning = () => screen.UNSAFE_queryByType(ActivityIndicator) !== null;
 
 describe('Workspace settings buttons spinner', () => {
-    let goBackSpy: jest.SpyInstance;
+    let goBackSpy: jest.SpyInstance<void, Parameters<typeof Navigation.goBack>>;
 
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -494,8 +519,9 @@ describe('Workspace settings buttons spinner', () => {
             // When the user presses the button
             pressButton(spinnerCase);
 
-            // Then the page closes once
+            // Then the page closes once and returns to where it was opened from
             await waitFor(() => expect(goBackSpy).toHaveBeenCalledTimes(1));
+            expect(goBackSpy.mock.calls.at(0)?.at(0)).toBe(spinnerCase.backTo);
         });
 
         it('still saves when the user leaves before the save has started, and closes nothing else', async () => {
