@@ -96,6 +96,7 @@ import type {
     SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
+    SearchReport,
     SearchResultDataType,
     SearchTagGroup,
     SearchTask,
@@ -105,6 +106,7 @@ import type {
     SearchWithdrawalIDGroup,
     SearchYearGroup,
 } from '@src/types/onyx/SearchResults';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -181,6 +183,7 @@ import {
     getIOUActionForReportID,
     getIOUReportIDFromReportActionPreview,
     getOriginalMessage,
+    isActionOfType,
     isCreatedAction,
     isDeletedAction,
     isExportedToIntegrationAction,
@@ -3172,6 +3175,39 @@ function getApprovedDate(reportItem: OnyxTypes.Report, actions: OnyxTypes.Report
 }
 
 /**
+ * Returns the report's approval changes, each listed once in the order it first happened. The server's list is only as
+ * recent as the last search, so changes found in newer approver actions are added to it.
+ */
+function getApprovalChange(snapshotApprovalChange: SearchReport['approvalChange'], actions: OnyxTypes.ReportAction[]): SearchReport['approvalChange'] {
+    const newApprovalChanges: Array<{created: string; value: ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE>}> = [];
+    for (const action of actions) {
+        if (!isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE)) {
+            continue;
+        }
+        const {automaticAction, isReassignment, isFinalApprover} = getOriginalMessage(action) ?? {};
+        // Paying a report can take control of it automatically, which isn't a change someone made to the approver.
+        // A change that failed stays in the report with its error until it's dismissed, but the approver didn't change.
+        if (automaticAction || !isEmptyObject(action.errors)) {
+            continue;
+        }
+        let value: ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE> = CONST.SEARCH.APPROVAL_CHANGE.ADD;
+        if (isReassignment) {
+            value = CONST.SEARCH.APPROVAL_CHANGE.REASSIGN;
+        } else if (isFinalApprover) {
+            value = CONST.SEARCH.APPROVAL_CHANGE.BYPASS;
+        }
+        if (!snapshotApprovalChange?.includes(value)) {
+            newApprovalChanges.push({created: action.created, value});
+        }
+    }
+    if (newApprovalChanges.length === 0) {
+        return snapshotApprovalChange;
+    }
+    newApprovalChanges.sort((a, b) => new Date(a.created).getTime() - new Date(b.created).getTime());
+    return [...new Set([...(snapshotApprovalChange ?? []), ...newApprovalChanges.map(({value}) => value)])];
+}
+
+/**
  * Returns the report's submitted date or the latest SUBMITTED action's created time, whichever is newer — an
  * offline retract + resubmit leaves a stale `submitted` on the report. The OPEN check comes before trusting
  * `reportItem.submitted` because the backend can stamp `submitted` on never-submitted reports.
@@ -3311,7 +3347,7 @@ function getReportSections({
 
                 const formattedStatus = getReportStatusTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
                 const formattedPaidStatus = getReportStatusTooltipTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
-                const {approvalChange} = data[key];
+                const approvalChange = getApprovalChange(data[key].approvalChange, actions);
                 const formattedApprovalChange = approvalChange?.map((change) => translate(`search.filters.approvalChange.${change}`)).join(', ') ?? '';
                 const policy = getPolicyFromKey(data, reportItem);
 
@@ -3364,6 +3400,7 @@ function getReportSections({
                     formattedTo,
                     formattedStatus,
                     formattedPaidStatus,
+                    ...(approvalChange ? {approvalChange} : {}),
                     formattedApprovalChange,
                     transactions,
                     shouldShowStatusAsPending,

@@ -65,7 +65,7 @@ import type {Connections} from '@src/types/onyx/Policy';
 import type {SearchTask, SearchTrip} from '@src/types/onyx/SearchResults';
 import type {WorkspaceTravelSettings} from '@src/types/onyx/TravelSettings';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -9102,6 +9102,84 @@ describe('SearchUIUtils', () => {
                 expect(item?.firstApproved).toBe(approvedAt);
                 expect(item?.firstApproverAccountID).toBe(approverAccountID);
                 expect(item?.formattedFirstApprover).toBeTruthy();
+            });
+
+            it('should add approver changes made after the search to the approval changes the server returned', () => {
+                // Given a report the server returned with an Add, whose approver was then reassigned and bypassed, and taken over automatically
+                const data = makeReportFilterTestData({type: CONST.REPORT.TYPE.EXPENSE, approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.ADD]});
+                const reportActions = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: [
+                        {
+                            reportActionID: 'bypass',
+                            actionName: CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL,
+                            created: '2024-12-22 09:30:00',
+                            originalMessage: {isFinalApprover: true},
+                        },
+                        {
+                            reportActionID: 'reassign',
+                            actionName: CONST.REPORT.ACTIONS.TYPE.REROUTE,
+                            created: '2024-12-21 09:30:00',
+                            originalMessage: {isReassignment: true},
+                        },
+                        {
+                            reportActionID: 'add',
+                            actionName: CONST.REPORT.ACTIONS.TYPE.REROUTE,
+                            created: '2024-12-20 09:30:00',
+                            originalMessage: {},
+                        },
+                    ],
+                };
+
+                // When the expense report sections are built from the old search results and the live actions
+                const [sections] = callGetReportSections(data, {reportActions});
+
+                // Then the row lists the new changes after the server's, oldest first and without repeating Add, so the cell and its sorting are current without a new search
+                const item = sections.find((s) => s.keyForList === rptFilterReportID);
+                expect(item?.approvalChange).toEqual([CONST.SEARCH.APPROVAL_CHANGE.ADD, CONST.SEARCH.APPROVAL_CHANGE.REASSIGN, CONST.SEARCH.APPROVAL_CHANGE.BYPASS]);
+                expect(item?.formattedApprovalChange).toBe('Add, Reassign, Bypass');
+            });
+
+            it('should leave the approval change blank when the approver change failed', () => {
+                // Given a report without approval changes, and a bypass that failed and still shows its error in the report
+                const data = makeReportFilterTestData({type: CONST.REPORT.TYPE.EXPENSE, approvalChange: null});
+                const reportActions = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: [
+                        {
+                            reportActionID: 'failed',
+                            actionName: CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL,
+                            created: '2024-12-22 09:30:00',
+                            originalMessage: {isFinalApprover: true},
+                            errors: {'1734859800000000': 'Unexpected error'},
+                        },
+                    ],
+                };
+
+                // When the expense report sections are built
+                const [sections] = callGetReportSections(data, {reportActions});
+
+                // Then the cell stays blank, because the approver didn't change
+                expect(sections.find((s) => s.keyForList === rptFilterReportID)?.formattedApprovalChange).toBe('');
+            });
+
+            it('should leave the approval change blank when control was only taken automatically', () => {
+                // Given a report without approval changes that was taken over automatically when it was paid
+                const data = makeReportFilterTestData({type: CONST.REPORT.TYPE.EXPENSE, approvalChange: null});
+                const reportActions = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: [
+                        {
+                            reportActionID: 'automatic',
+                            actionName: CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL,
+                            created: '2024-12-22 09:30:00',
+                            originalMessage: {automaticAction: true, isFinalApprover: true},
+                        },
+                    ],
+                };
+
+                // When the expense report sections are built
+                const [sections] = callGetReportSections(data, {reportActions});
+
+                // Then the cell stays blank, because nobody changed the approver
+                expect(sections.find((s) => s.keyForList === rptFilterReportID)?.formattedApprovalChange).toBe('');
             });
 
             it('should keep the earliest approval when both the snapshot and live actions have one', () => {

@@ -83,7 +83,7 @@ describe.each([
         jest.clearAllMocks();
         mockPerformRequest.mockResolvedValue({user: 'appleUser', identityToken: IDENTITY_TOKEN});
         mockGetCredentialStateForUser.mockResolvedValue(AUTHORIZED_STATE);
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- the Apple Android SDK names the field id_token
+        // eslint-disable-next-line hosted/naming-convention -- the Apple Android SDK names the field id_token
         mockAndroidSignIn.mockResolvedValue({id_token: IDENTITY_TOKEN});
         await Onyx.merge(ONYXKEYS.NVP_PREFERRED_LOCALE, NON_DEFAULT_LOCALE);
         await waitForBatchedUpdates();

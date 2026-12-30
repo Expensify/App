@@ -6,7 +6,7 @@ import https from 'https';
 
 import proxyConfig from '../config/proxyConfig';
 // The Worker is a separately installed package that the App does not depend on, so it can only be reached by path.
-// eslint-disable-next-line import/no-relative-packages
+// eslint-disable-next-line hosted/no-relative-packages
 import {API_PROXY_PORT} from './cloudflare-worker/src/developmentAPIProxy';
 
 dotenv.config();
@@ -72,7 +72,7 @@ const server = http.createServer((request: IncomingMessage, response: ServerResp
         headers: {
             ...request.headers,
             host: hostname,
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'user-agent': request.headers['user-agent']?.concat(' Development-NewDot/1.0'),
         },
         port: 443,
