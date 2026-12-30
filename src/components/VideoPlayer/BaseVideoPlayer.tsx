@@ -106,7 +106,6 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
 
     const {currentTime, position, setSeekTargetPosition} = useVideoPlayerPosition(videoPlayerRef.current);
     const {status} = useEvent(videoPlayerRef.current, 'statusChange', {status: shouldUseSharedVideoElement ? playerStatus.current : 'loading'});
-    const isAtReplayEnd = duration > 0 && currentTime >= duration - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS;
 
     const isLoading = useMemo(() => {
         return status === 'loading';
@@ -208,7 +207,7 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         // finished and should be replayed. We rely on the position rather than the `isEnded` flag because
         // changing the playback speed can spuriously clear `isEnded` on iOS (the playbackRate write briefly
         // resumes playback and fires `playingChange`), which would otherwise make Play a no-op at the end.
-        if (isAtReplayEnd) {
+        if (duration > 0 && currentTime >= duration - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS) {
             allowSharedAutoPlayRef.current = true;
             // Replay starts a new timeline, so a seek made after the video ended must not hide its updates.
             setSeekTargetPosition(null);
@@ -218,7 +217,7 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
 
         allowSharedAutoPlayRef.current = true;
         playVideo();
-    }, [isOffline, isCurrentlyURLSet, isLoading, isAtReplayEnd, playVideo, updateCurrentURLAndReportID, url, report, reportID, pauseVideo, replayVideo, setSeekTargetPosition]);
+    }, [isOffline, isCurrentlyURLSet, isLoading, currentTime, duration, playVideo, updateCurrentURLAndReportID, url, report, reportID, pauseVideo, replayVideo, setSeekTargetPosition]);
 
     const hideControl = useCallback(() => {
         if (isEnded || isSeeking) {
@@ -675,10 +674,7 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
                                         togglePlayCurrentVideo={togglePlayCurrentVideo}
                                         controlsStatus={controlStatusState}
                                         reportID={reportID}
-                                        onSeek={(seekPosition) => {
-                                            // Play still replays from zero until the player reports a position away from the end.
-                                            setSeekTargetPosition(isAtReplayEnd ? null : seekPosition);
-                                        }}
+                                        onSeek={setSeekTargetPosition}
                                         onEnterFullScreen={() => setSeekTargetPosition(null)}
                                         onSeekStart={() => {
                                             allowSharedAutoPlayRef.current = false;
