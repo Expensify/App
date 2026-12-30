@@ -58,10 +58,13 @@ function DynamicTagApproverPage({route}: DynamicTagApproverPageProps) {
                     onBackButtonPress={goBack}
                 />
                 <WorkspaceMembersSelectionList
+                    key={`${policyID}_${tagName}`}
+                    shouldRequireConfirmation
+                    shouldAllowClearing
                     policyID={policyID}
                     selectedApprover={tagApprover ?? ''}
                     setApprover={(email) => {
-                        setPolicyTagApprover(policy, tagName, email);
+                        setPolicyTagApprover(policy, tagName, email || tagApprover || '');
                         Navigation.setNavigationActionToMicrotaskQueue(goBack);
                     }}
                 />

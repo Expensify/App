@@ -32,9 +32,10 @@ type MergeFinalApproverProviderConfig = {
 type MergeFinalApproverPageBaseProps = {
     policyID: string;
     config: MergeFinalApproverProviderConfig;
+    shouldRequireConfirmation?: boolean;
 };
 
-function MergeFinalApproverPageBase({policyID, config}: MergeFinalApproverPageBaseProps) {
+function MergeFinalApproverPageBase({policyID, config, shouldRequireConfirmation = false}: MergeFinalApproverPageBaseProps) {
     const styles = useThemeStyles();
     const policy = usePolicy(policyID);
     const finalApprover = config.getCurrentFinalApprover(policy);
@@ -60,6 +61,8 @@ function MergeFinalApproverPageBase({policyID, config}: MergeFinalApproverPageBa
                     onBackButtonPress={() => Navigation.goBack(config.backRoute)}
                 />
                 <WorkspaceMembersSelectionList
+                    key={policyID}
+                    shouldRequireConfirmation={shouldRequireConfirmation}
                     policyID={policyID}
                     selectedApprover={finalApprover ?? ''}
                     setApprover={(email) => {

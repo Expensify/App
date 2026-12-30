@@ -36,6 +36,7 @@ function ZenefitsFinalApproverPage({
 
     return (
         <MergeFinalApproverPageBase
+            shouldRequireConfirmation
             policyID={policyID}
             config={config}
         />

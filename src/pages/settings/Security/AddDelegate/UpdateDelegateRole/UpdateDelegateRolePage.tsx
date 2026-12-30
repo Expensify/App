@@ -6,6 +6,7 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -70,6 +71,7 @@ function UpdateDelegateRolePageContent({route}: UpdateDelegateRolePageProps) {
             return;
         }
         Navigation.navigate(ROUTES.SETTINGS_UPDATE_DELEGATE_ROLE_CONFIRM_VALIDATE_CODE.getRoute(login, role));
+        return false;
     };
 
     const roleOptions = Object.values(CONST.DELEGATE_ROLE).map((role) => ({
@@ -79,6 +81,7 @@ function UpdateDelegateRolePageContent({route}: UpdateDelegateRolePageProps) {
         alternateText: translate('delegate.roleDescription', role),
         isSelected: role === matchingRole,
     }));
+    const draft = useAccountingSelectionDraft(roleOptions, (option) => changeRole(option.value));
 
     return (
         <ScreenWrapper
@@ -92,14 +95,9 @@ function UpdateDelegateRolePageContent({route}: UpdateDelegateRolePageProps) {
                     initiallyFocusedItemKey={matchingRole}
                     shouldUpdateFocusedIndex
                     customListHeader={<UpdateDelegateRoleSelectionListHeader />}
-                    onSelectRow={(option) => {
-                        if (!option.value || option.isSelected) {
-                            Navigation.dismissModal();
-                            return;
-                        }
-                        changeRole(option.value);
-                    }}
-                    data={roleOptions}
+                    onSelectRow={draft.selectRow}
+                    confirmButtonOptions={draft.confirmButtonOptions}
+                    data={draft.data}
                     ListItem={SingleSelectListItem}
                 />
             </DelegateNoAccessWrapper>

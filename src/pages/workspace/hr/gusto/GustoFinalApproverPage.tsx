@@ -36,6 +36,7 @@ function GustoFinalApproverPage({
 
     return (
         <MergeFinalApproverPageBase
+            shouldRequireConfirmation
             policyID={policyID}
             config={config}
         />

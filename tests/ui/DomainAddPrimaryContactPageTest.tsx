@@ -30,7 +30,7 @@ import type * as ConfirmModalMock from '../utils/mockUseConfirmModal';
 import {mockShowConfirmModal, resetMockConfirmModal} from '../utils/mockUseConfirmModal';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-type AdminRow = {login: string; accountID: number; isSelected?: boolean};
+type AdminRow = {login: string; accountID: number; isSelected?: boolean; keyForList?: string};
 
 const DOMAIN_ACCOUNT_ID = 424242;
 const DOMAIN_KEY = `${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}` as const;
@@ -51,7 +51,7 @@ const mockPersonalDetails: PersonalDetailsList = {
 };
 
 let mockSelectRow: ((option: AdminRow) => void) | undefined;
-let mockListProps: {data: AdminRow[]; shouldShowTextInput?: boolean} | undefined;
+let mockListProps: {data: AdminRow[]; shouldShowTextInput?: boolean; confirmButtonOptions?: {onConfirm: () => void}} | undefined;
 let mockIsNativeApp = false;
 const mockShowLockedAccountModal = jest.fn();
 
@@ -140,7 +140,10 @@ async function renderPage(isBillingOn: boolean, technicalContactEmail = PRIMARY_
 
 async function renderPageAndSelectCurrentUser(isBillingOn: boolean) {
     await renderPage(isBillingOn);
-    act(() => mockSelectRow?.(CURRENT_USER));
+    act(() => mockSelectRow?.({...CURRENT_USER, keyForList: String(CURRENT_USER.accountID)}));
+    expect(setPrimaryContact).not.toHaveBeenCalled();
+    expect(Navigation.navigate).not.toHaveBeenCalled();
+    act(() => mockListProps?.confirmButtonOptions?.onConfirm());
 }
 
 describe('DomainAddPrimaryContactPage', () => {

@@ -37,6 +37,7 @@ function MergeHRFinalApproverPage({
 
     return (
         <MergeFinalApproverPageBase
+            shouldRequireConfirmation
             policyID={policyID}
             config={config}
         />

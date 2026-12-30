@@ -81,6 +81,58 @@ describe('WorkspaceMembersSelectionList', () => {
         mockedSelectionList.mockClear();
     });
 
+    it.each([false, true])('stages approver choices and preserves clearing mode %s', (shouldAllowClearing) => {
+        // Given a persistent approver editor with an existing selection.
+        const setApprover = jest.fn();
+        render(
+            <WorkspaceMembersSelectionList
+                policyID="policyID"
+                selectedApprover={initialApprover}
+                setApprover={setApprover}
+                shouldRequireConfirmation
+                shouldAllowClearing={shouldAllowClearing}
+            />,
+        );
+        const props = mockedSelectionList.mock.lastCall?.[0];
+        const row = props?.data.find((item) => item.keyForList === initialApprover);
+        if (!row || !props) {
+            throw new Error('Expected saved approver');
+        }
+        // When the checked approver is tapped, it clears only in editors that support clearing.
+        act(() => props.onSelectRow(row));
+        expect(setApprover).not.toHaveBeenCalled();
+        expect(mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(!shouldAllowClearing);
+        act(() => mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+        // Then confirmation is the only commit point, and unchanged HR choices do not write.
+        expect(setApprover.mock.calls).toEqual(shouldAllowClearing ? [['']] : []);
+    });
+
+    it('retains a staged member hidden by search until Save', () => {
+        // Given a confirmation editor and a new approver choice.
+        const setApprover = jest.fn();
+        render(
+            <WorkspaceMembersSelectionList
+                policyID="policyID"
+                selectedApprover={initialApprover}
+                setApprover={setApprover}
+                shouldRequireConfirmation
+            />,
+        );
+        const props = mockedSelectionList.mock.lastCall?.[0];
+        const row = props?.data.find((item) => item.keyForList === updatedApprover);
+        if (!row || !props) {
+            throw new Error('Expected another approver');
+        }
+        act(() => props.onSelectRow(row));
+        // When search hides the choice, Save must still resolve it from eligible members.
+        act(() => mockedSelectionList.mock.lastCall?.[0].textInputOptions?.onChangeText?.('User 1'));
+        expect(setApprover).not.toHaveBeenCalled();
+        act(() => mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+        // Then only the staged member is saved, once.
+        expect(setApprover).toHaveBeenCalledTimes(1);
+        expect(setApprover).toHaveBeenCalledWith(updatedApprover);
+    });
+
     it('pins the initial selected approver to the top and disables mount-time focused scroll', () => {
         render(
             <WorkspaceMembersSelectionList

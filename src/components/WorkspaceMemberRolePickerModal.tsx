@@ -1,6 +1,7 @@
 /**
  * Popover role picker for inline editing a workspace member's role from the members table.
  */
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -67,11 +68,38 @@ function useWorkspaceMemberRolePickerPopover({policy, selectedRole, allowedRoles
         itemHeight: variables.optionRowHeight,
         windowHeight,
         isInLandscapeMode,
-        hasButton: false,
+        hasButton: true,
     }).height;
-    const popoverHeight = listHeight + styles.pt4.paddingTop + styles.pb4.paddingBottom;
+    const popoverHeight = Math.min(
+        listHeight + variables.componentSizeLarge + styles.pb5.paddingBottom + styles.pt4.paddingTop + styles.pb4.paddingBottom,
+        styles.getPopoverMaxHeight(windowHeight, isInLandscapeMode).maxHeight,
+    );
 
     return {availableRoleItems, popoverHeight};
+}
+
+type RoleSelectionProps = {
+    items: ListItemType[];
+    onSelected: WorkspaceMemberRolePickerModalProps['onSelected'];
+    onClose: () => void;
+};
+
+function RoleSelection({items, onSelected, onClose}: RoleSelectionProps) {
+    const styles = useThemeStyles();
+    const draft = useAccountingSelectionDraft(items, (item) => {
+        onSelected?.(item.value);
+        onClose();
+    });
+    return (
+        <SelectionList
+            data={draft.data}
+            ListItem={SingleSelectListItem}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
+            initiallyFocusedItemKey={items.find((item) => item.isSelected)?.keyForList}
+            style={{contentContainerStyle: [styles.pb0]}}
+        />
+    );
 }
 
 function WorkspaceMemberRolePickerModal({
@@ -94,11 +122,6 @@ function WorkspaceMemberRolePickerModal({
     const {availableRoleItems, popoverHeight: contentHeight} = useWorkspaceMemberRolePickerPopover({policy, selectedRole, allowedRoles});
     const resolvedHeight = popoverHeight ?? contentHeight;
 
-    const handleRoleSelected = (item: ListItemType) => {
-        onSelected?.(item.value);
-        onClose();
-    };
-
     return (
         <PopoverWithMeasuredContent
             anchorRef={anchorRef}
@@ -119,14 +142,13 @@ function WorkspaceMemberRolePickerModal({
             enableEdgeToEdgeBottomSafeAreaPadding
         >
             <View style={[StyleUtils.getHeight(resolvedHeight), styles.flexColumn, styles.pv4]}>
-                <SelectionList
-                    data={availableRoleItems}
-                    ListItem={SingleSelectListItem}
-                    onSelectRow={handleRoleSelected}
-                    shouldSingleExecuteRowSelect
-                    initiallyFocusedItemKey={availableRoleItems.find((item) => item.isSelected)?.keyForList}
-                    style={{contentContainerStyle: [styles.pb0]}}
-                />
+                {isVisible && (
+                    <RoleSelection
+                        items={availableRoleItems}
+                        onSelected={onSelected}
+                        onClose={onClose}
+                    />
+                )}
             </View>
         </PopoverWithMeasuredContent>
     );

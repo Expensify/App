@@ -32,7 +32,7 @@ const OWNER_LOGIN = 'owner@example.com';
 const SESSION_LOGIN = 'session@example.com';
 const VALIDATE_CODE = '123456';
 type RoleOption = {value: DelegateRole; isSelected: boolean};
-type ListProps = {data: RoleOption[]; onSelectRow: (option: RoleOption) => void};
+type ListProps = {data: RoleOption[]; onSelectRow: (option: RoleOption) => void; confirmButtonOptions?: {onConfirm: () => void; isDisabled: boolean}};
 type RolePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.DELEGATE.UPDATE_DELEGATE_ROLE>;
 type ConfirmPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.DELEGATE.UPDATE_DELEGATE_ROLE_CONFIRM_VALIDATE_CODE>;
 type AddConfirmPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.DELEGATE.DELEGATE_CONFIRM_VALIDATE_CODE>;
@@ -136,6 +136,11 @@ function selectRole(role: DelegateRole) {
     act(() => props.onSelectRow(option));
 }
 
+function saveRole() {
+    expect(updateDelegateRole).not.toHaveBeenCalled();
+    act(() => mockSelectionList.mock.lastCall?.[0].confirmButtonOptions?.onConfirm());
+}
+
 describe('Copilot access account verification', () => {
     beforeEach(() => {
         jest.clearAllMocks();
@@ -209,6 +214,7 @@ describe('Copilot access account verification', () => {
         expect(mockSelectionList).toHaveBeenCalled();
         expect(updateDelegateRole).not.toHaveBeenCalled();
         selectRole(CONST.DELEGATE_ROLE.SUBMITTER);
+        saveRole();
         expect(updateDelegateRole).toHaveBeenCalledWith({email: LOGIN, role: CONST.DELEGATE_ROLE.SUBMITTER, delegatedAccess: mockAccount.delegatedAccess, validateCode: undefined});
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_COPILOT);
     });
@@ -221,6 +227,8 @@ describe('Copilot access account verification', () => {
         // When account validation completes and full access is selected
         validateAccount();
         selectRole(CONST.DELEGATE_ROLE.ALL);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        saveRole();
 
         // Then the selected copilot and new role continue to the separate action confirmation
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_UPDATE_DELEGATE_ROLE_CONFIRM_VALIDATE_CODE.getRoute(LOGIN, CONST.DELEGATE_ROLE.ALL));
@@ -296,6 +304,7 @@ describe('Copilot access account verification', () => {
 
         // When the owner reduces their copilot's current full access
         selectRole(CONST.DELEGATE_ROLE.SUBMITTER);
+        saveRole();
 
         // Then the existing direct downgrade behavior is preserved
         expect(ValidateCodeActionContent).not.toHaveBeenCalled();
@@ -303,7 +312,7 @@ describe('Copilot access account verification', () => {
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.SETTINGS_COPILOT);
     });
 
-    it('closes without updating when a validated owner selects the current role', () => {
+    it('keeps Save disabled when a validated owner selects the current role', () => {
         // Given a validated owner viewing the existing access level
         mockAccount.validated = true;
         renderRolePage();
@@ -311,8 +320,9 @@ describe('Copilot access account verification', () => {
         // When they select the already selected role
         selectRole(CONST.DELEGATE_ROLE.ALL);
 
-        // Then the modal closes without any request
-        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        // Then the unchanged choice neither closes the editor nor submits a request.
+        expect(mockSelectionList.mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(true);
+        expect(Navigation.dismissModal).not.toHaveBeenCalled();
         expect(updateDelegateRole).not.toHaveBeenCalled();
     });
 

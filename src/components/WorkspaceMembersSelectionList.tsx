@@ -1,3 +1,4 @@
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedState from '@hooks/useDebouncedState';
 import useInitialSelection from '@hooks/useInitialSelection';
@@ -42,9 +43,11 @@ type WorkspaceMembersSelectionListProps = {
     policyID: string;
     selectedApprover: string;
     setApprover: (email: string) => void;
+    shouldRequireConfirmation?: boolean;
+    shouldAllowClearing?: boolean;
 };
 
-function WorkspaceMembersSelectionList({policyID, selectedApprover, setApprover}: WorkspaceMembersSelectionListProps) {
+function WorkspaceMembersSelectionList({policyID, selectedApprover, setApprover, shouldRequireConfirmation = false, shouldAllowClearing = false}: WorkspaceMembersSelectionListProps) {
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
     const {translate, localeCompare} = useLocalize();
     const {didScreenTransitionEnd} = useScreenWrapperTransitionStatus();
@@ -113,11 +116,22 @@ function WorkspaceMembersSelectionList({policyID, selectedApprover, setApprover}
         onChangeText: setSearchTerm,
     };
 
+    // Clearing is a real draft value, but not an extra visible member row.
+    const clearOption: SelectionListApprover = {text: '', alternateText: '', keyForList: '', value: '', login: '', icons: [], isSelected: !selectedApprover};
+    const draft = useAccountingSelectionDraft(filteredApprovers, (row) => setApprover(row.login), shouldAllowClearing ? [...approvers, clearOption] : approvers);
+
     return (
         <SelectionList
-            data={filteredApprovers}
+            data={shouldRequireConfirmation ? draft.data : filteredApprovers}
             ListItem={InviteMemberListItem}
-            onSelectRow={(approver) => setApprover(approver.login)}
+            onSelectRow={(approver) => {
+                if (!shouldRequireConfirmation) {
+                    setApprover(approver.login);
+                    return;
+                }
+                draft.selectRow(shouldAllowClearing && approver.isSelected ? clearOption : approver);
+            }}
+            confirmButtonOptions={shouldRequireConfirmation ? draft.confirmButtonOptions : undefined}
             textInputOptions={textInputOptions}
             searchValueForFocusSync={debouncedSearchTerm}
             initiallyFocusedItemKey={initialSelectedApprover}

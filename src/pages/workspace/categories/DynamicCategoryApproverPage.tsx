@@ -54,10 +54,13 @@ function DynamicCategoryApproverPage({
                     onBackButtonPress={() => Navigation.goBack(categorySettingsBackPath)}
                 />
                 <WorkspaceMembersSelectionList
+                    key={`${policyID}_${categoryName}`}
+                    shouldRequireConfirmation
+                    shouldAllowClearing
                     policyID={policyID}
                     selectedApprover={selectedApprover}
                     setApprover={(email) => {
-                        setPolicyCategoryApprover(policyID, categoryName, email, policy?.rules?.approvalRules ?? []);
+                        setPolicyCategoryApprover(policyID, categoryName, email || selectedApprover, policy?.rules?.approvalRules ?? []);
                         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack(categorySettingsBackPath));
                     }}
                 />
