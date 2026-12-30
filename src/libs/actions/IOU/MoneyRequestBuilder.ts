@@ -506,6 +506,8 @@ function buildOnyxDataForTestDriveIOU(
 }
 
 function getTransactionWithPreservedLocalReceiptSource(transaction: OnyxTypes.Transaction, isScanRequest: boolean): OnyxTypes.Transaction {
+    // A locally-scanned TIFF/DNG blob can't be rendered by the browser, so keeping it as localSource would show a broken
+    // receipt preview. Skip preserving it and let the server-converted image load instead.
     const isBrowserRenderableLocalReceipt = !isLabelledTiff({name: transaction.receipt?.filename, type: transaction.receipt?.type});
     if (isScanRequest && isLocalFile(transaction.receipt?.source) && isBrowserRenderableLocalReceipt) {
         const localSource = String(transaction.receipt?.source);
