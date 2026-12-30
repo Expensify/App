@@ -1,7 +1,7 @@
 import type * as NetworkStateModule from '../../src/libs/NetworkState';
 import type {Report, ReportAction, ReportActions} from '../../src/types/onyx';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import CONST from '../../src/CONST';
 import {getIsOffline} from '../../src/libs/NetworkState';
 import UnreadIndicatorUpdater from '../../src/libs/UnreadIndicatorUpdater';
@@ -253,7 +253,6 @@ describe('UnreadIndicatorUpdaterTest', () => {
                     created: '2023-08-02 07:15:44.030',
                     childReportID: '201',
                     pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the fixture must carry an IOU originalMessage so the action is read as an expense
                     originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'transaction2', amount: 100, currency: CONST.CURRENCY.USD},
                     message: [{type: 'COMMENT', html: '', text: '', isDeletedParentAction: true, deleted: '2023-08-13 07:15:44.030'}],
                 };

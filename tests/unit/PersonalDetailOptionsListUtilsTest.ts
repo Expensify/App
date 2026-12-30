@@ -15,7 +15,7 @@ import {
     matchesSearchTerms,
 } from '@libs/PersonalDetailOptionsListUtils';
 import type {OptionData} from '@libs/PersonalDetailOptionsListUtils/types';
-import {getLetterAvatarURLForName} from '@libs/UserAvatarUtils';
+import {getDefaultAvatarURL, getLetterAvatarURLForName, isDefaultAvatar} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -24,7 +24,7 @@ import type {PersonalDetails, Report} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 
 // The rule is disabled for this file as test data uses numeric keys that don't follow naming conventions
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
@@ -819,6 +819,21 @@ describe('PersonalDetailOptionsListUtils', () => {
 
                 // Then whitespace cannot create a second identity, while capitalization and initials stay intact
                 expect(typedGuest).toEqual(savedGuest);
+            });
+
+            it('gives a guest with no letters in the name the default avatar instead of the fallback icon', () => {
+                // Given a name made only of an emoji, which has no initials to build a letter avatar from
+                const name = '😀';
+
+                // When building the guest option
+                const guest = createNameOnlyAttendeeOption(name);
+                const source = guest.icons?.at(0)?.source;
+
+                // Then the avatar is the account's default avatar, the same one other accounts without a photo get
+                expect(getLetterAvatarURLForName(name)).toBeUndefined();
+                expect(source).not.toBe(FallbackAvatar);
+                expect(source).toBe(getDefaultAvatarURL({accountID: guest.accountID}));
+                expect(isDefaultAvatar(source)).toBe(true);
             });
 
             it('matches external attendees by name rather than their synthetic login', () => {

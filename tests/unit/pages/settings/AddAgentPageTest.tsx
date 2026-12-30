@@ -2,6 +2,7 @@ import {render} from '@testing-library/react-native';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {AGENT_AVATARS} from '@libs/Avatars/AgentAvatarCatalog';
@@ -160,21 +161,55 @@ jest.mock('@components/ScreenWrapper', () => {
     return MockScreenWrapper;
 });
 
+const mockScrollWithKeyboard = jest.fn();
+jest.mock('@hooks/useKeyboardDrivenScroll', () => jest.fn(() => mockScrollWithKeyboard));
+jest.mock('@hooks/useScrollOnKeyboardReopen', () => jest.fn(() => jest.fn()));
+
 let mockFormOnSubmit: ((values: {firstName: string; prompt: string; role?: ValueOf<typeof CONST.POLICY.ROLE>}) => void) | undefined;
+let mockShouldScrollChildToFocus: boolean | undefined;
 
 jest.mock('@components/Form/FormProvider', () => {
-    function MockFormProvider({children, onSubmit}: {children: React.ReactNode; onSubmit: (values: {firstName: string; prompt: string}) => void}) {
+    function MockFormProvider({
+        children,
+        onSubmit,
+        shouldScrollChildToFocus,
+    }: {
+        children: React.ReactNode;
+        onSubmit: (values: {firstName: string; prompt: string}) => void;
+        shouldScrollChildToFocus?: boolean;
+    }) {
         mockFormOnSubmit = onSubmit;
+        mockShouldScrollChildToFocus = shouldScrollChildToFocus;
         return children;
     }
     return MockFormProvider;
 });
 
 const mockInputWrapperProps = jest.fn<void, [{inputID: string; maxLength?: number}]>();
+const mockInputRefs: Record<string, unknown> = {};
+const mockInputOnFocus: Record<string, (() => void) | undefined> = {};
+const mockInputOnValueChange: Record<string, ((value: unknown) => void) | undefined> = {};
 
 jest.mock('@components/Form/InputWrapper', () => {
-    function MockInputWrapper({inputID, defaultValue, maxLength}: {inputID: string; defaultValue?: string; maxLength?: number}) {
+    function MockInputWrapper({
+        inputID,
+        defaultValue,
+        maxLength,
+        ref,
+        onFocus,
+        onValueChange,
+    }: {
+        inputID: string;
+        defaultValue?: string;
+        maxLength?: number;
+        ref?: unknown;
+        onFocus?: () => void;
+        onValueChange?: (value: unknown) => void;
+    }) {
         mockInputWrapperProps({inputID, maxLength});
+        mockInputRefs[inputID] = ref;
+        mockInputOnFocus[inputID] = onFocus;
+        mockInputOnValueChange[inputID] = onValueChange;
         return `${inputID}::${defaultValue ?? ''}`;
     }
     return MockInputWrapper;
@@ -230,6 +265,41 @@ describe('AddAgentPage', () => {
         jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: true, verifyAccountAndResume: mockVerifyAccountAndResume});
         mockAvatarOnPress = undefined;
         resolveOptimisticPersonalDetail = undefined;
+    });
+
+    it("keeps Android's own scroll to the focused input, for Tab and for a window shorter than the prompt", () => {
+        // Given the Build custom agent form, whose prompt leaves a window shorter than itself, e.g. landscape, to Android's own scroll to the caret
+        // When the page renders
+        renderAddAgentPage();
+
+        // Then the form keeps the default, so Android also brings the name, avatar, Role and Create agent into view on hardware Tab
+        expect(mockShouldScrollChildToFocus).toBeUndefined();
+    });
+
+    it('scrolls to the prompt again when Android reopens the keyboard without a new focus', () => {
+        // Given the Build custom agent form
+        renderAddAgentPage();
+
+        // When Back closes the keyboard and a tap on the still-focused prompt reopens it, which sends no focus event
+        const [promptRef, scrollToReopenedInput, isActive] = jest.mocked(useScrollOnKeyboardReopen).mock.lastCall ?? [];
+        scrollToReopenedInput?.(false);
+
+        // Then the prompt's own ref is watched, and the prompt goes to the keyboard-driven scroll again so Create agent is back above the keyboard
+        expect(isActive).toBe(true);
+        expect(promptRef).toBe(mockInputRefs.prompt);
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldIgnoreEarlierDrag: true, minVisibleHeight: 0});
+    });
+
+    it('brings the prompt back on typing, once the user dragged it away', () => {
+        // Given the Build custom agent form
+        renderAddAgentPage();
+        mockScrollWithKeyboard.mockClear();
+
+        // When the user types in the prompt, which sends no focus event
+        mockInputOnValueChange.prompt?.('New text');
+
+        // Then the prompt asks for a scroll that only runs after a drag, so typing in place leaves the form still
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldScrollOnlyAfterDrag: true, minVisibleHeight: 0});
     });
 
     it('renders page title', () => {

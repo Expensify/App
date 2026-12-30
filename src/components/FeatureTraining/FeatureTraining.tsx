@@ -2,13 +2,12 @@ import variables from '@styles/variables';
 
 import React, {useState} from 'react';
 
-import type {FeatureTrainingActionsValue, FeatureTrainingStateValue} from './context';
-import type {FeatureTrainingProps} from './types';
+import type FeatureTrainingProps from './types';
 
 import {FeatureTrainingActionsContext, FeatureTrainingStateContext} from './context';
 import useScrollableWrapper from './hooks/useScrollableWrapper';
 
-function FeatureTraining({onConfirm, onClose, onWillShowAgainChange, shouldUseScrollView = false, width = variables.featureTrainingModalWidth, children}: FeatureTrainingProps) {
+function FeatureTraining({onConfirm, onWillShowAgainChange, shouldUseScrollView = false, width = variables.featureTrainingModalWidth, children}: FeatureTrainingProps) {
     const [willShowAgain, setWillShowAgain] = useState(true);
     const {Wrapper, wrapperProps} = useScrollableWrapper({shouldUseScrollView, width});
 
@@ -22,29 +21,9 @@ function FeatureTraining({onConfirm, onClose, onWillShowAgainChange, shouldUseSc
         onConfirm?.(willShowAgain);
     };
 
-    const handleClose = () => onClose?.();
-
-    const stateValue: FeatureTrainingStateValue = {
-        willShowAgain,
-        shouldShowLoadingImmediatelyOnPress: undefined,
-        isCarousel: false,
-        currentPage: undefined,
-        pageCount: undefined,
-        isLastPage: undefined,
-        contentMinHeight: undefined,
-    };
-
-    const actionsValue: FeatureTrainingActionsValue = {
-        toggleWillShowAgain,
-        handleConfirm,
-        handleClose,
-        advance: undefined,
-        goBack: undefined,
-    };
-
     return (
-        <FeatureTrainingStateContext.Provider value={stateValue}>
-            <FeatureTrainingActionsContext.Provider value={actionsValue}>
+        <FeatureTrainingStateContext.Provider value={{willShowAgain}}>
+            <FeatureTrainingActionsContext.Provider value={{toggleWillShowAgain, handleConfirm}}>
                 <Wrapper {...wrapperProps}>{children}</Wrapper>
             </FeatureTrainingActionsContext.Provider>
         </FeatureTrainingStateContext.Provider>

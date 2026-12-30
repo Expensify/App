@@ -30,6 +30,7 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import Growl from '@libs/Growl';
 import Log from '@libs/Log';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
@@ -435,7 +436,7 @@ function clearCreateDomainAccountID() {
  * its own - the entry then carries no accountID or email and stays invisible in the list. No server call is performed.
  */
 function clearDomainFromFailedCreation(domainAccountID: number, adminRequesters?: Domain['domain_adminRequesters']) {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     return Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, isEmptyObject(adminRequesters) ? null : {domain_adminRequesters: adminRequesters});
 }
 
@@ -548,7 +549,7 @@ function requestDomainAdminship(domainAccountID: number, currentUserAccountID: n
             onyxMethod: Onyx.METHOD.MERGE,
             key: domainKey,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[currentUserAccountID]: 'read'},
             },
         },
@@ -579,7 +580,7 @@ function requestDomainAdminship(domainAccountID: number, currentUserAccountID: n
                   onyxMethod: Onyx.METHOD.MERGE,
                   key: domainKey,
                   value: {
-                      // eslint-disable-next-line @typescript-eslint/naming-convention
+                      // eslint-disable-next-line hosted/naming-convention
                       domain_adminRequesters: {[currentUserAccountID]: null},
                   },
               },
@@ -864,7 +865,7 @@ function approveDomainAdminshipRequest(domainAccountID: number, accountID: numbe
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[accountID]: null},
             },
         },
@@ -939,7 +940,7 @@ function approveDomainAdminshipRequest(domainAccountID: number, accountID: numbe
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[accountID]: 'read'},
             },
         },
@@ -1102,7 +1103,7 @@ function declineDomainAdminshipRequest(domainAccountID: number, accountID: numbe
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[accountID]: null},
             },
         },
@@ -1561,7 +1562,7 @@ function closeUserAccount(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[targetAccountID]: null},
             },
         },
@@ -2271,10 +2272,7 @@ function exportMembersToCSV(domainAccountID: number, onDownloadFailed: () => voi
 
     const fileName = 'DomainMembers.csv';
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(getCommandURL({command: WRITE_COMMANDS.EXPORT_DOMAIN_MEMBERS_CSV}), finalParameters);
 
     fileDownload(translate, getCommandURL({command: WRITE_COMMANDS.EXPORT_DOMAIN_MEMBERS_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }
@@ -2646,7 +2644,7 @@ function setDefaultSecurityGroup(domainAccountID: number, groupID: string, previ
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             // backend API uses snake_case for domain_defaultSecurityGroupID
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             value: {domain_defaultSecurityGroupID: groupID},
         },
         {
@@ -2674,7 +2672,7 @@ function setDefaultSecurityGroup(domainAccountID: number, groupID: string, previ
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             // backend API uses snake_case for domain_defaultSecurityGroupID
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             value: {domain_defaultSecurityGroupID: previousGroupID},
         },
         {
@@ -2757,7 +2755,7 @@ function createDomainSecurityGroup(domainAccountID: number, newSecurityGroup: Do
             value: {
                 [SECURITY_GROUP_KEY]: newSecurityGroup,
                 // backend API uses snake_case for domain_defaultSecurityGroupID
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 ...(shouldSetAsDefaultGroup && {domain_defaultSecurityGroupID: groupID}),
             } as PrefixedRecord<typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, DomainSecurityGroup>,
         },
@@ -2798,7 +2796,7 @@ function createDomainSecurityGroup(domainAccountID: number, newSecurityGroup: Do
             value: {
                 [SECURITY_GROUP_KEY]: newSecurityGroup,
                 // backend API uses snake_case for domain_defaultSecurityGroupID
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 ...(shouldSetAsDefaultGroup && {domain_defaultSecurityGroupID: previousDefaultGroupID}),
             } as PrefixedRecord<typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, DomainSecurityGroup>,
         },

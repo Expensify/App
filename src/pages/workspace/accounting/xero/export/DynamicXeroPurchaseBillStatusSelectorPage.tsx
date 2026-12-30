@@ -1,8 +1,8 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
-import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -59,7 +59,7 @@ function DynamicXeroPurchaseBillStatusSelectorPage({policy}: WithPolicyConnectio
 
     const selectPurchaseBillStatus = (row: MenuListItem) => {
         if (isEmpty(config?.export?.billStatus)) {
-            return;
+            return false;
         }
         if (row.value !== invoiceStatus && policyID) {
             updateXeroExportBillStatus(
@@ -74,13 +74,16 @@ function DynamicXeroPurchaseBillStatusSelectorPage({policy}: WithPolicyConnectio
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(data, selectPurchaseBillStatus);
+
     return (
         <SelectionScreen
             displayName="XeroPurchaseBillStatusSelectorPage"
             title="workspace.xero.invoiceStatus.label"
             headerContent={headerContent}
-            data={data}
-            onSelectRow={(selection: SelectorType) => selectPurchaseBillStatus(selection as MenuListItem)}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}

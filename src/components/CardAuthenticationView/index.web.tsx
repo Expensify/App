@@ -11,15 +11,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import type CardAuthenticationViewProps from './types';
+
 const SECURE_ORIGIN = new URL(CONFIG.EXPENSIFY.SECURE_EXPENSIFY_URL).origin;
-
-type CardAuthenticationViewProps = {
-    /** Called when the iframe reports the 3DS challenge finished, regardless of outcome — the message carries no success/failure flag. */
-    onAuthenticationComplete: () => void;
-
-    /** Called after onAuthenticationComplete to close the surface owning this view. */
-    onClose: () => void;
-};
 
 function CardAuthenticationView({onAuthenticationComplete, onClose}: CardAuthenticationViewProps) {
     const styles = useThemeStyles();

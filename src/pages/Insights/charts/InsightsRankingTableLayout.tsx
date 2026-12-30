@@ -70,13 +70,10 @@ type InsightsRankingTableLayoutHeaderProps = {
 
     /** Whether the page compares against the previous period, which adds the change column */
     isComparingPreviousPeriod: boolean;
-
-    /** Puts the change column right after the count it compares, rather than last */
-    shouldShowChangeAfterCount?: boolean;
 };
 
 /** The column headers, which only the wide layout shows */
-function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparingPreviousPeriod, shouldShowChangeAfterCount = false}: InsightsRankingTableLayoutHeaderProps) {
+function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparingPreviousPeriod}: InsightsRankingTableLayoutHeaderProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {cardPaddingHorizontal} = useLayoutSpacing();
@@ -89,7 +86,7 @@ function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparin
 
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowLayout);
     const headerLabelStyle = [styles.tableHeaderContentHeight, styles.pv2];
-    const columns = getRankingTableColumns(shouldShowChangeAfterCount && isComparingPreviousPeriod);
+    const columns = getRankingTableColumns(isComparingPreviousPeriod);
     const valueHeader = (
         <View
             style={[styles.insightsRankingTableNumberColumn, styles.alignItemsEnd]}
@@ -105,7 +102,7 @@ function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparin
     );
     const changeHeader = isComparingPreviousPeriod && (
         <View
-            style={[styles.insightsRankingTableChangeColumn, shouldShowChangeAfterCount && styles.alignItemsStart]}
+            style={styles.insightsRankingTableChangeColumn}
             {...getColumnHeaderAccessibilityProps(isTableSemanticsEnabled, false, false, undefined, columns.CHANGE)}
         >
             <SortableHeaderLabel
@@ -157,9 +154,8 @@ function InsightsRankingTableLayoutHeader({tableSpec, countDimension, isComparin
                     innerContainerStyle={headerLabelStyle}
                 />
             </View>
-            {shouldShowChangeAfterCount && changeHeader}
+            {changeHeader}
             {valueHeader}
-            {!shouldShowChangeAfterCount && changeHeader}
         </View>
     );
 }

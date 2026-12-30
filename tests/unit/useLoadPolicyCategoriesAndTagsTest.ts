@@ -449,3 +449,69 @@ describe.each(hooks)('$name with several pickers', ({usePicker, getIsLoading, ge
         });
     });
 });
+
+describe('useLoadPolicyTags across picker sessions', () => {
+    const LOADING_STATE_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}${POLICY_ID}` as const;
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        mockOpenPolicyTagsPage.mockClear();
+        await Onyx.clear();
+        await setCurrentUserRole(CONST.POLICY.ROLE.ADMIN);
+    });
+
+    it('retries on a new open session even if the closing picker was still mounted', async () => {
+        // Given a picker whose first read fails while its policy stays subscribed.
+        const {result, rerender} = renderHook(({pickerSessionKey}) => useLoadPolicyTags(POLICY_ID, {pickerSessionKey}), {initialProps: {pickerSessionKey: 1}});
+        await waitFor(() => expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(1));
+        await Onyx.merge(LOADING_STATE_KEY, {isLoading: true});
+        await waitForBatchedUpdates();
+        await Onyx.merge(LOADING_STATE_KEY, {isLoading: false});
+        await waitFor(() => expect(result.current.isLoadingPolicyTags).toBe(false));
+        expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(1);
+
+        // When the picker reopens before its dismissal callback can disable loading.
+        rerender({pickerSessionKey: 2});
+
+        // Then the new session retries the failed read.
+        await waitFor(() => expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(2));
+    });
+
+    it('does not duplicate a read when a picker reopens before Onyx shows it loading', async () => {
+        // Given the picker sent a read but its optimistic loading state has not reached Onyx.
+        const {rerender} = renderHook(({pickerSessionKey, shouldLoadTags}) => useLoadPolicyTags(POLICY_ID, {pickerSessionKey, shouldLoadTags}), {
+            initialProps: {pickerSessionKey: 1, shouldLoadTags: true},
+        });
+        await waitFor(() => expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(1));
+
+        // When the picker finishes closing and opens again before the loading state arrives.
+        rerender({pickerSessionKey: 1, shouldLoadTags: false});
+        rerender({pickerSessionKey: 2, shouldLoadTags: true});
+        await waitForBatchedUpdates();
+
+        // Then the original pending read still guards against a duplicate.
+        expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears a disconnected read while closed and retries only after reopening', async () => {
+        // Given the picker started a read that was cut off while loading.
+        const {rerender} = renderHook(({shouldLoadTags}) => useLoadPolicyTags(POLICY_ID, {shouldLoadTags}), {initialProps: {shouldLoadTags: true}});
+        await waitFor(() => expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(1));
+        await Onyx.merge(LOADING_STATE_KEY, {isLoading: true});
+        await waitForBatchedUpdates();
+        act(() => setForceOffline(true));
+
+        // When the network reconnects with the picker closed.
+        rerender({shouldLoadTags: false});
+        act(() => setForceOffline(false));
+        await waitForBatchedUpdates();
+        expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(1);
+
+        // Then reopening can send a fresh request rather than waiting on the disconnected one.
+        rerender({shouldLoadTags: true});
+        await waitFor(() => expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(2));
+    });
+});
