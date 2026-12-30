@@ -6,8 +6,6 @@ import type {SearchResultsContextValue, SelectedTransactions} from '@components/
 
 import useCanMoveSelectedTransactions from '@hooks/useCanMoveSelectedTransactions';
 
-import initOnyxDerivedValues from '@userActions/OnyxDerived';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchResults} from '@src/types/onyx';
@@ -94,7 +92,6 @@ function renderUseCanMoveSelectedTransactions(currentSearchResults: SearchResult
 describe('useCanMoveSelectedTransactions', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
-        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {

@@ -423,7 +423,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                         },
                     });
                     await waitForBatchedUpdates();
-                    const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                    const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
                     const cardTransaction = {
                         ...moneyRequestTransaction,
                         managedCard: true,
