@@ -14,13 +14,14 @@ type Auth = {
 };
 
 type AppleID = {
-    auth: Auth;
+    // Apple's script sets this last, so it is missing when the script fails part way through
+    auth?: Auth;
 };
 
 declare global {
     // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
     interface Window {
-        AppleID: AppleID;
+        AppleID?: AppleID;
         appleAuthScriptLoaded: boolean;
     }
 }
