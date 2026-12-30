@@ -382,7 +382,8 @@ describe('TroubleshootPage switch to Classic after a cache reset on web', () => 
     });
 
     it('disables the entry while the cleared NVP is still loading', () => {
-        // Given the NVP cleared by the reset and OpenApp still loading
+        // Given the NVP cleared by the reset and OpenApp still loading, so the account may turn out to be locked to New Expensify
+        // When the page renders
         render(React.createElement(TroubleshootPage));
 
         // Then the entry cannot be pressed, so no survey page is chosen from unresolved data
@@ -406,12 +407,14 @@ describe('TroubleshootPage switch to Classic after a cache reset on web', () => 
     });
 
     it('keeps the entry enabled when OpenApp finishes without an NVP', () => {
-        // Given a Classic user whose NVP is absent after loading
+        // Given a Classic user whose NVP is absent after loading, which means the account has no lock rather than unresolved data
         isLoadingApp = false;
         render(React.createElement(TroubleshootPage));
 
-        // Then the entry works and opens the quick-tips confirm page
+        // When the user taps the entry
         fireEvent.press(screen.getByRole('button', {name: goToClassicButtonName}), PRESS_EVENT);
+
+        // Then the quick-tips confirm page opens, because waiting for an NVP that never arrives would block the user for good
         expect(createDynamicRoute).toHaveBeenCalledWith(DYNAMIC_ROUTES.EXIT_SURVEY_CONFIRM.path);
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
     });

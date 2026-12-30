@@ -100,10 +100,18 @@ describe('Exit survey switch to Classic', () => {
     });
 
     it('turns off the Ctrl+Enter shortcut on the reason page for a locked account only', async () => {
+        // Given an account locked to New Expensify, which could submit the survey with the shortcut even though the button is disabled
+        // When it opens the reason page
         await renderPage(DynamicExitSurveyReasonPage, LOCKED_ACCOUNT);
+
+        // Then the shortcut is off, because it would send the switch that the button blocks
         expect(isSubmitShortcutActive()).toBe(false);
 
+        // Given an account that may go back to Classic
+        // When it opens the reason page
         await renderPage(DynamicExitSurveyReasonPage, UNLOCKED_ACCOUNT);
+
+        // Then the shortcut still submits the survey, because only accounts that can't switch should lose it
         expect(isSubmitShortcutActive()).toBe(true);
     });
 });

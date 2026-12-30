@@ -17,6 +17,7 @@ import {useEffect, useState} from 'react';
 import useEnvironment from './useEnvironment';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
+import useOnyxState from './useOnyxState';
 import useOpenClassic from './useOpenClassic';
 
 type UseSwitchToClassicOptions = {
@@ -39,12 +40,13 @@ function useSwitchToClassic({shouldDismissModal = false}: UseSwitchToClassicOpti
     const {translate} = useLocalize();
     const openClassic = useOpenClassic();
     const {isDevelopment} = useEnvironment();
-    const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
-    const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
 
     // The server accepts a switch from an account locked to New Expensify, so the same rule that hides the Troubleshoot entry is checked before sending one
-    const isLoadingTryNewDot = isTryNewDotLoading(tryNewDot, false, isLoadingApp);
-    const canSwitchToClassic = !isLoadingTryNewDot && !shouldHideOldAppRedirect(tryNewDot, isLoadingTryNewDot, CONFIG.IS_HYBRID_APP, isDevelopment);
+    const canSwitchToClassic = useOnyxState((state) => {
+        const tryNewDot = state[ONYXKEYS.NVP_TRY_NEW_DOT];
+        const isLoadingTryNewDot = isTryNewDotLoading(tryNewDot, false, state[ONYXKEYS.IS_LOADING_APP]);
+        return !isLoadingTryNewDot && !shouldHideOldAppRedirect(tryNewDot, isLoadingTryNewDot, CONFIG.IS_HYBRID_APP, isDevelopment);
+    });
 
     // Only the request started on this screen can open Classic or show an error here, so a switch from another tab doesn't act on it
     const [pendingRequestID, setPendingRequestID] = useState<string>();
