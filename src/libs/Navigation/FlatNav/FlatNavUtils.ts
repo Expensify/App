@@ -61,7 +61,7 @@ const ACCOUNTING_SUBTAB_DEFINITIONS: readonly AccountingSubtabDefinition[] = [
         id: FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS,
         translationPath: 'search.tabs.exceptions',
         iconName: 'Exclamation',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.MISSING_CODING],
     },
     {
         id: FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT,
@@ -80,21 +80,14 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         id: FLAT_NAV.SECTION.EXPENSES,
         translationPath: 'search.tabs.expenses',
         iconName: 'ReceiptMultiple',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.REJECTED, CONST.SEARCH.SEARCH_KEYS.HELD],
         rowSearchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
     },
     {
         id: FLAT_NAV.SECTION.REPORTS,
         translationPath: 'common.reports',
         iconName: 'Document',
-        searchKeys: [
-            CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
-            CONST.SEARCH.SEARCH_KEYS.SUBMIT,
-            CONST.SEARCH.SEARCH_KEYS.APPROVE,
-            CONST.SEARCH.SEARCH_KEYS.PAY,
-            CONST.SEARCH.SEARCH_KEYS.REJECTED,
-            CONST.SEARCH.SEARCH_KEYS.HELD,
-        ],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY],
         rowSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS,
     },
     {
