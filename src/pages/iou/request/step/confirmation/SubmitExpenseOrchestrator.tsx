@@ -207,7 +207,6 @@ function SubmitExpenseOrchestrator({
     const buildNavigationSnapshot = (rootState: ReturnType<typeof navigationRef.getRootState>): SubmitNavigationSnapshot => {
         const isPreInserted = Navigation.getIsFullscreenPreInsertedUnderRHP();
         return {
-            isInvoice: iouType === CONST.IOU.TYPE.INVOICE,
             isPreInserted,
             isReportPreInserted: isPreInserted && Navigation.getPreInsertedFullscreenRouteName() === NAVIGATORS.REPORTS_SPLIT_NAVIGATOR,
             isFromGlobalCreate: isFromGlobalCreateForNavigation,

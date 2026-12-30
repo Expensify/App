@@ -71,9 +71,7 @@ function getSubmitExpensePreMountDestinationRoute({
     const isReportBoundGlobalCreate = iouType === CONST.IOU.TYPE.PAY || iouType === CONST.IOU.TYPE.SPLIT;
     // Never pre-insert the self-DM report for a LOOKING_AROUND self-DM create - it routes to Search, and pre-inserting would
     // strand the user on the self-DM. Scoped to isSelfDMDestination so other destinations still get pre-inserted.
-    // Invoice submission resolves its own chat using the receiver and sender workspace, not the generic expense destination.
     const canUseReportPreInsert =
-        iouType !== CONST.IOU.TYPE.INVOICE &&
         !shouldPreInsertSearch &&
         !(isFromGlobalCreate && isLookingAroundUser && isSelfDMDestination) &&
         (isReportTopmostSplitNavigator() || (!isSearchTopmostFullScreenRoute() && (isCreatingTrackExpense || isSelfDMDestination || isReportBoundGlobalCreate || !isFromGlobalCreate)));
