@@ -9715,7 +9715,7 @@ describe('PolicyUtils', () => {
                 expect(findVendorByID(policy, 'iv-1')).toEqual({id: 'iv-1', name: 'Acme Intacct', currency: '', email: ''});
             });
 
-            it('reads the vendors of a connection once per policy for expenses whose vendor is not in the active list', () => {
+            it('reads the vendors of a connection once per connection for expenses whose vendor is not in the active list', () => {
                 // Given a workspace that matches vendors on QBO and still holds the Zoho Books vendors of older expenses,
                 // which count how many times their first vendor is read
                 let firstVendorReadCount = 0;
@@ -9751,7 +9751,7 @@ describe('PolicyUtils', () => {
                 expect(names).toEqual(['Old Vendor', 'Other Old Vendor', undefined, 'Acme', 'Old Vendor']);
                 expect(firstVendorReadCount).toBe(1);
 
-                // And a sync that saves a new policy object is read again
+                // And a sync that saves a new connection object is read again
                 const syncedPolicy = createMock<Policy>({
                     ...policy,
                     connections: {
