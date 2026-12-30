@@ -5,7 +5,7 @@ import {RequestError} from '@octokit/request-error';
 
 import type {InternalOctokit} from '../../.github/libs/GithubUtils';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import CONST from '../../.github/libs/CONST';
 import GithubUtils from '../../.github/libs/GithubUtils';
 

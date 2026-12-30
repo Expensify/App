@@ -39,7 +39,8 @@ import {
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import runWithLoading from '@libs/runWithLoading';
-import {getSubmitBlockReason, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason} from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {retractReport, setPreferredReportSubmissionMethod, submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -179,7 +180,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
 
         const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
         if (submitBlockReason) {
-            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, transactions);
             return;
         }
 

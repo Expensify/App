@@ -14,7 +14,7 @@ const VALID_PROPOSAL_BODY = [
     'Some solution',
 ].join('\n');
 
-/* eslint-disable @typescript-eslint/naming-convention -- these match GitHub's REST API field names */
+/* eslint-disable hosted/naming-convention -- these match GitHub's REST API field names */
 type CommentOverrides = Partial<{id: number; body: string; login: string; type: string; created_at: string; html_url: string; node_id: string}>;
 
 function makeComment(overrides: CommentOverrides = {}): ProposalComment {
@@ -29,7 +29,7 @@ function makeComment(overrides: CommentOverrides = {}): ProposalComment {
     };
 }
 
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 export {VALID_PROPOSAL_BODY, makeComment};
 export type {CommentOverrides};

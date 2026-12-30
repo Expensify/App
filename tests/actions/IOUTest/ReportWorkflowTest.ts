@@ -7,11 +7,21 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransactionsAndViolations';
 
 import {putOnHold} from '@libs/actions/IOU/Hold';
-import {addReportApprover, approveMoneyRequest, getReportOriginalCreationTimestamp, retractReport, submitReport, unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
+import {
+    addReportApprover,
+    approveMoneyRequest,
+    assignReportToMe,
+    getReportOriginalCreationTimestamp,
+    retractReport,
+    submitReport,
+    unapproveExpenseReport,
+} from '@libs/actions/IOU/ReportWorkflow';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, deleteWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
 import {submitMoneyRequestOnSearch} from '@libs/actions/Search';
+import {WRITE_COMMANDS} from '@libs/API/types';
+import {getLatestErrorMessageField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage, isSubmittedAction} from '@libs/ReportActionsUtils';
 import getReportPreviewAction from '@libs/ReportPreviewActionUtils';
@@ -34,10 +44,12 @@ import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
+import {resetQueue} from '@src/libs/Network/SequentialQueue';
 import {generateAccountID} from '@src/libs/UserUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Policy, Report, ReportAction, ReportNameValuePairs, TransactionViolation, TransactionViolations} from '@src/types/onyx';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
 import type {ReportActions, ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
 import type {AnyOnyxData} from '@src/types/onyx/Request';
@@ -68,6 +80,7 @@ import {
     getRequiredOnyxUpdates,
     getRequiredWriteCall,
     localeCompare,
+    translateLocal,
 } from '../../utils/TestHelper';
 import {isObject} from '../../utils/typeGuards';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
@@ -5076,6 +5089,92 @@ describe('actions/IOU/ReportWorkflow', () => {
                     errors: null,
                 }),
             );
+        });
+    });
+
+    describe('failed approver change', () => {
+        const newApproverAccountID = 4;
+        const policy = createRandomPolicy(1);
+        const report: Report = {
+            ...createRandomReport(1, undefined),
+            reportID: 'failed-approver-change-report',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: policy.id,
+            managerID: CARLOS_ACCOUNT_ID,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+
+        // Earlier tests can leave a request waiting for a response, which would hold up the ones sent here
+        beforeEach(() => resetQueue());
+
+        it.each([
+            {
+                name: 'bypassing the approvers',
+                expectedManagerID: RORY_ACCOUNT_ID,
+                changeApprover: () => assignReportToMe(report, RORY_ACCOUNT_ID, RORY_EMAIL, policy, false, false, false, formatPhoneNumber, undefined),
+            },
+            {
+                name: 'adding an approver',
+                expectedManagerID: newApproverAccountID,
+                changeApprover: () =>
+                    addReportApprover({
+                        report,
+                        newApproverEmail: 'new-approver@expensifail.com',
+                        newApproverAccountID,
+                        accountID: RORY_ACCOUNT_ID,
+                        email: RORY_EMAIL,
+                        policy,
+                        rules: undefined,
+                        hasViolations: false,
+                        isASAPSubmitBetaEnabled: false,
+                        isTrackIntentUser: false,
+                        formatPhoneNumber,
+                    }),
+            },
+        ])('restores the approver and shows an error on the action when $name fails', async ({expectedManagerID, changeApprover}) => {
+            const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const;
+
+            // Given a submitted report and a server that will reject the change
+            await Onyx.set(reportKey, report);
+            mockFetch.pause();
+            mockFetch.fail();
+
+            // When the approver is changed, the action shows before the server answers
+            changeApprover();
+            await waitForBatchedUpdates();
+            expect((await getOnyxValue(reportKey))?.managerID).toBe(expectedManagerID);
+            expect(Object.values((await getOnyxValue(reportActionsKey)) ?? {})).toHaveLength(1);
+
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the approver is restored and the action has an error, because without one it would look like the change went through
+            expect((await getOnyxValue(reportKey))?.managerID).toBe(CARLOS_ACCOUNT_ID);
+            const reportAction = Object.values((await getOnyxValue(reportActionsKey)) ?? {}).at(0);
+            expect(Object.values(reportAction?.errors ?? {})).toEqual([translateLocal('iou.error.other')]);
+        });
+
+        it('shows the reason the server gives instead of the generic error', async () => {
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const;
+            const serverError = "You don't have permission to change the approver on this report.";
+
+            // Given a server that rejects the change and puts the reason on the action, timestamped after the request was made
+            const serverErrorKey = DateUtils.getMicroseconds() + CONST.MICROSECONDS_PER_MS * CONST.MILLISECONDS_PER_SECOND;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            mockFetch.mockAPICommand(WRITE_COMMANDS.ASSIGN_REPORT_TO_ME, ({reportActionID}) => ({
+                jsonCode: CONST.JSON_CODE.BAD_REQUEST,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: reportActionsKey, value: {[reportActionID]: {errors: {[serverErrorKey]: serverError}}}}],
+            }));
+
+            // When the user bypasses the approvers
+            assignReportToMe(report, RORY_ACCOUNT_ID, RORY_EMAIL, policy, false, false, false, formatPhoneNumber, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the server's reason is the error shown, because it tells the user why the change failed
+            const reportAction = Object.values((await getOnyxValue(reportActionsKey)) ?? {}).at(0);
+            const errors: Errors = Object.fromEntries(Object.entries(reportAction?.errors ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+            expect(Object.values(getLatestErrorMessageField({errors}))).toEqual([serverError]);
         });
     });
 

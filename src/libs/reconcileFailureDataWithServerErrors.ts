@@ -58,6 +58,43 @@ function reconcileErrorsField(record: Record<string, unknown>, serverError: stri
     return rest;
 }
 
+function replaceVendorCreationErrorsWithServerMessage<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, serverMessage: string): Array<OnyxUpdate<TKey>> {
+    return failureData.map((update) => {
+        const value: unknown = update.value;
+        if (!isRecord(value)) {
+            return update;
+        }
+
+        if (update.key.startsWith(ONYXKEYS.COLLECTION.POLICY_VENDORS)) {
+            const nextVendors = Object.fromEntries(
+                Object.entries(value).map(([vendorID, vendor]) => {
+                    if (!isRecord(vendor) || !isRecord(vendor.errors)) {
+                        return [vendorID, vendor];
+                    }
+                    return [vendorID, {...vendor, errors: Object.fromEntries(Object.keys(vendor.errors).map((errorKey) => [errorKey, serverMessage]))}];
+                }),
+            );
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Only the error messages on failed vendor rows change, so the policyVendors update shape stays intact.
+            return {...update, value: nextVendors} as OnyxUpdate<TKey>;
+        }
+
+        if (update.key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) && isRecord(value.errorFields) && isRecord(value.errorFields.vendor)) {
+            const nextVendorErrors = Object.fromEntries(Object.keys(value.errorFields.vendor).map((errorKey) => [errorKey, serverMessage]));
+            const nextValue = {
+                ...value,
+                errorFields: {
+                    ...value.errorFields,
+                    vendor: nextVendorErrors,
+                },
+            };
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Only errorFields.vendor changes, so the transaction update shape stays intact.
+            return {...update, value: nextValue} as OnyxUpdate<TKey>;
+        }
+
+        return update;
+    });
+}
+
 function replaceEditActionErrorsWithServerError<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, responseOnyxData: Array<OnyxUpdate<TKey>>): Array<OnyxUpdate<TKey>> {
     const serverError = responseOnyxData
         .map((update) => {
@@ -92,8 +129,18 @@ function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
     command: string | undefined,
     failureData: Array<OnyxUpdate<TKey>>,
     responseOnyxData: Array<OnyxUpdate<TKey>> | undefined,
+    responseMessage?: string,
 ): Array<OnyxUpdate<TKey>> {
-    if (!command || !responseOnyxData?.length) {
+    if (!command) {
+        return failureData;
+    }
+
+    if (command === WRITE_COMMANDS.CREATE_POLICY_VENDOR) {
+        const trimmedMessage = responseMessage?.trim();
+        return trimmedMessage ? replaceVendorCreationErrorsWithServerMessage(failureData, trimmedMessage) : failureData;
+    }
+
+    if (!responseOnyxData?.length) {
         return failureData;
     }
 
