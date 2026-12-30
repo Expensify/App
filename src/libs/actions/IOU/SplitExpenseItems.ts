@@ -463,16 +463,15 @@ function initSplitExpenseItemData(
  */
 function initDraftSplitExpenseDataForEdit(
     draftTransaction: OnyxEntry<OnyxTypes.Transaction>,
+    originalTransaction: OnyxEntry<OnyxTypes.Transaction>,
     splitExpenseTransactionID: string,
     reportID: string,
     transactionID?: string,
-    fallbackOriginalTransaction?: OnyxEntry<OnyxTypes.Transaction>,
 ) {
     if (!draftTransaction || !splitExpenseTransactionID) {
         return;
     }
     const originalTransactionID = draftTransaction?.comment?.originalTransactionID;
-    const originalTransaction = getAllTransactions()?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`] ?? fallbackOriginalTransaction;
     const splitTransactionData = draftTransaction?.comment?.splitExpenses?.find((item) => item.transactionID === splitExpenseTransactionID);
 
     const editTransactionID = transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
@@ -936,6 +935,7 @@ function resetSplitExpensesByDateRange({
 
 function removeSplitExpenseField(
     draftTransaction: OnyxEntry<OnyxTypes.Transaction>,
+    originalTransaction: OnyxEntry<OnyxTypes.Transaction>,
     splitExpenseTransactionID: string,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     frozenSplitsContext?: FrozenSplitsContext,
@@ -955,7 +955,6 @@ function removeSplitExpenseField(
     const total = getAmount(draftTransaction, undefined, undefined, true, true);
     const currency = getCurrency(draftTransaction);
 
-    const originalTransaction = getAllTransactions()?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`];
     const isDistanceRequest = originalTransaction && isDistanceRequestTransactionUtils(originalTransaction);
     let redistributedSplitExpenses = splitExpenses;
 

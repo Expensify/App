@@ -2,6 +2,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -62,15 +63,13 @@ function CertiniaDefaultVendorPage({policy}: WithPolicyConnectionsProps) {
     );
 
     const selectVendor = (row: VendorListItem) => {
-        const isAlreadySelected = row.value === exportConfig?.vendorAccount || (!row.value && !exportConfig?.vendorAccount);
-        if (isAlreadySelected) {
-            return;
-        }
         if (policyID) {
             updateFinancialForceDefaultVendor(policyID, row.value, exportConfig?.vendorAccount ?? null);
         }
         Navigation.goBack(backPath);
     };
+
+    const draft = useAccountingSelectionDraft(dataOptions, selectVendor);
 
     return (
         <SelectionScreen
@@ -78,9 +77,9 @@ function CertiniaDefaultVendorPage({policy}: WithPolicyConnectionsProps) {
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="CertiniaDefaultVendorPage"
-            data={dataOptions}
-            onSelectRow={selectVendor}
-            shouldSingleExecuteRowSelect
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={exportConfig?.vendorAccount}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             title="workspace.accounting.defaultVendor"

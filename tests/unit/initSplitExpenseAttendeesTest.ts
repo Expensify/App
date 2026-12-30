@@ -142,7 +142,7 @@ describe('initSplitExpense', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining(original.transactionID));
 
         // When an existing split is opened in the detail editor without its original in live Onyx.
-        initDraftSplitExpenseDataForEdit(draft, 'search-child1', 'search-report', undefined, original);
+        initDraftSplitExpenseDataForEdit(draft, original, 'search-child1', 'search-report');
         await waitForBatchedUpdates();
 
         // Then its currency and amount are preserved instead of silently defaulting to USD.

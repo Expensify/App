@@ -1381,8 +1381,8 @@ function createFilteredOptionList(
         // Money-request previews format amounts with this function; the provider memoizes it on the
         // currency list and locale, so a new reference signals the formatting inputs changed.
         options.convertToDisplayString,
-        // The RAM_ONLY_SORTED_REPORT_ACTIONS derived value produces a new object on every recompute,
-        // so its reference signals that the underlying report actions changed.
+        // useSortedReportActionsData keeps these references until a report's sorted actions change,
+        // so a new reference signals that the underlying report actions changed.
         sortedActions,
         transactionThreadIDs,
         lastActions,
@@ -1768,7 +1768,6 @@ function optionsOrderAndGroupBy<T = SearchOptionData>(
 
         for (let i = 0; i < separators.length; i++) {
             if (separators[i](option)) {
-                // eslint-disable-next-line rulesdir/prefer-at
                 targetHeap = heaps[i];
                 break; // Early exit on first match
             }
@@ -2555,7 +2554,7 @@ function getValidOptions(
     const {includeP2P = true, shouldBoldTitleByDefault = true, includeDomainEmail = false, shouldShowGBR = false, ...getValidReportsConfig} = config;
 
     // Get valid recent reports:
-    let recentReportOptions: Array<SearchOption<Report>> = [];
+    let recentReportOptions: SearchOptionData[] = [];
     let workspaceChats: Array<SearchOption<Report>> = [];
     let selfDMChat: SearchOptionData | undefined;
     let hasMore = false;
@@ -2626,8 +2625,9 @@ function getValidOptions(
         const comparator = activePolicyID ? (report: SearchOption<Report>) => `${isDefaultWorkspaceChat(report) ? 1 : 0}_${recentReportComparator(report)}` : recentReportComparator;
 
         let selfDMChats: Array<SearchOption<Report>>;
+        let recentReports: Array<SearchOption<Report>>;
         const groupedOptions = optionsOrderAndGroupBy([isSelfDMChat, isWorkspaceChat], options.reports, comparator, maxElements, filteringFunction);
-        [selfDMChats, workspaceChats, recentReportOptions] = groupedOptions.options;
+        [selfDMChats, workspaceChats, recentReports] = groupedOptions.options;
 
         hasMore = hasMore || groupedOptions.hasMore;
 
@@ -2666,10 +2666,10 @@ function getValidOptions(
         }
 
         if (maxRecentReportElements) {
-            recentReportOptions = recentReportOptions.splice(0, maxRecentReportElements);
+            recentReports = recentReports.splice(0, maxRecentReportElements);
         }
         recentReportOptions = prepareReportOptionsForDisplay(
-            recentReportOptions,
+            recentReports,
             policiesCollection,
             isOfflineNetworkState,
             {
@@ -2737,8 +2737,7 @@ function getValidOptions(
             recentReportOptions = recentReportOptions.filter((report) => !report.reportID || !reportIDsToExclude.has(report.reportID));
         }
     } else if (recentAttendees && recentAttendees?.length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- recent attendees are attendee options, not report options, but Options has one list type for both; splitting it changes every consumer of Options
-        recentReportOptions = filterReports(recentAttendees as SearchOptionData[], searchTerms, translate) as Array<SearchOption<Report>>;
+        recentReportOptions = filterReports(recentAttendees, searchTerms, translate);
 
         // Only cap the recent attendees when there's no active search. During a search we surface every match, since
         // all recent attendees are excluded from "Contacts" and capped-off matches would otherwise vanish from the list.
@@ -3115,7 +3114,10 @@ function getHeaderMessageForNonUserList(translate: LocalizedTranslate, hasSelect
     return '';
 }
 
-function getNoneOption(searchValue: string, isSelected: boolean, translate: LocalizedTranslate) {
+/**
+ * @param value - what choosing "None" saves. It is empty unless "None" sets a value of its own instead of clearing the selection.
+ */
+function getNoneOption(searchValue: string, isSelected: boolean, translate: LocalizedTranslate, value = '') {
     const noneText = translate('common.none');
     if (!noneText.toLowerCase().includes(searchValue.toLowerCase())) {
         return [];
@@ -3126,7 +3128,7 @@ function getNoneOption(searchValue: string, isSelected: boolean, translate: Loca
             text: noneText,
             keyForList: CONST.SEARCH.NONE_OPTION_KEY,
             isSelected,
-            value: '',
+            value,
         },
     ];
 }

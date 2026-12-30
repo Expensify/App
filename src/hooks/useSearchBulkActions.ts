@@ -1496,7 +1496,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             // split child triggers updateSplitTransactions (e.g. reverse-split) instead of a
             // bare deleteMoneyRequest.
             if (transactionIDsToDelete.length > 0) {
-                deleteTransactionsFromHook(transactionIDsToDelete, duplicateTransactions, duplicateTransactionViolations, hash, undefined, fullyDeletedGroupKeys);
+                deleteTransactionsFromHook(transactionIDsToDelete, duplicateTransactions, duplicateTransactionViolations, hash, fullyDeletedGroupKeys);
             }
 
             // Whole-report deletions keep their existing path.
@@ -1744,7 +1744,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 payReportsViaABA(
                     reportIDs.map((reportID) => ({reportID, ownerAccountID: getReportFromSearchSnapshot(reportID, searchData, allReports)?.ownerAccountID})),
                     bulkPayPolicy,
-                    bankPaySkippedReportsByID.size > 0 ? {onPaid: showBankPaySkippedReports} : undefined,
+                    bankPaySkippedReportsByID.size > 0 ? {skippedBeforePaymentReportIDs: [...bankPaySkippedReportsByID.keys()]} : undefined,
                 );
                 clearSelectedTransactions();
                 return;
@@ -1756,6 +1756,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             let bulkPayBankAccountID = expenseReportBankAccountID;
             // Reports skipped because the bank account needs global reimbursements, keyed by reportID because selecting several expenses of one report yields one item per expense
             const reportNamesNeedingGlobalReimbursements = new Map<string, string>();
+            const personalDetailsByLogins = getPersonalDetailsByLogin();
             for (const item of itemsToPay) {
                 if (!item.reportID) {
                     Log.info('[BulkPay] Skipping report: item has no reportID');
@@ -1796,6 +1797,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         isTrackIntentUser,
                         rules,
                         additionalOnyxData: getSearchPayOnyxData(hash, item.reportID, currentSearchKey),
+                        shouldPlaySuccessSound: false,
                     });
                     paidReportCount += 1;
                     continue;
@@ -1937,6 +1939,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     isFallbackChatReport,
                     rules,
                     isChatIOUReportArchived: isChatReportArchived,
+                    personalDetailsByLogins,
                 };
 
                 expensePayments.push(payMoneyRequestParams);
@@ -2082,6 +2085,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            getPersonalDetailsByLogin,
             translate,
             payReportsViaABA,
             payAllMatchingReportsViaABA,
@@ -2948,6 +2952,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 const summary = mergeReportSubmitViolationSummaries(perReportSummaries);
 
                 const runSubmit = (shouldResolveViolations?: boolean) => {
+                    const personalDetailsByLogins = getPersonalDetailsByLogin();
                     for (const item of itemsToSubmit) {
                         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`];
                         if (policy) {
@@ -2958,7 +2963,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                 submitterLogin: getLoginByAccountID(item.ownerAccountID, personalDetails),
                                 getCurrencyDecimals,
                                 rules,
-                                personalDetailsByLogins: getPersonalDetailsByLogin(),
+                                personalDetailsByLogins,
                                 delegateAccountID,
                                 shouldResolveAcknowledgedViolations: shouldResolveViolations,
                             });
@@ -3102,6 +3107,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     return;
                 }
 
+                // allReports is a render snapshot, so each unhold starts from the totals the previous unhold on the same
+                // report returned. Otherwise every unhold adds to the original totals and the last one overwrites the others.
+                const updatedReports = new Map<string, Report>();
                 for (const transactionID of selectedTransactionsKeys) {
                     const childReportID = selectedTransactions[transactionID].reportAction?.childReportID;
                     if (!childReportID) {
@@ -3110,11 +3118,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     }
                     const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
                     const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransactions[transactionID].transaction;
-                    unholdRequest({
+                    const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
+                    const updatedReport = unholdRequest({
                         transactionID,
                         reportID: childReportID,
                         transaction,
-                        transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                        transactionReport: updatedReports.get(transactionReportKey) ?? allReports?.[transactionReportKey],
                         report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`],
                         policy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedTransactions[transactionID].policyID}`],
                         isOffline,
@@ -3125,6 +3134,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         delegateAccountID,
                         rules,
                     });
+                    if (updatedReport) {
+                        updatedReports.set(transactionReportKey, updatedReport);
+                    }
                 }
                 clearSelectedTransactions();
             },

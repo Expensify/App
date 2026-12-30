@@ -13,6 +13,7 @@ import OnboardingGuard from '@libs/Navigation/guards/OnboardingGuard';
 import Navigation from '@libs/Navigation/Navigation';
 import Pusher from '@libs/Pusher';
 import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtils';
+import {cancelSpan} from '@libs/telemetry/activeSpans';
 
 import {openApp, openAppOnceOnline, reconnectApp} from '@userActions/App';
 import {signOutAndRedirectToSignIn} from '@userActions/Session';
@@ -122,6 +123,7 @@ jest.mock('@libs/telemetry/activeSpans', () => ({
     startSpan: jest.fn(),
     endSpan: jest.fn(),
     getSpan: jest.fn(),
+    cancelSpan: jest.fn(),
 }));
 
 jest.mock('@components/InitialURLContextProvider', () => ({
@@ -367,6 +369,35 @@ describe('AuthScreensInitHandler', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(openApp).toHaveBeenCalled();
+    });
+
+    it('cancels the startup network span when the user signed in during this session', async () => {
+        // Given a user who signed in after the app launched
+        mockedDidUserLogInDuringSession.mockReturnValue(true);
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize and send OpenApp
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the startup network span is canceled, because OpenApp would otherwise end it with the time the user spent signing in
+        expect(cancelSpan).toHaveBeenCalledWith(CONST.TELEMETRY.SPAN_APP_STARTUP_NETWORK_REQUEST);
+        expect(openApp).toHaveBeenCalled();
+    });
+
+    it('keeps the startup network span when a signed-in user reopens the app', async () => {
+        // Given a user who was already signed in when the app launched
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize and send ReconnectApp
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the span is left for ReconnectApp to end, because this launch measures real startup time
+        expect(reconnectApp).toHaveBeenCalled();
+        expect(cancelSpan).not.toHaveBeenCalledWith(CONST.TELEMETRY.SPAN_APP_STARTUP_NETWORK_REQUEST);
     });
 
     it('calls openAppOnceOnline on reopen when the account has not finished onboarding and has no workspace yet', async () => {

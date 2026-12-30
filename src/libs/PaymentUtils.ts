@@ -12,7 +12,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import type {ThemeStyles} from '@styles/index';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {AccountData, BankAccountList, BillingGraceEndPeriod, ExportDownload, Policy, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
 import type BankAccount from '@src/types/onyx/BankAccount';
 import type Fund from '@src/types/onyx/Fund';
@@ -29,9 +29,11 @@ import type {Merge, ValueOf} from 'type-fest';
 import isEmpty from 'lodash/isEmpty';
 
 import {approveMoneyRequest} from './actions/IOU/ReportWorkflow';
+import {navigateToBankAccountRoute} from './actions/ReimbursementAccount';
 import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from './BankAccountUtils';
 import {getPayableBillBankAccounts} from './BillUtils';
 import BankAccountModel from './models/BankAccount';
+import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from './Navigation/Navigation';
 import {shouldRestrictUserBillableActions} from './SubscriptionUtils';
 
@@ -238,13 +240,11 @@ function getBusinessBankAccountOptions(
                 return false;
             }
             const accountData = method.accountData;
-            const isPartiallySetup = isBankAccountPartiallySetup(accountData.state);
             return (
                 accountData.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
                 !accountData.additionalData?.isForABA &&
-                (accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN || accountData.state === CONST.BANK_ACCOUNT.STATE.LOCKED) &&
+                (accountData.state === CONST.BANK_ACCOUNT.STATE.OPEN || accountData.state === CONST.BANK_ACCOUNT.STATE.LOCKED || isBankAccountPartiallySetup(accountData.state)) &&
                 method?.methodID != null &&
-                !isPartiallySetup &&
                 (matchesCurrency(method, currency) || (isCompanyPaidFXEnabled && canUseMismatchedCurrencyBankAccount(method, isMismatchedReimbursementCurrencyBetaEnabled)))
             );
         })
@@ -263,6 +263,44 @@ function getBusinessBankAccountOptions(
     }
 
     return [defaultOption, ...options.filter((option) => option !== defaultOption)];
+}
+
+/**
+ * Select a partially-setup BBA toggles either BBA setup flow to continue setup or fixing instructions when validation failed.
+ *
+ * @param policy - the workspace the report is paid from
+ * @returns true when it navigated, meaning the caller must abandon its payment flow.
+ */
+function selectPartiallySetupBankAccount({
+    accountData,
+    methodID,
+    policy,
+}: {
+    accountData: Pick<AccountData, 'state' | 'policyIDs'> | undefined;
+    methodID: number | undefined;
+    policy: OnyxEntry<Pick<Policy, 'id' | 'achAccount'>>;
+}): boolean {
+    if (!methodID) {
+        return false;
+    }
+
+    if (accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED) {
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(methodID.toString())));
+        return true;
+    }
+
+    if (isBankAccountPartiallySetup(accountData?.state)) {
+        // Finishing setup with a policyID connects the account to that workspace, so setup resumes in the workspace the account
+        // already belongs to: the paying workspace when it is that workspace's account, otherwise the one in `policyIDs`. The backend
+        // only lists workspaces the user owns there, so an admin's standalone account resumes by its ID alone and can't replace the
+        // paying workspace's bank account.
+        const resumePolicyID = methodID === policy?.achAccount?.bankAccountID ? policy?.id : accountData?.policyIDs?.at(0);
+        const backTo = Navigation.getActiveRoute();
+        navigateToBankAccountRoute(resumePolicyID ? {policyID: resumePolicyID, backTo} : {bankAccountID: methodID, backTo});
+        return true;
+    }
+
+    return false;
 }
 
 function calculateWalletTransferBalanceFee(currentBalance: number, methodType: string): number {
@@ -419,18 +457,32 @@ function canPayOffline(paymentType: string | undefined, areAllMatchingItemsSelec
 
 const KNOWN_SKIPPED_ABA_REPORT_REASONS = new Set<string>(Object.values(CONST.ABA_SKIPPED_REPORT_REASON));
 
-/** Returns the reasons why reports were left out of an ABA file */
-function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedReportIDs'], translate: LocalizedTranslate): string[] {
-    const messages = [];
-    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT]?.length) {
-        messages.push(translate('iou.submittersMissingABADepositAccount'));
+type SkippedABAReportsMessage = {
+    /** Why the reports were left out of the ABA file */
+    message: string;
+
+    /** The reports left out for this reason, when the admin can do something about them */
+    reportIDs?: string[];
+};
+
+/** Returns the reasons why reports were left out of an ABA file, each with the reports left out for it when the admin can act on them */
+function getSkippedABAReportsMessages(skippedReportIDs: ExportDownload['skippedReportIDs'], translate: LocalizedTranslate): SkippedABAReportsMessage[] {
+    const getReportIDs = (reason: string) => (skippedReportIDs?.[reason] ?? []).map(String);
+    const messages: SkippedABAReportsMessage[] = [];
+    const missingDepositAccountReportIDs = getReportIDs(CONST.ABA_SKIPPED_REPORT_REASON.MISSING_DEPOSIT_ACCOUNT);
+    if (missingDepositAccountReportIDs.length) {
+        messages.push({message: translate('iou.submittersMissingABADepositAccount'), reportIDs: missingDepositAccountReportIDs});
     }
-    if (skippedReportIDs?.[CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY]?.length) {
-        messages.push(translate('iou.reportsWithNothingToPayViaABA'));
+    // Reports with nothing to pay are purely informational, so this message doesn't link to them
+    if (getReportIDs(CONST.ABA_SKIPPED_REPORT_REASON.NOTHING_TO_PAY).length) {
+        messages.push({message: translate('iou.reportsWithNothingToPayViaABA')});
     }
     // Fall back to a generic message if there are skipped reports where we don't have the reason in App yet
-    if (Object.keys(skippedReportIDs ?? {}).some((reason) => !KNOWN_SKIPPED_ABA_REPORT_REASONS.has(reason))) {
-        messages.push(translate('iou.reportsLeftOutOfABAFile'));
+    const unknownReasonReportIDs = Object.keys(skippedReportIDs ?? {})
+        .filter((reason) => !KNOWN_SKIPPED_ABA_REPORT_REASONS.has(reason))
+        .flatMap(getReportIDs);
+    if (unknownReasonReportIDs.length) {
+        messages.push({message: translate('iou.reportsLeftOutOfABAFile'), reportIDs: unknownReasonReportIDs});
     }
     return messages;
 }
@@ -489,6 +541,7 @@ export {
     formatPaymentMethods,
     getBankAccountData,
     getBusinessBankAccountOptions,
+    selectPartiallySetupBankAccount,
     matchesCurrency,
     calculateWalletTransferBalanceFee,
     selectPaymentType,

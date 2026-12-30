@@ -2,7 +2,6 @@ import {act, render} from '@testing-library/react-native';
 
 import ExpenseAddedGrowl from '@components/ExpenseAddedGrowl';
 import type GrowlNotificationContent from '@components/GrowlNotification/GrowlNotificationContent';
-import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {onModalDidClose, setCloseModal} from '@libs/actions/Modal';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
@@ -392,18 +391,10 @@ describe('ExpenseAddedGrowl', () => {
         [CONST.REPORT.TYPE.EXPENSE, true],
         [CONST.REPORT.TYPE.INVOICE, false],
     ] as const)('tells navigation whether a %s report shows its only expense in the table view', async (type, isSingleExpenseTableView) => {
-        // Given the user views single-expense reports in the table view, which invoices don't use. The betas are read
-        // from the provider the app mounts the growl under.
-        render(
-            <OnyxListItemProvider>
-                <ExpenseAddedGrowl />
-            </OnyxListItemProvider>,
-        );
+        // Given the user views single-expense reports in the table view, which invoices don't use
+        render(<ExpenseAddedGrowl />);
         await flush(async () => {
-            await Onyx.multiSet({
-                [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
-                [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
-            });
+            await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}report-1`, {reportID: 'report-1', type, transactionCount: 1});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {transactionID: '1', reportID: 'report-1', transactionThreadReportID: 'thread-1'});
             const signal: Record<string, SearchDataTypes> = {};

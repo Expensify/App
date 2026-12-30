@@ -12,6 +12,7 @@ import buildInsightsJsonQuery, {
     applyInsightsFilters,
     buildFutureExpensesQueryString,
     buildInsightsQueryString,
+    buildOtherSortOrderQueryJSON,
     buildRecentHistoryQueryString,
     buildTopExpensesQueryJSON,
     scopeInsightsDrillDownQuery,
@@ -246,6 +247,38 @@ describe('insightsQueries', () => {
             // When the chart checks whether the snapshot answers its query
             // Then it does, since the chart's hash and sort match what the backend writes, so the chart doesn't fall back to loading until successData lands
             expect(isSearchDataLoaded(snapshot, queryJSON)).toBe(true);
+        });
+
+        it('builds the order not picked as the query that order is cached under', () => {
+            // Given Longest to submit in both sort orders
+            const findLongestToSubmit = (query: InsightsQuery | undefined) => query?.supportingCharts.find(({chart}) => chart.graphKey === CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT);
+            const slowestFirst = findLongestToSubmit(buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts));
+            const fastestFirst = findLongestToSubmit(
+                buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts, {}, {}, {}, undefined, {
+                    [CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT]: CONST.SEARCH.SORT_ORDER.ASC,
+                }),
+            );
+            if (!slowestFirst || !fastestFirst) {
+                throw new Error('Longest to submit is missing from the Efficiency dashboard');
+            }
+
+            // When each one's other order query is built
+            const slowestFirstOther = buildOtherSortOrderQueryJSON(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, slowestFirst.chart, FILTERS);
+            const fastestFirstOther = buildOtherSortOrderQueryJSON(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, fastestFirst.chart, FILTERS);
+
+            // Then it matches the other one's query
+            expect(slowestFirstOther?.hash).toBe(fastestFirst.queryJSON?.hash);
+            expect(fastestFirstOther?.hash).toBe(slowestFirst.queryJSON?.hash);
+            expect(slowestFirst.queryJSON?.hash).not.toBe(fastestFirst.queryJSON?.hash);
+        });
+
+        it('builds no query for the order not picked on a chart without a sort order control', () => {
+            // Given a Spend chart, which has no sort order control
+            const chart = SPEND_SPEC.headlineChart;
+
+            // When its other order query is built
+            // Then none is built
+            expect(buildOtherSortOrderQueryJSON(CONST.INSIGHTS.DASHBOARD.SPEND, chart, FILTERS)).toBeUndefined();
         });
 
         it('keeps each Compliance action range bounded and workspace filters outside the OR', () => {
@@ -514,6 +547,24 @@ describe('insightsQueries', () => {
             expect(approveQuery ? buildSearchQueryString(approveQuery) : '').toContain('workflowStage:submitted-approved');
             expect(submitQuery ? buildSearchQueryString(submitQuery) : '').toContain('workflowStage:created-submitted');
             expect(approveQuery?.hash).not.toBe(submitQuery?.hash);
+        });
+
+        it('sends the picked sort orders and keeps the dashboard entry', () => {
+            // Given the Efficiency dashboard with and without Longest to submit listed fastest first
+            const sortOrders = {[CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT]: CONST.SEARCH.SORT_ORDER.ASC};
+            const plain = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts);
+
+            // When the request with the sort order is built
+            const sorted = buildInsightsJsonQuery(CONST.INSIGHTS.DASHBOARD.EFFICIENCY, FILTERS, EFFICIENCY_SPEC.supportingCharts, {}, {}, {}, undefined, sortOrders);
+
+            // Then the backend gets the sort order, and only the snapshot of the sorted chart moves to a new entry, since the order doesn't change the graphs or their averages
+            expect(parsePayload(sorted)).toMatchObject({sortOrders});
+            expect(parsePayload(plain)).not.toHaveProperty('sortOrders');
+            expect(sorted?.hash).toBe(plain?.hash);
+            const getChartQuery = (request: InsightsQuery | undefined, graphKey: string) => request?.supportingCharts.find(({chart}) => chart.graphKey === graphKey)?.queryJSON;
+            expect(getChartQuery(sorted, CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT)?.sortOrder).toBe(CONST.SEARCH.SORT_ORDER.ASC);
+            expect(getChartQuery(sorted, CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT)?.hash).not.toBe(getChartQuery(plain, CONST.INSIGHTS.GRAPH.LONGEST_TO_SUBMIT)?.hash);
+            expect(getChartQuery(sorted, CONST.INSIGHTS.GRAPH.SLOWEST_TO_APPROVE)?.hash).toBe(getChartQuery(plain, CONST.INSIGHTS.GRAPH.SLOWEST_TO_APPROVE)?.hash);
         });
 
         it("requests only the Home chart, sharing the Spend dashboard's snapshots but not its entry", () => {

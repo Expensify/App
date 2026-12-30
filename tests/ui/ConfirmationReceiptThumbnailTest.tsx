@@ -19,9 +19,13 @@ jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 let latestPDFPreviewProps: LocalPDFReceiptPreviewProps | undefined;
 jest.mock('@components/ReportActionItem/LocalPDFReceiptPreview', () => {
     const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
-    return (props: LocalPDFReceiptPreviewProps) => {
-        latestPDFPreviewProps = props;
-        return <RN.View testID="pdf-preview" />;
+    return {
+        __esModule: true,
+        PreparePDFViewer: () => null,
+        default: (props: LocalPDFReceiptPreviewProps) => {
+            latestPDFPreviewProps = props;
+            return <RN.View testID="pdf-preview" />;
+        },
     };
 });
 
@@ -97,6 +101,18 @@ describe('ConfirmationReceiptThumbnail', () => {
     beforeEach(() => {
         latestPDFPreviewProps = undefined;
         latestReceiptImageOnLoad = undefined;
+    });
+
+    it('prepares the PDF viewer only when the receipt can be opened', () => {
+        // Given a local PDF that cannot be opened yet
+        const {rerenderWith} = renderThumbnail({shouldDisplayReceipt: false});
+        expect(latestPDFPreviewProps?.children).toBeFalsy();
+
+        // When the receipt becomes available on the confirmation screen
+        rerenderWith({shouldDisplayReceipt: true});
+
+        // Then the thumbnail can prepare the viewer before the user presses it
+        expect(latestPDFPreviewProps?.children).toBeTruthy();
     });
 
     it('shows the page count badge for a receipt taken over several photos', () => {
