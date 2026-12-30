@@ -5821,12 +5821,13 @@ ${amount} voor ${merchant} - ${date}`,
         },
         approval: {
             decision: {
-                approved: (bookingTitle: string) => `heeft ${bookingTitle} goedgekeurd`,
-                rejected: (bookingTitle: string) => `heeft ${bookingTitle} afgewezen`,
-                wasApproved: (bookingTitle: string) => `${bookingTitle} is goedgekeurd`,
-                wasRejected: (bookingTitle: string) => `${bookingTitle} is afgewezen`,
-                autoApproved: (bookingTitle: string) => `${bookingTitle} is automatisch goedgekeurd`,
-                canceled: (bookingTitle: string) => `${bookingTitle} is geannuleerd omdat de boeking niet op tijd is goedgekeurd`,
+                approved: (bookingTitle?: string) => (bookingTitle ? `heeft ${bookingTitle} goedgekeurd` : `heeft een boeking goedgekeurd`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `heeft ${bookingTitle} afgewezen` : `heeft een boeking afgewezen`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is goedgekeurd` : `Een boeking is goedgekeurd`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is afgewezen` : `Een boeking is afgewezen`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is automatisch goedgekeurd` : `Een boeking is automatisch goedgekeurd`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} is geannuleerd omdat de boeking niet op tijd is goedgekeurd` : `Een boeking is geannuleerd omdat deze niet op tijd is goedgekeurd`,
             },
             status: {outstanding: 'Uitstaand', approved: 'Goedgekeurd', rejected: 'Afgewezen', canceled: 'Geannuleerd'},
             deadline: {

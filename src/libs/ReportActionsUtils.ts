@@ -3167,7 +3167,7 @@ function getMessageOfOldDotReportAction(
 /** A decision made in Expensify names the approver as the actor, while Concierge posts the ones made in Spotnana or by a deadline */
 function getTravelBookingDecisionMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION>): string {
     const originalMessage = getOriginalMessage(action);
-    const bookingTitle = originalMessage?.bookingTitle ?? '';
+    const bookingTitle = originalMessage?.bookingTitle;
     const isPostedByConcierge = action.actorAccountID === CONST.ACCOUNT_ID.CONCIERGE;
 
     switch (originalMessage?.decision) {

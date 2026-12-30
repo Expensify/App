@@ -15999,7 +15999,7 @@ function buildOptimisticRejectReportActionComment(comment: string, delegateAccou
 /** Builds the trip room message for a booking the current user just approved or rejected, which the backend posts under the same ID */
 function buildOptimisticTravelBookingDecisionReportAction(
     pnrID: string,
-    bookingTitle: string,
+    bookingTitle: string | undefined,
     decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>,
     currentUserAccountID: number,
     delegateAccountID: number | undefined,

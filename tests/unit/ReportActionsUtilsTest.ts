@@ -11215,6 +11215,19 @@ describe('ReportActionsUtils', () => {
             // Then it names the booking without crediting Concierge with the decision
             expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
         });
+
+        it.each([
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, actorAccountID: APPROVER_ACCOUNT_ID, expected: 'approved a booking'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, actorAccountID: APPROVER_ACCOUNT_ID, expected: 'rejected a booking'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, expected: 'A booking was approved'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.CANCELED, actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, expected: "A booking was canceled because it wasn't approved in time"},
+        ])('falls back to "a booking" for a $decision decision without a booking title', ({decision, actorAccountID, expected}) => {
+            // Given a decision the backend sent without bookingTitle, because it couldn't find one
+            const action = {...buildDecisionAction(decision, actorAccountID), originalMessage: {pnrID: '1234567890', decision}};
+            // When the trip room message is built
+            // Then it still reads as a full sentence instead of ending after the verb
+            expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
+        });
     });
 
     describe('getTravelUpdateMessage', () => {

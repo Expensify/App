@@ -5822,12 +5822,13 @@ ${amount} para ${merchant} - ${date}`,
         },
         approval: {
             decision: {
-                approved: (bookingTitle: string) => `aprovou ${bookingTitle}`,
-                rejected: (bookingTitle: string) => `rejeitou ${bookingTitle}`,
-                wasApproved: (bookingTitle: string) => `A reserva ${bookingTitle} foi aprovada`,
-                wasRejected: (bookingTitle: string) => `A reserva ${bookingTitle} foi rejeitada`,
-                autoApproved: (bookingTitle: string) => `A reserva ${bookingTitle} foi aprovada automaticamente`,
-                canceled: (bookingTitle: string) => `A reserva ${bookingTitle} foi cancelada porque não foi aprovada a tempo`,
+                approved: (bookingTitle?: string) => (bookingTitle ? `aprovou ${bookingTitle}` : `aprovou uma reserva`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `rejeitou ${bookingTitle}` : `rejeitou uma reserva`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi aprovada` : `Uma reserva foi aprovada`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi rejeitada` : `Uma reserva foi rejeitada`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi aprovada automaticamente` : `Uma reserva foi aprovada automaticamente`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `A reserva ${bookingTitle} foi cancelada porque não foi aprovada a tempo` : `Uma reserva foi cancelada porque não foi aprovada a tempo`,
             },
             status: {outstanding: 'Pendente', approved: 'Aprovado', rejected: 'Rejeitado', canceled: 'Cancelado'},
             deadline: {

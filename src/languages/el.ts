@@ -5919,12 +5919,13 @@ ${amount} για ${merchant} - ${date}`,
         },
         approval: {
             decision: {
-                approved: (bookingTitle: string) => `εγκρίθηκε ${bookingTitle}`,
-                rejected: (bookingTitle: string) => `απορρίφθηκε ${bookingTitle}`,
-                wasApproved: (bookingTitle: string) => `Η κράτηση ${bookingTitle} εγκρίθηκε`,
-                wasRejected: (bookingTitle: string) => `Η κράτηση ${bookingTitle} απορρίφθηκε`,
-                autoApproved: (bookingTitle: string) => `Η κράτηση ${bookingTitle} εγκρίθηκε αυτόματα`,
-                canceled: (bookingTitle: string) => `Η κράτηση ${bookingTitle} ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως`,
+                approved: (bookingTitle?: string) => (bookingTitle ? `εγκρίθηκε ${bookingTitle}` : `ενέκρινε μια κράτηση`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `απορρίφθηκε ${bookingTitle}` : `απέρριψε μια κράτηση`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} εγκρίθηκε` : `Μια κράτηση εγκρίθηκε`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} απορρίφθηκε` : `Μια κράτηση απορρίφθηκε`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} εγκρίθηκε αυτόματα` : `Μια κράτηση εγκρίθηκε αυτόματα`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `Η κράτηση ${bookingTitle} ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως` : `Μια κράτηση ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως`,
             },
             status: {outstanding: 'Εκκρεμές', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε', canceled: 'Ακυρώθηκε'},
             deadline: {

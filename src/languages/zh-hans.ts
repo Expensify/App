@@ -5625,12 +5625,12 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         },
         approval: {
             decision: {
-                approved: (bookingTitle: string) => `已批准 ${bookingTitle}`,
-                rejected: (bookingTitle: string) => `已拒绝 ${bookingTitle}`,
-                wasApproved: (bookingTitle: string) => `${bookingTitle} 已获批准`,
-                wasRejected: (bookingTitle: string) => `${bookingTitle} 已被拒绝`,
-                autoApproved: (bookingTitle: string) => `${bookingTitle} 已自动获批`,
-                canceled: (bookingTitle: string) => `${bookingTitle} 因未及时获批已被取消`,
+                approved: (bookingTitle?: string) => (bookingTitle ? `已批准 ${bookingTitle}` : `已批准一项预订`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `已拒绝 ${bookingTitle}` : `拒绝了一个预订`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} 已获批准` : `一项预订已获批准`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} 已被拒绝` : `预订已被拒绝`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} 已自动获批` : `预订已自动获批`),
+                canceled: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} 因未及时获批已被取消` : `因未能及时审批，预订已被取消`),
             },
             status: {outstanding: '未结', approved: '已批准', rejected: '已拒绝', canceled: '已取消'},
             deadline: {

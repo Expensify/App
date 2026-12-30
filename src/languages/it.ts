@@ -5816,12 +5816,16 @@ ${amount} per ${merchant} - ${date}`,
         },
         approval: {
             decision: {
-                approved: (bookingTitle: string) => `ha approvato ${bookingTitle}`,
-                rejected: (bookingTitle: string) => `ha rifiutato ${bookingTitle}`,
-                wasApproved: (bookingTitle: string) => `La prenotazione ${bookingTitle} è stata approvata`,
-                wasRejected: (bookingTitle: string) => `La prenotazione ${bookingTitle} è stata rifiutata`,
-                autoApproved: (bookingTitle: string) => `La prenotazione ${bookingTitle} è stata approvata automaticamente`,
-                canceled: (bookingTitle: string) => `La prenotazione ${bookingTitle} è stata annullata perché non è stata approvata in tempo`,
+                approved: (bookingTitle?: string) => (bookingTitle ? `ha approvato ${bookingTitle}` : `ha approvato una prenotazione`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `ha rifiutato ${bookingTitle}` : `ha rifiutato una prenotazione`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `La prenotazione ${bookingTitle} è stata approvata` : `Una prenotazione è stata approvata`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `La prenotazione ${bookingTitle} è stata rifiutata` : `Una prenotazione è stata rifiutata`),
+                autoApproved: (bookingTitle?: string) =>
+                    bookingTitle ? `La prenotazione ${bookingTitle} è stata approvata automaticamente` : `Una prenotazione è stata approvata automaticamente`,
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `La prenotazione ${bookingTitle} è stata annullata perché non è stata approvata in tempo`
+                        : `Una prenotazione è stata annullata perché non è stata approvata in tempo`,
             },
             status: {outstanding: 'In sospeso', approved: 'Approvato', rejected: 'Rifiutato', canceled: 'Annullata'},
             deadline: {

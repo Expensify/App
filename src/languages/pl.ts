@@ -5914,12 +5914,15 @@ ${amount} dla ${merchant} - ${date}`,
         },
         approval: {
             decision: {
-                approved: (bookingTitle: string) => `zatwierdzono ${bookingTitle}`,
-                rejected: (bookingTitle: string) => `odrzucono ${bookingTitle}`,
-                wasApproved: (bookingTitle: string) => `Rezerwacja ${bookingTitle} została zatwierdzona`,
-                wasRejected: (bookingTitle: string) => `Rezerwacja ${bookingTitle} została odrzucona`,
-                autoApproved: (bookingTitle: string) => `Rezerwacja ${bookingTitle} została zatwierdzona automatycznie`,
-                canceled: (bookingTitle: string) => `Rezerwacja ${bookingTitle} została anulowana, ponieważ nie zatwierdzono jej na czas`,
+                approved: (bookingTitle?: string) => (bookingTitle ? `zatwierdzono ${bookingTitle}` : `zatwierdził(a) rezerwację`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `odrzucono ${bookingTitle}` : `odrzucił rezerwację`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona` : `Rezerwacja została zaakceptowana`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została odrzucona` : `Rezerwacja została odrzucona`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona automatycznie` : `Rezerwacja została zatwierdzona automatycznie`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `Rezerwacja ${bookingTitle} została anulowana, ponieważ nie zatwierdzono jej na czas`
+                        : `Rezerwacja została anulowana, ponieważ nie została zatwierdzona na czas`,
             },
             status: {outstanding: 'Nierozliczone', approved: 'Zatwierdzone', rejected: 'Odrzucono', canceled: 'Anulowano'},
             deadline: {

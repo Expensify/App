@@ -280,7 +280,7 @@ function buildDecisionReportActionsOnyxData(
     const successActions: Record<string, NullishDeep<ReportAction>> = {};
     const failureActions: Record<string, null> = {};
     for (const pnrID of pnrIDs) {
-        const action = buildOptimisticTravelBookingDecisionReportAction(pnrID, bookingTitles?.[pnrID] ?? '', decision, currentUserAccountID, delegateAccountID, created);
+        const action = buildOptimisticTravelBookingDecisionReportAction(pnrID, bookingTitles?.[pnrID], decision, currentUserAccountID, delegateAccountID, created);
         reportActionIDs[pnrID] = action.reportActionID;
         optimisticActions[action.reportActionID] = action;
         successActions[action.reportActionID] = {pendingAction: null};

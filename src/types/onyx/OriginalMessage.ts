@@ -1524,8 +1524,8 @@ type OriginalMessageTravelBookingDecision = {
     /** The booking that was decided */
     pnrID: string;
 
-    /** The booking's name, like "Flight to Oslo" */
-    bookingTitle: string;
+    /** The booking's name, like "Flight to Oslo". The backend leaves it out when it can't find one */
+    bookingTitle?: string;
 
     /** What happened to the booking */
     decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>;

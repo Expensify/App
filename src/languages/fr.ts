@@ -5866,12 +5866,16 @@ ${amount} pour ${merchant} - ${date}`,
         },
         approval: {
             decision: {
-                approved: (bookingTitle: string) => `a approuvé ${bookingTitle}`,
-                rejected: (bookingTitle: string) => `a rejeté ${bookingTitle}`,
-                wasApproved: (bookingTitle: string) => `La réservation ${bookingTitle} a été approuvée`,
-                wasRejected: (bookingTitle: string) => `La réservation ${bookingTitle} a été rejetée`,
-                autoApproved: (bookingTitle: string) => `La réservation ${bookingTitle} a été approuvée automatiquement`,
-                canceled: (bookingTitle: string) => `La réservation ${bookingTitle} a été annulée, car elle n’a pas été approuvée à temps`,
+                approved: (bookingTitle?: string) => (bookingTitle ? `a approuvé ${bookingTitle}` : `a approuvé une réservation`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `a rejeté ${bookingTitle}` : `a rejeté une réservation`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `La réservation ${bookingTitle} a été approuvée` : `Une réservation a été approuvée`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `La réservation ${bookingTitle} a été rejetée` : `Une réservation a été rejetée`),
+                autoApproved: (bookingTitle?: string) =>
+                    bookingTitle ? `La réservation ${bookingTitle} a été approuvée automatiquement` : `Une réservation a été approuvée automatiquement`,
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `La réservation ${bookingTitle} a été annulée, car elle n’a pas été approuvée à temps`
+                        : `Une réservation a été annulée car elle n'a pas été approuvée à temps`,
             },
             status: {outstanding: 'En souffrance', approved: 'Approuvé', rejected: 'Rejeté', canceled: 'Annulé'},
             deadline: {
