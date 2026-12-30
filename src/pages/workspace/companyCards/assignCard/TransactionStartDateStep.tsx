@@ -27,8 +27,6 @@ import {format} from 'date-fns';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 
-import withAssignCardAccess from './withAssignCardAccess';
-
 type TransactionStartDateStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_TRANSACTION_START_DATE>;
 
 function TransactionStartDateStep({route}: TransactionStartDateStepProps) {
@@ -158,4 +156,4 @@ function TransactionStartDateStep({route}: TransactionStartDateStepProps) {
     );
 }
 
-export default withAssignCardAccess(TransactionStartDateStep);
+export default TransactionStartDateStep;
