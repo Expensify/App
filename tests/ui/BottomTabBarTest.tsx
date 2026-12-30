@@ -350,6 +350,47 @@ describe('DebugTabView', () => {
             expect(StyleSheet.flatten(placeholder?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
         });
 
+        it('reserves the Workspaces sidebar banner height in normal flow', async () => {
+            // Given a wide workspace detail sidebar with a mapped account warning
+            setMockFocusedTab(SCREENS.WORKSPACE.INITIAL);
+
+            // When the page requests space for the Workspaces banner
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then the hidden copy reserves its rendered height without floating over the menu
+            expect(await screen.findByText("There's a problem with a contact method", {includeHiddenElements: true})).toBeTruthy();
+            const placeholders = screen.UNSAFE_getAllByType(View).filter((view) => view.props['aria-hidden'] === true && view.props.pointerEvents === 'none');
+            expect(placeholders).toHaveLength(1);
+            expect(StyleSheet.flatten(placeholders.at(0)?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
+        });
+
+        it.each([
+            {reason: 'debug mode is disabled', isDebugModeEnabled: false, isNavigatorVisible: true, hasMessage: true},
+            {reason: 'the navigator is hidden', isDebugModeEnabled: true, isNavigatorVisible: false, hasMessage: true},
+            {reason: 'there is no mapped warning', isDebugModeEnabled: true, isNavigatorVisible: true, hasMessage: false},
+        ])('does not reserve Workspaces space when $reason', async ({isDebugModeEnabled, isNavigatorVisible, hasMessage}) => {
+            // Given a wide details page whose real debug banner cannot be shown
+            setMockFocusedTab(SCREENS.WORKSPACE.INITIAL);
+            await Onyx.set(ONYXKEYS.IS_DEBUG_MODE_ENABLED, isDebugModeEnabled);
+            if (!hasMessage) {
+                await Onyx.set(ONYXKEYS.LOGINS, null);
+            }
+
+            // When its placeholder is rendered
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value={isNavigatorVisible}>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then no hidden banner container leaves an empty reservation
+            expect(screen.UNSAFE_queryAllByType(View).filter((view) => view.props['aria-hidden'] === true && view.props.pointerEvents === 'none')).toHaveLength(0);
+        });
+
         it('anchors the settings banner to the bottom of the sidebar, clear of the Account header', async () => {
             // Given a wide Account tab with a contact method error
             setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
