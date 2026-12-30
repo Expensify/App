@@ -32,7 +32,7 @@ const mockWindowHeight = 384;
 const mockKeyboardOffset = new Animated.Value(0);
 
 jest.mock('@libs/isTablet', () => jest.fn(() => false));
-jest.mock('@hooks/useSafeAreaPaddings', () => () => ({paddingTop: 24, paddingBottom: 34}));
+jest.mock('@hooks/useSafeAreaPaddings', () => () => ({paddingTop: 24, paddingBottom: 34, safeAreaPaddingBottomStyle: {paddingBottom: 34}}));
 jest.mock('react-native-keyboard-controller', () => ({
     ...jest.requireActual<Record<string, unknown>>('react-native-keyboard-controller/jest'),
     useKeyboardAnimation: () => ({height: mockKeyboardOffset}),
