@@ -1,4 +1,4 @@
-/** Builds the names of chats that have no name of their own. */
+/** Builds the names of workspace chats, invoice rooms and chats named after their participants. */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';

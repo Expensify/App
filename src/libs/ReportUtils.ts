@@ -17433,7 +17433,6 @@ export {
     isInvoiceRoom,
     isInvoiceRoomWithID,
     isInvoiceReport,
-    isOpenInvoiceReport,
     isReportTransactionThread,
     isReportTransactionThreadNew,
     getDefaultNotificationPreferenceForReport,

@@ -1,6 +1,4 @@
-/**
- * This file contains utility functions for managing report names
- */
+/** Reads the name of a report. */
 import type {Report} from '@src/types/onyx';
 
 /**
@@ -21,5 +19,5 @@ function getReportName(report?: Report, derivedReportName?: string): string {
     return derivedReportName ?? report.reportName ?? '';
 }
 
-// eslint-disable-next-line hosted/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export -- Many files already import getReportName by name.
 export {getReportName};

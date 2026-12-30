@@ -1,4 +1,3 @@
-/** Picks the reason the backend would reject a Submit. */
 import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
 

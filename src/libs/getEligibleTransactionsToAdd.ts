@@ -1,4 +1,4 @@
-/** Picks the transactions that can be added to a report. */
+/** Returns the transactions that can be added to the given expense or IOU report. */
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList, Policy, Report, Transaction} from '@src/types/onyx';
 
@@ -22,9 +22,6 @@ type GetEligibleTransactionsToAddParams = {
     openReportDrafts: Record<string, true> | undefined;
 };
 
-/**
- * Returns the transactions that can be added to the given expense or IOU report.
- */
 function getEligibleTransactionsToAdd({
     transactions,
     report,
