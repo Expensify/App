@@ -4,7 +4,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import mergeRefs from '@libs/mergeRefs';
 
 import type {ComponentRef, Ref} from 'react';
-import type {NativeSyntheticEvent, TargetedEvent} from 'react-native';
+import type {KeyDownEvent, NativeSyntheticEvent, TargetedEvent} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -15,11 +15,14 @@ type FocusGuardProps = {
     /** Called with the element that had focus before the guard */
     onFocus: (from: Element | null) => void;
 
+    /** Called on a key press while focus waits on the guard */
+    onKeyDown?: (event: KeyDownEvent) => void;
+
     /** Receives the guard's DOM element, which marks the row's place in the Tab order */
     ref?: Ref<HTMLElement | null>;
 };
 
-function FocusGuard({onFocus, ref}: FocusGuardProps) {
+function FocusGuard({onFocus, onKeyDown, ref}: FocusGuardProps) {
     const styles = useThemeStyles();
     const attachElement = (node: ComponentRef<typeof View> | null) => {
         mergeRefs(ref)(node instanceof HTMLElement ? node : null);
@@ -36,6 +39,7 @@ function FocusGuard({onFocus, ref}: FocusGuardProps) {
                 const nativeEvent: unknown = event.nativeEvent;
                 onFocus(nativeEvent instanceof FocusEvent && nativeEvent.relatedTarget instanceof Element ? nativeEvent.relatedTarget : null);
             }}
+            onKeyDown={onKeyDown}
         />
     );
 }

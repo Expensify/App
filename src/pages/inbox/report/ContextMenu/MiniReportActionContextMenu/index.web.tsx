@@ -18,6 +18,7 @@ import {MiniReportActionContextMenuHostStateContext} from '@pages/inbox/report/C
 import CONST from '@src/CONST';
 
 import type {ComponentRef, MouseEvent} from 'react';
+import type {KeyDownEvent} from 'react-native';
 
 import React, {useContext, useEffect, useId, useLayoutEffect, useRef} from 'react';
 import {View} from 'react-native';
@@ -26,7 +27,7 @@ import type {FocusGuardPosition} from './getFocusTargetFromGuard.web';
 import type MiniReportActionContextMenuProps from './types';
 
 import FocusGuard from './FocusGuard.web';
-import getFocusTargetFromGuard from './getFocusTargetFromGuard.web';
+import getFocusTargetFromGuard, {getFocusTargetFromGuardKeyPress} from './getFocusTargetFromGuard.web';
 
 function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onSecondaryInteraction, ...rest}: MiniReportActionContextMenuProps) {
     const StyleUtils = useStyleUtils();
@@ -100,6 +101,18 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onS
         getFocusTargetFromGuard({guard, from, rowGuard, menuElement, hostElement})?.focus({preventScroll: guard === 'row'});
     };
 
+    const moveFocusPastHost = (guard: Exclude<FocusGuardPosition, 'row'>, event: KeyDownEvent) => {
+        if (event.nativeEvent.key !== CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {
+            return;
+        }
+        const target = getFocusTargetFromGuardKeyPress({guard, isBackward: event.nativeEvent.shiftKey, hostElement});
+        if (!target) {
+            return;
+        }
+        event.preventDefault();
+        target.focus();
+    };
+
     return (
         <>
             <FocusGuard
@@ -116,7 +129,10 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onS
                     anchor={rest.anchor}
                     hostElement={hostElement}
                 >
-                    <FocusGuard onFocus={(from) => moveFocusFromGuard('menuStart', from)} />
+                    <FocusGuard
+                        onFocus={(from) => moveFocusFromGuard('menuStart', from)}
+                        onKeyDown={(event) => moveFocusPastHost('menuStart', event)}
+                    />
                     {/* @gorhom/portal renders the menu outside the row's React tree, so the row gets a mouseleave when the pointer moves onto the menu and has to learn about the menu's hover separately */}
                     <Hoverable
                         shouldHandleScroll
@@ -125,7 +141,10 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onS
                     >
                         {menu}
                     </Hoverable>
-                    <FocusGuard onFocus={(from) => moveFocusFromGuard('menuEnd', from)} />
+                    <FocusGuard
+                        onFocus={(from) => moveFocusFromGuard('menuEnd', from)}
+                        onKeyDown={(event) => moveFocusPastHost('menuEnd', event)}
+                    />
                 </AnchoredBox>
             </LayoutPortal>
         </>

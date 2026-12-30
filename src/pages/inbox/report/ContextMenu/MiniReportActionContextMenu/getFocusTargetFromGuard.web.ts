@@ -28,6 +28,17 @@ type GetFocusTargetFromGuardParams = {
     hostElement: Element;
 };
 
+type GetFocusTargetFromGuardKeyPressParams = {
+    /** The guard around the menu that has focus */
+    guard: Exclude<FocusGuardPosition, 'row'>;
+
+    /** Whether the key press is Shift+Tab */
+    isBackward: boolean;
+
+    /** The element that holds the host */
+    hostElement: Element;
+};
+
 const FOCUS_GUARD_SELECTOR = `[data-${FOCUS_GUARD_DATA_KEY}]`;
 
 function getFocusTargetFromGuard({guard, from, rowGuard, menuElement, hostElement}: GetFocusTargetFromGuardParams): HTMLElement | undefined {
@@ -51,6 +62,15 @@ function getFocusTargetFromGuard({guard, from, rowGuard, menuElement, hostElemen
     return findFocusableNextTo(hostElement, direction, hostElement) ?? (direction === 'next' ? hostGuards.at(-1) : hostGuards.at(0));
 }
 
+/**
+ * Picks where Tab or Shift+Tab goes from a guard around the menu that focus waits on. Focus waits there only when nothing focusable
+ * lies past the host on one side, so the key press that would enter the menu passes over the host instead. The other one leaves natively.
+ */
+function getFocusTargetFromGuardKeyPress({guard, isBackward, hostElement}: GetFocusTargetFromGuardKeyPressParams): HTMLElement | undefined {
+    const isIntoMenu = guard === 'menuEnd' ? isBackward : !isBackward;
+    return isIntoMenu ? findFocusableNextTo(hostElement, isBackward ? 'previous' : 'next', hostElement) : undefined;
+}
+
 /** Finds the closest element before or after `reference` in the Tab order, outside `excludedRoot` */
 function findFocusableNextTo(reference: Element, direction: Direction, excludedRoot: Element): HTMLElement | undefined {
     const position = direction === 'previous' ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
@@ -71,4 +91,5 @@ function hasDocumentPosition(reference: Element, other: Element, position: numbe
 }
 
 export default getFocusTargetFromGuard;
+export {getFocusTargetFromGuardKeyPress};
 export type {FocusGuardPosition};

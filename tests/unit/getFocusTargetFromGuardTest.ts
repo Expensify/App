@@ -1,5 +1,5 @@
 import {FOCUS_GUARD_DATA_KEY} from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/FocusGuard.web';
-import getFocusTargetFromGuard from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/getFocusTargetFromGuard.web';
+import getFocusTargetFromGuard, {getFocusTargetFromGuardKeyPress} from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/getFocusTargetFromGuard.web';
 
 /** jsdom lays nothing out, so every element counts as shown */
 function createShown<K extends keyof HTMLElementTagNameMap>(tagName: K, parent: HTMLElement): HTMLElementTagNameMap[K] {
@@ -102,5 +102,32 @@ describe('getFocusTargetFromGuard', () => {
         // Then focus waits on the last guard, so the next Tab leaves the page instead of looping back through the hovered row and its menu
         expect(parked).toBe(chat.menuEndGuard);
         expect(afterParking).toBeUndefined();
+    });
+
+    it('moves Shift+Tab from the guard focus waits on back to the last row', () => {
+        // Given an archived room, where focus waits on the guard at the end of the menu because nothing focusable follows the host
+        const chat = createChat();
+        chat.composer.remove();
+
+        // When Shift+Tab is pressed there, and when Tab is
+        const backward = getFocusTargetFromGuardKeyPress({guard: 'menuEnd', isBackward: true, hostElement: chat.hostElement});
+        const forward = getFocusTargetFromGuardKeyPress({guard: 'menuEnd', isBackward: false, hostElement: chat.hostElement});
+
+        // Then Shift+Tab returns to the newest row's last control instead of entering the hovered row's menu from its end, and Tab leaves the page natively
+        expect(backward).toBe(chat.newestRowSender);
+        expect(forward).toBeUndefined();
+    });
+
+    it('moves Tab from the guard focus waits on at the start of the menu past the host', () => {
+        // Given focus waiting on the guard at the start of the menu, where Shift+Tab from after the host leaves it when nothing focusable comes before the host
+        const chat = createChat();
+
+        // When Tab is pressed there, and when Shift+Tab is
+        const forward = getFocusTargetFromGuardKeyPress({guard: 'menuStart', isBackward: false, hostElement: chat.hostElement});
+        const backward = getFocusTargetFromGuardKeyPress({guard: 'menuStart', isBackward: true, hostElement: chat.hostElement});
+
+        // Then Tab goes on past the host instead of entering the menu, and Shift+Tab moves on natively
+        expect(forward).toBe(chat.composer);
+        expect(backward).toBeUndefined();
     });
 });

@@ -1,3 +1,5 @@
+import {fireEvent} from '@testing-library/dom';
+
 /* eslint-disable testing-library/no-unnecessary-act -- This suite drives a React DOM root directly. */
 import type * as MiniReportActionContextMenuWebModule from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenu/index.web.tsx';
 import type {MiniReportActionContextMenuHostState} from '@pages/inbox/report/ContextMenu/MiniReportActionContextMenuHost/MiniReportActionContextMenuHostContext';
@@ -216,5 +218,25 @@ describe('MiniReportActionContextMenu focus on web', () => {
 
         // Then focus falls back to the page as it would without the menu
         expect(document.activeElement).toBe(document.body);
+    });
+
+    it('moves Shift+Tab from the guard focus waits on to the last row in an archived room', () => {
+        // Given an archived room without a composer, where Tab from the last row leaves focus waiting on the guard at the end of the menu
+        renderList({hoveredReportActionID: '1', hasComposer: false});
+        const guards = [...document.querySelectorAll<HTMLElement>(GUARD_SELECTOR)];
+        const [, startGuard, endGuard] = guards;
+        act(() => getButton('row-content-2').focus());
+        act(() => startGuard.focus());
+        expect(document.activeElement).toBe(endGuard);
+
+        // When Shift+Tab is pressed there
+        let isDefaultAllowed = true;
+        act(() => {
+            isDefaultAllowed = fireEvent.keyDown(endGuard, {key: 'Tab', shiftKey: true});
+        });
+
+        // Then focus returns to the last row's control instead of entering the hovered row's menu from its end
+        expect(isDefaultAllowed).toBe(false);
+        expect(document.activeElement).toBe(getButton('row-content-2'));
     });
 });
