@@ -127,9 +127,9 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     default: {goBack: jest.fn(), navigate: jest.fn()},
 }));
 
-const IOURequestStepVendor = require<{
+const DynamicIOURequestStepVendor = require<{
     default: ComponentType<{report: Report; route: {params: {action: string; iouType: string; transactionID: string; reportActionID: string}}; transaction?: Transaction}>;
-}>('@pages/iou/request/step/IOURequestStepVendor').default;
+}>('@pages/iou/request/step/DynamicIOURequestStepVendor').default;
 
 const getListProps = () => {
     const props = jest.mocked(SelectionList).mock.calls.at(-1)?.[0];
@@ -150,7 +150,7 @@ const buildTransaction = (currentVendorID?: string) =>
     createMock<Transaction>({transactionID: 't1', reimbursable: false, comment: currentVendorID ? {vendor: {externalID: currentVendorID}} : undefined});
 
 const pickerElement = (transaction?: Transaction) => (
-    <IOURequestStepVendor
+    <DynamicIOURequestStepVendor
         report={createMock<Report>({reportID: 'r1', policyID: '1'})}
         route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.SUBMIT, transactionID: 't1', reportActionID: 'ra1'}}}
         transaction={transaction}
@@ -159,7 +159,7 @@ const pickerElement = (transaction?: Transaction) => (
 
 const renderPicker = (currentVendorID?: string) => render(pickerElement(buildTransaction(currentVendorID)));
 
-describe('IOURequestStepVendor', () => {
+describe('DynamicIOURequestStepVendor', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockState.policyVendors = undefined;
@@ -297,7 +297,7 @@ describe('IOURequestStepVendor', () => {
 
         // When the picker opens for an unreported self-DM expense
         render(
-            <IOURequestStepVendor
+            <DynamicIOURequestStepVendor
                 report={createMock<Report>({reportID: 'self-dm-thread'})}
                 route={{params: {action: CONST.IOU.ACTION.EDIT, iouType: CONST.IOU.TYPE.TRACK, transactionID: 't1', reportActionID: 'ra1'}}}
                 transaction={createMock<Transaction>({transactionID: 't1', reportID: CONST.REPORT.UNREPORTED_REPORT_ID, reimbursable: false})}

@@ -51,16 +51,16 @@ type VendorListItem = ListItem & {
     isCreateVendorRow?: boolean;
 };
 
-type IOURequestStepVendorProps = WithWritableReportOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR> &
+type DynamicIOURequestStepVendorProps = WithWritableReportOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR> &
     WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR>;
 
-function IOURequestStepVendor({
+function DynamicIOURequestStepVendor({
     report,
     route: {
         params: {action, iouType, transactionID, reportActionID},
     },
     transaction,
-}: IOURequestStepVendorProps) {
+}: DynamicIOURequestStepVendorProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, localeCompare} = useLocalize();
@@ -292,7 +292,7 @@ function IOURequestStepVendor({
             onBackButtonPress={navigateBack}
             shouldShowWrapper
             shouldShowNotFoundPage={shouldShowNotFoundPage}
-            testID="IOURequestStepVendor"
+            testID="DynamicIOURequestStepVendor"
             includeSafeAreaPaddingBottom
             threeDotsMenuItems={createVendorMenuItems}
             shouldMinimizeMenuButton
@@ -334,4 +334,4 @@ function IOURequestStepVendor({
     );
 }
 
-export default withWritableReportOrNotFound(withFullTransactionOrNotFound(IOURequestStepVendor));
+export default withWritableReportOrNotFound(withFullTransactionOrNotFound(DynamicIOURequestStepVendor));
