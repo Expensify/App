@@ -186,6 +186,8 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
 
     it('waits for the first load when the newest comment is not stored', async () => {
         // Given an unread report whose newest comment is not stored
+
+        // When the user opens it
         await openReport();
 
         // Then the read and the "New" line wait
@@ -225,6 +227,8 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
 
     it('holds only the read when the unread comments are stored', async () => {
         // Given an unread report with all its actions stored
+
+        // When the user opens it before its first load
         await openReport({lastReadTime: '2026-08-02 00:00:00.000', lastVisibleActionCreated: '2026-08-02 00:00:01.000'});
 
         // Then the "New" line is placed at once, but the read waits, because the first load can bring a comment this device doesn't know about
@@ -246,6 +250,8 @@ describe('MoneyRequestReportActionsList unread state before the first load', () 
                 }),
             ],
         });
+
+        // When the user opens it before its first load
         await openReport();
 
         // Then nothing waits, because the server has no comment that could be missing here

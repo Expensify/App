@@ -122,6 +122,15 @@ type UseMarkAsReadResult = {
     completeSkippedMarkAsRead: () => void;
 };
 
+/** The read of an opening that waits for the first load */
+type HeldOpeningRead = {
+    /** When the report was opened. The read covers only what came before, so a later comment stays unread until the user reaches it. */
+    openingTime: string;
+
+    /** The read time after the load, when the load finished while the user was away */
+    readTimeAfterLoad?: string;
+};
+
 function useMarkAsRead({
     reportID,
     transactionThreadReport,
@@ -177,9 +186,8 @@ function useMarkAsRead({
     useAppFocusEvent(() => setAppFocusCount((count) => count + 1));
 
     const readActionSkippedRef = useRef(false);
-    // When the report was opened, while the read of that opening waits for the first load. The held read covers only what came before
-    // this time, so a later comment stays unread until the user reaches it.
-    const heldOpeningReadTimeRef = useRef<string | null>(null);
+    // Set while the read of the opening waits for the first load
+    const heldOpeningReadRef = useRef<HeldOpeningRead | null>(null);
     const userActiveSince = useRef<string>(DateUtils.getDBTime());
     const lastMessageTime = useRef<string | null>(null);
     const didMarkReportAsReadInitially = useRef(false);
@@ -195,7 +203,7 @@ function useMarkAsRead({
     useEffect(() => {
         userActiveSince.current = DateUtils.getDBTime();
         didMarkReportAsReadInitially.current = false;
-        heldOpeningReadTimeRef.current = null;
+        heldOpeningReadRef.current = null;
     }, [reportID, scopeKey, instanceID]);
 
     useEffect(() => {
@@ -217,7 +225,7 @@ function useMarkAsRead({
             userActiveSince.current = DateUtils.getDBTime();
             // A read skipped before the user marked a message unread must not undo that choice
             readActionSkippedRef.current = false;
-            heldOpeningReadTimeRef.current = null;
+            heldOpeningReadRef.current = null;
         });
         return () => subscription.remove();
     }, [reportID, isAnonymousUser]);
@@ -282,7 +290,7 @@ function useMarkAsRead({
         if (hasUnloadedNewerActions || !isScrolledToEnd) {
             // With newer pages already missing on opening, for example from a link to an older comment, only reaching the end reads the report
             if (shouldWaitForFirstLoad && !hasNewerActions && isScrolledToEnd) {
-                heldOpeningReadTimeRef.current = getDBTimeWithSkew();
+                heldOpeningReadRef.current = {openingTime: getDBTimeWithSkew()};
             }
             return;
         }
@@ -319,7 +327,7 @@ function useMarkAsRead({
         if (!isUnread(report, transactionThreadReport, isReportArchived, derivedIsEmptyReport) && !isLastActionUnread) {
             // A read held back while the report looked unread is not needed once it is read, for example when OpenReport brings its read time
             readActionSkippedRef.current = false;
-            heldOpeningReadTimeRef.current = null;
+            heldOpeningReadRef.current = null;
             return;
         }
         const isFromNotification = route?.params?.referrer === CONST.REFERRER.NOTIFICATION;
@@ -327,7 +335,7 @@ function useMarkAsRead({
 
         if (shouldReadOnReportChange) {
             readActionSkippedRef.current = false;
-            heldOpeningReadTimeRef.current = null;
+            heldOpeningReadRef.current = null;
             markRead(isReportActionsLoaded);
             if (isFromNotification) {
                 Navigation.setParams({referrer: undefined});
@@ -397,7 +405,7 @@ function useMarkAsRead({
         }
 
         cancelPendingRead();
-        heldOpeningReadTimeRef.current = null;
+        heldOpeningReadRef.current = null;
         readNewestAction(reportID, true);
         userActiveSince.current = DateUtils.getDBTime();
     });
@@ -409,7 +417,7 @@ function useMarkAsRead({
 
     const markNewestActionAsRead = () => {
         readActionSkippedRef.current = false;
-        heldOpeningReadTimeRef.current = null;
+        heldOpeningReadRef.current = null;
         cancelPendingRead();
         readNewestAction(reportID, true);
     };
@@ -440,23 +448,37 @@ function useMarkAsRead({
     }, [hasUnloadedNewerActions]);
 
     const completeHeldOpeningRead = useEffectEvent(() => {
-        const openingTime = heldOpeningReadTimeRef.current;
-        if (!openingTime || !isVisible || !Visibility.hasFocus() || !isFocused || isHiddenFromUser) {
+        const heldRead = heldOpeningReadRef.current;
+        if (!heldRead) {
             return;
         }
-        heldOpeningReadTimeRef.current = null;
+        const lastReadTime = report?.lastReadTime ?? '';
+        if (!isVisible || !Visibility.hasFocus() || !isFocused || isHiddenFromUser) {
+            heldOpeningReadRef.current = {readTimeAfterLoad: lastReadTime, ...heldRead};
+            return;
+        }
+        heldOpeningReadRef.current = null;
         // The load can show that the report was already read, for example on another device
         if (!isReportUnreadValue) {
+            return;
+        }
+        const {openingTime, readTimeAfterLoad = lastReadTime} = heldRead;
+        const isNewestMessageFromBeforeOpening = getReportLastVisibleActionCreated(report, transactionThreadReport) <= openingTime;
+        // A read time that changed while the user was away wins, for example a comment marked as unread in another tab
+        if (readTimeAfterLoad !== lastReadTime) {
+            if (isNewestMessageFromBeforeOpening) {
+                readActionSkippedRef.current = false;
+            }
             return;
         }
         if (isScrolledToEnd) {
             markNewestActionAsRead();
             return;
         }
-        if (openingTime <= (report?.lastReadTime ?? '')) {
+        if (openingTime <= lastReadTime) {
             return;
         }
-        if (getReportLastVisibleActionCreated(report, transactionThreadReport) <= openingTime) {
+        if (isNewestMessageFromBeforeOpening) {
             readActionSkippedRef.current = false;
         }
         cancelPendingRead();
