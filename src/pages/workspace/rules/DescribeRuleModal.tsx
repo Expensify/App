@@ -67,6 +67,7 @@ function DescribeRuleModal({isVisible, onClose, policyID, ruleType, onRuleGenera
     return (
         <Modal
             isVisible={isVisible}
+            accessibilityLabel={translate('workspace.rules.newRule.describeRuleInputLabel')}
             onClose={dismiss}
             type={isSmallScreenWidth ? CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED : CONST.MODAL.MODAL_TYPE.CONFIRM}
             innerContainerStyle={styles.pv0}

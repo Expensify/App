@@ -25,7 +25,7 @@ type ExpensifyCardFeedEntry = {
 };
 
 /** Which program blocks of the card settings NVP count as a configured feed. Regular card feeds use US/GB; Travel Billing uses TRAVEL_US. */
-type ExpensifyCardFeedProgram = 'US' | 'CURRENT' | 'GB' | 'TRAVEL_US';
+type ExpensifyCardFeedProgram = 'US' | 'GB' | 'TRAVEL_US';
 
 const DEFAULT_CARD_FEED_PROGRAMS: ExpensifyCardFeedProgram[] = [CONST.COUNTRY.US, CONST.COUNTRY.GB];
 

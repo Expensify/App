@@ -38,6 +38,7 @@ function TravelMemberPickerCell({value, canEdit, onSave}: TravelMemberPickerCell
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('workspace.moreFeatures.travel.members.travelAccess')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             anchorRef={anchorRef}

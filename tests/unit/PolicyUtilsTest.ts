@@ -96,6 +96,7 @@ import {
     getReimbursementAccountCountries,
     getReimbursementChoice,
     isCurrencyChangeBlockedByDirectReimbursement,
+    isCustomFieldType,
     hasReimbursementCountries,
     isPolicyPayer,
     getReimburserEmail,
@@ -8258,12 +8259,12 @@ describe('PolicyUtils', () => {
                 expect(findVendorByID(policy, '5')).toBeUndefined();
                 expect(findVendorByID(policy, '4')?.name).toBe('Other company');
                 expect(findVendorByID(policy, '2')?.name).toBe('Organization vendor');
-                expect(getVendorRuleDisplayValue(policy, '1', 'Unavailable')).toBe('Unavailable');
-                expect(getVendorRuleDisplayValue(policy, '2', 'Unavailable')).toBe('Organization vendor');
+                expect(getVendorRuleDisplayValue(policy, '1', 'Unavailable', 'None')).toBe('Unavailable');
+                expect(getVendorRuleDisplayValue(policy, '2', 'Unavailable', 'None')).toBe('Organization vendor');
             });
 
             it('keeps an offline rule ID while the vendor list loads', () => {
-                expect(getVendorRuleDisplayValue(buildDualEntryPolicy(undefined), '1', 'Unavailable')).toBe('1');
+                expect(getVendorRuleDisplayValue(buildDualEntryPolicy(undefined), '1', 'Unavailable', 'None')).toBe('1');
             });
 
             it('keeps the DualEntry default picker bound to DualEntry when Rillet takes precedence', () => {
@@ -10910,6 +10911,25 @@ describe('PolicyUtils', () => {
             expect(canChangeMemberTravelAccess(unprovisionedPolicy, member, true)).toBe(false);
             expect(canChangeMemberTravelAccess(travelPolicy, invitedMember, true)).toBe(false);
             expect(canChangeMemberTravelAccess(travelPolicy, undefined, true)).toBe(false);
+        });
+    });
+
+    describe('isCustomFieldType', () => {
+        it('accepts the member custom fields', () => {
+            // Given the last part of a member custom field link
+            // When it's checked
+            // Then both custom fields count, so their pages open
+            expect(isCustomFieldType('customField1')).toBe(true);
+            expect(isCustomFieldType('customField2')).toBe(true);
+        });
+
+        it('rejects other member subpages and prototype keys', () => {
+            // Given a tag visibility link with its orderWeight removed, and a link ending in a key every object inherits
+            // When they're checked
+            // Then neither counts, so the custom field page shows not found instead of a form for a field that doesn't exist
+            expect(isCustomFieldType('tag-visibility')).toBe(false);
+            expect(isCustomFieldType('constructor')).toBe(false);
+            expect(isCustomFieldType('__proto__')).toBe(false);
         });
     });
 });

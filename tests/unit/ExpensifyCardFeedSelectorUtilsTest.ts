@@ -176,25 +176,6 @@ describe('getAdminExpensifyCardFeedEntries', () => {
         expect(entries.at(0)?.fundID).toBe(feedFundID);
     });
 
-    it('hides a pre-2024 feed by default and shows it when CURRENT is requested', () => {
-        // Given a pre-2024 feed with its settlement account under the CURRENT program
-        const currentProgramSettings: OnyxCollection<ExpensifyCardSettings> = {
-            [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${feedFundID}`]: {[CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT]: {paymentBankAccountID: 23242}},
-        };
-
-        // When the entries are listed with the default programs, and then with CURRENT included
-        const defaultEntries = getAdminExpensifyCardFeedEntries(currentProgramSettings, adminPolicyForFund, {}, currentUserAccountID);
-        const currentEntries = getAdminExpensifyCardFeedEntries(currentProgramSettings, adminPolicyForFund, {}, currentUserAccountID, [
-            CONST.COUNTRY.US,
-            CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT,
-            CONST.COUNTRY.GB,
-        ]);
-
-        // Then the selectors, which only list US and GB, keep hiding it, while callers that request CURRENT see it
-        expect(defaultEntries).toHaveLength(0);
-        expect(currentEntries.map((entry) => entry.fundID)).toEqual([feedFundID]);
-    });
-
     it('hides a feed whose settlement account is only at the top level of the settings', () => {
         // Given a feed that keeps its settlement account at the top level instead of under a program key
         const topLevelOnlySettings: ExpensifyCardSettings & ExpensifyCardSettingsBase = {paymentBankAccountID: 23242};
@@ -202,14 +183,10 @@ describe('getAdminExpensifyCardFeedEntries', () => {
             [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${feedFundID}`]: topLevelOnlySettings,
         };
 
-        // When the entries are listed with every card program requested
-        const entries = getAdminExpensifyCardFeedEntries(topLevelOnlyCollection, adminPolicyForFund, {}, currentUserAccountID, [
-            CONST.COUNTRY.US,
-            CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT,
-            CONST.COUNTRY.GB,
-        ]);
+        // When the entries are listed with the default programs
+        const entries = getAdminExpensifyCardFeedEntries(topLevelOnlyCollection, adminPolicyForFund, {}, currentUserAccountID);
 
-        // Then the feed is hidden, because only a program's settings count as a configured feed
+        // Then the feed is hidden, because only a settlement account nested under a US or GB program block counts as a configured feed
         expect(entries).toHaveLength(0);
     });
 

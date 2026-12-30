@@ -108,7 +108,7 @@ type ReportActionItemImageProps = {
     /** 1-indexed page of a multi-page PDF to show in the high-res overlay */
     pdfPage?: number;
 
-    /** Called once the high-res PDF overlay has loaded its pages. Only fires when `pdfPage` is set. */
+    /** Called once the high-res PDF overlay has loaded its pages. */
     onPDFLoadSuccess?: () => void;
 
     /** Called when the high-res PDF overlay fails, leaving only the thumbnail */

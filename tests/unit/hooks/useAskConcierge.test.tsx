@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import useAskConcierge from '@components/Search/SearchRouter/useAskConcierge';
 
@@ -74,6 +74,7 @@ const mockCreateTaskFromMarkdown = jest.mocked(createTaskFromMarkdown);
 
 const CONCIERGE_REPORT = {reportID: CONCIERGE_REPORT_ID, reportName: 'Concierge'} as Report;
 const ADMINS_ROOM_REPORT = {reportID: ADMINS_ROOM_REPORT_ID, reportName: '#admins'} as Report;
+const QUICK_ACTION = {action: CONST.QUICK_ACTIONS.ASSIGN_TASK, targetAccountID: 55, chatReportID: ADMINS_ROOM_REPORT_ID};
 
 async function seedReports() {
     await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, CONCIERGE_REPORT_ID);
@@ -192,7 +193,9 @@ describe('useAskConcierge', () => {
             expect(result.current.shouldShowAskConcierge).toBe(true);
 
             // When a padded message is sent
-            result.current.askConcierge('  Where is my expense?  ');
+            await act(async () => {
+                await result.current.askConcierge('  Where is my expense?  ');
+            });
 
             // Then Concierge is opened on the new thread and the trimmed text is added as a comment
             const conciergeThreadReportID = mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID;
@@ -222,7 +225,9 @@ describe('useAskConcierge', () => {
             };
 
             // When the user asks Concierge to explain an insight
-            result.current.askConcierge('Explain the data in Spend over time', sidePanelContext);
+            await act(async () => {
+                await result.current.askConcierge('Explain the data in Spend over time', sidePanelContext);
+            });
 
             // Then the filters reach addComment alongside the message
             expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({text: 'Explain the data in Spend over time', sidePanelContext}));
@@ -237,7 +242,9 @@ describe('useAskConcierge', () => {
             expect(result.current.shouldShowAskConcierge).toBe(true);
 
             // When the shorthand is sent
-            result.current.askConcierge('  [] Buy milk  ');
+            await act(async () => {
+                await result.current.askConcierge('  [] Buy milk  ');
+            });
 
             // Then Concierge is still opened with its history expanded so the task shows, the detection gets the
             // trimmed text and the target report, and the text is not also posted as a plain comment.
@@ -247,6 +254,22 @@ describe('useAskConcierge', () => {
             expect(mockSetShowFullHistory).toHaveBeenCalledWith(true);
             expect(mockCreateTaskFromMarkdown).toHaveBeenCalledWith(expect.objectContaining({text: '[] Buy milk', parentReport: CONCIERGE_REPORT}));
             expect(mockAddComment).not.toHaveBeenCalled();
+        });
+
+        it('passes the stored quick action to the task creation', async () => {
+            // Given a loaded Concierge report and a quick action the user saved earlier, which the task creation restores if the request fails
+            await seedReports();
+            await Onyx.set(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, QUICK_ACTION);
+            mockCreateTaskFromMarkdown.mockReturnValueOnce(true);
+            const {result} = renderAskConcierge({forceConcierge: true});
+
+            // When the shorthand is sent
+            await act(async () => {
+                await result.current.askConcierge('[] Buy milk');
+            });
+
+            // Then the stored quick action reaches the task creation unchanged
+            expect(mockCreateTaskFromMarkdown).toHaveBeenCalledWith(expect.objectContaining({quickAction: QUICK_ACTION}));
         });
 
         it('moves Help to the Concierge chat for a `[] task` sent while Help shows a Concierge thread', async () => {
@@ -262,7 +285,9 @@ describe('useAskConcierge', () => {
             await waitFor(() => expect(result.current.conciergeTargetReportID).toBe(CONCIERGE_REPORT_ID));
 
             // When the shorthand is sent from Search
-            result.current.askConcierge('[] Buy milk');
+            await act(async () => {
+                await result.current.askConcierge('[] Buy milk');
+            });
 
             // Then the task goes to the Concierge chat and Help is forced there, since an open Help panel ignores a plain open
             expect(mockCreateTaskFromMarkdown).toHaveBeenCalledWith(expect.objectContaining({parentReport: CONCIERGE_REPORT}));
@@ -277,7 +302,9 @@ describe('useAskConcierge', () => {
             const {result} = renderAskConcierge({forceConcierge: true});
 
             // When the shorthand is sent
-            result.current.askConcierge('[] Buy milk');
+            await act(async () => {
+                await result.current.askConcierge('[] Buy milk');
+            });
 
             // Then the main pane history is expanded so the task shows where Concierge opens
             expect(mockUseConciergeChatHistoryActions).toHaveBeenLastCalledWith(false);
@@ -291,7 +318,9 @@ describe('useAskConcierge', () => {
             expect(result.current.shouldShowAskConcierge).toBe(true);
 
             // When a plain message is sent
-            result.current.askConcierge('Where is my expense?');
+            await act(async () => {
+                await result.current.askConcierge('Where is my expense?');
+            });
 
             // Then it is sent as a comment
             expect(mockCreateTaskFromMarkdown).toHaveBeenCalled();
@@ -305,7 +334,9 @@ describe('useAskConcierge', () => {
             expect(result.current.shouldShowAskConcierge).toBe(true);
 
             // When a whitespace-only message is sent
-            result.current.askConcierge('   ');
+            await act(async () => {
+                await result.current.askConcierge('   ');
+            });
 
             // Then nothing is sent
             expect(mockOpenConciergeAnywhere).not.toHaveBeenCalled();
@@ -389,7 +420,9 @@ describe('useAskConcierge', () => {
             expect(result.current.shouldShowAskConcierge).toBe(true);
 
             // When a question is asked from the Home page
-            result.current.askConcierge('Where is my expense?');
+            await act(async () => {
+                await result.current.askConcierge('Where is my expense?');
+            });
 
             // Then a thread is created without navigating to it
             const conciergeThreadReportID = mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID;
@@ -407,7 +440,9 @@ describe('useAskConcierge', () => {
             expect(result.current.shouldShowAskConcierge).toBe(true);
 
             // When a question is asked
-            result.current.askConcierge('Where is my expense?');
+            await act(async () => {
+                await result.current.askConcierge('Where is my expense?');
+            });
 
             // Then the thread is created and navigated to, and no side panel is opened
             expect(mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID).toEqual(expect.any(String));
