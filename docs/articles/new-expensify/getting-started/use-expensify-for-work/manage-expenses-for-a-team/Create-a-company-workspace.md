@@ -102,18 +102,18 @@ Approval workflows help automate expense report reviews.
 
 ## Configure a Default Workflow
 1. In the left-hand menu, select **Workflows**.
-2. Under **Expenses from Everyone**, set a **First Approver**.
-3. Add more approvers if needed.
-4. Click **Save**.
+2. On the **Approvals** tab, select the workflow where **Expenses from** is **Everyone**. In **Step 1**, select the approver's name and choose the first approver.
+3. (Optional, Control plan) Select **Add step**, then **Add approver**, and choose the next approver.
+4. Select **Save workflow**.
 
 **Note:** You must set a default workflow when approvals are enabled.
 
 ## Create Custom Workflows
 1. In the left-hand menu, select **Workflows**.
-2. Click **Add Approval Workflow**.
-3. Choose a member and their first approver.
-4. Click **Next**, then add more approvers if needed.
-5. Click **Add Workflow**.
+2. On the **Approvals** tab, select **Add approval workflow**.
+3. Select **Workflow applies to**, choose the members, and select **Apply**. In **Step 1**, select **Add approver** and choose the first approver.
+4. (Optional) Select **Add step**, then **Add approver**, and choose the next approver.
+5. Select **Save workflow**.
 
 ---
 

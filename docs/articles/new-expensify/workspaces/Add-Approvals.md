@@ -38,12 +38,10 @@ Set up default or custom approval workflows to route expenses through one or mor
 2. Click your workspace name to access the settings for that workspace.
 3. In the left menu, click **Workflows**.
 4. Open the **Approvals** tab. On the workflow where **Expenses from** is **Everyone**, click **Approver**.
-5. Choose the first approver from the list of workspace members.
-6. (Optional) Set an additional approval when a report exceeds a specific amount:
- - Enter a dollar amount in the **Report amount** field.
- - Select an **Additional approver** who should approve reports that exceed this amount. This adds another approval level and does not replace the existing approver.
-7. Under **Additional approver**, continue adding members as needed. 
-8. Click **Save**.
+5. In **Step 1**, select the approver's name and choose the first approver from the list of workspace members.
+6. (Optional, Control plan) Select **Add step**, then **Add approver**, and choose the next approver. Repeat to add more approval steps.
+7. (Optional, Control plan) To require an additional step only above a certain amount, select **Advanced**, then **Add condition** on that step. Choose **Only for reports over a set amount**, enter the amount in the **Report total** field, and select **Save**.
+8. Select **Save workflow**.
 
 Once the limit is set, the approver's row shows a hint such as `Reports above $100.00 forward to second-approver@company.com`.
 
@@ -53,15 +51,12 @@ Once the limit is set, the approver's row shows a hint such as `Reports above $1
 
 1. Navigate to **Workspaces > [Workspace Name] > Workflows**.
 2. On the **Approvals** tab, click **Add approval workflow**.
-3. On the **Expenses from** page, choose the member whose expenses should have a custom workflow. To route expenses from someone who isn't a workspace member yet, type their email address and select them from the list.
-4. Click **Next**. If you selected someone who isn't a workspace member, the **Invite new member** screen appears. Click **Invite** to add them to the workspace and continue.
-5. Select the first approver for their expenses.
-6. (Optional) Set an additional approval when a report exceeds a specific amount:
- - Enter a dollar amount in the **Report amount** field.
- - Select an **Additional approver** who should approve reports that exceed this amount. This adds another approval level and does not replace the existing approver.
-7. Click **Next**.
-8. Use **Additional approver** to add more approvers.
-9. Click **Add workflow** to save.
+3. In **New workflow**, select **Workflow applies to** and choose the members whose expenses should follow this workflow. To add someone who isn't a workspace member yet, search for their email address and select them from the list. Select **Apply**.
+4. If you selected someone who isn't a workspace member, select **Invite** on the **Workflow applies to** page to add them to the workspace and return to the workflow.
+5. In **Step 1**, select **Add approver** and choose the first approver for their expenses.
+6. (Optional) Select **Add step**, then **Add approver**, and choose the next approver. Repeat to add more approval steps.
+7. (Optional) To require an additional step only above a certain amount, select **Advanced**, then **Add condition** on that step. Choose **Only for reports over a set amount**, enter the amount in the **Report total** field, and select **Save**.
+8. Select **Save workflow**.
 
 **Note:** Custom workflows are only available on the Control plan. To enable custom workflows, upgrade to the Control plan in Settings > Billing & Subscriptions.
 
@@ -127,36 +122,36 @@ You can update or remove approval workflows at any time as your team or process 
 ## Edit a Workflow
 
 1. On the **Approvals** tab of the **Workflows** page, click the workflow you want to update.
-2. Click the **Approver** field you want to change.
-3. Select a new member or deselect one to remove them.
-4. Click **Save**.
+2. Select the approver's name in the step you want to change, then choose a replacement.
+3. To remove an additional approval step, select **More (⋮)** on that step, then **Delete step**.
+4. Select **Save workflow**.
 
 To move one member to a different approval workflow:
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Members**.
 2. Select the member, then select their approver.
 3. In the workflow editor, select the first approver, select a different member, and select **Confirm**.
-4. Review the workflow, then select **Save** to join an existing workflow or **Add workflow** to create a new one.
+4. Review the workflow, then select **Save workflow**.
 
 **Note:** When you change an approver in a workflow, any Outstanding reports assigned to the approver you replaced are reassigned to the new approver. A system message appears in the report confirming the reassignment. Reports are also reassigned when you remove an approver from the workspace or shorten an approval chain. Some reports are intentionally excluded — see the FAQ below for the full list of triggers and exclusions.
 
 ## Delete a Workflow
 
 1. On the **Approvals** tab of the **Workflows** page, click the workflow you want to delete.
-2. Click **Delete**.
+2. Select the **Delete** icon in the header.
 3. In the confirmation window, click **Delete** again.
 
-## How to change or remove the over-limit Additional approver
+## How to change or remove an over-limit approver
 
 1. On the **Workflows** page, click the workflow you want to update.
-2. Click the approver whose limit you want to change.
+2. Select **Advanced**.
 3. Do one of the following:
- - To change the threshold, enter a new amount in the **Report amount** field.
- - To change who reviews reports above the threshold, select a different member under **Additional approver**.
- - To stop forwarding reports above the threshold, click **Remove limit**.
-4. Click **Save**.
+   - To change the threshold, select **More (⋮)** on the additional step, then **Edit condition**. Enter a new amount in the **Report total** field and select **Save**.
+   - To change who reviews reports above the threshold, select the approver's name in that step and choose a replacement.
+   - To remove that approval step, select **More (⋮)** on the step, then **Delete step**.
+4. Select **Save workflow**.
 
-Removing the limit doesn't remove the first approver — reports keep routing through the rest of the workflow.
+Deleting an additional step doesn't remove the first approver — reports keep routing through the rest of the workflow.
 
 ---
 
@@ -216,7 +211,7 @@ You'll see the message below only on workspaces whose approvals are still routed
 
 On those workspaces, placing someone *after* an approver defines who that approver forwards to for **every** report they approve. For example, if Joe is the first approver for several members and you set up **John → Joe → Jane**, other members' reports also route to Jane after Joe approves them. Deleting and recreating the workflow won't change that, because the behavior is tied to the shared approver's forwarding rather than to any one submitter's workflow.
 
-If your goal is to add an extra review step only when a report exceeds a certain amount, use the workflow-specific over-limit **Additional approver** (set in the **Report amount** field), which applies only to that workflow.
+If your goal is to add an extra review step only when a report exceeds a certain amount, select **Advanced** and use **Add condition** on an additional step to set a workflow-specific threshold.
 
 ## How can I assign custom approval workflows to specific members?
 
@@ -248,8 +243,8 @@ Yes. Reports are not automatically reassigned in these cases:
 
 ## What happens when a report exceeds the over-limit threshold?
 
-If a report exceeds the configured dollar amount in the **Report amount** field, it is automatically forwarded to the selected **Additional approver** for another review step.
+If a report exceeds the amount set in an additional step's condition, it is forwarded to that step's approver for another review.
 
 ## Where can I see who changed the over-limit approver or threshold?
 
-Every change to the over-limit **Additional approver** or the **Report amount** is posted as a system message in the workspace **#admins** room. Open that room to see who made the change, the new threshold and approver, and the previous setting.
+Every change to an over-limit approver or their amount threshold is posted as a system message in the workspace **#admins** room. Open that room to see who made the change, the new threshold and approver, and the previous setting.
