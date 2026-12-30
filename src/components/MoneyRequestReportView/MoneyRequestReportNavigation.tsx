@@ -28,7 +28,13 @@ type MoneyRequestReportNavigationProps = {
 };
 
 type MoneyRequestReportNavigationFallbackProps = {
-    onReportsChange: (reportIDs: Array<string | undefined>) => void;
+    loadedOffset: number;
+    onReportsChange: (reportIDs: Array<string | undefined>, loadedOffset: number) => void;
+};
+
+type FallbackReports = {
+    reportIDs: Array<string | undefined>;
+    loadedOffset: number;
 };
 
 type LastSeenReport = {
@@ -57,12 +63,12 @@ const isNavigableReportID = (reportID: string | undefined): reportID is string =
 const isSameReportList = (a: Array<string | undefined>, b: Array<string | undefined>): boolean => a.length === b.length && a.every((reportID, index) => reportID === b.at(index));
 
 // Rendered only while no Search list publishes its report IDs, so the subscriptions useSearchSections needs stay unmounted the rest of the time.
-function MoneyRequestReportNavigationFallback({onReportsChange}: MoneyRequestReportNavigationFallbackProps) {
+function MoneyRequestReportNavigationFallback({loadedOffset, onReportsChange}: MoneyRequestReportNavigationFallbackProps) {
     const {allReports} = useSearchSections();
 
     useEffect(() => {
-        onReportsChange(allReports);
-    }, [allReports, onReportsChange]);
+        onReportsChange(allReports, loadedOffset);
+    }, [allReports, loadedOffset, onReportsChange]);
 
     return null;
 }
@@ -75,20 +81,27 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     const [expenseReportSearchHash] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {selector: selectExpenseReportSearchHash});
     const isExpenseReportSearch = expenseReportSearchHash !== undefined;
     const {currentSearchHash} = useSearchQueryContext();
-    const {sortedReportIDs, nextPageState, currentSearchResults} = useSearchResultsContext();
+    const {sortedReportIDs, sortedReportIDsLoadedOffset, nextPageState, currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
     const {loadNextPage} = useSearchResultsActions();
 
-    const [fallbackReportIDs, setFallbackReportIDs] = useState<Array<string | undefined>>([]);
+    const [fallbackReports, setFallbackReports] = useState<FallbackReports>({reportIDs: [], loadedOffset: 0});
     const shouldUseFallbackReports = sortedReportIDs.length === 0 && expenseReportSearchHash === currentSearchHash;
     const isReportInResults = !!reportID && !!currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-    const saveFallbackReportIDs = (reportIDs: Array<string | undefined>) =>
-        setFallbackReportIDs((previousReportIDs) => (isSameReportList(previousReportIDs, reportIDs) ? previousReportIDs : reportIDs));
-    const allReportIDs = shouldUseFallbackReports ? fallbackReportIDs : sortedReportIDs;
+    const saveFallbackReports = (reportIDs: Array<string | undefined>, loadedOffset: number) =>
+        setFallbackReports((previousReports) => {
+            const isSameList = isSameReportList(previousReports.reportIDs, reportIDs);
+            if (isSameList && previousReports.loadedOffset === loadedOffset) {
+                return previousReports;
+            }
+            return {reportIDs: isSameList ? previousReports.reportIDs : reportIDs, loadedOffset};
+        });
+    const allReportIDs = shouldUseFallbackReports ? fallbackReports.reportIDs : sortedReportIDs;
+    const listLoadedOffset = shouldUseFallbackReports ? fallbackReports.loadedOffset : sortedReportIDsLoadedOffset;
     const reports = useFilterPendingDeleteReports(allReportIDs).filter(isNavigableReportID);
 
     // The paging state changes as soon as a page lands, one render before the list built from that page is published.
     const rowCount = allReportIDs.length;
-    const hasListCaughtUp = rowCount > nextPageState.loadedOffset;
+    const hasListCaughtUp = rowCount > nextPageState.loadedOffset || listLoadedOffset === nextPageState.loadedOffset;
 
     const liveIndex = reportID ? reports.indexOf(reportID) : -1;
     const [lastSeenReport, setLastSeenReport] = useState<LastSeenReport>({reportID, index: -1, isLastResult: false, previousReportID: undefined, total: 0});
@@ -118,7 +131,7 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     // has nothing after it, so those pages are not asked for again.
     const wasLastResult = hasLeftResults && lastSeenReport.isLastResult;
     // The page after a failed or missing one would leave a gap in the list, so it is not asked for.
-    const isNextPageAfterLoadedRows = nextPageState.loadedOffset <= rowCount - CONST.SEARCH.RESULTS_PAGE_SIZE;
+    const isNextPageAfterLoadedRows = shouldUseLiveData || nextPageState.loadedOffset <= rowCount - CONST.SEARCH.RESULTS_PAGE_SIZE;
     const canRequestNextPage = nextPageState.canLoadNextPage && !nextPageState.isLoadingNextPage && !isOffline && !wasLastResult && isNextPageAfterLoadedRows;
 
     const [queuedNext, setQueuedNext] = useState<QueuedNext>();
@@ -140,16 +153,12 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
             return;
         }
         // A page that landed without the report after this one is followed by the next, until one has it or nothing is left.
-        if (canRequestNextPage) {
+        if (canRequestNextPage && hasListCaughtUp) {
             loadNextPage({rowCount, skipWaitForWrites: true});
         }
-    }, [isNextQueued, nextReportID, canRequestNextPage, loadNextPage, rowCount]);
+    }, [isNextQueued, nextReportID, canRequestNextPage, hasListCaughtUp, loadNextPage, rowCount]);
 
-    const fallback = shouldUseFallbackReports && isReportInResults ? <MoneyRequestReportNavigationFallback onReportsChange={saveFallbackReportIDs} /> : null;
-
-    if (!isExpenseReportSearch || currentIndex === -1 || total < 2) {
-        return fallback;
-    }
+    const shouldShowArrows = isExpenseReportSearch && currentIndex !== -1 && total >= 2;
 
     const goToNextReport = () => {
         if (!nextReportID) {
@@ -174,23 +183,32 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     };
 
     return (
-        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
-            {fallback}
-            {!shouldDisplayNarrowVersion && (
-                <MoneyRequestReportNavigationCounter
-                    current={currentIndex + 1}
-                    total={total}
+        <>
+            {shouldUseFallbackReports && isReportInResults && (
+                <MoneyRequestReportNavigationFallback
+                    loadedOffset={nextPageState.loadedOffset}
+                    onReportsChange={saveFallbackReports}
                 />
             )}
-            <PrevNextButtons
-                isPrevButtonDisabled={!previousReportID}
-                isNextButtonDisabled={!nextReportID && (!canRequestNextPage || isNextQueued)}
-                onNext={goToNextReport}
-                onPrevious={goToPrevReport}
-                previousAccessibilityLabel={translate('common.previousReport')}
-                nextAccessibilityLabel={translate('common.nextReport')}
-            />
-        </View>
+            {shouldShowArrows && (
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
+                    {!shouldDisplayNarrowVersion && (
+                        <MoneyRequestReportNavigationCounter
+                            current={currentIndex + 1}
+                            total={total}
+                        />
+                    )}
+                    <PrevNextButtons
+                        isPrevButtonDisabled={!previousReportID}
+                        isNextButtonDisabled={!nextReportID && (!canRequestNextPage || isNextQueued)}
+                        onNext={goToNextReport}
+                        onPrevious={goToPrevReport}
+                        previousAccessibilityLabel={translate('common.previousReport')}
+                        nextAccessibilityLabel={translate('common.nextReport')}
+                    />
+                </View>
+            )}
+        </>
     );
 }
 

@@ -8,7 +8,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 // This provider is the source of the snapshot data that `@hooks/useOnyx` later routes consumers onto,
 // so going through that wrapper here would be self-referential. The wrapper also short-circuits its own
 // logic for snapshot keys (see the snapshot collection guard in `isSnapshotCompatibleKey` in @libs/SnapshotUtils),
@@ -41,6 +41,13 @@ const defaultSearchInfo: SearchResultsInfo = {
     total: 0,
     currency: undefined,
 };
+
+type SortedReports = {
+    reportIDs: ReadonlyArray<string | undefined>;
+    loadedOffset: number;
+};
+
+const EMPTY_SORTED_REPORTS: SortedReports = {reportIDs: CONST.EMPTY_ARRAY, loadedOffset: 0};
 
 function SearchResultsProvider({children}: SearchResultsProviderProps) {
     const {currentSearchHash, currentSearchKey, currentSearchQueryJSON, suggestedSearches} = useSearchQueryContext();
@@ -80,17 +87,30 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         currentSearchResults = snapshotSearchResults ?? undefined;
     }
 
-    const [sortedReportIDs, setSortedReportIDsState] = useState<ReadonlyArray<string | undefined>>(CONST.EMPTY_ARRAY);
+    const [sortedReports, setSortedReports] = useState<SortedReports>(EMPTY_SORTED_REPORTS);
+    const sortedReportIDsOwnerRef = useRef<string | undefined>(undefined);
     const {nextPageState, loadNextPage} = useSearchNextPage({queryJSON: currentSearchQueryJSON, searchKey: currentSearchKey, searchResults: currentSearchResults, shouldUseLiveData});
     const [shouldShowFiltersBarLoading, setShouldShowFiltersBarLoading] = useState(false);
     const [lastSearchType, setLastSearchType] = useState<string>();
 
-    const setSortedReportIDs: SearchResultsActionsValue['setSortedReportIDs'] = (newIDs) => {
-        setSortedReportIDsState((prev) => {
+    const setSortedReportIDs: SearchResultsActionsValue['setSortedReportIDs'] = (newIDs, owner, loadedOffset) => {
+        sortedReportIDsOwnerRef.current = owner;
+        setSortedReports((prev) => {
             // ensure that we don't save the same report IDs unless they are really different
-            const hasChanged = prev.length !== newIDs.length || prev.some((id, i) => id !== newIDs.at(i));
-            return hasChanged ? newIDs : prev;
+            const hasChanged = prev.reportIDs.length !== newIDs.length || prev.reportIDs.some((id, i) => id !== newIDs.at(i));
+            if (!hasChanged && prev.loadedOffset === loadedOffset) {
+                return prev;
+            }
+            return {reportIDs: hasChanged ? newIDs : prev.reportIDs, loadedOffset};
         });
+    };
+
+    const clearSortedReportIDs: SearchResultsActionsValue['clearSortedReportIDs'] = (owner) => {
+        if (sortedReportIDsOwnerRef.current !== owner) {
+            return;
+        }
+        sortedReportIDsOwnerRef.current = undefined;
+        setSortedReports((prev) => (prev.reportIDs.length === 0 ? prev : {reportIDs: CONST.EMPTY_ARRAY, loadedOffset: prev.loadedOffset}));
     };
 
     // Computed here, not per row: it scans every snapshot key.
@@ -103,7 +123,8 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         currentSearchTransactionsByReportID,
         currentSearchViolations,
         shouldUseLiveData,
-        sortedReportIDs,
+        sortedReportIDs: sortedReports.reportIDs,
+        sortedReportIDsLoadedOffset: sortedReports.loadedOffset,
         nextPageState,
         shouldShowFiltersBarLoading,
         lastSearchType,
@@ -111,6 +132,7 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
 
     const resultsActionsValue: SearchResultsActionsValue = {
         setSortedReportIDs,
+        clearSortedReportIDs,
         loadNextPage,
         setShouldShowFiltersBarLoading,
         setLastSearchType,

@@ -36,9 +36,11 @@ function useSearchNextPage({queryJSON, searchKey, searchResults, shouldUseLiveDa
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON?.type);
 
     const hash = queryJSON?.hash;
-    const snapshotOffset = searchResults?.search?.offset;
-    const hasMoreResults = !!searchResults?.search?.hasMoreResults;
-    const isSnapshotPending = isSearchPending(searchResults);
+    const isForOtherSearch = searchResults?.search?.hash !== undefined && searchResults.search.hash !== hash;
+    const searchInfo = isForOtherSearch ? undefined : searchResults?.search;
+    const snapshotOffset = searchInfo?.offset;
+    const hasMoreResults = !!searchInfo?.hasMoreResults;
+    const isSnapshotPending = !isForOtherSearch && isSearchPending(searchResults);
 
     // a page left running before a reload is still in flight, so wait for it rather than revealing or skipping its rows
     const isLivePageRunning = shouldUseLiveData && isSnapshotPending && (snapshotOffset ?? 0) > 0;
@@ -65,15 +67,18 @@ function useSearchNextPage({queryJSON, searchKey, searchResults, shouldUseLiveDa
     }
 
     // live results drop `errors`, so the response code is the only failure signal left
-    const didLastPageFail = shouldUseLiveData && typeof searchResults?.search?.responseJsonCode === 'number';
+    const didLastPageFail = typeof searchInfo?.responseJsonCode === 'number';
 
     const {liveRowLimit, answeredOffset: answeredLiveOffset, revealNextPage: revealNextLivePage} = useLiveRowLimit(snapshotOffset, isSnapshotPending || didLastPageFail, hash);
 
-    const isLoadingNextPage = shouldUseLiveData ? isLivePageInFlight : !!searchResults?.search?.isLoading;
+    const isLoadingNextPage = shouldUseLiveData ? isLivePageInFlight : !!searchInfo?.isLoading;
 
     // A first-page response replaces the snapshot rather than appending to it, so the next page follows the snapshot's
     // own cursor. Live rows don't come from the snapshot, so live paging follows the pages that answered instead.
-    const loadedOffset = shouldUseLiveData ? answeredLiveOffset : (snapshotOffset ?? 0);
+    let loadedOffset = answeredLiveOffset;
+    if (!shouldUseLiveData) {
+        loadedOffset = didLastPageFail ? Math.max(0, (snapshotOffset ?? 0) - CONST.SEARCH.RESULTS_PAGE_SIZE) : (snapshotOffset ?? 0);
+    }
 
     const loadNextPage = ({rowCount, shouldCalculateTotals = false, shouldRetryFailedPage = true, skipWaitForWrites = false}: LoadNextPageOptions): LoadNextPageResult => {
         if (!queryJSON) {
@@ -86,7 +91,7 @@ function useSearchNextPage({queryJSON, searchKey, searchResults, shouldUseLiveDa
         if (!hasMoreResults && !didLastPageFail) {
             // before the first answer `hasMoreResults` is only the default, so wait for the server to say it is out of pages;
             // no `state` means no request for this tab has even gone out yet
-            const hasLiveSearchStarted = searchResults?.search?.state !== undefined;
+            const hasLiveSearchStarted = searchInfo?.state !== undefined;
             if (shouldUseLiveData && (!hasLiveSearchStarted || (isSnapshotPending && !isOffline))) {
                 return {wantedOffset: nextOffset, isRequested: false};
             }
@@ -111,7 +116,7 @@ function useSearchNextPage({queryJSON, searchKey, searchResults, shouldUseLiveDa
             return undefined;
         }
 
-        if (loadedOffset > rowCount - CONST.SEARCH.RESULTS_PAGE_SIZE) {
+        if (!shouldUseLiveData && loadedOffset > rowCount - CONST.SEARCH.RESULTS_PAGE_SIZE) {
             return undefined;
         }
 

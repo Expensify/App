@@ -18,6 +18,8 @@ const SEARCH_HASH = 123;
 const NEXT_PAGE_STATE: SearchNextPageState = {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE};
 
 let mockSortedReportIDs: ReadonlyArray<string | undefined> = CONST.EMPTY_ARRAY;
+let mockSortedReportIDsLoadedOffset = 0;
+let mockShouldUseLiveData = false;
 let mockNextPageState = NEXT_PAGE_STATE;
 let mockSearchData: Record<string, unknown> = {};
 let mockCurrentSearchHash = SEARCH_HASH;
@@ -25,7 +27,13 @@ const mockLoadNextPage = jest.fn<LoadNextPageResult, [LoadNextPageOptions]>();
 
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => ({currentSearchHash: mockCurrentSearchHash}),
-    useSearchResultsContext: () => ({sortedReportIDs: mockSortedReportIDs, nextPageState: mockNextPageState, currentSearchResults: {data: mockSearchData}}),
+    useSearchResultsContext: () => ({
+        sortedReportIDs: mockSortedReportIDs,
+        sortedReportIDsLoadedOffset: mockSortedReportIDsLoadedOffset,
+        shouldUseLiveData: mockShouldUseLiveData,
+        nextPageState: mockNextPageState,
+        currentSearchResults: {data: mockSearchData},
+    }),
     useSearchResultsActions: () => ({loadNextPage: mockLoadNextPage}),
 }));
 
@@ -37,10 +45,17 @@ jest.mock('@hooks/useOnyx', () => ({
 
 let mockFallbackReports: Array<string | undefined> = [];
 const mockUseSearchSections = jest.fn(() => ({allReports: mockFallbackReports}));
-jest.mock('@hooks/useSearchSections', () => ({
-    __esModule: true,
-    default: () => mockUseSearchSections(),
-}));
+const mockMountFallbackList = jest.fn();
+jest.mock('@hooks/useSearchSections', () => {
+    const {useState} = jest.requireActual<typeof React>('react');
+    return {
+        __esModule: true,
+        default: function useMockSearchSections() {
+            useState(mockMountFallbackList);
+            return mockUseSearchSections();
+        },
+    };
+});
 
 jest.mock('@hooks/useFilterPendingDeleteReports', () => ({
     __esModule: true,
@@ -131,6 +146,8 @@ describe('MoneyRequestReportNavigation', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockSortedReportIDs = CONST.EMPTY_ARRAY;
+        mockSortedReportIDsLoadedOffset = 0;
+        mockShouldUseLiveData = false;
         mockNextPageState = NEXT_PAGE_STATE;
         mockSearchData = {};
         mockCurrentSearchHash = SEARCH_HASH;
@@ -401,6 +418,62 @@ describe('MoneyRequestReportNavigation', () => {
             />,
         );
         expect(mockOpenReportInPlace).not.toHaveBeenCalled();
+    });
+
+    it('drops the held press when the page it waits for lands empty', () => {
+        // Given a press on Next that is waiting for the page after the 50 loaded reports
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        const {rerender} = renderNavigation('50');
+        const rerenderNavigation = () =>
+            rerender(
+                <MoneyRequestReportNavigation
+                    reportID="50"
+                    shouldDisplayNarrowVersion={false}
+                />,
+            );
+        pressNext();
+
+        // When that page lands with no reports and the Search list publishes its unchanged rows for it
+        mockNextPageState = {...NEXT_PAGE_STATE, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        rerenderNavigation();
+        mockSortedReportIDsLoadedOffset = CONST.SEARCH.RESULTS_PAGE_SIZE;
+        rerenderNavigation();
+
+        // Then Next is disabled and a report that shows up later does not open by itself, because the list already holds that page
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(true);
+        mockSortedReportIDs = reportIDs(1, 51);
+        rerenderNavigation();
+        expect(mockOpenReportInPlace).not.toHaveBeenCalled();
+    });
+
+    it('keeps asking for pages after reports leave a live search', () => {
+        // Given a to-do search with two pages loaded, where approving a report left 99 rows
+        mockShouldUseLiveData = true;
+        mockSortedReportIDs = reportIDs(1, 99);
+        mockSortedReportIDsLoadedOffset = CONST.SEARCH.RESULTS_PAGE_SIZE;
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        renderNavigation('99');
+
+        // When the user presses Next on the last loaded report
+        expect(mockButtonsProps?.isNextButtonDisabled).toBe(false);
+        pressNext();
+
+        // Then the next page is requested, because rows that leave a live search are not a missing page
+        expect(mockLoadNextPage).toHaveBeenCalledWith({rowCount: 99, skipWaitForWrites: true});
+    });
+
+    it('keeps the list it built when the arrows appear', () => {
+        // Given no Search list is mounted, so the navigation builds the list itself
+        mockFallbackReports = ['1', '2', '3'];
+        mockSearchData = {[`${ONYXKEYS.COLLECTION.REPORT}2`]: {}};
+
+        // When the built list makes the arrows show
+        renderNavigation('2');
+        expect(mockCounterProps).toEqual({current: 2, total: 3});
+
+        // Then the list is built by one mount, because remounting it would set up every subscription it reads again
+        expect(mockMountFallbackList).toHaveBeenCalledTimes(1);
     });
 
     it('builds the list itself when no Search list is mounted', () => {

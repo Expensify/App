@@ -1074,7 +1074,7 @@ function Search({
     const isTask = type === CONST.SEARCH.DATA_TYPES.TASK;
     const canSelectMultiple = !isChat && !isTask && !shouldReturnTripRooms && (!isSmallScreenWidth || isMobileSelectionModeEnabled);
 
-    useSaveSortedReportIDs(type, sortedData);
+    useSaveSortedReportIDs(type, sortedData, loadedOffset);
 
     useEffect(() => {
         const currentRoute = Navigation.getActiveRouteWithoutParams();

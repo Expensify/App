@@ -100,6 +100,7 @@ const baseState = {
     currentSimilarSearchHash: -1,
     suggestedSearches: getEmptyObject<SearchStateContextValue['suggestedSearches']>(),
     sortedReportIDs: [],
+    sortedReportIDsLoadedOffset: 0,
     nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE},
     hasSelectedTransactions: false,
 } satisfies SearchStateContextValue;
@@ -119,6 +120,7 @@ const baseActions = {
     selectAllMatchingItems: jest.fn(),
     setShouldResetSearchQuery: jest.fn(),
     setSortedReportIDs: jest.fn(),
+    clearSortedReportIDs: jest.fn(),
     loadNextPage: jest.fn(),
     getSearchKeyForQuery: jest.fn(),
     getCurrentSearchKey: jest.fn(),
