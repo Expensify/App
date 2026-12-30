@@ -174,6 +174,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
+    const actions = useAttachmentCarouselPagerActions();
     const httpHeaders = getAPIAuthorizationHeader(sourceURL, authToken);
     const documentOptions = httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS;
 
@@ -268,6 +269,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
                             isPasswordInvalid={isPasswordInvalid}
                             onSubmit={onSubmit}
                             onPasswordUpdated={onPasswordChange}
+                            onPasswordEntry={actions?.registerPasswordEntry}
                         />
                     )}
                 />

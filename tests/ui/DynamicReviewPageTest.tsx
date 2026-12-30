@@ -10,6 +10,8 @@ import useNetwork from '@hooks/useNetwork';
 
 import {openReport} from '@libs/actions/Report';
 import {getDuplicateTransactionDetails} from '@libs/actions/Transaction';
+import {CAROUSEL_SOURCE, getActiveTransactionIDs, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
@@ -22,10 +24,12 @@ import type {Report, Transaction} from '@src/types/onyx';
 
 import type {PressableProps, ViewProps} from 'react-native';
 
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, StackActions} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomTransaction from '../utils/collections/transaction';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -56,6 +60,7 @@ type MockDuplicateTransactionsListProps = {
     transactions: Transaction[];
     selectedTransactionID?: string;
     onSelectTransaction: (transactionID: string) => void;
+    onPreviewPressed: (reportID: string, transactionID: string | undefined) => Promise<void>;
 };
 
 jest.mock('@libs/actions/Report', () => ({
@@ -63,10 +68,10 @@ jest.mock('@libs/actions/Report', () => ({
     openReport: jest.fn(),
 }));
 
-// The tests only check which row is selected and which buttons show, so each row is a plain pressable
+// The tests only check which row is selected or opened and which buttons show, so each row is a plain pressable that opens the expense on a long press
 jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
     const RN = jest.requireActual<{View: React.ComponentType<ViewProps>; Pressable: React.ComponentType<PressableProps>}>('react-native');
-    return ({transactions, selectedTransactionID, onSelectTransaction}: MockDuplicateTransactionsListProps) => (
+    return ({transactions, selectedTransactionID, onSelectTransaction, onPreviewPressed}: MockDuplicateTransactionsListProps) => (
         <RN.View testID="duplicate-transactions-list">
             {transactions.map((transaction) => (
                 <RN.Pressable
@@ -74,6 +79,7 @@ jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
                     testID={`duplicate-row-${transaction.transactionID}`}
                     accessibilityState={{selected: transaction.transactionID === selectedTransactionID}}
                     onPress={() => onSelectTransaction(transaction.transactionID)}
+                    onLongPress={() => onPreviewPressed('threadOfPressedExpense', transaction.transactionID)}
                 />
             ))}
         </RN.View>
@@ -81,6 +87,10 @@ jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
 });
 
 const Stack = createPlatformStackNavigator<Record<string, {reportID: string}>>();
+
+function EmptyScreen() {
+    return null;
+}
 
 TestHelper.setupGlobalFetchMock();
 
@@ -126,6 +136,10 @@ const renderPage = async () => {
                             component={DynamicReviewPage}
                             initialParams={{reportID: THREAD_REPORT_ID}}
                         />
+                        <Stack.Screen
+                            name={SCREENS.RIGHT_MODAL.SEARCH_REPORT}
+                            component={EmptyScreen}
+                        />
                     </Stack.Navigator>
                 </NavigationContainer>
             </CurrentUserPersonalDetailsContext.Provider>
@@ -163,6 +177,10 @@ const loadDuplicatePair = async ({
 describe('Reviewing duplicates that load late', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
     });
 
     beforeEach(async () => {
@@ -419,5 +437,42 @@ describe('Reviewing duplicates that load late', () => {
 
         // Then no extra fetch is sent
         expect(openReport).not.toHaveBeenCalled();
+    });
+
+    it('hands the previous expense list back after an expense opened from the review is closed', async () => {
+        // Given an expense opened from Home "Recently added", so the arrows step through that list
+        const transaction = createRandomTransaction(1);
+        const homeCarousel = {
+            ids: [transaction.transactionID, DRAFT_TRANSACTION_ID],
+            source: CAROUSEL_SOURCE.homeRecentlyAdded,
+            snapshotHash: 123,
+            descriptors: {[transaction.transactionID]: {reportID: 'reportOfRecentExpense', transaction}},
+        };
+        const {ids, ...options} = homeCarousel;
+        await setActiveTransactionIDs(ids, options);
+        jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue('');
+        jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(SCREENS.RIGHT_MODAL.SEARCH_REPORT)));
+        await finishLoadingOtherDuplicate(OPEN_REPORT_STATE);
+        await renderPage();
+
+        // When a duplicate is opened from the review
+        fireEvent(screen.getByTestId(`duplicate-row-${OTHER_TRANSACTION_ID}`), 'longPress');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the arrows step through the duplicates, because that is the list the user is looking at
+        expect(getActiveTransactionIDs()).toEqual({
+            ids: [DRAFT_TRANSACTION_ID, OTHER_TRANSACTION_ID],
+            source: CAROUSEL_SOURCE.duplicateReview(DRAFT_TRANSACTION_ID),
+            snapshotHash: null,
+            descriptors: null,
+        });
+
+        // When the user goes back to the review
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the whole Home list is active again, so the first expense gets its arrows back and Home can still refresh or release the list
+        expect(getActiveTransactionIDs()).toEqual(homeCarousel);
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(ids);
     });
 });

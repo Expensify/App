@@ -1,6 +1,6 @@
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {exists, unlink} from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 import Onyx from 'react-native-onyx';
 
 import type {Add, Clear, ClearByKey} from './types';
@@ -26,18 +26,12 @@ const add: Add = (id: string, path: string) => {
     return Onyx.merge(ONYXKEYS.CACHED_PDF_PATHS, {[id]: path});
 };
 
-const clear: Clear = (path: string) => {
+const clear: Clear = async (path: string) => {
     if (!path) {
-        return Promise.resolve();
+        return;
     }
-    return new Promise((resolve) => {
-        exists(path).then((exist) => {
-            if (!exist) {
-                resolve();
-            }
-            return unlink(path);
-        });
-    });
+    // react-native-blob-util's unlink resolves when the file is already gone, so a purged PDF still clears its path.
+    await ReactNativeBlobUtil.fs.unlink(path);
 };
 
 const clearByKey: ClearByKey = (id: string) => {
