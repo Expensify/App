@@ -81,8 +81,19 @@ function buildPlan(iouReport: Report | undefined) {
     });
 }
 
-function submit(params: UseTrackExpenseSubmissionParams, shouldHandleNavigation: boolean) {
-    return renderAndSubmit(() => useTrackExpenseSubmission(params), shouldHandleNavigation);
+const SELF_DM_REPORT_ID = 'self-dm';
+const SELF_DM_REPORT: Report = {reportID: SELF_DM_REPORT_ID, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM, type: CONST.REPORT.TYPE.CHAT};
+
+function submit(params: UseTrackExpenseSubmissionParams, shouldHandleNavigation: boolean, beforeSubmit?: () => Promise<void>) {
+    return renderAndSubmit(() => useTrackExpenseSubmission(params), shouldHandleNavigation, undefined, false, beforeSubmit);
+}
+
+function getSelfDMTargets() {
+    const navigationParams = mockCleanupAndNavigateAfterExpenseCreate.mock.calls.at(0)?.at(0);
+    return {
+        plannedChatReportID: mockPlanTrackExpense.mock.calls.at(0)?.at(0)?.optimisticChatReportID,
+        navigationTarget: {report: navigationParams?.report, chatReportID: navigationParams?.optimisticChatReportID},
+    };
 }
 
 describe('useTrackExpenseSubmission', () => {
@@ -193,6 +204,60 @@ describe('useTrackExpenseSubmission', () => {
         expect(isSelfDMDestination).toBe(true);
         expect(mockPlanTrackExpense).toHaveBeenCalledTimes(1);
         expect(mockPlanTrackExpense).toHaveBeenCalledWith(expect.objectContaining({report: undefined}));
+    });
+
+    describe('self DM destination', () => {
+        it('tracks the expense in the self DM named by the stored ID and navigates to it', async () => {
+            // Given a stored self DM report ID and its report
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, SELF_DM_REPORT_ID);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, SELF_DM_REPORT);
+
+            // When an expense for the self DM is submitted
+            await submit(buildParams({isSelfDMDestination: true}), true);
+
+            // Then it is written to that self DM, not to a new optimistic one, and the user is taken there
+            const {plannedChatReportID, navigationTarget} = getSelfDMTargets();
+            expect(plannedChatReportID).toBe(SELF_DM_REPORT_ID);
+            expect(navigationTarget).toEqual({report: expect.objectContaining({reportID: SELF_DM_REPORT_ID}), chatReportID: SELF_DM_REPORT_ID});
+        });
+
+        it('tracks the expense in the self DM found in the reports when no ID is stored', async () => {
+            // Given no stored self DM report ID, but a self DM in the loaded reports
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, SELF_DM_REPORT);
+
+            // When an expense for the self DM is submitted
+            await submit(buildParams({isSelfDMDestination: true}), true);
+
+            // Then the self DM found in the reports is used, as before
+            expect(getSelfDMTargets().plannedChatReportID).toBe(SELF_DM_REPORT_ID);
+        });
+
+        it('uses the self DM when its ID and report arrive after the confirmation page opened', async () => {
+            // Given a confirmation page opened before the self DM was loaded, as happens right after sign-in.
+            // The ID used to be read once during render, so a later change was missed and a second self DM was created.
+
+            // When the self DM arrives and the expense is then submitted
+            await submit(buildParams({isSelfDMDestination: true}), true, async () => {
+                await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, SELF_DM_REPORT_ID);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, SELF_DM_REPORT);
+            });
+
+            // Then the expense goes to that self DM
+            expect(getSelfDMTargets().plannedChatReportID).toBe(SELF_DM_REPORT_ID);
+        });
+
+        it('creates a new optimistic self DM when the account has none yet', async () => {
+            // Given an account with no self DM stored or loaded
+
+            // When an expense for the self DM is submitted
+            await submit(buildParams({isSelfDMDestination: true}), true);
+
+            // Then a new report ID is generated for the self DM and used for both the write and the navigation
+            const {plannedChatReportID, navigationTarget} = getSelfDMTargets();
+            expect(plannedChatReportID).toBeTruthy();
+            expect(plannedChatReportID).not.toBe(SELF_DM_REPORT_ID);
+            expect(navigationTarget).toEqual({report: undefined, chatReportID: plannedChatReportID});
+        });
     });
 
     it('reports isDraftChatReport=false for a self DM destination even when the route report is a draft', async () => {

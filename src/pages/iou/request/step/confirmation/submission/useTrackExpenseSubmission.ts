@@ -6,6 +6,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import type {WriteReadyBarrier} from '@libs/API';
@@ -15,13 +16,7 @@ import {getStringifiedGPSCoordinates} from '@libs/GPSDraftDetailsUtils';
 import {shouldDeferAutoSubmitForBatchItem} from '@libs/IOUUtils';
 import {rand64} from '@libs/NumberUtils';
 import {getNewAccountIDsAndLogins} from '@libs/PersonalDetailsUtils';
-import {
-    findSelfDMReportID,
-    generateReportID,
-    getAllPolicyExpenseChatReportActions,
-    getChatReportFromMoneyRequestReport,
-    isMoneyRequestReport as isMoneyRequestReportReportUtils,
-} from '@libs/ReportUtils';
+import {generateReportID, getAllPolicyExpenseChatReportActions, getChatReportFromMoneyRequestReport, isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
 import {getDistanceRequestType, getIsFromGlobalCreate, getRateID, getSelectedRouteDistance, getValidWaypoints} from '@libs/TransactionUtils';
 import hasManualMapDistanceOverride from '@libs/TransactionUtils/hasManualMapDistanceOverride';
 
@@ -127,7 +122,7 @@ function useTrackExpenseSubmission({
     const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-    const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`);
+    const {selfDMReport} = useResolvedSelfDMReport();
 
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
