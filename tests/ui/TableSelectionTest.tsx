@@ -231,7 +231,7 @@ function SelectableTable({hasBulkActionBar = false}: {hasBulkActionBar?: boolean
 }
 
 function pressRowCheckbox(index: number) {
-    const checkbox = screen.getAllByLabelText('common.select').at(index);
+    const checkbox = screen.getAllByLabelText(/^common\.select, /).at(index);
     if (!checkbox) {
         throw new Error(`Row ${index} has no checkbox`);
     }
