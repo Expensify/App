@@ -344,6 +344,7 @@ function ReportActionItem({
         ]);
         const transactionIDToDismiss = isMoneyRequestAction(action) ? getOriginalMessage(action)?.IOUTransactionID : undefined;
         if (isSendingMoney && transactionIDToDismiss && reportID) {
+            const iouReportNameValuePairs = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
             cleanUpMoneyRequest({
                 transactionID: transactionIDToDismiss,
                 currentUserAccountID,
@@ -362,6 +363,7 @@ function ReportActionItem({
                 parentHierarchicalReports: reportsParentHierarchy,
                 relatedReportActions: allReportActions,
                 chatReportActions: sendMoneyChatReportActions,
+                iouReportNameValuePairs,
             });
             return;
         }
