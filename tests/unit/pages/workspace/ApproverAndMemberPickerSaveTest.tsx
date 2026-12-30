@@ -33,7 +33,7 @@ const MEMBER_ACCOUNT_ID = 42;
 
 type Option = {keyForList: string; isSelected: boolean};
 type ListProps = {data: Option[]; onSelectRow: (option: Option) => void; confirmButtonOptions?: {onConfirm: () => void; isDisabled: boolean}; addBottomSafeAreaPadding?: boolean};
-type MembersListProps = {selectedApprover: string; setApprover: (email: string) => void; shouldRequireConfirmation?: boolean; shouldAllowClearing?: boolean};
+type MembersListProps = {selectedApprover: string; onSave: (email: string) => void};
 type CategoryPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_CATEGORY_APPROVER>;
 type TagPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_TAG_APPROVER>;
 type TravelPageProps = React.ComponentProps<typeof WorkspaceMemberTravelSettingPage>;
@@ -47,7 +47,7 @@ const mockPolicy = {
 
 jest.mock('@components/SelectionList', () => (props: ListProps) => mockSelectionList(props));
 jest.mock('@components/SelectionList/ListItem/SingleSelectListItem', () => () => null);
-jest.mock('@components/WorkspaceMembersSelectionList', () => (props: MembersListProps) => mockMembersList(props));
+jest.mock('@components/WorkspaceMembersClearableSelectionList', () => (props: MembersListProps) => mockMembersList(props));
 jest.mock(
     '@components/ScreenWrapper',
     () =>
@@ -158,19 +158,17 @@ describe('approver and member pickers with a Save step', () => {
         // Given the category approver page of a category whose rule already has an approver
         renderCategoryPage();
 
-        // Then the members list is asked to wait for Save and to allow clearing, because a category approver is optional
-        expect(getMembersList().shouldRequireConfirmation).toBe(true);
-        expect(getMembersList().shouldAllowClearing).toBe(true);
+        // Then the clearable members list is shown, because a category approver is optional
         expect(getMembersList().selectedApprover).toBe(SAVED_APPROVER);
 
         // When the list saves another member
-        getMembersList().setApprover(NEW_APPROVER);
+        getMembersList().onSave(NEW_APPROVER);
 
         // Then that member is sent as the approver
         expect(setPolicyCategoryApprover).toHaveBeenLastCalledWith(POLICY_ID, CATEGORY, NEW_APPROVER, mockPolicy.rules.approvalRules);
 
         // When the list saves an empty approver, which is how it reports that the approver was cleared
-        getMembersList().setApprover('');
+        getMembersList().onSave('');
 
         // Then the saved approver is sent again, because the action removes the rule when it gets the current approver
         expect(setPolicyCategoryApprover).toHaveBeenLastCalledWith(POLICY_ID, CATEGORY, SAVED_APPROVER, mockPolicy.rules.approvalRules);
@@ -181,19 +179,17 @@ describe('approver and member pickers with a Save step', () => {
         // Given the tag approver page of a tag whose rule already has an approver
         renderTagPage();
 
-        // Then the members list is asked to wait for Save and to allow clearing, because a tag approver is optional
-        expect(getMembersList().shouldRequireConfirmation).toBe(true);
-        expect(getMembersList().shouldAllowClearing).toBe(true);
+        // Then the clearable members list is shown, because a tag approver is optional
         expect(getMembersList().selectedApprover).toBe(SAVED_APPROVER);
 
         // When the list saves another member
-        getMembersList().setApprover(NEW_APPROVER);
+        getMembersList().onSave(NEW_APPROVER);
 
         // Then that member is sent as the approver
         expect(setPolicyTagApprover).toHaveBeenLastCalledWith(mockPolicy, TAG, NEW_APPROVER);
 
         // When the list saves an empty approver, which is how it reports that the approver was cleared
-        getMembersList().setApprover('');
+        getMembersList().onSave('');
 
         // Then the saved approver is sent again, because the action removes the rule when it gets the current approver
         expect(setPolicyTagApprover).toHaveBeenLastCalledWith(mockPolicy, TAG, SAVED_APPROVER);

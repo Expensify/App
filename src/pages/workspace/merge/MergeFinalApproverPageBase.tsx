@@ -1,5 +1,6 @@
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
+import WorkspaceMembersConfirmedSelectionList from '@components/WorkspaceMembersConfirmedSelectionList';
 import WorkspaceMembersSelectionList from '@components/WorkspaceMembersSelectionList';
 
 import usePolicy from '@hooks/usePolicy';
@@ -40,6 +41,10 @@ function MergeFinalApproverPageBase({policyID, config, shouldRequireConfirmation
     const policy = usePolicy(policyID);
     const finalApprover = config.getCurrentFinalApprover(policy);
     const providerName = config.getProviderName(policy);
+    const saveApprover = (email: string) => {
+        config.handleSave({policyID, email, currentFinalApprover: finalApprover});
+        Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack(config.backRoute));
+    };
 
     return (
         <AccessOrNotFoundWrapper
@@ -60,16 +65,21 @@ function MergeFinalApproverPageBase({policyID, config, shouldRequireConfirmation
                     title={config.getHeaderTitle(providerName)}
                     onBackButtonPress={() => Navigation.goBack(config.backRoute)}
                 />
-                <WorkspaceMembersSelectionList
-                    key={policyID}
-                    shouldRequireConfirmation={shouldRequireConfirmation}
-                    policyID={policyID}
-                    selectedApprover={finalApprover ?? ''}
-                    setApprover={(email) => {
-                        config.handleSave({policyID, email, currentFinalApprover: finalApprover});
-                        Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack(config.backRoute));
-                    }}
-                />
+                {shouldRequireConfirmation ? (
+                    <WorkspaceMembersConfirmedSelectionList
+                        key={policyID}
+                        policyID={policyID}
+                        selectedApprover={finalApprover ?? ''}
+                        onSave={saveApprover}
+                    />
+                ) : (
+                    <WorkspaceMembersSelectionList
+                        key={policyID}
+                        policyID={policyID}
+                        selectedApprover={finalApprover ?? ''}
+                        setApprover={saveApprover}
+                    />
+                )}
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );
