@@ -9071,6 +9071,28 @@ describe('SearchUIUtils', () => {
                 expect(item?.formattedApprovalChange).toBe('Add, Reassign, Bypass');
             });
 
+            it('should leave the approval change blank when the approver change failed', () => {
+                // Given a report without approval changes, and a bypass that failed and still shows its error in the report
+                const data = makeReportFilterTestData({type: CONST.REPORT.TYPE.EXPENSE, approvalChange: null});
+                const reportActions = {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: [
+                        {
+                            reportActionID: 'failed',
+                            actionName: CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL,
+                            created: '2024-12-22 09:30:00',
+                            originalMessage: {isFinalApprover: true},
+                            errors: {'1734859800000000': 'Unexpected error'},
+                        },
+                    ],
+                };
+
+                // When the expense report sections are built
+                const [sections] = callGetReportSections(data, {reportActions});
+
+                // Then the cell stays blank, because the approver didn't change
+                expect(sections.find((s) => s.keyForList === rptFilterReportID)?.formattedApprovalChange).toBe('');
+            });
+
             it('should leave the approval change blank when control was only taken automatically', () => {
                 // Given a report without approval changes that was taken over automatically when it was paid
                 const data = makeReportFilterTestData({type: CONST.REPORT.TYPE.EXPENSE, approvalChange: null});

@@ -106,6 +106,7 @@ import type {
     SearchWithdrawalIDGroup,
     SearchYearGroup,
 } from '@src/types/onyx/SearchResults';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -3183,7 +3184,8 @@ function getApprovalChange(snapshotApprovalChange: SearchReport['approvalChange'
         }
         const {automaticAction, isReassignment, isFinalApprover} = getOriginalMessage(action) ?? {};
         // Paying a report can take control of it automatically, which isn't a change someone made to the approver.
-        if (automaticAction) {
+        // A change that failed stays in the report with its error until it's dismissed, but the approver didn't change.
+        if (automaticAction || !isEmptyObject(action.errors)) {
             continue;
         }
         let value: ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE> = CONST.SEARCH.APPROVAL_CHANGE.ADD;
