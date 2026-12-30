@@ -40,6 +40,7 @@ import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWith
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -162,6 +163,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
 
     const dismissPDFError = () => {
         dismissAttachmentError();
+        // Dismissing unmounts the close button, so restore focus to Attach PDF and hide the focus ring outside Tab navigation.
         if (!getHadTabNavigation()) {
             suppressFocusRing(attachPDFButtonRef.current);
         }
@@ -257,22 +259,20 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                             />
                         )}
                         {!!attachmentError && (
-                            // Negative margins keep the 8px message gap and right edge alignment while giving the Dismiss button a 44x44 target.
-                            <View
-                                style={[styles.flexRow, styles.alignItemsCenter, styles.mtn1, styles.mbn3]}
-                                pointerEvents="box-none"
-                            >
+                            <View style={[styles.flexRow, styles.alignItemsCenter, formSpacingStyles.fieldMessage]}>
                                 <FormHelpMessage
                                     message={attachmentError}
-                                    style={[styles.flex1, styles.mt3, styles.mb3]}
+                                    style={[styles.flex1, styles.mt0, styles.mb0]}
                                 />
                                 <Tooltip text={translate('common.dismiss')}>
+                                    {/* Offset the padding so the 28x28 button keeps the field message spacing without overlapping Attach PDF. */}
                                     <PressableWithFeedback
                                         onPress={dismissPDFError}
-                                        style={[styles.p3, styles.mrn3]}
+                                        style={[styles.p1, styles.mtn1, styles.mbn1, styles.mrn1, styles.ml1]}
                                         role={CONST.ROLE.BUTTON}
                                         accessibilityLabel={translate('common.dismiss')}
                                         sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.DISMISS_PDF_ERROR}
+                                        shouldUseAutoHitSlop
                                     >
                                         <Icon
                                             fill={theme.icon}
