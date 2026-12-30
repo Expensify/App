@@ -11,8 +11,10 @@ const isPerfTestRun = process.argv.some((arg) => /perf-(test|local)|__perf__/.te
 // untested files show up at 0%. Under `--shard=N/M` each shard would repeat that pass over all of `src/**`
 // (~7k files, 10-60s per shard). Only the first shard emits the untested files, the others report just what
 // their tests load. Codecov unions the per-shard reports, so the merged totals are unchanged.
+// Perf runs collect no coverage, and babel-jest puts this config into its cache keys. So there every shard keeps the same
+// config, or shards 2 and 3 can't use the babel-jest transforms (tests, mocks and packages) that seedJestPerfCache.yml saves.
 const shardMatch = process.argv.map((arg) => /^--shard=(\d+)\/\d+$/.exec(arg)).find(Boolean);
-const emitsUntestedFiles = !shardMatch || shardMatch[1] === '1';
+const emitsUntestedFiles = isPerfTestRun || !shardMatch || shardMatch[1] === '1';
 
 module.exports = {
     preset: 'jest-expo',

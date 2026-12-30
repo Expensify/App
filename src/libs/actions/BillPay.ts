@@ -69,7 +69,7 @@ type CreateBillInput = Omit<CreateBillParams, 'reportID' | 'invoiceReportID'> & 
 };
 
 /** Creates a bill for the vendor's invoice. Returns the ID of the new bill, so the caller can open it. */
-function createBill({receiverAccountID, ...params}: CreateBillInput): string {
+function createBill({receiverAccountID, file, ...params}: CreateBillInput): string {
     const reportID = generateReportID();
     const invoiceReportID = generateReportID();
     const created = DateUtils.getDBTime();
@@ -128,14 +128,16 @@ function createBill({receiverAccountID, ...params}: CreateBillInput): string {
                 key: reportKey,
                 value: {
                     pendingFields: {createReport: null},
-                    errorFields: {createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed')},
+                    errorFields: {
+                        createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed'),
+                    },
                 },
             },
             ...(searchOnyxData?.failureData ?? []),
         ],
     };
 
-    write(WRITE_COMMANDS.CREATE_BILL, {...params, reportID, invoiceReportID}, onyxData);
+    write(WRITE_COMMANDS.CREATE_BILL, {...params, ...(file ? {file} : {}), reportID, invoiceReportID}, onyxData);
     return reportID;
 }
 
@@ -274,7 +276,9 @@ function payBill({
 
 /** Dismisses the error that a failed payment left on the bill's Pay button. */
 function clearBillPaymentError(reportID: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {errorFields: {reimbursed: null}});
+    Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+        errorFields: {reimbursed: null},
+    });
 }
 
 export {createBill, payBill, clearBillPaymentError};
