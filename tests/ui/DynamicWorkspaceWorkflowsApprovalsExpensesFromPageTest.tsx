@@ -343,7 +343,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
         jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(
             buildSearchSelector(INVITEE_EMAIL, inviteSource === 'contact' ? [invitee] : [], inviteSource === 'typed invitation' ? invitee : null),
         );
-        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.CREATE, [], {isInitialFlow: true});
+        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.CREATE, []);
         expect(jest.mocked(ApproverSelectionList).mock.lastCall?.[0].shouldShowListEmptyContent).toBe(true);
 
         // When selecting the only invitee, removing them, and selecting them again
@@ -519,7 +519,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
     it.each([false, true])('keeps cleanup with the invitation screen until the picker regains focus (fast edit: %s)', async (isFastEdit) => {
         // Given a standalone picker that has handed off to invitation confirmation
         const action = isFastEdit ? CONST.APPROVAL_WORKFLOW.ACTION.EDIT : CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
-        const page = await renderPage(action, [ADMIN_EMAIL], {isFastEdit, isInitialFlow: !isFastEdit});
+        const page = await renderPage(action, [ADMIN_EMAIL], {isFastEdit});
         await showInviteeOption(page);
         await selectMember(INVITEE_EMAIL);
         await pressSave();
@@ -535,10 +535,9 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
         await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${POLICY_ID}`)).resolves.toEqual({[INVITEE_EMAIL]: INVITEE_ACCOUNT_ID});
     });
 
-    it.each([false, true])('discards a canceled standalone flow after invitation returns focus (fast edit: %s)', async (isFastEdit) => {
-        // Given a standalone picker waiting for invitation confirmation
-        const action = isFastEdit ? CONST.APPROVAL_WORKFLOW.ACTION.EDIT : CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
-        const page = await renderPage(action, [ADMIN_EMAIL], {isFastEdit, isInitialFlow: !isFastEdit});
+    it('discards a canceled fast edit after invitation returns focus', async () => {
+        // Given a "+N more" picker waiting for invitation confirmation, which is the only way this page opens on its own
+        const page = await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.EDIT, [ADMIN_EMAIL], {isFastEdit: true});
         await showInviteeOption(page);
         await selectMember(INVITEE_EMAIL);
         await pressSave();
