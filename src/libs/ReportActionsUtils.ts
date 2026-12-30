@@ -1853,11 +1853,11 @@ function withDEWRoutedActionsObject(reportActions: OnyxEntry<ReportActions>): On
 }
 
 // Onyx replaces report values on writes. Arrays supplied by callers can be mutable and must bypass this cache.
-const sortedReportActionsWithInvisibleCache = new WeakMap<ReportActions, {environmentURL: string; actions: ReportAction[]}>();
+const sortedReportActionsCache = new WeakMap<ReportActions, {environmentURL: string; actions: ReportAction[]}>();
 
 /**
- * This method returns the report actions that are ready for display in the ReportActionsList.
- * Unfiltered results for immutable Onyx objects are shared. Callers must not mutate the returned array.
+ * This method returns all the report actions, including invisible ones, sorted for the ReportActionsList.
+ * Results for immutable Onyx objects are shared. Callers must not mutate the returned array.
  * The report actions need to be sorted by created timestamp first, and reportActionID second
  * to ensure they will always be displayed in the same order (in case multiple actions have the same timestamp).
  * This is all handled with getSortedReportActions() which is used by several other methods to keep the code DRY.
@@ -1865,7 +1865,7 @@ const sortedReportActionsWithInvisibleCache = new WeakMap<ReportActions, {enviro
 function getSortedReportActionsForDisplay(reportActions: OnyxEntry<ReportActions> | ReportAction[]): ReportAction[] {
     const canCache = reportActions && !Array.isArray(reportActions);
     if (canCache) {
-        const cached = sortedReportActionsWithInvisibleCache.get(reportActions);
+        const cached = sortedReportActionsCache.get(reportActions);
         if (cached && cached.environmentURL === environmentURL) {
             return cached.actions;
         }
@@ -1881,7 +1881,7 @@ function getSortedReportActionsForDisplay(reportActions: OnyxEntry<ReportActions
     const sortedActions = getSortedReportActions(withDEWRoutedActionsArray(baseURLAdjustedReportActions), true);
     // Do not retain placeholder URLs while the asynchronous environment lookup is pending.
     if (canCache && environmentURL) {
-        sortedReportActionsWithInvisibleCache.set(reportActions, {environmentURL, actions: sortedActions});
+        sortedReportActionsCache.set(reportActions, {environmentURL, actions: sortedActions});
     }
     return sortedActions;
 }
