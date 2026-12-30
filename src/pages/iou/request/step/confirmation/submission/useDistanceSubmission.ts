@@ -96,6 +96,7 @@ function useDistanceSubmission({
     const delegateAccountID = useDelegateAccountID();
     const {transactionViolationsRef} = useSubmissionViolations();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [existingTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
@@ -218,6 +219,7 @@ function useDistanceSubmission({
             parentChatReportPreviewActions,
             participantChatReportPreviewActions,
             policyDraft: iouReportPolicyDraft,
+            allReportNameValuePairs,
         });
         commitDistanceRequest(distanceRequestPlan, writeBarrier);
         const {chatReportID: distanceChatReportID, transactionID: distanceTransactionID} = distanceRequestPlan;
