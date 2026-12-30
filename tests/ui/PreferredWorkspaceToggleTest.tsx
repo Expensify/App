@@ -164,4 +164,24 @@ describe('PreferredWorkspaceToggle', () => {
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
+
+    it('checks the stored workspace, not the first admin workspace, when the group already has one', async () => {
+        // Given a group with strict rules on that stores a weekly workspace, while another admin workspace submits instantly
+        await seedGroup({...group, restrictedPrimaryPolicyID: storedPolicyID});
+        await seedAdminPolicy(adminPolicyID, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT);
+        await seedAdminPolicy(storedPolicyID, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY);
+
+        // When the toggle renders
+        const {unmount} = renderToggle();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it is not locked, since turning it on keeps the stored weekly workspace and never uses the Instant submit one
+        await waitFor(() => {
+            expect(screen.getByRole(CONST.ROLE.SWITCH)).toBeOnTheScreen();
+        });
+        expect(screen.getByRole(CONST.ROLE.SWITCH).props.accessibilityLabel).not.toContain(getLockedSuffix());
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 });
