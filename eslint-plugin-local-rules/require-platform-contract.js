@@ -25,7 +25,7 @@ const meta = {
         missingContract:
             '`{{file}}` has platform variants, so export `{{exportName}}` needs a shared contract: add {{expected}} next to it and type every platform file with it. See contributingGuides/STYLE.md#file-organization.',
         untypedExport:
-            'Export `{{exportName}}` is not typed with a type from {{contract}}. Annotate the variable with the shared type, or, for a component, its props parameter. See contributingGuides/STYLE.md#file-organization.',
+            'Export `{{exportName}}` is not typed with a type from {{contract}}, so it can drift from the other platforms. Add a type for it there if there is none, then use it: `const foo: Foo = () => {}` for a function (not `function foo() {}`), or `function Foo(props: FooProps)` for a component. See contributingGuides/STYLE.md#file-organization.',
         reExportedValue:
             "Export `{{exportName}}` is re-exported from '{{source}}', so {{contract}} doesn't type it. If it's the same on every platform, have callers import it from '{{source}}' instead of through this file. Otherwise, type it with {{contract}}. See contributingGuides/STYLE.md#file-organization.",
         satisfiesExport:
