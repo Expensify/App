@@ -1060,7 +1060,6 @@ describe('ReportActionsUtils', () => {
             ];
 
             // Expected output should have the `CREATED` action at last
-            // eslint-disable-next-line rulesdir/prefer-at
             const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2), input[1]];
 
             const result = getSortedReportActionsForDisplay(input);
