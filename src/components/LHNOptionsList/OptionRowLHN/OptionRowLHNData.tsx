@@ -41,7 +41,7 @@ import {
     isReportPreviewAction,
 } from '@libs/ReportActionsUtils';
 import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
-import {canUserPerformWriteAction as canUserPerformWriteActionUtil, getMentionedReportIDsInDescriptions, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
+import {canUserPerformWriteAction as canUserPerformWriteActionUtil, getMentionedReportIDsInDescriptions, parseMovedTransactionReportIDs, isPolicyExpenseChat} from '@libs/ReportUtils';
 import {getDescription} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -304,6 +304,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         ownLastAction?.childReportName,
         lastActionTransaction ? getDescription(lastActionTransaction) : lastActionOriginalMessage?.comment,
         previewTransaction ? getDescription(previewTransaction) : undefined,
+        isPolicyExpenseChat(fullReport) ? policy?.description : undefined,
     ]
         .filter(Boolean)
         .join(' ');
