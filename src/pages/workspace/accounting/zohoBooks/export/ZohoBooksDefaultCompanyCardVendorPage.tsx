@@ -7,6 +7,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -87,6 +88,9 @@ function ZohoBooksDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsPr
         Navigation.goBack(backPath);
     };
 
+    const allOptions = shouldShowClearOption ? [clearOption, ...vendorOptions] : vendorOptions;
+    const draft = useAccountingSelectionDraft(data, selectDefaultVendor, allOptions);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -94,12 +98,12 @@ function ZohoBooksDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsPr
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="ZohoBooksDefaultCompanyCardVendorPage"
             title="workspace.zohoBooks.defaultCompanyCardVendor.label"
-            data={data}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={selectDefaultVendor}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={defaultCompanyCardVendorID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS}

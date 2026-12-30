@@ -7,6 +7,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -83,6 +84,8 @@ function ZohoBooksBillPaymentAccountPage({policy}: WithPolicyConnectionsProps) {
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, setBillPaymentAccount, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -91,13 +94,13 @@ function ZohoBooksBillPaymentAccountPage({policy}: WithPolicyConnectionsProps) {
             shouldBeBlocked={shouldBeBlocked}
             displayName="ZohoBooksBillPaymentAccountPage"
             title="workspace.zohoBooks.billPaymentAccount.label"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
             shouldShowListEmptyContent={!textInputOptions.value}
-            onSelectRow={setBillPaymentAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={billPaymentAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS}

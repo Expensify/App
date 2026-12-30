@@ -151,10 +151,13 @@ describe('WorkspaceListPage', () => {
         expect(newWorkspaceButton).toBeOnTheScreen();
     });
 
-    it('should show the owner email of a pending join request workspace when the owner is not in the personal details list', async () => {
+    it('shows the owner email for a pending workspace until the display name is available', async () => {
         const TEST_POLICY_ID = 'pending-policy-id';
         const OWNER_EMAIL = 'owner@example.com';
+        const OWNER_ACCOUNT_ID = 42;
+        const OWNER_DISPLAY_NAME = 'Workspace Owner';
 
+        // Given a pending workspace whose owner is missing from the personal details list.
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${TEST_POLICY_ID}`, {
             id: TEST_POLICY_ID,
             isJoinRequestPending: true,
@@ -162,7 +165,7 @@ describe('WorkspaceListPage', () => {
                 [TEST_POLICY_ID]: {
                     name: 'Pending Workspace',
                     type: CONST.POLICY.TYPE.TEAM,
-                    ownerAccountID: 42,
+                    ownerAccountID: OWNER_ACCOUNT_ID,
                     ownerEmail: OWNER_EMAIL,
                 },
             },
@@ -178,6 +181,17 @@ describe('WorkspaceListPage', () => {
         // rendered SVG test ID is keyed by its first alphanumeric character. The icon is decorative and
         // hidden from accessibility, so the query must include hidden elements.
         expect(screen.getByTestId('SvgDefaultAvatar_p Icon', {includeHiddenElements: true})).toBeOnTheScreen();
+
+        // When the owner's personal details arrive without a policy update.
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [OWNER_ACCOUNT_ID]: {accountID: OWNER_ACCOUNT_ID, login: OWNER_EMAIL, displayName: OWNER_DISPLAY_NAME},
+            });
+        });
+
+        // Then the row replaces the fallback email with the owner's display name.
+        expect(screen.getByText(new RegExp(OWNER_DISPLAY_NAME))).toBeOnTheScreen();
+        expect(screen.queryByText(new RegExp(OWNER_EMAIL))).not.toBeOnTheScreen();
     });
 
     it('should show a "New workspace" button when there are workspaces but no domains', async () => {
@@ -250,7 +264,7 @@ describe('WorkspaceListPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         const pressRowCheckbox = (index: number) => {
-            const checkbox = screen.getAllByLabelText('Select').at(index);
+            const checkbox = screen.getAllByLabelText(/^Select, /).at(index);
             if (!checkbox) {
                 throw new Error(`No selectable row at index ${index}`);
             }

@@ -1478,7 +1478,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             // split child triggers updateSplitTransactions (e.g. reverse-split) instead of a
             // bare deleteMoneyRequest.
             if (transactionIDsToDelete.length > 0) {
-                deleteTransactionsFromHook(transactionIDsToDelete, duplicateTransactions, duplicateTransactionViolations, hash, undefined, fullyDeletedGroupKeys);
+                deleteTransactionsFromHook(transactionIDsToDelete, duplicateTransactions, duplicateTransactionViolations, hash, fullyDeletedGroupKeys);
             }
 
             // Whole-report deletions keep their existing path.
@@ -1738,6 +1738,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             let bulkPayBankAccountID = expenseReportBankAccountID;
             // Reports skipped because the bank account needs global reimbursements, keyed by reportID because selecting several expenses of one report yields one item per expense
             const reportNamesNeedingGlobalReimbursements = new Map<string, string>();
+            const personalDetailsByLogins = getPersonalDetailsByLogin();
             for (const item of itemsToPay) {
                 if (!item.reportID) {
                     Log.info('[BulkPay] Skipping report: item has no reportID');
@@ -1920,6 +1921,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     isFallbackChatReport,
                     rules,
                     isChatIOUReportArchived: isChatReportArchived,
+                    personalDetailsByLogins,
                 };
 
                 expensePayments.push(payMoneyRequestParams);
@@ -2065,6 +2067,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            getPersonalDetailsByLogin,
             translate,
             payReportsViaABA,
             payAllMatchingReportsViaABA,
@@ -2945,6 +2948,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     if (shouldSubmitInOneRequest) {
                         queueBulkSubmitSelectedReports([...reportIDsToSubmit]);
                     } else {
+                        const personalDetailsByLogins = getPersonalDetailsByLogin();
                         for (const item of itemsToSubmit) {
                             const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`];
                             if (policy) {
@@ -2955,7 +2959,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                     submitterLogin: getLoginByAccountID(item.ownerAccountID, personalDetails),
                                     getCurrencyDecimals,
                                     rules,
-                                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                                    personalDetailsByLogins,
                                     delegateAccountID,
                                     shouldResolveAcknowledgedViolations: shouldResolveViolations,
                                 });

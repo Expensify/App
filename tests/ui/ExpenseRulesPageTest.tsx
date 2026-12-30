@@ -4,8 +4,10 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import {WRITE_COMMANDS} from '@libs/API/types';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsSplitNavigatorParamList} from '@libs/Navigation/types';
+import {pause, resetQueue} from '@libs/Network/SequentialQueue';
 
 import ExpenseRulesPage from '@pages/settings/Rules/ExpenseRulesPage';
 
@@ -57,7 +59,11 @@ async function renderExpenseRulesPage(rules: ExpenseRule[], isOffline: boolean) 
 describe('ExpenseRulesPage', () => {
     beforeEach(async () => {
         await Onyx.clear();
+        // Keep the queue from consuming OpenApp fixtures before the screen observes them.
+        pause();
     });
+
+    afterEach(() => resetQueue());
 
     it('shows the empty state when the only rule is pending deletion online', async () => {
         // Given the last rule is being deleted while the user is online
@@ -68,6 +74,26 @@ describe('ExpenseRulesPage', () => {
         expect(screen.queryByText(pendingDeletionRule.merchantToMatch)).not.toBeOnTheScreen();
         expect(screen.getByText('No rules yet')).toBeOnTheScreen();
         expect(screen.getByText('New rule')).toBeOnTheScreen();
+    });
+
+    it.each([{rules: []}, {rules: [activeRule]}])('disables New rule while account data is loading (rules: $rules)', async ({rules}) => {
+        // Given a pending account load, whether the create action is in the empty state or header
+        await Onyx.multiSet({
+            [ONYXKEYS.HAS_LOADED_APP]: true,
+            [ONYXKEYS.IS_LOADING_APP]: true,
+            [ONYXKEYS.PERSISTED_REQUESTS]: [{command: WRITE_COMMANDS.OPEN_APP, data: {}}],
+        });
+
+        // When the rules page opens before OpenApp completes
+        await renderExpenseRulesPage(rules, false);
+
+        // Then creation is unavailable until the account updates finish applying
+        expect(screen.getByText('New rule')).toBeDisabled();
+        await act(async () => {
+            await Onyx.multiSet({[ONYXKEYS.PERSISTED_REQUESTS]: [], [ONYXKEYS.IS_LOADING_APP]: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('New rule')).toBeEnabled();
     });
 
     it('keeps a rule pending deletion visible and disabled offline', async () => {
