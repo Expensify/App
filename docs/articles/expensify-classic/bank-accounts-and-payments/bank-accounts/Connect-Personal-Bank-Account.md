@@ -40,7 +40,7 @@ The message "We need your bank account address for compliance" appears when a U.
 
 To add the address:
 
-1. Go to **Settings > Account > Wallet > Bank Accounts**.
+1. Select **Settings > Account > Wallet > Bank Accounts**.
 2. Find the bank account labeled **Deposit-only** with the message "In order to comply with our bank regulatory requirements, please update your bank account address."
 3. Select **Update**.
 4. Enter the street, city, state, and zip code in the **Address on Bank Account (PO Boxes not allowed)** fields.
