@@ -1769,6 +1769,41 @@ describe('ReportActionsUtils', () => {
             expect(visible).toBe(expected);
         });
 
+        it('keeps a pending NetSuite export visible and in progress after a CSV download', () => {
+            // Given an ongoing NetSuite export followed by an acknowledged file export
+            const start = {
+                ...buildOptimisticExportIntegrationAction(CONST.POLICY.CONNECTIONS.NAME.NETSUITE, false),
+                reportActionID: 'start',
+                reportID,
+                created: '2026-12-30 10:00:00.000',
+            };
+            const fileExport = getFakeReportAction(2, {
+                reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
+                created: '2026-12-30 10:00:01.000',
+            });
+            Object.assign(fileExport, {originalMessage: {type: CONST.EXPORT_TEMPLATE}});
+            const actions = {[start.reportActionID]: start, [fileExport.reportActionID]: fileExport};
+
+            // When visibility and export progress are computed after the CSV download
+            const visible = ReportActionsUtils.getVisibleReportActionsForDisplay(actions, true, undefined, reportID);
+
+            // Then the download does not resolve the accounting export or hide its pending row
+            expect(visible).toContainEqual(start);
+            expect(visible).toContainEqual(fileExport);
+            expect(ReportActionsUtils.getLatestExportOutcomeCreated(actions)).toBe('');
+            expect(isExportInProgress(actions)).toBe(true);
+
+            // When a real integration outcome arrives after the download
+            const outcome = getFakeReportAction(3, {reportID, actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION, created: '2026-12-30 10:00:02.000'});
+            const resolvedActions = {...actions, [outcome.reportActionID]: outcome};
+
+            // Then only the real outcome resolves the pending export
+            expect(ReportActionsUtils.getVisibleReportActionsForDisplay(resolvedActions, true, undefined, reportID)).not.toContainEqual(start);
+            expect(ReportActionsUtils.getLatestExportOutcomeCreated(resolvedActions)).toBe(outcome.created);
+            expect(isExportInProgress(resolvedActions)).toBe(false);
+        });
+
         it('keeps error rows and Mark as exported visible despite later outcomes', () => {
             // Given a rejected export and a manually marked export, both followed by a real outcome
             const errored = {...buildStart(), errors: {exportError: 'Export failed'}};

@@ -1736,7 +1736,7 @@ function isReportPreviewHiddenForBillReceiver(reportAction: OnyxEntry<ReportActi
 
 /** An acknowledged export or integration message resolves a pending export attempt, including failures. */
 function isExportOutcomeAction(action: OnyxEntry<ReportAction>): boolean {
-    return !!action && (isExportIntegrationAction(action) || isIntegrationMessageAction(action)) && !action.pendingAction;
+    return !!action && ((isExportIntegrationAction(action) && getOriginalMessage(action)?.type !== CONST.EXPORT_TEMPLATE) || isIntegrationMessageAction(action)) && !action.pendingAction;
 }
 
 /** Compute once for a visibility batch, rather than searching the report again for every pending start. */
