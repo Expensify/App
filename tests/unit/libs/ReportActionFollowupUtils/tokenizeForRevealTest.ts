@@ -45,6 +45,17 @@ describe('tokenizeForReveal', () => {
         expect(stages.length).toBe(21);
     });
 
+    it('reveals an emoji whole, never half of it', () => {
+        // Given server HTML with emoji that take two and several UTF-16 units, and no <emoji> wrapper
+        const html = '<p>Hi 👋👨‍👩‍👧</p>';
+
+        // When it is split into stages
+        const stages = getAllStages(html);
+
+        // Then each emoji shows up in one stage, so no stage holds a broken character
+        expect(stages).toEqual(['', '<p>H</p>', '<p>Hi</p>', '<p>Hi </p>', '<p>Hi 👋</p>', '<p>Hi 👋👨‍👩‍👧</p>']);
+    });
+
     it('preserves the <strong> wrapper while revealing words inside it (formatting applies as text grows)', () => {
         const html = '<p>Status: <strong>important warning</strong> for you.</p>';
         const stages = getAllStages(html);

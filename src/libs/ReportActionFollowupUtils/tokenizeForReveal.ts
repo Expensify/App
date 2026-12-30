@@ -1,3 +1,5 @@
+import CONST from '@src/CONST';
+
 import type {AnyNode, Document} from 'domhandler';
 
 import render from 'dom-serializer';
@@ -10,6 +12,9 @@ import {parseDocument} from 'htmlparser2';
  * (half mention, partial emoji codepoint, anchor without its URL, table row with empty cells).
  */
 const ATOMIC_TAGS = new Set(['mention-user', 'mention-report', 'emoji', 'a', 'code', 'img', 'tr']);
+
+// Emoji in the server's HTML aren't wrapped in <emoji>, and many take several UTF-16 units.
+const graphemeSegmenter = new Intl.Segmenter(CONST.LOCALES.EN, {granularity: 'grapheme'});
 
 /**
  * One reveal point. `path` is the index path from the doc root to the anchor
@@ -36,8 +41,8 @@ function collectAnchors(doc: Document): Anchor[] {
             }
             // One anchor per character — atomic tags below emit a single anchor
             // per subtree, so mentions/emoji/anchors/code stay whole.
-            for (let i = 1; i <= text.length; i += 1) {
-                anchors.push({path: path.slice(), textEndIdx: i});
+            for (const {index, segment} of graphemeSegmenter.segment(text)) {
+                anchors.push({path: path.slice(), textEndIdx: index + segment.length});
             }
             return;
         }
