@@ -193,6 +193,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     };
 
     const updateWorkspaceCategoryEnabled = (value: boolean) => {
+        saveFocusedInput();
         if (shouldPreventDisableOrDelete) {
             showCannotDeleteOrDisableLastCategoryModal();
             return;
@@ -296,15 +297,11 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
      * The codes need the Control plan, so Collect upgrades first. With the beta the codes are then edited on these settings,
      * so the upgrade page comes back here. Without it, the upgrade page goes on to the code's own page.
      */
-    const navigateToCode = (codeRoute: Route, routeAfterUpgrade: Route) => {
+    const navigateToCode = (codeRoute: Route) => {
         if (!isControl) {
             navigateAfterSave(() =>
                 Navigation.navigate(
-                    ROUTES.WORKSPACE_UPGRADE.getRoute(
-                        policyID,
-                        CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias,
-                        isInlineEditEnabled ? Navigation.getActiveRoute() : routeAfterUpgrade,
-                    ),
+                    ROUTES.WORKSPACE_UPGRADE.getRoute(policyID, CONST.UPGRADE_FEATURE_INTRO_MAPPING.glAndPayrollCodes.alias, isInlineEditEnabled ? Navigation.getActiveRoute() : codeRoute),
                 ),
             );
             return;
@@ -451,7 +448,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 <MenuItemField
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_GL_CODE}
                                     name={translate('workspace.categories.glCode')}
-                                    onPress={canWriteCategories ? () => navigateToCode(glCodeRoute, glCodeRoute) : undefined}
+                                    onPress={canWriteCategories ? () => navigateToCode(glCodeRoute) : undefined}
                                     linkRoute={isControl ? glCodeRoute : undefined}
                                     value={policyCategory['GL Code']}
                                 />
@@ -460,7 +457,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                                 <MenuItemField
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CATEGORIES.SETTINGS_PAYROLL_CODE}
                                     name={translate('workspace.categories.payrollCode')}
-                                    onPress={canWriteCategories ? () => navigateToCode(payrollCodeRoute, buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path)) : undefined}
+                                    onPress={canWriteCategories ? () => navigateToCode(payrollCodeRoute) : undefined}
                                     linkRoute={isControl ? payrollCodeRoute : undefined}
                                     value={policyCategory['Payroll Code']}
                                 />
