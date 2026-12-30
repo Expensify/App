@@ -17,6 +17,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     canLinkPlaid,
+    canUseMismatchedCurrencyBankAccount,
     getBankAccountConnectionStatus,
     getBankAccountState,
     isGlobalReimbursementsEnabled,
@@ -152,6 +153,7 @@ type PaymentMethodListProps = {
 
     filterType?: ValueOf<typeof CONST.BANK_ACCOUNT.TYPE>;
     filterCurrency?: string;
+    shouldIncludeMismatchedCurrencyBankAccounts?: boolean;
     excludeStates?: Array<ValueOf<typeof CONST.BANK_ACCOUNT.STATE>>;
 
     /** Bank account ID of an account that we do not want to show (i.e. it's already connected) */
@@ -221,6 +223,7 @@ function PaymentMethodList({
     itemIconRight,
     filterType,
     filterCurrency,
+    shouldIncludeMismatchedCurrencyBankAccounts = false,
     excludeStates,
     excludeBankAccountID,
     shouldHideDefaultBadge = false,
@@ -627,7 +630,7 @@ function PaymentMethodList({
         if (filterType ?? filterCurrency ?? excludeBankAccountID) {
             combinedPaymentMethods = combinedPaymentMethods.filter((paymentMethod) => {
                 const typeMatches = !filterType || getBankAccountData(paymentMethod.accountData)?.type === filterType;
-                const currencyMatches = matchesCurrency(paymentMethod, filterCurrency);
+                const currencyMatches = matchesCurrency(paymentMethod, filterCurrency) || canUseMismatchedCurrencyBankAccount(paymentMethod, shouldIncludeMismatchedCurrencyBankAccounts);
                 const shouldInclude = !excludeBankAccountID || paymentMethod.methodID !== excludeBankAccountID;
 
                 return typeMatches && currencyMatches && shouldInclude;
