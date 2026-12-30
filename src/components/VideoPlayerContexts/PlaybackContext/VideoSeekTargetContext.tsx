@@ -22,7 +22,7 @@ function VideoSeekTargetContextProvider({children}: ChildrenProps) {
         setSeekTargetPositions((positions) => {
             const target = positions.get(player) ?? null;
             const nextTarget = typeof update === 'function' ? update(target) : update;
-            // Every time update reaches this, so an unchanged target must not re-render the players.
+            // A timeUpdate fires on every frame and calls this updater, so return the same Map when the target is unchanged to avoid re-rendering every player.
             if (nextTarget === target) {
                 return positions;
             }
