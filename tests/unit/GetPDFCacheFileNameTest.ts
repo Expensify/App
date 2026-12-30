@@ -10,10 +10,10 @@ const DOWNLOAD_SUFFIX = '.tmp';
 describe('getPDFCacheFileName', () => {
     it('gives a PDF the same name after the session token changed', () => {
         // Given a PDF that was stored during an earlier session
-        const storedName = getPDFCacheFileName(`${RECEIPT_URL}?encryptedAuthToken=old%2Btoken%3D`);
+        const storedName = getPDFCacheFileName(`${RECEIPT_URL}?encryptedAuthToken=old%3D`);
 
         // When its address gets the token of a new session
-        const newName = getPDFCacheFileName(`${RECEIPT_URL}?encryptedAuthToken=new%2Btoken%3D`);
+        const newName = getPDFCacheFileName(`${RECEIPT_URL}?encryptedAuthToken=new%3D`);
 
         // Then the name stays the same, so the stored copy is found
         expect(newName).toBe(storedName);

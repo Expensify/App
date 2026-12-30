@@ -82,11 +82,12 @@ function PDFView({
 
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
-    const cacheFileName = getPDFCacheFileName(sourceURL);
 
     useEffect(() => {
         onToggleKeyboard?.(isKeyboardShown);
     });
+
+    const cacheFileName = getPDFCacheFileName(sourceURL);
 
     /**
      * Initiate password challenge if message received from react-native-pdf/PDF
