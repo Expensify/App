@@ -398,11 +398,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                     message={translate(
                         hasOthers ? 'workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers' : 'workspace.people.removeMembersPromptExpensifyCardDeactivation',
                     )}
-                    consequences={employeesLosingExpensifyCard.map((email) => {
-                        const name = getMemberDisplayName(email);
-                        const login = formatPhoneNumber(email);
-                        return name === login ? login : `${name} (${login})`;
-                    })}
+                    consequences={employeesLosingExpensifyCard.map(getMemberDisplayName)}
                 >
                     {!!ownerReplacementNotice && <Text style={styles.mt3}>{ownerReplacementNotice}</Text>}
                 </BulkActionConfirmationPrompt>

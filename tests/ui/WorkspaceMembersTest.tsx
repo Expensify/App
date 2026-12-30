@@ -961,8 +961,8 @@ describe('WorkspaceMembers', () => {
             const options = showConfirmModal.mock.calls.at(0)?.[0];
             expect(getPromptTexts(options?.prompt)).toEqual([
                 TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
-                `Admin User (${adminEmail})`,
-                `Member User (${userEmail})`,
+                'Admin User',
+                'Member User',
                 TestHelper.translateLocal('workspace.people.removeMembersWarningPrompt', 'Admin User', 'Owner User'),
             ]);
 
@@ -987,11 +987,7 @@ describe('WorkspaceMembers', () => {
             expect(showConfirmModal).toHaveBeenCalledTimes(1);
             const options = showConfirmModal.mock.calls.at(0)?.[0];
             expect(options?.title).toBe(TestHelper.translateLocal('workspace.people.removeMembersWithCountTitle', {count: 2}));
-            expect(getPromptTexts(options?.prompt)).toEqual([
-                TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'),
-                `Auditor User (${auditorEmail})`,
-                `Member User (${userEmail})`,
-            ]);
+            expect(getPromptTexts(options?.prompt)).toEqual([TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivation'), 'Auditor User', 'Member User']);
 
             unmount();
             confirmModalSpy.mockRestore();
@@ -1009,10 +1005,7 @@ describe('WorkspaceMembers', () => {
 
             // Then only the auditor is listed, and the prompt explains why the other member isn't
             const options = showConfirmModal.mock.calls.at(0)?.[0];
-            expect(getPromptTexts(options?.prompt)).toEqual([
-                TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers'),
-                `Auditor User (${auditorEmail})`,
-            ]);
+            expect(getPromptTexts(options?.prompt)).toEqual([TestHelper.translateLocal('workspace.people.removeMembersPromptExpensifyCardDeactivationWithOthers'), 'Auditor User']);
 
             unmount();
             confirmModalSpy.mockRestore();
