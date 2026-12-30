@@ -2,6 +2,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import useVideoPlayerPosition from '@components/VideoPlayer/useVideoPlayerPosition';
+import {VideoSeekTargetContextProvider} from '@components/VideoPlayerContexts/PlaybackContext/VideoSeekTargetContext';
 
 import type {VideoPlayer} from 'expo-video';
 
@@ -33,7 +34,7 @@ describe('useVideoPlayerPosition', () => {
 
     it('keeps a paused seek visible through stale updates, then follows playback after catch-up', () => {
         // Given a paused player whose last reported time is the start of the video
-        const {result, rerender} = renderHook(() => useVideoPlayerPosition(player));
+        const {result, rerender} = renderHook(() => useVideoPlayerPosition(player), {wrapper: VideoSeekTargetContextProvider});
 
         // When the user seeks ahead without receiving a player update
         act(() => result.current.setSeekTargetPosition(35));
@@ -62,7 +63,7 @@ describe('useVideoPlayerPosition', () => {
 
     it('replaces a pending seek and supports seeking backward to zero', () => {
         // Given a seek that has not yet completed
-        const {result, rerender} = renderHook(() => useVideoPlayerPosition(player));
+        const {result, rerender} = renderHook(() => useVideoPlayerPosition(player), {wrapper: VideoSeekTargetContextProvider});
         act(() => result.current.setSeekTargetPosition(50));
 
         // When a second drag seeks back to zero before the earlier update arrives
@@ -85,7 +86,7 @@ describe('useVideoPlayerPosition', () => {
 
     it.each(['playToEnd', 'sourceLoad'] as const)('clears a pending seek on %s', (eventName) => {
         // Given a pending seek
-        const {result, rerender} = renderHook(() => useVideoPlayerPosition(player));
+        const {result, rerender} = renderHook(() => useVideoPlayerPosition(player), {wrapper: VideoSeekTargetContextProvider});
         act(() => result.current.setSeekTargetPosition(35));
 
         // When the player ends or loads another source
@@ -105,7 +106,7 @@ describe('useVideoPlayerPosition', () => {
 
     it('follows native controls after handing off a pending custom seek', () => {
         // Given a paused custom seek whose target has not been reported yet
-        const {result, rerender} = renderHook(() => useVideoPlayerPosition(player));
+        const {result, rerender} = renderHook(() => useVideoPlayerPosition(player), {wrapper: VideoSeekTargetContextProvider});
         act(() => result.current.setSeekTargetPosition(35));
 
         // When fullscreen hands seeking to native controls, which seek backward

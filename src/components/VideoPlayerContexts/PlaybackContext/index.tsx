@@ -16,6 +16,7 @@ import type {OriginalParent, PlaybackActionsContext, PlaybackActionsContextValue
 
 import {findURLInReportOrAncestorAttachments, getCurrentRouteReportID, NO_REPORT_ID, NO_REPORT_ID_IN_PARAMS, normalizeReportID} from './playbackContextReportIDUtils';
 import usePlaybackContextVideoRefs from './usePlaybackContextVideoRefs';
+import {VideoSeekTargetContextProvider} from './VideoSeekTargetContext';
 
 const ContextState = React.createContext<PlaybackStateContext | null>(null);
 const ContextActions = React.createContext<PlaybackActionsContext | null>(null);
@@ -166,7 +167,9 @@ function PlaybackContextProvider({children}: ChildrenProps) {
 
     return (
         <ContextState.Provider value={stateValue}>
-            <ContextActions.Provider value={actionsValue}>{children}</ContextActions.Provider>
+            <ContextActions.Provider value={actionsValue}>
+                <VideoSeekTargetContextProvider>{children}</VideoSeekTargetContextProvider>
+            </ContextActions.Provider>
         </ContextState.Provider>
     );
 }

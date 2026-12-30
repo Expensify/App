@@ -4,6 +4,7 @@ import {act, render} from '@testing-library/react-native';
 import BaseVideoPlayer from '@components/VideoPlayer/BaseVideoPlayer';
 import VideoPlayerControls from '@components/VideoPlayer/VideoPlayerControls';
 import {usePlaybackActionsContext, usePlaybackStateContext} from '@components/VideoPlayerContexts/PlaybackContext';
+import {VideoSeekTargetContextProvider} from '@components/VideoPlayerContexts/PlaybackContext/VideoSeekTargetContext';
 import {useVolumeState} from '@components/VideoPlayerContexts/VolumeContext';
 
 import type {VideoPlayer} from 'expo-video';
@@ -100,6 +101,7 @@ describe('BaseVideoPlayer seek and replay', () => {
                 reportID="1"
                 videoDuration={60}
             />,
+            {wrapper: VideoSeekTargetContextProvider},
         );
         const endListener = mockUseEventListener.mock.calls.findLast((call) => call[1] === 'playToEnd')?.[2];
         act(() => {
