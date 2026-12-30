@@ -23,7 +23,6 @@ function ConfirmedSelectionListWithSections<T extends ListItem>({allData, onSave
             sections={sections.map((section) => ({...section, data: section.data.map((row) => ({...row, isSelected: selectedKeys.has(row.keyForList)}))}))}
             onSelectRow={draft.selectRow}
             confirmButtonOptions={draft.confirmButtonOptions}
-            shouldSingleExecuteRowSelect={false}
         />
     );
 }

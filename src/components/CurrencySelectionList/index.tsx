@@ -77,15 +77,17 @@ function CurrencySelectionList({
         .sort((currency1, currency2) => getMatchScore(currency2.text ?? '', searchValue) - getMatchScore(currency1.text ?? '', searchValue));
 
     const anyCurrencyLabel = translate('common.anyCurrency');
+    const anyCurrencyOption: CurrencyListItem = {
+        currencyName: anyCurrencyLabel,
+        text: anyCurrencyLabel,
+        currencyCode: '',
+        keyForList: ANY_CURRENCY_OPTION_KEY,
+        isSelected: initiallySelectedCurrencyCode === '',
+    };
     if (shouldAllowEmptySelection && searchRegex.test(anyCurrencyLabel)) {
-        filteredCurrencies.unshift({
-            currencyName: anyCurrencyLabel,
-            text: anyCurrencyLabel,
-            currencyCode: '',
-            keyForList: ANY_CURRENCY_OPTION_KEY,
-            isSelected: initiallySelectedCurrencyCode === '',
-        });
+        filteredCurrencies.unshift(anyCurrencyOption);
     }
+    const initiallyFocusedItemKey = shouldAllowEmptySelection && initiallySelectedCurrencyCode === '' ? ANY_CURRENCY_OPTION_KEY : initiallySelectedCurrencyCode;
 
     const isEmpty = searchValue.trim() && !filteredCurrencies.length;
     const shouldDisplayRecentlyOptions = !isEmptyObject(recentlyUsedCurrencyOptions) && !searchValue;
@@ -132,14 +134,14 @@ function CurrencySelectionList({
             <ConfirmedSelectionListWithSections
                 {...restProps}
                 sections={sections}
-                allData={currencyOptions}
+                allData={shouldAllowEmptySelection ? [anyCurrencyOption, ...currencyOptions] : currencyOptions}
                 onSave={onSelect}
                 isSelectionChanged={shouldAllowUnchangedConfirmation ? () => true : undefined}
                 ListItem={SingleSelectListItem}
                 textInputOptions={textInputOptions}
                 shouldShowTextInput={!!searchInputLabel}
                 shouldUpdateFocusedIndex
-                initiallyFocusedItemKey={initiallySelectedCurrencyCode}
+                initiallyFocusedItemKey={initiallyFocusedItemKey}
                 shouldShowLoadingPlaceholder={!didScreenTransitionEnd}
             />
         );
@@ -157,7 +159,7 @@ function CurrencySelectionList({
             shouldShowTextInput={!!searchInputLabel}
             shouldSingleExecuteRowSelect
             shouldUpdateFocusedIndex
-            initiallyFocusedItemKey={shouldAllowEmptySelection && initiallySelectedCurrencyCode === '' ? ANY_CURRENCY_OPTION_KEY : initiallySelectedCurrencyCode}
+            initiallyFocusedItemKey={initiallyFocusedItemKey}
             shouldShowLoadingPlaceholder={!didScreenTransitionEnd}
         />
     );

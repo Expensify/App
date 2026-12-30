@@ -54,9 +54,7 @@ function PolicyWorkArrangementPage({route}: PolicyWorkArrangementPageProps) {
         }
         // The selected option follows the effective arrangement, but a failed save has to put back whatever the
         // workspace actually had, which is nothing at all until an admin saves one.
-        if (isOffice !== policyData?.isOfficeWorkArrangement) {
-            setPolicyWorkArrangement(policyID, isOffice, policyData?.storedIsOfficeWorkArrangement);
-        }
+        setPolicyWorkArrangement(policyID, isOffice, policyData.storedIsOfficeWorkArrangement);
         Navigation.goBack();
     };
 
@@ -95,6 +93,7 @@ function PolicyWorkArrangementPage({route}: PolicyWorkArrangementPageProps) {
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.SELECTION_LIST.CONFIRM_BUTTON}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
+                            size={CONST.BUTTON_SIZE.LARGE}
                             isDisabled={draftIsOffice === undefined || draftIsOffice === policyData?.isOfficeWorkArrangement}
                             onPress={() => {
                                 if (draftIsOffice === undefined) {
@@ -103,6 +102,7 @@ function PolicyWorkArrangementPage({route}: PolicyWorkArrangementPageProps) {
                                 onSelect(draftIsOffice);
                             }}
                         >
+                            <Button.KeyboardShortcut />
                             <Button.Text>{translate('common.save')}</Button.Text>
                         </Button>
                     </FixedFooter>

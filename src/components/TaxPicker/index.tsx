@@ -164,10 +164,10 @@ function TaxPicker({
           }))
         : sections;
 
-    const allOptions = getTaxRatesSection({policy, searchValue: '', localeCompare, translate, selectedOptions, transaction: currentTransaction})
-        .flatMap((section) => section.data)
-        .map((row) => ({...row, keyForList: row.code ?? ''}));
     if (shouldRequireConfirmation) {
+        const allOptions = getTaxRatesSection({policy, searchValue: '', localeCompare, translate, selectedOptions, transaction: currentTransaction})
+            .flatMap((section) => section.data)
+            .map((row) => ({...row, keyForList: row.code ?? ''}));
         return (
             <ConfirmedSelectionListWithSections
                 sections={updatedSections.map((section) => ({...section, data: section.data.map((row) => ({...row, keyForList: row.code ?? ''}))}))}

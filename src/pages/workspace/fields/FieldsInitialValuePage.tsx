@@ -178,7 +178,7 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
                         value={initialValue}
                         onValueChange={(value) => setInitialValue(initialValue === value ? '' : value)}
                         confirmButtonOptions={{
-                            showButton: true,
+                            showButton: hasAvailableListValues,
                             text: translate('common.save'),
                             isDisabled: initialValue === currentInitialValue,
                             onConfirm: () => submitListValueUpdate(initialValue),

@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import CategoryPicker from '@components/CategoryPicker';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
@@ -188,6 +188,46 @@ describe('CategoryPicker', () => {
         for (const key of requestedKeys) {
             expect(collectionKeys).not.toContain(key);
         }
+    });
+
+    describe('with a Save button', () => {
+        const listProps = () => jest.mocked(SelectionListWithSections).mock.lastCall?.[0];
+
+        it('saves the picked category only when Save is pressed', () => {
+            // Given a picker that needs Save, with Advertising saved
+            mockedUseOnyxWithoutSnapshots.mockReturnValue([false, {status: 'loaded'}]);
+            const onSubmit = jest.fn();
+            render(
+                <CategoryPicker
+                    policyID={POLICY_ID}
+                    selectedCategory="Advertising"
+                    onSubmit={onSubmit}
+                    shouldRequireConfirmation
+                />,
+            );
+            expect(findRow('Advertising')?.isSelected).toBe(true);
+            expect(listProps()?.confirmButtonOptions?.isDisabled).toBe(true);
+
+            // When the admin taps Benefits
+            const benefits = findRow('Benefits');
+            if (!benefits) {
+                throw new Error('Expected the Benefits row');
+            }
+            act(() => listProps()?.onSelectRow(benefits));
+
+            // Then Benefits is ticked, Save is enabled and nothing is submitted yet
+            expect(findRow('Benefits')?.isSelected).toBe(true);
+            expect(findRow('Advertising')?.isSelected).toBe(false);
+            expect(listProps()?.confirmButtonOptions?.isDisabled).toBe(false);
+            expect(onSubmit).not.toHaveBeenCalled();
+
+            // When the admin presses Save
+            act(() => listProps()?.confirmButtonOptions?.onConfirm?.());
+
+            // Then Benefits is submitted once
+            expect(onSubmit).toHaveBeenCalledTimes(1);
+            expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({searchText: 'Benefits'}));
+        });
     });
 
     describe('create category row', () => {

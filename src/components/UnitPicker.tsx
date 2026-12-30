@@ -22,12 +22,11 @@ type UnitItemType = {
 type UnitPickerProps = {
     defaultValue?: Unit;
     onOptionSelected: (unit: UnitItemType) => void;
-    shouldRequireConfirmation?: boolean;
 };
 
 const units = [CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES];
 
-function UnitPicker({defaultValue, onOptionSelected, shouldRequireConfirmation = false}: UnitPickerProps) {
+function UnitPicker({defaultValue, onOptionSelected}: UnitPickerProps) {
     const {translate} = useLocalize();
 
     const unitOptions = units.map((unit) => ({
@@ -40,11 +39,12 @@ function UnitPicker({defaultValue, onOptionSelected, shouldRequireConfirmation =
 
     return (
         <SelectionList
-            data={shouldRequireConfirmation ? draft.data : unitOptions}
+            data={draft.data}
             ListItem={SingleSelectListItem}
-            onSelectRow={shouldRequireConfirmation ? draft.selectRow : onOptionSelected}
-            confirmButtonOptions={shouldRequireConfirmation ? draft.confirmButtonOptions : undefined}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedItemKey={unitOptions.find((unit) => unit.isSelected)?.keyForList}
+            addBottomSafeAreaPadding
         />
     );
 }

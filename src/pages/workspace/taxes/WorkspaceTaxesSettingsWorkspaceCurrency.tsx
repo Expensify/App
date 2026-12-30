@@ -62,7 +62,7 @@ function WorkspaceTaxesSettingsWorkspaceCurrency({
             >
                 <HeaderWithBackButtonAndTitle title={translate('workspace.taxes.workspaceDefault')} />
 
-                <View style={[styles.mb4, styles.flex1]}>
+                <View style={styles.flex1}>
                     <TaxPicker
                         shouldRequireConfirmation
                         selectedTaxRate={selectedTaxRate}

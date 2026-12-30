@@ -72,7 +72,6 @@ function PolicyDistanceRateUnitPage({route}: PolicyDistanceRateUnitPageProps) {
                 <FullPageBlockingView style={customUnit ? styles.flexGrow1 : []}>
                     {!!customUnit && (
                         <UnitPicker
-                            shouldRequireConfirmation
                             defaultValue={customUnit.attributes?.unit}
                             onOptionSelected={onUnitSelected}
                         />

@@ -28,7 +28,6 @@ describe('workspace default confirmation', () => {
             <UnitPicker
                 defaultValue={CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES}
                 onOptionSelected={onOptionSelected}
-                shouldRequireConfirmation
             />,
         );
         const props = jest.mocked(SelectionList).mock.lastCall?.[0];
@@ -45,7 +44,7 @@ describe('workspace default confirmation', () => {
         expect(onOptionSelected).toHaveBeenCalledWith(expect.objectContaining({value: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS}));
     });
 
-    it('resolves a searched tax by stable code instead of its filtered row index', () => {
+    it('saves the tax picked from search results', () => {
         // Given tax options whose generated list keys depend on the filtered index.
         jest.mocked(getTaxRatesSection).mockImplementation(({searchValue}) => [
             {
