@@ -208,7 +208,13 @@ function buildOutstandingChildRequestOnyxData(tripRoomReport: Report, decidedTri
 }
 
 /** Spend trip rows show the trip's status and Review from the search's own copy of the trip, so update both in every search that has the trip room */
-function buildTripStatusSnapshotOnyxData(reportID: string, decidedTripData: TripRoomData, pnrIDs: string[], status: BookingApprovalStatus): BookingDecisionOnyxData {
+function buildTripStatusSnapshotOnyxData(
+    reportID: string,
+    decidedTripData: TripRoomData,
+    pnrIDs: string[],
+    status: BookingApprovalStatus,
+    currentUserAccountID: number,
+): BookingDecisionOnyxData {
     const onyxData: BookingDecisionOnyxData = {optimisticData: [], successData: [], failureData: []};
     const tripStatus = getTripStatusFromBookings(decidedTripData);
     const tripRoomSearchKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
@@ -235,8 +241,8 @@ function buildTripStatusSnapshotOnyxData(reportID: string, decidedTripData: Trip
         for (const pnrID of pnrIDs) {
             const previousBookingStatus = previousBookingStates[pnrID]?.status;
             if (previousBookingStatus) {
-                optimisticBookingStates[pnrID] = {status};
-                failureBookingStates[pnrID] = {status: previousBookingStatus};
+                optimisticBookingStates[pnrID] = {status, decidedByAccountID: currentUserAccountID};
+                failureBookingStates[pnrID] = {status: previousBookingStatus, decidedByAccountID: previousBookingStates[pnrID]?.decidedByAccountID ?? null};
             }
         }
         if (Object.keys(optimisticBookingStates).length) {
@@ -267,7 +273,7 @@ function buildBookingDecisionOnyxData(
     const parts = [
         buildBookingApprovalStateOnyxData(reportID, tripData, pnrIDs, status),
         buildOutstandingChildRequestOnyxData(tripRoomReport, decidedTripData, currentUserAccountID),
-        buildTripStatusSnapshotOnyxData(reportID, decidedTripData, pnrIDs, status),
+        buildTripStatusSnapshotOnyxData(reportID, decidedTripData, pnrIDs, status, currentUserAccountID),
     ];
     return {
         optimisticData: parts.flatMap((part) => part.optimisticData),
