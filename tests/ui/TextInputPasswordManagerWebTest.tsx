@@ -11,6 +11,8 @@ import SelectionListTextInput from '@components/SelectionList/components/TextInp
 import TextInput from '@components/TextInput';
 import type {BaseTextInputProps} from '@components/TextInput/BaseTextInput/types';
 
+import type * as IsInputAutoFilledModule from '@libs/isInputAutoFilled/index.web';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React, {act} from 'react';
@@ -30,6 +32,7 @@ jest.mock('@components/TextInput', () => jest.requireActual<Record<string, unkno
 jest.mock('@components/TextInput/BaseTextInput/implementation', () =>
     jest.requireActual<Record<string, unknown>>('../../src/components/TextInput/BaseTextInput/implementation/index.web.tsx'),
 );
+jest.mock('@libs/isInputAutoFilled', () => jest.requireActual<typeof IsInputAutoFilledModule>('@libs/isInputAutoFilled/index.web'));
 
 describe('web TextInput password-manager hints', () => {
     let container: HTMLDivElement;
