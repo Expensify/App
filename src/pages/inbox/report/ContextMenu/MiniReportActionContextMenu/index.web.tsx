@@ -19,7 +19,7 @@ import CONST from '@src/CONST';
 
 import type {ComponentRef, MouseEvent} from 'react';
 
-import React, {useContext, useEffect, useId, useRef} from 'react';
+import React, {useContext, useEffect, useId, useLayoutEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import type {FocusGuardPosition} from './getFocusTargetFromGuard.web';
@@ -42,6 +42,21 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onS
         onHoverChangeRef.current = onHoverChange;
     });
     useEffect(() => () => onHoverChangeRef.current?.(false), []);
+
+    // When the floating menu unmounts with focus inside it, Tab should go on from its row, as when the menu rendered there. Focus moves to the row's
+    // guard, which unmounts in this commit, and the menu, which the host removes only in its next render, turns inert so React can't refocus it.
+    useLayoutEffect(
+        () => () => {
+            const menuElement = menuRef.current;
+            const rowGuard = rowGuardRef.current;
+            if (!rowGuard || !(menuElement instanceof HTMLElement) || !menuElement.contains(document.activeElement)) {
+                return;
+            }
+            menuElement.inert = true;
+            rowGuard.focus({preventScroll: true});
+        },
+        [],
+    );
 
     // Inside the row, a right-click on the menu reaches the row's own listener. From the host it has to be handed to the row the same way.
     const showRowContextMenu = (event: MouseEvent<HTMLElement>) => {
