@@ -1,23 +1,30 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
+import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import * as MergeTransactionActions from '@libs/actions/MergeTransaction';
+import KeyboardShortcut from '@libs/KeyboardShortcut';
+import Log from '@libs/Log';
+import * as MergeTransactionUtils from '@libs/MergeTransactionUtils';
+import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
 import DynamicConfirmationPage from '@pages/TransactionMerge/DynamicConfirmationPage';
 import DynamicDetailsReviewPage from '@pages/TransactionMerge/DynamicDetailsReviewPage';
+import DynamicReceiptReviewPage from '@pages/TransactionMerge/DynamicReceiptReviewPage';
 
 import CONST from '@src/CONST';
 import type {IOURequestType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy, Report, Rule, Transaction} from '@src/types/onyx';
 
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, StackActions} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -41,7 +48,25 @@ jest.mock('@libs/Navigation/Navigation', () => {
     };
 });
 
-const Stack = createPlatformStackNavigator<Record<string, {transactionID: string}>>();
+const Stack = createPlatformStackNavigator<Record<string, {transactionID: string; isOnSearch?: boolean}>>();
+
+const EARLIER_STEP = 'earlierStep';
+
+/** The merge's own navigator, with an earlier step below the confirmation page. */
+function MergeFlow() {
+    return (
+        <Stack.Navigator initialRouteName={EARLIER_STEP}>
+            <Stack.Screen
+                name={EARLIER_STEP}
+                component={() => null}
+            />
+            <Stack.Screen
+                name={SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE}
+                component={DynamicConfirmationPage}
+            />
+        </Stack.Navigator>
+    );
+}
 
 TestHelper.setupGlobalFetchMock();
 
@@ -383,15 +408,23 @@ describe('Confirming a merge', () => {
     });
 
     afterEach(() => {
-        mergeTransactionRequestSpy.mockRestore();
+        jest.restoreAllMocks();
     });
 
-    it('sends the stored tags, categories and rules of the right workspaces with the merge', async () => {
-        // Given the confirmation page of a merge whose kept expense and thread parent report are on different workspaces
+    const openConfirmationPage = async (isOnSearch = false) => {
+        act(() => navigationRef.dispatch(StackActions.push(SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE, {transactionID: MERGE_TRANSACTION_ID, isOnSearch})));
+        await waitForBatchedUpdatesWithAct();
+    };
+
+    const renderConfirmationPage = async (isOpenedFromEarlierStep = false) => {
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <NavigationContainer ref={navigationRef}>
-                    <Stack.Navigator>
+                    <Stack.Navigator initialRouteName={isOpenedFromEarlierStep ? EARLIER_STEP : SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE}>
+                        <Stack.Screen
+                            name={EARLIER_STEP}
+                            component={() => null}
+                        />
                         <Stack.Screen
                             name={SCREENS.MERGE_TRANSACTION.DYNAMIC_CONFIRMATION_PAGE}
                             component={DynamicConfirmationPage}
@@ -402,9 +435,46 @@ describe('Confirming a merge', () => {
             </ComposeProviders>,
         );
         await waitForBatchedUpdatesWithAct();
+        if (isOpenedFromEarlierStep) {
+            await openConfirmationPage();
+        }
+    };
+
+    /** Renders the merge the way the App opens it, on top of the report. */
+    const renderMergeOverReport = async (isOnSearch = false) => {
+        const reportUnderMerge = 'reportUnderMerge';
+        const mergeFlow = 'mergeFlow';
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <NavigationContainer ref={navigationRef}>
+                    <Stack.Navigator initialRouteName={reportUnderMerge}>
+                        <Stack.Screen
+                            name={reportUnderMerge}
+                            component={() => null}
+                        />
+                        <Stack.Screen
+                            name={mergeFlow}
+                            component={MergeFlow}
+                        />
+                    </Stack.Navigator>
+                </NavigationContainer>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        act(() => navigationRef.dispatch(StackActions.push(mergeFlow)));
+        await waitForBatchedUpdatesWithAct();
+        await openConfirmationPage(isOnSearch);
+        return {leaveMerge: () => navigationRef.dispatch(StackActions.popTo(reportUnderMerge))};
+    };
+
+    const getConfirmButton = () => screen.getByText(TestHelper.translateLocal('transactionMerge.confirmationPage.confirmButton'));
+
+    it('sends the stored tags, categories and rules of the right workspaces with the merge', async () => {
+        // Given the confirmation page of a merge whose kept expense and thread parent report are on different workspaces
+        await renderConfirmationPage();
 
         // When the user confirms the merge
-        fireEvent.press(screen.getByText(TestHelper.translateLocal('transactionMerge.confirmationPage.confirmButton')));
+        fireEvent.press(getConfirmButton());
         await waitForBatchedUpdatesWithAct();
 
         // Then the merge gets the kept expense's workspace tags and categories, the thread parent's workspace tags, and the stored rules,
@@ -418,5 +488,363 @@ describe('Confirming a merge', () => {
                 rules: {[RULE_KEY]: rule},
             }),
         );
+    });
+
+    it('shows the spinner before the merge starts, and clears it afterwards', async () => {
+        // Given the confirmation page of a merge that nothing blocks
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        await renderConfirmationPage();
+
+        // When the user confirms the merge
+        fireEvent.press(getConfirmButton());
+
+        // Then the spinner is up before the heavy update starts, because once it starts nothing new can be drawn
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+        expect(mergeTransactionRequestSpy).not.toHaveBeenCalled();
+
+        // And a second press while it waits is ignored, because merging the same two expenses twice fails
+        fireEvent.press(getConfirmButton());
+        await waitForBatchedUpdatesWithAct();
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+
+        // And the page closes and the spinner clears once the merge is sent, so it can't stay on a page that is still open
+        expect(dismissSpy).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+    });
+
+    it('leaves the report open when the user leaves the merge right after confirming', async () => {
+        // Given the merge open on top of the report
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        const {leaveMerge} = await renderMergeOverReport();
+
+        // When the user confirms and leaves the whole merge before it has started, as a press on the dimmed report does
+        fireEvent.press(getConfirmButton());
+        act(leaveMerge);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge the user confirmed is still sent, once
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+
+        // And nothing more is closed, because the report is already on top and closing again would close the report too
+        expect(dismissSpy).not.toHaveBeenCalled();
+    });
+
+    it('leaves the report open when the merged expense moves to it and the user leaves the merge right after confirming', async () => {
+        // Given a merge that moves the kept expense to the report the merge was opened from
+        const dismissSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'getTopmostSuperWideRHPReportID').mockReturnValue(EXCLUDING_REPORT_ID);
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${MERGE_TRANSACTION_ID}`, {reportID: EXCLUDING_REPORT_ID});
+        });
+        const {leaveMerge} = await renderMergeOverReport();
+
+        // When the user confirms and leaves the whole merge before it has started
+        fireEvent.press(getConfirmButton());
+        act(leaveMerge);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge is sent, and the report stays open because it is already on top
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+        expect(dismissSpy).not.toHaveBeenCalled();
+    });
+
+    it('leaves the expense open when the merge was opened from it in Spend and the user leaves right after confirming', async () => {
+        // Given a merge opened from the kept expense in Spend, on a report that keeps more than one expense after it
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToPreviousRHP').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'getTopmostSearchReportID').mockReturnValue(THREAD_REPORT_ID);
+        jest.spyOn(MergeTransactionUtils, 'willReportBecomeOneTransactionReportAfterMerge').mockReturnValue(false);
+        const {leaveMerge} = await renderMergeOverReport(true);
+
+        // When the user confirms and leaves the whole merge before it has started
+        fireEvent.press(getConfirmButton());
+        act(leaveMerge);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge is sent, and the expense stays open because it is already on top
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+        expect(dismissSpy).not.toHaveBeenCalled();
+    });
+
+    it('leaves the report open when the merge was opened from it in Spend and the user leaves right after confirming', async () => {
+        // Given a merge opened from the kept expense's report in Spend, on a report that keeps more than one expense after it
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'getTopmostSuperWideRHPReportID').mockReturnValue(PLAIN_REPORT_ID);
+        jest.spyOn(MergeTransactionUtils, 'willReportBecomeOneTransactionReportAfterMerge').mockReturnValue(false);
+        const {leaveMerge} = await renderMergeOverReport(true);
+
+        // When the user confirms and leaves the whole merge before it has started
+        fireEvent.press(getConfirmButton());
+        act(leaveMerge);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge is sent, and the report stays open because it is already on top
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+        expect(dismissSpy).not.toHaveBeenCalled();
+    });
+
+    it('still closes the merge when the user only goes back one step right after confirming', async () => {
+        // Given the merge open on top of the report
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        await renderMergeOverReport();
+
+        // When the user confirms and goes back to the earlier step before the merge has started
+        fireEvent.press(getConfirmButton());
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge closes, because its other steps are about expenses that are already merged
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+        expect(dismissSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('still merges once when the user goes back right after confirming, and shows no spinner on the next visit', async () => {
+        // Given the confirmation page opened from an earlier step
+        jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        await renderConfirmationPage(true);
+
+        // When the user confirms the merge and goes back before it has started
+        fireEvent.press(getConfirmButton());
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the merge the user confirmed is still sent, once
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(1);
+
+        // And the button is ready when the page opens again, because the page can close before the update runs and a leftover spinner would block the button on the next visit
+        await openConfirmationPage();
+        expect(getConfirmButton()).toBeEnabled();
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    });
+
+    it('keeps the spinner off when the expense being merged away is already being deleted', async () => {
+        // Given the expense being merged away is deleted offline, so it is still here but can't be merged
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceExpense.transactionID}`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+        });
+        await waitForBatchedUpdatesWithAct();
+        await renderConfirmationPage();
+
+        // When the user confirms the merge
+        fireEvent.press(getConfirmButton());
+
+        // Then the reason shows right away and no spinner blinks before it, because there is nothing to wait for
+        expect(screen.getByText(TestHelper.translateLocal('transactionMerge.confirmationPage.sourceExpenseDeleted'))).toBeOnTheScreen();
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+        await waitForBatchedUpdatesWithAct();
+        expect(mergeTransactionRequestSpy).not.toHaveBeenCalled();
+    });
+
+    it('clears the spinner when the merge throws, so it can be confirmed again', async () => {
+        // Given a merge that throws the first time
+        const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+        const dismissSpy = jest.spyOn(Navigation, 'dismissToSuperWideRHP').mockImplementation(() => {});
+        mergeTransactionRequestSpy.mockImplementationOnce(() => {
+            throw new Error('merge failed');
+        });
+        await renderConfirmationPage();
+
+        // When the user confirms the merge
+        fireEvent.press(getConfirmButton());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the failure is logged, the page stays open and the spinner is gone
+        expect(alertSpy).toHaveBeenCalledTimes(1);
+        expect(dismissSpy).not.toHaveBeenCalled();
+        await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+
+        // And a second press goes through, because a stuck button would leave the user with no way to finish
+        fireEvent.press(getConfirmButton());
+        await waitForBatchedUpdatesWithAct();
+        expect(mergeTransactionRequestSpy).toHaveBeenCalledTimes(2);
+        expect(dismissSpy).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Continuing to the next step of a merge', () => {
+    const NEXT_SCREEN = 'nextScreen';
+    const receipt = {receiptID: 1, source: 'https://example.com/receipt.jpg'};
+    // The random fields are the same on both, so the merchant and the report are the only details left to pick
+    const mergedAwayExpense: Transaction = {
+        ...targetExpense,
+        transactionID: sourceExpense.transactionID,
+        reportID: sourceExpense.reportID,
+        merchant: sourceExpense.merchant,
+        modifiedMerchant: sourceExpense.modifiedMerchant,
+        comment: sourceExpense.comment,
+    };
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.mocked(Navigation.navigate).mockReset();
+        jest.mocked(Navigation.navigate).mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
+        await act(async () => {
+            await Onyx.clear();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${EXCLUDING_POLICY_ID}`, excludingPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${PLAIN_POLICY_ID}`, plainPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${EXCLUDING_REPORT_ID}`, buildReport(EXCLUDING_REPORT_ID, EXCLUDING_POLICY_ID, 'Report that deducts'));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PLAIN_REPORT_ID}`, buildReport(PLAIN_REPORT_ID, PLAIN_POLICY_ID, 'Report that does not deduct'));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${targetExpense.transactionID}`, targetExpense);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${mergedAwayExpense.transactionID}`, mergedAwayExpense);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${MERGE_TRANSACTION_ID}`, {
+                targetTransactionID: targetExpense.transactionID,
+                sourceTransactionID: mergedAwayExpense.transactionID,
+                eligibleTransactions: [targetExpense, mergedAwayExpense],
+                receipt,
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        jest.mocked(Navigation.navigate).mockReset();
+    });
+
+    const renderStep = async (name: string) => {
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <NavigationContainer ref={navigationRef}>
+                    <Stack.Navigator initialRouteName={name}>
+                        <Stack.Screen
+                            name={SCREENS.MERGE_TRANSACTION.DYNAMIC_RECEIPT_PAGE}
+                            component={DynamicReceiptReviewPage}
+                            initialParams={{transactionID: MERGE_TRANSACTION_ID}}
+                        />
+                        <Stack.Screen
+                            name={SCREENS.MERGE_TRANSACTION.DYNAMIC_DETAILS_PAGE}
+                            component={DynamicDetailsReviewPage}
+                            initialParams={{transactionID: MERGE_TRANSACTION_ID}}
+                        />
+                        <Stack.Screen
+                            name={NEXT_SCREEN}
+                            component={() => null}
+                        />
+                    </Stack.Navigator>
+                </NavigationContainer>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+    };
+
+    const getContinueButton = () => screen.getByText(TestHelper.translateLocal('common.continue'));
+
+    const pickEveryDetail = async () => {
+        for (const label of [targetExpense.merchant, 'Report that does not deduct']) {
+            const option = screen.getAllByLabelText(label).at(0);
+            if (!option) {
+                throw new Error(`No option to select for ${label}`);
+            }
+            fireEvent.press(option);
+            await waitForBatchedUpdatesWithAct();
+        }
+    };
+
+    it.each([
+        {step: 'receipt', name: SCREENS.MERGE_TRANSACTION.DYNAMIC_RECEIPT_PAGE, fillIn: async () => {}, nextRoute: DYNAMIC_ROUTES.MERGE_TRANSACTION_DETAILS},
+        {step: 'details', name: SCREENS.MERGE_TRANSACTION.DYNAMIC_DETAILS_PAGE, fillIn: pickEveryDetail, nextRoute: DYNAMIC_ROUTES.MERGE_TRANSACTION_CONFIRMATION},
+    ])('shows the spinner on the $step step before the next one opens, and is gone when the user comes back', async ({name, fillIn, nextRoute}) => {
+        // Given a step with everything it asks for picked
+        await renderStep(name);
+        await fillIn();
+
+        // When the user presses Continue
+        fireEvent.press(getContinueButton());
+
+        // Then the spinner is up before the next step starts to open
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+
+        // When the next step has opened and the user goes back
+        await waitForBatchedUpdatesWithAct();
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining(nextRoute.getRoute(MERGE_TRANSACTION_ID)));
+        await act(async () => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the spinner is gone and Continue works again, because the user may have come back to change a pick
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+        fireEvent.press(getContinueButton());
+        await waitForBatchedUpdatesWithAct();
+        expect(Navigation.navigate).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        {step: 'receipt', name: SCREENS.MERGE_TRANSACTION.DYNAMIC_RECEIPT_PAGE, fillIn: async () => {}},
+        {step: 'details', name: SCREENS.MERGE_TRANSACTION.DYNAMIC_DETAILS_PAGE, fillIn: pickEveryDetail},
+    ])('clears the spinner on the $step step when opening the next one throws, so Continue can be pressed again', async ({name, fillIn}) => {
+        // Given a next step that fails to open the first time
+        const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+        jest.mocked(Navigation.navigate).mockImplementationOnce(() => {
+            throw new Error('navigation failed');
+        });
+        await renderStep(name);
+        await fillIn();
+
+        // When the user presses Continue
+        fireEvent.press(getContinueButton());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the failure is logged and the spinner is gone
+        expect(alertSpy).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+
+        // And a second press opens the next step
+        fireEvent.press(getContinueButton());
+        await waitForBatchedUpdatesWithAct();
+        expect(Navigation.navigate).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        {step: 'receipt', name: SCREENS.MERGE_TRANSACTION.DYNAMIC_RECEIPT_PAGE, fillIn: async () => {}},
+        {step: 'details', name: SCREENS.MERGE_TRANSACTION.DYNAMIC_DETAILS_PAGE, fillIn: pickEveryDetail},
+    ])('does not open the next step when the user goes back right after pressing Continue on the $step step', async ({name, fillIn}) => {
+        // Given a step with everything it asks for picked, opened on top of another screen
+        await renderStep(NEXT_SCREEN);
+        act(() => navigationRef.dispatch(StackActions.push(name, {transactionID: MERGE_TRANSACTION_ID})));
+        await waitForBatchedUpdatesWithAct();
+        await fillIn();
+
+        // When the user presses Continue and goes back before the next step has started to open
+        fireEvent.press(getContinueButton());
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the next step stays closed, because it would open on top of the screen the user went back to
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('shows the spinner when the details step is confirmed with the Enter key', async () => {
+        // Given the details step with everything picked
+        const subscribeSpy = jest.spyOn(KeyboardShortcut, 'subscribe');
+        await renderStep(SCREENS.MERGE_TRANSACTION.DYNAMIC_DETAILS_PAGE);
+        await pickEveryDetail();
+        const pressEnter = subscribeSpy.mock.calls.findLast(([key]) => key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey)?.[1];
+        subscribeSpy.mockRestore();
+
+        // When the user presses Enter instead of the button
+        act(() => pressEnter?.());
+
+        // Then the spinner shows before the next step opens, because Enter takes a different way to the button than a press does
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        await waitForBatchedUpdatesWithAct();
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the spinner off on the details step while a detail is still missing', async () => {
+        // Given the details step with nothing picked
+        await renderStep(SCREENS.MERGE_TRANSACTION.DYNAMIC_DETAILS_PAGE);
+
+        // When the user presses Continue
+        fireEvent.press(getContinueButton());
+
+        // Then the error shows right away and no spinner blinks before it, because there is nothing to wait for
+        expect(screen.getByText(TestHelper.translateLocal('transactionMerge.detailsPage.selectAllDetailsError'))).toBeOnTheScreen();
+        expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+        await waitForBatchedUpdatesWithAct();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 });
