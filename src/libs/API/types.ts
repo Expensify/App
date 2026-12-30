@@ -5,7 +5,7 @@ import type {EmptyObject} from '@src/types/utils/EmptyObject';
 import type {ValueOf} from 'type-fest';
 
 // We have to disable eslint for this import because otherwise the import will be 300 lines long
-// eslint-disable-next-line no-restricted-syntax
+// eslint-disable-next-line core/no-restricted-syntax
 import type * as Parameters from './parameters';
 import type SignInUserParams from './parameters/SignInUserParams';
 import type UpdateBeneficialOwnersForBankAccountParams from './parameters/UpdateBeneficialOwnersForBankAccountParams';
@@ -2139,6 +2139,7 @@ type ReadCommandParameters = {
 };
 
 const SIDE_EFFECT_REQUEST_COMMANDS = {
+    UPDATE_PRIVATE_PERSONAL_DETAILS: 'UpdatePrivatePersonalDetails',
     REVOKE_ALL_SESSIONS: 'RevokeAllSessions',
     REVOKE_DOMAIN_MEMBER_SESSIONS: 'RevokeDomainMemberSessions',
     AUTHENTICATE_PUSHER: 'AuthenticatePusher',
@@ -2209,6 +2210,7 @@ const SIDE_EFFECT_REQUEST_COMMANDS = {
 type SideEffectRequestCommand = ValueOf<typeof SIDE_EFFECT_REQUEST_COMMANDS>;
 
 type SideEffectRequestCommandParameters = {
+    [SIDE_EFFECT_REQUEST_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS]: Parameters.UpdatePrivatePersonalDetailsParams;
     [SIDE_EFFECT_REQUEST_COMMANDS.GET_RULES]: Pick<Parameters.SetRuleParams, 'scope' | 'scopeID'>;
     [SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_ALL_SESSIONS]: null;
     [SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_DOMAIN_MEMBER_SESSIONS]: Parameters.RevokeDomainMemberSessionsParams;

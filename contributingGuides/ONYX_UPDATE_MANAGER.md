@@ -66,7 +66,7 @@ For a client that covers update `100`, these are the normal outcomes:
 | `80` | `100` | The server payload is already covered. Skip its server data. |
 | `120` | `130` | Defer the payload, fetch the missing range from `100` through `120`, then replay the payload ending at `130`. |
 
-Skipping an old HTTPS payload does not skip the request's local `successData`, `failureData`, or `finallyData`. `OpenApp` and a full `ReconnectApp` also bypass the old-payload check because they establish the app's base state.
+Skipping an old HTTPS payload does not skip the request's local `successData`, `failureData`, or `finallyData`. The request's `responseStoredData`, which `OnyxUpdates.apply` writes in a separate write once a successful response's data is stored, is skipped with that data, so `apply` writes the request's failure values for the same keys instead, and a caller waiting for a result such as `OpenReport`'s stops waiting. `OpenApp` and a full `ReconnectApp` also bypass the old-payload check because they establish the app's base state.
 
 ### Applied IDs and updates still in progress
 

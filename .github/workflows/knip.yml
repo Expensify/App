@@ -42,7 +42,8 @@ jobs:
 
       - name: Checkout base branch
         run: |
-          git fetch origin "$BASE_REF" --no-tags --depth=1
+          # See "Fast fetch" in .github/workflows/README.md for the setting
+          git -c core.alternateRefsCommand=true fetch origin "$BASE_REF" --no-tags --depth=1
           git checkout "origin/$BASE_REF"
 
       - name: Run knip on base branch

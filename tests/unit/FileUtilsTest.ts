@@ -22,8 +22,10 @@ import {
     isHighResolutionImage,
     isLabelledDng,
     isLabelledTiff,
+    JPEG_QUALITY,
     resizeImageIfNeeded,
     splitExtensionFromFileName,
+    validateImageForCorruption,
 } from '@libs/fileDownload/FileUtils';
 import getImageManipulator from '@libs/fileDownload/getImageManipulator';
 import getImageResolution from '@libs/fileDownload/getImageResolution';
@@ -45,6 +47,33 @@ jest.mock('@libs/getPlatform', () => jest.fn());
 const createFileNameFromLength = ({length, extension}: {length: number; extension?: string | undefined}): string => `${'a'.repeat(length)}${extension ? `.${extension}` : ''}`;
 
 describe('FileUtils', () => {
+    it.each([
+        {width: 600, height: 1200},
+        {width: undefined, height: undefined},
+    ])('reuses existing dimension properties without decoding the carousel file: %j', async ({width, height}) => {
+        // Given a carousel file descriptor, which is not an upload File
+        const file = {name: 'photo.png', width, height};
+        jest.mocked(getImageResolution).mockClear().mockRejectedValue(new Error('Invalid file type'));
+
+        // When its resolution is requested
+        const resolution = await getFileResolution(file);
+
+        // Then existing properties are reused without sending the descriptor to the platform decoder
+        expect(resolution).toEqual({width: width ?? 0, height: height ?? 0});
+        expect(getImageResolution).not.toHaveBeenCalled();
+    });
+
+    it('returns the dimensions from corruption validation so callers can reuse the decode', async () => {
+        // Given a valid non-square image
+        jest.mocked(ImageSize.getSize).mockResolvedValueOnce({width: 1200, height: 600});
+
+        // When checking its decoded bytes
+        const dimensions = await validateImageForCorruption({uri: 'blob:image', name: 'photo.png'});
+
+        // Then the measured aspect ratio is available without loading the image again
+        expect(dimensions).toEqual({width: 1200, height: 600});
+    });
+
     describe('splitExtensionFromFileName', () => {
         it('should return correct file name and extension', () => {
             const file = splitExtensionFromFileName('image.jpg');
@@ -290,8 +319,9 @@ describe('FileUtils', () => {
 
     describe('canvasFallback', () => {
         const mockCloseImageBitmap = jest.fn<ReturnType<ImageBitmap['close']>, Parameters<ImageBitmap['close']>>();
+        const mockDrawImage = jest.fn();
         const mockCtx = createMock<CanvasRenderingContext2D>({
-            drawImage: jest.fn(),
+            drawImage: mockDrawImage,
         });
         let mockCanvas2DContext: CanvasRenderingContext2D | null;
         function mockCanvasGetContext(contextId: '2d', options?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | null;
@@ -380,15 +410,40 @@ describe('FileUtils', () => {
 
             await canvasFallback(blob, 'test.heic');
 
-            expect(mockCanvas.width).toBe(4096);
-            expect(mockCanvas.height).toBe(2000);
+            expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 4096, 2000);
+            expect(mockToBlob).toHaveBeenCalledWith(expect.any(Function), CONST.IMAGE_FILE_FORMAT.JPEG, JPEG_QUALITY);
         });
 
-        it('should reject when canvas context is null', async () => {
+        it('should keep the full size and free the decoded photo when asked not to reduce the size', async () => {
+            // Given a photo larger than the canvas limit used for the smaller fallback copy
             const blob = new Blob(['test'], {type: 'image/heic'});
+            mockImageBitmap = createMock<ImageBitmap>({width: 8192, height: 4000, close: mockCloseImageBitmap});
+
+            const mockBlob = new Blob(['converted'], {type: 'image/jpeg'});
+            mockToBlob.mockImplementation((callback: (blob: Blob | null) => void) => callback(mockBlob));
+
+            // When the browser decoder is asked to keep the original size, as the first conversion attempt does
+            await canvasFallback(blob, 'test.heic', false);
+
+            // Then the JPEG keeps every pixel and the browser's default quality, as heic-to does, and the decoded photo and the canvas are released so a full-size photo doesn't stay in memory
+            expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 8192, 4000);
+            expect(mockToBlob).toHaveBeenCalledWith(expect.any(Function), CONST.IMAGE_FILE_FORMAT.JPEG, undefined);
+            expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
+            expect(mockCanvas.width).toBe(0);
+            expect(mockCanvas.height).toBe(0);
+        });
+
+        it('should reject and free the decoded photo when canvas context is null', async () => {
+            // Given a photo too large for the browser to give us a canvas context, like a 48 MP photo on an iPhone
+            const blob = new Blob(['test'], {type: 'image/heic'});
+            mockImageBitmap = createMock<ImageBitmap>({width: 8064, height: 6048, close: mockCloseImageBitmap});
             mockCanvas2DContext = null;
 
-            await expect(canvasFallback(blob, 'test.heic')).rejects.toThrow('Could not get canvas context');
+            // When the browser decoder is asked to keep the original size
+            await expect(canvasFallback(blob, 'test.heic', false)).rejects.toThrow('Could not get canvas context');
+
+            // Then the decoded photo is released, so it doesn't stay in memory while the other ways to convert the photo run
+            expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
         });
 
         it('should reject when toBlob returns null', async () => {
