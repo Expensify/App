@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
+import type * as SubscribeToAnchorMovementModule from '@components/ThreeDotsMenu/subscribeToAnchorMovement/index.web';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -54,6 +55,11 @@ class NotifyingResizeObserver implements ResizeObserver {
         return NotifyingResizeObserver.instances.some((instance) => instance.targets.has(target));
     }
 }
+
+// Jest resolves the native variant, which never watches the button, so the web one is loaded by its file name.
+jest.mock('@components/ThreeDotsMenu/subscribeToAnchorMovement', () =>
+    jest.requireActual<typeof SubscribeToAnchorMovementModule>('@components/ThreeDotsMenu/subscribeToAnchorMovement/index.web'),
+);
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return -- jest.requireActual returns an untyped module */
 jest.mock('@components/Pressable/PressableWithoutFeedback', () => {

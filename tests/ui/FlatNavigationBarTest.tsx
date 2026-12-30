@@ -4,12 +4,15 @@ import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import FlatNavigationBar from '@components/Navigation/FlatNavigationBar';
+import type * as HasKeyboardFocusInModule from '@components/Navigation/FlatNavigationBar/hasKeyboardFocusIn/index.web';
+import type * as IsFocusMovingWithinModule from '@components/Navigation/FlatNavigationBar/isFocusMovingWithin/index.web';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import type {PeekSurfaceContextValue} from '@components/Navigation/PeekSurfaceContext';
 import {FLAT_NAVIGATION_BAR_COLLAPSED_WIDTH} from '@components/Navigation/SearchSidebarCollapseStore';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {signOutAndRedirectToSignIn} from '@libs/actions/Session';
+import type * as IsElementHoveredModule from '@libs/isElementHovered/index.web';
 import {getIsSearchTabHovered, setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -88,6 +91,14 @@ jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSpendSections', () =>
     mockSpendSectionsProps = props;
     return null;
 });
+// Jest resolves the native variants, which always return false, so the web ones are loaded by their file names.
+jest.mock('@libs/isElementHovered', () => jest.requireActual<typeof IsElementHoveredModule>('@libs/isElementHovered/index.web'));
+jest.mock('@components/Navigation/FlatNavigationBar/hasKeyboardFocusIn', () =>
+    jest.requireActual<typeof HasKeyboardFocusInModule>('@components/Navigation/FlatNavigationBar/hasKeyboardFocusIn/index.web'),
+);
+jest.mock('@components/Navigation/FlatNavigationBar/isFocusMovingWithin', () =>
+    jest.requireActual<typeof IsFocusMovingWithinModule>('@components/Navigation/FlatNavigationBar/isFocusMovingWithin/index.web'),
+);
 let mockIsElementHovered = false;
 let mockIsFocusMovingInside = false;
 let mockHasKeyboardFocusInside = false;

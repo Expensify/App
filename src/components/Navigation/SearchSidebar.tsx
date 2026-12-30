@@ -12,7 +12,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import isHTMLElement from '@libs/isHTMLElement';
+import isElementHovered from '@libs/isElementHovered';
 
 import SearchTypeMenuWide from '@pages/Search/SearchTypeMenuWide';
 
@@ -24,6 +24,7 @@ import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import hasKeyboardFocusIn from './FlatNavigationBar/hasKeyboardFocusIn';
 import useShouldUseFlatNavigationBar from './FlatNavigationBar/useShouldUseFlatNavigationBar';
 import PeekSurfaceContext from './PeekSurfaceContext';
 import {
@@ -73,8 +74,7 @@ function SpendColumn() {
     // Keyboard focus keeps the peek, because Escape returns it to the menu's button, but mouse focus does not, so a clicked row cannot hold the peek.
     const endPeekIfPointerLeft = () => {
         isPeekHeldRef.current = false;
-        const element = sidebarRef.current;
-        if (isHTMLElement(element) && (element.matches(':hover') || !!element.querySelector(':focus-visible'))) {
+        if (isElementHovered(sidebarRef.current) || hasKeyboardFocusIn(sidebarRef.current)) {
             return;
         }
         endPeek();

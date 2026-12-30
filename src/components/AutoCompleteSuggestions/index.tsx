@@ -4,8 +4,6 @@ import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useWindowDimensionsForAutoCompleteSuggestions from '@hooks/useWindowDimensionsForAutoCompleteSuggestions';
 
-import {hasHoverSupport} from '@libs/DeviceCapabilities';
-
 import CONST from '@src/CONST';
 
 import React, {useEffect} from 'react';
@@ -68,7 +66,6 @@ const initialContainerState = {
  * On the native platform, tapping on auto-complete suggestions will not blur the main input.
  */
 function AutoCompleteSuggestions<TSuggestion>({measureParentContainerAndReportCursor = () => {}, parentContainerSize, ...props}: AutoCompleteSuggestionsProps<TSuggestion>) {
-    const containerRef = React.useRef<HTMLDivElement>(null);
     const isInitialRender = React.useRef<boolean>(true);
     const isSuggestionMenuAboveRef = React.useRef<boolean>(false);
     const leftValue = React.useRef<number>(0);
@@ -82,20 +79,6 @@ function AutoCompleteSuggestions<TSuggestion>({measureParentContainerAndReportCu
     const insets = useSafeAreaInsets();
     const {keyboardHeight, isKeyboardAnimatingRef} = useKeyboardState();
     const {paddingBottom: bottomInset, paddingTop: topInset} = StyleUtils.getPlatformSafeAreaPadding(insets ?? undefined);
-
-    useEffect(() => {
-        const container = containerRef.current;
-        if (!container) {
-            return () => {};
-        }
-        container.onpointerdown = (e) => {
-            if (hasHoverSupport()) {
-                return;
-            }
-            e.preventDefault();
-        };
-        return () => (container.onpointerdown = null);
-    }, []);
 
     const suggestionsLength = props.suggestions.length;
 

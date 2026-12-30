@@ -14,20 +14,20 @@ import type {TransitionHandle} from '@libs/Navigation/TransitionTracker';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {EventSubscription, View, ViewStyle} from 'react-native';
+import type {View, ViewStyle} from 'react-native';
 
 import noop from 'lodash/noop';
 import React, {useEffect, useId, useRef, useState} from 'react';
-import {BackHandler, Modal, StyleSheet} from 'react-native';
+import {Modal, StyleSheet} from 'react-native';
 import {LayoutAnimationConfig} from 'react-native-reanimated';
 
 import type ReanimatedModalProps from './types';
 
 import Backdrop from './Backdrop';
 import Container from './Container';
+import useBackButtonHandler from './useBackButtonHandler';
 
 function ReanimatedModal({
     animationInTiming = CONST.MODAL.ANIMATION_TIMING.DEFAULT_IN,
@@ -67,7 +67,6 @@ function ReanimatedModal({
     const [isTransitioning, setIsTransitioning] = useState(false);
     const {windowWidth, windowHeight} = useWindowDimensions();
 
-    const backHandlerListener = useRef<EventSubscription | null>(null);
     const transitionHandleRef = useRef<TransitionHandle | null>(null);
     const containerRef = useRef<ComponentRef<typeof View> | null>(null);
     const titleID = useId();
@@ -85,28 +84,7 @@ function ReanimatedModal({
         return false;
     };
 
-    const handleEscape = (e: WebKeyboardEvent) => {
-        if (e.key !== 'Escape' || onBackButtonPressHandler() !== true) {
-            return;
-        }
-        e.stopImmediatePropagation();
-    };
-
-    useEffect(() => {
-        if (getPlatform() === CONST.PLATFORM.WEB) {
-            document.body.addEventListener('keyup', handleEscape, {capture: true});
-        } else {
-            backHandlerListener.current = BackHandler.addEventListener('hardwareBackPress', onBackButtonPressHandler);
-        }
-
-        return () => {
-            if (getPlatform() === CONST.PLATFORM.WEB) {
-                document.body.removeEventListener('keyup', handleEscape, {capture: true});
-            } else {
-                backHandlerListener.current?.remove();
-            }
-        };
-    }, [handleEscape, onBackButtonPressHandler]);
+    useBackButtonHandler(onBackButtonPressHandler);
 
     useEffect(
         () => () => {

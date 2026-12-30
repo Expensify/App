@@ -34,7 +34,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorStatus';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
-import isHTMLElement from '@libs/isHTMLElement';
+import isElementHovered from '@libs/isElementHovered';
 import {setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import Navigation from '@libs/Navigation/Navigation';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
@@ -140,9 +140,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     // A popover's overlay covers the bar until its modal is gone, so the bar never reads as hovered before then.
     // Checking any earlier ends the peek under a pointer that is still on the bar, and the bar then peeks right back.
     const endPeekIfPointerAndFocusLeft = () => {
-        const element = barContainerRef.current;
-        const isHovered = isHTMLElement(element) && element.matches(':hover');
-        if (getIsAnyPopoverVisible() || isHovered || hasKeyboardFocusInside()) {
+        if (getIsAnyPopoverVisible() || isElementHovered(barContainerRef.current) || hasKeyboardFocusInside()) {
             return;
         }
         endPeek();
@@ -163,8 +161,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
         if (isFocusMovingWithin(event)) {
             return;
         }
-        const element = barContainerRef.current;
-        if (isHTMLElement(element) && element.matches(':hover')) {
+        if (isElementHovered(barContainerRef.current)) {
             return;
         }
         endPeek();

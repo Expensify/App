@@ -28,6 +28,9 @@ jest.mock('@components/HeaderTitle/HeaderTitleSubtitleLink', () => ({__esModule:
 jest.mock('@components/FocusTrap/FocusTrapForModal', () => jest.requireActual<Record<string, unknown>>('../../src/components/FocusTrap/FocusTrapForModal/index.web.tsx'));
 jest.mock('@components/Modal/ModalVerticalBar', () => jest.requireActual<Record<string, unknown>>('../../src/components/Modal/ModalVerticalBar/index.tsx'));
 jest.mock('@components/Modal/ReanimatedModal/Backdrop', () => ({__esModule: true, default: () => null}));
+jest.mock('@components/Modal/ReanimatedModal/useBackButtonHandler', () =>
+    jest.requireActual<Record<string, unknown>>('../../src/components/Modal/ReanimatedModal/useBackButtonHandler/index.web.ts'),
+);
 jest.mock('@components/Modal/ReanimatedModal/Container', () => ({__esModule: true, default: MockContainer}));
 
 const {View} = jest.requireActual<{View: typeof RNView}>('react-native-web');

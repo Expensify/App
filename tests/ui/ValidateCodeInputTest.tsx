@@ -2,6 +2,8 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ValidateCodeInput from '@components/ValidateCodeInput';
 
+import type * as UseWindowKeyDownListenerModule from '@hooks/useWindowKeyDownListener/index.web';
+
 import getHadTabNavigation, {resetForTests, setupHadTabNavigation, teardownHadTabNavigation} from '@libs/hadTabNavigation';
 
 import CONST from '@src/CONST';
@@ -15,6 +17,9 @@ import React, {useState} from 'react';
 const INPUT_TEST_ID = 'validateCodeInput';
 
 let mockIsInputFocused = false;
+
+// Jest resolves the native variant, which never listens, so the web one is loaded by its file name.
+jest.mock('@hooks/useWindowKeyDownListener', () => jest.requireActual<typeof UseWindowKeyDownListenerModule>('@hooks/useWindowKeyDownListener/index.web'));
 
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
