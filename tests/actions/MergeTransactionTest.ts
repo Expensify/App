@@ -2582,6 +2582,7 @@ describe('getTransactionsForMerging', () => {
                 policy: reports.length ? adminPolicy : undefined,
                 report: reports.find((report) => report.reportID === targetTransaction.reportID),
                 currentUserLogin: 'admin@test.com',
+                currentUserAccountID: TEST_ACCOUNT_ID,
                 rules: undefined,
                 personalDetails: undefined,
                 allPolicies: {[`${ONYXKEYS.COLLECTION.POLICY}${adminPolicy.id}`]: adminPolicy},

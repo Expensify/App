@@ -10,6 +10,7 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMergeTransactions from '@hooks/useMergeTransactions';
 import useNetwork from '@hooks/useNetwork';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
@@ -64,6 +65,9 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
 
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const currentUserLogin = session?.email;
+    const currentUserAccountID = session?.accountID;
+    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
     const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const policiesSelector = (policies: OnyxCollection<Policy>): OnyxCollection<Policy> =>
@@ -112,6 +116,9 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
             policy: targetTransactionPolicy,
             report: targetTransactionReport,
             currentUserLogin,
+            currentUserAccountID,
+            cardList,
+            nonPersonalAndWorkspaceCards,
             rules,
             personalDetails,
             allPolicies,
@@ -124,6 +131,9 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         targetTransactionPolicy,
         targetTransactionReport,
         currentUserLogin,
+        currentUserAccountID,
+        cardList,
+        nonPersonalAndWorkspaceCards,
         targetTransaction,
         targetReportTransactions,
         rules,
@@ -131,6 +141,9 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         allPolicies,
         allReports,
     ]);
+
+    // Continuing with a card or split expense swaps the two IDs, so after going back the picked expense is stored as the target
+    const selectedTransactionID = mergeTransaction?.sourceTransactionID === transactionID ? mergeTransaction?.targetTransactionID : mergeTransaction?.sourceTransactionID;
 
     const data = !eligibleTransactions
         ? []
@@ -145,7 +158,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
               .map((eligibleTransaction): MergeTransactionListItemType => ({
                   transaction: fillMissingReceiptSource(eligibleTransaction),
                   keyForList: eligibleTransaction.transactionID,
-                  isSelected: eligibleTransaction.transactionID === mergeTransaction?.sourceTransactionID,
+                  isSelected: eligibleTransaction.transactionID === selectedTransactionID,
               }))
               // Expenses from the same day are ordered by ID, so rows don't move when the server's list replaces the local one
               .sort((a, b) => localeCompare(getCreated(b.transaction), getCreated(a.transaction)) || localeCompare(b.keyForList, a.keyForList));

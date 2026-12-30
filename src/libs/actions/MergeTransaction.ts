@@ -5,6 +5,7 @@ import * as API from '@libs/API';
 import type {GetTransactionsForMergingParams, MergeTransactionParams} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {normalizeAttendeesForAPI} from '@libs/AttendeeUtils';
+import getSelectedTransactionOwnerAccountID from '@libs/getSelectedTransactionOwnerAccountID';
 import Log from '@libs/Log';
 import {
     areTransactionsEligibleForMerge,
@@ -33,7 +34,7 @@ import {
 import getTransactionRevertValues from '@libs/TransactionUtils/getTransactionRevertValues';
 
 import CONST from '@src/CONST';
-import {isDistanceRequest, isExpenseUnreported, isTransactionPendingDelete} from '@src/libs/TransactionUtils';
+import {isDistanceRequest, isManagedCardTransaction, isTransactionPendingDelete} from '@src/libs/TransactionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {
@@ -179,6 +180,40 @@ function getTransactionsForMergingFromAPI(transactionID: string) {
     API.read(READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING, parameters);
 }
 
+type ExpenseOwnerData = {
+    currentUserAccountID: number | undefined;
+    cardList: OnyxEntry<CardList>;
+    nonPersonalAndWorkspaceCards: OnyxEntry<CardList>;
+};
+
+/** Needed only while online, to pick the expenses that can be shown before the server answers */
+type MergePreviewData = ExpenseOwnerData & {
+    targetReport: OnyxEntry<Report>;
+};
+
+/**
+ * Returns who owns an expense, or undefined when it can't be resolved.
+ * An unreported card expense belongs to the cardholder, because admins can also see members' unreported company card expenses.
+ */
+function getExpenseOwnerAccountID(transaction: Transaction, report: OnyxEntry<Report>, {currentUserAccountID, cardList, nonPersonalAndWorkspaceCards}: ExpenseOwnerData): number | undefined {
+    const isUnreportedExpense = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+    if (!isUnreportedExpense) {
+        return report?.ownerAccountID;
+    }
+
+    const cardholderAccountID = getSelectedTransactionOwnerAccountID(
+        transaction.transactionID,
+        {reportID: transaction.reportID, transaction},
+        {cardList, nonPersonalAndWorkspaceCards, allReports: undefined},
+    );
+    if (cardholderAccountID !== undefined) {
+        return cardholderAccountID;
+    }
+
+    // Without its card loaded, a company card expense could belong to any member. Other unreported expenses are only visible to their owner.
+    return isManagedCardTransaction(transaction) ? undefined : currentUserAccountID;
+}
+
 /**
  * Fetches eligible transactions for merging locally.
  * This is the FE equivalent of the READ_COMMANDS.GET_TRANSACTIONS_FOR_MERGING API call. Offline it is the final list,
@@ -198,10 +233,14 @@ function getTransactionsForMergingLocally(
     allPolicies: OnyxCollection<Policy>,
     currentUserLogin: string | undefined,
     allReports?: OnyxCollection<Report>,
-    targetReport?: OnyxEntry<Report>,
-    isWaitingForServer = false,
+    previewData?: MergePreviewData,
 ) {
-    const isTargetFromCurrentUser = isExpenseUnreported(targetTransaction) || isCurrentUserSubmitter(targetReport);
+    const targetOwnerAccountID = previewData ? getExpenseOwnerAccountID(targetTransaction, previewData.targetReport, previewData) : undefined;
+
+    // Only preview expenses from the same owner, otherwise an admin would briefly see expenses that the server's list leaves out
+    const isHiddenFromPreview = (transaction: Transaction, report?: OnyxEntry<Report>) =>
+        !!previewData && (targetOwnerAccountID === undefined || getExpenseOwnerAccountID(transaction, report, previewData) !== targetOwnerAccountID);
+
     const transactionsArray = Object.values(transactions ?? {});
 
     const eligibleTransactions = transactionsArray.filter((transaction): transaction is Transaction => {
@@ -211,8 +250,9 @@ function getTransactionsForMergingLocally(
 
         const isUnreportedExpense = !transaction?.reportID || transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
         if (isUnreportedExpense) {
-            // Unreported expenses always belong to the current user, so don't preview them for another submitter's expense
-            if (isWaitingForServer && !isTargetFromCurrentUser) {
+            // The server may leave out another member's unreported card expenses, so an admin only sees them if its list has them
+            const isFromOtherMember = !!previewData && targetOwnerAccountID !== previewData.currentUserAccountID;
+            if (isFromOtherMember || isHiddenFromPreview(transaction)) {
                 return false;
             }
             return areTransactionsEligibleForMerge(targetTransaction, transaction) && !isTransactionPendingDelete(transaction);
@@ -227,11 +267,7 @@ function getTransactionsForMergingLocally(
             return false;
         }
 
-        // Only preview expenses from the same submitter, otherwise an admin would briefly see expenses that the server's list leaves out
-        const isSameSubmitter = isTargetFromCurrentUser
-            ? isCurrentUserSubmitter(candidateReport)
-            : !!targetReport?.ownerAccountID && candidateReport.ownerAccountID === targetReport.ownerAccountID;
-        if (isWaitingForServer && !isSameSubmitter) {
+        if (isHiddenFromPreview(transaction, candidateReport)) {
             return false;
         }
 
@@ -257,7 +293,7 @@ function getTransactionsForMergingLocally(
     });
 
     // An empty preview only means that nothing is stored on this device yet, so keep the loading state until the server answers
-    if (isWaitingForServer && eligibleTransactions.length === 0) {
+    if (previewData && eligibleTransactions.length === 0) {
         return;
     }
 
@@ -274,6 +310,9 @@ function getTransactionsForMerging({
     policy,
     report,
     currentUserLogin,
+    currentUserAccountID,
+    cardList,
+    nonPersonalAndWorkspaceCards,
     rules,
     personalDetails,
     allPolicies,
@@ -286,7 +325,9 @@ function getTransactionsForMerging({
     policy: OnyxEntry<Policy>;
     report: OnyxEntry<Report>;
     currentUserLogin: string | undefined;
-    cardList?: CardList;
+    currentUserAccountID?: number;
+    cardList?: OnyxEntry<CardList>;
+    nonPersonalAndWorkspaceCards?: OnyxEntry<CardList>;
     rules: OnyxCollection<Rule>;
     /** The full list is needed because eligibility is checked against a different report owner per candidate transaction. */
     personalDetails: OnyxEntry<PersonalDetailsList>;
@@ -326,7 +367,17 @@ function getTransactionsForMerging({
     }
 
     // Show the expenses already on the device right away. When online, the server's list replaces them once it arrives.
-    getTransactionsForMergingLocally(transactionID, targetTransaction, transactions, rules, personalDetails, allPolicies, currentUserLogin, allReports, report, !isOffline);
+    getTransactionsForMergingLocally(
+        transactionID,
+        targetTransaction,
+        transactions,
+        rules,
+        personalDetails,
+        allPolicies,
+        currentUserLogin,
+        allReports,
+        isOffline ? undefined : {targetReport: report, currentUserAccountID, cardList, nonPersonalAndWorkspaceCards},
+    );
     if (!isOffline) {
         getTransactionsForMergingFromAPI(transactionID);
     }
