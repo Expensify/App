@@ -1,7 +1,7 @@
 import {beforeAll} from '@jest/globals';
 import {act, renderHook} from '@testing-library/react-native';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
@@ -24523,6 +24523,7 @@ describe('ReportUtils', () => {
 
             // When an expense report is built for that workspace without the ASAP submit beta
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: undefined,
                 policyID,
@@ -24545,6 +24546,7 @@ describe('ReportUtils', () => {
 
             // When an expense report is built for that workspace without the ASAP submit beta
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: undefined,
                 policyID,
@@ -24575,6 +24577,7 @@ describe('ReportUtils', () => {
 
             // When an expense report is built with a given draft of the same workspace that has instant submit enabled
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: undefined,
                 policyID,

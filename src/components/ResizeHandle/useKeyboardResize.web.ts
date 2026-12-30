@@ -264,7 +264,7 @@ function useKeyboardResize<Target>({
             // Safari leaves form controls other than text fields out of the Tab order by default, unless their tabindex is set.
             tabIndex: 0,
             // Screen readers otherwise announce the size as a percentage of the range.
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- the DOM names this attribute, so it can't follow the naming convention
+            // eslint-disable-next-line hosted/naming-convention -- the DOM names this attribute, so it can't follow the naming convention
             'aria-valuetext': translate('common.widthInPixels', {width: size}),
             style: RANGE_INPUT_STYLE,
             onKeyDown: (event) => resizeFromKey(target, event),

@@ -4,6 +4,12 @@ import useTaxAmount from '@components/MoneyRequestConfirmationList/hooks/useTaxA
 
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getDistanceRateCustomUnit} from '@libs/PolicyUtils';
+import {calculateTaxAmount, getCategoryTaxCode, getDefaultTaxCode, getTaxValue, hasTaxRateWithMatchingValue} from '@libs/TransactionUtils';
+import type * as TaxUtils from '@libs/TransactionUtils/tax';
+
+import CONST from '@src/CONST';
+
+import createRandomPolicy from '../../utils/collections/policies';
 
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: () => ({getCurrencyDecimals: () => 2}),
@@ -38,14 +44,16 @@ let mockCategoryTaxCodes: Record<string, string | undefined>;
 let mockHasTaxRateWithMatchingValue: boolean;
 
 jest.mock('@libs/TransactionUtils', () => ({
-    calculateTaxAmount: (taxPercentage: string, taxableAmount: number) => {
+    calculateTaxAmount: jest.fn((taxPercentage: string, taxableAmount: number) => {
         const pct = Number.parseFloat(String(taxPercentage).replace('%', '')) || 0;
         return (taxableAmount * pct) / 100;
-    },
-    getCategoryTaxCode: (category: string) => (category ? mockCategoryTaxCodes[category] : undefined),
-    getDefaultTaxCode: (_policy: unknown, transaction: {currency?: string} | undefined, currency?: string) => ((currency ?? transaction?.currency) === 'EUR' ? 'tax_foreign' : 'tax_default'),
-    getTaxValue: () => '10%',
-    hasTaxRateWithMatchingValue: () => mockHasTaxRateWithMatchingValue,
+    }),
+    getCategoryTaxCode: jest.fn((category: string) => (category ? mockCategoryTaxCodes[category] : undefined)),
+    getDefaultTaxCode: jest.fn((_policy: unknown, transaction: {currency?: string} | undefined, currency?: string) =>
+        (currency ?? transaction?.currency) === 'EUR' ? 'tax_foreign' : 'tax_default',
+    ),
+    getTaxValue: jest.fn(() => '10%'),
+    hasTaxRateWithMatchingValue: jest.fn(() => mockHasTaxRateWithMatchingValue),
 }));
 
 type Params = Parameters<typeof useTaxAmount>[0];
@@ -406,6 +414,26 @@ describe('useTaxAmount', () => {
         expect(result.current.taxAmountInSmallestCurrencyUnits).toBe(55);
     });
 
+    it('returns to the destination distance tax instead of the arrived tax when a category rule is removed', () => {
+        // Given a moved distance expense whose destination category rule has replaced the source tax
+        mockCategoryTaxCodes = {Car: 'tax_category'};
+        const arrived = {...baseTransaction, category: 'Car', taxCode: 'tax_arrived', taxValue: '5%', taxAmount: 55};
+        const {result, rerender} = renderHook(
+            (transaction: Params['transaction']) => useTaxAmount({...baseParams, transaction, isDistanceRequest: true, isMovingTransactionFromTrackExpense: true}),
+            {initialProps: arrived},
+        );
+        expect(result.current.defaultTaxCode).toBe('tax_category');
+
+        // When the user switches to a category without a tax rule
+        rerender({...arrived, category: 'Equipment', taxCode: 'tax_category', taxValue: '10%', taxAmount: 1000});
+
+        // Then the destination distance default applies instead of restoring the source workspace's tax
+        expect(result.current.defaultTaxCode).toBe('tax_default');
+        expect(result.current.shouldHoldBackDefault).toBe(false);
+        expect(result.current.shouldKeepCurrentTaxSelection).toBe(false);
+        expect(result.current.taxAmountInSmallestCurrencyUnits).toBe(1000);
+    });
+
     it('applies the category rule to the distance rate default category', () => {
         // Given a distance rate whose default category carries a tax rule, on an expense with no category yet
         mockCategoryTaxCodes = {Car: 'tax_category'};
@@ -416,5 +444,105 @@ describe('useTaxAmount', () => {
 
         // Then the rule's rate is used, so this write and the one the category default triggers agree
         expect(result.current.defaultTaxCode).toBe('tax_category');
+    });
+});
+
+describe('useTaxAmount moved distance tax', () => {
+    beforeEach(() => {
+        const taxUtils = jest.requireActual<typeof TaxUtils>('@libs/TransactionUtils/tax');
+        jest.mocked(calculateTaxAmount).mockImplementation(taxUtils.calculateTaxAmount);
+        jest.mocked(getDefaultTaxCode).mockImplementation(taxUtils.getDefaultTaxCode);
+        jest.mocked(getCategoryTaxCode).mockImplementation(taxUtils.getCategoryTaxCode);
+        jest.mocked(getTaxValue).mockImplementation(taxUtils.getTaxValue);
+        jest.mocked(hasTaxRateWithMatchingValue).mockImplementation(taxUtils.hasTaxRateWithMatchingValue);
+        mockAreRulesLoading = false;
+        mockGetCommuterExclusionDisplayData.mockReturnValue(null);
+        mockGetTaxableAmount.mockReturnValue(12000);
+        mockGetDistanceRateCustomUnit.mockReturnValue(undefined);
+    });
+
+    function createDistanceParams(): Params & {policy: NonNullable<Params['policy']>; transaction: NonNullable<Params['transaction']>} {
+        const policy = {
+            ...createRandomPolicy(1),
+            tax: {trackingEnabled: true},
+            taxRates: {
+                name: 'Tax',
+                defaultExternalID: 'destinationTax',
+                defaultValue: '20%',
+                foreignTaxDefault: 'destinationTax',
+                taxes: {
+                    destinationTax: {name: 'Destination tax', value: '20%'},
+                    sharedTax: {name: 'Shared tax', value: '5%'},
+                },
+            },
+            customUnits: {
+                distance: {
+                    customUnitID: 'distance',
+                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                    attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, taxEnabled: true},
+                    rates: {
+                        destinationRate: {
+                            customUnitRateID: 'destinationRate',
+                            rate: 60,
+                            currency: CONST.CURRENCY.USD,
+                            attributes: {taxRateExternalID: 'destinationTax', taxClaimablePercentage: 1},
+                        },
+                    },
+                },
+            },
+        } satisfies Params['policy'];
+        return {
+            ...baseParams,
+            policy,
+            policyForMovingExpenses: {...policy, taxRates: {...policy.taxRates, defaultExternalID: 'sourceTax', taxes: {sourceTax: {name: 'Source tax', value: '9%'}}}},
+            isDistanceRequest: true,
+            isMovingTransactionFromTrackExpense: true,
+            customUnitRateID: 'destinationRate',
+            distance: 1000,
+            transaction: {
+                ...baseTransaction,
+                taxCode: 'sourceTax',
+                taxValue: '9%',
+                taxAmount: 55,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL,
+                comment: {type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT, customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: 'destinationRate'}},
+            },
+        } satisfies Params;
+    }
+
+    it.each([
+        {taxCode: 'sourceTax', taxValue: '9%'},
+        {taxCode: 'destinationTax', taxValue: '9%'},
+        {taxCode: 'sharedTax', taxValue: '5%'},
+    ])('replaces arrived $taxCode / $taxValue with the destination distance tax', ({taxCode, taxValue}) => {
+        // Given an arrived tax that is missing, has a different percentage, or is valid but not the destination rate's tax
+        const params = createDistanceParams();
+        params.transaction = {...params.transaction, taxCode, taxValue};
+
+        // When confirmation resolves tax before the destination tax has been written to the transaction
+        const {result} = renderHook(() => useTaxAmount(params));
+
+        // Then neither the source selection nor its amount prevents the destination tax from being applied
+        expect(result.current.defaultTaxCode).toBe('destinationTax');
+        expect(result.current.defaultTaxValue).toBe('20%');
+        expect(result.current.shouldHoldBackDefault).toBe(false);
+        expect(result.current.shouldKeepCurrentTaxSelection).toBe(false);
+        expect(result.current.taxAmountInSmallestCurrencyUnits).toBe(2000);
+        expect(mockGetTaxableAmount).toHaveBeenCalledWith(params.policy, 'destinationRate', 1000);
+    });
+
+    it('does not fall back to another workspace when the destination has no selectable distance tax', () => {
+        // Given a destination without a selectable tax and a fallback workspace that does have one
+        const params = createDistanceParams();
+        params.policy = {...params.policy, taxRates: {name: 'Tax', defaultExternalID: '', defaultValue: '', foreignTaxDefault: '', taxes: {}}};
+
+        // When the moved distance tax resolves
+        const {result} = renderHook(() => useTaxAmount(params));
+
+        // Then the source tax is cleared rather than restored from the fallback policy
+        expect(result.current.defaultTaxCode).toBe('');
+        expect(result.current.defaultTaxValue).toBeNull();
+        expect(result.current.taxAmountInSmallestCurrencyUnits).toBe(0);
+        expect(result.current.shouldHoldBackDefault).toBe(false);
     });
 });
