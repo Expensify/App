@@ -4,7 +4,7 @@ import useIsCompactPopover from '@components/MenuItem/hooks/useIsCompactPopover'
 import useRemoveNonInteractiveClickHandler from '@components/MenuItem/hooks/useRemoveNonInteractiveClickHandler';
 import isKeyboardActivatedClick from '@components/MenuItem/isKeyboardActivatedClick';
 import MenuItemAccessibilityContext, {useMenuItemAccessibility} from '@components/MenuItem/MenuItemAccessibilityContext';
-import {MenuItemConfigContext, MenuItemGroupContext, MenuItemInteractionContext} from '@components/MenuItem/MenuItemContext';
+import {MenuItemCardContext, MenuItemConfigContext, MenuItemGroupContext, MenuItemInteractionContext} from '@components/MenuItem/MenuItemContext';
 import MenuItemSecondaryInteractionContext, {useMenuItemSecondaryInteractionRegistry} from '@components/MenuItem/MenuItemSecondaryInteractionContext';
 import PressableWithSecondaryInteraction from '@components/PressableWithSecondaryInteraction';
 import type Text from '@components/Text';
@@ -125,6 +125,7 @@ function MenuItemRoot({
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isInteractive = !!onPress;
     const group = useContext(MenuItemGroupContext);
+    const isOnCard = useContext(MenuItemCardContext);
     const rowLinkRoute = isInteractive ? linkRoute : undefined;
     const rowRole = rowLinkRoute && !isDisabled && role === CONST.ROLE.BUTTON ? CONST.ROLE.LINK : role;
     const shouldEnableTextSelection = shouldAllowTextSelection && getPlatform() === CONST.PLATFORM.WEB;
@@ -233,7 +234,8 @@ function MenuItemRoot({
                                     !group &&
                                         StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: isFocused || isHovered, isPressed: pressed, isDisabled, isInteractive}), true),
                                     isDisabled && styles.buttonOpacityDisabled,
-                                    !group && isHovered && isInteractive && !isFocused && !pressed && styles.hoveredComponentBG,
+                                    // A hovered row is lighter than a focused one, so the row next to the selected one doesn't merge with it. On a card, which is that lighter color, it takes the focus color instead
+                                    !group && isHovered && isInteractive && !isFocused && !pressed && (isOnCard ? styles.hoveredComponentBG : styles.highlightBG),
                                 ] as StyleProp<ViewStyle>
                             }
                             disabled={isDisabled}
