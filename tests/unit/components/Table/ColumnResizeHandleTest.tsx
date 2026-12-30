@@ -13,7 +13,7 @@ import IntlStore from '@src/languages/IntlStore';
 import React from 'react';
 
 // Jest resolves the native no-op, so the web implementation is loaded by its file name.
-const {default: ColumnResizeHandle} = jest.requireActual<{default: typeof ColumnResizeHandleComponent}>('@components/Table/columnResize/ColumnResizeHandle/index.tsx');
+const {default: ColumnResizeHandle} = jest.requireActual<{default: typeof ColumnResizeHandleComponent}>('@components/Table/columnResize/ColumnResizeHandle/index.web.tsx');
 
 // Without a LocaleContextProvider every translation is empty, so the label is read in English instead.
 const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
