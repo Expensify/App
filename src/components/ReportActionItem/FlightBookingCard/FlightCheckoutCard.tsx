@@ -11,7 +11,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getFlightDescription, getFlightRoute, getFlightTimes} from '@libs/FlightBookingCardUtils';
+import {getFlightDescription, getFlightLegName, getFlightRoute, getFlightTimes} from '@libs/FlightBookingCardUtils';
 
 import CONST from '@src/CONST';
 import type {FlightBookingCardCheckout, FlightBookingCardLeg} from '@src/types/onyx/FlightBookingCard';
@@ -29,9 +29,6 @@ type FlightCheckoutCardProps = {
     onReply: (text: string) => void;
 };
 
-/** The two legs of a round trip are named, any other leg is counted */
-const ROUND_TRIP_LEG_COUNT = 2;
-
 function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -48,19 +45,12 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
     const refunds = [...new Set(card.legs.map((leg) => leg.refund).filter((rule) => !!rule))].join(` ${CONST.DOT_SEPARATOR} `);
     const isOverPolicy = card.policyViolations.length > 0;
 
-    const getLegName = (legIndex: number) => {
-        if (card.legs.length === ROUND_TRIP_LEG_COUNT) {
-            return legIndex === 0 ? translate('flightBookingCard.outbound') : translate('flightBookingCard.return');
-        }
-        return translate('flightBookingCard.legOfTrip', {legNumber: legIndex + 1, legCount: card.legs.length});
-    };
-
     return (
         <FlightBookingCardLayout.Container>
-            <FlightBookingCardLayout.Header
-                kicker={translate('flightBookingCard.reviewTrip')}
-                title={translate('flightBookingCard.route', firstLegRoute)}
-            />
+            <FlightBookingCardLayout.Header>
+                <FlightBookingCardLayout.Kicker>{translate('flightBookingCard.reviewTrip')}</FlightBookingCardLayout.Kicker>
+                <FlightBookingCardLayout.Title>{translate('flightBookingCard.route', firstLegRoute)}</FlightBookingCardLayout.Title>
+            </FlightBookingCardLayout.Header>
             {card.previousTotal !== undefined && (
                 <View style={[styles.borderRadiusComponentNormal, styles.p3, styles.highlightBG]}>
                     <Text style={styles.textLabel}>{translate('flightBookingCard.priceChanged', {previousTotal: formatAmount(card.previousTotal), total})}</Text>
@@ -73,7 +63,7 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
                         // eslint-disable-next-line react/no-array-index-key
                         key={legIndex}
                         leg={leg}
-                        name={getLegName(legIndex)}
+                        name={getFlightLegName(legIndex, card.legs.length, translate)}
                         hasTopBorder={legIndex > 0}
                     />
                 ))}
@@ -82,6 +72,8 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
                 <FlightBookingCardLayout.DetailRow
                     label={translate('flightBookingCard.traveler')}
                     value={card.travelerName}
+                    // A traveler's legal name is personal data, and Concierge chats are otherwise recorded unmasked
+                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                 />
                 <FlightBookingCardLayout.DetailRow
                     label={translate('flightBookingCard.payWith')}
@@ -158,7 +150,8 @@ function FlightCheckoutCard({card, canReply, onReply}: FlightCheckoutCardProps) 
 
 type CheckoutLegProps = {
     leg: FlightBookingCardLeg;
-    name: string;
+    /** Missing on a one-way trip, whose only leg needs no name */
+    name: string | undefined;
     hasTopBorder: boolean;
 };
 
@@ -172,7 +165,7 @@ function CheckoutLeg({leg, name, hasTopBorder}: CheckoutLegProps) {
 
     return (
         <View style={[styles.p3, styles.gap1, hasTopBorder && styles.borderTop]}>
-            <Text style={styles.textMicroSupporting}>{[name, times.date].join(` ${CONST.DOT_SEPARATOR} `)}</Text>
+            <Text style={styles.textMicroSupporting}>{[name, times.date].filter((part) => !!part).join(` ${CONST.DOT_SEPARATOR} `)}</Text>
             <Text style={styles.textStrong}>{translate('flightBookingCard.times', {departure: `${times.departure} ${route.origin}`, arrival: `${times.arrival} ${route.destination}`})}</Text>
             <Text style={[styles.textLabelSupporting, styles.lh16]}>{flightDescription}</Text>
             <Text style={[styles.textLabel, styles.textStrong]}>{leg.fareName}</Text>

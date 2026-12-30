@@ -9,7 +9,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getFlightNumbers, getFlightRoute, getFlightTimes} from '@libs/FlightBookingCardUtils';
+import {getFlightLegName, getFlightNumbers, getFlightRoute, getFlightTimes} from '@libs/FlightBookingCardUtils';
 
 import CONST from '@src/CONST';
 import type {FlightBookingCardFare, FlightBookingCardItinerary, FlightBookingCardResults} from '@src/types/onyx/FlightBookingCard';
@@ -28,9 +28,6 @@ type FlightResultsCardProps = {
     onReply: (text: string) => void;
 };
 
-/** The two legs of a round trip are named, any other leg is counted */
-const ROUND_TRIP_LEG_COUNT = 2;
-
 function FlightResultsCard({card, canReply, onReply}: FlightResultsCardProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
@@ -41,12 +38,7 @@ function FlightResultsCard({card, canReply, onReply}: FlightResultsCardProps) {
     const firstItinerary = card.itineraries.at(0);
     const route = getFlightRoute(firstItinerary?.flights ?? []);
     const date = getFlightTimes(firstItinerary?.flights ?? [], dateFnsLocale).date;
-    let kicker: string | undefined;
-    if (card.legCount === ROUND_TRIP_LEG_COUNT) {
-        kicker = card.legIndex === 0 ? translate('flightBookingCard.outbound') : translate('flightBookingCard.return');
-    } else if (card.legCount > 1) {
-        kicker = translate('flightBookingCard.legOfTrip', {legNumber: card.legIndex + 1, legCount: card.legCount});
-    }
+    const kicker = getFlightLegName(card.legIndex, card.legCount, translate);
 
     let priceNote: string | undefined;
     if (card.legCount > 1) {
@@ -71,11 +63,11 @@ function FlightResultsCard({card, canReply, onReply}: FlightResultsCardProps) {
 
     return (
         <FlightBookingCardLayout.Container>
-            <FlightBookingCardLayout.Header
-                kicker={kicker}
-                title={translate('flightBookingCard.route', route)}
-                subtitle={date}
-            />
+            <FlightBookingCardLayout.Header>
+                {!!kicker && <FlightBookingCardLayout.Kicker>{kicker}</FlightBookingCardLayout.Kicker>}
+                <FlightBookingCardLayout.Title>{translate('flightBookingCard.route', route)}</FlightBookingCardLayout.Title>
+                {!!date && <FlightBookingCardLayout.Subtitle>{date}</FlightBookingCardLayout.Subtitle>}
+            </FlightBookingCardLayout.Header>
             {!!card.outboundPick && (
                 <View style={[styles.borderRadiusComponentNormal, styles.border, styles.p3, styles.gap1]}>
                     <Text style={[styles.textLabel, styles.textStrong]}>

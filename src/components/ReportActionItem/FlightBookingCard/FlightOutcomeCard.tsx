@@ -34,7 +34,9 @@ function FlightOutcomeCard({card}: FlightOutcomeCardProps) {
 
     return (
         <FlightBookingCardLayout.Container>
-            <FlightBookingCardLayout.Header title={card.tripName ?? translate('flightBookingCard.flightBooking')} />
+            <FlightBookingCardLayout.Header>
+                <FlightBookingCardLayout.Title>{card.tripName ?? translate('flightBookingCard.flightBooking')}</FlightBookingCardLayout.Title>
+            </FlightBookingCardLayout.Header>
             <View style={[styles.flexRow]}>
                 <Badge
                     text={statusText}

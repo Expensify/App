@@ -407,6 +407,17 @@ function getFlightRoute(flights: FlightBookingCardFlight[]): {origin: string; de
     return {origin: flights.at(0)?.origin ?? '', destination: flights.at(-1)?.destination ?? ''};
 }
 
+/** Names a leg of a trip: outbound or return on a round trip, else its number. A one-way trip's only leg has no name. */
+function getFlightLegName(legIndex: number, legCount: number, translate: LocalizedTranslate): string | undefined {
+    if (legCount === CONST.FLIGHT_BOOKING_CARD.ROUND_TRIP_LEG_COUNT) {
+        return legIndex === 0 ? translate('flightBookingCard.outbound') : translate('flightBookingCard.return');
+    }
+    if (legCount > 1) {
+        return translate('flightBookingCard.legOfTrip', {legNumber: legIndex + 1, legCount});
+    }
+    return undefined;
+}
+
 /** Describes an itinerary as its airline and flight numbers, how long it takes, and how many stops it makes */
 function getFlightDescription(flights: FlightBookingCardFlight[], duration: string, stops: number, translate: LocalizedTranslate): string {
     const stopsText = stops === 0 ? translate('flightBookingCard.nonstop') : translate('flightBookingCard.stopCount', {count: stops});
@@ -431,6 +442,7 @@ export {
     getFlightBookingCard,
     getFlightBookingCardData,
     getFlightDescription,
+    getFlightLegName,
     getFlightNumbers,
     getFlightRoute,
     getFlightTimes,

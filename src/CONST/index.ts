@@ -11273,6 +11273,9 @@ const CONST = {
         /** Concierge's checkout summary asks for exactly this reply before it books */
         BOOK_REPLY: 'yes',
 
+        /** A trip of this many legs is a round trip, whose legs are named outbound and return instead of counted */
+        ROUND_TRIP_LEG_COUNT: 2,
+
         /** How many flights a results card lists before "Show all" */
         COLLAPSED_FLIGHT_COUNT: 4,
     },

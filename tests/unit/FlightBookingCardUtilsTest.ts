@@ -1,7 +1,10 @@
-import {getDurationInSeconds, getFlightBookingCard, parseFlightBookingCard, parseLocalDateTime} from '@libs/FlightBookingCardUtils';
+import {getDurationInSeconds, getFlightBookingCard, getFlightLegName, parseFlightBookingCard, parseLocalDateTime} from '@libs/FlightBookingCardUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import type {ReportAction} from '@src/types/onyx';
+
+import {translateLocal} from '../utils/TestHelper';
 
 function buildFlight(overrides: Record<string, unknown> = {}) {
     return {
@@ -258,6 +261,20 @@ describe('FlightBookingCardUtils', () => {
             // When the traveler is in the beta
             // Then no card is shown
             expect(getFlightBookingCard(action, true)).toBeUndefined();
+        });
+    });
+
+    describe('getFlightLegName', () => {
+        beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+
+        it('names the legs of a round trip, counts longer trips, and leaves a one-way trip unnamed', () => {
+            // Given trips of one, two and three legs
+            // When each leg is named
+            // Then a round trip reads outbound and return, a longer trip counts its legs, and a single leg has no name
+            expect(getFlightLegName(0, 2, translateLocal)).toBe('Outbound');
+            expect(getFlightLegName(1, 2, translateLocal)).toBe('Return');
+            expect(getFlightLegName(2, 3, translateLocal)).toBe('Flight 3 of 3');
+            expect(getFlightLegName(0, 1, translateLocal)).toBeUndefined();
         });
     });
 

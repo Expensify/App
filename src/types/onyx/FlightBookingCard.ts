@@ -101,6 +101,7 @@ type FlightBookingCardPaymentCard = {
 
 /** A fee added to the fare, such as the trip fee */
 type FlightBookingCardFee = {
+    /** The fee's name as the travel tool sends it, such as tripFee. It is free text, not a fixed list. */
     type: string;
 
     /** In cents */
