@@ -76,6 +76,7 @@ describe('MoreMenuRowIcon and MoreMenuRowTitle', () => {
         const {result: styles} = renderHook(() => useThemeStyles());
 
         // Given the entry the user is on
+        // When its title is rendered to show which entry is selected
         render(inRow(<MoreMenuRowTitle isActive>{TITLE}</MoreMenuRowTitle>));
 
         // Then its title is bold and not muted, as on the selected tab of the bar
