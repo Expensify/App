@@ -91,7 +91,7 @@ function getModuleInfo(filename) {
         ),
     );
     const moduleName = parsed.base === 'index' ? path.basename(directory) : parsed.base;
-    return {directory, moduleName, contractNames, existingContract, hasOwnContract: existingContract === contractNames.at(0)};
+    return {directory, moduleName, contractNames, existingContract};
 }
 
 function formatContractNames(contractNames) {
@@ -177,7 +177,7 @@ function create(context) {
     if (!moduleInfo) {
         return {};
     }
-    const {directory, moduleName, contractNames: possibleContracts, existingContract, hasOwnContract} = moduleInfo;
+    const {directory, moduleName, contractNames: possibleContracts, existingContract} = moduleInfo;
     const contractLabel = formatContractNames(existingContract ? [existingContract] : possibleContracts);
 
     /** Whether an import source resolves to the module's contract. */
@@ -357,11 +357,11 @@ function create(context) {
             };
 
             const results = runtimeExports.map((runtimeExport) => ({...runtimeExport, kind: classify(runtimeExport.node, runtimeExport.valueName)}));
-            if (!hasOwnContract && results.every((result) => result.kind === 'constant')) {
-                // No exports (a side-effect module) or only constants: nothing to keep in sync.
-                return;
-            }
             if (!existingContract) {
+                if (results.every((result) => result.kind === 'constant')) {
+                    // No exports (a side-effect module) or only constants: nothing to keep in sync.
+                    return;
+                }
                 // One report per export, so the seatbelt count grows when a grandfathered module gains another export.
                 for (const result of results) {
                     context.report({

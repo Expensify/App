@@ -134,11 +134,6 @@ describe('require-platform-contract', () => {
                 filename: fixture('directoryTypes/getImageResolution.native.ts'),
             },
             {
-                // Given a basename module with only constants next to the directory's `types.ts`, When linted, Then it passes, since those types may belong to other files
-                code: 'export default false;',
-                filename: fixture('directoryTypes/getImageResolution.native.ts'),
-            },
-            {
                 // Given a basename module typed with its `<name>.types.ts` contract, When linted, Then it passes, since that file is the module's own contract
                 code: "import type UseWebCamera from './useWebCamera.types'; const useWebCamera: UseWebCamera = () => undefined; export default useWebCamera;",
                 filename: fixture('basename/useWebCamera.native.ts'),
@@ -309,6 +304,12 @@ describe('require-platform-contract', () => {
             {
                 // Given an untyped basename module next to the directory's `types.ts`, When linted, Then it is reported and names only `types.ts`, since adding `<name>.types.ts` would break platform files already typed with it
                 code: 'export default function getImageResolution() {}',
+                filename: fixture('directoryTypes/getImageResolution.native.ts'),
+                errors: [{messageId: 'untypedExport', data: {exportName: 'default', contract: '`types.ts`'}}],
+            },
+            {
+                // Given a basename module with only a constant next to the directory's `types.ts`, When linted, Then it is reported, since another platform file may export a function typed with that contract
+                code: 'export default false;',
                 filename: fixture('directoryTypes/getImageResolution.native.ts'),
                 errors: [{messageId: 'untypedExport', data: {exportName: 'default', contract: '`types.ts`'}}],
             },
