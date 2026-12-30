@@ -11,6 +11,7 @@ import type {SplitListItemType} from '@components/SelectionList/ListItem/types';
 import TabSelector from '@components/TabSelector/TabSelector';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import useAllReportActions from '@hooks/useAllReportActions';
 import useAllReports from '@hooks/useAllReports';
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
@@ -75,12 +76,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {ReportActions} from '@src/types/onyx';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import KeyboardUtils from '@src/utils/keyboard';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
@@ -100,30 +98,6 @@ type DynamicSplitExpensePageProps = PlatformStackScreenProps<
 >;
 
 const TAB_NAVIGATOR_HEIGHT_LANDSCAPE = variables.tabSelectorButtonHeight + variables.tabSelectorButtonPadding;
-
-/**
- * Extends live report actions with entries from the current search snapshot so search-only split saves keep existing action IDs.
- * Actions are merged per report with live entries winning on conflict.
- */
-function mergeReportActionsWithSearchSnapshot(liveReportActions: OnyxCollection<ReportActions>, searchResultsData: SearchResultDataType | undefined): OnyxCollection<ReportActions> {
-    if (!searchResultsData) {
-        return liveReportActions;
-    }
-    const reportActionKeys = Object.keys(searchResultsData).filter((key): key is `${typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS}${string}` =>
-        key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS),
-    );
-    if (reportActionKeys.length === 0) {
-        return liveReportActions;
-    }
-    const merged: Record<string, OnyxEntry<ReportActions>> = {...liveReportActions};
-    for (const key of reportActionKeys) {
-        const snapshotActions = searchResultsData[key];
-        if (snapshotActions) {
-            merged[key] = {...snapshotActions, ...liveReportActions?.[key]};
-        }
-    }
-    return merged;
-}
 
 function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const styles = useThemeStyles();
@@ -152,8 +126,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const [selectedTab] = useOnyx(`${ONYXKEYS.COLLECTION.SELECTED_TAB}${CONST.TAB.SPLIT_EXPENSE_TAB_TYPE}`);
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
     const allReports = useAllReports();
-    const [liveReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const allReportActions = mergeReportActionsWithSearchSnapshot(liveReportActions, currentSearchResults?.data);
+    const allReportActions = useAllReportActions();
     const liveDraftTransactionReport = useReportOrReportDraft(draftTransaction?.reportID);
     const draftTransactionReport = liveDraftTransactionReport ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(draftTransaction?.reportID)}`];
     const liveParentTransactionReport = useReportOrReportDraft(draftTransactionReport?.parentReportID);
