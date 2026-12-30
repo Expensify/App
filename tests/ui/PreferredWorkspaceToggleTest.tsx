@@ -1,0 +1,135 @@
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+
+import ComposeProviders from '@components/ComposeProviders';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
+import PreferredWorkspaceToggle from '@pages/domain/Groups/PreferredWorkspaceToggle';
+
+import {updateDomainSecurityGroup} from '@userActions/Domain';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {DomainSecurityGroup, Policy} from '@src/types/onyx';
+
+import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import * as TestHelper from '../utils/TestHelper';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+jest.mock('@userActions/Domain', () => ({
+    updateDomainSecurityGroup: jest.fn(),
+    clearDomainSecurityGroupSettingError: jest.fn(),
+}));
+
+const mockShowConfirmModal = jest.fn();
+jest.mock('@hooks/useConfirmModal', () => ({
+    __esModule: true,
+    default: () => ({showConfirmModal: mockShowConfirmModal}),
+}));
+
+jest.mock('@navigation/Navigation', () => ({
+    navigate: jest.fn(),
+}));
+
+jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback: FrameRequestCallback) => {
+    callback(0);
+    return 0;
+});
+
+const domainAccountID = 424242;
+const groupID = '1001';
+const adminPolicyID = 'A1B2C3';
+const storedPolicyID = 'D4E5F6';
+const domainKey = `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}` as const;
+const groupKey = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${groupID}` as const;
+
+const group: DomainSecurityGroup = {
+    name: 'Employees',
+    enableRestrictedPrimaryLogin: false,
+    enableRestrictedPolicyCreation: false,
+    shared: {},
+    enableStrictPolicyRules: true,
+    enableRestrictedPrimaryPolicy: false,
+};
+
+const getToggleLabel = () => TestHelper.translateLocal('domain.groups.preferredWorkspace');
+const getLockedSuffix = () => TestHelper.translateLocal('common.locked');
+
+const renderToggle = () =>
+    render(
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+            <PreferredWorkspaceToggle
+                domainAccountID={domainAccountID}
+                groupID={groupID}
+            />
+        </ComposeProviders>,
+    );
+
+const seedGroup = async (groupToSeed: DomainSecurityGroup = group) => {
+    await act(async () => {
+        await Onyx.merge(domainKey, {[groupKey]: groupToSeed});
+    });
+};
+
+const seedAdminPolicy = async (policyID: string, autoReportingFrequency: NonNullable<Policy['autoReportingFrequency']>) => {
+    await act(async () => {
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+            id: policyID,
+            name: `Workspace ${policyID}`,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            created: '2026-01-01 00:00:00',
+            autoReporting: true,
+            autoReportingFrequency,
+        });
+    });
+};
+
+beforeAll(() => {
+    Onyx.init({keys: ONYXKEYS});
+});
+
+beforeEach(async () => {
+    await act(async () => {
+        await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
+    });
+});
+
+afterEach(async () => {
+    await act(async () => {
+        await Onyx.clear();
+    });
+    jest.clearAllMocks();
+});
+
+describe('PreferredWorkspaceToggle', () => {
+    it('locks the toggle and explains why when strict rules are on and the workspace submits instantly', async () => {
+        // Given a group with strict rules on, no stored workspace, and one admin workspace that submits instantly
+        await seedGroup();
+        await seedAdminPolicy(adminPolicyID, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT);
+
+        // When the toggle renders
+        const {unmount} = renderToggle();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it is locked, since turning it on would give a strict group a preferred workspace that submits instantly
+        await waitFor(() => {
+            const switchNode = screen.getByRole(CONST.ROLE.SWITCH);
+            expect(switchNode.props.accessibilityLabel).toContain(getToggleLabel());
+            expect(switchNode.props.accessibilityLabel).toContain(getLockedSuffix());
+        });
+
+        // When the admin presses the locked toggle
+        fireEvent.press(screen.getByRole(CONST.ROLE.SWITCH));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no update is sent, and a modal names the workspace setting that blocks it so the admin knows what to change
+        expect(updateDomainSecurityGroup).not.toHaveBeenCalled();
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: TestHelper.translateLocal('domain.groups.strictlyEnforceWorkspaceRulesDisabledMessage')}));
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+});
