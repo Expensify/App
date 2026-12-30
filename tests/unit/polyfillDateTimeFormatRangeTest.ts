@@ -110,6 +110,33 @@ describe('polyfillDateTimeFormatRange', () => {
         expect(label).toBe(nativeRange);
     });
 
+    it('keeps both dates when a format without a year writes the same day of two years', () => {
+        // Given June 20 of two years, which read the same in a format without a year
+        installPolyfillWithoutNativeFormatRange();
+        const formatter = new Intl.DateTimeFormat('en-US', MONTH_DAY_IN_UTC);
+        const nextJune20 = new Date(Date.UTC(2027, 5, 20));
+        expect(formatter.format(nextJune20)).toBe(formatter.format(JUNE_20));
+
+        // When the year between them is formatted
+        const range = formatter.formatRange(JUNE_20, nextJune20);
+
+        // Then it still reads as a range, because a single date would hide that the two days are a year apart
+        expect(range).toMatch(/^Jun 20\s–\sJun 20$/);
+    });
+
+    it('shows a range within one month as that month when the format has no day, as web does', () => {
+        // Given the label web shows for days of the same month. Portuguese is a language where formatjs would add the days.
+        const options: Intl.DateTimeFormatOptions = {month: 'short', year: 'numeric', timeZone: 'UTC'};
+        const nativeRange = new Intl.DateTimeFormat('pt-BR', options).formatRange(JUNE_20, JUNE_27);
+        installPolyfillWithoutNativeFormatRange();
+
+        // When the range is formatted
+        const range = new Intl.DateTimeFormat('pt-BR', options).formatRange(JUNE_20, JUNE_27);
+
+        // Then only the month is shown, since the two dates are different days but the format doesn't ask for days
+        expect(range).toBe(nativeRange);
+    });
+
     it.each<[string, Intl.DateTimeFormatOptions]>([
         ['hour and minute', {...MONTH_DAY_IN_UTC, hour: 'numeric', minute: '2-digit'}],
         ['timeStyle', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'}],

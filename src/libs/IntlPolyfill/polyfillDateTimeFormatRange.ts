@@ -6,6 +6,7 @@
  * zone data, which formatjs needs for every zone except UTC.
  */
 import {DateTimeFormat as FormatjsDateTimeFormat} from '@formatjs/intl-datetimeformat';
+import {millisecondsInDay} from 'date-fns/constants';
 
 type FormatjsFormatter = InstanceType<typeof FormatjsDateTimeFormat>;
 
@@ -17,6 +18,8 @@ const RANGE_SEPARATOR = ' – ';
  * range in any other zone would show the wrong days.
  */
 const UTC_TIME_ZONES = new Set(['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT']);
+
+const LONGEST_MONTH_MS = 31 * millisecondsInDay;
 
 /** The options that make a format show a time or a time zone. */
 const TIME_OPTIONS = ['dayPeriod', 'hour', 'minute', 'second', 'fractionalSecondDigits', 'timeStyle', 'timeZoneName'] as const;
@@ -115,9 +118,11 @@ export default function polyfillDateTimeFormatRange() {
             const start = this.format(startDate);
             const end = this.format(endDate);
 
-            // Web shows a single date when both ends read the same. formatjs has its own pattern for that case, which
-            // writes a two-digit year in English as `Dec 28, ’25` instead of `Dec 28, 25`.
-            if (start === end) {
+            // Web shows a single date when both ends are the same day, or the same month in a format without days. formatjs
+            // has its own pattern for that case, which writes a two-digit year in English as `Dec 28, ’25` instead of
+            // `Dec 28, 25`. Dates further apart can read the same and still differ, such as June 20 of two years in a
+            // format without a year, so they stay a range.
+            if (start === end && Math.abs(Number(endDate) - Number(startDate)) < LONGEST_MONTH_MS) {
                 return start;
             }
 
