@@ -10,6 +10,7 @@ import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import WorkspaceCardSettingsPage from '@pages/workspace/expensifyCard/WorkspaceCardSettingsPage';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
@@ -113,8 +114,10 @@ describe('WorkspaceCardSettingsPage', () => {
             // Given a card that settles monthly on the 27th, the way the value arrives: a day of the month, not a date
             await act(async () => {
                 await Onyx.merge(cardSettingsKey, {
-                    isMonthlySettlementAllowed: true,
-                    monthlySettlementDate: 27,
+                    [CONST.COUNTRY.US]: {
+                        isMonthlySettlementAllowed: true,
+                        monthlySettlementDate: 27,
+                    },
                 });
                 await waitForBatchedUpdatesWithAct();
             });
@@ -134,8 +137,10 @@ describe('WorkspaceCardSettingsPage', () => {
             // Given a card that settles monthly on the 1st, the smallest day the backend can send
             await act(async () => {
                 await Onyx.merge(cardSettingsKey, {
-                    isMonthlySettlementAllowed: true,
-                    monthlySettlementDate: 1,
+                    [CONST.COUNTRY.US]: {
+                        isMonthlySettlementAllowed: true,
+                        monthlySettlementDate: 1,
+                    },
                 });
                 await waitForBatchedUpdatesWithAct();
             });
@@ -152,8 +157,10 @@ describe('WorkspaceCardSettingsPage', () => {
             // Given a card that settles monthly but whose settlement date is not a day of the month
             await act(async () => {
                 await Onyx.merge(cardSettingsKey, {
-                    isMonthlySettlementAllowed: true,
-                    monthlySettlementDate: 1706353253,
+                    [CONST.COUNTRY.US]: {
+                        isMonthlySettlementAllowed: true,
+                        monthlySettlementDate: 1706353253,
+                    },
                 });
                 await waitForBatchedUpdatesWithAct();
             });
@@ -171,7 +178,9 @@ describe('WorkspaceCardSettingsPage', () => {
             // Given a card that settles daily (no monthlySettlementDate) and can switch to monthly
             await act(async () => {
                 await Onyx.merge(cardSettingsKey, {
-                    isMonthlySettlementAllowed: true,
+                    [CONST.COUNTRY.US]: {
+                        isMonthlySettlementAllowed: true,
+                    },
                 });
                 await waitForBatchedUpdatesWithAct();
             });
