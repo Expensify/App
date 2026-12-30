@@ -1,5 +1,5 @@
 import Button from '@components/Button';
-import GrowDownView from '@components/GrowDownView';
+import FadeInView from '@components/FadeInView';
 import MentionReportContext from '@components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer/MentionReportContext';
 import Text from '@components/Text';
 
@@ -81,7 +81,7 @@ function ChatMessageContent({
         !!(messageHtml && parseFollowupsFromHtml(messageHtml)?.length) ||
         hasPendingFollowupListSkeleton;
 
-    // Buttons that show up after the message, like followups on a streamed reply, grow in.
+    // Buttons that show up after the message, like followups on a streamed reply, fade in.
     // The list reuses rows for other actions, so this resets when the row shows a different action.
     const [hasActionableButtonsOnMount] = useRecyclingState(mayHaveActionableButtons, [action.reportActionID]);
 
@@ -121,7 +121,7 @@ function ChatMessageContent({
                         </Button>
                     )}
                     {mayHaveActionableButtons && (
-                        <GrowDownView
+                        <FadeInView
                             key={action.reportActionID}
                             shouldAnimate={!hasActionableButtonsOnMount}
                         >
@@ -131,7 +131,7 @@ function ChatMessageContent({
                                 reportID={reportID}
                                 hasPendingFollowupListSkeleton={hasPendingFollowupListSkeleton}
                             />
-                        </GrowDownView>
+                        </FadeInView>
                     )}
                     {/* A message hidden by moderation has nothing to rate until the user reveals it */}
                     {isLatestConciergeFeedbackAction && !isOnSearch && !isHidden && (

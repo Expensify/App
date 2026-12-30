@@ -1,7 +1,7 @@
 import {ChartFontsProvider} from '@components/Charts/hooks';
 import useChartFonts from '@components/Charts/hooks/useChartFonts';
 import getVictoryChartTreeTypeface from '@components/Charts/utils/getVictoryChartTreeTypeface';
-import GrowDownView from '@components/GrowDownView';
+import FadeInView from '@components/FadeInView';
 import ConciergeDraftStreamingContext from '@components/HTMLEngineProvider/HTMLRenderers/ConciergeDraftStreamingContext';
 
 import Log from '@libs/Log';
@@ -43,13 +43,13 @@ function BaseVictoryChartRenderer({tnode}: VictoryChartRendererProps) {
                 processedResult={processedResult}
                 type={type}
             >
-                <GrowDownView shouldAnimate={isStreamingDraft}>
+                <FadeInView shouldAnimate={isStreamingDraft}>
                     <VictoryChartExpandable>
                         <VictoryChartContainer>
                             <VictoryChartInteractiveContent />
                         </VictoryChartContainer>
                     </VictoryChartExpandable>
-                </GrowDownView>
+                </FadeInView>
             </VictoryChartProvider>
         </ChartFontsProvider>
     );
