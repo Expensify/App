@@ -29,6 +29,7 @@ import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import usePolicyData from '@hooks/usePolicyData';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useRevealFocusedInputInScrollView from '@hooks/useRevealFocusedInputInScrollView';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
@@ -77,6 +78,8 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {authTokenTypeSelector} from '@src/selectors/Session';
+
+import type {ComponentRef} from 'react';
 
 import {useIsFocused} from '@react-navigation/native';
 import React, {useEffect, useRef} from 'react';
@@ -159,6 +162,8 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
     };
 
     const isFocused = useIsFocused();
+    const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    useRevealFocusedInputInScrollView(scrollViewRef);
 
     // Blurring saves the input being typed in. A press on a row leaves the input focused in the native apps, and leaving
     // the page with an unsaved edit in a focused input asks to discard it.
@@ -346,6 +351,7 @@ function CategorySettingsPage({route: {params, name}, navigation}: CategorySetti
                     onBackButtonPress={navigateBack}
                 />
                 <ScrollView
+                    ref={scrollViewRef}
                     contentContainerStyle={[styles.flexGrow1]}
                     addBottomSafeAreaPadding
                     // Without this, the first tap outside a focused input only closes the keyboard.
