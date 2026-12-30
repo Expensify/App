@@ -573,7 +573,7 @@ describe('Creating an expense', () => {
             pressKeys([]);
             await flushPromises();
 
-            // Then the spinner is up before the update starts
+            // Then the spinner is up before the update starts, because the update blocks everything that is drawn after it
             expect(isSpinning()).toBe(true);
             expect(start).not.toHaveBeenCalled();
 
@@ -621,7 +621,7 @@ describe('Creating an expense', () => {
             expect(start).not.toHaveBeenCalled();
             await settle();
 
-            // Then the expense is still saved once
+            // Then the expense is still saved once, because the user confirmed it before leaving
             expect(work).toHaveBeenCalledTimes(1);
             TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
 
@@ -764,7 +764,7 @@ describe('Creating an expense', () => {
         stopTimers();
         pressButton('Split expense');
 
-        // Then the spinner shows and the split is finished
+        // Then the spinner shows and the split is finished, so the refused press left the button ready
         expect(isSpinning()).toBe(true);
         await settle();
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.COMPLETE_SPLIT_BILL, 1);
@@ -791,7 +791,7 @@ describe('Creating an expense', () => {
         stopTimers();
         pressButton('Save');
 
-        // Then the spinner shows and the splits are saved
+        // Then the spinner shows and the splits are saved, so the refused press left the button ready
         expect(isSpinning()).toBe(true);
         await settle();
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SPLIT_TRANSACTION, 1);
@@ -811,7 +811,7 @@ describe('Creating an expense', () => {
         pressButton('Save');
         await settle();
 
-        // Then the failure is logged and the button is ready again on the same page
+        // Then the failure is logged and the button is ready again on the same page, because nothing was created
         expect(alertSpy).toHaveBeenCalledTimes(1);
         expect(isSpinning()).toBe(false);
 
@@ -837,7 +837,7 @@ describe('Creating an expense', () => {
         // Shorter than the 5 seconds after which the spinner clears by itself
         await act(async () => jest.advanceTimersByTimeAsync(1500));
 
-        // Then the failure is logged and the button is ready again on the same page
+        // Then the failure is logged and the button is ready again on the same page, because nothing was created
         expect(alertSpy).toHaveBeenCalledTimes(1);
         expect(isSpinning()).toBe(false);
 
@@ -988,7 +988,7 @@ describe('Creating an expense', () => {
         pressButton('Create expense');
         await flushPromises();
 
-        // Then the existing permission lookup has already started
+        // Then the permission lookup has already started, because it leaves time to draw the spinner by itself
         expect(check).toHaveBeenCalled();
     });
 

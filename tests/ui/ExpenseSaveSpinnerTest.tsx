@@ -13,6 +13,7 @@ import {setMoneyRequestDistance, setMoneyRequestTimeCount} from '@libs/actions/I
 import type * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestAmountAndCurrency, updateMoneyRequestAttendees, updateMoneyRequestDistance, updateMoneyRequestTaxAmount} from '@libs/actions/IOU/UpdateMoneyRequest';
 import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import KeyboardShortcut from '@libs/KeyboardShortcut';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
@@ -388,7 +389,7 @@ const openPage = async (screenName: string, transaction: Transaction, action: st
     await waitForBatchedUpdatesWithAct();
 };
 
-type ButtonLabel = 'common.save' | 'common.next';
+type ButtonLabel = 'common.save' | 'common.next' | 'iou.createExpense';
 const getButton = (label: ButtonLabel) => screen.getByRole('button', {name: TestHelper.translateLocal(label)});
 const pressButton = (label: ButtonLabel) => fireEvent.press(getButton(label));
 const isSpinning = (label: ButtonLabel) => within(getButton(label)).UNSAFE_queryByType(ActivityIndicator) !== null;
@@ -790,7 +791,7 @@ describe('Expense pages spinner', () => {
         );
         await restartTimers();
 
-        // Then the manual expense keeps its amount and has no time or mileage
+        // Then the manual expense keeps its amount and has no time or mileage, because Next saved its values before the draft changed
         const draft = await getOnyxValue(TRANSACTION_DRAFT_KEY);
         expect({
             amount: draft?.amount,
@@ -836,7 +837,7 @@ describe('Expense pages spinner', () => {
             const spinning = getCurrentScreen() === screenName && isSpinning('common.save');
             await restartTimers();
 
-            // Then a no-op requires neither an update nor a spinner
+            // Then there is no update and no spinner, because nothing slow runs
             expect(action).not.toHaveBeenCalled();
             expect(spinning).toBe(false);
         },
@@ -854,7 +855,37 @@ describe('Expense pages spinner', () => {
         pressButton('common.save');
         await waitFor(() => expect(getCurrentScreen()).toBe('Expense'));
 
-        // Then the attendees are saved
+        // Then the attendees are saved, because what counts is the difference from when the page opened
         expect(updateMoneyRequestAttendees).toHaveBeenCalledTimes(1);
+    });
+
+    it('Odometer: a new expense that skips the confirmation is still created once when the user goes back right after the press', async () => {
+        // Given a chat with one person, opened from a quick action that creates the expense without the confirmation
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                chatType: null,
+                policyID: CONST.POLICY.ID_FAKE,
+                isOwnPolicyExpenseChat: false,
+                participants: {
+                    [ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                    [COLLEAGUE_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                },
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${TRANSACTION_ID}`, true);
+        });
+        await openPage(SCREENS.MONEY_REQUEST.DISTANCE_CREATE, odometerExpense, CONST.IOU.ACTION.CREATE);
+
+        // When the user presses the button twice and goes back before the expense is created
+        stopTimers();
+        pressButton('iou.createExpense');
+        pressButton('iou.createExpense');
+        await flushPromises();
+        expect(isSpinning('iou.createExpense')).toBe(true);
+        act(() => navigationRef.goBack());
+        // Long enough for the waits on a closing animation, which Jest doesn't run, to reach their time limit
+        await act(async () => jest.advanceTimersByTimeAsync(6000));
+
+        // Then it is created once, because this button is the last step and the user already confirmed the expense
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.CREATE_DISTANCE_REQUEST, 1);
     });
 });
