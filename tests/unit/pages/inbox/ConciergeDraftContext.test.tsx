@@ -754,8 +754,8 @@ describe('ConciergeDraftContext', () => {
     });
 
     it('continues from the streamed text when the saved reply is formatted differently', async () => {
-        // Given a Markdown list streaming faster than the draft can reveal it, as fast models do
-        const bodyMarkdown = `Three benefits:\n\n1. **Cash back:** ${LONG_FINAL_RENDERED_TEXT}\n2. **Spend control:** ${LONG_FINAL_RENDERED_TEXT}`;
+        // Given a draft whose markup differs from the saved reply, streaming faster than it can reveal, as fast models do
+        const bodyHTML = `<p>Three benefits:</p><ol><li><b>Cash back:</b> ${LONG_FINAL_RENDERED_TEXT}</li><li><b>Spend control:</b> ${LONG_FINAL_RENDERED_TEXT}</li></ol>`;
         const finalRenderedHTML = `Three benefits:<ol><li><strong>Cash back:</strong> ${LONG_FINAL_RENDERED_TEXT}</li><li><strong>Spend control:</strong> ${LONG_FINAL_RENDERED_TEXT}</li></ol>`;
         const getVisibleText = (reportAction: ReportAction | null) => (getReportActionHtml(reportAction) ?? '').replaceAll(/<[^>]+>/g, '');
         const {result, unmount} = renderHook(() => ({actions: useConciergeDraftActions(), state: useConciergeDraft()}), {wrapper});
@@ -763,7 +763,7 @@ describe('ConciergeDraftContext', () => {
         try {
             await waitFor(() => expect(Pusher.subscribe).toHaveBeenCalledTimes(6));
             jest.useFakeTimers();
-            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent(bodyMarkdown, {status: 'started'})));
+            act(() => emitPusherEvent(Pusher.TYPE.CONCIERGE_DRAFT_STARTED, createDraftEvent({bodyHTML, status: 'started'})));
             act(() => jest.advanceTimersByTime(2_000));
             const streamedText = getVisibleText(result.current.state.draftReportAction);
 
