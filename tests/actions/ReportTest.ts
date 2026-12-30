@@ -9044,6 +9044,37 @@ describe('actions/Report', () => {
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
         });
 
+        it('marks a manual expense pending while its conversion is stale and clears the marker when the move succeeds', async () => {
+            // Given a USD IOU with a manual €5.00 expense cached as $6.00, which has no distance rate update to clear a pending marker
+            const transaction: OnyxTypes.Transaction = {
+                transactionID,
+                reportID,
+                created: '2026-03-15',
+                amount: 500,
+                currency: CONST.CURRENCY.EUR,
+                convertedAmount: 600,
+                merchant: 'Cafe',
+                reimbursable: true,
+                comment: {},
+            };
+
+            // When the IOU report moves to a EUR workspace
+            await moveIOUReport({workspaceCurrency: CONST.CURRENCY.EUR, transaction});
+
+            // Then the expense is pending without its $6.00 conversion, because only the server can convert it again
+            const pendingTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            expect(pendingTransaction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(pendingTransaction?.convertedAmount).toBeUndefined();
+
+            // When the server accepts the move
+            mockFetch.succeed();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the expense isn't pending anymore
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.pendingAction).toBeUndefined();
+        });
+
         it('clears the subtotals the move added when the move fails', async () => {
             // Given an IOU without a reimbursable subtotal
             // When the IOU report moves to a workspace that reprices its expense, which adds the subtotal
