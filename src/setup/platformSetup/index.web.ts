@@ -128,7 +128,7 @@ export default function () {
     setWasmUrl(CONST.DOTLOTTIE_WASM_URL);
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- on web `react-native` resolves to react-native-web, whose AppRegistry takes a DOM node
-    (AppRegistry.runApplication as unknown as WebAppRegistry['runApplication'])(Config.APP_NAME, {
+    (AppRegistry.runApplication as unknown as (typeof WebAppRegistry)['runApplication'])(Config.APP_NAME, {
         rootTag,
     });
 

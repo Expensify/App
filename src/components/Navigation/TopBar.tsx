@@ -76,7 +76,6 @@ function TopBarRoot({shouldShowLoadingBar, children}: TopBarRootProps) {
         <View style={[headerStyle, topInsetHeaderStyle]}>
             <View
                 style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.ml5, styles.mr3, contentHeaderHeightStyle]}
-                dataSet={{dragArea: true}}
                 onTouchStart={isInLandscapeMode ? () => Keyboard.dismiss() : undefined}
             >
                 {children}

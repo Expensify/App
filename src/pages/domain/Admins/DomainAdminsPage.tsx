@@ -1,5 +1,6 @@
 import Button from '@components/Button';
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {DomainAdminRequestRowData, DomainAdminRowData} from '@components/Tables/DomainAdminsTable';
 import DomainAdminsTable from '@components/Tables/DomainAdminsTable';
@@ -69,6 +70,8 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
     const [domainName] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainNameSelector});
     useDomainDocumentTitle(domainName, 'domain.domainAdmins');
     const {translate, formatPhoneNumber} = useLocalize();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
     const theme = useTheme();
@@ -156,8 +159,20 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
                   canApprove: !!login,
                   errors: getLatestError(errors),
                   pendingAction,
-                  approve: () => approveDomainAdminshipRequest(domainAccountID, accountID, login, domainName ?? ''),
-                  deny: () => declineDomainAdminshipRequest(domainAccountID, accountID),
+                  approve: () => {
+                      if (isAccountLocked) {
+                          showLockedAccountModal();
+                          return;
+                      }
+                      approveDomainAdminshipRequest(domainAccountID, accountID, login, domainName ?? '');
+                  },
+                  deny: () => {
+                      if (isAccountLocked) {
+                          showLockedAccountModal();
+                          return;
+                      }
+                      declineDomainAdminshipRequest(domainAccountID, accountID);
+                  },
                   dismissError: () => clearAdminshipRequesterError(domainAccountID, accountID),
               });
 
@@ -173,7 +188,13 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
             <Button
                 sentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.ADD_ADMIN}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
-                onPress={() => Navigation.navigate(ROUTES.DOMAIN_ADD_ADMIN.getRoute(domainAccountID))}
+                onPress={() => {
+                    if (isAccountLocked) {
+                        showLockedAccountModal();
+                        return;
+                    }
+                    Navigation.navigate(ROUTES.DOMAIN_ADD_ADMIN.getRoute(domainAccountID));
+                }}
                 innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
                 style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
             >
