@@ -1680,7 +1680,7 @@ function getCardAssignmentStartDate(isEditing: boolean | undefined, existingStar
     return isEditing ? (existingStartDate ?? format(new Date(), CONST.DATE.FNS_FORMAT_STRING)) : format(new Date(), CONST.DATE.FNS_FORMAT_STRING);
 }
 
-function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsData: CombinedCardFeeds, plaidBank?: string) {
+function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsData: CombinedCardFeeds, plaidBank?: string, selectedBank?: string | null) {
     const prevFeeds = Object.keys(prevFeedsData);
     const currentFeeds = Object.keys(currentFeedsData) as CompanyCardFeedWithDomainID[];
     const newFeed = currentFeeds.find((feed) => !prevFeeds.includes(feed));
@@ -1691,9 +1691,23 @@ function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsD
           })
         : undefined;
 
+    // Signing in to a bank again renews the expiration of its existing feed, even when no new feed is created.
+    // A feed load can change the expiration too, so changes that arrive while the feed is loading are ignored.
+    const reconnectedFeed = selectedBank
+        ? currentFeeds.find((feed) => {
+              const prevFeed = prevFeedsData[feed];
+              const currentFeed = currentFeedsData[feed];
+              if (!prevFeed || prevFeed.status?.isLoading || currentFeed.status?.isLoading) {
+                  return false;
+              }
+              return getBankName(feed) === selectedBank && (currentFeed.expiration ?? 0) > (prevFeed.expiration ?? 0);
+          })
+        : undefined;
+
     return {
         isNewFeedConnected: currentFeeds.length > prevFeeds.length || plaidBankFound,
         newFeed,
+        reconnectedFeed,
     };
 }
 
