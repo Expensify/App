@@ -5925,6 +5925,17 @@ ${amount} dla ${merchant} - ${date}`,
                 'Jesteś członkiem przestrzeni roboczej z włączonymi podróżami, ale nie jest to twoja domyślna przestrzeń robocza. Aby dokonać rezerwacji, włącz podróże w swojej domyślnej przestrzeni roboczej albo zmień domyślną przestrzeń roboczą na taką, która ma włączone podróże.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `zatwierdzono ${bookingTitle}` : `zatwierdził(a) rezerwację`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `odrzucono ${bookingTitle}` : `odrzucił rezerwację`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona` : `Rezerwacja została zaakceptowana`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została odrzucona` : `Rezerwacja została odrzucona`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona automatycznie` : `Rezerwacja została zatwierdzona automatycznie`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `Rezerwacja ${bookingTitle} została anulowana, ponieważ nie zatwierdzono jej na czas`
+                        : `Rezerwacja została anulowana, ponieważ nie została zatwierdzona na czas`,
+            },
             status: {outstanding: 'Nierozliczone', approved: 'Zatwierdzone', rejected: 'Odrzucono', canceled: 'Anulowano'},
             deadline: {
                 softApproval: (time: string) => `Zostanie automatycznie zatwierdzone za ${time}. Do tego czasu możesz bezpłatnie anulować.`,

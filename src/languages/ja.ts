@@ -5781,6 +5781,15 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 '現在、出張機能が有効なワークスペースのメンバーですが、そのワークスペースはデフォルトではありません。予約するには、デフォルトのワークスペースで出張機能を有効にするか、デフォルトのワークスペースを出張機能が有効なワークスペースに変更してください。',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} を承認しました` : `予約を承認しました`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} を却下しました` : `予約を却下しました`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が承認されました` : `予約が承認されました`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が却下されました` : `予約が却下されました`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が自動承認されました` : `予約が自動的に承認されました`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} は期限内に承認されなかったため、キャンセルされました` : `承認期限までに承認されなかったため、予約がキャンセルされました`,
+            },
             status: {outstanding: '未払い', approved: '承認済み', rejected: '却下されました', canceled: 'キャンセルされました'},
             deadline: {
                 softApproval: (time: string) => `${time}後に自動承認されます。そこまでは無料でキャンセルできます。`,

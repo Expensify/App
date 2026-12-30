@@ -5833,6 +5833,15 @@ ${amount} para ${merchant} - ${date}`,
                 'Você é membro de um workspace com viagens ativadas, mas ele não é o seu workspace padrão. Para fazer reservas, ative viagens no seu workspace padrão ou altere o seu workspace padrão para um que tenha viagens ativadas.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `aprovou ${bookingTitle}` : `aprovou uma reserva`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `rejeitou ${bookingTitle}` : `rejeitou uma reserva`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi aprovada` : `Uma reserva foi aprovada`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi rejeitada` : `Uma reserva foi rejeitada`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi aprovada automaticamente` : `Uma reserva foi aprovada automaticamente`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `A reserva ${bookingTitle} foi cancelada porque não foi aprovada a tempo` : `Uma reserva foi cancelada porque não foi aprovada a tempo`,
+            },
             status: {outstanding: 'Pendente', approved: 'Aprovado', rejected: 'Rejeitado', canceled: 'Cancelado'},
             deadline: {
                 softApproval: (time: string) => `Será aprovado automaticamente em ${time}. Cancelamento gratuito até lá.`,

@@ -5832,6 +5832,15 @@ ${amount} voor ${merchant} - ${date}`,
                 'Je bent lid van een werkruimte met reizen ingeschakeld, maar dit is niet je standaardwerkruimte. Schakel reizen in op je standaardwerkruimte of stel een werkruimte met reizen als standaardwerkruimte in om te boeken.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `heeft ${bookingTitle} goedgekeurd` : `heeft een boeking goedgekeurd`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `heeft ${bookingTitle} afgewezen` : `heeft een boeking afgewezen`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is goedgekeurd` : `Een boeking is goedgekeurd`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is afgewezen` : `Een boeking is afgewezen`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is automatisch goedgekeurd` : `Een boeking is automatisch goedgekeurd`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} is geannuleerd omdat de boeking niet op tijd is goedgekeurd` : `Een boeking is geannuleerd omdat deze niet op tijd is goedgekeurd`,
+            },
             status: {outstanding: 'Uitstaand', approved: 'Goedgekeurd', rejected: 'Afgewezen', canceled: 'Geannuleerd'},
             deadline: {
                 softApproval: (time: string) => `Wordt automatisch goedgekeurd over ${time}. Gratis annuleren tot die tijd.`,

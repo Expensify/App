@@ -5875,6 +5875,15 @@ ${amount} für ${merchant} – ${date}`,
                 'Sie sind Mitglied eines Reise-fähigen Arbeitsbereichs, aber er ist nicht Ihr Standardarbeitsbereich. Um zu buchen, aktivieren Sie bitte Reisen in Ihrem Standardarbeitsbereich oder ändern Sie Ihren Standardarbeitsbereich auf einen, der Reisen aktiviert hat.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `hat ${bookingTitle} genehmigt` : `hat eine Buchung genehmigt`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `hat ${bookingTitle} abgelehnt` : `hat eine Buchung abgelehnt`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} wurde genehmigt` : `Eine Buchung wurde genehmigt`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} wurde abgelehnt` : `Eine Buchung wurde abgelehnt`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} wurde automatisch genehmigt` : `Eine Buchung wurde automatisch genehmigt`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} wurde storniert, da keine rechtzeitige Genehmigung erfolgte` : `Eine Buchung wurde storniert, weil sie nicht rechtzeitig genehmigt wurde`,
+            },
             status: {outstanding: 'Ausstehend', approved: 'Genehmigt', rejected: 'Abgelehnt', canceled: 'Storniert'},
             deadline: {
                 softApproval: (time: string) => `Wird in ${time} automatisch genehmigt. Kostenlose Stornierung bis dahin.`,
