@@ -59,6 +59,10 @@ const SENTRY_LABEL = {
             MARK_AS_PAID: 'BillPaymentButton-PaymentMenu-MarkAsPaid',
         },
     },
+    CREATE_BILL: {
+        ATTACH_PDF_BUTTON: 'CreateBill-AttachPDFButton',
+        DISMISS_PDF_ERROR: 'CreateBill-DismissPDFError',
+    },
     PAY_MENU: {
         OPTION: {
             PERSONAL: 'PayMenu-Option-Personal',
@@ -559,6 +563,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuTab-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuTab-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuTab-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuTab-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuTab-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuTab-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuTab-TopCategories',
@@ -642,6 +647,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-Filter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-Filter-WithdrawalStatus',
             PAID_STATUS: 'Search-Filter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-Filter-ApprovalChange',
             AMOUNT: 'Search-Filter-Amount',
             CONVERTED_AMOUNT: 'Search-Filter-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-Filter-PurchaseAmount',
@@ -707,6 +713,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-AdvancedFilter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-AdvancedFilter-WithdrawalStatus',
             PAID_STATUS: 'Search-AdvancedFilter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-AdvancedFilter-ApprovalChange',
             AMOUNT: 'Search-AdvancedFilter-Amount',
             CONVERTED_AMOUNT: 'Search-AdvancedFilter-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-AdvancedFilter-PurchaseAmount',
@@ -772,6 +779,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-FilterPopupApply-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-FilterPopupApply-WithdrawalStatus',
             PAID_STATUS: 'Search-FilterPopupApply-PaidStatus',
+            APPROVAL_CHANGE: 'Search-FilterPopupApply-ApprovalChange',
             AMOUNT: 'Search-FilterPopupApply-Amount',
             CONVERTED_AMOUNT: 'Search-FilterPopupApply-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-FilterPopupApply-PurchaseAmount',
@@ -844,6 +852,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuItem-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuItem-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuItem-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuItem-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuItem-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuItem-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuItem-TopCategories',
@@ -1017,6 +1026,7 @@ const SENTRY_LABEL = {
         CONTROL_GROUP_CURRENCY: 'Insights-ControlGroupCurrency',
         CONTROL_GROUP_BY: 'Insights-ControlGroupBy',
         CONTROL_TAG_LEVEL: 'Insights-ControlTagLevel',
+        CONTROL_SORT_ORDER: 'Insights-ControlSortOrder',
         CONTROL_HANDLED_BY_STAGE: 'Insights-ControlHandledByStage',
         HANDLED_BY_SET_UP_AGENT: 'Insights-HandledBySetUpAgent',
         HANDLED_BY_CREATE_RULE: 'Insights-HandledByCreateRule',
@@ -1037,6 +1047,7 @@ const SENTRY_LABEL = {
             WORKSPACE: 'Insights-ControlPopupApply-Workspace',
             GROUP_BY: 'Insights-ControlPopupApply-GroupBy',
             TAG_LEVEL: 'Insights-ControlPopupApply-TagLevel',
+            SORT_ORDER: 'Insights-ControlPopupApply-SortOrder',
             HANDLED_BY_STAGE: 'Insights-ControlPopupApply-HandledByStage',
             BIGGEST_CHANGES: 'Insights-ControlPopupApply-BiggestChanges',
             GROUP_CURRENCY: 'Insights-ControlPopupApply-GroupCurrency',
@@ -1046,6 +1057,7 @@ const SENTRY_LABEL = {
             WORKSPACE: 'Insights-ControlPopupReset-Workspace',
             GROUP_BY: 'Insights-ControlPopupReset-GroupBy',
             TAG_LEVEL: 'Insights-ControlPopupReset-TagLevel',
+            SORT_ORDER: 'Insights-ControlPopupReset-SortOrder',
             HANDLED_BY_STAGE: 'Insights-ControlPopupReset-HandledByStage',
             BIGGEST_CHANGES: 'Insights-ControlPopupReset-BiggestChanges',
             GROUP_CURRENCY: 'Insights-ControlPopupReset-GroupCurrency',
@@ -1057,6 +1069,7 @@ const SENTRY_LABEL = {
         DETAILS_RECENT_HISTORY_VIEW_ALL: 'Insights-DetailsRecentHistoryViewAll',
         DETAILS_BIGGEST_CHANGES_GROUP_BY: 'Insights-DetailsBiggestChangesGroupBy',
         DETAILS_BIGGEST_CHANGE: 'Insights-DetailsBiggestChange',
+        DETAILS_BREAKDOWN_ITEM: 'Insights-DetailsBreakdownItem',
         FUTURE_EXPENSES_VIEW: 'Insights-FutureExpensesView',
     },
     EXPENSE_RULES: {
@@ -1357,6 +1370,7 @@ const SENTRY_LABEL = {
     MORE_MENU: {
         MORE_BUTTON: 'MoreMenu-MoreButton',
         VIEW_DETAILS: 'MoreMenu-ViewDetails',
+        REPORT_HISTORY: 'MoreMenu-ReportHistory',
         TOGGLE_SINGLE_EXPENSE_VIEW: 'MoreMenu-ToggleSingleExpenseView',
         EXPORT: 'MoreMenu-Export',
         EXPORT_FILE: 'MoreMenu-ExportFile',
@@ -1874,6 +1888,7 @@ const SENTRY_LABEL = {
         EDIT_REPORT_CREATE_REPORT: 'IOURequestStep-EditReportCreateReport',
         EDIT_REPORT_AUTO_REPORT: 'IOURequestStep-EditReportAutoReport',
         EDIT_REPORT_REMOVE_FROM_REPORT: 'IOURequestStep-EditReportRemoveFromReport',
+        EDIT_REPORT_NO_REPORT: 'IOURequestStep-EditReportNoReport',
     },
     TAB_SELECTOR: {
         MANUAL_TAB: 'TabSelector-ManualTab',
@@ -2576,6 +2591,18 @@ const SENTRY_LABEL = {
                 EXPORT_DATE: 'WorkspaceAccountingCampfire-ExportDate',
                 PREFERRED_EXPORTER: 'WorkspaceAccountingCampfire-PreferredExporter',
                 SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCampfire-SettlementAccount',
+                SETTLEMENT_STREAM_BANK_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamBankAccount-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamBankAccount-EUR',
+                },
+                SETTLEMENT_STREAM_CARD_ACCOUNT: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamCardAccount-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamCardAccount-EUR',
+                },
+                SETTLEMENT_STREAM_SWITCH: {
+                    GBP: 'WorkspaceAccountingCampfire-SettlementStreamSwitch-GBP',
+                    EUR: 'WorkspaceAccountingCampfire-SettlementStreamSwitch-EUR',
+                },
                 TRAVEL_BILLING_PAYABLE_ACCOUNT: 'WorkspaceAccountingCampfire-TravelBillingPayableAccount',
                 TRAVEL_BILLING_SETTLEMENT_ACCOUNT: 'WorkspaceAccountingCampfire-TravelBillingSettlementAccount',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingCampfire-SyncReimbursedReportsSwitch',
@@ -2982,6 +3009,8 @@ const SENTRY_LABEL = {
             MERGE_MENU_COMPLETE_SETUP: 'WorkspaceConnections-MergeMenuCompleteSetup',
             MERGE_MENU_SYNC_NOW: 'WorkspaceConnections-MergeMenuSyncNow',
             MERGE_MENU_DISCONNECT: 'WorkspaceConnections-MergeMenuDisconnect',
+            MERGE_COPY_EXISTING_CONNECTION: 'WorkspaceConnections-MergeCopyExistingConnection',
+            MERGE_CREATE_NEW_CONNECTION: 'WorkspaceConnections-MergeCreateNewConnection',
             RECEIPT_PARTNERS_MENU_ENTER_CREDENTIALS: 'WorkspaceConnections-ReceiptPartnersMenuEnterCredentials',
             RECEIPT_PARTNERS_MENU_DISCONNECT: 'WorkspaceConnections-ReceiptPartnersMenuDisconnect',
             MERGE_CONFIG_ROW: {
@@ -3437,7 +3466,6 @@ const SENTRY_LABEL = {
         LINKEDIN: 'Socials-Link-LinkedIn',
     },
     CONFIRM_CONTENT: {
-        DISMISS_BUTTON: 'ConfirmContent-DismissButton',
         CONFIRM_BUTTON: 'ConfirmContent-ConfirmButton',
         CANCEL_BUTTON: 'ConfirmContent-CancelButton',
     },
@@ -3471,6 +3499,7 @@ const SENTRY_LABEL = {
         REVIEW_TRANSACTION_RECOGNIZED: 'MultifactorAuthentication-ReviewTransactionRecognized',
         REVIEW_TRANSACTION_OUTCOME_CONFIRM: 'MultifactorAuthentication-ReviewTransactionOutcomeConfirm',
         REVIEW_TRANSACTION_UNFREEZE_CARD: 'MultifactorAuthentication-ReviewTransactionUnfreezeCard',
+        REVIEW_TRANSACTION_GO_TO_CARD_DETAILS: 'MultifactorAuthentication-ReviewTransactionGoToCardDetails',
         REVOKE_ALL: 'MultifactorAuthentication-RevokeAll',
         REVOKE_DISMISS: 'MultifactorAuthentication-RevokeDismiss',
         REVOKE_THIS_DEVICE: 'MultifactorAuthentication-RevokeThisDevice',
@@ -3602,6 +3631,7 @@ const SENTRY_LABEL = {
     },
     ADD_AGENT_PAGE: {
         AVATAR: 'AddAgentPage-Avatar',
+        CREATE_AGENT: 'AddAgentPage-CreateAgent',
         INSTRUCTIONS: 'AddAgentPage-Instructions',
     },
     EDIT_AGENT_PAGE: {
@@ -3617,6 +3647,7 @@ const SENTRY_LABEL = {
     },
     EDIT_AGENT_PROMPT_PAGE: {
         INSTRUCTIONS: 'EditAgentPromptPage-Instructions',
+        SAVE: 'EditAgentPromptPage-Save',
     },
     SETTINGS_PROFILE: {
         AVATAR: 'SettingsProfile-Avatar',
@@ -3700,6 +3731,8 @@ const SENTRY_LABEL = {
             WORKSPACES_LIST: 'SettingsWallet-AddCompanyCards-WorkspacesList',
         },
         BANK_ACCOUNT_MENU_MAKE_DEFAULT: 'SettingsWallet-BankAccountMenuMakeDefault',
+        FIX_BANK_ACCOUNT_RESEND: 'SettingsWallet-FixBankAccountResend',
+        FIX_BANK_ACCOUNT_SUCCESS_GOT_IT: 'SettingsWallet-FixBankAccountSuccessGotIt',
         UPDATE_PERSONAL_BANK_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-UpdatePersonalBankAccountSuccessContinue',
         PERSONAL_CARD_ADDED_CONTINUE: 'SettingsWallet-PersonalCardAddedContinue',
         INTERNATIONAL_DEPOSIT_ACCOUNT_SUCCESS_CONTINUE: 'SettingsWallet-InternationalDepositAccountSuccessContinue',
@@ -4135,10 +4168,6 @@ const SENTRY_LABEL = {
             },
         },
     },
-    FEATURE_TRAINING: {
-        CLOSE_BUTTON: 'FeatureTraining-CloseButton',
-        BACK_BUTTON: 'FeatureTraining-BackButton',
-    },
     TOOLTIP: {
         OVERLAY: 'Tooltip-Overlay',
         EDUCATION_TOOLTIP: 'Tooltip-EducationTooltip',
@@ -4189,6 +4218,9 @@ const SENTRY_LABEL = {
         GO_TO_CONCIERGE: 'ExportDownloadStatusModal-GoToConcierge',
         DOWNLOAD_FILE: 'ExportDownloadStatusModal-DownloadFile',
         CLOSE: 'ExportDownloadStatusModal-Close',
+    },
+    SKIPPED_ABA_REPORTS_MESSAGES: {
+        VIEW_REPORTS: 'SkippedABAReportsMessages-ViewReports',
     },
     CHECKBOX_WITH_LABEL: {
         CHECKBOX: 'CheckboxWithLabel-Checkbox',

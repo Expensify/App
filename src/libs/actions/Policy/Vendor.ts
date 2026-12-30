@@ -9,8 +9,9 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithMessage, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import {rand64} from '@libs/NumberUtils';
-import {buildOptimisticModifiedExpenseReportAction, isExpenseReport, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
-import type {PolicyOptimisticOnyxData} from '@libs/ReportUtils';
+import {buildOptimisticModifiedExpenseReportAction, isExpenseReport} from '@libs/ReportUtils';
+import type {PolicyOptimisticOnyxData} from '@libs/Violations/policyViolationsOnyxData';
+import {pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -225,7 +226,6 @@ function createPolicyVendor({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport.reportID}`,
                 value: {
-                    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- buildOptimisticModifiedExpenseReportAction returns a narrowed action type that Onyx.METHOD.MERGE widens to ReportAction.
                     [optimisticModifiedExpense.reportActionID]: optimisticModifiedExpense as ReportAction,
                 },
             });

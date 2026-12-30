@@ -4,9 +4,12 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {pause, resetQueue} from '@libs/Network/SequentialQueue';
 
 import AddRulePage from '@pages/settings/Rules/AddRulePage';
 
@@ -63,6 +66,8 @@ describe('RulePageBase', () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         });
+        // Keep the queue from consuming OpenApp fixtures before the screen observes them.
+        pause();
     });
 
     afterEach(async () => {
@@ -71,6 +76,7 @@ describe('RulePageBase', () => {
         });
         jest.clearAllMocks();
         jest.restoreAllMocks();
+        resetQueue();
     });
 
     it('saves the new rule next to the rules already stored', async () => {
@@ -91,6 +97,86 @@ describe('RulePageBase', () => {
             expect(rules).toEqual([EXISTING_RULE, expect.objectContaining({merchantToMatch: NEW_RULE_MERCHANT, category: 'Groceries'})]);
         });
 
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('blocks saving until OpenApp updates arrive, then preserves the loaded rules', async () => {
+        // Given an account switch with a valid draft but no rules loaded yet
+        await act(async () => {
+            await Onyx.multiSet({
+                [ONYXKEYS.HAS_LOADED_APP]: true,
+                [ONYXKEYS.IS_LOADING_APP]: true,
+                [ONYXKEYS.PERSISTED_REQUESTS]: [{command: WRITE_COMMANDS.OPEN_APP, data: {}}],
+                [ONYXKEYS.FORMS.EXPENSE_RULE_FORM]: {merchantToMatch: NEW_RULE_MERCHANT, category: 'Groceries'},
+            });
+        });
+        const write = jest.spyOn(API, 'write');
+        const goBack = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        const view = renderAddRulePage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText(TestHelper.translateLocal('expenseRulesPage.addRule.saveRule'))).toBeDisabled();
+
+        // When the user tries to save before the account's existing rules have loaded
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('expenseRulesPage.addRule.saveRule')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no replacement is queued, navigation stays put, and the draft survives
+        expect(write).not.toHaveBeenCalled();
+        expect(goBack).not.toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.FORMS.EXPENSE_RULE_FORM)).toEqual({merchantToMatch: NEW_RULE_MERCHANT, category: 'Groceries'});
+
+        // Given OpenApp has left the queue but its updates have not finished applying
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, []);
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText(TestHelper.translateLocal('expenseRulesPage.addRule.saveRule'))).toBeDisabled();
+
+        // When the existing rules arrive and loading finishes, the same draft can be saved
+        await act(async () => {
+            await Onyx.multiSet({[ONYXKEYS.NVP_EXPENSE_RULES]: [EXISTING_RULE], [ONYXKEYS.IS_LOADING_APP]: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+        const saveButton = screen.getByText(TestHelper.translateLocal('expenseRulesPage.addRule.saveRule'));
+        expect(saveButton).toBeEnabled();
+        fireEvent.press(saveButton);
+
+        // Then the replacement includes the original rule rather than overwriting it
+        await waitFor(() => {
+            expect(write).toHaveBeenCalled();
+        });
+        const parameters = write.mock.calls.find(([command]) => command === WRITE_COMMANDS.SET_PERSONAL_EXPENSE_RULES)?.[1];
+        if (!parameters || !('value' in parameters) || typeof parameters.value !== 'string') {
+            throw new Error('Expected a personal expense rules replacement');
+        }
+        const savedRules: unknown = JSON.parse(parameters.value);
+        expect(savedRules).toEqual([EXISTING_RULE, expect.objectContaining({merchantToMatch: NEW_RULE_MERCHANT, category: 'Groceries'})]);
+        view.unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([false, true])('allows the first rule with an absent rules key after loading (offline: %s)', async (isOffline) => {
+        // Given a loaded account with no rules NVP, which is also a valid cached offline state
+        await act(async () => {
+            await Onyx.multiSet({
+                [ONYXKEYS.HAS_LOADED_APP]: true,
+                [ONYXKEYS.NETWORK]: {shouldForceOffline: isOffline},
+                [ONYXKEYS.FORMS.EXPENSE_RULE_FORM]: {merchantToMatch: NEW_RULE_MERCHANT, category: 'Groceries'},
+            });
+        });
+        const {unmount} = renderAddRulePage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the first rule is saved without any pending OpenApp
+        const saveButton = screen.getByText(TestHelper.translateLocal('expenseRulesPage.addRule.saveRule'));
+        expect(saveButton).toBeEnabled();
+        fireEvent.press(saveButton);
+
+        // Then the absent key is treated as a legitimately empty list
+        await waitFor(async () => {
+            expect(await getOnyxValue(ONYXKEYS.NVP_EXPENSE_RULES)).toEqual([expect.objectContaining({merchantToMatch: NEW_RULE_MERCHANT})]);
+        });
         unmount();
         await waitForBatchedUpdatesWithAct();
     });

@@ -328,6 +328,19 @@ function isEmptySpreadsheetColumn(column: string[]): boolean {
     return column.every((cell) => cell.trim() === '');
 }
 
+/** The first non-blank values of a column for the mapping screen, capped because laying out a whole column freezes the app. */
+function getColumnPreview(column: string[], containsHeader: boolean): string {
+    const maxLength = CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_MAX_LENGTH;
+    let preview = '';
+    for (let rowIndex = containsHeader ? 1 : 0; rowIndex < column.length && preview.length < maxLength; rowIndex++) {
+        const value = String(column.at(rowIndex) ?? '');
+        if (value.trim() !== '') {
+            preview += preview ? `, ${value}` : value;
+        }
+    }
+    return preview.slice(0, maxLength);
+}
+
 /**
  * Computes the complete company card CSV column mapping for a freshly uploaded file.
  *
@@ -555,6 +568,7 @@ export {
     findDuplicateColumnLabel,
     generateColumnNames,
     getApproverColumnRole,
+    getColumnPreview,
     getCompanyCardColumnMappings,
     getImportedApprovers,
     isEmptySpreadsheetColumn,

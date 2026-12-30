@@ -58,7 +58,7 @@ jest.mock('@libs/actions/BillPay', () => ({
 }));
 
 const businessBankAccount: BankAccountList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Bank account lists are keyed by bankAccountID
+    // eslint-disable-next-line hosted/naming-convention -- Bank account lists are keyed by bankAccountID
     '7992': createMock<BankAccountList[string]>({
         methodID: 7992,
         title: 'Citibank',
@@ -122,7 +122,7 @@ describe('BillPaymentButton', () => {
     ])('offers a business bank account that is also the Expensify Card settlement account, marked %s', async (_, overrides) => {
         // Given the payer's only business bank account also settles Expensify Card spend
         await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- Bank account lists are keyed by bankAccountID
+            // eslint-disable-next-line hosted/naming-convention -- Bank account lists are keyed by bankAccountID
             '7992': {...businessBankAccount['7992'], ...overrides},
         });
 
@@ -142,7 +142,7 @@ describe('BillPaymentButton', () => {
         // Given a USD bank account that fails Auth ACH eligibility checks
         const ineligibleAccount = {...businessBankAccount['7992'], ...overrides};
         await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- Bank account lists are keyed by bankAccountID
+            // eslint-disable-next-line hosted/naming-convention -- Bank account lists are keyed by bankAccountID
             '7992': ineligibleAccount,
         });
 
@@ -165,11 +165,13 @@ describe('BillPaymentButton', () => {
         await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
         const offlineResult = await renderOptions(pendingBill);
 
-        // Then Pay is disabled in both states, and only shows a loading spinner while online
+        // Then Pay is disabled with no payment options in both states, and only shows a loading spinner while online
         expect(onlineResult.isDisabled).toBe(true);
         expect(onlineResult.isLoading).toBe(true);
+        expect(onlineResult.options).toEqual([]);
         expect(offlineResult.isDisabled).toBe(true);
         expect(offlineResult.isLoading).toBe(false);
+        expect(offlineResult.options).toEqual([]);
     });
 
     it('only offers Mark as paid on a bill that is not in USD', async () => {

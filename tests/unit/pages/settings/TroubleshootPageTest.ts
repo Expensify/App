@@ -142,7 +142,6 @@ describe('TroubleshootPage Onyx export', () => {
         arrangeSwitchToClassic(false);
         jest.mocked(useConfirmModal).mockReturnValue({
             showModal: jest.fn(() => Promise.resolve({action: 'CLOSE'} as const)),
-            resolveModal: jest.fn(),
             showConfirmModal: mockShowConfirmModal,
             closeModal: jest.fn(),
             closeModalByID: jest.fn(),
@@ -275,7 +274,6 @@ describe('TroubleshootPage switch to Classic', () => {
         mockIsHybridApp = false;
         jest.mocked(useConfirmModal).mockReturnValue({
             showModal: jest.fn(() => Promise.resolve({action: 'CLOSE'} as const)),
-            resolveModal: jest.fn(),
             showConfirmModal: mockShowConfirmModal,
             closeModal: jest.fn(),
             closeModalByID: jest.fn(),

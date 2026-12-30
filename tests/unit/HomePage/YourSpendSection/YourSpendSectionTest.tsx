@@ -12,7 +12,6 @@ import ROUTES from '@src/ROUTES';
 import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
 import type * as NativeNavigation from '@react-navigation/native';
-// eslint-disable-next-line no-restricted-imports
 import type {View as RNView} from 'react-native';
 
 import React from 'react';

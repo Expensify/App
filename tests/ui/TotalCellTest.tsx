@@ -484,7 +484,7 @@ describe('TotalCell', () => {
             const input = await renderEditingTotalCell(createTrackedTransaction(displayAmount), onSave);
 
             // When the user presses the flip button
-            fireEvent.press(screen.getByLabelText('Flip'));
+            fireEvent.press(screen.getByLabelText('Flip, Amount'));
 
             // Then the sign is toggled in the input's accessible label and in the UI
             expect(input.props.accessibilityLabel).toBe(expectedLabel);
@@ -507,7 +507,7 @@ describe('TotalCell', () => {
             const input = await renderEditingTotalCell(createTrackedTransaction(1000), onSave);
 
             // When the user flips the sign
-            fireEvent.press(screen.getByLabelText('Flip'));
+            fireEvent.press(screen.getByLabelText('Flip, Amount'));
 
             // Then the negative sign is displayed
             expect(input.props.accessibilityLabel).toBe('\u2212Amount (USD)');
@@ -529,7 +529,7 @@ describe('TotalCell', () => {
             await renderEditingTotalCell(splitTransaction, jest.fn());
 
             // Then there is no way to flip the sign
-            expect(screen.queryByLabelText('Flip')).not.toBeOnTheScreen();
+            expect(screen.queryByLabelText('Flip, Amount')).not.toBeOnTheScreen();
         });
 
         it('saves the maximum allowed amount exactly', async () => {

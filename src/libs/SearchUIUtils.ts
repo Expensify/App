@@ -96,6 +96,7 @@ import type {
     SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
+    SearchReport,
     SearchResultDataType,
     SearchTagGroup,
     SearchTask,
@@ -105,6 +106,7 @@ import type {
     SearchWithdrawalIDGroup,
     SearchYearGroup,
 } from '@src/types/onyx/SearchResults';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -131,7 +133,7 @@ import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
 import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
-import {isBillReport} from './BillUtils';
+import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
@@ -181,6 +183,7 @@ import {
     getIOUActionForReportID,
     getIOUReportIDFromReportActionPreview,
     getOriginalMessage,
+    isActionOfType,
     isCreatedAction,
     isDeletedAction,
     isExportedToIntegrationAction,
@@ -255,6 +258,7 @@ import {
     hasValuesIncludeViolationFilter,
     isFilterSupported,
     isFilterNegated,
+    isReportSearchType,
     isSearchDatePreset,
     removeNegation,
     serializeQueryJSONForBackend,
@@ -357,6 +361,8 @@ type GetReportSectionsParams = {
     queryJSON?: SearchQueryJSON;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
     accountIDToName?: Record<string, string>;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
 };
 
 type GetTransactionSectionsParams = {
@@ -781,6 +787,8 @@ type GetSectionsParams = {
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
     accountIDToName?: Record<string, string>;
 };
 
@@ -1000,7 +1008,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.BILLS]: hasBills,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && shouldShowBillsApproveSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && shouldShowBillsPaySuggestion,
-            [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
+            [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: shouldShowApproveSuggestion,
@@ -1013,6 +1021,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
             // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
             [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: true,
             [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
@@ -2572,8 +2581,10 @@ function getActions(
         allActions.push(CONST.SEARCH.ACTION_TYPES.APPROVE);
     }
 
-    // Resolving the submit-to route scans the workspace approval rules, so skip it when Submit can't apply.
-    const isSubmittedToOwner = canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
+    // Finding who the report submits to scans the workspace approval rules. Whether the owner submits to themselves only
+    // changes the Submit check when the workspace prevents self approval, so skip the scan otherwise.
+    const isSubmittedToOwner =
+        canSubmit && !!policy?.preventSelfApproval && isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined);
 
     // We check submit eligibility separately from approve: on Submit workspaces the popover picks
     // the manager, so don't block Submit when the default submit-to route is the owner.
@@ -3164,6 +3175,39 @@ function getApprovedDate(reportItem: OnyxTypes.Report, actions: OnyxTypes.Report
 }
 
 /**
+ * Returns the report's approval changes, each listed once in the order it first happened. The server's list is only as
+ * recent as the last search, so changes found in newer approver actions are added to it.
+ */
+function getApprovalChange(snapshotApprovalChange: SearchReport['approvalChange'], actions: OnyxTypes.ReportAction[]): SearchReport['approvalChange'] {
+    const newApprovalChanges: Array<{created: string; value: ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE>}> = [];
+    for (const action of actions) {
+        if (!isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE)) {
+            continue;
+        }
+        const {automaticAction, isReassignment, isFinalApprover} = getOriginalMessage(action) ?? {};
+        // Paying a report can take control of it automatically, which isn't a change someone made to the approver.
+        // A change that failed stays in the report with its error until it's dismissed, but the approver didn't change.
+        if (automaticAction || !isEmptyObject(action.errors)) {
+            continue;
+        }
+        let value: ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE> = CONST.SEARCH.APPROVAL_CHANGE.ADD;
+        if (isReassignment) {
+            value = CONST.SEARCH.APPROVAL_CHANGE.REASSIGN;
+        } else if (isFinalApprover) {
+            value = CONST.SEARCH.APPROVAL_CHANGE.BYPASS;
+        }
+        if (!snapshotApprovalChange?.includes(value)) {
+            newApprovalChanges.push({created: action.created, value});
+        }
+    }
+    if (newApprovalChanges.length === 0) {
+        return snapshotApprovalChange;
+    }
+    newApprovalChanges.sort((a, b) => new Date(a.created).getTime() - new Date(b.created).getTime());
+    return [...new Set([...(snapshotApprovalChange ?? []), ...newApprovalChanges.map(({value}) => value)])];
+}
+
+/**
  * Returns the report's submitted date or the latest SUBMITTED action's created time, whichever is newer — an
  * offline retract + resubmit leaves a stale `submitted` on the report. The OPEN check comes before trusting
  * `reportItem.submitted` because the backend can stamp `submitted` on never-submitted reports.
@@ -3200,6 +3244,7 @@ function getReportSections({
     onyxPersonalDetailsList,
     convertToDisplayString,
     accountIDToName,
+    isBillPayBetaEnabled = false,
 }: GetReportSectionsParams): [TransactionGroupListItemType[], number, boolean] {
     const {
         transactionKeys,
@@ -3239,6 +3284,7 @@ function getReportSections({
         if (
             isReportEntry(key) &&
             !data[key].isHiddenForBillReceiver &&
+            !shouldHideBillReport(data[key].type, isBillPayBetaEnabled) &&
             (data[key].type === CONST.REPORT.TYPE.IOU ||
                 data[key].type === CONST.REPORT.TYPE.EXPENSE ||
                 data[key].type === CONST.REPORT.TYPE.INVOICE ||
@@ -3286,13 +3332,8 @@ function getReportSections({
                 const firstApproverAccountID = firstApprovedAction?.actorAccountID;
                 const firstApproverDetails = firstApproverAccountID ? mergedPersonalDetails?.[firstApproverAccountID] : undefined;
                 const firstApproved = firstApprovedAction?.created ?? '';
-                // Bill rows show emails, because the vendor is an outside sender that the receiver knows by its billing address.
-                const formattedFrom =
-                    currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL
-                        ? (fromDetails?.login ?? '')
-                        : temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
-                const toDisplayName = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
-                const formattedTo = currentQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL ? (toDetails?.login ?? '') : toDisplayName;
+                const formattedFrom = temporaryGetDisplayNameOrDefault({passedPersonalDetails: fromDetails, translate, formatPhoneNumber});
+                const formattedTo = !shouldShowBlankTo ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: toDetails, translate, formatPhoneNumber}) : '';
                 const formattedFirstApprover = firstApproverAccountID ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: firstApproverDetails, translate, formatPhoneNumber}) : '';
 
                 // The paid-by user is the actor on the latest payment action. It stays blank until the report is paid.
@@ -3306,6 +3347,8 @@ function getReportSections({
 
                 const formattedStatus = getReportStatusTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
                 const formattedPaidStatus = getReportStatusTooltipTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
+                const approvalChange = getApprovalChange(data[key].approvalChange, actions);
+                const formattedApprovalChange = approvalChange?.map((change) => translate(`search.filters.approvalChange.${change}`)).join(', ') ?? '';
                 const policy = getPolicyFromKey(data, reportItem);
 
                 const shouldShowStatusAsPending = !!isOffline && reportItem?.pendingFields?.nextStep === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
@@ -3357,6 +3400,8 @@ function getReportSections({
                     formattedTo,
                     formattedStatus,
                     formattedPaidStatus,
+                    ...(approvalChange ? {approvalChange} : {}),
+                    formattedApprovalChange,
                     transactions,
                     shouldShowStatusAsPending,
                     ...(reportPendingAction ? {pendingAction: reportPendingAction} : {}),
@@ -4500,6 +4545,7 @@ function getSections({
     optimisticTransactionID,
     reportAttributes,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
@@ -4532,6 +4578,7 @@ function getSections({
             onyxPersonalDetailsList,
             convertToDisplayString,
             accountIDToName,
+            isBillPayBetaEnabled,
         });
     }
 
@@ -4849,9 +4896,15 @@ function getSortedTransactionData(
     sortOrder?: SortOrder,
     options?: SortSectionsOptions,
 ) {
-    if (!sortBy || !sortOrder) {
+    if (!sortBy || !sortOrder || data.length < 2) {
         return data;
     }
+
+    // Computing display values inside the comparator repeats lookups and formatting as rows are compared again.
+    const sortByDisplayValue = (getValue: (transaction: TransactionListItemType) => unknown, shouldCompareOriginalValue = false) => {
+        const valuesByTransaction = new Map(data.map((transaction) => [transaction, getValue(transaction)]));
+        return data.sort((a, b) => compareValues(valuesByTransaction.get(a), valuesByTransaction.get(b), sortOrder, sortBy, localeCompare, shouldCompareOriginalValue));
+    };
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.REPORT_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID) {
         return data.sort((a, b) => {
@@ -4872,24 +4925,21 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_USER_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_PAYROLL_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.ORDER_DEAL_NUMBERS) {
-        return data.sort((a, b) => {
-            const aValue = getReportCustomColumnValue(sortBy, a.report);
-            const bValue = getReportCustomColumnValue(sortBy, b.report);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getReportCustomColumnValue(sortBy, transaction.report));
     }
 
     const sortingProperty =
         sortBy === CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE || sortBy === CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE ? undefined : transactionColumnNamesToSortingProperty[sortBy];
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME) {
-        return data.sort((a, b) => {
-            const aIsUnreported = a.report?.type !== CONST.REPORT.TYPE.EXPENSE && a.report?.type !== CONST.REPORT.TYPE.INVOICE;
-            const bIsUnreported = b.report?.type !== CONST.REPORT.TYPE.EXPENSE && b.report?.type !== CONST.REPORT.TYPE.INVOICE;
+        const unavailableTranslation = translate('workspace.common.unavailable');
+        return sortByDisplayValue((transaction) => {
+            const {report, policy} = transaction;
+            if (report?.type !== CONST.REPORT.TYPE.EXPENSE && report?.type !== CONST.REPORT.TYPE.INVOICE) {
+                return '';
+            }
 
-            const aValue = !aIsUnreported ? getPolicyName({report: a.report, policy: a.policy, unavailableTranslation: translate('workspace.common.unavailable')}) : '';
-            const bValue = !bIsUnreported ? getPolicyName({report: b.report, policy: b.policy, unavailableTranslation: translate('workspace.common.unavailable')}) : '';
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+            return getPolicyName({report, policy, unavailableTranslation});
         });
     }
 
@@ -4902,14 +4952,7 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.VENDOR) {
-        // Resolving a vendor name scans the workspace's whole synced vendor list, so each row's name is resolved once
-        // here instead of twice on every comparison.
-        const vendorNameByTransactionID = new Map(data.map((item) => [item.transactionID, getVendorDisplayName(item.policy, item.comment?.vendor)]));
-        return data.sort((a, b) => {
-            const aValue = vendorNameByTransactionID.get(a.transactionID) ?? '';
-            const bValue = vendorNameByTransactionID.get(b.transactionID) ?? '';
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getVendorDisplayName(transaction.policy, transaction.comment?.vendor));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.CARD) {
@@ -4921,78 +4964,41 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.STATUS) {
-        return data.sort((a, b) => {
-            const aReport = a.report;
-            const bReport = b.report;
-
-            const aValue = getReportStatusSortRank({stateNum: aReport?.stateNum, statusNum: aReport?.statusNum, isDeleted: isDeletedTransaction(a)});
-            const bValue = getReportStatusSortRank({stateNum: bReport?.stateNum, statusNum: bReport?.statusNum, isDeleted: isDeletedTransaction(b)});
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) =>
+            getReportStatusSortRank({stateNum: transaction.report?.stateNum, statusNum: transaction.report?.statusNum, isDeleted: isDeletedTransaction(transaction)}),
+        );
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE) {
-        return data.sort((a, b) => {
-            const aExchangeRate = getExchangeRate(a);
-            const bExchangeRate = getExchangeRate(b);
-            return compareValues(aExchangeRate, bExchangeRate, sortOrder, sortBy, localeCompare, true);
-        });
+        return sortByDisplayValue(getExchangeRate, true);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.TAX_RATE) {
-        return data.sort((a, b) => {
-            const aValue = getTaxName(translate, a.policy, a);
-            const bValue = getTaxName(translate, b.policy, b);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getTaxName(translate, transaction.policy, transaction));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT) {
-        return data.sort((a, b) => {
-            const aValue = getOriginalAmountForDisplay(a, a.report?.type === CONST.REPORT.TYPE.EXPENSE);
-            const bValue = getOriginalAmountForDisplay(b, b.report?.type === CONST.REPORT.TYPE.EXPENSE);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare, true);
-        });
+        return sortByDisplayValue((transaction) => getOriginalAmountForDisplay(transaction, transaction.report?.type === CONST.REPORT.TYPE.EXPENSE), true);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT) {
-        return data.sort((a, b) => {
-            const aValue = getTransactionPolicyConvertedDisplayAmount(a, a.report, a.policy);
-            const bValue = getTransactionPolicyConvertedDisplayAmount(b, b.report, b.policy);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare, true);
-        });
+        return sortByDisplayValue((transaction) => getTransactionPolicyConvertedDisplayAmount(transaction, transaction.report, transaction.policy), true);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.MCC) {
-        return data.sort((a, b) => {
-            const aValue = getMCCForDisplay(a.mcc);
-            const bValue = getMCCForDisplay(b.mcc);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getMCCForDisplay(transaction.mcc));
     }
 
     if (sortBy === CONST.SEARCH.SORT_BY_COLUMNS.CATEGORY_GL_CODE) {
-        return data.sort((a, b) => {
-            const aValue = getTransactionCategoryGLCodeSortValue(a, options);
-            const bValue = getTransactionCategoryGLCodeSortValue(b, options);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getTransactionCategoryGLCodeSortValue(transaction, options));
     }
 
     if (sortBy === CONST.SEARCH.SORT_BY_COLUMNS.TAG_GL_CODE) {
-        return data.sort((a, b) => {
-            const aValue = getTransactionTagGLCodeSortValue(a, options);
-            const bValue = getTransactionTagGLCodeSortValue(b, options);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => getTransactionTagGLCodeSortValue(transaction, options));
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.ATTENDEES) {
-        return data.sort((a, b) => {
-            const aValue = convertAttendeesToArray(a.comment?.attendees).length;
-            const bValue = convertAttendeesToArray(b.comment?.attendees).length;
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) => convertAttendeesToArray(transaction.comment?.attendees).length);
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE) {
@@ -5005,11 +5011,7 @@ function getSortedTransactionData(
             return totalAmount / attendeesCount;
         };
 
-        return data.sort((a, b) => {
-            const aValue = getTotalPerAttendee(a);
-            const bValue = getTotalPerAttendee(b);
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue(getTotalPerAttendee);
     }
 
     // Held has no property of its own on the row, so getTransactionSortValue reads it from the hold on the transaction comment
@@ -5166,6 +5168,15 @@ function getSortedReportData(
         return data.sort((a, b) => {
             const aValue = getReportCustomColumnValue(sortBy, a);
             const bValue = getReportCustomColumnValue(sortBy, b);
+            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+        });
+    }
+
+    if (sortBy === CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE) {
+        return data.sort((a, b) => {
+            // Sort by the untranslated values to match the backend.
+            const aValue = a.approvalChange?.join(',') ?? '';
+            const bValue = b.approvalChange?.join(',') ?? '';
             return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
         });
     }
@@ -5430,11 +5441,6 @@ function getExportCurrencyColumn(column: SearchColumnType): ExportCurrencyColumn
     }
 }
 
-/** Whether the search lists reports, one row per report. Bills use the expense report table. */
-function isReportSearchType(type?: SearchDataTypes): boolean {
-    return type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || type === CONST.SEARCH.DATA_TYPES.BILL;
-}
-
 /** Expense reports, bills and tasks show a non-editable created timestamp in their date column, so it's labelled "Created"/"Created date" instead of "Date". */
 function isCreatedDateType(type?: SearchDataTypes): boolean {
     return isReportSearchType(type) || type === CONST.SEARCH.DATA_TYPES.TASK;
@@ -5515,6 +5521,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.held';
         case CONST.SEARCH.TABLE_COLUMNS.DECLINED:
             return 'search.filters.rejected';
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE:
+            return 'search.filters.approvalChange.label';
         case CONST.SEARCH.TABLE_COLUMNS.MCC:
             return 'common.mcc';
         case CONST.SEARCH.TABLE_COLUMNS.TAX_CODE:
@@ -5668,6 +5676,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
@@ -5706,6 +5715,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
@@ -5877,7 +5887,6 @@ type TypeMenuSectionsParams = {
     savedSearches: OnyxEntry<OnyxTypes.SaveSearch>;
     isOffline: boolean;
     defaultExpensifyCard: CardFeedForDisplay | undefined;
-    activeExpensifyCardFeedID?: string;
     draftTransactionIDs: string[] | undefined;
     isTrackIntentUser: boolean;
     hasReportAwaitingApproval?: boolean;
@@ -5899,7 +5908,6 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         savedSearches,
         isOffline,
         defaultExpensifyCard,
-        activeExpensifyCardFeedID,
         draftTransactionIDs,
         isTrackIntentUser,
         hasReportAwaitingApproval = false,
@@ -5928,7 +5936,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         shouldShowHeldSuggestion,
         {hasBills, hasBillAwaitingApproval},
     );
-    const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard, activeExpensifyCardFeedID);
+    const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
     const isTrackIntentWithWorkflowsDisabled = isTrackIntentUser && !hasAnyPolicyWithWorkflowsEnabled;
 
@@ -5946,7 +5954,10 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
             expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]);
         }
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.REPORTS]) {
-            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS], suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]);
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+        }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]);
         }
 
         if (!isTrackIntentWithWorkflowsDisabled) {
@@ -6018,7 +6029,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
             billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
         }
         typeMenuSections.push({
-            translationPath: 'billPay.bills',
+            translationPath: 'workspace.common.bills',
             menuItems: billMenuItems,
         });
     }
@@ -6111,6 +6122,16 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                     emptyState: {
                         title: 'search.searchResults.emptyMissingReceiptResults.title',
                         subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingCodingResults.title',
+                        subtitle: 'search.searchResults.emptyMissingCodingResults.subtitle',
                         shouldMatchFilterValues: true,
                     },
                 });
@@ -6448,7 +6469,7 @@ function getTypeOptions(translate: LocalizedTranslate, policies: OnyxCollection<
     const typeOptions: Array<SingleSelectItem<SearchDataTypes>> = [
         {text: translate('common.expense'), value: CONST.SEARCH.DATA_TYPES.EXPENSE},
         {text: translate('common.expenseReport'), value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
-        {text: translate('billPay.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
+        {text: translate('workspace.common.bill'), value: CONST.SEARCH.DATA_TYPES.BILL},
         {text: translate('common.chat'), value: CONST.SEARCH.DATA_TYPES.CHAT},
         {text: translate('common.invoice'), value: CONST.SEARCH.DATA_TYPES.INVOICE},
         {text: translate('common.trip'), value: CONST.SEARCH.DATA_TYPES.TRIP},
@@ -6573,8 +6594,9 @@ function getFeedOptions(
     policies?: OnyxCollection<OnyxTypes.Policy>,
     domains?: OnyxCollection<OnyxTypes.Domain>,
     expensifyCardSettings?: OnyxCollection<OnyxTypes.ExpensifyCardSettings>,
+    searchFeedIDs?: string[],
 ) {
-    return Object.values(getCardFeedsForDisplay(allCardFeeds, allCards, translate, feedKeysWithCards, policies, domains, expensifyCardSettings))
+    return Object.values(getCardFeedsForDisplay(allCardFeeds, allCards, translate, feedKeysWithCards, policies, domains, expensifyCardSettings, searchFeedIDs))
         .map<MultiSelectItem<string>>((cardFeed) => ({
             text: cardFeed.name,
             value: cardFeed.id,
@@ -7140,6 +7162,13 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.PAID_STATUS,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.PAID_STATUS,
     },
+    [CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE]: {
+        labelKey: 'search.filters.approvalChange.label',
+        icon: 'Workflows',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.APPROVAL_CHANGE,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.APPROVAL_CHANGE,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.APPROVAL_CHANGE,
+    },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT]: {
         labelKey: 'iou.amount',
         icon: 'Coins',
@@ -7402,7 +7431,7 @@ function getDisplayValue(
             return translate('common.expenseReport');
         }
         if (filterValue === CONST.SEARCH.DATA_TYPES.BILL) {
-            return translate('billPay.bill');
+            return translate('workspace.common.bill');
         }
         return filterValue ? translate(`common.${filterValue}`) : undefined;
     }
@@ -7460,6 +7489,10 @@ function getDisplayValue(
 
     if (key === FILTER_KEYS.PAID_STATUS) {
         return getPaidStatusDisplayText(form[key], translate);
+    }
+
+    if (key === FILTER_KEYS.APPROVAL_CHANGE || key === FILTER_KEYS.APPROVAL_CHANGE_NOT) {
+        return getSelectedOptionsDisplayText(form[key], getApprovalChangeOptions(translate));
     }
 
     if (key === FILTER_KEYS.STATUS || key === FILTER_KEYS.STATUS_NOT) {
@@ -7871,6 +7904,10 @@ function getMultiSelectFilterOptions(
         return getPaidStatusOptions(translate);
     }
 
+    if (filterKey === FILTER_KEYS.APPROVAL_CHANGE) {
+        return getApprovalChangeOptions(translate);
+    }
+
     return [];
 }
 
@@ -7882,14 +7919,18 @@ function getWithdrawalStatusOptions(translate: LocaleContextProps['translate']) 
     return Object.values(CONST.SEARCH.SETTLEMENT_STATUS).map((value) => ({text: translate(`settlement.status.${value}`), value}));
 }
 
-function getWithdrawalStatusDisplayText(value: SearchWithdrawalStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
+function getSelectedOptionsDisplayText<T extends string>(value: T[] | undefined, options: Array<{text: string; value: T}>): string | undefined {
     if (!value?.length) {
         return undefined;
     }
-    return getWithdrawalStatusOptions(translate)
+    return options
         .filter((option) => value.includes(option.value))
         .map((option) => option.text)
         .join(', ');
+}
+
+function getWithdrawalStatusDisplayText(value: SearchWithdrawalStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
+    return getSelectedOptionsDisplayText(value, getWithdrawalStatusOptions(translate));
 }
 
 function getPaidStatusOptions(translate: LocaleContextProps['translate']) {
@@ -7897,13 +7938,11 @@ function getPaidStatusOptions(translate: LocaleContextProps['translate']) {
 }
 
 function getPaidStatusDisplayText(value: SearchPaidStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
-    if (!value?.length) {
-        return undefined;
-    }
-    return getPaidStatusOptions(translate)
-        .filter((option) => value.includes(option.value))
-        .map((option) => option.text)
-        .join(', ');
+    return getSelectedOptionsDisplayText(value, getPaidStatusOptions(translate));
+}
+
+function getApprovalChangeOptions(translate: LocaleContextProps['translate']) {
+    return Object.values(CONST.SEARCH.APPROVAL_CHANGE).map((value) => ({text: translate(`search.filters.approvalChange.${value}`), value}));
 }
 
 /**
@@ -8976,6 +9015,9 @@ type DeleteOptionData = {
     allReportActions: OnyxCollection<OnyxTypes.ReportActions>;
 };
 
+/** The actions of each report, kept for one pass over the selection because selected expenses often share a report. */
+type ReportActionsCache = Map<string | undefined, {actionsByID: OnyxTypes.ReportActions; actions: OnyxTypes.ReportAction[]}>;
+
 function canDeleteSearchReport(
     reportID: string | undefined,
     reportTransactions: OnyxTypes.Transaction[],
@@ -9007,6 +9049,7 @@ function canDeleteSearchTransaction(
     transactionID: string,
     selectedTransaction: SelectedTransactionInfo | undefined,
     {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+    reportActionsCache: ReportActionsCache,
 ) {
     const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransaction?.transaction;
     if (!transaction) {
@@ -9015,11 +9058,17 @@ function canDeleteSearchTransaction(
     const parentReportID = transaction.reportID;
     const parentReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`] ?? selectedTransaction?.report;
     const rowReportAction = selectedTransaction?.reportAction;
+    let cachedActions = reportActionsCache.get(parentReportID);
+    if (!cachedActions) {
+        const actionsByID = getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true) ?? {};
+        cachedActions = {actionsByID, actions: Object.values(actionsByID)};
+        reportActionsCache.set(parentReportID, cachedActions);
+    }
     // Grouped searches carry no report actions in the snapshot, so the row's own IOU action is kept for the ownership check
-    const parentReportActions = Object.values({
-        ...getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true),
-        ...(rowReportAction ? {[rowReportAction.reportActionID]: rowReportAction} : {}),
-    });
+    const parentReportActions =
+        rowReportAction && cachedActions.actionsByID[rowReportAction.reportActionID] !== rowReportAction
+            ? Object.values({...cachedActions.actionsByID, [rowReportAction.reportActionID]: rowReportAction})
+            : cachedActions.actions;
 
     const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
     return canDeleteMoneyRequestReport({
@@ -9055,7 +9104,8 @@ function shouldShowDeleteOption(
             canDeleteSearchReport(selectedReport.reportID, (selectedReport.reportID && transactionsByReportID.get(selectedReport.reportID)) || [], deleteOptionData),
         );
     }
-    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData));
+    const reportActionsCache: ReportActionsCache = new Map();
+    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache));
 }
 
 /** Whether a Select all delete has a loaded report or expense it can delete. The backend skips the rest. */
@@ -9069,10 +9119,11 @@ function canDeleteAnyLoadedItem(
     if (selectedReports.length && searchDataType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
         return selectedReports.some((report) => canDeleteSearchReport(report.reportID, (report.reportID && transactionsByReportID.get(report.reportID)) || [], deleteOptionData));
     }
+    const reportActionsCache: ReportActionsCache = new Map();
     return Object.keys(selectedTransactions).some((id) => {
         const transaction = deleteOptionData.currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? selectedTransactions[id]?.transaction;
         // The backend leaves split expenses out, deleting one has to update its split.
-        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData);
+        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData, reportActionsCache);
     });
 }
 

@@ -18,6 +18,7 @@ import * as ApiUtils from '@libs/ApiUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import localFileDownload from '@libs/localFileDownload';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
@@ -365,7 +366,8 @@ function updateTravelBillingSettlementFrequency(workspaceAccountID: number, freq
                     monthlySettlementDate: null,
                 },
                 errorFields: {
-                    monthlySettlementDate: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                    // Keyed at 0 so the server's more specific message, keyed by microtime, is the latest one whenever there is one
+                    monthlySettlementDate: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage', 0),
                 },
             },
         },
@@ -649,10 +651,7 @@ function exportTravelBillingStatementCSV(policyID: string, startDate: string, en
         endDate,
     });
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command: READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV}), finalParameters);
 
     const commandURL = ApiUtils.getCommandURL({command: READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV});
     const filename = `Travel_Statement_${startDate}_${endDate}.csv`;

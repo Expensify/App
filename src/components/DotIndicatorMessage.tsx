@@ -48,7 +48,7 @@ type DotIndicatorMessageProps = {
     isSelectable?: boolean;
 
     // Unused here, but OfflineWithFeedback still passes it to every error row.
-    // eslint-disable-next-line react/no-unused-prop-types
+    // eslint-disable-next-line hosted/no-unused-prop-types
     dismissError?: () => void;
 
     onRetryReceiptUpload?: () => void | Promise<void>;
@@ -206,7 +206,7 @@ function DotIndicatorMessage({messages = {}, style, type, textStyles, isSelectab
                 style={styles.offlineFeedbackErrorDot}
                 accessible={isErrorMessage}
                 role={isErrorMessage ? CONST.ROLE.IMG : undefined}
-                accessibilityLabel={isErrorMessage ? (CONST.ACCESSIBILITY_LABELS.ERROR as string) : undefined}
+                accessibilityLabel={isErrorMessage ? translate('accessibilityHints.error') : undefined}
             >
                 <Icon
                     src={expensifyIcons.DotIndicator}
