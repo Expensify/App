@@ -4,7 +4,7 @@ import type {ValueOf} from 'type-fest';
 
 import type * as OnyxCommon from './OnyxCommon';
 
-/** Base settings that can appear at root level or nested under feed type */
+/** Settings of one Expensify Card program, nested under its program key */
 type ExpensifyCardSettingsBase = {
     /** Sum of all posted Expensify Card transactions */
     currentBalance?: number;
@@ -127,9 +127,13 @@ type ExpensifyCardRule = OnyxCommon.OnyxValueWithOfflineFeedback<{
 /** Nested program settings with offline feedback support for optimistic updates */
 type NestedExpensifyCardSettings = OnyxCommon.OnyxValueWithOfflineFeedback<ExpensifyCardSettingsBase>;
 
-/** Model of Expensify card settings for a workspace - can have nested feed types from backend */
+/**
+ * Model of Expensify card settings for a workspace. Each program's settings are nested under its program key, and the
+ * root only holds request state and what applies to every program of the feed. Its pendingFields can also track
+ * updates to a program's fields.
+ */
 type ExpensifyCardSettings = OnyxCommon.OnyxValueWithOfflineFeedback<
-    ExpensifyCardSettingsBase & {
+    Pick<ExpensifyCardSettingsBase, 'isLoading' | 'isSuccess' | 'errors' | 'errorFields' | 'domainName' | 'preferredPolicy'> & {
         /** Nested Expensify Card settings keyed by feed country from backend */
 
         /**
@@ -160,7 +164,8 @@ type ExpensifyCardSettings = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Whether the card settings has been loaded before */
         hasOnceLoaded?: boolean;
-    }
+    },
+    keyof ExpensifyCardSettingsBase
 >;
 
 export default ExpensifyCardSettings;

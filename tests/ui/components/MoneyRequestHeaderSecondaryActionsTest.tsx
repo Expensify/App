@@ -213,7 +213,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
 
     // Waits on the write barrier passed to the first delete and reports whether it has been released
     function trackDeleteRelease() {
-        const writeBarrier = mockDeleteTransactions.mock.calls.at(0)?.[6];
+        const writeBarrier = mockDeleteTransactions.mock.calls.at(0)?.[5];
         expect(writeBarrier).toBeDefined();
         let isReleased = false;
         Promise.resolve(writeBarrier?.(new AbortController().signal)).then(() => {
@@ -254,7 +254,7 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         expect(mockDeleteTransactions).toHaveBeenCalledTimes(1);
 
         // And the write gets no barrier, because nothing is left to wait for once the transition has ended
-        expect(mockDeleteTransactions.mock.calls.at(0)?.[6]).toBeUndefined();
+        expect(mockDeleteTransactions.mock.calls.at(0)?.[5]).toBeUndefined();
         transitionSpy.mockRestore();
     });
 

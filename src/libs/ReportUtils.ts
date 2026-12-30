@@ -276,7 +276,6 @@ import {
     getConvertedAmount,
     getCurrency,
     getDescription,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     getDistanceInMeters,
     getExchangeRate,
     getFormattedCreated,
@@ -1084,7 +1083,7 @@ type BuildOptimisticExpenseReportParams = {
     createdTimestamp?: string;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<Rule>;
-    personalDetailsByLogins?: PersonalDetailsByLogin;
+    personalDetailsByLogins: PersonalDetailsByLogin;
     /** Keeps the optimistic report open when auto-submit is deferred for an earlier item in a batch. */
     shouldDeferAutoSubmit?: boolean;
     /** Draft of the workspace, used for the report state when the workspace itself isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
@@ -1247,18 +1246,6 @@ let cachedSelfDMReportID: OnyxEntry<string>;
 Onyx.connect({
     key: ONYXKEYS.SELF_DM_REPORT_ID,
     callback: (value) => (cachedSelfDMReportID = value),
-});
-
-let hiddenTranslation = '';
-
-Onyx.connect({
-    key: ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
-    callback: (value) => {
-        if (value ?? true) {
-            return;
-        }
-        hiddenTranslation = translateLocal('common.hidden');
-    },
 });
 
 function getCurrentUserAvatar(): AvatarSource | undefined {
@@ -1428,7 +1415,8 @@ function getPolicyName(params: GetPolicyNameParams): string {
 
     // A caller that explicitly passes `policy` (e.g. a draft workspace's policy from getReportOption) can resolve a name
     // even for a user with no persisted policies, so don't bail in that case.
-    if ((!report?.policyName && !parentReport?.policyName && isEmptyObject(policy) && isEmptyObject(policies) && isEmptyObject(allPolicies)) || isEmptyObject(report)) {
+    // Check `policiesArray` because `isEmptyObject(allPolicies)` lists every policy key, which is too slow when sorting calls this for each comparison.
+    if ((!report?.policyName && !parentReport?.policyName && isEmptyObject(policy) && isEmptyObject(policies) && policiesArray.length === 0) || isEmptyObject(report)) {
         return noPolicyFound;
     }
     const finalPolicy = (() => {
@@ -2614,12 +2602,12 @@ function isOneTransactionReport(report: OnyxEntry<Report>): boolean {
 /*
  * Whether the report contains only one expense and the expense should be paid later
  */
-function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[] | undefined): boolean {
-    if ((!!transactions && transactions.length !== 1) || !isOneTransactionReport(report)) {
+function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[]): boolean {
+    if (transactions.length !== 1 || !isOneTransactionReport(report)) {
         return false;
     }
 
-    return isPayAtEndExpense(transactions?.[0] ?? getReportTransactions(report?.reportID).at(0));
+    return isPayAtEndExpense(transactions.at(0));
 }
 
 /**
@@ -3166,7 +3154,7 @@ function canIOUBePaid(
     bankAccountList: OnyxEntry<BankAccountList>,
     currentUserLogin: string,
     currentUserAccountID: number,
-    transactions: Transaction[] | undefined,
+    transactions: Transaction[],
     onlyShowPayElsewhere: boolean,
     isChatReportArchived: boolean,
     invoiceReceiverPolicy?: Policy,
@@ -3331,7 +3319,7 @@ function getBadgeFromIOUReport({
     const isReportPayer = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, false);
     const canBePaidNow =
         (isInvoiceReport(iouReport) || isReportPayer) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, false, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, false, isChatReportArchived, invoiceReceiverPolicy);
     if (canBePaidNow) {
         return CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -3341,7 +3329,7 @@ function getBadgeFromIOUReport({
     const canPayElsewhereActor = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, true);
     const canBePaidElsewhere =
         (isInvoiceReport(iouReport) || canPayElsewhereActor) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, true, isChatReportArchived, invoiceReceiverPolicy);
     if (canBePaidElsewhere) {
         return isPayOptional(iouReport) ? undefined : CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -4040,7 +4028,7 @@ function getDisplayNameForParticipant({
     personalDetailsData = getAllPersonalDetails(),
     shouldRemoveDomain = false,
     formatPhoneNumber,
-    hiddenTranslation: hiddenTranslationOverride,
+    hiddenTranslation,
     youTranslation,
 }: {
     accountID?: number;
@@ -4052,10 +4040,10 @@ function getDisplayNameForParticipant({
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     /**
      * Pre-resolved "Hidden" string, passed instead of a `translate` function. Callers resolve it once (e.g. `translate('common.hidden')`,
-     * hoisted out of loops) and pass the value. English-only persisted messages pass the English literal. Defaults to the cached
-     * module value when omitted. Mirrors `getPolicyName`'s `unavailableTranslation`.
+     * hoisted out of loops) and pass the value. English-only persisted messages pass the English literal. Mirrors `getPolicyName`'s
+     * `unavailableTranslation`.
      */
-    hiddenTranslation?: string;
+    hiddenTranslation: string;
     /** Pre-resolved lowercase "you" string for the `shouldAddCurrentUserPostfix` "(you)" suffix. */
     youTranslation?: string;
 }): string {
@@ -4090,15 +4078,13 @@ function getDisplayNameForParticipant({
     // For selfDM, we display the user's displayName followed by '(you)' as a postfix
     const shouldAddPostfix = shouldAddCurrentUserPostfix && accountID === deprecatedCurrentUserAccountID;
 
-    // Resolve the "Hidden" fallback once from the passed string (or the cached module value), never via a per-call `translate`.
-    const resolvedHiddenTranslation = hiddenTranslationOverride ?? hiddenTranslation;
     let longName = temporaryGetDisplayNameOrDefault({
         passedPersonalDetails: personalDetails,
         defaultValue: formattedLogin,
         shouldFallbackToHidden,
         shouldAddCurrentUserPostfix: shouldAddPostfix,
         youAfterTranslation: youTranslation,
-        hiddenAfterTranslation: resolvedHiddenTranslation,
+        hiddenAfterTranslation: hiddenTranslation,
         formatPhoneNumber,
     });
 
@@ -4107,7 +4093,7 @@ function getDisplayNameForParticipant({
     }
 
     // If the user's personal details (first name) should be hidden, make sure we return "hidden" instead of the short name
-    if (shouldFallbackToHidden && longName === resolvedHiddenTranslation) {
+    if (shouldFallbackToHidden && longName === hiddenTranslation) {
         return longName;
     }
 
@@ -5871,6 +5857,23 @@ function getTransactionDisplayAmount(transaction: OnyxInputOrEntry<Transaction>,
     return getTransactionAmount(transaction, isFromExpenseReport, isFromTrackedExpense, allowNegative);
 }
 
+/** Returns the amount text an expense row shows: "Scanning...", nothing for a failed scan, or the signed amount */
+function getTransactionDisplayAmountText(
+    transaction: OnyxEntry<Transaction>,
+    report: OnyxInputOrEntry<Report>,
+    policy: OnyxInputOrEntry<Policy>,
+    translate: LocaleContextProps['translate'],
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
+): string {
+    if (isScanning(transaction)) {
+        return translate('iou.receiptStatusTitle');
+    }
+    if (isFailedScanAmountPlaceholder(transaction, isSettled(report))) {
+        return '';
+    }
+    return convertToDisplayString(getTransactionDisplayAmount(transaction, report, policy), getCurrency(transaction));
+}
+
 /**
  * Returns the transaction amount in its workspace's output currency, signed the same way as getTransactionDisplayAmount.
  * Expenses created offline have no workspace amount from the server yet, so they return their own amount until the next search.
@@ -6876,14 +6879,12 @@ function shouldShowRBRForMissingSmartscanFields(
 function getTransactionReportName({
     translate,
     convertToDisplayString,
-    getCurrencySymbol,
     reportAction,
     linkedTransaction,
     report,
 }: {
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     reportAction: OnyxEntry<ReportAction | OptimisticIOUReportAction>;
     linkedTransaction: OnyxEntry<Transaction>;
     report: OnyxEntry<Report>;
@@ -6923,17 +6924,9 @@ function getTransactionReportName({
         return getIOUReportActionDisplayMessage(translate, reportAction, convertToDisplayString, undefined, linkedTransaction);
     }
 
-    const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
-        transaction: linkedTransaction,
-        isPolicyExpenseChat: isFromExpenseReport,
-        policies: allPolicies,
-        translate,
-        getCurrencySymbol,
-    });
-
-    const amount = getTransactionAmount(displayTransaction, isFromExpenseReport, displayTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
-    const formattedAmount = convertToDisplayString(amount, getCurrency(displayTransaction)) ?? '';
-    const comment = getMerchantOrDescription(displayTransaction);
+    const amount = getTransactionAmount(linkedTransaction, isFromExpenseReport, linkedTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
+    const formattedAmount = convertToDisplayString(amount, getCurrency(linkedTransaction)) ?? '';
+    const comment = getMerchantOrDescription(linkedTransaction);
     return translate('iou.threadExpenseReportName', formattedAmount, Parser.htmlToText(comment));
 }
 
@@ -10499,7 +10492,8 @@ function buildOptimisticChangedTaskAssigneeReportAction(
         message: [
             {
                 type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
-                text: `assigned to ${getDisplayNameForParticipant({accountID: assigneeAccountID, formatPhoneNumber})}`,
+                // This text is stored on the report action in English for every viewer, so the fallback is the raw English copy of `common.hidden`
+                text: `assigned to ${getDisplayNameForParticipant({accountID: assigneeAccountID, formatPhoneNumber, hiddenTranslation: 'Hidden'})}`,
                 html: `assigned to <mention-user accountID="${assigneeAccountID}"/>`,
             },
         ],
@@ -10646,11 +10640,13 @@ function buildOptimisticChangeApproverReportAction(
     isFinalApprover?: boolean,
 ): OptimisticChangedApproverReportAction {
     const created = DateUtils.getDBTime();
-    const newApproverName = getDisplayNameForParticipant({accountID: managerID, formatPhoneNumber});
+    // This text is stored on the report action in English for every viewer, so the fallback is the raw English copy of `common.hidden`
+    const hiddenTranslation = 'Hidden';
+    const newApproverName = getDisplayNameForParticipant({accountID: managerID, formatPhoneNumber, hiddenTranslation});
     let text = `changed the ${isFinalApprover ? 'final ' : ''}approver to ${newApproverName}`;
     let html = `changed the ${isFinalApprover ? 'final ' : ''}approver to <mention-user accountID="${managerID}"/>`;
     if (isReassignment && previousApproverID) {
-        text += `, skipped ${getDisplayNameForParticipant({accountID: previousApproverID, formatPhoneNumber})}`;
+        text += `, skipped ${getDisplayNameForParticipant({accountID: previousApproverID, formatPhoneNumber, hiddenTranslation})}`;
         html += `, skipped <mention-user accountID="${previousApproverID}"/>`;
     }
     const mentionedAccountIDs = [managerID];
@@ -11105,7 +11101,7 @@ function buildOptimisticMoneyRequestEntities({
 /**
  * Check if the report is empty, meaning it has no visible messages (i.e. only a "created" report action).
  *
- * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useDerivedIsEmptyReport`), i.e.
+ * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useIsReportEmpty`), i.e.
  *                             `reportAttributes?.[reportID]?.isEmpty`.
  */
 function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined, derivedIsEmptyReport: boolean | undefined): boolean {
@@ -12611,7 +12607,7 @@ function getMoneyRequestOptions(
  * This function will be removed once the transition occurs in oldDot to new links.
  */
 // TODO: currentUserAccountID will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
-// eslint-disable-next-line @typescript-eslint/naming-convention
+// eslint-disable-next-line hosted/naming-convention
 function temporary_getMoneyRequestOptions(
     report: OnyxEntry<Report>,
     policy: OnyxEntry<Policy>,
@@ -15885,6 +15881,8 @@ function isSearchRelevantReportAction(action: OnyxInputOrEntry<ReportAction>): a
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.UNAPPROVED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.RETRACTED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REOPENED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARK_REIMBURSED_FROM_INTEGRATION) ||
@@ -16810,6 +16808,7 @@ export {
     getTransactionCommentObject,
     getTransactionDetails,
     getTransactionDisplayAmount,
+    getTransactionDisplayAmountText,
     getTransactionPolicyConvertedDisplayAmount,
     getTransactionReportName,
     getDisplayedReportID,

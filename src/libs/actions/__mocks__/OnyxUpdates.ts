@@ -16,6 +16,7 @@ const {
     getPersistedLastUpdateID,
     hasRequestOnyxData,
     saveUpdateInformation,
+    writeResponseStoredDataFailures,
     INTERNAL_DO_NOT_USE_applyHTTPSOnyxUpdates: applyHTTPSOnyxUpdates,
 } = OnyxUpdatesImplementation;
 
@@ -52,6 +53,7 @@ export {
     getPersistedLastUpdateID,
     hasRequestOnyxData,
     saveUpdateInformation,
+    writeResponseStoredDataFailures,
 };
 
 type ManualOnyxUpdateCheckIds = OnyxUpdatesImport.ManualOnyxUpdateCheckIds;

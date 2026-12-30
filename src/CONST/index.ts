@@ -18,7 +18,7 @@ import type PlaidBankAccount from '@src/types/onyx/PlaidBankAccount';
 
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {add as dateAdd} from 'date-fns';
 import {sub as dateSubtract} from 'date-fns/sub';
 
@@ -43,7 +43,8 @@ const EMOJIS_REGEX =
 
 // Creating a default array and object this way because objects ({}) and arrays ([]) are not stable types.
 // Freezing the array ensures that it cannot be unintentionally modified.
-const EMPTY_ARRAY = Object.freeze([]);
+const EMPTY_ARRAY: never[] = [];
+Object.freeze(EMPTY_ARRAY);
 const EMPTY_OBJECT = Object.freeze({});
 // Shared immutable map used in hot paths that only read from the instance.
 const EMPTY_MAP = new Map<string, string>();
@@ -2288,6 +2289,8 @@ const CONST = {
         // The backend rejects moving an expense into a report that already holds this many transactions, so the App
         // blocks the move up front with a warning instead of letting it fail silently.
         MAX_TRANSACTIONS: 500,
+        // The server accepts up to 50 source reports per merge, plus the report that is kept.
+        MAX_REPORTS_TO_MERGE: 51,
         UNREPORTED_REPORT_ID: '0',
         TRASH_REPORT_ID: '-1',
         SPLIT_REPORT_ID: '-2',
@@ -2344,6 +2347,7 @@ const CONST = {
             PENDING_CARD: 'pendingCard',
             ALL_HELD: 'allHeld',
             HELD_CORPORATE_CARD_ON_STATEMENT: 'heldCorporateCardOnStatement',
+            PENDING_CORPORATE_CARD_ON_STATEMENT: 'pendingCorporateCardOnStatement',
         },
         TRANSACTION_PRIMARY_ACTIONS: {
             REMOVE_HOLD: 'removeHold',
@@ -3438,6 +3442,9 @@ const CONST = {
         ATTRIBUTE_TONES_DURATION_MS: 'tones_duration_ms',
         ATTRIBUTE_TONES_OUTCOME: 'tones_outcome',
         ATTRIBUTE_CAPTURED_RECEIPT_PREVIEW_MS: 'captured_receipt_preview_ms',
+        ATTRIBUTE_BEFORE_RENDER_MS: 'before_render_ms',
+        ATTRIBUTE_RENDER_MS: 'render_ms',
+        ATTRIBUTE_AFTER_COMMIT_MS: 'after_commit_ms',
         ATTRIBUTE_PHOTO_WIDTH: 'photo_width',
         ATTRIBUTE_PHOTO_HEIGHT: 'photo_height',
         ATTRIBUTE_CAPTURE_DURATION_MS: 'capture_duration_ms',
@@ -4390,6 +4397,7 @@ const CONST = {
         AUTO_SYNC: 'autoSync',
         AUTO_SYNC_ENABLED: 'enabled',
         IMPORT_EMPLOYEES: 'importEmployees',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         APPROVAL_MODE: 'approvalMode',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',
@@ -8702,14 +8710,8 @@ const CONST = {
         },
     },
 
-    /**
-     * native IDs for close buttons in Overlay component
-     */
-    OVERLAY: {
-        TOP_BUTTON_NATIVE_ID: 'overLayTopButton',
-        BOTTOM_BUTTON_NATIVE_ID: 'overLayBottomButton',
-    },
-
+    /** The form does not validate a field that loses focus to this button, so that no error flashes while a pane closes. */
+    OVERLAY_BUTTON_NATIVE_ID: 'overlayButton',
     BACK_BUTTON_NATIVE_ID: 'backButton',
     EMOJI_PICKER_BUTTON_NATIVE_ID: 'emojiPickerButton',
 
@@ -9163,6 +9165,10 @@ const CONST = {
         MAX_CACHED_PINNED_SNAPSHOTS: 25,
         // Keep in sync with FilterUtils::MAX_KEYWORD_TOKENS in Auth.
         MAX_KEYWORD_TOKENS: 50,
+        // Matches Auth's FilterUtils::isShortReportIDKeyword. Keep in sync with SHORT_REPORT_REFERENCE_REGEX in searchParser.peggy.
+        SHORT_REPORT_REFERENCE_REGEX: /^R00[0-9A-Za-z]{9}$/,
+        // Decodes to reportID 0, which means unreported expenses, so the parser keeps it a keyword. Keep in sync with searchParser.peggy.
+        UNREPORTED_SHORT_REPORT_REFERENCE: 'R00000000000',
         QUERY_ERROR_UUID: {
             TOO_MANY_KEYWORDS: '0e6765b2-f874-4750-b437-0a9b02ecf1d7',
             INVALID_REPORT_ID: '4a98efa5-a7f8-4413-9b52-8dbee6aaa651',
@@ -9303,6 +9309,12 @@ const CONST = {
             WITHDRAWING: 'withdrawing',
             CONFIRMED: 'confirmed',
         },
+        APPROVAL_CHANGE: {
+            BYPASS: 'bypass',
+            ADD: 'add',
+            REASSIGN: 'reassign',
+            NONE: 'none',
+        },
         IS_VALUES: {
             READ: 'read',
             UNREAD: 'unread',
@@ -9393,6 +9405,11 @@ const CONST = {
                 },
                 EXPORTED: {
                     column: this.TABLE_COLUMNS.EXPORTED,
+                    search: true,
+                    reportView: false,
+                },
+                EXPORT_FAILED: {
+                    column: this.TABLE_COLUMNS.EXPORT_FAILED,
                     search: true,
                     reportView: false,
                 },
@@ -9595,12 +9612,14 @@ const CONST = {
                     PAID: this.TABLE_COLUMNS.PAID,
                     PAID_BY: this.TABLE_COLUMNS.PAID_BY,
                     EXPORTED: this.TABLE_COLUMNS.EXPORTED,
+                    EXPORT_FAILED: this.TABLE_COLUMNS.EXPORT_FAILED,
                     STATUS: this.TABLE_COLUMNS.STATUS,
                     PAID_STATUS: this.TABLE_COLUMNS.PAID_STATUS,
                     DECLINED: this.TABLE_COLUMNS.DECLINED,
                     TITLE: this.TABLE_COLUMNS.TITLE,
                     FROM: this.TABLE_COLUMNS.FROM,
                     TO: this.TABLE_COLUMNS.TO,
+                    APPROVAL_CHANGE: this.TABLE_COLUMNS.APPROVAL_CHANGE,
                     POLICY_NAME: this.TABLE_COLUMNS.POLICY_NAME,
                     REIMBURSABLE_TOTAL: this.TABLE_COLUMNS.REIMBURSABLE_TOTAL,
                     NON_REIMBURSABLE_TOTAL: this.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL,
@@ -9873,6 +9892,7 @@ const CONST = {
             PAID_BY: 'paidBy',
             POSTED: 'posted',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'exportFailed',
             MERCHANT: 'merchant',
             VENDOR: 'vendor',
             DESCRIPTION: 'description',
@@ -9909,6 +9929,7 @@ const CONST = {
             SUBMITTER_USER_ID: 'submitterUserID',
             SUBMITTER_PAYROLL_ID: 'submitterPayrollID',
             ORDER_DEAL_NUMBERS: 'orderDealNumbers',
+            APPROVAL_CHANGE: 'approvalChange',
             AMOUNT_DEBITED: 'amountDebited',
             AMOUNT_REIMBURSED: 'amountReimbursed',
             AVATAR: 'avatar',
@@ -10072,6 +10093,7 @@ const CONST = {
             WITHDRAWAL_TYPE: 'withdrawalType',
             WITHDRAWAL_STATUS: 'withdrawalStatus',
             PAID_STATUS: 'paidStatus',
+            APPROVAL_CHANGE: 'approvalChange',
             WITHDRAWN: 'withdrawn',
             TOTAL: 'total',
             AMOUNT_DEBITED: 'amountDebited',
@@ -10181,6 +10203,7 @@ const CONST = {
             WITHDRAWAL_TYPE: 'withdrawal-type',
             WITHDRAWAL_STATUS: 'withdrawal-status',
             PAID_STATUS: 'paid-status',
+            APPROVAL_CHANGE: 'approval-change',
             WITHDRAWN: 'withdrawn',
             TITLE: 'title',
             ASSIGNEE: 'assignee',
@@ -10222,6 +10245,7 @@ const CONST = {
                 [this.TABLE_COLUMNS.APPROVED]: 'approved',
                 [this.TABLE_COLUMNS.POSTED]: 'posted',
                 [this.TABLE_COLUMNS.EXPORTED]: 'exported',
+                [this.TABLE_COLUMNS.EXPORT_FAILED]: 'export-failed',
                 [this.TABLE_COLUMNS.MERCHANT]: 'merchant',
                 [this.TABLE_COLUMNS.VENDOR]: 'vendor',
                 [this.TABLE_COLUMNS.DESCRIPTION]: 'description',
@@ -10357,6 +10381,7 @@ const CONST = {
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
             MISSING_RECEIPT: 'missingReceipt',
+            MISSING_CODING: 'missingCoding',
             OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
@@ -10852,15 +10877,10 @@ const CONST = {
             UPDATE: 'update',
             REMOVE: 'remove',
         },
-        /** Which reports a step's approver gets */
+        /** Which reports an approver after the first one gets */
         APPROVER_CONDITION: {
             ALWAYS: 'always',
             OVER_AMOUNT: 'overAmount',
-        },
-        /** How the workflow editor shows the steps: Simple hides the report amount conditions, Advanced shows them */
-        EDITOR_MODE: {
-            SIMPLE: 'simple',
-            ADVANCED: 'advanced',
         },
     },
 
@@ -10875,6 +10895,11 @@ const CONST = {
             FAILED: 'failed',
         },
         TRIGGERS: RULE_TRIGGERS,
+        /**
+         * The vendorID a rule saves for "None". An empty vendorID means the rule doesn't set a vendor, so clearing it needs
+         * its own value. The server saves it as an empty vendor, which keeps vendor auto-matching off the expense.
+         */
+        VENDOR_ID_NONE: '__none__',
         /** Every action a rule can perform, across all rule kinds. */
         ACTIONS: {
             FORWARD_TO: 'ForwardTo',
@@ -11003,6 +11028,9 @@ const CONST = {
 
         // How many approvers the members import reads for each member
         MAX_APPROVERS: 10,
+
+        // Enough characters to fill the two preview lines on a large tablet, even with the narrowest letters
+        COLUMN_PREVIEW_MAX_LENGTH: 1000,
 
         // What an approver's approval type column holds in the members import and export. Over limit approvers only get the
         // reports over their limit, and an empty approval type means Always.

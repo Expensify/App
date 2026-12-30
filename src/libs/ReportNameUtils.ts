@@ -14,7 +14,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 import getCollator from './CollatorUtils';
 import {temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {isPolicyAdmin, isPolicyFieldListEmpty} from './PolicyUtils';
-// eslint-disable-next-line import/no-cycle
 import {
     getDisplayNameForParticipant,
     getInvoiceReceiverPersonalDetail,
