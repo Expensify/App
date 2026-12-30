@@ -128,6 +128,7 @@ describe('getControlOnlyCopyReasons', () => {
             }),
         ],
         ['reports.customFields', makeSource({areReportFieldsEnabled: true, fieldList: projectField})],
+        ['reports.customFields', makeSource({areReportFieldsEnabled: undefined, fieldList: projectField})],
         ['reports.lockedTitle', makeSource({fieldList: {[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID, deletable: false}}})],
     ])('returns %s when the source uses it', (reason, source) => {
         // Given a Control source that holds a value Collect has no way to set
