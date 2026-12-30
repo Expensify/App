@@ -1,6 +1,6 @@
 import type {Rule} from 'eslint';
 
-import {RuleTester} from 'eslint';
+import {Linter, RuleTester} from 'eslint';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -62,6 +62,7 @@ const FIXTURE_FILES = [
     'sideEffect/index.native.ts',
     'webOnly/useResize.web.ts',
     'shared/index.ts',
+    'addedLater/index.ts',
     '__mocks__/index.ts',
     '__mocks__/index.native.ts',
 ];
@@ -77,18 +78,17 @@ afterAll(() => {
 
 const fixture = (file: string) => path.join(fixturesRoot, file);
 
-const ruleTester = new RuleTester({
-    languageOptions: {
-        ecmaVersion: 2022,
-        sourceType: 'module',
-        parser: tsParser,
-        parserOptions: {
-            ecmaFeatures: {
-                jsx: true,
-            },
+const languageOptions: Linter.LanguageOptions = {
+    ecmaVersion: 2022,
+    sourceType: 'module',
+    parser: tsParser,
+    parserOptions: {
+        ecmaFeatures: {
+            jsx: true,
         },
     },
-});
+};
+const ruleTester = new RuleTester({languageOptions});
 
 describe('require-platform-contract', () => {
     ruleTester.run(ruleModule.name, ruleModule, {
@@ -402,5 +402,23 @@ describe('require-platform-contract', () => {
                 errors: [{messageId: 'untypedExport', data: {exportName: 'default', contract: '`useWebCamera.types.ts`'}}],
             },
         ],
+    });
+
+    it('notices a platform file added after its folder was linted', () => {
+        // Given a lone `index.ts` that was already linted, since the editor's lint server keeps running while files change
+        const linter = new Linter({cwd: fixturesRoot});
+        const lint = () =>
+            linter.verify(
+                'export default function foo() {}',
+                {files: ['**/*.ts'], languageOptions, plugins: {local: {rules: {[ruleModule.name]: ruleModule}}}, rules: {[`local/${ruleModule.name}`]: 'error'}},
+                {filename: fixture('addedLater/index.ts')},
+            );
+        expect(lint()).toEqual([]);
+
+        // When a platform variant is added next to it and the same file is linted again
+        fs.writeFileSync(fixture('addedLater/index.native.ts'), '');
+
+        // Then the missing contract is reported, since a stale folder listing would hide the new variant
+        expect(lint()).toEqual([expect.objectContaining({messageId: 'missingContract'})]);
     });
 });

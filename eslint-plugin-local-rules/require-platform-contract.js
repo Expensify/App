@@ -44,6 +44,20 @@ const WRAPPER_PROPS_TYPE_ARGUMENT = new Map([
 // How many `const a = b` aliases to follow from an export to its value. It also stops a cycle like `a = b; b = a`.
 const MAX_ALIAS_DEPTH = 5;
 
+const listings = new Map();
+
+/** Lists a directory, reusing the last listing while its ctime is unchanged: the editor's lint server outlives file changes. */
+function listDirectory(directory) {
+    const {ctimeMs} = fs.statSync(directory);
+    const cached = listings.get(directory);
+    if (cached?.ctimeMs === ctimeMs) {
+        return cached.entries;
+    }
+    const entries = fs.readdirSync(directory);
+    listings.set(directory, {ctimeMs, entries});
+    return entries;
+}
+
 /** Splits a file name into its module name and platform suffix, or returns undefined for files that can't be a variant. */
 function parseFileName(fileName) {
     if (fileName.endsWith('.d.ts')) {
@@ -74,7 +88,7 @@ function getModuleInfo(filename) {
     }
     let entries;
     try {
-        entries = fs.readdirSync(directory);
+        entries = listDirectory(directory);
     } catch {
         return undefined;
     }
