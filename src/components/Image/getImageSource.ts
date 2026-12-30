@@ -1,5 +1,6 @@
-import {isDelegateSession, isExpiredSession} from '@libs/actions/Session';
+import {isDelegateSession} from '@libs/actions/Session';
 import canSendAuthTokenToURL from '@libs/canSendAuthTokenToURL';
+import {isExpiredSession} from '@libs/SessionUtils';
 
 import CONST from '@src/CONST';
 import type Session from '@src/types/onyx/Session';

@@ -4,8 +4,8 @@ import {useSession} from '@components/OnyxListItemProvider';
 import useCachedAuthImage from '@hooks/useCachedAuthImage';
 import useNetwork from '@hooks/useNetwork';
 
-import {isExpiredSession} from '@libs/actions/Session';
 import activateReauthenticator from '@libs/actions/Session/AttachmentImageReauthenticator';
+import {isExpiredSession} from '@libs/SessionUtils';
 
 import CONST from '@src/CONST';
 
