@@ -25,7 +25,7 @@ type ReportActionsCollectionKey = typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS;
 type PaginationCommonConfig = {
     resourceCollectionKey: ReportActionsCollectionKey;
     pageCollectionKey: OnyxPagesKey;
-    sortItems: (items: ReportActions, reportID: string) => ReportAction[];
+    sortItems: (items: ReportActions) => ReportAction[];
     getItemID: (item: ReportAction) => string;
 };
 
@@ -105,7 +105,7 @@ function buildPaginationUpdates<TKey extends OnyxKey>(
     const pageKey = `${pageCollectionKey}${resourceID}` as const;
 
     // Create a new page based on the response
-    const sortedPageItems = sortItems(pageItems, resourceID);
+    const sortedPageItems = sortItems(pageItems);
     if (sortedPageItems.length === 0) {
         // Must have at least 1 action to create a page.
         Log.hmmm(`[Pagination] Did not receive any items in the response to ${request.command}`);
@@ -127,7 +127,7 @@ function buildPaginationUpdates<TKey extends OnyxKey>(
     const existingResource = shouldIncludeQueuedUpdates ? getQueuedOnyxValue(resourceKey, storedResource) : storedResource;
     const existingPages = (shouldIncludeQueuedUpdates ? getQueuedOnyxValue(pageKey, storedPages) : storedPages) ?? [];
     const existingItems: ReportActions = isRecord(existingResource) ? existingResource : {};
-    const sortedAllItems = sortItems(fastMerge(existingItems, pageItems, true), resourceID);
+    const sortedAllItems = sortItems(fastMerge(existingItems, pageItems, true));
 
     const isMiddleInitialSlice = type === 'initial' && !cursorID && response.hasNewerActions === true && response.hasOlderActions === true;
 
