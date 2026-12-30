@@ -1777,4 +1777,58 @@ describe('CreateBillPage', () => {
             jest.useRealTimers();
         }
     });
+
+    it('does not show a required error on amount when clicking Attach PDF and closing the file picker', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        mockIsPickerPending = true;
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            const attachPDFButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'});
+            const preventDefault = jest.fn();
+            fireEvent(amountInput, 'focus');
+
+            // When the admin clicks Attach PDF, mousedown keeps focus on web, the picker opens, the amount input blurs, and the admin closes the picker
+            fireEvent(attachPDFButton, 'mouseDown', {preventDefault});
+            fireEvent.press(attachPDFButton);
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            act(() => {
+                latestOpenPickerOptions?.onCanceled?.();
+                latestOpenPickerOptions?.onClosed?.();
+            });
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then mousedown prevented default focus loss and no required error shows on amount, even after editing another field
+            expect(preventDefault).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin focuses the empty amount input and blurs it after the picker is closed
+            fireEvent(amountInput, 'focus');
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows normally
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
 });

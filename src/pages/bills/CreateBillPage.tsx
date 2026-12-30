@@ -92,6 +92,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
         pendingPDFValidation,
         isAttachmentBusy,
         canSubmitAttachment,
+        getIsPickingAttachment,
         openPDFPicker,
         removeAttachment,
         dismissAttachmentError,
@@ -228,6 +229,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                     shouldShowCurrencyButton
                                     currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
                                     isCurrencyPickerVisible={isCurrencyPickerVisible}
+                                    shouldSkipBlur={getIsPickingAttachment}
                                     onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
                                     ref={inputCallbackRef}
                                 />
@@ -245,6 +247,8 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                             role={CONST.ROLE.BUTTON}
                                             style={styles.moneyRequestAddReceiptButton}
                                             hoverStyle={styles.buttonHoveredBG}
+                                            // Keeps the active input focused on web so clicking Attach PDF does not blur it before the picker opens.
+                                            onMouseDown={(event) => event.preventDefault()}
                                             onPress={() => openPDFPicker(openPicker)}
                                             sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.ATTACH_PDF_BUTTON}
                                         >

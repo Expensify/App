@@ -58,6 +58,9 @@ type AmountFormInlineProps = AmountFormBaseProps & {
     /** Whether the picker opened by the trailing button is visible, so focus moving to it does not report a blur */
     isCurrencyPickerVisible?: boolean;
 
+    /** Returns true when a blur event must not forward to the form, such as while an adjacent picker is open */
+    shouldSkipBlur?: () => boolean;
+
     onCurrencyButtonPress?: () => void;
 };
 
