@@ -2,8 +2,9 @@ import {reconnect} from '@libs/actions/Reconnect';
 import redirectToSignIn from '@libs/actions/SignInRedirect';
 import HttpsError from '@libs/Errors/HttpsError';
 import Log from '@libs/Log';
+import canRenewExpiredSession from '@libs/Network/canRenewExpiredSession';
 import {replay as replayMainQueue} from '@libs/Network/MainQueue';
-import {getAuthToken, getAuthTokenType, isAuthenticating as isAuthenticatingNetworkStore, setIsAuthenticating} from '@libs/Network/NetworkStore';
+import {getAuthToken, getAuthTokenType, hasReadRequiredDataFromStorage, isAuthenticating as isAuthenticatingNetworkStore, setIsAuthenticating} from '@libs/Network/NetworkStore';
 import type {RequestError} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticateLibs, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
@@ -58,6 +59,23 @@ function reauthenticate(commandName?: string): Promise<ReauthenticationResult> {
         });
 
     return isAuthenticating;
+}
+
+/**
+ * Gets a new authToken when the session is too old, so the requests that follow don't have to wait for all of it.
+ */
+async function renewExpiredSession(): Promise<void> {
+    await hasReadRequiredDataFromStorage();
+    if (!canRenewExpiredSession()) {
+        return;
+    }
+
+    try {
+        await reauthenticate('renewExpiredSession');
+    } catch (error) {
+        // The next request reauthenticates again
+        Log.info('[Reauthenticate] Could not renew the expired session', false, {error: error instanceof Error ? error.message : String(error)});
+    }
 }
 
 function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: string): Promise<ReauthenticationResult> {
@@ -363,4 +381,4 @@ const Reauthentication: Middleware = (response, request, isFromSequentialQueue) 
 };
 
 export default Reauthentication;
-export {resetReauthentication};
+export {renewExpiredSession, resetReauthentication};
