@@ -36,22 +36,29 @@ type ChangePolicyExpenseData = {
     transactionViolations: OnyxCollection<TransactionViolations>;
     reportActions: OnyxEntry<ReportActions>;
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     isVendorMatchingBetaEnabled: boolean;
 };
 
 /** Data for repricing and violations when an IOU report moves to a workspace. `reportActions` holds the IOU report's actions. */
-type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | 'policies'> & {
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-};
+type MoveIOUReportExpenseData = Omit<ChangePolicyExpenseData, 'sourcePolicy' | 'policies'>;
 
 type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
 
 /** Whether moving an expense to another workspace changed its price, given both in expense report amounts. */
-function hasPolicyChangePriceChanged(originalTransaction: Transaction, updatedTransaction: Transaction): boolean {
+function hasPolicyMoveChangedPrice(originalTransaction: Transaction, updatedTransaction: Transaction): boolean {
     return getAmount(originalTransaction, true) !== getAmount(updatedTransaction, true) || getCurrency(originalTransaction) !== getCurrency(updatedTransaction);
 }
 
 type ReportTotals = Pick<Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'unheldReimbursableTotal' | 'unheldNonReimbursableTotal'>;
+
+/**
+ * Whether the transactions are all of the report's. Search can load only some of a report's expenses, while its cached totals count all of them.
+ * Pass the ones waiting to be deleted too, since transactionCount includes them until the server deletes them.
+ */
+function isEveryReportTransactionLoaded(report: Pick<Report, 'transactionCount'>, transactions: Transaction[]): boolean {
+    return report.transactionCount !== undefined && transactions.length >= report.transactionCount;
+}
 
 /** Adds a signed amount to each report total that counts the transaction. Totals that aren't cached stay unknown. */
 function addTransactionAmountToReportTotals(totals: ReportTotals, transaction: Transaction, amount: number): ReportTotals {
@@ -78,15 +85,15 @@ function getPolicyChangeReportTotals({
     updatedTransactions,
     sourceCurrency,
     destinationCurrency,
-    isEveryTransactionLoaded = true,
+    isEveryTransactionLoaded,
 }: {
     report: ReportTotals;
     originalTransactions: Transaction[];
     updatedTransactions: Transaction[];
     sourceCurrency: string | undefined;
     destinationCurrency: string;
-    /** Whether the transactions are all of the report's, so its totals can be rebuilt from them */
-    isEveryTransactionLoaded?: boolean;
+    /** Whether the report's totals can be rebuilt from its transactions, because none are missing */
+    isEveryTransactionLoaded: boolean;
 }): ReportTotals {
     const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
     const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
@@ -100,7 +107,7 @@ function getPolicyChangeReportTotals({
     };
     const hasUnvaluedTransaction = updatedTransactions.some((transaction, index) => {
         const originalTransaction = originalTransactions[index];
-        const isPriceUnchanged = !hasPolicyChangePriceChanged(originalTransaction, transaction);
+        const isPriceUnchanged = !hasPolicyMoveChangedPrice(originalTransaction, transaction);
         return getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged) === undefined;
     });
     // Unknown FX may already be included in cached totals, or excluded for an expense added offline, and expenses that aren't loaded are only in cached totals.
@@ -119,7 +126,7 @@ function getPolicyChangeReportTotals({
 
     for (const [index, transaction] of updatedTransactions.entries()) {
         const originalTransaction = originalTransactions[index];
-        const isPriceUnchanged = !hasPolicyChangePriceChanged(originalTransaction, transaction);
+        const isPriceUnchanged = !hasPolicyMoveChangedPrice(originalTransaction, transaction);
         const updatedAmount = getReportCurrencyAmount(transaction, isReportCurrencyUnchanged && isPriceUnchanged);
         let transactionAmount = updatedAmount;
         if (shouldAdjustCachedTotals) {
@@ -169,6 +176,33 @@ function getPolicyChangeReportTotalsOnyxValues(originalReport: Report, currency:
 }
 
 /**
+ * Clears the cached conversions a policy change makes stale, so the Total column doesn't show them until the expenses are converted again.
+ * A conversion is in the report currency, so every expense's goes stale when that changes. Otherwise only repriced expenses' do.
+ * The original and updated transactions must be in the same order.
+ */
+function getStaleConversionOnyxData(originalTransactions: Transaction[], updatedTransactions: Transaction[], isReportCurrencyChanged: boolean) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    for (const [index, transaction] of updatedTransactions.entries()) {
+        const originalTransaction = originalTransactions[index];
+        if (!isReportCurrencyChanged && !hasPolicyMoveChangedPrice(originalTransaction, transaction)) {
+            continue;
+        }
+        const key = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
+        optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, convertedAmount: null}});
+        successData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {pendingAction: null}});
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            // This runs after the move's request fails. Requests run in order, so any earlier change that marked this expense as pending has already finished, and restoring its marker would leave the expense pending forever.
+            value: {pendingAction: null, convertedAmount: originalTransaction.convertedAmount ?? null},
+        });
+    }
+    return {optimisticData, successData, failureData};
+}
+
+/**
  * Builds the distance rate, violation and Concierge updates made when a report's expenses move to another workspace.
  * The transactions must already use expense report amounts.
  */
@@ -199,7 +233,6 @@ function buildDistanceRatePolicyChangeData({
     currentUserAccountID: number;
     ownerLogin: string | undefined;
     rules: OnyxCollection<Rule>;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
 } & ChangePolicyExpenseData) {
     const optimisticData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>
@@ -269,7 +302,8 @@ function buildDistanceRatePolicyChangeData({
                     taxCode: transaction.taxCode ?? null,
                     taxValue: transaction.taxValue ?? null,
                     taxAmount: transaction.taxAmount ?? null,
-                    pendingAction: transaction.pendingAction ?? null,
+                    // This runs after the move's request fails. Requests run in order, so any earlier change that marked this expense as pending has already finished, and restoring its marker would leave the expense pending forever.
+                    pendingAction: null,
                 },
             });
         }
@@ -451,18 +485,9 @@ function buildIOUReportPolicyChangeData({
         policies: undefined,
     });
 
-    const repricedTransactionIDs: string[] = [];
-    for (const [index, transaction] of negatedTransactions.entries()) {
-        const updatedTransaction = updatedTransactions.at(index);
-        if (updatedTransaction && hasPolicyChangePriceChanged(transaction, updatedTransaction)) {
-            repricedTransactionIDs.push(transaction.transactionID);
-        }
-    }
-
-    // Search can load only some of a report's expenses, while its cached total counts all of them.
-    const isEveryTransactionLoaded = iouReport.transactionCount !== undefined && reportTransactions.length >= iouReport.transactionCount;
     // The report moves to the workspace currency with the repriced expenses totaled in it. Converting the other expenses needs exchange
     // rates the app doesn't have, so the report keeps its currency and total until the server responds unless every expense is already in the workspace currency.
+    const isEveryTransactionLoaded = isEveryReportTransactionLoaded(iouReport, reportTransactions);
     const isEveryExpenseInWorkspaceCurrency =
         isEveryTransactionLoaded && updatedTransactions.length > 0 && updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
     const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
@@ -482,17 +507,10 @@ function buildIOUReportPolicyChangeData({
         successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, value: successValue});
     }
 
-    // A cached conversion is for the old price or the old report currency, so the Total column would show it until the expense is converted again.
-    // Restoring the original transactions on failure brings the conversions back.
-    const transactionIDsWithStaleConversion = isReportCurrencyChanged ? negatedTransactions.map((transaction) => transaction.transactionID) : repricedTransactionIDs;
-    for (const transactionID of transactionIDsWithStaleConversion) {
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-            value: {convertedAmount: null},
-        });
-    }
-    successData.push(...distanceRateSuccessData);
+    const staleConversionData = getStaleConversionOnyxData(negatedTransactions, updatedTransactions, isReportCurrencyChanged);
+    optimisticData.push(...staleConversionData.optimisticData);
+    successData.push(...distanceRateSuccessData, ...staleConversionData.successData);
+    failureData.push(...staleConversionData.failureData);
 
     return {
         optimisticData,
@@ -510,6 +528,7 @@ export {
     getPolicyChangeReportTotals,
     getPolicyChangeReportTotalsOnyxValues,
     getReportTotalsRollbackValue,
-    hasPolicyChangePriceChanged,
+    getStaleConversionOnyxData,
+    isEveryReportTransactionLoaded,
 };
 export type {ChangePolicyExpenseData, MoveIOUReportExpenseData};

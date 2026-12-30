@@ -3,10 +3,16 @@ import Share from 'react-native-share';
 
 import type SaveTextFile from './types';
 
-const saveTextFile: SaveTextFile = async ({fileName, content}) => {
+import saveFileToDevice from './saveFileToDevice';
+
+const saveTextFile: SaveTextFile = async ({fileName, content, shouldShare = false}) => {
     const path = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/${fileName}`;
     try {
         await ReactNativeBlobUtil.fs.writeFile(path, content, 'utf8');
+        if (!shouldShare) {
+            await saveFileToDevice(path, fileName);
+            return;
+        }
         await Share.open({
             url: `file://${path}`,
             failOnCancel: false,

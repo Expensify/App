@@ -31,7 +31,7 @@ const card = createMock<Card>({
     cardID: 123,
     token: 'token-secret',
     lastFourPAN: LAST_FOUR,
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- matches the backend field name
+    // eslint-disable-next-line hosted/naming-convention -- matches the backend field name
     nameValuePairs: {expensifyCard_panReferenceID: PAN_REFERENCE_ID},
 });
 
