@@ -1,8 +1,8 @@
 import FormHelpMessage from '@components/FormHelpMessage';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
-import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/types';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -21,11 +21,11 @@ type NetSuiteCustomListPickerProps = {
     /** Callback to fire when mapping is selected */
     onInputChange?: (value: string) => void;
 
-    /** Save button shown under the list, for pages that stage the pick until Save */
-    confirmButtonOptions?: ConfirmButtonOptions<ListItem>;
+    /** When set, a pick is only staged and a Save button under the list calls this with the staged mapping */
+    onSave?: (value: string) => void;
 };
 
-function NetSuiteCustomFieldMappingPicker({value, errorText, onInputChange, confirmButtonOptions}: NetSuiteCustomListPickerProps) {
+function NetSuiteCustomFieldMappingPicker({value, errorText, onInputChange, onSave}: NetSuiteCustomListPickerProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
@@ -39,20 +39,25 @@ function NetSuiteCustomFieldMappingPicker({value, errorText, onInputChange, conf
             value: option,
             alternateText: translate(`workspace.netsuite.import.importTypes.${option}.description`),
         })) ?? [];
+    const draft = useAccountingSelectionDraft(selectionData, (row) => onSave?.(row.value));
 
     return (
         <>
             <SelectionList
-                data={selectionData}
+                data={onSave ? draft.data : selectionData}
                 onSelectRow={(selected) => {
+                    if (onSave) {
+                        draft.selectRow(selected);
+                        return;
+                    }
                     onInputChange?.(selected.value);
                 }}
                 ListItem={SingleSelectListItem}
                 initiallyFocusedItemKey={value ?? CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG}
                 shouldSingleExecuteRowSelect
                 shouldUpdateFocusedIndex
-                confirmButtonOptions={confirmButtonOptions}
-                addBottomSafeAreaPadding={!!confirmButtonOptions}
+                confirmButtonOptions={onSave ? draft.confirmButtonOptions : undefined}
+                addBottomSafeAreaPadding={!!onSave}
             />
             {!!errorText && (
                 <View style={styles.ph5}>

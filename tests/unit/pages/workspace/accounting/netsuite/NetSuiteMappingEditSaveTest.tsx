@@ -1,9 +1,9 @@
 import {act, render} from '@testing-library/react-native';
 
+import SelectionList from '@components/SelectionList';
+
 import {updateNetSuiteCustomLists, updateNetSuiteCustomSegments} from '@libs/actions/connections/NetSuiteCommands';
 import Navigation from '@libs/Navigation/Navigation';
-
-import NetSuiteCustomFieldMappingPicker from '@pages/workspace/accounting/netsuite/import/NetSuiteImportCustomFieldNew/NetSuiteCustomFieldMappingPicker';
 
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
@@ -24,7 +24,7 @@ jest.mock(
 jest.mock('@components/Form/FormProvider', () => () => null);
 jest.mock('@components/Form/InputWrapper', () => () => null);
 jest.mock('@components/TextInput', () => () => null);
-jest.mock('@pages/workspace/accounting/netsuite/import/NetSuiteImportCustomFieldNew/NetSuiteCustomFieldMappingPicker', () => jest.fn(() => null));
+jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
 jest.mock('@hooks/useAutoFocusInput', () => ({__esModule: true, default: () => ({inputCallbackRef: () => null})}));
@@ -36,7 +36,8 @@ const Page = require<{
     default: ComponentType<{policy: Policy; route: {params: {policyID: string; importCustomField: string; fieldName: string; valueIndex: number}}}>;
 }>('@pages/workspace/accounting/netsuite/import/NetSuiteImportCustomFieldEdit').default;
 
-const getPicker = () => jest.mocked(NetSuiteCustomFieldMappingPicker).mock.lastCall?.[0];
+const getList = () => jest.mocked(SelectionList).mock.lastCall?.[0];
+const getRow = (value: string) => getList()?.data.find((row) => row.keyForList === value);
 
 const lists = [
     {listName: 'First', internalID: '1', transactionFieldID: 'list', mapping: CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG},
@@ -60,15 +61,20 @@ describe('NetSuite custom-field mapping edit Save', () => {
                 route={{params: {policyID: '1', importCustomField: kind, fieldName: 'mapping', valueIndex: 0}}}
             />,
         );
-        expect(getPicker()?.confirmButtonOptions?.isDisabled).toBe(true);
+        expect(getList()?.confirmButtonOptions?.isDisabled).toBe(true);
         // When: report fields is chosen, then saved twice during navigation.
-        act(() => getPicker()?.onInputChange?.(CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD));
+        act(() => {
+            const row = getRow(CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD);
+            if (row) {
+                getList()?.onSelectRow(row);
+            }
+        });
         expect(action).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
-        expect(getPicker()?.value).toBe(CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD);
-        expect(getPicker()?.confirmButtonOptions?.isDisabled).toBe(false);
-        act(() => getPicker()?.confirmButtonOptions?.onConfirm?.());
-        act(() => getPicker()?.confirmButtonOptions?.onConfirm?.());
+        expect(getRow(CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD)?.isSelected).toBe(true);
+        expect(getList()?.confirmButtonOptions?.isDisabled).toBe(false);
+        act(() => getList()?.confirmButtonOptions?.onConfirm?.());
+        act(() => getList()?.confirmButtonOptions?.onConfirm?.());
         // Then: only the targeted record changes; the old array and pending key remain intact.
         expect(action).toHaveBeenCalledTimes(1);
         expect(action).toHaveBeenCalledWith(

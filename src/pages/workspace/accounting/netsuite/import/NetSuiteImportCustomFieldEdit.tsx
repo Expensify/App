@@ -4,7 +4,6 @@ import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import TextInput from '@components/TextInput';
 
-import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -144,26 +143,15 @@ function NetSuiteImportCustomFieldEdit({
         </FormProvider>
     );
 
-    const mappingOptions =
-        customField && fieldName === INPUT_IDS.MAPPING
-            ? [CONST.INTEGRATION_ENTITY_MAP_TYPES.TAG, CONST.INTEGRATION_ENTITY_MAP_TYPES.REPORT_FIELD].map((value) => ({value, keyForList: value, isSelected: value === fieldValue}))
-            : [];
-    const mappingDraft = useAccountingSelectionDraft(mappingOptions, ({value}) => updateRecord({[fieldName]: value}));
     const renderSelection = !!customField && (
         <NetSuiteCustomFieldMappingPicker
-            onInputChange={(value) => {
-                const option = mappingOptions.find((row) => row.value === value);
-                if (option) {
-                    mappingDraft.selectRow(option);
-                }
-            }}
-            value={mappingDraft.data.find((row) => row.isSelected)?.value ?? fieldValue}
-            confirmButtonOptions={mappingDraft.confirmButtonOptions}
+            value={fieldValue}
+            onSave={(value) => updateRecord({[fieldName]: value})}
         />
     );
 
     const renderMap: Record<string, React.JSX.Element> = {
-        mapping: renderSelection,
+        [INPUT_IDS.MAPPING]: renderSelection,
     };
 
     return (
