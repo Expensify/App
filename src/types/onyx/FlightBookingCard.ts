@@ -61,8 +61,8 @@ type FlightBookingCardItinerary = {
     flights: FlightBookingCardFlight[];
     stops: number;
 
-    /** ISO 8601 duration */
-    duration: string;
+    /** ISO 8601 duration. Only sent for a single flight, since the travel provider gives no total for a connection. */
+    duration?: string;
     fares: FlightBookingCardFare[];
 };
 
@@ -93,8 +93,8 @@ type FlightBookingCardLeg = FlightBookingCardFareRules & {
     flights: FlightBookingCardFlight[];
     stops: number;
 
-    /** ISO 8601 duration */
-    duration: string;
+    /** ISO 8601 duration. Only sent for a single flight, since the travel provider gives no total for a connection. */
+    duration?: string;
 };
 
 /** The card the trip is paid with. Only its last four digits are sent. */

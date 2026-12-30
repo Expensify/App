@@ -47,6 +47,8 @@ const LOCAL_DATE_TIME_REGEX = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}
 /** An ISO 8601 duration of days, hours, minutes and seconds, such as PT2H11M */
 const DURATION_REGEX = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/;
 
+const NON_BREAKING_SPACE = '\u00A0';
+
 const AIRPORT_CODE_REGEX = /^[A-Z]{3}$/;
 const AIRLINE_CODE_REGEX = /^[A-Z0-9]{2}$/;
 const CURRENCY_CODE_REGEX = /^[A-Z]{3}$/;
@@ -196,10 +198,10 @@ function parseItinerary(value: unknown): FlightBookingCardItinerary | undefined 
     const {option, stops, duration} = value;
     const flights = parseFlights(value.flights);
     const fares = parseList(value.fares, 1, MAX_FARES_PER_ITINERARY, parseFare);
-    if (!isWholeNumberInRange(option, 1, MAX_OPTION) || !flights || !isWholeNumberInRange(stops, 0, MAX_STOPS) || !isDuration(duration) || !fares) {
+    if (!isWholeNumberInRange(option, 1, MAX_OPTION) || !flights || !isWholeNumberInRange(stops, 0, MAX_STOPS) || (duration !== undefined && !isDuration(duration)) || !fares) {
         return undefined;
     }
-    return {option, flights, stops, duration, fares};
+    return {option, flights, stops, ...(duration === undefined ? {} : {duration}), fares};
 }
 
 function parsePick(value: unknown): FlightBookingCardPick | undefined {
@@ -248,10 +250,10 @@ function parseLeg(value: unknown): FlightBookingCardLeg | undefined {
     const rules = parseFareRules(value);
     const {stops, duration} = value;
     const flights = parseFlights(value.flights);
-    if (!rules || !flights || !isWholeNumberInRange(stops, 0, MAX_STOPS) || !isDuration(duration)) {
+    if (!rules || !flights || !isWholeNumberInRange(stops, 0, MAX_STOPS) || (duration !== undefined && !isDuration(duration))) {
         return undefined;
     }
-    return {...rules, flights, stops, duration};
+    return {...rules, flights, stops, ...(duration === undefined ? {} : {duration})};
 }
 
 function parseFee(value: unknown): FlightBookingCardFee | undefined {
@@ -506,10 +508,12 @@ function getStopsDescription(flights: FlightBookingCardFlight[], stops: number, 
 }
 
 /** Describes an itinerary by its flights, how long it takes, and its stops */
-function getFlightDescription(flights: FlightBookingCardFlight[], duration: string, stops: number, translate: LocalizedTranslate): string {
-    return [getFlightName(flights), DateUtils.getFormattedDuration(translate, getDurationInSeconds(duration) ?? 0), getStopsDescription(flights, stops, translate)].join(
-        ` ${CONST.DOT_SEPARATOR} `,
-    );
+function getFlightDescription(flights: FlightBookingCardFlight[], duration: string | undefined, stops: number, translate: LocalizedTranslate): string {
+    const durationInSeconds = duration === undefined ? undefined : getDurationInSeconds(duration);
+
+    // A connection has no total duration, so the description skips it rather than show a made-up one
+    const formattedDuration = durationInSeconds === undefined ? undefined : DateUtils.getFormattedDuration(translate, durationInSeconds);
+    return [getFlightName(flights), formattedDuration, getStopsDescription(flights, stops, translate)].filter((part) => !!part).join(` ${CONST.DOT_SEPARATOR} `);
 }
 
 type FlightTimes = {
@@ -546,8 +550,10 @@ function getFlightTimeRange(times: FlightTimes, translate: LocalizedTranslate): 
     if (times.arrivalDayOffset <= 0) {
         return {text, accessibilityLabel: text};
     }
+    // Non-breaking spaces keep the arrival time and its day marker together, so a narrow card never wraps "+1" onto a line of its own
+    const arrivalWithDayOffset = `${times.arrival} ${translate('flightBookingCard.arrivalDayOffset', {count: times.arrivalDayOffset})}`.replaceAll(' ', NON_BREAKING_SPACE);
     return {
-        text: `${text} ${translate('flightBookingCard.arrivalDayOffset', {count: times.arrivalDayOffset})}`,
+        text: translate('flightBookingCard.times', {departure: times.departure, arrival: arrivalWithDayOffset}),
         accessibilityLabel: `${text}, ${translate('flightBookingCard.arrivesDaysLater', {count: times.arrivalDayOffset})}`,
     };
 }
