@@ -16,6 +16,7 @@ import type {Beta, ReportAction} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import flightBookingCardSamples from '../data/FlightBookingCardSamples';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
 
@@ -272,6 +273,60 @@ describe('FlightBookingMessage', () => {
 
         // Then the card still shows and names the card by its network and last four
         expect(screen.getByText('MasterCard ending in 4444')).toBeOnTheScreen();
+    });
+
+    it("shows the airline's bag text from an Auth search as is, fees included", async () => {
+        // Given Auth's outbound results, whose bag lists are the airline's own text with fees
+        renderMessage(buildAction(flightBookingCardSamples.resultsOutboundCodeshareConnection));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the traveler opens the codeshare flight's fares
+        fireEvent.press(screen.getByLabelText(/^7:00 AM → 3:31 PM/));
+
+        // Then each bag shows exactly as the airline wrote it, with no wording that calls the bags included or free
+        expect(screen.getAllByText('1 carry-on bag • 1 checked bag, 50 lbs (45 USD) • +1 checked bag, 50 lbs (55 USD)').length).toBeGreaterThan(0);
+        expect(screen.getByText('Operated by KL')).toBeOnTheScreen();
+        expect(screen.queryByText(/included|free bag/i)).not.toBeOnTheScreen();
+    });
+
+    it.each([
+        ['checkout', flightBookingCardSamples.checkout],
+        ['checkout after a price change', flightBookingCardSamples.checkoutAfterPriceChange],
+    ])('leaves out the bags and rules an Auth %s does not state', async (_, sample) => {
+        // Given an Auth checkout whose legs list no bags, changes or refunds, which means the provider didn't say
+        renderMessage(buildAction(sample));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the card makes no claim about them, so nobody pays believing a bag is or isn't included
+        expect(screen.getByText(/^Book for /)).toBeOnTheScreen();
+        expect(screen.queryByText('Bags')).not.toBeOnTheScreen();
+        expect(screen.queryByText('Changes')).not.toBeOnTheScreen();
+        expect(screen.queryByText('Refunds')).not.toBeOnTheScreen();
+        expect(screen.queryByText(/included/i)).not.toBeOnTheScreen();
+    });
+
+    it('shows the price change of an Auth checkout after a price change', async () => {
+        // Given Auth's checkout after the airline repriced the trip
+        renderMessage(buildAction(flightBookingCardSamples.checkoutAfterPriceChange));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the change and the new total show
+        expect(screen.getByText('The airline changed the price from $361.81 to $481.81.')).toBeOnTheScreen();
+        expect(screen.getByText('Book for $481.81')).toBeOnTheScreen();
+    });
+
+    it("shows a leg's known rules on that leg only when the other leg's are unknown", async () => {
+        // Given an Auth checkout where only the outbound leg states its bags and rules
+        const [outbound, back] = flightBookingCardSamples.checkout.legs;
+        const knownOutbound = {...outbound, carryOn: ['1 carry-on bag'], checkedBags: ['1 checked bag, 50 lbs (45 USD)'], change: 'Change allowed for 99 USD', refund: 'Non-refundable'};
+        renderMessage(buildAction({...flightBookingCardSamples.checkout, legs: [knownOutbound, back]}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the outbound leg shows its own rules, and no line suggests they cover the return
+        expect(screen.getByText('1 carry-on bag • 1 checked bag, 50 lbs (45 USD)')).toBeOnTheScreen();
+        expect(screen.getByText('Change allowed for 99 USD • Non-refundable')).toBeOnTheScreen();
+        expect(screen.getAllByText(/1 checked bag, 50 lbs/)).toHaveLength(1);
+        expect(screen.queryByText('Bags')).not.toBeOnTheScreen();
     });
 
     it('sends exactly one yes when Book is pressed twice', async () => {
