@@ -435,7 +435,6 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
                             testID="SearchMoneyRequestReportPage"
                             shouldEnableMaxHeight
                             enableEdgeToEdgeBottomSafeAreaPadding={(isFloatingButtonGlassAvailable && isEmptyObject(reportErrors)) || undefined}
-                            shouldFadeOfflineIndicator={isFloatingButtonGlassAvailable}
                             offlineIndicatorStyle={styles.mtAuto}
                         >
                             <FullPageNotFoundView

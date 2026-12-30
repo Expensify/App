@@ -123,7 +123,6 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                             navigation={navigation}
                             style={screenWrapperStyle}
                             enableEdgeToEdgeBottomSafeAreaPadding={(isFloatingButtonGlassAvailable && isEmptyObject(reportErrors)) || undefined}
-                            shouldFadeOfflineIndicator={isFloatingButtonGlassAvailable}
                             shouldEnableKeyboardAvoidingView={isTopMostReportId || isInNarrowPaneModal}
                             testID={`report-screen-${reportIDFromRoute}`}
                         >
