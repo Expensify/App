@@ -868,7 +868,6 @@ describe('ConciergeDraftContext', () => {
         const bodyMarkdown = `Three benefits:\n\n1. **Cash back:** ${LONG_FINAL_RENDERED_TEXT}\n2. **Spend control:** ${LONG_FINAL_RENDERED_TEXT}`;
         const finalRenderedHTML = `Three benefits:<ol><li><strong>Cash back:</strong> ${LONG_FINAL_RENDERED_TEXT}</li><li><strong>Spend control:</strong> ${LONG_FINAL_RENDERED_TEXT}</li></ol>`;
         const getVisibleText = (reportAction: ReportAction | null) => (getReportActionHtml(reportAction) ?? '').replaceAll(/<[^>]+>/g, '');
-        const wrapper = ({children}: PropsWithChildren) => <ConciergeDraftProvider reportID={REPORT_ID}>{children}</ConciergeDraftProvider>;
         const {result, unmount} = renderHook(() => ({actions: useConciergeDraftActions(), state: useConciergeDraft()}), {wrapper});
 
         try {
