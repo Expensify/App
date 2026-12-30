@@ -73,8 +73,18 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
     const allTransactionViolations = useAllTransactionViolations(transactionID);
 
     const updateTaxRate = async (taxes: TaxRatesOption, shouldClearTax?: boolean) => {
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot, and reads the live transactions and violations the next step is checked against
-        const [splitDraftTransaction, policyCategories, policyTags, reportPolicyTags, introSelected, rules, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] = await Onyx.multiGet([
+        const [
+            splitDraftTransaction,
+            policyCategories,
+            policyTags,
+            reportPolicyTags,
+            introSelected,
+            rules,
+            parentReportNameValuePairs,
+            allTransactions,
+            allSavedTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot, and reads the live transactions and violations the next step is checked against
+        ] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(policyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`,

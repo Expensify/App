@@ -105,8 +105,17 @@ function useUpdateTransactionCategory({
             return;
         }
 
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
-        const [splitDraftTransaction, policyTags, policyRecentlyUsedCategories, reportPolicyTags, introSelected, rules, allTransactions, allSavedTransactionViolations] = await Onyx.multiGet([
+        const [
+            splitDraftTransaction,
+            policyTags,
+            policyRecentlyUsedCategories,
+            reportPolicyTags,
+            introSelected,
+            rules,
+            allTransactions,
+            allSavedTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+        ] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
             `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${policyID}`,

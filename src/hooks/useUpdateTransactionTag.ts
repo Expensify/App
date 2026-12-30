@@ -91,8 +91,18 @@ function useUpdateTransactionTag({
     const allTransactionViolations = useAllTransactionViolations(transactionID);
 
     const updateTag = async (selectedTagName: string) => {
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
-        const [splitDraftTransaction, policyCategories, policyRecentlyUsedTags, reportPolicyTags, introSelected, rules, policyTagsLoadingState, allTransactions, allSavedTransactionViolations] = await Onyx.multiGet([
+        const [
+            splitDraftTransaction,
+            policyCategories,
+            policyRecentlyUsedTags,
+            reportPolicyTags,
+            introSelected,
+            rules,
+            policyTagsLoadingState,
+            allTransactions,
+            allSavedTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+        ] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(policyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${getNonEmptyStringOnyxID(policyID)}`,
