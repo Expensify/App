@@ -2,7 +2,6 @@
  * Grows from no height to the content's height while fading in, so the content below slides down instead of jumping.
  * Later size changes animate too.
  */
-import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
@@ -18,6 +17,9 @@ const GROW_DURATION_MS = 300;
 const HEIGHT_EASING = LayoutEasing.bezier(0.45, 0, 0.1, 1);
 const OPACITY_ANIMATION_CONFIG = {duration: GROW_DURATION_MS, easing: Easing.bezier(0.25, 0.8, 0.25, 1)};
 
+// Hides the content until its first layout, taller than any block in a message.
+const UNMEASURED_CONTENT_HEIGHT = 100000;
+
 type GrowDownViewProps = {
     /** Whether the content grows in when it mounts. Read once, on mount. */
     shouldAnimate: boolean;
@@ -32,11 +34,11 @@ type AnimatedGrowDownViewProps = Omit<GrowDownViewProps, 'shouldAnimate'>;
 
 function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
 
     // FlashList only moves rows in time for React state changes, a Reanimated height made the rows overlap.
     const [height, setHeight] = useLayoutState(0);
+    const [contentHeight, setContentHeight] = useState(UNMEASURED_CONTENT_HEIGHT);
     const heightRef = useRef(0);
     const animationFrameRef = useRef<number | null>(null);
     const hasLaidOutRef = useRef(false);
@@ -89,13 +91,14 @@ function AnimatedGrowDownView({getDelay, children}: AnimatedGrowDownViewProps) {
     };
 
     return (
-        <View style={[StyleUtils.getHeight(height), styles.overflowHidden]}>
-            {/* On iOS and Android a child is measured no taller than its fixed-height parent, so the content is absolutely positioned to get its full height */}
+        <View style={styles.overflowHidden}>
+            {/* On iOS and Android a child is measured no taller than a fixed-height parent, so the content keeps its full size and a negative margin hides what hasn't grown in yet */}
             <Animated.View
-                style={[styles.pAbsolute, styles.t0, styles.l0, styles.r0, opacityStyle]}
+                style={[{marginBottom: height - contentHeight}, opacityStyle]}
                 onLayout={(event) => {
                     const delay = hasLaidOutRef.current ? 0 : (getDelay?.() ?? 0);
                     hasLaidOutRef.current = true;
+                    setContentHeight(event.nativeEvent.layout.height);
                     animateHeightTo(event.nativeEvent.layout.height, delay);
                     opacity.set(withDelay(delay, withTiming(1, OPACITY_ANIMATION_CONFIG)));
                 }}
