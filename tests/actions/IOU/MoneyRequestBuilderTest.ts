@@ -413,14 +413,14 @@ describe('actions/IOU', () => {
     describe('getTransactionWithPreservedLocalReceiptSource', () => {
         const LOCAL_BLOB_SOURCE = 'blob:https://new.expensify.com/753cb435-d9e2-4f64-a141-1fdc8d34c459';
 
-        const buildScanTransaction = (receipt: Transaction['receipt']): Transaction => ({
+        const buildReceiptTransaction = (receipt: Transaction['receipt']): Transaction => ({
             ...createRandomTransaction(1),
             receipt,
         });
 
         it('preserves and retains the local source for a browser-renderable image scan (jpg)', () => {
             const retainSpy = jest.spyOn(ReceiptStorage, 'retain');
-            const transaction = buildScanTransaction({source: LOCAL_BLOB_SOURCE, filename: 'receipt.jpg', type: 'image/jpeg'});
+            const transaction = buildReceiptTransaction({source: LOCAL_BLOB_SOURCE, filename: 'receipt.jpg', type: 'image/jpeg'});
 
             const result = getTransactionWithPreservedLocalReceiptSource(transaction, true);
 
@@ -430,7 +430,7 @@ describe('actions/IOU', () => {
 
         it('does not preserve the local source for a TIFF scan recognized by extension', () => {
             const retainSpy = jest.spyOn(ReceiptStorage, 'retain');
-            const transaction = buildScanTransaction({source: LOCAL_BLOB_SOURCE, filename: 'receipt.tiff', type: 'image/tiff'});
+            const transaction = buildReceiptTransaction({source: LOCAL_BLOB_SOURCE, filename: 'receipt.tiff', type: 'image/tiff'});
 
             const result = getTransactionWithPreservedLocalReceiptSource(transaction, true);
 
@@ -439,7 +439,7 @@ describe('actions/IOU', () => {
         });
 
         it('does not preserve the local source for a TIFF recognized by MIME type when the filename has no extension', () => {
-            const transaction = buildScanTransaction({source: LOCAL_BLOB_SOURCE, filename: 'receipt', type: 'image/tiff'});
+            const transaction = buildReceiptTransaction({source: LOCAL_BLOB_SOURCE, filename: 'receipt', type: 'image/tiff'});
 
             const result = getTransactionWithPreservedLocalReceiptSource(transaction, true);
 
@@ -447,7 +447,7 @@ describe('actions/IOU', () => {
         });
 
         it('does not preserve the local source for a DNG scan', () => {
-            const transaction = buildScanTransaction({source: LOCAL_BLOB_SOURCE, filename: 'IMG_1234.dng', type: 'image/x-adobe-dng'});
+            const transaction = buildReceiptTransaction({source: LOCAL_BLOB_SOURCE, filename: 'IMG_1234.dng', type: 'image/x-adobe-dng'});
 
             const result = getTransactionWithPreservedLocalReceiptSource(transaction, true);
 
@@ -455,7 +455,7 @@ describe('actions/IOU', () => {
         });
 
         it('does not preserve the local source when it is not a scan request', () => {
-            const transaction = buildScanTransaction({source: LOCAL_BLOB_SOURCE, filename: 'receipt.jpg', type: 'image/jpeg'});
+            const transaction = buildReceiptTransaction({source: LOCAL_BLOB_SOURCE, filename: 'receipt.jpg', type: 'image/jpeg'});
 
             const result = getTransactionWithPreservedLocalReceiptSource(transaction, false);
 
@@ -463,7 +463,7 @@ describe('actions/IOU', () => {
         });
 
         it('does not preserve the local source when the receipt source is a remote URL', () => {
-            const transaction = buildScanTransaction({source: 'https://www.expensify.com/receipts/w_abc.jpg', filename: 'receipt.jpg', type: 'image/jpeg'});
+            const transaction = buildReceiptTransaction({source: 'https://www.expensify.com/receipts/w_abc.jpg', filename: 'receipt.jpg', type: 'image/jpeg'});
 
             const result = getTransactionWithPreservedLocalReceiptSource(transaction, true);
 
