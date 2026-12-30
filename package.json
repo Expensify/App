@@ -1,6 +1,6 @@
 {
   "name": "new.expensify",
-  "version": "9.5.70-0",
+  "version": "9.5.70-1",
   "author": "Expensify, Inc.",
   "homepage": "https://new.expensify.com",
   "description": "New Expensify is the next generation of Expensify: a reimagination of payments based atop a foundation of chat.",
@@ -335,7 +335,7 @@
     "dotenv": "^16.0.3",
     "esbuild": "^0.28.1",
     "eslint": "^9.36.0",
-    "eslint-config-expensify": "4.0.24",
+    "eslint-config-expensify": "4.0.25",
     "eslint-plugin-lodash": "^7.4.0",
     "eslint-plugin-react-native-a11y": "^3.3.0",
     "eslint-plugin-storybook": "10.6.2",

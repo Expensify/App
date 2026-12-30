@@ -81,7 +81,7 @@ import type {MerchantMatchType} from '@src/types/form/SearchAdvancedFiltersForm'
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Connections} from '@src/types/onyx/Policy';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 // we need "dirty" object key names in these tests
 import type {NavigationState} from '@react-navigation/native';
 import type {OnyxCollection} from 'react-native-onyx';
@@ -5970,6 +5970,22 @@ describe('SearchQueryUtils', () => {
             expect(roundTripped?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION, CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL]);
             expect(roundTripped?.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION);
             expect(roundTripped?.sortOrder).toBe(CONST.SEARCH.SORT_ORDER.ASC);
+        });
+    });
+
+    describe('export-failed column parser round trip', () => {
+        test('reads the user-friendly export-failed column as the Export failed column, and keeps it through a round trip', () => {
+            // Given a report query that shows the Export failed column by its user-friendly name and sorts by it
+            const query = `type:expense-report columns:date,export-failed sort-by:${CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED}`;
+
+            // When it is parsed and then rebuilt into a query string and parsed again
+            const parsed = buildSearchQueryJSON(query);
+            const roundTripped = buildSearchQueryJSON(buildSearchQueryString(parsed));
+
+            // Then both parses send the column key that the backend reads, and keep the sort on it
+            expect(parsed?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED);
         });
     });
 

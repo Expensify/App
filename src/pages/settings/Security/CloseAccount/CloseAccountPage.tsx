@@ -26,6 +26,7 @@ import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 import variables from '@styles/variables';
 
 import {clearError} from '@userActions/CloseAccount';
+import {closeAccount} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import type {SubscriptionType} from '@src/CONST';
@@ -36,6 +37,8 @@ import type {Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {isUserValidatedSelector} from '@selectors/Account';
+import {reasonForLeavingSelector} from '@selectors/CloseAccountForm';
 import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -52,6 +55,7 @@ function CloseAccountPage() {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
     const [subscriptionType] = useOnyx(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, {selector: (subscription) => subscription?.type});
 
     // The account being closed can be a workspace's RuleBot agent. Closing it would leave the workspace's Agent rules without an enforcer, so it stays open until those rules are removed.
@@ -60,8 +64,19 @@ function CloseAccountPage() {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
 
-    const navigateToValidateCodePage = () => Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
-    const {setIsDeletingPaidWorkspace, isLoadingBill} = usePayAndDowngrade(navigateToValidateCodePage);
+    const continueClosingAccount = (reasonForLeaving: string) => {
+        // An unvalidated account has no confirmed login to send a security code to, so it closes without one.
+        // An account that hasn't loaded yet still asks for a code, so only an explicit false skips it.
+        if (isUserValidated === false) {
+            closeAccount(reasonForLeaving, '');
+            return;
+        }
+        Navigation.navigate(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
+    };
+
+    // The final bill comes back after onSubmit returns, so the reason for leaving is read from the draft it saved
+    const [draftReasonForLeaving] = useOnyx(ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM_DRAFT, {selector: reasonForLeavingSelector});
+    const {setIsDeletingPaidWorkspace, isLoadingBill} = usePayAndDowngrade(() => continueClosingAccount(draftReasonForLeaving ?? ''));
     const [hasRequestedBill, setHasRequestedBill] = useState(false);
 
     const {showConfirmModal} = useConfirmModal();
@@ -99,6 +114,8 @@ function CloseAccountPage() {
             if (result.action !== ModalActions.CONFIRM) {
                 return;
             }
+
+            // Paying the final bill doesn't need a security code, so every account settles it before closing
             setDraftValues(ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM, {
                 reasonForLeaving: values.reasonForLeaving,
                 phoneOrEmail: values.phoneOrEmail,
@@ -109,7 +126,7 @@ function CloseAccountPage() {
                     calculateBillNewDot();
                     return;
                 }
-                navigateToValidateCodePage();
+                continueClosingAccount(values.reasonForLeaving);
             });
         });
     };
@@ -159,9 +176,9 @@ function CloseAccountPage() {
                     style={[styles.flexGrow1, styles.mh5]}
                     buttonVariant={CONST.BUTTON_VARIANT.DANGER}
                     // onSubmit only opens a confirmation modal, so the press spinner would stay on forever when the modal
-                    // is dismissed or blocked; the loading state belongs to the validateCode page that sends the
-                    // CloseAccount request. The button only shows loading while the final bill this page asked for is calculated,
-                    // since the loading flag is persisted and would stay on after a reload in the middle of that request.
+                    // is dismissed or blocked. A CloseAccount request shows its own loading through the form state. This
+                    // prop only adds loading while the final bill this page asked for is calculated, since that flag is
+                    // persisted and would stay on after a reload in the middle of that request.
                     shouldShowLoadingImmediatelyOnPress={false}
                     isLoading={hasRequestedBill && !!isLoadingBill}
                 >
