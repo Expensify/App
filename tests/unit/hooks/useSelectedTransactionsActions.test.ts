@@ -11,7 +11,6 @@ import {exportReportToCSV} from '@libs/actions/Report';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import TransitionTracker from '@libs/Navigation/TransitionTracker';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
 import * as ReportUtils from '@libs/ReportUtils';
 
@@ -540,29 +539,18 @@ describe('useSelectedTransactionsActions', () => {
         act(() => {
             result.current.handleDeleteTransactionsWithNavigation(backToRoute);
         });
-        expect(Navigation.goBack).toHaveBeenCalledWith(backToRoute);
         expect(mockEnableSearchAPIPrevention).toHaveBeenCalledTimes(1);
 
-        const waitForPendingCallbacks = () =>
-            act(async () => {
-                await new Promise((resolve) => {
-                    setTimeout(resolve, 50);
-                });
-            });
-
-        // The confirm modal closes first. That must not start the delete, because the report hasn't started to slide away yet.
-        TransitionTracker.endTransition(TransitionTracker.startTransition());
-        await waitForPendingCallbacks();
-        expect(mockDeleteTransactions).not.toHaveBeenCalled();
-
-        // While the report slides away nothing is deleted either, otherwise it would show up empty.
-        const closingTransition = TransitionTracker.startTransition('navigation');
-        await waitForPendingCallbacks();
+        // While the report slides away nothing is deleted, otherwise it would show up empty.
+        const [closedToRoute, goBackOptions] = jest.mocked(Navigation.goBack).mock.lastCall ?? [];
+        expect(closedToRoute).toBe(backToRoute);
         expect(mockDeleteTransactions).not.toHaveBeenCalled();
         expect(mockDisableSearchAPIPrevention).not.toHaveBeenCalled();
 
         // No screen sends another event here: the end of the transition alone has to start the delete.
-        act(() => TransitionTracker.endTransition(closingTransition));
+        act(() => {
+            goBackOptions?.afterTransition?.();
+        });
         await waitFor(() => expect(mockDeleteTransactions).toHaveBeenCalledTimes(1));
         expect(mockDisableSearchAPIPrevention).toHaveBeenCalledTimes(1);
         expect(mockDeleteTransactions.mock.invocationCallOrder.at(0)).toBeLessThan(mockDisableSearchAPIPrevention.mock.invocationCallOrder.at(0) ?? 0);

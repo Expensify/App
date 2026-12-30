@@ -11,7 +11,6 @@ import {getExportTemplates, handlePreventSearchAPI} from '@libs/actions/Search';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
-import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getIOUActionForTransactionID, getOriginalMessage, getReportAction, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {isMergeActionForSelectedTransactions, isSplitAction} from '@libs/ReportSecondaryActionUtils';
@@ -279,9 +278,8 @@ function useSelectedTransactionsActions({
             return;
         }
 
-        Navigation.goBack(backToRoute);
-
         if (!backToRoute && !navigationRef.canGoBack()) {
+            Navigation.goBack();
             handleDeleteTransactions();
             return;
         }
@@ -296,10 +294,9 @@ function useSelectedTransactionsActions({
         const {enableSearchAPIPrevention, disableSearchAPIPrevention} = handlePreventSearchAPI(currentSearchQueryJSON?.hash);
         enableSearchAPIPrevention?.();
 
-        // The report is deleted once it has finished closing, so it never shows up empty while it slides away. Only the navigation
-        // counts, because the confirm modal closes at the same time.
-        TransitionTracker.runAfterTransitions({
-            callback: () => {
+        Navigation.goBack(backToRoute, {
+            // The report is deleted once it has finished closing, so it never shows up empty while it slides away.
+            afterTransition: () => {
                 // The timeout lets the closed report paint before the delete updates the screen behind it. It isn't an animation
                 // frame, because those stop in a background tab and the delete would be lost when that tab is closed.
                 setTimeout(() => {
@@ -307,7 +304,6 @@ function useSelectedTransactionsActions({
                     disableSearchAPIPrevention?.();
                 }, 0);
             },
-            waitForUpcomingTransition: 'navigation',
         });
     };
 
