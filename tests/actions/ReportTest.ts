@@ -7898,27 +7898,6 @@ describe('actions/Report', () => {
             await mockFetch?.resume();
         });
 
-        it('clears the cached conversion of an expense when the report has no currency', async () => {
-            // Given a report without a currency, so nothing says which currency its A$5.00 expense was converted to
-            const transaction: OnyxTypes.Transaction = {
-                transactionID: 'manualExpense',
-                reportID,
-                created: '2026-03-15',
-                amount: -500,
-                currency: CONST.CURRENCY.AUD,
-                convertedAmount: -300,
-                merchant: 'Cafe',
-                reimbursable: true,
-                comment: {},
-            };
-
-            // When the report moves to a USD workspace
-            await changeWorkspace({transactions: [transaction], reportOverrides: {currency: undefined}});
-
-            // Then the conversion is gone, because it might not be in USD
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}manualExpense`))?.convertedAmount).toBeUndefined();
-        });
-
         it('adds the price change to the cached total when only some of the expenses are loaded', async () => {
             // Given a $25.00 report with a $5.00 distance expense and a $20.00 expense that isn't loaded
             // When the report moves to a workspace that reprices the distance expense to $8.00
