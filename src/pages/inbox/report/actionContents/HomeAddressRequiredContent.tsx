@@ -1,4 +1,5 @@
 import Button from '@components/Button';
+import AnchorPressOverrideContext from '@components/HTMLEngineProvider/HTMLRenderers/AnchorPressOverrideContext';
 import RenderHTML from '@components/RenderHTML';
 import ActionableItemButtons from '@components/ReportActionItem/ActionableItemButtons';
 
@@ -35,6 +36,10 @@ const createIsCommuteStillMeasuredSelector = (currentUserEmail: string | undefin
         policy.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE &&
         getEffectiveWorkArrangement(currentUserEmail ? policy.employeeList?.[currentUserEmail]?.hasOfficeWorkArrangement : undefined, policy.commuterExclusions.isOfficeWorkArrangement));
 
+function getHomeAddressPressOverride() {
+    return openHomeAddressPage;
+}
+
 function HomeAddressRequiredContent({action, reportID}: HomeAddressRequiredContentProps) {
     const {translate} = useLocalize();
     const [hasHomeAddress] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {selector: hasHomeAddressSelector});
@@ -51,7 +56,9 @@ function HomeAddressRequiredContent({action, reportID}: HomeAddressRequiredConte
 
     return (
         <ReportActionItemBasicMessage>
-            <RenderHTML html={`<comment><muted-text>${getReportActionHtml(action) || getReportActionText(action)}</muted-text></comment>`} />
+            <AnchorPressOverrideContext.Provider value={getHomeAddressPressOverride}>
+                <RenderHTML html={`<comment><muted-text>${getReportActionHtml(action) || getReportActionText(action)}</muted-text></comment>`} />
+            </AnchorPressOverrideContext.Provider>
             {!isResolved && (
                 <ActionableItemButtons layout="horizontal">
                     <Button

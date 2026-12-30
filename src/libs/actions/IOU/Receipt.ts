@@ -1,7 +1,6 @@
 import * as API from '@libs/API';
 import type {DetachReceiptParams, ReplaceReceiptParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {readFileAsync} from '@libs/fileDownload/FileUtils';
@@ -30,6 +29,7 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {AnyOnyxUpdate, AnyRequest} from '@src/types/onyx/Request';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {Receipt, ReceiptSource} from '@src/types/onyx/Transaction';
+import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -54,7 +54,8 @@ type DetachReceipt = {
 
 type ReplaceReceipt = {
     transaction: OnyxEntry<OnyxTypes.Transaction>;
-    file?: File | CustomRNImageManipulatorResult;
+    /** The new receipt file: a web File, a cropped or rotated image, or a camera capture, which can lack fields such as name */
+    file?: FileObject;
     source: string;
     state?: ValueOf<typeof CONST.IOU.RECEIPT_STATE>;
     transactionPolicyCategories?: OnyxEntry<OnyxTypes.PolicyCategories>;
@@ -107,6 +108,7 @@ function detachReceipt({
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
                 receipt: null,
+                errorFields: {scan: null},
                 pendingFields: {
                     receipt: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
@@ -119,6 +121,7 @@ function detachReceipt({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
+                errorFields: {scan: null},
                 pendingFields: {
                     receipt: null,
                 },
@@ -134,6 +137,7 @@ function detachReceipt({
             value: {
                 receipt: transaction?.receipt ?? null,
                 errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.receiptDeleteFailureError'),
+                errorFields: {scan: transaction?.errorFields?.scan ?? null},
                 pendingFields: {
                     receipt: null,
                 },
@@ -334,7 +338,12 @@ function inheritOriginalRollback(
         if (!isRecord(originalValue) || !('receipt' in originalValue) || !isRecord(update.value)) {
             return update;
         }
-        const transactionUpdate: AnyOnyxUpdate = {...update, value: {...update.value, receipt: originalValue.receipt}};
+
+        const originalScan = isRecord(originalValue.errorFields) ? originalValue.errorFields.scan : undefined;
+        const transactionUpdate: AnyOnyxUpdate = {
+            ...update,
+            value: {...update.value, receipt: originalValue.receipt, ...(originalScan ? {errorFields: {scan: originalScan}} : {})},
+        };
         return transactionUpdate;
     });
 
@@ -376,6 +385,7 @@ function replaceReceipt({
     if (!file || !transactionID) {
         return;
     }
+    ReceiptStorage.retain(source);
 
     const receiptTraceId = mintAndStampReceiptTraceId(file);
     logReceiptCaptured({file, captureSource: 'replace', receiptTraceId});
@@ -462,6 +472,7 @@ function replaceReceipt({
                     receipt: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                 },
                 errors: null,
+                ...(isSameReceiptOnServer ? {} : {errorFields: {scan: null}}),
             },
         },
     ];
@@ -471,6 +482,7 @@ function replaceReceipt({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
             value: {
+                ...(isSameReceiptOnServer ? {} : {errorFields: {scan: null}}),
                 pendingFields: {
                     receipt: null,
                 },
@@ -485,6 +497,7 @@ function replaceReceipt({
             value: {
                 receipt: !isEmptyObject(oldReceipt) ? oldReceipt : null,
                 errors: getReceiptError(receiptOptimistic, file.name, undefined, undefined, CONST.IOU.ACTION_PARAMS.REPLACE_RECEIPT, retryParams),
+                ...(isSameReceiptOnServer ? {} : {errorFields: {scan: transaction?.errorFields?.scan ?? null}}),
                 pendingFields: {
                     receipt: null,
                 },

@@ -1,39 +1,33 @@
-/** Keeps expense recovery searches visible after they first become relevant to the user. */
-import {setHasSeenHeldSuggestedSearch, setHasSeenRejectedSuggestedSearch} from '@libs/actions/Search';
-
-import ONYXKEYS from '@src/ONYXKEYS';
-
-import {useEffect} from 'react';
+/** Shows the Rejected and Held suggested searches only while the user has an expense that matches them. */
+import {useState} from 'react';
 
 import useHasHeldExpense from './useHasHeldExpense';
 import useHasRejectedExpense from './useHasRejectedExpense';
 import {useAppLoadSkeletonVisibility} from './useInFlightRequests';
-import useOnyx from './useOnyx';
 
-function useRejectedAndHeldSearchVisibility(isScreenFocused = true) {
+type RejectedAndHeldSearchVisibility = {
+    shouldShowRejectedSuggestion: boolean;
+    shouldShowHeldSuggestion: boolean;
+};
+
+function useRejectedAndHeldSearchVisibility(isScreenFocused = true): RejectedAndHeldSearchVisibility {
     const isInitialLoad = useAppLoadSkeletonVisibility();
-    const [hasSeenRejected = false] = useOnyx(ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH);
-    const [hasSeenHeld = false] = useOnyx(ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH);
-    const shouldCheckRejected = isScreenFocused && !isInitialLoad && !hasSeenRejected;
-    const shouldCheckHeld = isScreenFocused && !isInitialLoad && !hasSeenHeld;
-    const hasRejectedExpense = useHasRejectedExpense(shouldCheckRejected);
-    const hasHeldExpense = useHasHeldExpense(shouldCheckHeld);
+    const shouldWatch = isScreenFocused && !isInitialLoad;
+    const hasRejectedExpense = useHasRejectedExpense(shouldWatch);
+    const hasHeldExpense = useHasHeldExpense(shouldWatch);
 
-    useEffect(() => {
-        if (!shouldCheckRejected || !hasRejectedExpense) {
-            return;
-        }
-        setHasSeenRejectedSuggestedSearch();
-    }, [hasRejectedExpense, shouldCheckRejected]);
+    // The checks return false while they don't watch, so keep the last result to avoid hiding the searches off screen.
+    const [frozen, setFrozen] = useState<RejectedAndHeldSearchVisibility | null>(null);
 
-    useEffect(() => {
-        if (!shouldCheckHeld || !hasHeldExpense) {
-            return;
-        }
-        setHasSeenHeldSuggestedSearch();
-    }, [hasHeldExpense, shouldCheckHeld]);
+    if (!shouldWatch) {
+        return frozen ?? {shouldShowRejectedSuggestion: false, shouldShowHeldSuggestion: false};
+    }
 
-    return {shouldShowRejectedSuggestion: hasRejectedExpense || hasSeenRejected, shouldShowHeldSuggestion: hasHeldExpense || hasSeenHeld};
+    if (frozen?.shouldShowRejectedSuggestion !== hasRejectedExpense || frozen?.shouldShowHeldSuggestion !== hasHeldExpense) {
+        setFrozen({shouldShowRejectedSuggestion: hasRejectedExpense, shouldShowHeldSuggestion: hasHeldExpense});
+    }
+
+    return {shouldShowRejectedSuggestion: hasRejectedExpense, shouldShowHeldSuggestion: hasHeldExpense};
 }
 
 export default useRejectedAndHeldSearchVisibility;

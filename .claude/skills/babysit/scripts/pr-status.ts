@@ -1,12 +1,11 @@
 #!/usr/bin/env bun
 /* eslint-disable @typescript-eslint/naming-convention -- GitHub's REST API names these fields in snake_case */
-// Usage: bun pr-status.ts [pr number or URL] [--repo owner/name] [--watch] [--interval <s>] [--timeout <s>] [--ack <id>... | --ack-all]
+// Usage: bun pr-status.ts [pr number or URL] [--repo owner/name] [--ack <id>... | --ack-all]
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
-import {setTimeout as delay} from 'node:timers/promises';
 
 type Verdict = 'READY' | 'WAITING' | 'ACTION' | 'CLOSED';
 
@@ -349,27 +348,11 @@ function fetchStatus(repo: string, number: number) {
     return summarize({pr, threads, comments, reviews, viewer});
 }
 
-function seconds(flag: string, value: string | undefined): number {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-        throw new Error(`${flag} needs a positive number of seconds`);
-    }
-    return parsed;
-}
-
 function parseArgs(argv: string[]) {
-    const options = {selector: null as string | null, repo: DEFAULT_REPO, watch: false, interval: 60, timeout: 1800, ack: [] as number[], ackAll: false};
+    const options = {selector: null as string | null, repo: DEFAULT_REPO, ack: [] as number[], ackAll: false};
     for (let index = 0; index < argv.length; index += 1) {
         const arg = argv.at(index) ?? '';
-        if (arg === '--watch') {
-            options.watch = true;
-        } else if (arg === '--interval') {
-            index += 1;
-            options.interval = seconds(arg, argv.at(index));
-        } else if (arg === '--timeout') {
-            index += 1;
-            options.timeout = seconds(arg, argv.at(index));
-        } else if (arg === '--repo') {
+        if (arg === '--repo') {
             index += 1;
             options.repo = argv.at(index) ?? '';
         } else if (arg === '--ack-all') {
@@ -397,7 +380,7 @@ function parseArgs(argv: string[]) {
     return options;
 }
 
-async function main(): Promise<void> {
+function main(): void {
     const options = parseArgs(process.argv.slice(2));
     const number = resolvePrNumber(options.selector, options.repo);
 
@@ -411,17 +394,11 @@ async function main(): Promise<void> {
         return;
     }
 
-    const deadline = Date.now() + options.timeout * 1000;
-    let status = fetchStatus(options.repo, number);
-    while (options.watch && status.verdict === 'WAITING' && Date.now() < deadline) {
-        await delay(options.interval * 1000);
-        status = fetchStatus(options.repo, number);
-    }
-    console.log(JSON.stringify(status, null, 2));
+    console.log(JSON.stringify(fetchStatus(options.repo, number), null, 2));
 }
 
 if (import.meta.main) {
-    await main();
+    main();
 }
 
 export default summarize;

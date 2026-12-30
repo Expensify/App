@@ -2,6 +2,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {SelectionScreenProps, SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -23,6 +24,8 @@ type TravelBillingPayableAccountSelectPageProps = {
     displayName: string;
     title?: TranslationPaths;
     data: Array<SelectorType<string>>;
+    /** Every option when data is filtered by a search query, so a hidden saved or staged row can still be saved. Defaults to data. */
+    allData?: Array<SelectorType<string>>;
     textInputOptions?: SelectionScreenProps['textInputOptions'];
     shouldShowListEmptyContent?: boolean;
     /** Defaults to the selected row in data; searchable callers pass the key from their unfiltered list. */
@@ -45,6 +48,7 @@ function TravelBillingPayableAccountSelectPage({
     displayName,
     title = 'workspace.common.travelBillingPayableAccount',
     data,
+    allData,
     textInputOptions,
     shouldShowListEmptyContent,
     initiallyFocusedOptionKey,
@@ -63,6 +67,7 @@ function TravelBillingPayableAccountSelectPage({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
+    const draft = useAccountingSelectionDraft(data, onSelect, allData);
 
     const listEmptyContent = (
         <BlockingView
@@ -83,10 +88,10 @@ function TravelBillingPayableAccountSelectPage({
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName={displayName}
             title={title}
-            data={data}
+            data={draft.data}
             textInputOptions={textInputOptions}
             shouldShowListEmptyContent={shouldShowListEmptyContent}
-            onSelectRow={onSelect}
+            onSelectRow={draft.selectRow}
             shouldSingleExecuteRowSelect
             initiallyFocusedOptionKey={initiallyFocusedOptionKey ?? data.find((option) => option.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
@@ -96,6 +101,7 @@ function TravelBillingPayableAccountSelectPage({
             errors={errors}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={onClose}
+            confirmButtonOptions={draft.confirmButtonOptions}
         />
     );
 }

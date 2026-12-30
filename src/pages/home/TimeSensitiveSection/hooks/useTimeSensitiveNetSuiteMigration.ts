@@ -13,7 +13,7 @@ type NetSuiteMigrationPolicy = {
     policyName: string;
 };
 
-function useTimeSensitiveNetSuiteMigration() {
+function useTimeSensitiveNetSuiteMigration(): {netSuiteMigrationPolicies: readonly NetSuiteMigrationPolicy[]} {
     const [netSuiteMigrationPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (allPolicies): NetSuiteMigrationPolicy[] =>
             Object.values(allPolicies ?? {}).flatMap((p) => {

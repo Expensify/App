@@ -43,6 +43,7 @@ import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} fr
 import {View} from 'react-native';
 
 import * as ReportActionContextMenu from './ContextMenu/ReportActionContextMenu';
+import {toSuggestionHotkeyEvent} from './ReportActionCompose/ComposerContext';
 import MessageEditCancelButton from './ReportActionCompose/MessageEditCancelButton';
 import SubmitDraftButton from './ReportActionCompose/SubmitDraftButton';
 import Suggestions from './ReportActionCompose/Suggestions';
@@ -133,7 +134,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
         isEditing: true,
     });
 
-    const [modal = DEFAULT_MODAL_VALUE] = useOnyx(ONYXKEYS.MODAL);
+    const [modal = DEFAULT_MODAL_VALUE] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL);
     const [onyxInputFocused = false] = useOnyx(ONYXKEYS.INPUT_FOCUSED);
 
     const composerRef = useRef<ComposerRef | null>(null);
@@ -287,11 +288,14 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
      * @param {Event} e
      */
     const triggerSaveOrCancel = useCallback(
-        (e: TextInputKeyPressEvent | KeyboardEvent) => {
+        (e: TextInputKeyPressEvent) => {
             if (!e || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
                 return;
             }
-            const keyEvent = e as KeyboardEvent;
+            const keyEvent = toSuggestionHotkeyEvent(e);
+            if (!keyEvent) {
+                return;
+            }
             const isSuggestionsMenuVisible = suggestionsRef.current?.getIsSuggestionsMenuVisible();
 
             if (isSuggestionsMenuVisible) {
@@ -352,6 +356,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
                                 }
                             }}
                             autoFocus={!shouldUseNarrowLayout}
+                            accessibilityLabel={translate('accessibilityHints.editMessage')}
                             onChangeText={updateDraft} // Debounced saveDraftComment
                             onKeyPress={triggerSaveOrCancel}
                             value={draft}

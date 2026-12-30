@@ -11,6 +11,9 @@ type MenuItemConfig = {
     /** Keeps content and trailing spacing consistent with compact root rows, independently of compact popover styling */
     isCompact: boolean;
 
+    /** Whether the row is the active one, e.g. the open tab, which its icon shows like a hover */
+    isFocused: boolean;
+
     /** Whether the row opts into browser selection of explicitly marked values */
     shouldAllowTextSelection: boolean;
 };
@@ -28,6 +31,7 @@ const DEFAULT_CONFIG: MenuItemConfig = {
     isDisabled: false,
     isInteractive: false,
     isCompact: false,
+    isFocused: false,
     shouldAllowTextSelection: false,
 };
 

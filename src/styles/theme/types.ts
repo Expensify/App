@@ -76,7 +76,6 @@ type ThemeColors = {
     textDark: Color;
     textReversed: Color;
     textBackground: Color;
-    textSelectionBackground: Color;
     textMutedReversed: Color;
     textError: Color;
     textSuccess: Color;
@@ -117,6 +116,7 @@ type ThemeColors = {
     badgeOfferBG: Color;
     badgeOfferText: Color;
     bordersBold: Color;
+    checkboxBorder: Color;
     buttonIcon: Color;
     mentionText: Color;
     mentionBG: Color;

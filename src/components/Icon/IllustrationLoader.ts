@@ -2,10 +2,12 @@ import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {IllustrationName} from './chunks/illustrations.chunk';
 
+import {getBundledIllustrationsChunk} from './bundledChunks';
+
 type IllustrationsChunk = {
     getIllustration: (illustrationName: IllustrationName) => IconAsset | undefined;
     AVAILABLE_ILLUSTRATIONS: IllustrationName[];
-} & Record<string, IconAsset>;
+};
 
 let illustrationsChunk: IllustrationsChunk | null = null;
 let chunkLoadingPromise: Promise<IllustrationsChunk> | null = null;
@@ -14,8 +16,9 @@ let chunkLoadingPromise: Promise<IllustrationsChunk> | null = null;
  * Load the illustrations chunk eagerly
  */
 function loadIllustrationsChunk(): Promise<IllustrationsChunk> {
-    if (illustrationsChunk) {
-        return Promise.resolve(illustrationsChunk);
+    const cachedChunk = getIllustrationsChunk();
+    if (cachedChunk) {
+        return Promise.resolve(cachedChunk);
     }
 
     if (chunkLoadingPromise) {
@@ -28,9 +31,8 @@ function loadIllustrationsChunk(): Promise<IllustrationsChunk> {
         './chunks/illustrations.chunk'
     )
         .then((chunk) => {
-            const typedChunk = chunk as unknown as IllustrationsChunk;
-            illustrationsChunk = typedChunk;
-            return typedChunk;
+            illustrationsChunk = chunk;
+            return chunk;
         })
         .catch((error) => {
             chunkLoadingPromise = null; // Reset on error to allow retry
@@ -71,13 +73,14 @@ function loadIllustration(illustrationName: IllustrationName): {default: IconAss
 
 /**
  * Get the cached Illustrations chunk synchronously
- * Returns null if the chunk hasn't been loaded yet
+ * Returns null if the chunk hasn't been loaded yet, which only happens on web
  * Use this to avoid Promise microtask delay when chunk is already loaded
  */
 function getIllustrationsChunk(): IllustrationsChunk | null {
+    illustrationsChunk ??= getBundledIllustrationsChunk();
     return illustrationsChunk;
 }
 
 export {loadIllustration, loadIllustrationsChunk, getIllustrationsChunk};
 
-export type {IllustrationName};
+export type {IllustrationsChunk, IllustrationName};

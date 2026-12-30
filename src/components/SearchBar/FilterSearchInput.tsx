@@ -53,10 +53,10 @@ function FilterSearchInput({ref, label, value, onChangeText, shouldUseNarrowSize
             role={CONST.ROLE.SEARCHBOX}
             inputMode={CONST.INPUT_MODE.TEXT}
             placeholderTextColor={theme.textSupporting}
-            inputStyle={styles.textLabel}
+            inputStyle={shouldUseNarrowSize ? [styles.w100, styles.textLabel] : [styles.w100, styles.lineHeightUndefined, styles.fontSizeLabel]}
             containerStyles={shouldUseNarrowSize && styles.flex1}
             textInputContainerStyles={[styles.border, styles.borderRadiusComponentNormal, styles.appBG, styles.p2, isFocused && styles.borderColorFocus]}
-            touchableInputWrapperStyle={[styles.mnw200, shouldUseNarrowSize ? styles.h11 : styles.h8]}
+            touchableInputWrapperStyle={shouldUseNarrowSize ? styles.h11 : styles.searchPageInputWideTouchableWrapper}
             accessibilityLabel={label}
             forwardedFSClass={forwardedFSClass}
             sentryLabel={sentryLabel}

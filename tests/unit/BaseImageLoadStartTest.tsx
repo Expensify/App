@@ -7,7 +7,7 @@ import type {ImageSource} from 'expo-image';
 import React from 'react';
 
 // Jest resolves the bare module name to the .native file, so the web file is loaded by its full name
-const BaseImageWeb = jest.requireActual<{default: typeof BaseImageNative}>('@components/Image/BaseImage.tsx').default;
+const BaseImageWeb = jest.requireActual<{default: typeof BaseImageNative}>('@components/Image/BaseImage.web.tsx').default;
 
 jest.mock('expo-image', () => ({
     Image: () => null,
@@ -97,5 +97,30 @@ describe('BaseImage onLoadStart on web', () => {
 
         // Then it behaves as before: each new source starts a load
         expect(onLoadStart).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not start loading again when a cached copy is shown and the auth source is rebuilt', () => {
+        // Given a receipt whose caller already has a local cached copy, so the view shows that copy instead of loading the source
+        const onLoadStart = jest.fn();
+        const {rerender} = render(
+            <BaseImageWeb
+                source={authSource(RECEIPT_URI)}
+                cachedUri="blob:local-copy"
+                onLoadStart={onLoadStart}
+            />,
+        );
+        expect(onLoadStart).toHaveBeenCalledTimes(1);
+
+        // When the app goes offline and the source is rebuilt with new headers, while the cached copy stays the same
+        rerender(
+            <BaseImageWeb
+                source={authSource(RECEIPT_URI)}
+                cachedUri="blob:local-copy"
+                onLoadStart={onLoadStart}
+            />,
+        );
+
+        // Then onLoadStart is not called again, because the view still shows the same cached copy and no onLoad would follow
+        expect(onLoadStart).toHaveBeenCalledTimes(1);
     });
 });

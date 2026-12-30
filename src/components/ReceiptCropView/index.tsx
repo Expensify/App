@@ -6,6 +6,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import ControlSelection from '@libs/ControlSelection';
+import isHTMLElement from '@libs/isHTMLElement';
 
 import variables from '@styles/variables';
 
@@ -551,7 +552,7 @@ function ReceiptCropView({imageUri, onCropChange, initialCrop, isAuthTokenRequir
             <Animated.View
                 style={[styles.flex1, styles.alignItemsCenter, styles.justifyContentCenter, styles.w100]}
                 onLayout={onContainerLayout}
-                ref={(el: ComponentRef<typeof View> | null) => ControlSelection.blockElement(el as HTMLElement | null)}
+                ref={(el: ComponentRef<typeof View> | null) => ControlSelection.blockElement(isHTMLElement(el) ? el : null)}
             >
                 <View style={[styles.flex1, styles.w100]}>
                     {/* eslint-disable-next-line react-native-a11y/has-valid-accessibility-ignores-invert-colors -- Custom Image wrapper does not support this prop. */}
