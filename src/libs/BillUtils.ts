@@ -36,8 +36,9 @@ function shouldHideBillReport(reportType: string | undefined, isBillPayBetaEnabl
 }
 
 /** Bill searches stay hidden from users without the newDotBillPay beta. */
-function shouldHideBillSearch(searchType: string | undefined, isBillPayBetaEnabled: boolean): boolean {
-    return searchType?.toLowerCase() === CONST.SEARCH.DATA_TYPES.BILL && !isBillPayBetaEnabled;
+function shouldHideBillSearch(searchType: string | string[] | undefined, isBillPayBetaEnabled: boolean): boolean {
+    // The search parser returns an array when a query includes more than one type, such as type:expense,invoice.
+    return typeof searchType === 'string' && searchType.toLowerCase() === CONST.SEARCH.DATA_TYPES.BILL && !isBillPayBetaEnabled;
 }
 
 /**

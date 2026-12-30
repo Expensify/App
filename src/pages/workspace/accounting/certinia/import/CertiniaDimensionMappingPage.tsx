@@ -1,6 +1,7 @@
 import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -84,16 +85,19 @@ function CertiniaDimensionMappingPage({
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_CERTINIA_IMPORT.getRoute(policyID));
     };
 
+    const draft = useAccountingSelectionDraft(inputSectionData, updateMapping);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="CertiniaDimensionMappingPage"
-            data={inputSectionData}
+            data={draft.data}
             shouldBeBlocked={!!config?.hasPSA}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.CERTINIA}
-            onSelectRow={updateMapping}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={inputSectionData.find((option) => option.isSelected)?.keyForList}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_CERTINIA_IMPORT.getRoute(policyID))}
             headerTitleAlreadyTranslated={translate('workspace.certinia.import.dimensionMapping', {n: dimensionParamToNumber(dimension)})}

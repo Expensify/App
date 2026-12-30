@@ -1,4 +1,4 @@
-import Text from '@components/Text';
+import HeaderTitle from '@components/HeaderTitle';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -23,7 +23,14 @@ function Title({children, style}: TitleProps) {
     }
 
     if (typeof children === 'string') {
-        return <Text style={[styles.textHeadlineH1, style]}>{children}</Text>;
+        return (
+            <HeaderTitle.Text
+                style={[styles.textHeadlineH1, style]}
+                numberOfLines={0}
+            >
+                {children}
+            </HeaderTitle.Text>
+        );
     }
 
     if (isValidElement(children)) {

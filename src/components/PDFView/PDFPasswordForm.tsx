@@ -13,7 +13,7 @@ import {getBrowser} from '@libs/Browser';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import PDFInfoMessage from './PDFInfoMessage';
@@ -33,11 +33,22 @@ type PDFPasswordFormProps = {
     /** Notify parent that a text field has been focused or blurred */
     onPasswordFieldFocused?: (isFocused: boolean) => void;
 
+    /** Called only for focused password entry, not the information message. Returns cleanup for blur or unlock. */
+    onPasswordEntry?: () => () => void;
+
     /** Should focus to the password input  */
     isFocused: boolean;
 };
 
-function PDFPasswordForm({isFocused, isPasswordInvalid = false, shouldShowLoadingIndicator = false, onSubmit, onPasswordUpdated, onPasswordFieldFocused}: PDFPasswordFormProps) {
+function PDFPasswordForm({
+    isFocused,
+    isPasswordInvalid = false,
+    shouldShowLoadingIndicator = false,
+    onSubmit,
+    onPasswordUpdated,
+    onPasswordFieldFocused,
+    onPasswordEntry,
+}: PDFPasswordFormProps) {
     const styles = useThemeStyles();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {translate} = useLocalize();
@@ -48,6 +59,17 @@ function PDFPasswordForm({isFocused, isPasswordInvalid = false, shouldShowLoadin
     const textInputRef = useRef<BaseTextInputRef>(null);
 
     const focusTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+
+    // Read the latest callback without depending on its identity, so a parent re-render can't release and re-register the entry.
+    const startPasswordEntry = useEffectEvent(() => onPasswordEntry?.());
+
+    useLayoutEffect(() => {
+        if (!isFocused || !shouldShowForm) {
+            return;
+        }
+
+        return startPasswordEntry();
+    }, [isFocused, shouldShowForm]);
 
     let errorText;
     if (isPasswordInvalid) {
