@@ -42,12 +42,13 @@ import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import useNetwork from '@hooks/useNetwork';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import {useReportNames} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useReportNames} from '@hooks/useReportNames';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRestrictedActionPolicyID from '@hooks/useRestrictedActionPolicyID';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
@@ -308,7 +309,7 @@ function MoneyRequestView({
     const allTransactionViolations = useAllTransactionViolations(transaction?.transactionID);
     // Read once here and handed to every field that saves in place, rather than once per field.
     const updateParams = useMoneyRequestUpdateParams(transaction?.transactionID, transactionThreadReport);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const currentUserAccountIDParam = currentUserPersonalDetails.accountID;
@@ -608,7 +609,8 @@ function MoneyRequestView({
     } else if (transactionVendor?.externalID) {
         transactionVendorName = transactionVendor.externalID;
     }
-    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice;
+    const shouldShowVendor =
+        hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice && !isTrackExpense;
 
     const transactionTripID = transaction?.comment?.tripID;
     const [tripRoomReportID] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
@@ -1892,6 +1894,9 @@ function MoneyRequestView({
                     policyCategories={policyCategories}
                     policyTags={reportPolicyTags}
                     visibleAttendeeCount={shouldShowAttendees ? transactionAttendees.length : 0}
+                    shouldShowCategory={!!shouldShowCategory}
+                    shouldShowTag={!!shouldShowTag}
+                    shouldShowTax={shouldShowTax}
                     isVendorColumnAvailable={hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING))}
                 />
             )}

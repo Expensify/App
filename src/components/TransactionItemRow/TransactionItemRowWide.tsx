@@ -148,6 +148,7 @@ function TransactionItemRowWide({
     canEditCategory,
     canEditAmount,
     canEditTag,
+    draftTransactionID,
     bgActiveStyles,
     merchant,
     description,
@@ -469,6 +470,7 @@ function TransactionItemRowWide({
                             shouldUseNarrowLayout={false}
                             canEdit={canEditMerchant}
                             onSave={onEditMerchant}
+                            draftTransactionID={draftTransactionID}
                         />
                     </View>
                 );
@@ -494,6 +496,7 @@ function TransactionItemRowWide({
                             isDescription
                             canEdit={canEditDescription}
                             onSave={onEditDescription}
+                            draftTransactionID={draftTransactionID}
                         />
                     </View>
                 );

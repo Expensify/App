@@ -1,0 +1,13 @@
+diff --git a/node_modules/react-native-web/dist/modules/usePressEvents/PressResponder.js b/node_modules/react-native-web/dist/modules/usePressEvents/PressResponder.js
+index 583bc13..83ea7d5 100644
+--- a/node_modules/react-native-web/dist/modules/usePressEvents/PressResponder.js
++++ b/node_modules/react-native-web/dist/modules/usePressEvents/PressResponder.js
+@@ -208,7 +208,7 @@ var PressResponder = class {
+ 				end(event);
+ 				document.removeEventListener("keyup", keyupHandler);
+ 				const elementType = getElementType(target);
+-				const isNativeInteractiveElement = elementType === "a" || elementType === "button" || elementType === "input" || elementType === "select" || elementType === "textarea";
++				const isNativeInteractiveElement = getElementRole(target) === "link" || elementType === "a" || elementType === "button" || elementType === "input" || elementType === "select" || elementType === "textarea";
+ 				const isActiveElement = this._responderElement === target;
+ 				if (onPress != null && !isNativeInteractiveElement && isActiveElement) {
+ 					onPress(event);

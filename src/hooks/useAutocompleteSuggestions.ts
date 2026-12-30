@@ -27,8 +27,8 @@ import {getDatePresets, getHasOptionAvailability, getHasOptions} from '@libs/Sea
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardFeeds, CardList, PersonalDetailsList, Policy} from '@src/types/onyx';
-import type {ReportAttributesDerivedValue, VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {CardFeeds, CardList, PersonalDetailsList, Policy, VisibleReportActions} from '@src/types/onyx';
+import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Icon} from '@src/types/onyx/OnyxCommon';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
@@ -67,10 +67,12 @@ type UseAutocompleteSuggestionsParams = {
     isDefaultRoomsBetaEnabled: boolean;
     /** Trip searches return trip rooms with the TravelApproval beta, which have their own statuses and no group-by */
     isTravelApprovalBetaEnabled: boolean;
+    /** Bill searches stay hidden without the newDotBillPay beta, so `type:bill` is only suggested when enabled */
+    isBillPayBetaEnabled?: boolean;
     countryCode: OnyxEntry<number>;
     loginList: OnyxEntry<Record<string, unknown>>;
     policies: NonNullable<OnyxCollection<Policy>>;
-    visibleReportActionsData?: VisibleReportActionsDerivedValue;
+    visibleReportActionsData?: VisibleReportActions;
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     currentUserAccountID: number;
     currentUserEmail: string;
@@ -98,6 +100,7 @@ const TRANSACTION_STATUS_FRIENDLY_VALUES = Object.values(CONST.SEARCH.TRANSACTIO
 const WITHDRAWAL_TYPE_VALUES = Object.values(CONST.SEARCH.WITHDRAWAL_TYPE);
 const WITHDRAWAL_STATUS_VALUES = Object.values(CONST.SEARCH.SETTLEMENT_STATUS);
 const PAID_STATUS_VALUES = Object.values(CONST.SEARCH.PAID_STATUS);
+const APPROVAL_CHANGE_VALUES = Object.values(CONST.SEARCH.APPROVAL_CHANGE);
 const BOOLEAN_VALUES = Object.values(CONST.SEARCH.BOOLEAN);
 const ACTION_FILTER_VALUES = Object.values(CONST.SEARCH.ACTION_FILTERS);
 const IS_VALUES_LIST = Object.values(CONST.SEARCH.IS_VALUES);
@@ -156,6 +159,7 @@ function useAutocompleteSuggestions({
     draftComments,
     isDefaultRoomsBetaEnabled,
     isTravelApprovalBetaEnabled,
+    isBillPayBetaEnabled = false,
     countryCode,
     loginList,
     policies,
@@ -432,7 +436,13 @@ function useAutocompleteSuggestions({
             });
         }
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE: {
-            const filteredTypes = DATA_TYPE_VALUES.filter((type) => type.toLowerCase().includes(autocompleteValue.toLowerCase()) && !alreadyAutocompletedKeys.has(type.toLowerCase())).sort();
+            const lowerAutocompleteValue = autocompleteValue.toLowerCase();
+            const filteredTypes = DATA_TYPE_VALUES.filter(
+                (type) =>
+                    (isBillPayBetaEnabled || type !== CONST.SEARCH.DATA_TYPES.BILL) &&
+                    type.toLowerCase().includes(lowerAutocompleteValue) &&
+                    !alreadyAutocompletedKeys.has(type.toLowerCase()),
+            ).sort();
 
             return filteredTypes.map((type) => ({filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.TYPE, text: type}));
         }
@@ -586,6 +596,15 @@ function useAutocompleteSuggestions({
             return filteredPaidStatuses.map((paidStatus) => ({
                 filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.PAID_STATUS,
                 text: paidStatus,
+            }));
+        }
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE: {
+            const searchValue = autocompleteValue.toLowerCase();
+            const filteredApprovalChanges = APPROVAL_CHANGE_VALUES.filter((approvalChange) => approvalChange.includes(searchValue) && !alreadyAutocompletedKeys.has(approvalChange)).sort();
+
+            return filteredApprovalChanges.map((approvalChange) => ({
+                filterKey: CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.APPROVAL_CHANGE,
+                text: approvalChange,
             }));
         }
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.FEED: {

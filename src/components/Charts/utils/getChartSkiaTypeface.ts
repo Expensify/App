@@ -12,6 +12,7 @@ import type {ChartLabelFontWeight} from './normalizeChartFontWeight';
 
 import CHART_TYPEFACE_SAME_FAMILY_FALLBACKS, {CHART_TYPEFACE_GLYPH_FALLBACKS} from './chartTypefaceFallbacks';
 import normalizeChartFontWeight from './normalizeChartFontWeight';
+import typefaceCanRenderText from './typefaceCanRenderText';
 
 type ChartLabelFontStyle = 'normal' | 'italic';
 
@@ -45,25 +46,6 @@ function getChartSkiaTypefaceKey(fontFamily: string | undefined, fontStyle: Char
         });
 
     return matchingKey ?? 'EXP_NEUE';
-}
-
-// Skip ASCII control characters (e.g. the `\n` line separators callers split on) that have no glyph.
-const FIRST_PRINTABLE_CODE_POINT = 0x20;
-
-function typefaceCanRenderText(typeface: SkTypeface, text: string): boolean {
-    for (const char of text) {
-        const codePoint = char.codePointAt(0);
-
-        if (codePoint === undefined || codePoint < FIRST_PRINTABLE_CODE_POINT) {
-            continue;
-        }
-
-        if (typeface.getGlyphIDs(char).every((glyphID) => glyphID === 0)) {
-            return false;
-        }
-    }
-
-    return true;
 }
 
 /**

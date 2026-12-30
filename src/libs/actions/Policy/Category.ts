@@ -38,11 +38,12 @@ import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {isOptionEnabled} from '@libs/OptionsListUtils';
 // eslint-disable-next-line no-restricted-imports - required categories only apply to Collect and Control, which are the paid group plans
 import {goBackWhenEnableFeature, isPaidGroupPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
-import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
+import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
 import {getFinishOnboardingTaskOnyxData, withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
@@ -817,11 +818,11 @@ async function importPolicyCategories(policyID: string, categories: PolicyCatego
             categories.map((category) => ({
                 name: category.name,
                 enabled: category.enabled,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'GL Code': String(category['GL Code']),
                 ...('maxAmountNoReceipt' in category && {maxAmountNoReceipt: category.maxAmountNoReceipt}),
                 ...('maxAmountNoItemizedReceipt' in category && {maxAmountNoItemizedReceipt: category.maxAmountNoItemizedReceipt}),
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 ...('Payroll Code' in category && {'Payroll Code': String(category['Payroll Code'])}),
                 ...('areCommentsRequired' in category && {areCommentsRequired: category.areCommentsRequired}),
                 ...('commentHint' in category && {commentHint: category.commentHint}),
@@ -992,10 +993,10 @@ function setPolicyCategoryPayrollCode(policyID: string, categoryName: string, pa
                         ...policyCategoryToUpdate,
                         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                         pendingFields: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             'Payroll Code': CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                         },
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         'Payroll Code': payrollCode,
                     },
                 },
@@ -1010,10 +1011,10 @@ function setPolicyCategoryPayrollCode(policyID: string, categoryName: string, pa
                         ...policyCategoryToUpdate,
                         pendingAction: null,
                         pendingFields: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             'Payroll Code': null,
                         },
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         'Payroll Code': payrollCode,
                     },
                 },
@@ -1029,7 +1030,7 @@ function setPolicyCategoryPayrollCode(policyID: string, categoryName: string, pa
                         errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updatePayrollCodeFailureMessage'),
                         pendingAction: null,
                         pendingFields: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             'Payroll Code': null,
                         },
                     },
@@ -1060,10 +1061,10 @@ function setPolicyCategoryGLCode(policyID: string, categoryName: string, glCode:
                         ...policyCategoryToUpdate,
                         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                         pendingFields: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             'GL Code': CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                         },
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         'GL Code': glCode,
                     },
                 },
@@ -1078,10 +1079,10 @@ function setPolicyCategoryGLCode(policyID: string, categoryName: string, glCode:
                         ...policyCategoryToUpdate,
                         pendingAction: null,
                         pendingFields: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             'GL Code': null,
                         },
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         'GL Code': glCode,
                     },
                 },
@@ -1097,7 +1098,7 @@ function setPolicyCategoryGLCode(policyID: string, categoryName: string, glCode:
                         errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateGLCodeFailureMessage'),
                         pendingAction: null,
                         pendingFields: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             'GL Code': null,
                         },
                     },
@@ -1577,10 +1578,7 @@ function downloadCategoriesCSV(policyID: string, onDownloadFailed: () => void, t
 
     const fileName = 'Categories.csv';
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_CATEGORIES_CSV}), finalParameters);
 
     fileDownload(translate, ApiUtils.getCommandURL({command: WRITE_COMMANDS.EXPORT_CATEGORIES_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }

@@ -55,7 +55,7 @@ import {getSearchParamFromPath} from '@libs/Url';
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
 import {updateGeneralSettings as updatePolicyGeneralSettings} from '@userActions/Policy/Policy';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -179,8 +179,9 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
 
     // Only show error indicator if we have settlement account errors
     const hasSettlementAccountError = !!settlementAccountErrors;
-    const hasSettlementFrequencyError = !!cardSettings?.errorFields?.[CONST.TRAVEL.MONTHLY_SETTLEMENT_DATE];
-    const settlementFrequencyErrors = hasSettlementFrequencyError ? cardSettings?.errorFields?.[CONST.TRAVEL.MONTHLY_SETTLEMENT_DATE] : null;
+    // Only the latest error is shown, so the server's specific message replaces the generic one
+    const settlementFrequencyErrors = getLatestErrorField(cardSettings, CONST.TRAVEL.MONTHLY_SETTLEMENT_DATE);
+    const hasSettlementFrequencyError = !isEmptyObject(settlementFrequencyErrors);
     const hasMonthlyLimitError = !!cardSettings?.errorFields?.monthlySpendLimitPerUser;
     const monthlyLimitErrors = hasMonthlyLimitError ? cardSettings?.errorFields?.monthlySpendLimitPerUser : null;
     const formattedMonthlyLimit = convertToDisplayString(travelSettings?.monthlySpendLimitPerUser ?? 0, CONST.CURRENCY.USD);
@@ -454,6 +455,7 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
                 <MenuItemSectionRoot
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.BILLING_SETTLEMENT_ACCOUNT}
                     onPress={canWriteMoreFeatures ? callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_TRAVEL_SETTINGS_ACCOUNT.getRoute(policyID)), session) : undefined}
+                    linkRoute={getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_TRAVEL_SETTINGS_ACCOUNT.getRoute(policyID), session)}
                 >
                     <MenuItem.Row>
                         <MenuItem.Content>
@@ -479,6 +481,7 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
                 <MenuItemSectionRoot
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.BILLING_SETTLEMENT_FREQUENCY}
                     onPress={canWriteMoreFeatures ? callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_TRAVEL_SETTINGS_FREQUENCY.getRoute(policyID)), session) : undefined}
+                    linkRoute={getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_TRAVEL_SETTINGS_FREQUENCY.getRoute(policyID), session)}
                 >
                     <MenuItemField.Row
                         name={translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.settlementFrequencyLabel')}
@@ -499,6 +502,7 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
                 <MenuItemSectionRoot
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TRAVEL.BILLING_MONTHLY_LIMIT}
                     onPress={canWriteMoreFeatures ? callIfAuthenticated(() => Navigation.navigate(ROUTES.WORKSPACE_TRAVEL_SETTINGS_MONTHLY_LIMIT.getRoute(policyID)), session) : undefined}
+                    linkRoute={getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_TRAVEL_SETTINGS_MONTHLY_LIMIT.getRoute(policyID), session)}
                 >
                     <MenuItemField.Row
                         name={translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.monthlySpendLimitLabel')}

@@ -10,9 +10,14 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
-import {useReportAttributesByID, useReportNameEntries} from '@hooks/useReportAttributes';
+import {useReportAttributesByID} from '@hooks/useReportAttributes';
+import {useReportNameEntries} from '@hooks/useReportNames';
 import useReportPreviewSenderID from '@hooks/useReportPreviewSenderID';
+import useSortedReportLastAction from '@hooks/useSortedReportLastAction';
+import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
+import {isBillPayHistoryAction, isBillPayHistoryActionType} from '@libs/BillPayReportActionUtils';
+import {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getPolicyReimburserEmail} from '@libs/PolicyPaymentUtils';
 import {getReportActionHtml} from '@libs/ReportActionMessageUtils';
@@ -36,14 +41,16 @@ import {
     isReportPreviewAction,
 } from '@libs/ReportActionsUtils';
 import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
-import {canUserPerformWriteAction as canUserPerformWriteActionUtil, getMentionedReportIDsInDescriptions, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
+import {canUserPerformWriteAction as canUserPerformWriteActionUtil, getMentionedReportIDsInDescriptions, parseMovedTransactionReportIDs, isPolicyExpenseChat} from '@libs/ReportUtils';
 import {getDescription} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import {getMovedReportID} from '@src/libs/ModifiedExpenseMessage';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {getReportType} from '@src/selectors/Report';
+import {getBillPayHistoryActorAccountIDSelector} from '@src/selectors/ReportAction';
+import {isLinkedToBillSelector} from '@src/selectors/ReportNameValuePairs';
 import type {PersonalDetailsList, Report, ReportAction, ReportActions as ReportActionsType} from '@src/types/onyx';
-import type {SortedReportActionsDerivedValue, VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -97,6 +104,8 @@ type OptionRowAccountIDsParams = {
     parentReportAction: OnyxEntry<ReportAction>;
     parentReportActionActorAccountID: number | undefined;
     invoiceChatReceiverAccountID: number | undefined;
+    billProcessorAccountID: number | undefined;
+    billParticipantAccountID: number | undefined;
     lastAction: OnyxEntry<ReportAction>;
     ownLastAction: OnyxEntry<ReportAction>;
     reimburserAccountID: number | undefined;
@@ -108,6 +117,8 @@ function getOptionRowAccountIDs({
     parentReportAction,
     parentReportActionActorAccountID,
     invoiceChatReceiverAccountID,
+    billProcessorAccountID,
+    billParticipantAccountID,
     lastAction,
     ownLastAction,
     reimburserAccountID,
@@ -122,6 +133,8 @@ function getOptionRowAccountIDs({
         parentReportActionActorAccountID,
         invoiceReceiverAccountIDSelector(report),
         invoiceChatReceiverAccountID,
+        billProcessorAccountID,
+        billParticipantAccountID,
         ...getActionAccountIDs(lastAction),
         ...getActionAccountIDs(ownLastAction),
         reimburserAccountID,
@@ -172,7 +185,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const reportAttributes = useReportAttributesByID(reportID);
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`);
-    const [lastOriginalAction] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS, {selector: (data: SortedReportActionsDerivedValue | undefined) => data?.lastActions?.[reportID]});
+    const lastOriginalAction = useSortedReportLastAction(reportID);
     const [draftComment] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${reportID}`);
     const [reportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: optionRowReportMetadataSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -182,31 +195,14 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
 
     const isInvoice = fullReport?.type === CONST.REPORT.TYPE.INVOICE;
     const isIOUReport = fullReport?.type === CONST.REPORT.TYPE.IOU;
-    const visibleActionsSelector = (data: VisibleReportActionsDerivedValue | undefined) => {
-        if (!data) {
-            return undefined;
-        }
-        const result: VisibleReportActionsDerivedValue = {};
-        const reportEntry = data[reportID];
-        if (reportEntry) {
-            result[reportID] = reportEntry;
-        }
-        if (reportAttributes?.oneTransactionThreadReportID) {
-            const txThreadEntry = data[reportAttributes.oneTransactionThreadReportID];
-            if (txThreadEntry) {
-                result[reportAttributes.oneTransactionThreadReportID] = txThreadEntry;
-            }
-        }
-        return result;
-    };
-
     const [oneTransactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportAttributes?.oneTransactionThreadReportID)}`);
     const [transactionThreadReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportAttributes?.oneTransactionThreadReportID)}`);
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS, {selector: visibleActionsSelector});
+    const visibleReportActionsData = useVisibleReportActions(reportID, reportAttributes?.oneTransactionThreadReportID);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(fullReport?.policyID)}`);
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${fullReport?.policyID}`);
     const reimburserAccountID = usePersonalDetailByLogin(getPolicyReimburserEmail(policy), accountIDSelector);
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(fullReport?.parentReportID)}`);
+    const [parentReportType] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(fullReport?.parentReportID)}`, {selector: getReportType});
     const [parentReportInvoiceReceiverPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(fullReport?.parentReportID)}`, {
         selector: invoiceReceiverPolicyIDSelector,
     });
@@ -218,6 +214,13 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const invoiceReceiverPolicyID = parentReportInvoiceReceiverPolicyID ?? invoiceReceiverPolicyIDSelector(fullReport);
     const parentReportAction = fullReport?.parentReportActionID ? parentReportActions?.[fullReport.parentReportActionID] : undefined;
     const parentReportActionActorAccountID = getReportActionActorAccountID(parentReportAction, fullReport, fullReport);
+    // A thread on a bill's creation or submission shows the bill's processor, who is usually not in the thread.
+    const isParentPossibleBillPayHistory = (parentReportType === CONST.REPORT.TYPE.BILL || parentReportType === CONST.REPORT.TYPE.INVOICE) && isBillPayHistoryActionType(parentReportAction);
+    const parentBillProcessorAccountID = isParentPossibleBillPayHistory ? getBillPayHistoryActorAccountIDSelector(parentReportActions) : undefined;
+    const [isParentInvoiceLinkedToBill = false] = useOnyx(
+        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(isParentPossibleBillPayHistory ? fullReport?.parentReportID : undefined)}`,
+        {selector: isLinkedToBillSelector},
+    );
     const isReportArchived = !!reportNameValuePairs?.private_isArchived;
     const canUserPerformWrite = canUserPerformWriteActionUtil(fullReport, isReportArchived);
     const actionsCollection: OnyxCollection<ReportActionsType> = {
@@ -265,12 +268,17 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
     const [movedFromReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.FROM)}`);
     const [movedToReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getMovedReportID(lastAction, CONST.REPORT.MOVE_TYPE.TO)}`);
     const reportNames = useReportNameEntries(reportNameIDs);
+    const isBillPayHistory = isBillPayHistoryAction(lastAction, fullReport, isLinkedToBillSelector(reportNameValuePairs));
+    const billProcessorAccountID = isBillPayHistory ? getBillPayHistoryActorAccountIDSelector(reportActions) : undefined;
+    const billParticipant = isBillPayHistory ? getBillPayHistoryParticipant(fullReport, lastAction, reportActions) : undefined;
     const [personalDetails] = usePersonalDetailsByIDs(
         getOptionRowAccountIDs({
             report: fullReport,
             parentReportAction,
             parentReportActionActorAccountID,
             invoiceChatReceiverAccountID,
+            billProcessorAccountID: billProcessorAccountID ?? parentBillProcessorAccountID,
+            billParticipantAccountID: billParticipant?.accountID,
             lastAction,
             ownLastAction,
             reimburserAccountID,
@@ -296,6 +304,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         ownLastAction?.childReportName,
         lastActionTransaction ? getDescription(lastActionTransaction) : lastActionOriginalMessage?.comment,
         previewTransaction ? getDescription(previewTransaction) : undefined,
+        isPolicyExpenseChat(fullReport) ? policy?.description : undefined,
     ]
         .filter(Boolean)
         .join(' ');
@@ -320,6 +329,9 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
                 reportAttributes,
                 oneTransactionThreadReport,
                 reportNameValuePairs,
+                billProcessorAccountID,
+                billParticipant,
+                isParentInvoiceLinkedToBill,
                 personalDetails: personalDetails ?? EMPTY_PERSONAL_DETAILS,
                 policy,
                 parentReportAction,

@@ -6,6 +6,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -61,6 +62,8 @@ function ZohoBooksExportMethodPage({policy}: WithPolicyConnectionsProps) {
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectAccountingMethod);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -69,10 +72,10 @@ function ZohoBooksExportMethodPage({policy}: WithPolicyConnectionsProps) {
             shouldBeBlocked={shouldBeBlocked}
             displayName="ZohoBooksExportMethodPage"
             title="workspace.zohoBooks.accountingMethods.label"
-            data={data}
+            data={draft.data}
             headerContent={headerContent}
-            onSelectRow={selectAccountingMethod}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={accountingMethod}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS}

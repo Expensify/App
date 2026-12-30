@@ -78,7 +78,7 @@ import {getLeaveWorkspaceConfirmationPrompt} from '@libs/WorkspacesSettingsUtils
 
 import variables from '@styles/variables';
 
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, getLinkRouteIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -657,6 +657,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.NAME}
                             style={[styles.sectionMenuItemTopDescription, shouldUseNarrowLayout && styles.mt3]}
                             onPress={readOnly ? undefined : callIfAuthenticated(onPressName, session)}
+                            linkRoute={getLinkRouteIfAuthenticated(ROUTES.WORKSPACE_OVERVIEW_NAME.getRoute(routePolicyID), session)}
                         >
                             <MenuItem.Row>
                                 <MenuItem.Content>
@@ -720,6 +721,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                         >
                             <MenuItemSectionRoot
                                 onPress={readOnly ? undefined : onPressClientID}
+                                linkRoute={ROUTES.WORKSPACE_OVERVIEW_CLIENT_ID.getRoute(routePolicyID)}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.CLIENT_ID}
                             >
                                 <MenuItemField.Row
@@ -745,6 +747,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                         <View>
                             <MenuItemSectionRoot
                                 onPress={isCurrencyInteractive ? onPressCurrency : undefined}
+                                linkRoute={ROUTES.WORKSPACE_OVERVIEW_CURRENCY.getRoute(routePolicyID)}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.CURRENCY}
                             >
                                 <MenuItemField.Row
@@ -777,6 +780,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                         <View>
                             <MenuItemSectionRoot
                                 onPress={readOnly ? undefined : onPressTimezone}
+                                linkRoute={ROUTES.WORKSPACE_OVERVIEW_TIMEZONE.getRoute(routePolicyID)}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.TIMEZONE}
                             >
                                 <MenuItemField.Row
@@ -794,6 +798,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                             <View>
                                 <MenuItemSectionRoot
                                     onPress={readOnly ? undefined : onPressAddress}
+                                    linkRoute={buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_OVERVIEW_ADDRESS.path)}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.ADDRESS}
                                 >
                                     <MenuItemField.Row
@@ -817,6 +822,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                             <View>
                                 <MenuItemSectionRoot
                                     onPress={onPressPlanType}
+                                    linkRoute={buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_OVERVIEW_PLAN.path)}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.PLAN_TYPE}
                                 >
                                     <MenuItemField.Row
@@ -874,6 +880,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                                 >
                                     <MenuItemSectionRoot
                                         onPress={isEditable ? () => Navigation.navigate(ROUTES.WORKSPACE_OVERVIEW_OFFICE_LOCATION_EDIT.getRoute(routePolicyID, officeID)) : undefined}
+                                        linkRoute={ROUTES.WORKSPACE_OVERVIEW_OFFICE_LOCATION_EDIT.getRoute(routePolicyID, officeID)}
                                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.OFFICE_LOCATION}
                                     >
                                         <MenuItem.Row>
@@ -898,6 +905,7 @@ function WorkspaceOverviewPage({policyDraft, policy: policyProp, route}: Workspa
                         {!readOnly && (
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.WORKSPACE_OVERVIEW_OFFICE_LOCATION_ADD.getRoute(routePolicyID))}
+                                linkRoute={ROUTES.WORKSPACE_OVERVIEW_OFFICE_LOCATION_ADD.getRoute(routePolicyID)}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.ADD_OFFICE_LOCATION}
                             >
                                 <MenuItem.Row>

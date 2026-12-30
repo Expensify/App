@@ -20,12 +20,13 @@ let mockIsConnectionUnverified = false;
 let mockHasAccountingConnection = true;
 let mockSettingsPendingAction: PendingAction | undefined;
 let mockHasSettingsErrors = false;
+let mockIsReconciliationFeedFullySetUp = false;
+let mockAccountingIntegrationData: {onCardReconciliationPagePress?: () => void} | undefined;
 
 jest.mock('@hooks/useCardFeeds', () => () => [undefined]);
 jest.mock('@hooks/useCardsLists', () => () => [undefined]);
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: jest.fn()}));
 jest.mock('@hooks/useEnvironment', () => () => ({environment: 'development'}));
-jest.mock('@hooks/useExpensifyCardFeeds', () => () => ({}));
 jest.mock('@hooks/useHasReusablePoliciesConnectedTo', () => () => false);
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useLocalize', () => () => ({
@@ -38,6 +39,7 @@ jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: mockCanWriteAccounting, showReadOnlyModal: jest.fn()}));
+jest.mock('@hooks/useReconciliationCardFeeds', () => () => ({candidates: [], defaultFundID: 0}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useWorkspaceAccountID', () => () => undefined);
 jest.mock('@libs/AccountingUtils', () => ({
@@ -55,7 +57,7 @@ jest.mock('@libs/actions/connections', () => ({
         mockSyncConnection(...args);
     },
 }));
-jest.mock('@libs/CardUtils', () => ({isExpensifyCardFullySetUp: () => false}));
+jest.mock('@libs/CardUtils', () => ({isReconciliationFeedFullySetUp: () => mockIsReconciliationFeedFullySetUp}));
 jest.mock('@libs/DateUtils', () => ({formatToLongDateInUTC: jest.fn()}));
 jest.mock('@libs/Environment/Environment', () => ({
     getEnvironmentURL: () => Promise.resolve(''),
@@ -87,7 +89,7 @@ jest.mock('@pages/workspace/accounting/certinia/utils', () => ({
     isCertiniaFFAConnection: () => false,
 }));
 jest.mock('@pages/workspace/accounting/utils', () => ({
-    getAccountingIntegrationData: () => undefined,
+    getAccountingIntegrationData: () => mockAccountingIntegrationData,
     getAccountingIntegrationDisplayName: () => '',
     getAvailableAccountingIntegrations: () => jest.requireActual<{default: typeof CONST}>('@src/CONST').default.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES,
     getSynchronizationErrorMessage: () => mockSynchronizationError,
@@ -236,6 +238,8 @@ describe('useConnectedAccountingIntegration', () => {
         mockHasAccountingConnection = true;
         mockSettingsPendingAction = undefined;
         mockHasSettingsErrors = false;
+        mockIsReconciliationFeedFullySetUp = false;
+        mockAccountingIntegrationData = undefined;
     });
 
     describe('Sync now menu item', () => {
@@ -558,14 +562,14 @@ describe('useConnectedAccountingIntegration', () => {
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.COUNT;
         });
 
-        it('should show the Import and Export rows but not the Advanced row', () => {
-            // Given a workspace connected to COUNT, whose Advanced page comes in a later release
+        it('should show the Import, Export and Advanced rows', () => {
+            // Given a workspace connected to COUNT, which now has all three settings pages
 
             // When the connected integration's settings rows are built
             const titles = getSettingsMenuItemTitles(policy);
 
-            // Then Import and Export show, and Advanced stays hidden so admins never open a page that doesn't exist yet
-            expect(titles).toEqual(['workspace.accounting.import', 'workspace.accounting.export']);
+            // Then every row shows, so admins can reach the Advanced settings
+            expect(titles).toEqual(['workspace.accounting.import', 'workspace.accounting.export', 'workspace.accounting.advanced']);
         });
 
         it('should say Reconnect when the COUNT sign-in has expired', () => {
@@ -631,16 +635,14 @@ describe('useConnectedAccountingIntegration', () => {
             mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.ODOO;
         });
 
-        it('should show the Import and Export rows but not the Advanced row', () => {
-            // Given a workspace connected to Odoo, whose Advanced page comes in a later release
+        it('should show the Import, Export and Advanced rows', () => {
+            // Given a workspace connected to Odoo, which now has all three settings pages
 
             // When the connected integration's settings rows are built
             const titles = getSettingsMenuItemTitles(policy);
 
-            // Then Import and Export show, and Advanced stays hidden so admins never open a page that doesn't exist yet
-            expect(titles).toContain('workspace.accounting.import');
-            expect(titles).toContain('workspace.accounting.export');
-            expect(titles).not.toContain('workspace.accounting.advanced');
+            // Then all three rows show, so admins can reach the auto-sync and settlement settings
+            expect(titles).toEqual(expect.arrayContaining(['workspace.accounting.import', 'workspace.accounting.export', 'workspace.accounting.advanced']));
         });
 
         it('should let the admin open the company picker when Odoo has more than one company', () => {
@@ -665,6 +667,35 @@ describe('useConnectedAccountingIntegration', () => {
             // Then the row shows the company without a picker, since there is nothing else to choose
             expect(companyRow?.title).toBe(ODOO_COMPANY_ONE.name);
             expect(companyRow?.onPress).toBeUndefined();
+        });
+    });
+
+    describe('Card reconciliation row', () => {
+        beforeEach(() => {
+            mockConnectedIntegration = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
+            mockAccountingIntegrationData = {onCardReconciliationPagePress: jest.fn()};
+        });
+
+        it('should show when the feed the Card reconciliation page opens on is fully set up', () => {
+            // Given a NetSuite workspace whose default reconciliation feed has a settlement account
+            mockIsReconciliationFeedFullySetUp = true;
+
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(netSuitePolicy);
+
+            // Then the row shows, because the page it opens has a feed to configure
+            expect(titles).toContain('workspace.accounting.cardReconciliation');
+        });
+
+        it('should hide when the Card reconciliation page has no feed it can configure', () => {
+            // Given a NetSuite workspace with no reconciliation feed that is fully set up, such as one linked only to a Travel Billing program
+            mockIsReconciliationFeedFullySetUp = false;
+
+            // When the connected integration's settings rows are built
+            const titles = getSettingsMenuItemTitles(netSuitePolicy);
+
+            // Then the row is hidden, because the page would block itself and show as not found
+            expect(titles).not.toContain('workspace.accounting.cardReconciliation');
         });
     });
 });

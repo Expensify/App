@@ -7,11 +7,12 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 
 import variables from '@styles/variables';
 
+import type {PressEvent, WebElement} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
-import type {GestureResponderEvent, Role, Text, View as ViewType} from 'react-native';
+import type {Role, Text, View as ViewType} from 'react-native';
 
 import React, {useRef} from 'react';
 import {View} from 'react-native';
@@ -22,7 +23,7 @@ import Tooltip from './Tooltip';
 
 type FloatingReceiptButtonProps = WithRequiredSentryLabel & {
     /** Callback to fire on request to toggle the FloatingReceiptButton */
-    onPress: (event: GestureResponderEvent | KeyboardEvent | undefined) => Promise<void>;
+    onPress: (event: PressEvent | undefined) => Promise<void>;
 
     accessibilityLabel: string;
     role: Role;
@@ -32,11 +33,11 @@ function FloatingReceiptButton({onPress, accessibilityLabel, role, sentryLabel}:
     const {successHover, textLight} = useTheme();
     const styles = useThemeStyles();
     const borderRadius = styles.floatingActionButton.borderRadius;
-    const fabPressable = useRef<HTMLDivElement | ComponentRef<typeof ViewType> | ComponentRef<typeof Text> | null>(null);
+    const fabPressable = useRef<WebElement<HTMLDivElement> | ComponentRef<typeof ViewType> | ComponentRef<typeof Text> | null>(null);
     const icons = useMemoizedLazyExpensifyIcons(['ReceiptPlus']);
     const {translate} = useLocalize();
 
-    const toggleFabAction = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const toggleFabAction = (event: PressEvent | undefined) => {
         // Drop focus to avoid blue focus ring.
         fabPressable.current?.blur();
         onPress(event);
