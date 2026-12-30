@@ -1,12 +1,11 @@
 import {openReport} from '@libs/actions/Report';
 import {getReportActionsFromSearchSnapshot} from '@libs/actions/Search';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
-import {isThread} from '@libs/ReportTypeAndStatus';
+import {isReport, isThread} from '@libs/ReportTypeAndStatus';
 import {isSelfDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import type Transaction from '@src/types/onyx/Transaction';
 
@@ -19,10 +18,6 @@ import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import useSelfDMReportID from './useSelfDMReportID';
-
-function isReport(value: unknown): value is Report {
-    return typeof value === 'object' && value !== null && 'reportID' in value && typeof value.reportID === 'string';
-}
 
 function getSelfDMReportIDFromSearchData(searchResultsData: SearchResults['data'] | undefined): string | undefined {
     if (!searchResultsData) {

@@ -1,15 +1,13 @@
 import {useSearchResultsContext} from '@components/Search/SearchContext';
 
+import {isReport} from '@libs/ReportTypeAndStatus';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
-
-function isReport(value: unknown): value is Report {
-    return typeof value === 'object' && value !== null && 'reportID' in value && typeof value.reportID === 'string';
-}
 
 /**
  * Returns all reports, extended with the reports of the current search results when there are any.
