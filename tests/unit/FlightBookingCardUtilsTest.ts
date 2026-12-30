@@ -1,0 +1,302 @@
+import {getDurationInSeconds, getFlightBookingCard, parseFlightBookingCard, parseLocalDateTime} from '@libs/FlightBookingCardUtils';
+
+import CONST from '@src/CONST';
+import type {ReportAction} from '@src/types/onyx';
+
+function buildFlight(overrides: Record<string, unknown> = {}) {
+    return {
+        airline: 'Delta',
+        flightNumber: 'DL 2721',
+        origin: 'SFO',
+        destination: 'SEA',
+        departureTime: '2027-01-14T08:30:00',
+        arrivalTime: '2027-01-14T10:41:00',
+        ...overrides,
+    };
+}
+
+function buildFare(overrides: Record<string, unknown> = {}) {
+    return {
+        fareName: 'Main Cabin',
+        cabin: 'ECONOMY',
+        total: 37200,
+        currency: 'USD',
+        refund: 'Credit refund',
+        change: 'Free changes',
+        carryOn: ['1 carry-on bag'],
+        checkedBags: [],
+        policyViolations: [],
+        isListed: true,
+        ...overrides,
+    };
+}
+
+function buildResults(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        version: 1,
+        type: 'results',
+        legIndex: 0,
+        legCount: 2,
+        itineraries: [
+            {option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H11M', fares: [buildFare()]},
+            {
+                option: 2,
+                flights: [buildFlight({flightNumber: 'UA 2192'}), buildFlight({flightNumber: 'UA 18', origin: 'SEA', destination: 'PDX'})],
+                stops: 1,
+                duration: 'PT4H',
+                fares: [buildFare()],
+            },
+        ],
+        ...overrides,
+    };
+}
+
+function buildCheckout(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        version: 1,
+        type: 'checkout',
+        legs: [
+            {
+                flights: [buildFlight()],
+                stops: 0,
+                duration: 'PT2H11M',
+                fareName: 'Main Cabin',
+                cabin: 'ECONOMY',
+                refund: '',
+                change: 'Free changes',
+                carryOn: [],
+                checkedBags: ['1 checked bag'],
+            },
+        ],
+        policyViolations: [],
+        travelerName: 'Test Tester',
+        card: {name: 'Expensify Card', network: 'Visa', lastFour: '1234', isCompanyCard: true},
+        price: {fare: 40000, taxes: 5200, fees: [{type: 'tripFee', amount: 1500}], total: 46700, currency: 'USD'},
+        ...overrides,
+    };
+}
+
+function buildOutcome(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        version: 1,
+        type: 'outcome',
+        status: 'confirmed',
+        confirmationNumber: 'ABC123',
+        price: {fees: [], total: 46700, currency: 'USD'},
+        ...overrides,
+    };
+}
+
+function buildConciergeComment(flightBooking: unknown, actorAccountID: number = CONST.ACCOUNT_ID.CONCIERGE): ReportAction {
+    return {
+        reportActionID: '1',
+        actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+        actorAccountID,
+        created: '2027-01-01 10:00:00.000',
+        message: [{type: 'COMMENT', html: 'Here are the best flights.', text: 'Here are the best flights.'}],
+        originalMessage: {html: 'Here are the best flights.', whisperedTo: [], flightBooking},
+    };
+}
+
+describe('FlightBookingCardUtils', () => {
+    describe('parseFlightBookingCard', () => {
+        it('reads every card type Concierge sends', () => {
+            // Given well-formed results, checkout and outcome data
+            const results = buildResults({outboundPick: {flights: [buildFlight()], fareName: 'Main Cabin', total: 37200, currency: 'USD'}});
+            const checkout = buildCheckout({previousTotal: 45200});
+            const outcome = buildOutcome({tripName: 'Seattle trip'});
+
+            // When each is parsed
+            // Then each comes back unchanged, since every field it holds is one the card reads
+            expect(parseFlightBookingCard(results)).toEqual(results);
+            expect(parseFlightBookingCard(checkout)).toEqual(checkout);
+            expect(parseFlightBookingCard(outcome)).toEqual(outcome);
+        });
+
+        it('returns a copy, so later changes to the server data cannot reach a card', () => {
+            // Given parsed results
+            const itinerary = {option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare()]};
+            const card = parseFlightBookingCard(buildResults({itineraries: [itinerary]}));
+
+            // When the original data changes
+            itinerary.option = 7;
+
+            // Then the card keeps the values it was checked with
+            expect(card?.type === 'results' && card.itineraries.at(0)?.option).toBe(1);
+        });
+
+        it.each([
+            ['nothing', undefined],
+            ['null', null],
+            ['an array', [buildResults()]],
+            ['a string', 'results'],
+            ['no version', buildResults({version: undefined})],
+            ['a future version', buildResults({version: 2})],
+            ['the version as text', buildResults({version: '1'})],
+            ['an unknown type', buildResults({type: 'seatMap'})],
+        ])('rejects %s', (_, value) => {
+            // Given data that isn't a version 1 card
+            // When it is parsed
+            // Then there is no card, so the message shows as it does today
+            expect(parseFlightBookingCard(value)).toBeUndefined();
+        });
+
+        it.each([
+            ['a top-level key the card does not know', buildResults({searchID: 'abc'})],
+            ['an unknown key on a flight', buildResults({itineraries: [{option: 1, flights: [buildFlight({fareID: 'x'})], stops: 0, duration: 'PT2H', fares: [buildFare()]}]})],
+            ['a booking reference on the payment card', buildCheckout({card: {name: 'Card', network: 'Visa', lastFour: '1234', isCompanyCard: false, bookingRef: 'ref'}})],
+            ['a date of birth on the checkout', buildCheckout({dateOfBirth: '1990-01-01'})],
+        ])('rejects %s', (_, value) => {
+            // Given data with a field the contract leaves out, which may be one that must never reach the client
+            // When it is parsed
+            // Then the whole card is dropped rather than the field silently ignored
+            expect(parseFlightBookingCard(value)).toBeUndefined();
+        });
+
+        it.each([
+            ['negative cents', buildResults({itineraries: [{option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare({total: -1})]}]})],
+            ['fractional cents', buildResults({itineraries: [{option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare({total: 12.5})]}]})],
+            ['a lowercase currency', buildCheckout({price: {fees: [], total: 100, currency: 'usd'}})],
+            [
+                'an airport that is not a code',
+                buildResults({itineraries: [{option: 1, flights: [buildFlight({origin: 'San Francisco'})], stops: 0, duration: 'PT2H', fares: [buildFare()]}]}),
+            ],
+            [
+                'a date that does not exist',
+                buildResults({itineraries: [{option: 1, flights: [buildFlight({departureTime: '2027-02-30T08:30:00'})], stops: 0, duration: 'PT2H', fares: [buildFare()]}]}),
+            ],
+            ['an empty duration', buildResults({itineraries: [{option: 1, flights: [buildFlight()], stops: 0, duration: 'PT', fares: [buildFare()]}]})],
+            ['a leg index past the last leg', buildResults({legIndex: 2})],
+            [
+                'two flights with the same number',
+                buildResults({
+                    itineraries: [
+                        {option: 3, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare()]},
+                        {option: 3, flights: [buildFlight({flightNumber: 'UA 2192'})], stops: 0, duration: 'PT2H', fares: [buildFare()]},
+                    ],
+                }),
+            ],
+            ['an itinerary without fares', buildResults({itineraries: [{option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: []}]})],
+            ['a listed flag that is not a boolean', buildResults({itineraries: [{option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare({isListed: 'yes'})]}]})],
+            [
+                'a fare name that is too long',
+                buildResults({itineraries: [{option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare({fareName: 'x'.repeat(301)})]}]}),
+            ],
+            ['a blank traveler name', buildCheckout({travelerName: '   '})],
+            ['a card number longer than the last four digits', buildCheckout({card: {name: 'Card', network: 'Visa', lastFour: '41111234', isCompanyCard: false}})],
+            ['a booking status the card does not show', buildOutcome({status: 'failed'})],
+        ])('rejects %s', (_, value) => {
+            // Given data with one malformed value
+            // When it is parsed
+            // Then there is no card
+            expect(parseFlightBookingCard(value)).toBeUndefined();
+        });
+
+        it('rejects more flights than a card lists', () => {
+            // Given results with one more itinerary than the cap
+            const itinerary = (option: number) => ({option, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare()]});
+            const atCap = buildResults({itineraries: Array.from({length: 30}, (_, index) => itinerary(index + 1))});
+            const overCap = buildResults({itineraries: Array.from({length: 31}, (_, index) => itinerary(index + 1))});
+
+            // When both are parsed
+            // Then only the one within the cap is a card
+            expect(parseFlightBookingCard(atCap)).toBeDefined();
+            expect(parseFlightBookingCard(overCap)).toBeUndefined();
+        });
+
+        it('accepts a zero total and empty rule text', () => {
+            // Given a fare with a zero total and rules the airline did not state
+            const results = buildResults({itineraries: [{option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare({total: 0, refund: '', change: ''})]}]});
+
+            // When it is parsed
+            // Then it is still a card, since both values are valid
+            expect(parseFlightBookingCard(results)).toBeDefined();
+        });
+    });
+
+    describe('getFlightBookingCard', () => {
+        it('shows a card for Concierge when the beta is on', () => {
+            // Given a Concierge comment with valid flight data
+            const action = buildConciergeComment(buildOutcome());
+
+            // When the traveler is in the beta
+            // Then the comment shows the card
+            expect(getFlightBookingCard(action, true)).toEqual(buildOutcome());
+        });
+
+        it('shows nothing when the beta is off', () => {
+            // Given a Concierge comment with valid flight data
+            const action = buildConciergeComment(buildOutcome());
+
+            // When the traveler is not in the beta
+            // Then the comment shows its text as it does today
+            expect(getFlightBookingCard(action, false)).toBeUndefined();
+        });
+
+        it('shows nothing for a comment from anyone but Concierge', () => {
+            // Given a comment from another account carrying flight data
+            const action = buildConciergeComment(buildOutcome(), 12345);
+
+            // When the traveler is in the beta
+            // Then no card is shown, since only Concierge's own replies can carry one
+            expect(getFlightBookingCard(action, true)).toBeUndefined();
+        });
+
+        it('shows nothing for a Concierge comment without flight data', () => {
+            // Given an ordinary Concierge comment
+            const action = buildConciergeComment(undefined);
+
+            // When the traveler is in the beta
+            // Then the comment shows its text as it does today
+            expect(getFlightBookingCard(action, true)).toBeUndefined();
+        });
+
+        it('shows nothing for an action that is not a comment', () => {
+            // Given another kind of report action with flight data in its original message
+            const action = {...buildConciergeComment(buildOutcome()), actionName: CONST.REPORT.ACTIONS.TYPE.CREATED} as ReportAction;
+
+            // When the traveler is in the beta
+            // Then no card is shown
+            expect(getFlightBookingCard(action, true)).toBeUndefined();
+        });
+    });
+
+    describe('parseLocalDateTime', () => {
+        it('keeps the airport time whatever the offset', () => {
+            // Given the same departure written with and without an offset
+            // When each is read
+            const plain = parseLocalDateTime('2027-01-14T08:30:00');
+            const withOffset = parseLocalDateTime('2027-01-14T08:30:00-08:00');
+
+            // Then both show 8:30 on January 14, the time printed on the ticket
+            for (const date of [plain, withOffset]) {
+                expect(date?.getFullYear()).toBe(2027);
+                expect(date?.getMonth()).toBe(0);
+                expect(date?.getDate()).toBe(14);
+                expect(date?.getHours()).toBe(8);
+                expect(date?.getMinutes()).toBe(30);
+            }
+        });
+    });
+
+    describe('getDurationInSeconds', () => {
+        it.each([
+            ['PT2H11M', 7860],
+            ['PT45M', 2700],
+            ['P1DT2H', 93600],
+            ['PT0S', 0],
+        ])('reads %s', (duration, seconds) => {
+            // Given an ISO 8601 duration
+            // When it is converted
+            // Then it is the right number of seconds
+            expect(getDurationInSeconds(duration)).toBe(seconds);
+        });
+
+        it.each(['', 'P', 'PT', '2h 11m', 'PT2.5H', 'PT-1H'])('rejects %p', (duration) => {
+            // Given text that is not a whole ISO 8601 duration
+            // When it is converted
+            // Then there is no duration
+            expect(getDurationInSeconds(duration)).toBeUndefined();
+        });
+    });
+});

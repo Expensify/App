@@ -201,6 +201,12 @@ type OriginalMessageAddComment = {
 
     /** The AgentZero request ID that produced this comment, surfaced for internal tracing in non-production builds */
     agentZeroRequestID?: string;
+
+    /**
+     * Flight data Concierge attaches to a flight booking reply, shaped like `FlightBookingCard`.
+     * It is typed as unknown because it is only safe to read after `parseFlightBookingCard` has checked it.
+     */
+    flightBooking?: unknown;
 };
 
 /** Model of `actionable mention whisper` report action */
