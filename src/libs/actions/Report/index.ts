@@ -199,14 +199,7 @@ import {
 import {buildOptimisticSnapshotData, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {startSendMessagePhase} from '@libs/telemetry/sendMessageSpans';
-import {
-    getNegatedAmountTransaction,
-    isOnHold,
-    isManualDistanceRequest,
-    isOdometerDistanceRequest,
-    recalculateUnreportedTransactionDetails,
-    shouldClearConvertedAmount,
-} from '@libs/TransactionUtils';
+import {getNegatedAmountTransaction, isOnHold, isManualDistanceRequest, isOdometerDistanceRequest, recalculateUnreportedTransactionDetails} from '@libs/TransactionUtils';
 import {appendParam, getSearchParamFromPath} from '@libs/Url';
 import {buildSecureDownloadURL} from '@libs/UrlUtils';
 import Visibility from '@libs/Visibility';
@@ -308,7 +301,8 @@ import {
     getPolicyChangeReportTotals,
     getPolicyChangeReportTotalsOnyxValues,
     getReportTotalsRollbackValue,
-    hasPolicyChangePriceChanged,
+    getStaleConversionOnyxData,
+    isEveryReportTransactionLoaded,
 } from './PolicyChange';
 import {notifyNewAction} from './reportActionSubscribers';
 
@@ -414,7 +408,7 @@ type OpenReportActionBaseParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
     hasCompletedGuidedSetupFlow: boolean | undefined;
 
     hasReportActions: boolean | undefined;
@@ -2861,7 +2855,7 @@ type CreateTransactionThreadReportParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
     hasCompletedGuidedSetupFlow: boolean | undefined;
 
     conciergeChat: OnyxEntry<Report>;
@@ -8994,7 +8988,7 @@ function convertIOUReportToExpenseReport(
     // The repriced values apply on top of the negated amounts.
     optimisticData.push(...distanceRateOptimisticData);
     successData.push(...distanceRateSuccessData);
-    // The rollback restores the original IOU transactions last, because the repricing rollback holds negated amounts.
+    // The rollback restores the original IOU transactions last, because the repricing and conversion rollbacks hold negated amounts.
     failureData.push(...distanceRateFailureData);
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
@@ -9229,7 +9223,6 @@ function buildOptimisticChangePolicyData({
     optimisticPolicyExpenseChatReport?: Report;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     delegateAccountID: number | undefined;
@@ -9628,51 +9621,23 @@ function buildOptimisticChangePolicyData({
     });
 
     // 6. Invalidate stale conversions after workspace currency changes or expense repricing.
-    // A changed amount or expense currency invalidates convertedAmount even when the expense uses the destination currency.
-    // Unchanged expenses keep conversions that are still valid for the destination.
     const sourceCurrency = report.currency;
     const destinationCurrency = policy.outputCurrency;
-
-    for (const [index, transaction] of updatedReportTransactions.entries()) {
-        const originalTransaction = activeReportTransactions[index];
-        const hasChangedPrice = hasPolicyChangePriceChanged(originalTransaction, transaction);
-        if (!shouldClearConvertedAmount(transaction, sourceCurrency, destinationCurrency) && !hasChangedPrice) {
-            continue;
-        }
-
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                convertedAmount: null,
-            },
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: null,
-            },
-        });
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: originalTransaction.pendingAction ?? null,
-                convertedAmount: originalTransaction.convertedAmount ?? null,
-            },
-        });
-    }
+    const isReportCurrencyChanged = !!sourceCurrency && !!destinationCurrency && sourceCurrency !== destinationCurrency;
+    const staleConversionData = getStaleConversionOnyxData(activeReportTransactions, updatedReportTransactions, isReportCurrencyChanged);
+    optimisticData.push(...staleConversionData.optimisticData);
+    successData.push(...staleConversionData.successData);
+    failureData.push(...staleConversionData.failureData);
 
     // 7. Repricing can change totals even when the report's output currency stays the same.
-    if (destinationCurrency && ((sourceCurrency && sourceCurrency !== destinationCurrency) || hasRepricedTransaction)) {
+    if (destinationCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
         const newTotals = getPolicyChangeReportTotals({
             report,
             originalTransactions: activeReportTransactions,
             updatedTransactions: updatedReportTransactions,
             sourceCurrency,
             destinationCurrency,
+            isEveryTransactionLoaded: isEveryReportTransactionLoaded(report, reportTransactions),
         });
         const {optimisticValue, successValue, failureValue} = getPolicyChangeReportTotalsOnyxValues(report, destinationCurrency, newTotals);
         optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: optimisticValue});
@@ -9751,7 +9716,6 @@ function changeReportPolicy({
     isReportLastVisibleArchived?: boolean;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     delegateAccountID: number | undefined;
@@ -9844,7 +9808,6 @@ function changeReportPolicyAndInviteSubmitter({
     reportActionsList: OnyxCollection<ReportActions>;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;

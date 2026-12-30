@@ -32,7 +32,7 @@ import {createAdminRoom, createExpenseReport, createPolicyExpenseChat, createReg
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import {fakePersonalDetails} from '../utils/LHNTestUtils';
-import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, getCurrencySymbolLocal, translateLocal} from '../utils/TestHelper';
+import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const currentUserLogin = 'lagertha2@vikings.net';
@@ -52,7 +52,6 @@ describe('ReportNameUtils', () => {
             dateFnsLocale: undefined,
             convertToDisplayString,
             convertToDisplayStringWithoutCurrency,
-            getCurrencySymbol: getCurrencySymbolLocal,
             conciergeReportID: undefined,
             report,
             reports,
@@ -448,7 +447,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID: undefined,
                 report,
                 reports: emptyCollections.reports,
@@ -576,7 +574,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID,
                 report: thread,
                 reports: {[`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`]: conciergeDM},
@@ -1081,7 +1078,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID: undefined,
                 report: thread,
                 reports: emptyCollections.reports,
@@ -2906,7 +2902,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID: 'concierge-name-1',
                 report,
                 transactions: undefined,
@@ -2925,7 +2920,6 @@ describe('ReportNameUtils', () => {
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,
-                getCurrencySymbol: getCurrencySymbolLocal,
                 conciergeReportID: 'a-different-report-id',
                 report,
                 transactions: undefined,
