@@ -1,4 +1,4 @@
-import CurrencySelectionList from '@components/CurrencySelectionList';
+import CurrencyConfirmedSelectionList from '@components/CurrencySelectionList/CurrencyConfirmedSelectionList';
 import type {CurrencyListItem} from '@components/CurrencySelectionList/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -152,13 +152,10 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                     title={translate('workspace.editor.currencyInputLabel')}
                     onBackButtonPress={goBack}
                 />
-                <CurrencySelectionList
-                    shouldRequireConfirmation
-                    shouldAllowUnchangedConfirmation={isForcedToChangeCurrency || shouldStartExpensifyCardEnrollment}
+                <CurrencyConfirmedSelectionList
+                    isSelectionChanged={isForcedToChangeCurrency || shouldStartExpensifyCardEnrollment ? () => true : undefined}
                     searchInputLabel={translate('workspace.editor.currencyInputLabel')}
-                    onSelect={(item) => {
-                        onSelectCurrency(item);
-                    }}
+                    onSave={onSelectCurrency}
                     initiallySelectedCurrencyCode={policy?.outputCurrency}
                     addBottomSafeAreaPadding
                 />

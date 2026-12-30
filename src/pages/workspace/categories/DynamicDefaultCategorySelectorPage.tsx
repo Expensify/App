@@ -1,4 +1,4 @@
-import CategoryPicker from '@components/CategoryPicker';
+import CategoryConfirmedPicker from '@components/CategoryPicker/CategoryConfirmedPicker';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {ListItem} from '@components/SelectionList/types';
@@ -65,8 +65,7 @@ function DynamicDefaultCategorySelectorPage({route}: DynamicDefaultCategorySelec
                     title={translate('workspace.common.defaultCategory')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
-                <CategoryPicker
-                    shouldRequireConfirmation
+                <CategoryConfirmedPicker
                     policyID={policyID}
                     selectedCategory={currentCategory}
                     onSubmit={onCategorySelected}

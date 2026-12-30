@@ -1,6 +1,7 @@
 import {act, render} from '@testing-library/react-native';
 
 import CurrencySelectionList from '@components/CurrencySelectionList';
+import CurrencyConfirmedSelectionList from '@components/CurrencySelectionList/CurrencyConfirmedSelectionList';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 
 import type * as ReactNavigation from '@react-navigation/native';
@@ -76,7 +77,13 @@ describe('CurrencySelectionList', () => {
     it('stages repeated choices and saves the final currency even when search hides it', () => {
         // Given a persistent currency editor with USD saved.
         const onSelect = jest.fn();
-        renderCurrencyList({initiallySelectedCurrencyCode: 'USD', onSelect, shouldRequireConfirmation: true});
+        render(
+            <CurrencyConfirmedSelectionList
+                searchInputLabel="Search"
+                initiallySelectedCurrencyCode="USD"
+                onSave={onSelect}
+            />,
+        );
         const choose = (code: string) => {
             const props = mockedSelectionList.mock.lastCall?.[0];
             const row = props?.sections.flatMap((section) => section.data).find((item) => item.keyForList === code);

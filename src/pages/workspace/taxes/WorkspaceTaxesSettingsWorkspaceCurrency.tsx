@@ -1,6 +1,6 @@
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
-import TaxPicker from '@components/TaxPicker';
+import TaxConfirmedPicker from '@components/TaxPicker/TaxConfirmedPicker';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -63,8 +63,7 @@ function WorkspaceTaxesSettingsWorkspaceCurrency({
                 <HeaderWithBackButtonAndTitle title={translate('workspace.taxes.workspaceDefault')} />
 
                 <View style={styles.flex1}>
-                    <TaxPicker
-                        shouldRequireConfirmation
+                    <TaxConfirmedPicker
                         selectedTaxRate={selectedTaxRate}
                         policyID={policyID}
                         onSubmit={submit}

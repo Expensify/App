@@ -1,6 +1,7 @@
 /** Owns confirmation drafts separately from the cached option builders. */
 
 import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
+import type {SelectionDraftSaveResult} from '@hooks/useAccountingSelectionDraft';
 
 import React from 'react';
 
@@ -10,7 +11,7 @@ import SelectionListWithSections from './SelectionList/SelectionListWithSections
 
 type ConfirmedSelectionListWithSectionsProps<T extends ListItem> = Omit<SelectionListWithSectionsProps<T>, 'onSelectRow'> & {
     allData: T[];
-    onSave: (row: T) => void | boolean;
+    onSave: (row: T) => SelectionDraftSaveResult | Promise<SelectionDraftSaveResult>;
     isSelectionChanged?: (row: T) => boolean;
 };
 

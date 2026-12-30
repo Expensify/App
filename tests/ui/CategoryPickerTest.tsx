@@ -1,6 +1,7 @@
 import {act, render} from '@testing-library/react-native';
 
 import CategoryPicker from '@components/CategoryPicker';
+import CategoryConfirmedPicker from '@components/CategoryPicker/CategoryConfirmedPicker';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 
 import useOnyx from '@hooks/useOnyx';
@@ -198,11 +199,10 @@ describe('CategoryPicker', () => {
             mockedUseOnyxWithoutSnapshots.mockReturnValue([false, {status: 'loaded'}]);
             const onSubmit = jest.fn();
             render(
-                <CategoryPicker
+                <CategoryConfirmedPicker
                     policyID={POLICY_ID}
                     selectedCategory="Advertising"
                     onSubmit={onSubmit}
-                    shouldRequireConfirmation
                 />,
             );
             expect(findRow('Advertising')?.isSelected).toBe(true);
@@ -227,6 +227,51 @@ describe('CategoryPicker', () => {
             // Then Benefits is submitted once
             expect(onSubmit).toHaveBeenCalledTimes(1);
             expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({searchText: 'Benefits'}));
+        });
+    });
+
+    describe('with a Save button and nested categories', () => {
+        const listProps = () => jest.mocked(SelectionListWithSections).mock.lastCall?.[0];
+        const rows = () => listProps()?.sections.flatMap((section) => section.data) ?? [];
+        const CHILD = 'Parent: Child';
+        const nestedCategories = Object.fromEntries(['Parent', CHILD].map((name) => [name, makeCategory(name, '')]));
+
+        it('saves the parent category when its child is the saved category', () => {
+            // Given a Save picker where "Parent" and "Parent: Child" are both enabled and the child is saved,
+            // so "Parent" is listed twice: as a disabled heading above the saved child and as a category
+            mockedUseOnyxWithoutSnapshots.mockReturnValue([false, {status: 'loaded'}]);
+            mockedUseOnyx.mockImplementation((key) => [key === `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}` ? nestedCategories : undefined, {status: 'loaded'}]);
+            const onSubmit = jest.fn();
+            render(
+                <CategoryConfirmedPicker
+                    policyID={POLICY_ID}
+                    selectedCategory={CHILD}
+                    onSubmit={onSubmit}
+                />,
+            );
+            expect(
+                rows()
+                    .filter((row) => row.searchText === 'Parent')
+                    .map((row) => !!row.isDisabled),
+            ).toEqual([true, false]);
+
+            // When the admin taps the enabled "Parent" row
+            const parent = rows().find((row) => row.searchText === 'Parent' && !row.isDisabled);
+            if (!parent) {
+                throw new Error('Expected the enabled Parent row');
+            }
+            act(() => listProps()?.onSelectRow(parent));
+
+            // Then only the enabled "Parent" row is ticked and Save is enabled
+            expect(rows().map((row) => `${row.searchText}:${!!row.isDisabled}:${!!row.isSelected}`)).toEqual(['Parent:true:false', 'Parent: Child:false:false', 'Parent:false:true']);
+            expect(listProps()?.confirmButtonOptions?.isDisabled).toBe(false);
+
+            // When the admin presses Save
+            act(() => listProps()?.confirmButtonOptions?.onConfirm?.());
+
+            // Then the parent category is submitted once
+            expect(onSubmit).toHaveBeenCalledTimes(1);
+            expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({searchText: 'Parent', isDisabled: false}));
         });
     });
 

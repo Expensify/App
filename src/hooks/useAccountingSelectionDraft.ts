@@ -7,12 +7,20 @@ import {useRef, useState} from 'react';
 
 import useLocalize from './useLocalize';
 
+/** What onSave reports: false means the save did not go through and can be retried */
+type SelectionDraftSaveResult = void | boolean;
+
 /**
- * Return false from onSave when validation or an upgrade prevents completing the save.
+ * Return false from onSave (or resolve a returned promise with false) when validation, a cancelled warning or an upgrade prevents completing the save.
  * isSelectionChanged is an optional check for pages where tapping the already ticked row is still a change,
  * like clearing a per-card override that equals the default.
  */
-function useAccountingSelectionDraft<T extends ListItem>(data: T[], onSave: (row: T) => void | boolean, allData: T[] = data, isSelectionChanged?: (row: T) => boolean) {
+function useAccountingSelectionDraft<T extends ListItem>(
+    data: T[],
+    onSave: (row: T) => SelectionDraftSaveResult | Promise<SelectionDraftSaveResult>,
+    allData: T[] = data,
+    isSelectionChanged?: (row: T) => boolean,
+) {
     const {translate} = useLocalize();
     const [draftKey, setDraftKey] = useState<string>();
     const didSubmit = useRef(false);
@@ -37,7 +45,21 @@ function useAccountingSelectionDraft<T extends ListItem>(data: T[], onSave: (row
         didSubmit.current = true;
         let didSave = false;
         try {
-            didSave = onSave(selectedRow) !== false;
+            const result = onSave(selectedRow);
+            if (result instanceof Promise) {
+                // Stay locked while the save is being decided, then unlock if it did not go through so Save can be pressed again.
+                didSave = true;
+                result.then(
+                    (asyncResult) => {
+                        didSubmit.current = asyncResult !== false;
+                    },
+                    () => {
+                        didSubmit.current = false;
+                    },
+                );
+            } else {
+                didSave = result !== false;
+            }
         } finally {
             // Failed validation and cancelled upgrades must leave the draft available to retry.
             didSubmit.current = didSave;
@@ -57,3 +79,4 @@ function useAccountingSelectionDraft<T extends ListItem>(data: T[], onSave: (row
 }
 
 export default useAccountingSelectionDraft;
+export type {SelectionDraftSaveResult};

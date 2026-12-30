@@ -3,7 +3,7 @@ import {act, render} from '@testing-library/react-native';
 
 import SelectionList from '@components/SelectionList';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
-import TaxPicker from '@components/TaxPicker';
+import TaxConfirmedPicker from '@components/TaxPicker/TaxConfirmedPicker';
 import UnitPicker from '@components/UnitPicker';
 
 import {getTaxRatesSection} from '@libs/TaxOptionsListUtils';
@@ -61,10 +61,9 @@ describe('workspace default confirmation', () => {
         const onSubmit = jest.fn();
         const onDismiss = jest.fn();
         render(
-            <TaxPicker
+            <TaxConfirmedPicker
                 onSubmit={onSubmit}
                 onDismiss={onDismiss}
-                shouldRequireConfirmation
             />,
         );
         act(() => jest.mocked(SelectionListWithSections).mock.lastCall?.[0].textInputOptions?.onChangeText?.('B'));
