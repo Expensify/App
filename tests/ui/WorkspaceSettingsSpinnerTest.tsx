@@ -654,6 +654,36 @@ describe('Workspace settings buttons spinner', () => {
         expect(mockAction).not.toHaveBeenCalled();
     });
 
+    it('Copy settings still copies when the user goes back before the copy has started, and keeps the step they went back to open', async () => {
+        // Given the last step of the copy
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        await openPage(COPY_CASE);
+
+        // When the user confirms and goes back before the copy has started, which can happen on a busy device
+        stopTimers();
+        pressButton(COPY_CASE);
+        await flushPromises();
+        act(() => navigationRef.goBack());
+        await restartTimers();
+
+        // Then the settings are copied, and the panel stays open because the user is on another step of it
+        expect(mockAction).toHaveBeenCalledTimes(1);
+        expect(dismissModalSpy).not.toHaveBeenCalled();
+    });
+
+    it('Copy settings closes the panel after the copy', async () => {
+        // Given the last step of the copy
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        await openPage(COPY_CASE);
+
+        // When the user confirms and stays
+        pressButton(COPY_CASE);
+
+        // Then the panel closes once
+        await waitFor(() => expect(dismissModalSpy).toHaveBeenCalledTimes(1));
+        expect(mockAction).toHaveBeenCalledTimes(1);
+    });
+
     it('Copy settings opens the upgrade step without a spinner when a workspace needs an upgrade', async () => {
         // Given a target workspace on the Collect plan and a setting that needs the Control plan
         const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});

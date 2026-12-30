@@ -29,7 +29,7 @@ import type SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import {useRoute} from '@react-navigation/native';
+import {useNavigation, useRoute} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -37,6 +37,7 @@ import Onyx from 'react-native-onyx';
 function CopyPolicySettingsConfirmPage() {
     const route = useRoute<PlatformStackRouteProp<PolicyCopySettingsNavigatorParamList, typeof SCREENS.POLICY_COPY_SETTINGS.CONFIRM>>();
     const sourcePolicyID = route?.params?.policyID;
+    const navigation = useNavigation();
 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -95,7 +96,10 @@ function CopyPolicySettingsConfirmPage() {
         const copyAndClose = async () => {
             const [allPolicyCategories, allPolicyTags, allRules] = await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY_CATEGORIES, ONYXKEYS.COLLECTION.POLICY_TAGS, ONYXKEYS.COLLECTION.RULE]);
             copyPolicySettings(sourcePolicy, targetPolicies, parts, allPolicyCategories, allPolicyTags, allRules, isOffline);
-            Navigation.dismissModal();
+            // On a busy device the user can go back before this runs, and closing the panel would also close the step they went back to
+            if (navigation.isFocused()) {
+                Navigation.dismissModal();
+            }
         };
         await (startWithLoading ? startWithLoading(copyAndClose) : copyAndClose());
     };
