@@ -11233,7 +11233,7 @@ describe('actions/Report', () => {
     const GUIDED_SETUP_FLAG_CASES: Array<[string, boolean | undefined, boolean, boolean]> = [
         ['sends guided setup data when the caller says the flow is not finished, even though the stored NVP says it is', false, true, true],
         ['skips guided setup data when the caller says the flow is finished, even though the stored NVP says it is not', true, false, false],
-        ['falls back to the stored NVP when the caller passes no flag', undefined, false, true],
+        ['sends guided setup data when the caller passes no flag, even though the stored NVP says the flow is finished', undefined, true, true],
     ];
 
     describe('navigateToAndOpenChildReport', () => {
@@ -11643,7 +11643,7 @@ describe('actions/Report', () => {
                 Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, introSelected, undefined, false, CONCIERGE_CHAT, passedFlag);
                 await waitForBatchedUpdates();
 
-                // Then the thread's OpenReport carries guided setup data only when the flag the caller passed (or the stored one, without it) says the flow is not finished
+                // Then the thread's OpenReport carries guided setup data unless the caller's flag is true, whatever the stored NVP says
                 TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
                 expect(!!getSentGuidedSetupData()).toBe(shouldSendGuidedSetupData);
             });
@@ -12077,7 +12077,7 @@ describe('actions/Report', () => {
                 });
                 await waitForBatchedUpdates();
 
-                // Then the thread's OpenReport carries guided setup data only when the flag the caller passed (or the stored one, without it) says the flow is not finished
+                // Then the thread's OpenReport carries guided setup data unless the caller's flag is true, whatever the stored NVP says
                 TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
                 expect(!!getSentGuidedSetupData()).toBe(shouldSendGuidedSetupData);
             });
@@ -14820,48 +14820,14 @@ describe('actions/Report', () => {
 
         it('should return undefined when user completed guided setup', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-            await waitForBatchedUpdates();
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: true};
 
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, true);
             expect(result).toBeUndefined();
-        });
-
-        it('should return guided setup data when introSelected has a valid choice and onboarding is not completed', async () => {
-            await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
-
-            const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
-
-            expect(result).toBeDefined();
-            expect(result?.guidedSetupData).toBeDefined();
-            expect(result?.optimisticData).toBeDefined();
-            expect(result?.successData).toBeDefined();
-            expect(result?.failureData).toBeDefined();
-        });
-
-        it('should return guided setup data for ADMIN choice', async () => {
-            await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
-
-            const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
-
-            expect(result).toBeDefined();
-            expect(result?.guidedSetupData).toBeDefined();
-            expect(result?.optimisticData).toBeDefined();
-            expect(result?.successData).toBeDefined();
-            expect(result?.failureData).toBeDefined();
         });
 
         it('should return guided setup data for pending invite onboarding when regular guided setup is completed', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-            await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {
                 choice: CONST.ONBOARDING_CHOICES.ADMIN,
@@ -14896,15 +14862,13 @@ describe('actions/Report', () => {
 
         it('should complete regular onboarding for first-time pending invite onboarding', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {
                 choice: CONST.ONBOARDING_CHOICES.ADMIN,
                 inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE,
                 isInviteOnboardingComplete: false,
             };
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, false);
 
             expect(result).toBeDefined();
             expect(result?.optimisticData.find((update) => update.key === ONYXKEYS.NVP_ONBOARDING)?.value).toEqual({hasCompletedGuidedSetupFlow: true});
@@ -14912,12 +14876,10 @@ describe('actions/Report', () => {
 
         it('threads the conciergeChat report into the guided setup onboarding data', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
 
             const conciergeChat: OnyxTypes.Report = {...createRandomReport(777, undefined), reportID: 'concierge-guided-setup-1'};
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.SUBMIT, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, conciergeChat, false, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, conciergeChat, false, false);
 
             expect(result).toBeDefined();
             // The onboarding data must target the threaded Concierge chat, not the deprecated module-level lookup.
@@ -14926,8 +14888,6 @@ describe('actions/Report', () => {
 
         it('should return undefined for completed regular onboarding when invite onboarding is not pending', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-            await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
             const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, true);
@@ -14940,11 +14900,9 @@ describe('actions/Report', () => {
             [false, 'should be undefined'],
         ])('viewTour completedTaskReportActionID when isSelfTourViewed=%s %s', async (isSelfTourViewed) => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.SUBMIT, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, isSelfTourViewed, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, isSelfTourViewed, false);
 
             expect(result).toBeDefined();
             const guidedSetupData = parseGuidedSetupData(result?.guidedSetupData ?? '[]');
@@ -14960,25 +14918,15 @@ describe('actions/Report', () => {
             }
         });
 
-        it('should return undefined when hasCompletedGuidedSetupFlow param is true even if Onyx says false', async () => {
-            await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
-
-            const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, true);
-
-            expect(result).toBeUndefined();
-        });
-
         it('should return guided setup data when hasCompletedGuidedSetupFlow param is false', async () => {
+            // Given a user with a Concierge chat and a pending ADMIN onboarding choice
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
-
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
+
+            // When the caller says the guided setup flow is not completed
             const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, false);
 
+            // Then the guided setup data and its Onyx updates are built
             expect(result).toBeDefined();
             expect(result?.guidedSetupData).toBeDefined();
             expect(result?.optimisticData).toBeDefined();
@@ -14986,18 +14934,19 @@ describe('actions/Report', () => {
             expect(result?.failureData).toBeDefined();
         });
 
-        it('should ignore the onboarding NVP when the hasCompletedGuidedSetupFlow param is undefined', async () => {
-            // Given a user whose onboarding NVP says the guided setup flow is already complete
+        it('should return guided setup data when hasCompletedGuidedSetupFlow param is undefined, even if the stored NVP says completed', async () => {
+            // Given the stored onboarding NVP says the guided setup flow is completed
             await setupUserWithConciergeChat();
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
             await waitForBatchedUpdates();
-
-            // When the caller does not know the flag and passes undefined
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
+
+            // When the caller passes no flag
             const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
 
-            // Then the guided setup data is still built, because only the caller's flag decides it now
+            // Then a missing flag is treated as not completed, so the guided setup data is built
             expect(result).toBeDefined();
+            expect(result?.guidedSetupData).toBeDefined();
         });
 
         describe('when an invited admin reviews workspace settings before opening Concierge', () => {
@@ -15021,11 +14970,9 @@ describe('actions/Report', () => {
             it('should create only the review task already completed', async () => {
                 // Given an invited admin whose guided setup has not run yet
                 await setupUserWithConciergeChat();
-                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-                await waitForBatchedUpdates();
 
                 // When the guided setup runs because the admin saved a workspace setting
-                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined, undefined, true);
+                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, false, undefined, true);
 
                 // Then the review task is created completed, while the admin's other tasks stay open because nothing did them yet
                 const tasks = getGuidedSetupTasks(result?.guidedSetupData);
@@ -15039,11 +14986,9 @@ describe('actions/Report', () => {
             it('should let a later OpenReport send the guided setup again when this one fails', async () => {
                 // Given an invited admin whose guided setup has not run yet
                 await setupUserWithConciergeChat();
-                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-                await waitForBatchedUpdates();
 
                 // When the guided setup data is built
-                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined, undefined, true);
+                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, false, undefined, true);
 
                 // Then a failed request clears the flag it set up front, because a flag left on would block every retry
                 expect(result?.optimisticData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_INTRO_SELECTED, value: {isInviteOnboardingComplete: true}});
@@ -15053,7 +14998,6 @@ describe('actions/Report', () => {
             /** Queues the guided setup offline by opening a chat other than Concierge, as an invited admin would */
             async function queueGuidedSetupFromOtherChat() {
                 await setupUserWithConciergeChat();
-                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
                 await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
                 await waitForBatchedUpdates();
                 Report.openReport({
@@ -15672,7 +15616,6 @@ describe('actions/Report', () => {
         });
 
         it('threads the conciergeChat report into the guided setup data sent with OpenReport', async () => {
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
             const conciergeChat: OnyxTypes.Report = {...createRandomReport(777, undefined), reportID: 'concierge-thread-1'};
             const parentReport: OnyxTypes.Report = {
                 ...createRandomReport(502, undefined),
@@ -15690,7 +15633,7 @@ describe('actions/Report', () => {
 
             Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
-                hasCompletedGuidedSetupFlow: undefined,
+                hasCompletedGuidedSetupFlow: false,
                 conciergeChat,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -15703,6 +15646,42 @@ describe('actions/Report', () => {
             // The optimistic onboarding messages must land in the threaded Concierge chat, not the deprecated module-level lookup.
             const conciergeActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeChat.reportID}`);
             expect(Object.keys(conciergeActions ?? {}).length).toBeGreaterThan(0);
+        });
+
+        it('should send no guided setup data when the user already finished onboarding', async () => {
+            // Given a user who finished regular onboarding, so introSelected has a choice but no invite onboarding is pending
+            const conciergeChat: OnyxTypes.Report = {...createRandomReport(777, undefined), reportID: 'concierge-thread-2'};
+            const parentReport: OnyxTypes.Report = {
+                ...createRandomReport(503, undefined),
+                reportID: '503',
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`, parentReport);
+            await waitForBatchedUpdates();
+            const reportAction: OnyxTypes.ReportAction = {
+                ...createRandomReportAction(8),
+                reportActionID: 'action-8',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            };
+
+            // When they open an expense that has no transaction thread yet
+            Report.createTransactionThreadReport({
+                introSelected: {choice: CONST.ONBOARDING_CHOICES.SUBMIT},
+                hasCompletedGuidedSetupFlow: true,
+                conciergeChat,
+                currentUserLogin: TEST_USER_LOGIN,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                iouReport: parentReport,
+                iouReportAction: reportAction,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the thread's OpenReport carries no guided setup data and Concierge gets no duplicate onboarding tasks
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
+            expect(getSentGuidedSetupData()).toBeNull();
+            const conciergeActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeChat.reportID}`);
+            expect(Object.keys(conciergeActions ?? {})).toHaveLength(0);
         });
 
         it('should resolve participant logins from the passed personalDetails rather than the Onyx personal details list', async () => {
