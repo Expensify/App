@@ -1,5 +1,4 @@
-// Picks the reason the backend would reject a Submit. It lives outside TransactionUtils because it needs
-// hasOnlyHeldExpenses from ReportUtils, and ReportUtils imports TransactionUtils.
+/** Picks the reason the backend would reject a Submit. */
 import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
 
