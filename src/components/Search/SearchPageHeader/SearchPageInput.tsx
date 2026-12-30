@@ -10,7 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {getKeywordQueryWithCurrentSearchContext, getQueryWithUpdatedValues} from '@libs/SearchQueryUtils';
-import {getKeywordQueryForSearchInput, getSearchBoxReportReferences} from '@libs/SearchQueryValueUtils';
+import {getKeywordQueryForSearchInput, isSearchTextReadAsReportID} from '@libs/SearchQueryValueUtils';
 
 import variables from '@styles/variables';
 
@@ -40,15 +40,10 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
     const [textInputValue, setTextInputValue] = useState('');
 
     const keywordFilters = queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)?.filters ?? [];
-    const keywordQuery = [
-        getKeywordQueryForSearchInput(
-            keywordFilters.map((keyword) => keyword.value.toString()),
-            queryJSON.type,
-        ),
-        ...getSearchBoxReportReferences(queryJSON),
-    ]
-        .filter(Boolean)
-        .join(' ');
+    const keywordQuery = getKeywordQueryForSearchInput(
+        keywordFilters.map((keyword) => keyword.value.toString()),
+        queryJSON.type,
+    );
     const [prevKeywordQuery, setPrevKeywordQuery] = useState('');
 
     if (keywordQuery !== prevKeywordQuery) {
@@ -64,6 +59,11 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
 
         if (!updatedQuery) {
             return;
+        }
+
+        // Typed short report references become the Report ID filter, shown as its pill, so the box keeps only keywords
+        if (isSearchTextReadAsReportID(query, queryJSON.type)) {
+            setTextInputValue('');
         }
 
         // A keyword narrows the current search, so it keeps the same search key and any pending default feed.

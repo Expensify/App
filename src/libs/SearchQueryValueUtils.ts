@@ -45,25 +45,28 @@ function isKeywordReadAsReportID(keyword: string, searchType: SearchQueryJSON['t
     );
 }
 
+/** Whether the parser reads text submitted from the search box as a report filter, which it does when every word is a short report reference */
+function isSearchTextReadAsReportID(text: string, searchType: SearchQueryJSON['type'] | undefined) {
+    const words = text.trim().split(/\s+/).filter(Boolean);
+    return words.length > 0 && words.every((word) => isKeywordReadAsReportID(word, searchType));
+}
+
 /**
- * Returns the short report references the search box turned into a report filter. The box shows them and replaces them
- * when it is submitted, so editing or clearing the box changes the report filter too. The box writes back only a
- * report filter it could have made: one clause of positive short references with no keywords, since a reference typed
- * next to unquoted words stays a keyword. Any other report filter is left to the filter pills.
+ * Whether text submitted from the search box replaces the report filter of the search. Text read as a report filter
+ * replaces one clause of positive short references, the kind it makes, since both clauses would have to match and two
+ * different reports match no expense. A Report ID chosen in Filters looks the same, so keywords or an empty box leave
+ * the filter alone. Another clause, such as a `-reportID:` exclusion, makes the filter more than the box could have
+ * typed, so it is kept too.
  */
-function getSearchBoxReportReferences(queryJSON: Pick<SearchQueryJSON, 'type' | 'flatFilters'>): string[] {
-    if (queryJSON.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)) {
-        return [];
+function isReportFilterReplacedByText(text: string, queryJSON: Pick<SearchQueryJSON, 'type' | 'flatFilters'>) {
+    if (!isSearchTextReadAsReportID(text, queryJSON.type)) {
+        return false;
     }
-    // Each reportID clause of a query is its own group, and every clause has to match. The box writes its references
-    // back as one clause that matches any of them, so another clause, such as a `-reportID:` exclusion, stays a pill.
     const reportIDGroups = queryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID);
-    if (reportIDGroups.length !== 1) {
-        return [];
-    }
-    const reportIDFilters = reportIDGroups.at(0)?.filters ?? [];
-    const isOwnedBySearchBox = reportIDFilters.every(({operator, value}) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && isKeywordReadAsReportID(value.toString(), queryJSON.type));
-    return isOwnedBySearchBox ? reportIDFilters.map(({value}) => value.toString()) : [];
+    return (
+        reportIDGroups.length === 1 &&
+        (reportIDGroups.at(0)?.filters ?? []).every(({operator, value}) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && isKeywordReadAsReportID(value.toString(), queryJSON.type))
+    );
 }
 
 /**
@@ -82,4 +85,13 @@ function getKeywordQueryForSearchInput(keywords: string[], searchType: SearchQue
     return keywordQuery;
 }
 
-export {getExcludedViolationsSegment, getKeywordQueryForSearchInput, getSearchBoxReportReferences, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue};
+export {
+    getExcludedViolationsSegment,
+    getKeywordQueryForSearchInput,
+    isKeywordReadAsReportID,
+    isReportFilterReplacedByText,
+    isSearchTextReadAsReportID,
+    sanitizeFilterValue,
+    sanitizeSearchValue,
+    sanitizeTagParentValue,
+};
