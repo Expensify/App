@@ -162,7 +162,7 @@ function release(uri: string) {
         return;
     }
 
-    // Move it to the end of the release order
+    // Moving it to the end makes trimReleasedEntries drop the images released longest ago first
     entries.delete(uri);
     entries.set(uri, entry);
     scheduleTrim();
@@ -208,12 +208,6 @@ async function loadObjectURL(uri: string, headers: Record<string, string> | unde
     entry.isLoading = true;
     const readGeneration = generation;
 
-    // Images showing the fallback for a failed read show nothing again while the file is retried
-    if (entry.hasError) {
-        entry.hasError = false;
-        notify(uri);
-    }
-
     try {
         const blob = await readBlob(uri, headers, readGeneration);
 
@@ -223,6 +217,9 @@ async function loadObjectURL(uri: string, headers: Record<string, string> | unde
         }
         entry.objectURL = URL.createObjectURL(blob);
         entry.size = blob.size;
+
+        // Images showing the fallback for an earlier failed read keep it during the retry, and switch to the file now
+        entry.hasError = false;
     } catch (error) {
         if (error instanceof DOMException && error.name === 'QuotaExceededError') {
             await clearAuthImagesCache();

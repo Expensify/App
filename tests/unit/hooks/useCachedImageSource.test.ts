@@ -128,6 +128,43 @@ describe('useCachedImageSource', () => {
         });
     });
 
+    it('should keep showing the fallback in an image whose read failed while another image with the same URI retries it', async () => {
+        // Given an image whose file could not be read, so it shows the original source
+        jest.spyOn(global, 'fetch').mockResolvedValue(createMockResponse(false));
+        const source: ImageSource = {uri: 'https://example.com/retry.png', headers: MOCK_HEADERS};
+        const first = renderHook(() => useCachedImageSource(source));
+        await waitFor(() => {
+            expect(first.result.current).toBe(source);
+        });
+
+        // When another image with the same URI mounts and retries the read, which is still downloading
+        let resolveFetch: (response: Response) => void = () => {};
+        jest.spyOn(global, 'fetch').mockReturnValue(
+            new Promise<Response>((resolve) => {
+                resolveFetch = resolve;
+            }),
+        );
+        const second = renderHook(() => useCachedImageSource(source));
+        await waitFor(() => {
+            expect(global.fetch).toHaveBeenCalled();
+        });
+
+        // Then the first image keeps its fallback instead of going blank during the retry
+        expect(first.result.current).toBe(source);
+
+        // And when the retry succeeds, both images show the file
+        await act(async () => {
+            resolveFetch(createMockResponse());
+            await Promise.resolve();
+        });
+        await waitFor(() => {
+            expect(first.result.current).toEqual({uri: MOCK_BLOB_URL});
+        });
+        expect(second.result.current).toEqual({uri: MOCK_BLOB_URL});
+        first.unmount();
+        second.unmount();
+    });
+
     it('should clear cache and fall back on QuotaExceededError', async () => {
         const quotaError = new DOMException('Quota exceeded', 'QuotaExceededError');
         mockCacheMatch.mockRejectedValue(quotaError);

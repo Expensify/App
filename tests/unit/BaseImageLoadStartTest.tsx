@@ -20,12 +20,17 @@ jest.mock('@hooks/useCachedImageSource', () => ({
         if (!source?.headers) {
             return source;
         }
+        // A receipt that isn't read yet has no blob URL, so the real hook returns null
+        if (source.uri === PENDING_RECEIPT_URI) {
+            return null;
+        }
         return {uri: `blob:${source.uri}`};
     },
 }));
 
 const RECEIPT_URI = 'https://www.expensify.com/receipts/w_receipt.jpg';
 const OTHER_RECEIPT_URI = 'https://www.expensify.com/receipts/w_other.jpg';
+const PENDING_RECEIPT_URI = 'https://www.expensify.com/receipts/w_pending.jpg';
 
 function authSource(uri: string): ImageSource {
     return {uri, cacheKey: uri, headers: {encryptedAuthToken: 'token'}};
@@ -75,6 +80,22 @@ describe('BaseImage onLoadStart on web', () => {
 
         // Then onLoadStart is called for the new file, which the view loads
         expect(onLoadStart).toHaveBeenCalledTimes(2);
+    });
+
+    it('starts loading as soon as an auth receipt mounts, while its file is still being read', () => {
+        // Given a receipt whose file is still downloading, so it has no blob URL yet
+        const onLoadStart = jest.fn();
+
+        // When it mounts
+        render(
+            <BaseImageWeb
+                source={authSource(PENDING_RECEIPT_URI)}
+                onLoadStart={onLoadStart}
+            />,
+        );
+
+        // Then onLoadStart is called right away, so the caller shows its spinner during the download instead of a blank image
+        expect(onLoadStart).toHaveBeenCalledTimes(1);
     });
 
     it('starts loading again when an image without auth gets a new source object', () => {

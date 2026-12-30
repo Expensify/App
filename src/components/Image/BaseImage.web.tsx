@@ -12,21 +12,17 @@ import React, {useContext, useEffect} from 'react';
 import type {BaseImageProps} from './types';
 
 /**
- * What the view shows. For an auth image this is its blob URL, which stays the same when only the source object is
- * rebuilt, for example with new headers when the app goes offline or back online. It is null while the blob loads.
- * Any other image is identified by its source, as before.
+ * Which file the view shows. An auth image that useCachedImageSource replaces with its shared blob URL is identified by its
+ * URI: that stays the same when only the source object is rebuilt, for example with new headers when the app goes offline
+ * or back online, and it is known while the file is still being read. Any other image is identified by its source, as before.
  */
 function getShownImage(source: BaseImageProps['source'], cachedSource: ImageSource | null | undefined) {
-    if (cachedSource === null) {
-        return null;
-    }
-    if (cachedSource && cachedSource !== source) {
-        return cachedSource.uri;
+    if (cachedSource !== source && typeof source === 'object' && !Array.isArray(source) && source.uri) {
+        return source.uri;
     }
     return source;
 }
 
-// `recyclingKey` is pulled out so it never reaches the spread below: web keeps the key derived from the source.
 function BaseImage({onLoad, onLoadStart, source, cachedUri, style, recyclingKey, ...props}: BaseImageProps) {
     const cachedSource = useCachedImageSource(!cachedUri && typeof source === 'object' && !Array.isArray(source) ? source : undefined);
     const loadableSource = cachedSource !== undefined ? cachedSource : source;
