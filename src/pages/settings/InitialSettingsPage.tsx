@@ -2,7 +2,6 @@ import AccountSwitcher from '@components/AccountSwitcher';
 import AccountSwitcherButton from '@components/AccountSwitcherButton';
 import AccountSwitcherSkeletonView from '@components/AccountSwitcherSkeletonView';
 import DebugTabViewPlaceholder from '@components/Navigation/DebugTabViewPlaceholder';
-import useFlatNavSidebarRowProps from '@components/Navigation/FlatNavigationBar/useFlatNavSidebarRowProps';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
 import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/useTabRootScrollProps';
@@ -64,12 +63,11 @@ function InitialSettingsPage({currentUserPersonalDetails}: InitialSettingsPagePr
     const styles = useThemeStyles();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.SETTINGS);
     const tabRootScrollProps = useTabRootScrollProps(styles.w100);
-    const {isExecuting, singleExecution} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const {translate} = useLocalize();
     const focusedRouteName = useNavigationState((state) => findFocusedRoute(state)?.name);
     const navigation = useNavigation();
     const isDrawnOverTabs = useIsSettingsDrawnOverTabs();
-    const getFlatNavRowProps = useFlatNavSidebarRowProps();
 
     // The tab navigator keeps the full tab history, so going back returns to the tab the user opened Account from.
     // With nothing behind it, as after a deep link or a relaunch, the tab history is reset to Home alone so that going
@@ -134,20 +132,18 @@ function InitialSettingsPage({currentUserPersonalDetails}: InitialSettingsPagePr
                     {translate(menuItemsData.sectionTranslationKey)}
                 </Text>
                 {menuItemsData.items.map((item) => {
-                    const keyTitle = item.translationKey ? translate(item.translationKey) : item.title;
+                    const title = translate(item.translationKey);
                     const isFocused = focusedRouteName ? focusedRouteName === item.screenName : false;
 
                     return (
                         <SettingsMenuItem
-                            key={keyTitle}
+                            key={title}
                             item={item}
-                            keyTitle={keyTitle}
+                            title={title}
                             isFocused={isFocused}
-                            flatNavRowProps={getFlatNavRowProps(isFocused)}
-                            isExecuting={isExecuting}
-                            isScreenFocused={isScreenFocused}
+                            // Single execution already ignores a press while another row's action runs
                             onPress={singleExecution(item.action)}
-                            wrapperStyle={styles.sectionMenuItem(shouldUseNarrowLayout)}
+                            style={styles.sectionMenuItem(shouldUseNarrowLayout)}
                         />
                     );
                 })}

@@ -22,7 +22,6 @@ import type {Icon as TIcon} from '@src/types/onyx/OnyxCommon';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
-import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 /** Settings screens that can be opened as top-level RHP destinations. */
@@ -48,14 +47,8 @@ type MenuData = WithRequiredSentryLabel & {
     /** Route the row opens, so it can render as a link. */
     route?: Route;
 
-    /** External link associated with the row. */
-    link?: string | (() => Promise<string>);
-
-    /** Additional styles applied to the icon. */
-    iconStyles?: StyleProp<ViewStyle>;
-
-    /** Icon used when the primary icon cannot be displayed. */
-    fallbackIcon?: IconAsset;
+    /** URL of an external page the row opens, offered in the context menu and marked with the "opens in a new tab" icon. */
+    link?: string;
 
     /** Whether the row contents should use a horizontal layout. */
     shouldStackHorizontally?: boolean;
@@ -69,23 +62,11 @@ type MenuData = WithRequiredSentryLabel & {
     /** Optional pre-localized row title. */
     title?: string;
 
-    /** Whether to display the trailing icon. */
-    shouldShowRightIcon?: boolean;
-
-    /** Icon displayed at the end of the row. */
-    iconRight?: IconAsset;
-
     /** Text displayed in the row badge. */
     badgeText?: string;
 
-    /** Additional styles applied to the badge. */
-    badgeStyle?: ViewStyle;
-
     /** Whether the badge uses success styling. */
     isBadgeSuccess?: boolean;
-
-    /** Whether the badge uses emphasized styling. */
-    isBadgeStrong?: boolean;
 
     /** Whether the badge uses the condensed layout. */
     isBadgeCondensed?: boolean;

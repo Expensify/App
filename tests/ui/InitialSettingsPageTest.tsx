@@ -15,6 +15,7 @@ import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigati
 import type {SettingsSplitNavigatorParamList} from '@libs/Navigation/types';
 
 import InitialSettingsPage from '@pages/settings/InitialSettingsPage';
+import type {MenuData} from '@pages/settings/useInitialSettingsPageMenuData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -105,32 +106,19 @@ jest.mock('@components/Navigation/TopBarWithLoadingBar', () => {
     return MockTopBarWithLoadingBar;
 });
 
-jest.mock('@components/MenuItem', () => {
+// Each row is drawn from the item it is given, so the tests read the decorations the page asks for
+jest.mock('@pages/settings/SettingsMenuItem', () => {
     const ReactMock = jest.requireActual<typeof React>('react');
     const {Text} = jest.requireActual<typeof ReactNative>('react-native');
-    return ({
-        title,
-        brickRoadIndicator,
-        badgeText,
-        isBadgeSuccess,
-        isBadgeCondensed,
-        onPress,
-    }: {
-        title: string;
-        brickRoadIndicator?: string;
-        badgeText?: string;
-        isBadgeSuccess?: boolean;
-        isBadgeCondensed?: boolean;
-        onPress?: () => void;
-    }) =>
+    return ({item, title, onPress}: {item: MenuData; title: string; onPress?: () => void}) =>
         ReactMock.createElement(
             ReactMock.Fragment,
             null,
-            ReactMock.createElement(Text, {testID: `menu-item-${String(title)}`, onPress}, title),
-            brickRoadIndicator ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-rbr`}, brickRoadIndicator) : null,
-            badgeText ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-badge`}, badgeText) : null,
-            isBadgeSuccess ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-badge-success`}) : null,
-            isBadgeCondensed ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-badge-condensed`}) : null,
+            ReactMock.createElement(Text, {testID: `menu-item-${title}`, onPress}, title),
+            item.brickRoadIndicator ? ReactMock.createElement(Text, {testID: `decoration-${title}-rbr`}, item.brickRoadIndicator) : null,
+            item.badgeText ? ReactMock.createElement(Text, {testID: `decoration-${title}-badge`}, item.badgeText) : null,
+            item.isBadgeSuccess ? ReactMock.createElement(Text, {testID: `decoration-${title}-badge-success`}) : null,
+            item.isBadgeCondensed ? ReactMock.createElement(Text, {testID: `decoration-${title}-badge-condensed`}) : null,
         );
 });
 

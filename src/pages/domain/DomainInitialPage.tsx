@@ -1,9 +1,9 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import HighlightableMenuItem from '@components/HighlightableMenuItem';
+import MenuItem from '@components/MenuItem';
 import AccountAvatarButton from '@components/Navigation/AccountAvatarButton';
-import useFlatNavSidebarRowProps from '@components/Navigation/FlatNavigationBar/useFlatNavSidebarRowProps';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
+import SidebarRowTitle from '@components/Navigation/SidebarRow/SidebarRowTitle';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
 import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/useTabRootScrollProps';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -48,11 +48,10 @@ type DomainInitialPageProps = PlatformStackScreenProps<DomainSplitNavigatorParam
 function DomainInitialPage({route}: DomainInitialPageProps) {
     const icons = useMemoizedLazyExpensifyIcons(DOMAIN_MENU_ICON_NAMES);
     const styles = useThemeStyles();
-    const getFlatNavRowProps = useFlatNavSidebarRowProps();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.WORKSPACES);
     const tabRootScrollProps = useTabRootScrollProps(styles.flexColumn);
     const waitForNavigate = useWaitForNavigation();
-    const {singleExecution, isExecuting} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const activeRoute = useNavigationState((state) => findFocusedRoute(state)?.name);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const menuItemWrapperStyle = styles.sectionMenuItem(shouldUseNarrowLayout);
@@ -134,33 +133,31 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
 
                 <ScrollView {...tabRootScrollProps}>
                     <View style={[styles.pb4, styles.mh3, styles.mt3]}>
-                        {/*
-                            Ideally we should use MenuList component for MenuItems with singleExecution/Navigation actions.
-                            In this case where user can click on menu items, we need to have a check for `isExecuting`. So, we are directly mapping menuItems.
-                        */}
                         {domainMenuItems.map((item) => {
                             const isItemFocused = !!(item.screenName && activeRoute?.startsWith(item.screenName));
-                            const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle, pressedStyle} = getFlatNavRowProps(isItemFocused);
                             return (
-                                <HighlightableMenuItem
-                                    sentryLabel={item.sentryLabel}
+                                <MenuItem.Root
                                     key={item.translationKey}
-                                    disabled={isExecuting && !isItemFocused}
-                                    title={translate(item.translationKey)}
-                                    icon={item.icon}
+                                    isFocused={isItemFocused}
                                     onPress={item.action}
                                     linkRoute={item.route}
-                                    brickRoadIndicator={item.brickRoadIndicator}
-                                    wrapperStyle={[menuItemWrapperStyle, selectedStyle]}
-                                    hoveredStyle={hoveredStyle}
-                                    pressedStyle={pressedStyle}
-                                    shouldShowBasicTitle={shouldShowBasicTitle}
-                                    titleStyle={titleStyle}
-                                    hoveredTitleStyle={hoveredTitleStyle}
-                                    focused={isItemFocused}
-                                    shouldIconUseAutoWidthStyle
-                                    shouldGreyOutWhenDisabled={false}
-                                />
+                                    sentryLabel={item.sentryLabel}
+                                    style={menuItemWrapperStyle}
+                                >
+                                    <MenuItem.Row>
+                                        <MenuItem.Leading>
+                                            <MenuItem.Icon src={item.icon} />
+                                        </MenuItem.Leading>
+                                        <MenuItem.Content>
+                                            <SidebarRowTitle>{translate(item.translationKey)}</SidebarRowTitle>
+                                        </MenuItem.Content>
+                                        {!!item.brickRoadIndicator && (
+                                            <MenuItem.Trailing>
+                                                <MenuItem.BrickRoadIndicator status={item.brickRoadIndicator} />
+                                            </MenuItem.Trailing>
+                                        )}
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
                             );
                         })}
                     </View>

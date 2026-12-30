@@ -2,17 +2,19 @@ import UserAvatar from '@components/Avatar/UserAvatar';
 import WorkspaceAvatar from '@components/Avatar/WorkspaceAvatar';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Header from '@components/Header';
-import HighlightableMenuItem from '@components/HighlightableMenuItem';
+import MenuItem from '@components/MenuItem';
 import AccountAvatarButton from '@components/Navigation/AccountAvatarButton';
-import useFlatNavSidebarRowProps from '@components/Navigation/FlatNavigationBar/useFlatNavSidebarRowProps';
 import NavigationSectionHeader from '@components/Navigation/NavigationSectionHeader';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
+import SidebarRowBadge from '@components/Navigation/SidebarRow/SidebarRowBadge';
+import SidebarRowTitle from '@components/Navigation/SidebarRow/SidebarRowTitle';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
 import useTabRootScrollProps from '@components/Navigation/TabBarBottomContent/useTabRootScrollProps';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import SidePanelButton from '@components/SidePanel/SidePanelButton';
+import EducationalTooltip from '@components/Tooltip/EducationalTooltip';
 
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -71,6 +73,7 @@ import type {WithPolicyAndFullscreenLoadingProps} from './withPolicyAndFullscree
 import useConnectionsMovedTooltip from './connections/useConnectionsMovedTooltip';
 import getWorkspaceMenuItems from './getWorkspaceMenuItems';
 import withPolicyAndFullscreenLoading from './withPolicyAndFullscreenLoading';
+import WorkspaceMenuItemHighlight from './WorkspaceMenuItemHighlight';
 
 type WorkspaceInitialPageProps = WithPolicyAndFullscreenLoadingProps & PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.INITIAL>;
 
@@ -88,7 +91,6 @@ function dismissError(policyID: string | undefined, pendingAction: PendingAction
 function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: WorkspaceInitialPageProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const getFlatNavRowProps = useFlatNavSidebarRowProps();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.WORKSPACES);
     const tabRootScrollProps = useTabRootScrollProps(styles.flexColumn);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -102,7 +104,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
     const isWorkspacesTabFocused = useIsWorkspacesTabFocused();
     const activeRoute = useNavigationState((state) => findFocusedRoute(state)?.name);
     const waitForNavigate = useWaitForNavigation();
-    const {singleExecution, isExecuting} = useSingleExecution();
+    const {singleExecution} = useSingleExecution();
     const wasRendered = useRef(false);
 
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -338,10 +340,6 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                             style={[styles.pb4, styles.mh3, styles.mt3, styles.gap4]}
                             onLayout={handleRevealContentLayout}
                         >
-                            {/*
-                                Ideally we should use MenuList component for MenuItems with singleExecution/Navigation actions.
-                                In this case where user can click on workspace avatar or menu items, we need to have a check for `isExecuting`. So, we are directly mapping menuItems.
-                            */}
                             {workspaceMenuSections.map((section) => (
                                 <View key={section.firstScreenName}>
                                     {!!section.titleKey && (
@@ -352,7 +350,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                                     {section.items.map((item) => {
                                         const isConnectionsItem = item.screenName === SCREENS.WORKSPACE.CONNECTIONS;
                                         const isItemFocused = getItemScreenNames(item).some((screenName) => activeRoute?.startsWith(screenName));
-                                        const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle, pressedStyle} = getFlatNavRowProps(isItemFocused);
+                                        const badgeText = item.badgeTranslationKey ? translate(item.badgeTranslationKey) : item.badgeText;
                                         const onPress = () => {
                                             if (isConnectionsItem) {
                                                 hideConnectionsTooltip();
@@ -360,39 +358,55 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                                             item.action();
                                         };
                                         return (
-                                            <HighlightableMenuItem
+                                            <WorkspaceMenuItemHighlight
                                                 key={item.translationKey}
-                                                disabled={hasPolicyCreationError || (isExecuting && !isItemFocused)}
-                                                interactive={!hasPolicyCreationError}
-                                                title={translate(item.translationKey)}
-                                                icon={item.icon}
-                                                onPress={onPress}
-                                                brickRoadIndicator={item.brickRoadIndicator}
-                                                wrapperStyle={[menuItemWrapperStyle, selectedStyle]}
-                                                hoveredStyle={hoveredStyle}
-                                                pressedStyle={pressedStyle}
-                                                shouldShowBasicTitle={shouldShowBasicTitle}
-                                                titleStyle={titleStyle}
-                                                hoveredTitleStyle={hoveredTitleStyle}
-                                                highlighted={!!item?.highlighted}
-                                                focused={isItemFocused}
-                                                role={CONST.ROLE.TAB}
-                                                linkRoute={item.getRoute()}
-                                                badgeText={item.badgeTranslationKey ? translate(item.badgeTranslationKey) : item.badgeText}
-                                                isBadgeSuccess={item.isBadgeSuccess}
-                                                shouldIconUseAutoWidthStyle
-                                                sentryLabel={item.sentryLabel}
-                                                shouldGreyOutWhenDisabled={hasPolicyCreationError}
-                                                shouldRenderTooltip={isConnectionsItem && shouldShowConnectionsTooltip}
-                                                renderTooltipContent={renderConnectionsTooltip}
-                                                tooltipWrapperStyle={styles.productTrainingTooltipWrapper}
-                                                tooltipAnchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
-                                                onEducationTooltipPress={onPress}
-                                                // The workspace menu is the sidebar, which isn't the navigation-focused screen on wide layouts.
-                                                shouldHideTooltipOnNavigate={false}
-                                                shouldHideOnScroll
-                                                shouldCheckTooltipVisibilityOnFirstDisplay={shouldUseNarrowLayout}
-                                            />
+                                                isHighlighted={!!item?.highlighted}
+                                            >
+                                                <EducationalTooltip
+                                                    shouldRender={isConnectionsItem && shouldShowConnectionsTooltip}
+                                                    renderTooltipContent={renderConnectionsTooltip}
+                                                    wrapperStyle={styles.productTrainingTooltipWrapper}
+                                                    anchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
+                                                    onTooltipPress={onPress}
+                                                    // The workspace menu is the sidebar, which isn't the navigation-focused screen on wide layouts.
+                                                    shouldHideOnNavigate={false}
+                                                    shouldHideOnScroll
+                                                    shouldCheckVisibilityOnFirstDisplay={shouldUseNarrowLayout}
+                                                >
+                                                    {/* The tooltip measures its child with onLayout, which the row does not take */}
+                                                    <View>
+                                                        <MenuItem.Root
+                                                            isDisabled={hasPolicyCreationError}
+                                                            isFocused={isItemFocused}
+                                                            onPress={onPress}
+                                                            linkRoute={item.getRoute()}
+                                                            role={CONST.ROLE.TAB}
+                                                            sentryLabel={item.sentryLabel}
+                                                            style={menuItemWrapperStyle}
+                                                        >
+                                                            <MenuItem.Row>
+                                                                <MenuItem.Leading>
+                                                                    <MenuItem.Icon src={item.icon} />
+                                                                </MenuItem.Leading>
+                                                                <MenuItem.Content>
+                                                                    <SidebarRowTitle>{translate(item.translationKey)}</SidebarRowTitle>
+                                                                </MenuItem.Content>
+                                                                {(!!badgeText || !!item.brickRoadIndicator) && (
+                                                                    <MenuItem.Trailing>
+                                                                        {!!badgeText && (
+                                                                            <SidebarRowBadge
+                                                                                text={badgeText}
+                                                                                success={item.isBadgeSuccess}
+                                                                            />
+                                                                        )}
+                                                                        {!!item.brickRoadIndicator && <MenuItem.BrickRoadIndicator status={item.brickRoadIndicator} />}
+                                                                    </MenuItem.Trailing>
+                                                                )}
+                                                            </MenuItem.Row>
+                                                        </MenuItem.Root>
+                                                    </View>
+                                                </EducationalTooltip>
+                                            </WorkspaceMenuItemHighlight>
                                         );
                                     })}
                                 </View>

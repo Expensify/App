@@ -45,14 +45,13 @@ describe('useFlatNavSidebarRowProps', () => {
         // When a selected row asks for its props
         const rowProps = result.current(true);
 
-        // Then the row matches the bar's selected row, which keeps a bold label in the default text color. Its hover and pressed backgrounds are the bar's too, but MenuItem skips both on a focused row, so it keeps its selected background
+        // Then the row matches the bar's selected row, which keeps a bold label in the default text color. Its hover background is the bar's too
         expect(rowProps).toEqual({
             shouldShowBasicTitle: false,
             titleStyle: undefined,
             hoveredTitleStyle: undefined,
             selectedStyle: MOCK_STYLES.hoveredComponentBG,
             hoveredStyle: MOCK_STYLES.highlightBG,
-            pressedStyle: MOCK_STYLES.highlightBG,
         });
     });
 
@@ -64,14 +63,13 @@ describe('useFlatNavSidebarRowProps', () => {
         // When a row that is not selected asks for its props
         const rowProps = result.current(false);
 
-        // Then the row matches the bar's rows that are not selected, which use regular weight and the supporting text color, and the default text color on hover, and keep the light hover background while pressed instead of the darker default
+        // Then the row matches the bar's rows that are not selected, which use regular weight and the supporting text color, and the default text color on hover
         expect(rowProps).toEqual({
             shouldShowBasicTitle: true,
             titleStyle: MOCK_STYLES.textSupporting,
             hoveredTitleStyle: MOCK_STYLES.themeTextColor,
             selectedStyle: undefined,
             hoveredStyle: MOCK_STYLES.highlightBG,
-            pressedStyle: MOCK_STYLES.highlightBG,
         });
     });
 });

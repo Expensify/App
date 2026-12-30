@@ -1,96 +1,58 @@
 import MenuItem from '@components/MenuItem';
-import type {FlatNavSidebarRowProps} from '@components/Navigation/FlatNavigationBar/useFlatNavSidebarRowProps';
-
-import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
+import SidebarRowBadge from '@components/Navigation/SidebarRow/SidebarRowBadge';
+import SidebarRowTitle from '@components/Navigation/SidebarRow/SidebarRowTitle';
 
 import CONST from '@src/CONST';
 
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 
-import React, {useRef} from 'react';
+import React from 'react';
 
 import type {MenuData} from './useInitialSettingsPageMenuData';
 
 type SettingsMenuItemProps = {
     item: MenuData;
+    title: string;
     isFocused: boolean;
-    keyTitle: string | undefined;
-    isExecuting: boolean;
-    isScreenFocused: boolean;
     onPress: () => void;
-    wrapperStyle: StyleProp<ViewStyle>;
-
-    /** Overrides that give the row the flat navigation bar's look, empty when the bar is not shown */
-    flatNavRowProps: FlatNavSidebarRowProps;
+    style: StyleProp<ViewStyle>;
 };
 
-function SettingsMenuItem({item, isFocused, keyTitle, isExecuting, isScreenFocused, onPress, wrapperStyle, flatNavRowProps}: SettingsMenuItemProps) {
-    const popoverAnchor = useRef(null);
-    const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle, pressedStyle} = flatNavRowProps;
-
-    const onSecondaryInteraction = item.link
-        ? (event: GestureResponderEvent | MouseEvent) => {
-              if (!isScreenFocused) {
-                  return;
-              }
-              const {link} = item;
-              if (typeof link === 'function') {
-                  link()?.then((url) =>
-                      showContextMenu({
-                          type: CONST.CONTEXT_MENU_TYPES.LINK,
-                          event,
-                          selection: url,
-                          contextMenuAnchor: popoverAnchor.current,
-                      }),
-                  );
-              } else if (link) {
-                  showContextMenu({
-                      type: CONST.CONTEXT_MENU_TYPES.LINK,
-                      event,
-                      selection: link,
-                      contextMenuAnchor: popoverAnchor.current,
-                  });
-              }
-          }
-        : undefined;
+function SettingsMenuItem({item, title, isFocused, onPress, style}: SettingsMenuItemProps) {
+    const hasTrailing = !!item.badgeText || !!item.brickRoadIndicator || !!item.link;
 
     return (
-        <MenuItem
-            wrapperStyle={[wrapperStyle, selectedStyle]}
-            hoveredStyle={hoveredStyle}
-            pressedStyle={pressedStyle}
-            shouldShowBasicTitle={shouldShowBasicTitle}
-            titleStyle={titleStyle}
-            hoveredTitleStyle={hoveredTitleStyle}
-            title={keyTitle}
-            icon={item.icon}
-            disabled={isExecuting && !isFocused}
+        <MenuItem.Root
+            isFocused={isFocused}
             onPress={onPress}
             linkRoute={item.route}
-            iconStyles={item.iconStyles}
-            badgeText={item.badgeText}
-            badgeStyle={item.badgeStyle}
-            isBadgeSuccess={item.isBadgeSuccess}
-            isBadgeStrong={item.isBadgeStrong}
-            isBadgeCondensed={item.isBadgeCondensed}
-            fallbackIcon={item.fallbackIcon}
-            brickRoadIndicator={item.brickRoadIndicator}
-            ref={popoverAnchor}
-            shouldBlockSelection={!!item.link}
-            onSecondaryInteraction={onSecondaryInteraction}
-            shouldShowContextMenuHint={!!item.link}
-            focused={isFocused}
             role={CONST.ROLE.TAB}
-            isPaneMenu
             sentryLabel={item.sentryLabel}
-            iconRight={item.iconRight}
-            shouldShowRightIcon={item.shouldShowRightIcon}
-            shouldIconUseAutoWidthStyle
-            shouldGreyOutWhenDisabled={false}
-        />
+            style={style}
+        >
+            <MenuItem.Row>
+                <MenuItem.Leading>
+                    <MenuItem.Icon src={item.icon} />
+                </MenuItem.Leading>
+                <MenuItem.Content>
+                    <SidebarRowTitle>{title}</SidebarRowTitle>
+                </MenuItem.Content>
+                {hasTrailing && (
+                    <MenuItem.Trailing>
+                        {!!item.badgeText && (
+                            <SidebarRowBadge
+                                text={item.badgeText}
+                                success={item.isBadgeSuccess}
+                                isCondensed={item.isBadgeCondensed}
+                            />
+                        )}
+                        {!!item.brickRoadIndicator && <MenuItem.BrickRoadIndicator status={item.brickRoadIndicator} />}
+                        {!!item.link && <MenuItem.ExternalLink link={item.link} />}
+                    </MenuItem.Trailing>
+                )}
+            </MenuItem.Row>
+        </MenuItem.Root>
     );
 }
-
-SettingsMenuItem.displayName = 'SettingsMenuItem';
 
 export default SettingsMenuItem;
