@@ -44,10 +44,10 @@ const defaultSearchInfo: SearchResultsInfo = {
 
 type SortedReports = {
     reportIDs: ReadonlyArray<string | undefined>;
-    loadedOffset: number;
+    answeredOffset: number;
 };
 
-const EMPTY_SORTED_REPORTS: SortedReports = {reportIDs: CONST.EMPTY_ARRAY, loadedOffset: 0};
+const EMPTY_SORTED_REPORTS: SortedReports = {reportIDs: CONST.EMPTY_ARRAY, answeredOffset: 0};
 
 function SearchResultsProvider({children}: SearchResultsProviderProps) {
     const {currentSearchHash, currentSearchKey, currentSearchQueryJSON, suggestedSearches} = useSearchQueryContext();
@@ -93,15 +93,15 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     const [shouldShowFiltersBarLoading, setShouldShowFiltersBarLoading] = useState(false);
     const [lastSearchType, setLastSearchType] = useState<string>();
 
-    const setSortedReportIDs: SearchResultsActionsValue['setSortedReportIDs'] = (newIDs, owner, loadedOffset) => {
+    const setSortedReportIDs: SearchResultsActionsValue['setSortedReportIDs'] = (newIDs, owner, answeredOffset) => {
         sortedReportIDsOwnerRef.current = owner;
         setSortedReports((prev) => {
             // ensure that we don't save the same report IDs unless they are really different
             const hasChanged = prev.reportIDs.length !== newIDs.length || prev.reportIDs.some((id, i) => id !== newIDs.at(i));
-            if (!hasChanged && prev.loadedOffset === loadedOffset) {
+            if (!hasChanged && prev.answeredOffset === answeredOffset) {
                 return prev;
             }
-            return {reportIDs: hasChanged ? newIDs : prev.reportIDs, loadedOffset};
+            return {reportIDs: hasChanged ? newIDs : prev.reportIDs, answeredOffset};
         });
     };
 
@@ -110,7 +110,7 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
             return;
         }
         sortedReportIDsOwnerRef.current = undefined;
-        setSortedReports((prev) => (prev.reportIDs.length === 0 ? prev : {reportIDs: CONST.EMPTY_ARRAY, loadedOffset: prev.loadedOffset}));
+        setSortedReports((prev) => (prev.reportIDs.length === 0 ? prev : {reportIDs: CONST.EMPTY_ARRAY, answeredOffset: prev.answeredOffset}));
     };
 
     // Computed here, not per row: it scans every snapshot key.
@@ -124,7 +124,7 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         currentSearchViolations,
         shouldUseLiveData,
         sortedReportIDs: sortedReports.reportIDs,
-        sortedReportIDsLoadedOffset: sortedReports.loadedOffset,
+        sortedReportIDsAnsweredOffset: sortedReports.answeredOffset,
         nextPageState,
         shouldShowFiltersBarLoading,
         lastSearchType,

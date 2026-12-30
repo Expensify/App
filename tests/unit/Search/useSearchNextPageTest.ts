@@ -92,6 +92,23 @@ describe('useSearchNextPage', () => {
         expect(requestedOffsets()).toEqual([CONST.SEARCH.RESULTS_PAGE_SIZE]);
     });
 
+    it('does not count a snapshot page as answered while its request runs', () => {
+        // Given a snapshot search whose second page request is running, which already moved its offset to that page
+        const {result, rerender} = renderNextPage({
+            searchResults: makeSearchResults({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, isLoading: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}),
+            shouldUseLiveData: false,
+        });
+
+        // When the page is still running
+        // Then only the first page counts as answered, so a list built now is not taken as holding the second page
+        expect(result.current.nextPageState.loadedOffset).toBe(CONST.SEARCH.RESULTS_PAGE_SIZE);
+        expect(result.current.nextPageState.answeredOffset).toBe(0);
+
+        // And once its response lands the second page counts as answered
+        rerender({searchResults: makeSearchResults({offset: CONST.SEARCH.RESULTS_PAGE_SIZE}), shouldUseLiveData: false});
+        expect(result.current.nextPageState.answeredOffset).toBe(CONST.SEARCH.RESULTS_PAGE_SIZE);
+    });
+
     it('does not take the cursor of the previous search', () => {
         // Given a query change where the results still belong to a previous search that loaded three pages
         const {result, rerender} = renderNextPage({

@@ -15,10 +15,17 @@ import React from 'react';
 
 const SEARCH_HASH = 123;
 
-const NEXT_PAGE_STATE: SearchNextPageState = {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE};
+const NEXT_PAGE_STATE: SearchNextPageState = {
+    canLoadNextPage: false,
+    isLoadingNextPage: false,
+    didLastPageFail: false,
+    loadedOffset: 0,
+    answeredOffset: 0,
+    liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE,
+};
 
 let mockSortedReportIDs: ReadonlyArray<string | undefined> = CONST.EMPTY_ARRAY;
-let mockSortedReportIDsLoadedOffset = 0;
+let mockSortedReportIDsAnsweredOffset = 0;
 let mockShouldUseLiveData = false;
 let mockNextPageState = NEXT_PAGE_STATE;
 let mockSearchData: Record<string, unknown> = {};
@@ -29,7 +36,7 @@ jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => ({currentSearchHash: mockCurrentSearchHash}),
     useSearchResultsContext: () => ({
         sortedReportIDs: mockSortedReportIDs,
-        sortedReportIDsLoadedOffset: mockSortedReportIDsLoadedOffset,
+        sortedReportIDsAnsweredOffset: mockSortedReportIDsAnsweredOffset,
         shouldUseLiveData: mockShouldUseLiveData,
         nextPageState: mockNextPageState,
         currentSearchResults: {data: mockSearchData},
@@ -146,7 +153,7 @@ describe('MoneyRequestReportNavigation', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockSortedReportIDs = CONST.EMPTY_ARRAY;
-        mockSortedReportIDsLoadedOffset = 0;
+        mockSortedReportIDsAnsweredOffset = 0;
         mockShouldUseLiveData = false;
         mockNextPageState = NEXT_PAGE_STATE;
         mockSearchData = {};
@@ -266,7 +273,7 @@ describe('MoneyRequestReportNavigation', () => {
     it('opens the report before the open one when a refresh drops its page', () => {
         // Given report 80 of 100 loaded reports is open
         mockSortedReportIDs = reportIDs(1, 100);
-        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE, answeredOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
         const {rerender} = renderNavigation('80');
 
         // When a refresh from the first page leaves only the first 50 reports and the user presses Previous
@@ -347,7 +354,7 @@ describe('MoneyRequestReportNavigation', () => {
     it('keeps the last result when a refetch reports more pages before its shorter list is published', () => {
         // Given the last report of a fully loaded search is open
         mockSortedReportIDs = reportIDs(1, 94);
-        mockNextPageState = {...NEXT_PAGE_STATE, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        mockNextPageState = {...NEXT_PAGE_STATE, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE, answeredOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
         const {rerender} = renderNavigation('94');
         const rerenderNavigation = () =>
             rerender(
@@ -383,7 +390,7 @@ describe('MoneyRequestReportNavigation', () => {
         pressNext();
 
         // When the page lands and reports no more pages, one render before the list holds its reports
-        mockNextPageState = {...NEXT_PAGE_STATE, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        mockNextPageState = {...NEXT_PAGE_STATE, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE, answeredOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
         rerenderNavigation();
         mockSortedReportIDs = reportIDs(1, 94);
         rerenderNavigation();
@@ -435,9 +442,9 @@ describe('MoneyRequestReportNavigation', () => {
         pressNext();
 
         // When that page lands with no reports and the Search list publishes its unchanged rows for it
-        mockNextPageState = {...NEXT_PAGE_STATE, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        mockNextPageState = {...NEXT_PAGE_STATE, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE, answeredOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
         rerenderNavigation();
-        mockSortedReportIDsLoadedOffset = CONST.SEARCH.RESULTS_PAGE_SIZE;
+        mockSortedReportIDsAnsweredOffset = CONST.SEARCH.RESULTS_PAGE_SIZE;
         rerenderNavigation();
 
         // Then Next is disabled and a report that shows up later does not open by itself, because the list already holds that page
@@ -447,12 +454,40 @@ describe('MoneyRequestReportNavigation', () => {
         expect(mockOpenReportInPlace).not.toHaveBeenCalled();
     });
 
+    it('opens the next report once the page it waited for lands and its list is published', () => {
+        // Given a press on Next at the last of 50 loaded reports, after the list published the answered first page
+        mockSortedReportIDs = reportIDs(1, 50);
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true};
+        const {rerender} = renderNavigation('50');
+        const rerenderNavigation = () =>
+            rerender(
+                <MoneyRequestReportNavigation
+                    reportID="50"
+                    shouldDisplayNarrowVersion={false}
+                />,
+            );
+        pressNext();
+
+        // When the request moves the cursor to the next page before its response, then the response lands one render before the list
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, isLoadingNextPage: true, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        rerenderNavigation();
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE, answeredOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        rerenderNavigation();
+        expect(mockOpenReportInPlace).not.toHaveBeenCalled();
+        mockSortedReportIDs = reportIDs(1, 97);
+        mockSortedReportIDsAnsweredOffset = CONST.SEARCH.RESULTS_PAGE_SIZE;
+        rerenderNavigation();
+
+        // Then report 51 opens on that one press, because the list only counts as caught up once it holds the answered page
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('51');
+    });
+
     it('keeps asking for pages after reports leave a live search', () => {
         // Given a to-do search with two pages loaded, where approving a report left 99 rows
         mockShouldUseLiveData = true;
         mockSortedReportIDs = reportIDs(1, 99);
-        mockSortedReportIDsLoadedOffset = CONST.SEARCH.RESULTS_PAGE_SIZE;
-        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
+        mockSortedReportIDsAnsweredOffset = CONST.SEARCH.RESULTS_PAGE_SIZE;
+        mockNextPageState = {...NEXT_PAGE_STATE, canLoadNextPage: true, loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE, answeredOffset: CONST.SEARCH.RESULTS_PAGE_SIZE};
         renderNavigation('99');
 
         // When the user presses Next on the last loaded report

@@ -205,7 +205,7 @@ function Search({
     const {markReportRHPWidth} = useWideRHPActions();
     const {currentSearchHash, currentSearchKey, shouldResetSearchQuery, suggestedSearches} = useSearchQueryContext();
     const {lastSearchType, shouldUseLiveData, nextPageState} = useSearchResultsContext();
-    const {isLoadingNextPage: isLoadingMorePage, didLastPageFail: didLastLivePageFail, loadedOffset, liveRowLimit} = nextPageState;
+    const {isLoadingNextPage: isLoadingMorePage, didLastPageFail: didLastLivePageFail, loadedOffset, answeredOffset, liveRowLimit} = nextPageState;
     // Cached rows can stay visible during a sort, but their cursor and carousel still belong to the previous snapshot.
     const snapshotHash = searchResults?.search?.hash;
     const isShowingPreviousSnapshot = !shouldUseLiveData && snapshotHash !== undefined && snapshotHash !== hash;
@@ -1074,7 +1074,7 @@ function Search({
     const isTask = type === CONST.SEARCH.DATA_TYPES.TASK;
     const canSelectMultiple = !isChat && !isTask && !shouldReturnTripRooms && (!isSmallScreenWidth || isMobileSelectionModeEnabled);
 
-    useSaveSortedReportIDs(type, sortedData, loadedOffset);
+    useSaveSortedReportIDs(type, sortedData, answeredOffset);
 
     useEffect(() => {
         const currentRoute = Navigation.getActiveRouteWithoutParams();

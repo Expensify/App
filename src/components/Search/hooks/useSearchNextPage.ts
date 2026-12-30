@@ -76,8 +76,12 @@ function useSearchNextPage({queryJSON, searchKey, searchResults, shouldUseLiveDa
     // A first-page response replaces the snapshot rather than appending to it, so the next page follows the snapshot's
     // own cursor. Live rows don't come from the snapshot, so live paging follows the pages that answered instead.
     let loadedOffset = answeredLiveOffset;
+    let answeredOffset = answeredLiveOffset;
     if (!shouldUseLiveData) {
-        loadedOffset = didLastPageFail ? Math.max(0, (snapshotOffset ?? 0) - CONST.SEARCH.RESULTS_PAGE_SIZE) : (snapshotOffset ?? 0);
+        const snapshotCursor = snapshotOffset ?? 0;
+        const previousPageOffset = Math.max(0, snapshotCursor - CONST.SEARCH.RESULTS_PAGE_SIZE);
+        loadedOffset = didLastPageFail ? previousPageOffset : snapshotCursor;
+        answeredOffset = didLastPageFail || isSnapshotPending ? previousPageOffset : snapshotCursor;
     }
 
     const loadNextPage = ({rowCount, shouldCalculateTotals = false, shouldRetryFailedPage = true, skipWaitForWrites = false}: LoadNextPageOptions): LoadNextPageResult => {
@@ -134,7 +138,7 @@ function useSearchNextPage({queryJSON, searchKey, searchResults, shouldUseLiveDa
     };
 
     return {
-        nextPageState: {canLoadNextPage: hasMoreResults || didLastPageFail, isLoadingNextPage, didLastPageFail, loadedOffset, liveRowLimit},
+        nextPageState: {canLoadNextPage: hasMoreResults || didLastPageFail, isLoadingNextPage, didLastPageFail, loadedOffset, answeredOffset, liveRowLimit},
         loadNextPage,
     };
 }

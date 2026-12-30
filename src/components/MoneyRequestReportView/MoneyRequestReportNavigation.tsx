@@ -28,13 +28,13 @@ type MoneyRequestReportNavigationProps = {
 };
 
 type MoneyRequestReportNavigationFallbackProps = {
-    loadedOffset: number;
-    onReportsChange: (reportIDs: Array<string | undefined>, loadedOffset: number) => void;
+    answeredOffset: number;
+    onReportsChange: (reportIDs: Array<string | undefined>, answeredOffset: number) => void;
 };
 
 type FallbackReports = {
     reportIDs: Array<string | undefined>;
-    loadedOffset: number;
+    answeredOffset: number;
 };
 
 type LastSeenReport = {
@@ -63,12 +63,12 @@ const isNavigableReportID = (reportID: string | undefined): reportID is string =
 const isSameReportList = (a: Array<string | undefined>, b: Array<string | undefined>): boolean => a.length === b.length && a.every((reportID, index) => reportID === b.at(index));
 
 // Rendered only while no Search list publishes its report IDs, so the subscriptions useSearchSections needs stay unmounted the rest of the time.
-function MoneyRequestReportNavigationFallback({loadedOffset, onReportsChange}: MoneyRequestReportNavigationFallbackProps) {
+function MoneyRequestReportNavigationFallback({answeredOffset, onReportsChange}: MoneyRequestReportNavigationFallbackProps) {
     const {allReports} = useSearchSections();
 
     useEffect(() => {
-        onReportsChange(allReports, loadedOffset);
-    }, [allReports, loadedOffset, onReportsChange]);
+        onReportsChange(allReports, answeredOffset);
+    }, [allReports, answeredOffset, onReportsChange]);
 
     return null;
 }
@@ -81,27 +81,27 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     const [expenseReportSearchHash] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {selector: selectExpenseReportSearchHash});
     const isExpenseReportSearch = expenseReportSearchHash !== undefined;
     const {currentSearchHash} = useSearchQueryContext();
-    const {sortedReportIDs, sortedReportIDsLoadedOffset, nextPageState, currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
+    const {sortedReportIDs, sortedReportIDsAnsweredOffset, nextPageState, currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
     const {loadNextPage} = useSearchResultsActions();
 
-    const [fallbackReports, setFallbackReports] = useState<FallbackReports>({reportIDs: [], loadedOffset: 0});
+    const [fallbackReports, setFallbackReports] = useState<FallbackReports>({reportIDs: [], answeredOffset: 0});
     const shouldUseFallbackReports = sortedReportIDs.length === 0 && expenseReportSearchHash === currentSearchHash;
     const isReportInResults = !!reportID && !!currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-    const saveFallbackReports = (reportIDs: Array<string | undefined>, loadedOffset: number) =>
+    const saveFallbackReports = (reportIDs: Array<string | undefined>, answeredOffset: number) =>
         setFallbackReports((previousReports) => {
             const isSameList = isSameReportList(previousReports.reportIDs, reportIDs);
-            if (isSameList && previousReports.loadedOffset === loadedOffset) {
+            if (isSameList && previousReports.answeredOffset === answeredOffset) {
                 return previousReports;
             }
-            return {reportIDs: isSameList ? previousReports.reportIDs : reportIDs, loadedOffset};
+            return {reportIDs: isSameList ? previousReports.reportIDs : reportIDs, answeredOffset};
         });
     const allReportIDs = shouldUseFallbackReports ? fallbackReports.reportIDs : sortedReportIDs;
-    const listLoadedOffset = shouldUseFallbackReports ? fallbackReports.loadedOffset : sortedReportIDsLoadedOffset;
+    const listAnsweredOffset = shouldUseFallbackReports ? fallbackReports.answeredOffset : sortedReportIDsAnsweredOffset;
     const reports = useFilterPendingDeleteReports(allReportIDs).filter(isNavigableReportID);
 
     // The paging state changes as soon as a page lands, one render before the list built from that page is published.
     const rowCount = allReportIDs.length;
-    const hasListCaughtUp = rowCount > nextPageState.loadedOffset || listLoadedOffset === nextPageState.loadedOffset;
+    const hasListCaughtUp = rowCount > nextPageState.loadedOffset || (listAnsweredOffset === nextPageState.answeredOffset && nextPageState.answeredOffset === nextPageState.loadedOffset);
 
     const liveIndex = reportID ? reports.indexOf(reportID) : -1;
     const [lastSeenReport, setLastSeenReport] = useState<LastSeenReport>({reportID, index: -1, isLastResult: false, previousReportID: undefined, total: 0});
@@ -186,7 +186,7 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
         <>
             {shouldUseFallbackReports && isReportInResults && (
                 <MoneyRequestReportNavigationFallback
-                    loadedOffset={nextPageState.loadedOffset}
+                    answeredOffset={nextPageState.answeredOffset}
                     onReportsChange={saveFallbackReports}
                 />
             )}

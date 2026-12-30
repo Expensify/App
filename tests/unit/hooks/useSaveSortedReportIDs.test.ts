@@ -42,13 +42,13 @@ describe('useSaveSortedReportIDs', () => {
         it('stores the IDs again when a page lands without changing them', () => {
             // Given a list that stored its report IDs for the first page
             const items = makeSearchItems('1', '2');
-            const {rerender} = renderHook(({loadedOffset}: {loadedOffset: number}) => useSaveSortedReportIDs(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, items, loadedOffset), {
-                initialProps: {loadedOffset: 0},
+            const {rerender} = renderHook(({answeredOffset}: {answeredOffset: number}) => useSaveSortedReportIDs(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, items, answeredOffset), {
+                initialProps: {answeredOffset: 0},
             });
             mockSetSortedReportIDs.mockClear();
 
             // When the next page lands with no rows
-            rerender({loadedOffset: CONST.SEARCH.RESULTS_PAGE_SIZE});
+            rerender({answeredOffset: CONST.SEARCH.RESULTS_PAGE_SIZE});
 
             // Then the same IDs are stored for that page, so the report navigation knows the list holds it
             expect(mockSetSortedReportIDs).toHaveBeenCalledWith(['1', '2'], expect.any(String), CONST.SEARCH.RESULTS_PAGE_SIZE);

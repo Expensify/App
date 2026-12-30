@@ -294,7 +294,7 @@ type SearchResultsContextValue = {
     /** Whether we're on a main to-do search and should use live Onyx data instead of snapshots */
     shouldUseLiveData: boolean;
     sortedReportIDs: ReadonlyArray<string | undefined>;
-    sortedReportIDsLoadedOffset: number;
+    sortedReportIDsAnsweredOffset: number;
     nextPageState: SearchNextPageState;
     shouldShowFiltersBarLoading: boolean;
     lastSearchType: string | undefined;
@@ -312,6 +312,9 @@ type SearchNextPageState = {
 
     /** Offset of the last page the results hold */
     loadedOffset: number;
+
+    /** Offset of the last page whose response arrived */
+    answeredOffset: number;
 
     /** Row cap of a live (to-do) search */
     liveRowLimit: number;
@@ -333,7 +336,7 @@ type LoadNextPageOptions = {
 type LoadNextPageResult = {wantedOffset: number | undefined; isRequested: boolean} | undefined;
 
 type SearchResultsActionsValue = {
-    setSortedReportIDs: (ids: ReadonlyArray<string | undefined>, owner: string, loadedOffset: number) => void;
+    setSortedReportIDs: (ids: ReadonlyArray<string | undefined>, owner: string, answeredOffset: number) => void;
     clearSortedReportIDs: (owner: string) => void;
     loadNextPage: (options: LoadNextPageOptions) => LoadNextPageResult;
     setShouldShowFiltersBarLoading: (shouldShow: boolean) => void;

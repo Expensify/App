@@ -51,8 +51,8 @@ const mockSearchStateContext = {
     currentSimilarSearchHash: -1,
     suggestedSearches: createMock<SearchStateContextValue['suggestedSearches']>({}),
     sortedReportIDs: [],
-    sortedReportIDsLoadedOffset: 0,
-    nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE},
+    sortedReportIDsAnsweredOffset: 0,
+    nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, answeredOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE},
     hasSelectedTransactions: false,
 } satisfies SearchStateContextValue;
 

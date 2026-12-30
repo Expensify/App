@@ -52,7 +52,7 @@ function splitState(value: SearchStateContextValue): {
             currentSearchViolations: value.currentSearchViolations,
             shouldUseLiveData: value.shouldUseLiveData,
             sortedReportIDs: value.sortedReportIDs,
-            sortedReportIDsLoadedOffset: value.sortedReportIDsLoadedOffset,
+            sortedReportIDsAnsweredOffset: value.sortedReportIDsAnsweredOffset,
             nextPageState: value.nextPageState,
             shouldShowFiltersBarLoading: value.shouldShowFiltersBarLoading,
             lastSearchType: value.lastSearchType,

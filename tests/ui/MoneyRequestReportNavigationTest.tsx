@@ -22,7 +22,7 @@ jest.mock('@components/Search/SearchContext', () => ({
     useSearchQueryContext: () => ({currentSearchHash: undefined}),
     useSearchResultsContext: () => ({
         sortedReportIDs: ['1', '2', '3'],
-        nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: 50},
+        nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, answeredOffset: 0, liveRowLimit: 50},
         currentSearchResults: undefined,
     }),
     useSearchResultsActions: () => ({loadNextPage: jest.fn()}),

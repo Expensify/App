@@ -27,8 +27,8 @@ function createMockSearchContext(): {state: SearchStateContextValue; actions: Se
         currentSimilarSearchHash: -1,
         suggestedSearches: getSuggestedSearches(),
         sortedReportIDs: [],
-        sortedReportIDsLoadedOffset: 0,
-        nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, liveRowLimit: 50},
+        sortedReportIDsAnsweredOffset: 0,
+        nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, answeredOffset: 0, liveRowLimit: 50},
         hasSelectedTransactions: false,
     };
 

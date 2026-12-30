@@ -11,7 +11,7 @@ import {useEffect, useId} from 'react';
  * Only stores IDs for expense-report searches; clears the context for all other types
  * to force the fallback computation in the navigation header.
  */
-function useSaveSortedReportIDs(type: SearchDataTypes, items: Array<{reportID?: string | undefined}>, loadedOffset: number) {
+function useSaveSortedReportIDs(type: SearchDataTypes, items: Array<{reportID?: string | undefined}>, answeredOffset: number) {
     const {setSortedReportIDs, clearSortedReportIDs} = useSearchResultsActions();
     const owner = useId();
 
@@ -20,14 +20,14 @@ function useSaveSortedReportIDs(type: SearchDataTypes, items: Array<{reportID?: 
         // For all other types (expense, invoice, etc.) the items are transaction-level and share
         // reportIDs, so we clear the context to force the fallback computation in navigation.
         if (type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
-            setSortedReportIDs([], owner, loadedOffset);
+            setSortedReportIDs([], owner, answeredOffset);
             return;
         }
 
         const reportIDs = items.map((item) => item.reportID);
 
-        setSortedReportIDs(reportIDs, owner, loadedOffset);
-    }, [type, items, loadedOffset, owner, setSortedReportIDs]);
+        setSortedReportIDs(reportIDs, owner, answeredOffset);
+    }, [type, items, answeredOffset, owner, setSortedReportIDs]);
 
     useEffect(() => () => clearSortedReportIDs(owner), [owner, clearSortedReportIDs]);
 }
