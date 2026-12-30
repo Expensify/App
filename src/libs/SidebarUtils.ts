@@ -207,7 +207,8 @@ function shouldDisplayReportInLHN({
         isOffline,
         reportAttributes,
     );
-    const isReportInAccessible = report?.errorFields?.notFound;
+    // The server can't find a report that it refused to create, but the user still has to see that error.
+    const isReportInAccessible = report?.errorFields?.notFound && !report.errorFields.createReport;
     if (isOneTransactionThread(report, parentReport, parentReportAction, isOffline)) {
         return {shouldDisplay: false};
     }

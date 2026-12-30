@@ -1567,6 +1567,55 @@ describe('SidebarUtils', () => {
                 // Then the paycheck stays hidden, because the beta only covers bills
                 expect(result).toStrictEqual({shouldDisplay: false});
             });
+
+            const getFailedBillDisplayResult = (errorFields: Report['errorFields']) => {
+                const failedBill: Report = {...billReport, errorFields};
+                return SidebarUtils.shouldDisplayReportInLHN({
+                    policy: undefined,
+                    report: failedBill,
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${failedBill.reportID}`]: failedBill},
+                    currentReportId: undefined,
+                    isInFocusMode: false,
+                    isDefaultRoomsBetaEnabled: false,
+                    isBillPayBetaEnabled: true,
+                    transactionViolations: {},
+                    hasDraftComment: false,
+                    transactions: {},
+                    isOffline: false,
+                    reportAttributes: {
+                        [failedBill.reportID]: {
+                            reportName: '',
+                            isEmpty: true,
+                            brickRoadStatus: CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR,
+                            requiresAttention: false,
+                            reportErrors: getAllReportErrors(failedBill, {}, {}, CURRENT_USER_ACCOUNT_ID, undefined),
+                        },
+                    },
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    hasGuidesEmails: false,
+                    conciergeReportID: undefined,
+                    session: undefined,
+                });
+            };
+
+            it('keeps showing a bill the server refused to create after the server reports it as not found', () => {
+                // Given a bill the server refused to create, and that the user opened, so the server also reported it as not found
+                // When the LHN decides whether to show the bill
+                const result = getFailedBillDisplayResult({createReport: {'1': 'The bill was refused'}, notFound: {'2': 'Report not found'}});
+
+                // Then the bill still shows, because its row is how the user learns that the bill wasn't created
+                expect(result).toStrictEqual({shouldDisplay: true, hasErrorsOtherThanFailedReceipt: true});
+            });
+
+            it('hides a bill with another error after the server reports it as not found', () => {
+                // Given a bill that the server did create, with an unrelated error, and that the user can no longer access
+                // When the LHN decides whether to show the bill
+                const result = getFailedBillDisplayResult({export: {'1': 'The export failed'}, notFound: {'2': 'Report not found'}});
+
+                // Then the bill is hidden, because the user can't open it to resolve the error
+                expect(result).toStrictEqual({shouldDisplay: false});
+            });
         });
 
         it('accepts isOffline=true without error', () => {
