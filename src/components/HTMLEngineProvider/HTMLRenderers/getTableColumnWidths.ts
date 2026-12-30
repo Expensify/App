@@ -4,6 +4,7 @@
  */
 import calculateDynamicColumnWidths, {distributeEqualWidths} from '@components/Table/calculateDynamicColumnWidths';
 
+import {canMeasureText} from '@libs/measureTextWidth';
 import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
 
 import {textVariants} from '@styles/typography';
@@ -83,7 +84,30 @@ function measureColumn(cells: TNode[]) {
 }
 
 /**
+ * Splits the row's spare width equally between every column but the last. The last column's text is right-aligned, so
+ * widening it would only add to the gap before it. This way the gaps between the columns' content are the same, give or
+ * take rounding. A table's only column takes all of the spare width, so the row is still filled.
+ */
+function distributeSpareWidth(contentWidths: number[], spareWidth: number): number[] {
+    const growableColumnCount = Math.max(1, contentWidths.length - 1);
+    const share = Math.floor(spareWidth / growableColumnCount);
+    const remainder = spareWidth - share * growableColumnCount;
+
+    return contentWidths.map((contentWidth, index) => {
+        if (index === 0) {
+            return contentWidth + share + remainder;
+        }
+
+        return index < growableColumnCount ? contentWidth + share : contentWidth;
+    });
+}
+
+/**
  * Resolves the column widths of an HTML table for the width it is shown in.
+ *
+ * When everything fits, each column takes the width of its content and the spare width goes between the columns. Native
+ * keeps the columns equal where it can instead, since its estimate can be narrower than the text (e.g. for `100%`), and
+ * a last column without spare width would cut that text off.
  *
  * When the content needs more room than the row has, columns with text are squeezed down to a readable minimum and
  * truncated, while dates and amounts stay whole, since truncating one hides the value itself. Once even those minimums
@@ -102,6 +126,12 @@ function getTableColumnWidths(tableNode: TNode, viewportWidth: number, chevronWi
 
     // Floored, since the widths are whole px and a fractional budget would leave the last column a sub-px past the row.
     const availableWidth = Math.max(0, Math.floor(viewportWidth - rowChromeWidth));
+
+    const spareWidth = availableWidth - columns.reduce((total, {contentWidth}) => total + contentWidth, 0);
+    if (canMeasureText() && spareWidth >= 0) {
+        const contentWidths = columns.map(({contentWidth}) => contentWidth);
+        return {columnWidths: distributeSpareWidth(contentWidths, spareWidth), contentWidth: viewportWidth};
+    }
 
     const resolveWidths = (textMinWidth: number) =>
         calculateDynamicColumnWidths(

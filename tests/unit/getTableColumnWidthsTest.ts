@@ -15,6 +15,7 @@ const mockBoldFontWeight = String(FontUtils.fontWeight.bold);
 let mockCanMeasure = true;
 jest.mock('@libs/measureTextWidth', () => ({
     __esModule: true,
+    canMeasureText: () => mockCanMeasure,
     default: (measuredText: string, font?: {fontWeight?: string}) => {
         if (!mockCanMeasure) {
             return null;
@@ -139,6 +140,38 @@ describe('getTableColumnWidths', () => {
         expect(contentWidth).toBe(WIDE_VIEWPORT_WIDTH);
         expect(sumOf(columnWidths)).toBe(WIDE_VIEWPORT_WIDTH - ROW_PADDING_WIDTH - CHEVRON_WIDTH);
         expect(columnWidths.at(0)).toBeGreaterThanOrEqual(LONG_MERCHANT_WIDTH + variables.htmlTableCellSpacing);
+    });
+
+    it('leaves the same gap after every column when there is room to spare', () => {
+        // Given tables with short and long merchant names, since the gaps have to stay even whatever the content's widths
+        mockBoldWidths.set(LONG_MERCHANT, LONG_MERCHANT_WIDTH);
+        const widestDateWidth = 75;
+        const widestAmountWidth = 55;
+        const tables = [
+            {rows: EXPENSE_ROWS, widestMerchantWidth: 70},
+            {rows: [...EXPENSE_ROWS, [LONG_MERCHANT, '2026-11-19', '$14']], widestMerchantWidth: LONG_MERCHANT_WIDTH},
+        ];
+
+        for (const {rows, widestMerchantWidth} of tables) {
+            // When each is laid out in the wide dedicated Concierge chat
+            const [merchantWidth = 0, dateWidth = 0, amountWidth = 0] = getTableColumnWidths(table(EXPENSE_HEADERS, rows), WIDE_VIEWPORT_WIDTH, CHEVRON_WIDTH).columnWidths;
+
+            // Then the right-aligned amount column is only as wide as its content, so it adds nothing to the gap before
+            // it, and the gaps after the merchant and the date match, give or take the px left over from rounding
+            expect(amountWidth).toBe(widestAmountWidth + variables.htmlTableCellSpacing);
+            expect(Math.abs(merchantWidth - widestMerchantWidth - (dateWidth - widestDateWidth))).toBeLessThanOrEqual(1);
+        }
+    });
+
+    it('fills the message with a table of one column', () => {
+        // Given a table whose only column is also its last one, which otherwise gets no spare width
+        const merchantTable = table(['Merchant'], [['Advance']]);
+
+        // When it is laid out in a wide message
+        const {columnWidths} = getTableColumnWidths(merchantTable, WIDE_VIEWPORT_WIDTH, 0);
+
+        // Then the column takes the whole row, so the table has no empty space beside it
+        expect(columnWidths).toEqual([WIDE_VIEWPORT_WIDTH - ROW_PADDING_WIDTH]);
     });
 
     it('squeezes a long merchant name instead of scrolling, and keeps the amount in full', () => {
@@ -269,6 +302,20 @@ describe('getTableColumnWidths', () => {
 
         // Then the estimated widths still fit, so the table doesn't scroll
         expect(contentWidth).toBe(NATIVE_VIEWPORT_WIDTH);
+    });
+
+    it('leaves spare width in the last column on native, where its text can be wider than estimated', () => {
+        // Given a platform that can't measure text (native), and a percentage, which renders wider than its estimate,
+        // with the width it renders at relative to the font size
+        mockCanMeasure = false;
+        const percentage = {value: '100%', widthToFontSizeRatio: 2.51};
+        const ratesTable = table(['Name', 'Date', 'Tax'], [['United', '2026-11-19', percentage.value]]);
+
+        // When it is laid out in a message with room to spare
+        const {columnWidths} = getTableColumnWidths(ratesTable, WIDE_VIEWPORT_WIDTH, CHEVRON_WIDTH);
+
+        // Then the last column is at least as wide as its text, so the percentage isn't truncated
+        expect(columnWidths.at(2)).toBeGreaterThanOrEqual(percentage.widthToFontSizeRatio * variables.fontSizeNormal + variables.htmlTableCellSpacing);
     });
 
     it('estimates dates and amounts no narrower than they render on native', () => {
