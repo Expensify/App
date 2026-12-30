@@ -264,20 +264,22 @@ describe('ReportAttributesCache', () => {
         // when the optimization kicks in and skips the computation
         const generateReportAttributesSpy = jest.spyOn(require('@libs/ReportUtils'), 'generateReportAttributes');
 
-        // When only the login changes, which no report name reads
+        // When only the lastName changes, which no report name reads
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
             '1': {
-                login: 'john.newemail@example.com',
+                lastName: 'Smith',
             },
         });
         await waitForBatchedUpdates();
-        const derivedReportAttributesAfterLoginChange = await readReportAttributes();
+        const derivedReportAttributesAfterLastNameChange = await readReportAttributes();
 
         // Then no report is recomputed and the attributes stay as they were
-        expect(generateReportAttributesSpy).not.toHaveBeenCalled();
-        expect(derivedReportAttributesAfterLoginChange).toEqual(initialDerivedReportAttributes);
-
-        generateReportAttributesSpy.mockRestore();
+        try {
+            expect(generateReportAttributesSpy).not.toHaveBeenCalled();
+            expect(derivedReportAttributesAfterLastNameChange).toEqual(initialDerivedReportAttributes);
+        } finally {
+            generateReportAttributesSpy.mockRestore();
+        }
     });
 
     it('should recompute reportAttributes when personalDetailsList displayName changes', async () => {
@@ -409,9 +411,12 @@ describe('ReportAttributesCache', () => {
         await waitForBatchedUpdates();
 
         // Then the compute runs once, since running it again on the same inputs can only throw again
-        expect(generateReportAttributesSpy).toHaveBeenCalledTimes(1);
-        unmount();
-        generateReportAttributesSpy.mockRestore();
+        try {
+            expect(generateReportAttributesSpy).toHaveBeenCalledTimes(1);
+        } finally {
+            unmount();
+            generateReportAttributesSpy.mockRestore();
+        }
     });
 
     it('should not recompute when a full rewrite of the reports keeps every value', async () => {
@@ -431,10 +436,13 @@ describe('ReportAttributesCache', () => {
         await waitForBatchedUpdates();
 
         // Then no report is recomputed and readers keep the same map, since nothing they show changed
-        expect(generateReportAttributesSpy).not.toHaveBeenCalled();
-        expect(result.current).toBe(initialAttributes);
-        unmount();
-        generateReportAttributesSpy.mockRestore();
+        try {
+            expect(generateReportAttributesSpy).not.toHaveBeenCalled();
+            expect(result.current).toBe(initialAttributes);
+        } finally {
+            unmount();
+            generateReportAttributesSpy.mockRestore();
+        }
     });
 
     describe('reportErrors', () => {

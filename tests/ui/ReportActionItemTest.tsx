@@ -3772,7 +3772,7 @@ describe('ReportActionItem', () => {
             const {unmount} = renderItemWithAction(action, false, report);
             await waitForBatchedUpdatesWithAct();
             expect(openReport).not.toHaveBeenCalled();
-            fireEvent.press(screen.getByText(translateLocal('bulkAction.viewFailedReports')));
+            fireEvent.press(screen.getByText(translateLocal('common.viewReports')));
             await waitForBatchedUpdatesWithAct();
 
             // Then they can search reports from both chats by name or ID and open the result they choose

@@ -13,7 +13,6 @@ import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {isMobileSafari} from '@libs/Browser';
 import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
 import fileDownload from '@libs/fileDownload';
-import {getSkippedABAReportsMessages} from '@libs/PaymentUtils';
 import {buildSecureDownloadURL} from '@libs/UrlUtils';
 
 import {sendExportFileFromConcierge} from '@userActions/Export';
@@ -34,6 +33,7 @@ import Button from './Button';
 import HeaderTitle from './HeaderTitle';
 import Modal from './Modal';
 import RenderHTML from './RenderHTML';
+import SkippedABAReportsMessages from './SkippedABAReportsMessages';
 import Text from './Text';
 
 const selectEncryptedAuthToken = (session: OnyxEntry<Session>) => session?.encryptedAuthToken;
@@ -227,7 +227,7 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
             const renderPartialBody = () => {
                 if (exportType === CONST.EXPORT_DOWNLOAD.TYPE.RECEIPTS && failedReceiptCount > 0) {
                     return (
-                        <Text style={styles.mb5}>
+                        <Text>
                             {translate('exportDownload.receiptsPartialBody', {
                                 count: (receiptCount ?? 0) - failedReceiptCount,
                                 total: receiptCount ?? 0,
@@ -237,17 +237,15 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                 }
                 if (failedReportCount > 0) {
                     return (
-                        <View style={styles.mb5}>
-                            <RenderHTML
-                                html={translate('exportDownload.readyPartialBody', {
-                                    count: reportCount,
-                                    total: reportCount + failedReportCount,
-                                })}
-                            />
-                        </View>
+                        <RenderHTML
+                            html={translate('exportDownload.readyPartialBody', {
+                                count: reportCount,
+                                total: reportCount + failedReportCount,
+                            })}
+                        />
                     );
                 }
-                return <Text style={styles.mb5}>{translate('exportDownload.readyBody')}</Text>;
+                return <Text>{translate('exportDownload.readyBody')}</Text>;
             };
 
             return (
@@ -259,15 +257,10 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
                         {translate('exportDownload.readyTitle')}
                     </HeaderTitle.Text>
                     {isTruncated && <Text style={styles.mb2}>{translate('exportDownload.truncatedBody')}</Text>}
-                    {getSkippedABAReportsMessages(displayedExport?.skippedReportIDs, translate).map((message) => (
-                        <Text
-                            key={message}
-                            style={styles.mb2}
-                        >
-                            {message}
-                        </Text>
-                    ))}
-                    {renderPartialBody()}
+                    <View style={[styles.gap2, styles.mb5]}>
+                        {renderPartialBody()}
+                        <SkippedABAReportsMessages skippedReportIDs={displayedExport?.skippedReportIDs} />
+                    </View>
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.DOWNLOAD_FILE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
