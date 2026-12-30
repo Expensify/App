@@ -11,10 +11,7 @@ type ModalBottomInsetParams = {
 };
 
 function getModalBottomInset({frameHeight, windowHeight, safeAreaPaddingTop, safeAreaPaddingBottom}: ModalBottomInsetParams): number {
-    'worklet';
-
     return Math.min(Math.max(frameHeight - windowHeight - safeAreaPaddingTop, 0), safeAreaPaddingBottom);
 }
 
 export default getModalBottomInset;
-export type {ModalBottomInsetParams};
