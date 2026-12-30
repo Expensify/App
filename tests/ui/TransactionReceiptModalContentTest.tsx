@@ -111,10 +111,24 @@ jest.mock('@components/ReceiptCropView', () => {
 
 // Isolate the receipt controls so the test does not require the carousel or navigation stack.
 jest.mock('@pages/media/AttachmentModalScreen/AttachmentModalContainer', () => {
-    const {View} = jest.requireActual<typeof ReactNative>('react-native');
+    const {Pressable, Text, View} = jest.requireActual<typeof ReactNative>('react-native');
     const {Children} = jest.requireActual<typeof React>('react');
     function ReceiptContainer({contentProps}: AttachmentModalContainerProps<typeof SCREENS.TRANSACTION_RECEIPT>) {
-        return <View>{Children.toArray([contentProps.customAttachmentContent, contentProps.footerActionButtons])}</View>;
+        const menuItems = contentProps.getThreeDotsMenuItems?.({source: contentProps.source ?? '', file: undefined, isLocalSource: false}) ?? [];
+        return (
+            <View>
+                {Children.toArray([contentProps.customAttachmentContent, contentProps.footerActionButtons])}
+                {menuItems.map(({text, disabled}) => (
+                    <Pressable
+                        key={text}
+                        accessibilityRole="button"
+                        disabled={disabled}
+                    >
+                        <Text>{text}</Text>
+                    </Pressable>
+                ))}
+            </View>
+        );
     }
     return {__esModule: true, default: ReceiptContainer};
 });
@@ -272,6 +286,7 @@ describe('TransactionReceiptModalContent', () => {
         const replacementFile = jest.mocked(replaceReceipt).mock.calls.at(0)?.[0].file;
         expect(replacementFile).not.toBeInstanceOf(File);
         expect(replacementFile).toEqual({uri: durableUri, source: durableUri, width: 640, height: 480, size: 12, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+        await waitFor(() => expect(screen.getByRole('button', {name: 'receipt.crop'})).not.toBeDisabled());
         jest.mocked(cropOrRotateImage).mockReturnValue(new Promise(() => {}));
         fireEvent.press(screen.getByText('receipt.crop'));
         fireEvent(screen.UNSAFE_getByType(ReceiptCropView), 'cropChange', {x: 0, y: 0, width: 320, height: 240});
@@ -365,6 +380,7 @@ describe('TransactionReceiptModalContent', () => {
             const transaction = createMock<Transaction>({
                 transactionID,
                 reportID,
+                merchant: 'Corner Cafe',
                 receipt: {source, filename: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG, state: CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE},
             });
             jest.mocked(useAllTransactions).mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction});
@@ -554,6 +570,37 @@ describe('TransactionReceiptModalContent', () => {
                 await waitFor(() => expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]));
                 expect(replaceReceipt).toHaveBeenCalledTimes(result === 'succeeds' ? 1 : 0);
                 expect(fetchImage).toHaveBeenCalledTimes(1);
+            });
+
+            it.each([
+                {edit: 'rotate', blocked: ['receipt.crop', 'common.replace', 'receipt.deleteReceipt']},
+                {edit: 'crop', blocked: ['receipt.deleteReceipt']},
+            ])('blocks other changes to the receipt until a $edit is saved', async ({edit, blocked}) => {
+                // Given an open receipt that can be cropped, replaced and deleted
+                const download = Promise.withResolvers<string>();
+                jest.mocked(fetchImage).mockReturnValueOnce(download.promise);
+                jest.mocked(cropOrRotateImage).mockResolvedValue({uri: manipulatedUri, width: 640, height: 480, size: 12, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+                render(receiptViewer(remoteSourceA));
+                await waitForBatchedUpdatesWithAct();
+                for (const name of blocked) {
+                    expect(screen.getByRole('button', {name})).not.toBeDisabled();
+                }
+
+                // When the user edits it and the image is still downloading
+                pressEdit(edit);
+                await waitFor(() => expect(fetchImage).toHaveBeenCalledTimes(1));
+
+                // Then the other changes have to wait, because the edit saves the photo it started from and would undo them
+                for (const name of blocked) {
+                    expect(screen.getByRole('button', {name})).toBeDisabled();
+                }
+
+                // Then they are available again once the edit is saved
+                download.resolve(blobUrl1);
+                await waitFor(() => expect(replaceReceipt).toHaveBeenCalledTimes(1));
+                for (const name of ['receipt.crop', 'common.replace', 'receipt.deleteReceipt']) {
+                    await waitFor(() => expect(screen.getByRole('button', {name})).not.toBeDisabled());
+                }
             });
 
             it.each(['rotate', 'crop'])('tells the user when the image for a %s cannot be downloaded', async (edit) => {

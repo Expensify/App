@@ -666,6 +666,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             menuItems.push({
                 icon: expensifyIcons.Trashcan,
                 text: isOdometerImage ? translate('distance.odometer.deleteOdometerPhoto') : translate('receipt.deleteReceipt'),
+                // An edit that is still saving would bring back a receipt deleted meanwhile
+                disabled: isRotating || isCropSaving,
                 onSelected: async () => {
                     const result = await showConfirmModal({
                         title: isOdometerImage ? translate('distance.odometer.deleteOdometerPhoto') : translate('receipt.deleteReceipt'),
@@ -772,9 +774,11 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     </Button>
                 )}
                 {!!shouldShowRotateAndCropReceiptButton && (
+                    // Rotate saves the photo it started from, so it would overwrite a crop or a new receipt saved before it finishes
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.RECEIPT_MODAL.CROP}
                         onPress={enterCropMode}
+                        isDisabled={isRotating}
                         style={styles.transactionReceiptButton}
                     >
                         <Button.Icon src={expensifyIcons.Crop} />
@@ -825,6 +829,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                                 afterTransition: () => Navigation.navigate(getDestinationRoute()),
                             });
                         }}
+                        isDisabled={isRotating}
                         style={styles.transactionReceiptButton}
                     >
                         <Button.Icon src={expensifyIcons.Camera} />
