@@ -379,6 +379,21 @@ describe('Bill Pay actions', () => {
             expect(await getBillInSearch('type:bill', reportID)).toBeUndefined();
             expect(isSearchPending(await getOnyxValue(getSnapshotKey('type:bill')))).toBe(true);
         });
+
+        it('counts a Bills list as never loaded after it was cleared while a request was queued', async () => {
+            // Given a bill whose list is cleared while its request is queued, as "Clear cache and restart" does, and whose request then fails
+            createBill(billInput);
+            await applyUpdates('optimisticData');
+            await Onyx.set(getSnapshotKey('type:bill'), null);
+            await applyUpdates('failureData');
+
+            // When the user creates another bill
+            createBill(billInput);
+            await applyUpdates('optimisticData', 1);
+
+            // Then the list counts as loading, because the page wouldn't request the user's other bills for a loaded list
+            expect(isSearchPending(await getOnyxValue(getSnapshotKey('type:bill')))).toBe(true);
+        });
     });
 
     it('marks a bill as paid with PayMoneyRequest and shows the pay action right away', () => {

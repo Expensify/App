@@ -25,6 +25,7 @@ import {PreloadedTabContentReadyContext} from '@hooks/useMarkPreloadedTabContent
 import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import {getBillSearchOnyxUpdate} from '@libs/actions/IOU/SearchUpdate';
 import {clearPageRequestedSearch, consumePageRequestedSearch, markPageRequestedSearch, search} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 import {trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
@@ -1064,6 +1065,167 @@ describe('SearchPageNarrow', () => {
         expect(screen.queryByText('Nothing to show')).toBeNull();
     });
 
+    describe('the first load of a Bills list', () => {
+        const BILL_QUERY = 'type:bill';
+        const billQueryJSON = SearchQueryUtils.buildSearchQueryJSON(BILL_QUERY);
+        const billSnapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${billQueryJSON?.hash}` as const;
+        const newBill = createMock<Report>({
+            reportID: '9001',
+            type: CONST.REPORT.TYPE.BILL,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const personalDetails = {[SUBMITTER_ACCOUNT_ID]: {accountID: SUBMITTER_ACCOUNT_ID, login: 'vendor@expensify.com'}};
+
+        /** What the server stores for a user without bills. Only a response sets the sort fields. */
+        const getEmptyResponse = (state: SearchResults['search']['state']) => ({
+            search: {
+                type: CONST.SEARCH.DATA_TYPES.BILL,
+                hash: billQueryJSON?.hash,
+                sortBy: billQueryJSON?.sortBy,
+                sortOrder: billQueryJSON?.sortOrder,
+                offset: 0,
+                isLoading: false,
+                hasMoreResults: false,
+                hasResults: false,
+                state,
+            },
+            data: {[ONYXKEYS.PERSONAL_DETAILS_LIST]: {}},
+        });
+
+        const openBillsList = async (updates: Parameters<typeof Onyx.update>[0], query = BILL_QUERY) => {
+            mockSearchQueryParam.mockReturnValue(query);
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+                await Onyx.update(updates);
+            });
+            const renderedPage = renderPage(query);
+            await act(async () => {
+                jest.runAllTimers();
+            });
+            return renderedPage;
+        };
+
+        it('shows a new bill before the first response', async () => {
+            // Given a bill that was created offline before the list ever loaded
+            const {optimisticData} = getBillSearchOnyxUpdate({bill: newBill, personalDetails});
+            mockUseNetwork.mockReturnValue({isOffline: true});
+
+            // When the list is opened
+            await openBillsList(optimisticData);
+
+            // Then it shows the bill, so the user knows that it was queued and doesn't submit it again
+            expect(renderedRowKeys()).toEqual([newBill.reportID]);
+        });
+
+        it('keeps loading when its only new bill was refused before the first response', async () => {
+            // Given a list that never loaded and lost its only new bill, because the server refused it
+            const {optimisticData, failureData} = getBillSearchOnyxUpdate({bill: newBill, personalDetails});
+
+            // When the list is opened
+            const renderedPage = await openBillsList([...optimisticData, ...failureData]);
+
+            // Then it keeps loading, because the empty state would tell the user that they have no other bills
+            expect(renderedPage.UNSAFE_getByType(SearchLoadingSkeleton)).toBeTruthy();
+            expect(renderedPage.UNSAFE_queryByType(EmptySearchView)).toBeNull();
+        });
+
+        it('shows the offline page when its only new bill was refused before the first response', async () => {
+            // Given a list that never loaded and lost its only new bill, because the server refused it
+            const {optimisticData, failureData} = getBillSearchOnyxUpdate({bill: newBill, personalDetails});
+
+            // When the list is opened while offline, where it can't be requested
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            const renderedPage = await openBillsList([...optimisticData, ...failureData]);
+
+            // Then the offline page shows, because the empty state would tell the user that they have no other bills
+            expect(screen.getByText('This feature requires an active internet connection.')).toBeTruthy();
+            expect(renderedPage.UNSAFE_queryByType(EmptySearchView)).toBeNull();
+        });
+
+        it('keeps the previous rows on screen when the user sorts into it after its only new bill was refused', async () => {
+            // Given a bill list sorted by total that has loaded, while the list sorted by date never loaded and lost its only new bill
+            const {optimisticData, failureData} = getBillSearchOnyxUpdate({bill: newBill, personalDetails});
+            const totalQuery = `${BILL_QUERY} sort-by:${CONST.SEARCH.TABLE_COLUMNS.TOTAL}`;
+            const totalQueryJSON = SearchQueryUtils.buildSearchQueryJSON(totalQuery);
+            const emptyResponse = getEmptyResponse(CONST.SEARCH.SNAPSHOT_STATE.LOADED);
+            const loadedList = {
+                search: {...emptyResponse.search, hash: totalQueryJSON?.hash, sortBy: totalQueryJSON?.sortBy, sortOrder: totalQueryJSON?.sortOrder, hasResults: true},
+                data: {...emptyResponse.data, [`${ONYXKEYS.COLLECTION.REPORT}9002`]: {...newBill, reportID: '9002'}},
+            };
+            mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: false, isSmallScreenWidth: false, isLargeScreenWidth: true}));
+            const renderedPage = await openBillsList(
+                [...optimisticData, ...failureData, {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${totalQueryJSON?.hash}`, value: loadedList}],
+                totalQuery,
+            );
+            expect(renderedRowKeys()).toEqual(['9002']);
+
+            // When the user sorts by date
+            await act(async () => {
+                getTableHeaderProps(mockRenderExpenseReportSearchView.mock.lastCall?.[0])?.onSortPress(CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.SORT_ORDER.DESC);
+            });
+            const dateQuery = mockNavigationSetParams.mock.lastCall?.[0].q ?? '';
+            expect(SearchQueryUtils.buildSearchQueryJSON(dateQuery)?.hash).toBe(billQueryJSON?.hash);
+            mockSearchQueryParam.mockReturnValue(dateQuery);
+            await act(async () => {
+                navigationRef.dispatch({...CommonActions.setParams({q: dateQuery}), source: navigationRef.getCurrentRoute()?.key});
+            });
+            renderedPage.rerender(getSearchPage(dateQuery));
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then the rows stay until the server answers, because the empty state would tell the user that they have no bills
+            expect(renderedPage.UNSAFE_queryByType(EmptySearchView)).toBeNull();
+            expect(renderedRowKeys()).toEqual(['9002']);
+        });
+
+        it('is requested only once after its only new bill was refused', async () => {
+            // Given a list that lost its only new bill and that the page has requested
+            const {optimisticData, failureData} = getBillSearchOnyxUpdate({bill: newBill, personalDetails});
+            await openBillsList([...optimisticData, ...failureData]);
+            const getRequestCount = () => mockSearch.mock.calls.filter(([params]) => params?.queryJSON?.hash === billQueryJSON?.hash).length;
+            expect(getRequestCount()).toBe(1);
+
+            // When the server answers and the list takes the place of the loading skeleton
+            await act(async () => {
+                await Onyx.set(billSnapshotKey, getEmptyResponse(CONST.SEARCH.SNAPSHOT_STATE.LOADED));
+            });
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then the list doesn't send the same request again
+            expect(screen.UNSAFE_getByType(EmptySearchView)).toBeTruthy();
+            expect(getRequestCount()).toBe(1);
+        });
+
+        it('shows the empty state when its first request finished without a list', async () => {
+            // Given a list that lost its only new bill, and whose first request finished without sending a list back
+            const {optimisticData, failureData} = getBillSearchOnyxUpdate({bill: newBill, personalDetails});
+            const requestEnd = {onyxMethod: Onyx.METHOD.MERGE, key: billSnapshotKey, value: {search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADED}}};
+
+            // When the list is opened
+            const renderedPage = await openBillsList([...optimisticData, ...failureData, requestEnd]);
+
+            // Then the empty state shows, because no other response would end the loading state
+            expect(renderedPage.UNSAFE_getByType(EmptySearchView)).toBeTruthy();
+            expect(renderedPage.UNSAFE_queryByType(SearchLoadingSkeleton)).toBeNull();
+        });
+
+        it('keeps the empty state while a list that loaded empty is refreshed', async () => {
+            // Given a list that the server already answered without any bill
+            const refreshedList = getEmptyResponse(CONST.SEARCH.SNAPSHOT_STATE.LOADING);
+
+            // When the list is opened while a new request for it runs
+            const renderedPage = await openBillsList([{onyxMethod: Onyx.METHOD.SET, key: billSnapshotKey, value: refreshedList}]);
+
+            // Then the empty state stays, so that a refresh doesn't make an empty list flicker
+            expect(renderedPage.UNSAFE_getByType(EmptySearchView)).toBeTruthy();
+            expect(renderedPage.UNSAFE_queryByType(SearchLoadingSkeleton)).toBeNull();
+        });
+    });
+
     it('renders the empty state when a response without data reached the terminal loaded state', async () => {
         await act(async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${failedQueryJSON?.hash}`, {
@@ -1761,6 +1923,21 @@ describe('SearchPageNarrow', () => {
 
             expect(mockSearch).toHaveBeenCalledTimes(1);
             expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({offset: 0, searchKey: CONST.SEARCH.SEARCH_KEYS.SUBMIT}));
+        });
+
+        it('shows the empty state without waiting for its first response when there is nothing to do', async () => {
+            // Given a to-do list without rows whose first request is still pending
+            await seedTodoReports(0);
+            await seedTodoSnapshot(false, {state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+
+            // When the list is opened
+            const renderedPage = renderPage(TODO_QUERY);
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then the empty state shows right away, because the live rows already tell that there is nothing to do
+            expect(renderedPage.UNSAFE_getByType(EmptySearchView)).toBeTruthy();
         });
 
         it('holds the mounted live search request until app loading finishes', async () => {

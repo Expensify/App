@@ -6258,6 +6258,17 @@ function isSearchPending(searchResults: SearchResults | undefined) {
     return searchResults?.search?.state === CONST.SEARCH.SNAPSHOT_STATE.LOADING;
 }
 
+/**
+ * Whether the snapshot has no rows because the server hasn't answered its search yet, for example after the server refuses a bill that was created before its list ever loaded.
+ */
+function isWaitingForFirstRows(searchResults: SearchResults | undefined) {
+    // Only a response sets the sort fields, so refreshing a list that loaded empty doesn't count.
+    if (!isSearchPending(searchResults) || searchResults?.search?.sortBy !== undefined) {
+        return false;
+    }
+    return !Object.keys(searchResults?.data ?? {}).some((key) => isReportEntry(key) || isTransactionEntry(key) || isReportActionEntry(key) || isGroupEntry(key));
+}
+
 function isSearchDataLoaded(searchResults: SearchResults | undefined, queryJSON: Readonly<SearchQueryJSON> | undefined) {
     // Auth returns the requested negative hash for scoped Insights snapshots, so match it directly instead of recalculating it from the sort fields.
     const responseAdjustedQueryHash =
@@ -9261,6 +9272,7 @@ export {
     compareValues,
     isSearchDataLoaded,
     isSearchPending,
+    isWaitingForFirstRows,
     getTypeOptions,
     getSortByOptions,
     getSortOrderOptions,

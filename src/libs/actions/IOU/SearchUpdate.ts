@@ -511,7 +511,7 @@ function getBillSearchOnyxUpdate({bill, personalDetails}: GetBillSearchOnyxUpdat
                     isLoading: false,
 
                     // New bills alone would make a list that never loaded count as loaded, and the page wouldn't request the user's other bills.
-                    ...(!snapshot && {state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}),
+                    ...(!snapshot?.search && {state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}),
                 },
                 data,
             },
