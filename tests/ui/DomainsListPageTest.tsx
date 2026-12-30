@@ -63,6 +63,7 @@ async function seedAdminDomainWithMergeRequest() {
         accountID: MERGE_DOMAIN_ACCOUNT_ID,
         email: 'admin@merge.com',
         validated: true,
+        // eslint-disable-next-line hosted/naming-convention
         domain_defaultSecurityGroupID: '0',
     };
     Reflect.set(domain, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}0`, 1);
