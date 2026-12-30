@@ -253,7 +253,10 @@ function useTableKeyboardNavigation() {
         }
         const step = key === ARROW_DOWN ? 1 : -1;
         if (event.shiftKey) {
-            if (isSelectionCheckboxVisible && startIndex !== undefined) {
+            const textSelection = document.getSelection();
+            // In rows with text to copy, like Workspace members, it extends the text the user is selecting in the row.
+            const isSelectingText = !!textSelection && !textSelection.isCollapsed && target.contains(textSelection.anchorNode) && target !== document.body;
+            if (isSelectionCheckboxVisible && startIndex !== undefined && !isSelectingText) {
                 event.preventDefault();
                 extendSelection(container, startIndex, step);
             }

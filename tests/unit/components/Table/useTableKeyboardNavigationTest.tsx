@@ -908,6 +908,29 @@ describe('useTableKeyboardNavigation', () => {
             expect(onRowSelectionChange).not.toHaveBeenCalled();
         });
 
+        it('extends the text the user is selecting in the row', () => {
+            // Given text marked with the mouse in the focused row, as for copying an email in Workspace members
+            renderTable();
+            const row = getRow('b');
+            row.append('email@example.com');
+            row.focus();
+            document.getSelection()?.selectAllChildren(row);
+
+            // When Shift and the down arrow are pressed
+            const event = pressKey(ARROW_DOWN, {shiftKey: true});
+
+            // Then the browser extends the text, and no row is selected
+            expect(event.defaultPrevented).toBe(false);
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
+
+            // When the focus moves to the next row and it is pressed again
+            pressKey(ARROW_DOWN);
+            pressKey(ARROW_DOWN, {shiftKey: true});
+
+            // Then the rows are selected, though the text is still marked
+            expect(selectedKeys).toEqual(['c', 'd']);
+        });
+
         it('starts from a control inside the row', () => {
             // Given the focus on the checkbox of the second row
             renderTable();
