@@ -24,7 +24,6 @@ function Container({
     type,
     onSwipeComplete,
     swipeDirection,
-    swipeThreshold = 100,
     ...props
 }: Partial<ReanimatedModalProps> & ContainerProps) {
     const styles = useThemeStyles();
@@ -49,7 +48,6 @@ function Container({
             {...props}
         >
             <GestureHandler
-                swipeThreshold={swipeThreshold}
                 swipeDirection={swipeDirection}
                 onSwipeComplete={onSwipeComplete}
             >
