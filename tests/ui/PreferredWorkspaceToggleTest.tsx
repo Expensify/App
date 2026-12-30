@@ -132,4 +132,36 @@ describe('PreferredWorkspaceToggle', () => {
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
+
+    it('turns the setting on when strict rules are off and the workspace submits instantly', async () => {
+        // Given the same workspace but a group with strict rules off
+        await seedGroup({...group, enableStrictPolicyRules: false});
+        await seedAdminPolicy(adminPolicyID, CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT);
+
+        // When the toggle renders
+        const {unmount} = renderToggle();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it is not locked, since an Instant submit workspace is only a problem together with strict rules
+        await waitFor(() => {
+            expect(screen.getByRole(CONST.ROLE.SWITCH)).toBeOnTheScreen();
+        });
+        expect(screen.getByRole(CONST.ROLE.SWITCH).props.accessibilityLabel).not.toContain(getLockedSuffix());
+
+        // When the admin presses the toggle
+        fireEvent.press(screen.getByRole(CONST.ROLE.SWITCH));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the setting is written as true with the admin workspace through the normal update action
+        expect(updateDomainSecurityGroup).toHaveBeenCalledWith(
+            domainAccountID,
+            groupID,
+            expect.objectContaining({enableRestrictedPrimaryPolicy: false}),
+            {enableRestrictedPrimaryPolicy: true, restrictedPrimaryPolicyID: adminPolicyID},
+            'enableRestrictedPrimaryPolicy',
+        );
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 });
