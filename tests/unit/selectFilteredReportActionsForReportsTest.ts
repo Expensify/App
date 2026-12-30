@@ -29,6 +29,17 @@ describe('selectFilteredReportActionsForReports', () => {
         expect(scoped).not.toHaveProperty(otherReportKey);
     });
 
+    it.each([CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL, CONST.REPORT.ACTIONS.TYPE.REROUTE])('keeps %s actions', (actionName) => {
+        // Given a shown report whose approver was changed after the search ran
+        const approverAction = createMock<ReportAction>({reportActionID: '3', actionName, created: '2026-01-01 00:00:00.000'});
+
+        // When Search reads the live actions of the report
+        const scoped = selectFilteredReportActionsForReports({[shownReportKey]: {[approverAction.reportActionID]: approverAction}}, [shownReportKey]);
+
+        // Then the approver change is kept, because the Approval change column needs it to update without a new search
+        expect(scoped[shownReportKey]).toEqual([approverAction]);
+    });
+
     it('leaves out a shown report with no live actions so Search falls back to the snapshot', () => {
         // Given a shown report whose actions were never loaded into live Onyx, like one only the snapshot holds
         // When Search scopes the read to it

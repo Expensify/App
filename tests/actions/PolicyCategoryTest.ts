@@ -988,9 +988,9 @@ describe('actions/PolicyCategory', () => {
         it('Import categories with correct success modal data', async () => {
             const fakePolicy = createRandomPolicy(0);
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Advertising', enabled: true, 'GL Code': '6000'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Benefits', enabled: true, 'GL Code': '6001'},
             ];
 
@@ -1009,7 +1009,7 @@ describe('actions/PolicyCategory', () => {
         it('Import categories with failure modal data', async () => {
             const fakePolicy = createRandomPolicy(0);
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Travel', enabled: true, 'GL Code': 'GL001'},
             ];
 
@@ -1028,11 +1028,11 @@ describe('actions/PolicyCategory', () => {
         it('Duplicate category names are counted only once for the unique categories length', async () => {
             const fakePolicy = createRandomPolicy(0);
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Advertising', enabled: true, 'GL Code': '6000'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Advertising', enabled: false, 'GL Code': '9999'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Benefits', enabled: true, 'GL Code': '6001'},
             ];
 
@@ -1047,9 +1047,9 @@ describe('actions/PolicyCategory', () => {
         it('Categories with empty names are skipped when counting unique categories', async () => {
             const fakePolicy = createRandomPolicy(0);
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: '', enabled: true, 'GL Code': '6000'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Meals', enabled: true, 'GL Code': '100'},
             ];
 
@@ -1079,9 +1079,9 @@ describe('actions/PolicyCategory', () => {
                 {
                     name: 'Travel',
                     enabled: true,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'GL Code': '6000',
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'Payroll Code': 'P100',
                     areCommentsRequired: true,
                     commentHint: 'Add the trip purpose',
@@ -1103,9 +1103,9 @@ describe('actions/PolicyCategory', () => {
                     {
                         name: 'Travel',
                         enabled: true,
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         'GL Code': '6000',
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         'Payroll Code': 'P100',
                         areCommentsRequired: true,
                         commentHint: 'Add the trip purpose',
@@ -1120,15 +1120,15 @@ describe('actions/PolicyCategory', () => {
             // Given existing categories whose GL code and enabled state will not change
             const fakePolicy = createRandomPolicy(0);
             const existingCategories = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 Travel: {name: 'Travel', enabled: true, 'GL Code': '6000', 'Payroll Code': 'P100'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 Meals: {name: 'Meals', enabled: true, 'GL Code': '6001', commentHint: 'Old hint'},
             };
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Travel', enabled: true, 'GL Code': '6000', 'Payroll Code': 'P200'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Meals', enabled: true, 'GL Code': '6001', commentHint: 'New hint'},
             ];
 
@@ -1153,7 +1153,7 @@ describe('actions/PolicyCategory', () => {
                 [categoryName]: {
                     name: categoryName,
                     enabled: true,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'GL Code': '',
                     unencodedName: categoryName,
                     externalID: '',
@@ -1226,7 +1226,7 @@ describe('actions/PolicyCategory', () => {
                 [categoryName]: {
                     name: categoryName,
                     enabled: true,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'GL Code': '',
                     unencodedName: categoryName,
                     externalID: '',
