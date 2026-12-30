@@ -1,3 +1,8 @@
+/**
+ * Shared eligibility and access checks for expense Vendor picker and Add vendor steps.
+ * Computes vendor feature availability, creation permission, integration display name,
+ * and whether the current route should render the Not Found state.
+ */
 import {canCreatePolicyVendor, getVendorCreationIntegrationName, hasVendorFeature} from '@libs/PolicyUtils';
 import {isSelfDM} from '@libs/ReportUtils';
 import {isExpenseUnreported} from '@libs/TransactionUtils';
@@ -6,11 +11,6 @@ import CONST from '@src/CONST';
 import type {IOUAction, IOUType} from '@src/CONST';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
 
-/**
- * Shared eligibility and access checks for expense Vendor picker and Add vendor steps.
- * Computes vendor feature availability, creation permission, integration display name,
- * and whether the current route should render the Not Found state.
- */
 import type {OnyxEntry} from 'react-native-onyx';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';

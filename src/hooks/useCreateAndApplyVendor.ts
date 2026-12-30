@@ -1,11 +1,11 @@
-import {createPolicyVendor} from '@libs/actions/Policy/Vendor';
-
-import type {Policy, Report, Transaction, TransactionViolations} from '@src/types/onyx';
-
 /**
  * Creates a vendor on a workspace and applies it to the current expense. Shared by the expense
  * Vendor picker search-create row and the dedicated Add vendor step.
  */
+import {createPolicyVendor} from '@libs/actions/Policy/Vendor';
+
+import type {Policy, Report, Transaction, TransactionViolations} from '@src/types/onyx';
+
 import type {OnyxEntry} from 'react-native-onyx';
 
 import useLocalize from './useLocalize';
