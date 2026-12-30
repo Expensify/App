@@ -64,7 +64,7 @@ function FlightItineraryRow({itinerary, outboundFareName, isExpanded, canPickFar
             >
                 <View style={[styles.flexRow, styles.justifyContentBetween, styles.gap3]}>
                     <Text style={[styles.textStrong, styles.flexShrink1]}>{timeRange.text}</Text>
-                    <Text style={styles.textStrong}>{fromPrice}</Text>
+                    <Text style={[styles.textStrong, styles.flexShrink0]}>{fromPrice}</Text>
                 </View>
                 <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.gap3]}>
                     <Text style={[styles.textLabelSupporting, styles.lh16, styles.flexShrink1]}>{flightDescription}</Text>
