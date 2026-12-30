@@ -49,7 +49,7 @@ import useScrollToEditingReportAction from '@pages/inbox/report/useScrollToEditi
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
+import {canLoadNewerReportActionsSelector, reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {LegendListMetrics, LegendListProps, OnViewableItemsChangedInfo} from '@legendapp/list/react-native';
@@ -153,8 +153,13 @@ const mockAllowLegendListItemOverflow = allowLegendListItemOverflow as jest.Mock
 
 let mockHasLoadingOlderReportActionsError = false;
 let mockHasLoadingNewerReportActionsError = false;
+let mockIsLoadingNewerReportActions = false;
+let mockNewestFetchedReportActionID: string | undefined;
 
 function getMockReportLoadingState(selector: unknown, hasOnceLoadedReportActions = true, isLoadingInitialReportActions = false, isLoadingOlderReportActions = false) {
+    if (selector === canLoadNewerReportActionsSelector) {
+        return !isLoadingInitialReportActions && !mockIsLoadingNewerReportActions;
+    }
     return selector === reportActionsListLoadingStateSelector
         ? {
               hasOnceLoadedReportActions,
@@ -225,6 +230,7 @@ const mockLegendGetState = jest.fn((start: number | null = 2, end: number | null
     contentLength: 1000,
     scrollLength: 500,
     scroll: 500,
+    distanceFromEnd: 0,
 }));
 const mockLegendGetScrollableNode = jest.fn(() => ({scrollTop: 0}));
 let mockShouldCallLegendListOnLoad = true;
@@ -481,6 +487,10 @@ const getMockOnyxValue: Parameters<typeof mockUseOnyx.mockImplementation>[0] = (
     if (key.includes('reportActions')) {
         return [[], {status: 'loaded'}];
     }
+    if (key.includes('reportPaginationState')) {
+        // The list's paging reads only the newer-page cursor through its selector.
+        return [options?.selector ? mockNewestFetchedReportActionID : {newestFetchedReportActionID: mockNewestFetchedReportActionID}, {status: 'loaded'}];
+    }
     if (key === `${ONYXKEYS.COLLECTION.REPORT}${mockReport.reportID}`) {
         return [mockReport, {status: 'loaded'}];
     }
@@ -505,6 +515,8 @@ describe('ReportActionsList (body)', () => {
         mockIsLoadingOlderReportActions = false;
         mockHasLoadingOlderReportActionsError = false;
         mockHasLoadingNewerReportActionsError = false;
+        mockIsLoadingNewerReportActions = false;
+        mockNewestFetchedReportActionID = undefined;
         mockShouldCallLegendListOnLoad = true;
         mockShouldUseWebViewportAnchor = false;
         mockUseUnreadMarker.mockReturnValue({unreadMarkerReportActionID: null, unreadMarkerReportActionIndex: -1});
@@ -1738,6 +1750,8 @@ describe('ReportActionsList (body)', () => {
             reportActions: mockReportActions,
             hasNewerActions: true,
         });
+        const originalState = mockLegendGetState();
+        mockLegendGetState.mockReturnValue({...originalState, contentLength: 2000, scroll: 0, distanceFromEnd: 1500});
         const view = renderReportActionsList();
         act(() => getCapturedListProps()?.onMetricsChange?.({headerSize: 0, footerSize: 600}));
         const createScrollEvent = (offset: number) => createListScrollEvent({offset, contentHeight: 2000, viewportHeight: 500});
@@ -1779,6 +1793,62 @@ describe('ReportActionsList (body)', () => {
         // Then the following page is requested too.
         expect(getCapturedVisibleActions()?.at(-1)?.reportActionID).toBe('3');
         expect(mockLoadNewerChats).toHaveBeenCalledTimes(2);
+        mockLegendGetState.mockReturnValue(originalState);
+    });
+
+    it('requests the next newer page when the cursor moves but the newest rendered message stays the same', () => {
+        // Given the reader at the newest loaded message of a page that has newer actions, which LegendList reports as reached
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        mockNewestFetchedReportActionID = '2';
+        mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: mockReportActions, hasNewerActions: true});
+        const view = renderReportActionsList();
+        act(() => getCapturedListProps()?.onEndReached?.());
+        expect(mockLoadNewerChats).toHaveBeenCalledTimes(1);
+
+        // When the page arrives holding only actions the list hides, so the cursor moves, the newest rendered message stays
+        // the same, and the reader does not scroll
+        mockNewestFetchedReportActionID = '4';
+        view.rerender(
+            <ReportActionsList
+                reportID={mockReport.reportID}
+                onLayout={jest.fn()}
+            />,
+        );
+
+        // Then the following page is requested without the reader first scrolling away and back
+        expect(getCapturedVisibleActions()?.at(-1)?.reportActionID).toBe('1');
+        expect(mockLoadNewerChats).toHaveBeenCalledTimes(2);
+
+        // When LegendList reports the end again for the same cursor
+        act(() => getCapturedListProps()?.onEndReached?.());
+
+        // Then the page is not requested twice
+        expect(mockLoadNewerChats).toHaveBeenCalledTimes(2);
+    });
+
+    it('requests a newer page that was reached while another one was loading once that load ends', () => {
+        // Given the reader reaching the end of the list while a newer page is still loading
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        mockNewestFetchedReportActionID = '2';
+        mockIsLoadingNewerReportActions = true;
+        mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: mockReportActions, hasNewerActions: true});
+        const view = renderReportActionsList();
+        act(() => getCapturedListProps()?.onEndReached?.());
+
+        // Then no second request starts while the first one loads
+        expect(mockLoadNewerChats).not.toHaveBeenCalled();
+
+        // When that load ends and the reader is still at the end
+        mockIsLoadingNewerReportActions = false;
+        view.rerender(
+            <ReportActionsList
+                reportID={mockReport.reportID}
+                onLayout={jest.fn()}
+            />,
+        );
+
+        // Then the page is requested
+        expect(mockLoadNewerChats).toHaveBeenCalledTimes(1);
     });
 
     it('requests the same older page again after it fails', () => {

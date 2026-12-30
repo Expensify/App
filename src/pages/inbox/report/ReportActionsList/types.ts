@@ -45,7 +45,7 @@ type UseReportActionsListPropsParams = Pick<
         onScrolledOverThresholdChange: (isOverThreshold: boolean) => void;
     };
 
-type UseReportActionsListPagingParams = Pick<UseReportActionsListPropsParams, 'renderedVisibleReportActions' | 'isOffline'> &
+type UseReportActionsListPagingParams = Pick<UseReportActionsListPropsParams, 'reportID' | 'renderedVisibleReportActions' | 'isOffline'> &
     Pick<
         ReturnType<typeof useReportActionsListState>,
         'hasOlderActions' | 'hasNewerActions' | 'oldestReportActionID' | 'hasLoadingOlderReportActionsError' | 'hasLoadingNewerReportActionsError'
@@ -58,6 +58,9 @@ type UseReportActionsListPagingParams = Pick<UseReportActionsListPropsParams, 'r
 
         /** Height of the list footer, which holds the newer-messages skeleton */
         footerSizeRef: RefObject<number>;
+
+        /** Tells whether the reader is still near the newest message when a page arrives without a scroll */
+        legendListRef: RefObject<LegendListRef | null>;
     };
 
 type UseScrollReportActionIntoViewParams = Pick<UseReportActionsListPropsParams, 'renderedVisibleReportActions' | 'reportActionIDToDisplayIndex' | 'focusRequestedReportActionID'> & {

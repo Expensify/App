@@ -159,6 +159,7 @@ function useReportActionsListProps({
     };
 
     const {loadOlderChatsOnStartReached, loadNewerChatsOnEndReached, loadPagesNearScrollEdges} = useReportActionsListPaging({
+        reportID,
         renderedVisibleReportActions: listData,
         isOffline,
         hasOlderActions,
@@ -173,6 +174,7 @@ function useReportActionsListProps({
         shouldShowNewerActionsSkeleton,
         readyEndListIDRef,
         footerSizeRef,
+        legendListRef,
     });
 
     const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
