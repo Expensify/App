@@ -87,7 +87,7 @@ jest.mock('@libs/actions/BillPay', () => ({
 }));
 
 const businessBankAccount: BankAccountList = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Bank account lists are keyed by bankAccountID
+    // eslint-disable-next-line hosted/naming-convention -- Bank account lists are keyed by bankAccountID
     '7992': createMock<BankAccountList[string]>({
         methodID: 7992,
         title: 'Citibank',

@@ -96,6 +96,9 @@ type TransactionListItemType = ListItem &
         /** The date the report was exported */
         exported?: string;
 
+        /** The date of the current failed export of the report, used for displaying and sorting the "Export failed" column */
+        exportFailed?: string;
+
         /** Names of the integrations/templates the report was exported to, used for sorting the "Exported to" column */
         exportedTo?: string;
 
@@ -282,6 +285,9 @@ type TransactionReportGroupListItemType = TransactionGroupListItemType & {groupe
         /** Final and formatted "paid status" value (Marked as paid / Withdrawing / Confirmed) used for displaying and sorting */
         formattedPaidStatus?: string;
 
+        /** Translated "approval change" values used for displaying */
+        formattedApprovalChange?: string;
+
         /** Final and formatted "from" value used for displaying and sorting */
         formattedFrom?: string;
 
@@ -290,6 +296,9 @@ type TransactionReportGroupListItemType = TransactionGroupListItemType & {groupe
 
         /** The date the report was exported */
         exported?: string;
+
+        /** The date of the current failed export of the report, used for displaying and sorting the "Export failed" column */
+        exportFailed?: string;
 
         /** Names of the integrations/templates the report was exported to, used for sorting the "Exported to" column */
         exportedTo?: string;

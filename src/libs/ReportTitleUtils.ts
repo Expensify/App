@@ -34,7 +34,7 @@ function updateTitleFieldToMatchPolicy(reportID: string, policy?: Policy): Array
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 expensify_text_title: reportTitleField,
             },
         },
@@ -43,5 +43,5 @@ function updateTitleFieldToMatchPolicy(reportID: string, policy?: Policy): Array
     return optimisticData;
 }
 
-// eslint-disable-next-line import/prefer-default-export -- Utility file with a single named export; other title helpers may be added here later.
+// eslint-disable-next-line hosted/prefer-default-export -- Utility file with a single named export; other title helpers may be added here later.
 export {updateTitleFieldToMatchPolicy};

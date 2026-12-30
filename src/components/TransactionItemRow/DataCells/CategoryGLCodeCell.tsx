@@ -4,6 +4,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import TextWithTooltip from '@components/TextWithTooltip';
 import type {TransactionItemRowProps} from '@components/TransactionItemRow/types';
 
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -41,6 +42,7 @@ type CategoryGLCodeCellProps = TransactionDataCellProps &
  * there is nothing to pick, so the cell stays read-only.
  */
 function CategoryGLCodeCell({shouldShowTooltip, transactionItem, canEdit: canEditCategory, onSave, policyID, policyCategories, ownerAccountID, submitterAccountID}: CategoryGLCodeCellProps) {
+    const {translate} = useLocalize();
     const styles = useThemeStyles();
     const [categoriesLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE}${policyID}`);
 
@@ -64,6 +66,7 @@ function CategoryGLCodeCell({shouldShowTooltip, transactionItem, canEdit: canEdi
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('common.categoryGLCode')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             anchorRef={anchorRef}

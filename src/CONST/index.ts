@@ -18,7 +18,7 @@ import type PlaidBankAccount from '@src/types/onyx/PlaidBankAccount';
 
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {add as dateAdd} from 'date-fns';
 import {sub as dateSubtract} from 'date-fns/sub';
 
@@ -43,7 +43,8 @@ const EMOJIS_REGEX =
 
 // Creating a default array and object this way because objects ({}) and arrays ([]) are not stable types.
 // Freezing the array ensures that it cannot be unintentionally modified.
-const EMPTY_ARRAY = Object.freeze([]);
+const EMPTY_ARRAY: never[] = [];
+Object.freeze(EMPTY_ARRAY);
 const EMPTY_OBJECT = Object.freeze({});
 // Shared immutable map used in hot paths that only read from the instance.
 const EMPTY_MAP = new Map<string, string>();
@@ -2346,6 +2347,7 @@ const CONST = {
             PENDING_CARD: 'pendingCard',
             ALL_HELD: 'allHeld',
             HELD_CORPORATE_CARD_ON_STATEMENT: 'heldCorporateCardOnStatement',
+            PENDING_CORPORATE_CARD_ON_STATEMENT: 'pendingCorporateCardOnStatement',
         },
         TRANSACTION_PRIMARY_ACTIONS: {
             REMOVE_HOLD: 'removeHold',
@@ -4395,6 +4397,7 @@ const CONST = {
         AUTO_SYNC: 'autoSync',
         AUTO_SYNC_ENABLED: 'enabled',
         IMPORT_EMPLOYEES: 'importEmployees',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         APPROVAL_MODE: 'approvalMode',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',
@@ -9306,6 +9309,12 @@ const CONST = {
             WITHDRAWING: 'withdrawing',
             CONFIRMED: 'confirmed',
         },
+        APPROVAL_CHANGE: {
+            BYPASS: 'bypass',
+            ADD: 'add',
+            REASSIGN: 'reassign',
+            NONE: 'none',
+        },
         IS_VALUES: {
             READ: 'read',
             UNREAD: 'unread',
@@ -9396,6 +9405,11 @@ const CONST = {
                 },
                 EXPORTED: {
                     column: this.TABLE_COLUMNS.EXPORTED,
+                    search: true,
+                    reportView: false,
+                },
+                EXPORT_FAILED: {
+                    column: this.TABLE_COLUMNS.EXPORT_FAILED,
                     search: true,
                     reportView: false,
                 },
@@ -9598,12 +9612,14 @@ const CONST = {
                     PAID: this.TABLE_COLUMNS.PAID,
                     PAID_BY: this.TABLE_COLUMNS.PAID_BY,
                     EXPORTED: this.TABLE_COLUMNS.EXPORTED,
+                    EXPORT_FAILED: this.TABLE_COLUMNS.EXPORT_FAILED,
                     STATUS: this.TABLE_COLUMNS.STATUS,
                     PAID_STATUS: this.TABLE_COLUMNS.PAID_STATUS,
                     DECLINED: this.TABLE_COLUMNS.DECLINED,
                     TITLE: this.TABLE_COLUMNS.TITLE,
                     FROM: this.TABLE_COLUMNS.FROM,
                     TO: this.TABLE_COLUMNS.TO,
+                    APPROVAL_CHANGE: this.TABLE_COLUMNS.APPROVAL_CHANGE,
                     POLICY_NAME: this.TABLE_COLUMNS.POLICY_NAME,
                     REIMBURSABLE_TOTAL: this.TABLE_COLUMNS.REIMBURSABLE_TOTAL,
                     NON_REIMBURSABLE_TOTAL: this.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL,
@@ -9876,6 +9892,7 @@ const CONST = {
             PAID_BY: 'paidBy',
             POSTED: 'posted',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'exportFailed',
             MERCHANT: 'merchant',
             VENDOR: 'vendor',
             DESCRIPTION: 'description',
@@ -9912,6 +9929,7 @@ const CONST = {
             SUBMITTER_USER_ID: 'submitterUserID',
             SUBMITTER_PAYROLL_ID: 'submitterPayrollID',
             ORDER_DEAL_NUMBERS: 'orderDealNumbers',
+            APPROVAL_CHANGE: 'approvalChange',
             AMOUNT_DEBITED: 'amountDebited',
             AMOUNT_REIMBURSED: 'amountReimbursed',
             AVATAR: 'avatar',
@@ -10075,6 +10093,7 @@ const CONST = {
             WITHDRAWAL_TYPE: 'withdrawalType',
             WITHDRAWAL_STATUS: 'withdrawalStatus',
             PAID_STATUS: 'paidStatus',
+            APPROVAL_CHANGE: 'approvalChange',
             WITHDRAWN: 'withdrawn',
             TOTAL: 'total',
             AMOUNT_DEBITED: 'amountDebited',
@@ -10184,6 +10203,7 @@ const CONST = {
             WITHDRAWAL_TYPE: 'withdrawal-type',
             WITHDRAWAL_STATUS: 'withdrawal-status',
             PAID_STATUS: 'paid-status',
+            APPROVAL_CHANGE: 'approval-change',
             WITHDRAWN: 'withdrawn',
             TITLE: 'title',
             ASSIGNEE: 'assignee',
@@ -10225,6 +10245,7 @@ const CONST = {
                 [this.TABLE_COLUMNS.APPROVED]: 'approved',
                 [this.TABLE_COLUMNS.POSTED]: 'posted',
                 [this.TABLE_COLUMNS.EXPORTED]: 'exported',
+                [this.TABLE_COLUMNS.EXPORT_FAILED]: 'export-failed',
                 [this.TABLE_COLUMNS.MERCHANT]: 'merchant',
                 [this.TABLE_COLUMNS.VENDOR]: 'vendor',
                 [this.TABLE_COLUMNS.DESCRIPTION]: 'description',
@@ -10874,6 +10895,11 @@ const CONST = {
             FAILED: 'failed',
         },
         TRIGGERS: RULE_TRIGGERS,
+        /**
+         * The vendorID a rule saves for "None". An empty vendorID means the rule doesn't set a vendor, so clearing it needs
+         * its own value. The server saves it as an empty vendor, which keeps vendor auto-matching off the expense.
+         */
+        VENDOR_ID_NONE: '__none__',
         /** Every action a rule can perform, across all rule kinds. */
         ACTIONS: {
             FORWARD_TO: 'ForwardTo',
@@ -11002,6 +11028,9 @@ const CONST = {
 
         // How many approvers the members import reads for each member
         MAX_APPROVERS: 10,
+
+        // Enough characters to fill the two preview lines on a large tablet, even with the narrowest letters
+        COLUMN_PREVIEW_MAX_LENGTH: 1000,
 
         // What an approver's approval type column holds in the members import and export. Over limit approvers only get the
         // reports over their limit, and an empty approval type means Always.

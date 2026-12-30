@@ -62,7 +62,13 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
     const [shouldBlockWindowOpen, setShouldBlockWindowOpen] = useState(false);
     const selectedBank = addNewCard?.data?.selectedBank;
     const bankName = feed ? getBankName(getCompanyCardFeed(feed)) : (addNewCard?.data?.plaidConnectedFeed ?? selectedBank);
-    const {isNewFeedConnected, newFeed} = checkIfNewFeedConnected(prevFeedsData ?? {}, cardFeeds ?? {}, addNewCard?.data?.plaidConnectedFeed);
+    const {isNewFeedConnected, newFeed, reconnectedFeed} = checkIfNewFeedConnected(
+        prevFeedsData ?? {},
+        cardFeeds ?? {},
+        addNewCard?.data?.plaidConnectedFeed,
+        feed ? undefined : selectedBank,
+    );
+    const connectedFeed = newFeed ?? reconnectedFeed;
     const {isOffline} = useNetwork();
     const plaidToken = addNewCard?.data?.publicToken ?? assignCard?.cardToAssign?.plaidAccessToken;
     const {updateBrokenConnection, isFeedConnectionBroken} = useUpdateFeedBrokenConnection({policyID, feed});
@@ -173,7 +179,7 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
         }
 
         // Handle add new card flow
-        if (isNewFeedConnected) {
+        if (isNewFeedConnected || reconnectedFeed) {
             setShouldBlockWindowOpen(true);
             customWindow?.close();
 
@@ -181,8 +187,8 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
                 return;
             }
 
-            if (newFeed) {
-                updateSelectedFeed(newFeed, policyID);
+            if (connectedFeed) {
+                updateSelectedFeed(connectedFeed, policyID);
             }
 
             Navigation.closeRHPFlow();
@@ -204,6 +210,8 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
         shouldBlockWindowOpen,
         isBlockedToAddNewFeeds,
         newFeed,
+        reconnectedFeed,
+        connectedFeed,
         policyID,
         url,
         feed,

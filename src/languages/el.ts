@@ -40,6 +40,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
         createBill: 'Δημιουργία λογαριασμού',
         vendorEmail: 'Email προμηθευτή',
+        attachPDF: 'Επισύναψη PDF',
+        replacePDF: 'Αντικατάσταση PDF',
         createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
@@ -145,6 +147,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Πορτοφόλι',
         preferences: 'Προτιμήσεις',
         view: 'Προβολή',
+        viewReports: 'Προβολή αναφορών',
         review: (amount?: string) => `Εξέταση${amount ? ` ${amount}` : ''}`,
         not: 'Όχι',
         signIn: 'Συνδεθείτε',
@@ -2120,6 +2123,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Δεν μπορείτε να υποβάλετε αυτήν την αναφορά, επειδή όλες οι δαπάνες είναι σε αναμονή. Αφαιρέστε την αναμονή για να την υποβάλετε.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Δεν μπορείτε να επισημάνετε αυτήν την αναφορά ως ολοκληρωμένη, επειδή όλες οι δαπάνες είναι σε αναμονή. Αφαιρέστε την αναμονή για να συνεχίσετε.',
+            pendingStatementCardExpensesDescription: 'Περιμένετε να οριστικοποιηθούν οι εκκρεμείς συναλλαγές της κάρτας και μετά υποβάλετε ξανά την αναφορά.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Περιμένετε να οριστικοποιηθούν οι εκκρεμείς συναλλαγές της κάρτας και μετά επισημάνετε την αναφορά ως ολοκληρωμένη.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Ζητήστε από έναν διαχειριστή του χώρου εργασίας να διορθώσει τη σύνδεση της κάρτας, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν επισημάνετε την αναφορά ως ολοκληρωμένη.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Διορθώστε τη σύνδεση της κάρτας στις <a href="${companyCardsRoute}">Εταιρικές κάρτες</a>, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν επισημάνετε την αναφορά ως ολοκληρωμένη.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Ζητήστε από έναν διαχειριστή του χώρου εργασίας να διορθώσει τη σύνδεση της κάρτας, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν υποβάλετε ξανά την αναφορά.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Διορθώστε τη σύνδεση της κάρτας στις <a href="${companyCardsRoute}">Εταιρικές κάρτες</a>, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν υποβάλετε ξανά την αναφορά.`,
             heldCorporateCardExpensesDescription:
                 'Δεν μπορείτε να υποβάλετε αυτήν την αναφορά, επειδή οι δαπάνες εταιρικών καρτών της που είναι σε αναμονή δεν μπορούν να μετακινηθούν από αυτήν την κατάσταση κάρτας. Αφαιρέστε την αναμονή για να την υποβάλετε.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -9487,6 +9500,10 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 one: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή την τιμή;',
                 other: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτές τις χρεώσεις;',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Η διαγραφή αυτού του συντελεστή θα απενεργοποιήσει την αυτόματη ενημέρωση για κρατικούς συντελεστές. Είστε βέβαιοι;',
+                other: 'Η διαγραφή αυτών των συντελεστών θα απενεργοποιήσει την αυτόματη ενημέρωση για κρατικούς συντελεστές. Είστε βέβαιοι;',
+            }),
             amountPerUnit: (unit: string) => `Ποσό ανά ${unit}`,
             startDate: 'Ημερομηνία έναρξης',
             endDate: 'Ημερομηνία λήξης',
@@ -10790,6 +10807,7 @@ ${reportName}`,
                 findSuggestion: 'Βρείτε έναν κανόνα',
                 emptySuggestionsTitle: 'Δεν υπάρχουν διαθέσιμες προτάσεις',
                 emptySuggestionsSubtitle: 'Δοκιμάστε να γράψετε τον δικό σας κανόνα.',
+                noMatchingSuggestions: '<muted-text-label>Δεν βρήκαμε κανόνα που να ταιριάζει. <a>Δημιουργήστε τον δικό σας</a>.</muted-text-label>',
                 gotIt: 'Κατάλαβα',
                 unableToRemoveTitle: 'Δεν είναι δυνατή η αφαίρεση',
                 unableToRemovePrompt: (rulesRoute: string) =>
@@ -12630,6 +12648,13 @@ ${reportName}`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Άλλο',
+            },
+            approvalChange: {
+                label: 'Αλλαγή έγκρισης',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Παράκαμψη',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Προσθήκη',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Επανανάθεση',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Καμία',
             },
         },
         display: {
@@ -14661,6 +14686,7 @@ ${reportName}`,
         companyPays: 'Η εταιρεία πληρώνει',
         employeePays: 'Ο εργαζόμενος πληρώνει',
         errorMessage: 'Δεν ήταν δυνατή η αλλαγή της προτίμησης χρέωσης μετατροπής νομίσματος. Παρακαλούμε δοκιμάστε ξανά ή επικοινωνήστε με την υποστήριξη.',
+        employeePaysDisabledDescription: 'Ο χώρος εργασίας πρέπει να πληρώνει χρεώσεις μετατροπής όσο ο τραπεζικός λογαριασμός χρησιμοποιεί διαφορετικό νόμισμα.',
     },
     bulkAction: {
         approvingTitle: 'Γίνεται έγκριση αναφορών...',
@@ -14725,7 +14751,6 @@ ${reportName}`,
         }),
         noReportsTitle: 'Δεν υπάρχουν αντιστοιχίες αναφορών',
         noReportsBody: 'Καμία από τις αναφορές που επιλέξατε δεν χρειαζόταν αυτή την ενέργεια.',
-        viewFailedReports: 'Προβολή αναφορών',
         viewUnreportedExpenses: 'Προβολή μη καταγεγραμμένων δαπανών',
         failedTitle: 'Κάτι πήγε στραβά',
         failedBody: 'Αυτή η ενέργεια δεν μπόρεσε να ξεκινήσει. Παρακαλούμε δοκιμάστε ξανά αργότερα.',

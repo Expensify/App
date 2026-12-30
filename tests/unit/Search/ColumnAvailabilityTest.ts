@@ -39,6 +39,7 @@ describe('Column availability single source of truth', () => {
         TABLE_COLUMNS.FIRST_APPROVED,
         TABLE_COLUMNS.PAID_BY,
         TABLE_COLUMNS.PAID_STATUS,
+        TABLE_COLUMNS.APPROVAL_CHANGE,
         TABLE_COLUMNS.AMOUNT_DEBITED,
         TABLE_COLUMNS.AMOUNT_REIMBURSED,
         // Grouped search views.
@@ -149,6 +150,7 @@ describe('Column availability single source of truth', () => {
             TABLE_COLUMNS.APPROVED,
             TABLE_COLUMNS.PAID,
             TABLE_COLUMNS.EXPORTED,
+            TABLE_COLUMNS.EXPORT_FAILED,
             TABLE_COLUMNS.EXPORTED_TO,
             TABLE_COLUMNS.FROM,
             TABLE_COLUMNS.TO,
