@@ -111,7 +111,7 @@ function ScreenWrapper({
     includeSafeAreaPaddingBottom: includeSafeAreaPaddingBottomProp = true,
     enableEdgeToEdgeBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPaddingProp,
     shouldKeyboardOffsetBottomSafeAreaPadding: shouldKeyboardOffsetBottomSafeAreaPaddingProp,
-    isOfflineIndicatorTranslucent,
+    shouldFadeOfflineIndicator,
     focusTrapSettings,
     ref,
     ...restContainerProps
@@ -319,7 +319,7 @@ function ScreenWrapper({
                                 shouldShowOfflineIndicator={displaySmallScreenOfflineIndicator}
                                 shouldShowOfflineIndicatorInWideScreen={displayWideScreenOfflineIndicator}
                                 shouldMobileOfflineIndicatorStickToBottom={displayStickySmallScreenOfflineIndicator}
-                                isOfflineIndicatorTranslucent={isOfflineIndicatorTranslucent}
+                                shouldFadeOfflineIndicator={shouldFadeOfflineIndicator}
                                 extraContent={bottomContent}
                                 addBottomSafeAreaPadding={addSmallScreenOfflineIndicatorBottomSafeAreaPadding}
                             />

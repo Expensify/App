@@ -6889,6 +6889,10 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.border,
         },
 
+        offlineIndicatorFade: {
+            experimental_backgroundImage: `linear-gradient(to bottom, ${theme.appBG}00, ${theme.appBG} ${spacing.p2.padding}px)`,
+        },
+
         stickToBottom: {
             position: 'absolute',
             bottom: 0,
@@ -7385,7 +7389,7 @@ const dynamicStyles = (theme: ThemeColors) =>
             const nearlyOpaqueAppBG = `${theme.appBG}E6`;
             return {
                 backgroundColor: theme.transparent,
-                experimental_backgroundImage: `linear-gradient(to bottom, ${transparentAppBG}, ${nearlyOpaqueAppBG} 40%)`,
+                experimental_backgroundImage: `linear-gradient(to top, ${theme.appBG} ${overlap - variables.glassComposerHeight}px, ${nearlyOpaqueAppBG} 60%, ${transparentAppBG})`,
                 marginTop: -overlap,
             } satisfies ViewStyle;
         },

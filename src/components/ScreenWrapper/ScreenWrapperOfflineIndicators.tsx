@@ -26,7 +26,7 @@ type ScreenWrapperOfflineIndicatorsProps = {
     /** Whether to use a sticky small screen offline indicator. */
     shouldMobileOfflineIndicatorStickToBottom?: boolean;
 
-    isOfflineIndicatorTranslucent?: boolean;
+    shouldFadeOfflineIndicator?: boolean;
     extraContent?: ReactNode;
 
     /** Whether to add bottom safe area padding to the small screen offline indicator. */
@@ -41,7 +41,7 @@ function ScreenWrapperOfflineIndicators({
     shouldShowOfflineIndicator: shouldShowSmallScreenOfflineIndicator = true,
     shouldShowOfflineIndicatorInWideScreen: shouldShowWideScreenOfflineIndicator = false,
     shouldMobileOfflineIndicatorStickToBottom: shouldSmallScreenOfflineIndicatorStickToBottom = true,
-    isOfflineIndicatorTranslucent = false,
+    shouldFadeOfflineIndicator = false,
     extraContent,
     addBottomSafeAreaPadding = true,
     addWideScreenBottomSafeAreaPadding = !!extraContent,
@@ -58,15 +58,14 @@ function ScreenWrapperOfflineIndicators({
      * This style applies the background color of the small screen offline indicator.
      * When there is not bottom content, and the device either has soft keys or is offline,
      * the background style is applied.
-     * By default, the background color of the small screen offline indicator is translucent.
-     * If `isOfflineIndicatorTranslucent` is set to true, an opaque background color is applied.
+     * By default, the background color of the small screen offline indicator is opaque.
      */
     let smallScreenOfflineIndicatorBackgroundStyle;
     const showOfflineIndicatorBackground = !extraContent && (isSoftKeyNavigation || isOffline);
     if (!showOfflineIndicatorBackground) {
         smallScreenOfflineIndicatorBackgroundStyle = undefined;
     } else {
-        smallScreenOfflineIndicatorBackgroundStyle = isOfflineIndicatorTranslucent ? styles.translucentNavigationBarBG : styles.appBG;
+        smallScreenOfflineIndicatorBackgroundStyle = shouldFadeOfflineIndicator ? styles.offlineIndicatorFade : styles.appBG;
     }
 
     /**
