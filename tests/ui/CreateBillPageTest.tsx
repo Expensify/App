@@ -11,6 +11,7 @@ import * as BillPay from '@libs/actions/BillPay';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {resetCycle} from '@libs/ScreenFocusArbiter';
+import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 import type * as ValidateAttachmentFileModule from '@libs/validateAttachmentFile';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
@@ -18,8 +19,10 @@ import CreateBillPage from '@pages/bills/CreateBillPage';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type SCREENS from '@src/SCREENS';
+import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import {useSplashScreenState} from '@src/SplashScreenStateContext';
 import type {Domain} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -49,6 +52,7 @@ const mockHardwareBackPressEvent: HardwareBackPressEvent = {
 const mockCreatedReportID = '999';
 const mockRootKey = 'root';
 const mockRHPRouteKey = 'rhp-route';
+let mockRootState: Record<string, unknown> = {key: mockRootKey, routes: [{key: mockRHPRouteKey}]};
 const mockPreventRemoveFlags: boolean[] = [];
 let mockLastPreventRemoveCallback: ((e: MockBeforeRemoveEvent) => void) | undefined;
 
@@ -117,7 +121,7 @@ jest.mock('@libs/Navigation/navigationRef', () => {
                 };
             },
             isReady: () => true,
-            getRootState: () => ({key: mockRootKey, routes: [{key: mockRHPRouteKey}]}),
+            getRootState: () => mockRootState,
             getCurrentRoute: () => ({name: screensMock.MONEY_REQUEST.CREATE_BILL, params: {}}),
         },
     };
@@ -1468,32 +1472,112 @@ describe('CreateBillPage', () => {
         expect(discardReceiptSpy).toHaveBeenCalledWith(latePickedPDF.uri);
     });
 
-    it('keeps the user on Spend when the bill is created from Spend', async () => {
+    it('keeps the user on Spend when the bill is created from Spend > Bills', async () => {
         const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
         const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const revealRouteSpy = jest.spyOn(Navigation, 'revealRouteBeforeDismissingModal').mockImplementation(() => {});
         mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockRootState = {
+            key: mockRootKey,
+            routes: [
+                {
+                    key: 'tab-nav',
+                    name: NAVIGATORS.TAB_NAVIGATOR,
+                    state: {
+                        routes: [
+                            {
+                                key: 'search-nav',
+                                name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+                                state: {
+                                    routes: [{key: 'search-root', name: SCREENS.SEARCH.ROOT, params: {q: 'type:bill status:processing'}}],
+                                },
+                            },
+                        ],
+                    },
+                },
+                {key: mockRHPRouteKey, name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR},
+            ],
+        };
 
         try {
-            // Given the Create bill page opened over Spend, where opening the bill report would switch the user to Inbox
+            // Given the Create bill page opened over Spend > Bills with an active filter
             renderCreateBillPage();
             await waitForBatchedUpdatesWithAct();
 
-            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
-            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
-            fireEvent.changeText(screen.getByLabelText('Merchant'), 'Acme Supplies');
+            fillRequiredBillFields();
 
             // When the user submits the form
             fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
             await waitForBatchedUpdatesWithAct();
 
-            // Then the bill is created and only the form closes, so the user stays on Spend instead of going to Inbox
+            // Then the bill is created and only the form closes, so the user stays on their filtered bill search
             expect(createBillSpy).toHaveBeenCalledTimes(1);
             expect(dismissModalSpy).toHaveBeenCalledTimes(1);
+            expect(revealRouteSpy).not.toHaveBeenCalled();
             expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
         } finally {
+            mockRootState = {key: mockRootKey, routes: [{key: mockRHPRouteKey}]};
             mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
             createBillSpy.mockRestore();
             dismissModalSpy.mockRestore();
+            revealRouteSpy.mockRestore();
+        }
+    });
+
+    it('opens the Bills search when the bill is created from Spend > Expenses', async () => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const revealRouteSpy = jest.spyOn(Navigation, 'revealRouteBeforeDismissingModal').mockImplementation(() => {});
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockRootState = {
+            key: mockRootKey,
+            routes: [
+                {
+                    key: 'tab-nav',
+                    name: NAVIGATORS.TAB_NAVIGATOR,
+                    state: {
+                        routes: [
+                            {
+                                key: 'search-nav',
+                                name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+                                state: {
+                                    routes: [{key: 'search-root', name: SCREENS.SEARCH.ROOT, params: {q: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE})}}],
+                                },
+                            },
+                        ],
+                    },
+                },
+                {key: mockRHPRouteKey, name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR},
+            ],
+        };
+
+        try {
+            // Given the Create bill page opened over Spend > Expenses
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fillRequiredBillFields();
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill is created and Spend switches to the Bills search before dismissing the form
+            expect(createBillSpy).toHaveBeenCalledTimes(1);
+            expect(revealRouteSpy).toHaveBeenCalledWith(
+                ROUTES.SEARCH_ROOT.getRoute({
+                    query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL}),
+                    searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS,
+                }),
+            );
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+            expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
+        } finally {
+            mockRootState = {key: mockRootKey, routes: [{key: mockRHPRouteKey}]};
+            mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+            revealRouteSpy.mockRestore();
         }
     });
 });
