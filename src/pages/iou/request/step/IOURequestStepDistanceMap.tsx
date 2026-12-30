@@ -15,6 +15,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
+import usePressLoading from '@hooks/usePressLoading';
 import usePrevious from '@hooks/usePrevious';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
@@ -308,6 +309,7 @@ function IOURequestStepDistanceMap({
         });
     };
 
+    const {isLoading: isSaving, startWithLoading} = usePressLoading();
     const submitWaypoints = () => {
         if (blockDistanceRequestIfNeeded()) {
             return;
@@ -318,6 +320,11 @@ function IOURequestStepDistanceMap({
             return;
         }
         suppressDiscardPrompt();
+        if (shouldSkipConfirmation) {
+            // This press creates the expense, which is slow. Otherwise Next only opens the confirmation.
+            startWithLoading(navigateToNextStep);
+            return;
+        }
         navigateToNextStep();
     };
 
@@ -362,6 +369,7 @@ function IOURequestStepDistanceMap({
                 transaction={transaction}
                 policy={policy}
                 submitWaypoints={submitWaypoints}
+                isSaving={isSaving}
                 buttonText={buttonText}
                 errorState={errorState}
                 loadingState={loadingState}

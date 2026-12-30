@@ -25,6 +25,7 @@ import DynamicIOURequestStepDistance from '@pages/iou/request/step/DynamicIOUReq
 import DynamicIOURequestStepDistanceManual from '@pages/iou/request/step/DynamicIOURequestStepDistanceManual';
 import DynamicIOURequestStepTaxAmountPage from '@pages/iou/request/step/DynamicIOURequestStepTaxAmountPage';
 import IOURequestStepAmount from '@pages/iou/request/step/IOURequestStepAmount';
+import IOURequestStepDistanceMap from '@pages/iou/request/step/IOURequestStepDistanceMap';
 import IOURequestStepDistanceOdometer from '@pages/iou/request/step/IOURequestStepDistanceOdometer';
 import IOURequestStepHours from '@pages/iou/request/step/IOURequestStepHours';
 
@@ -88,6 +89,8 @@ const CUSTOM_UNIT_ID = 'unit-1';
 const TAX_CODE = 'tax-1';
 const ROUTE_ERROR = 'No route between these addresses';
 const NEXT_STEP = 'NextStep';
+// The three distance pages of a new expense share one screen in the app, so the map gets its own here
+const NEW_MAP_DISTANCE = 'NewMapDistance';
 const TRANSACTION_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}` as const;
 const TRANSACTION_DRAFT_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}` as const;
 
@@ -191,6 +194,7 @@ const PAGES = {
     [SCREENS.MONEY_REQUEST.STEP_DISTANCE_ODOMETER]: IOURequestStepDistanceOdometer,
     [SCREENS.MONEY_REQUEST.DISTANCE_CREATE]: IOURequestStepDistanceOdometer,
     [SCREENS.MONEY_REQUEST.STEP_HOURS]: IOURequestStepHours,
+    [NEW_MAP_DISTANCE]: IOURequestStepDistanceMap,
 };
 
 /** The label of a field is also on the title of some pages, so this picks the element that can be typed in */
@@ -859,7 +863,11 @@ describe('Expense pages spinner', () => {
         expect(updateMoneyRequestAttendees).toHaveBeenCalledTimes(1);
     });
 
-    it('Odometer: a new expense that skips the confirmation is still created once when the user goes back right after the press', async () => {
+    it.each([
+        {name: 'Odometer', screenName: SCREENS.MONEY_REQUEST.DISTANCE_CREATE, transaction: odometerExpense},
+        {name: 'Manual distance', screenName: SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_MANUAL, transaction: manualDistanceExpense},
+        {name: 'Map', screenName: NEW_MAP_DISTANCE, transaction: mapDistanceExpense},
+    ])('$name: a new expense that skips the confirmation shows the spinner and is created once, also when the user goes back', async ({screenName, transaction}) => {
         // Given a chat with one person, opened from a quick action that creates the expense without the confirmation
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
@@ -873,7 +881,7 @@ describe('Expense pages spinner', () => {
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${TRANSACTION_ID}`, true);
         });
-        await openPage(SCREENS.MONEY_REQUEST.DISTANCE_CREATE, odometerExpense, CONST.IOU.ACTION.CREATE);
+        await openPage(screenName, transaction, CONST.IOU.ACTION.CREATE);
 
         // When the user presses the button twice and goes back before the expense is created
         stopTimers();

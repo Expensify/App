@@ -423,6 +423,11 @@ function DynamicIOURequestStepDistanceManual({
         }
 
         suppressDiscardPrompt();
+        if (!isEditing && shouldSkipConfirmation) {
+            // This press creates the expense, which is slow. Otherwise Next only opens the confirmation.
+            runWithLoading(() => navigateToNextPage(value), startWithLoading);
+            return;
+        }
         navigateToNextPage(value, startWithLoading);
     };
 

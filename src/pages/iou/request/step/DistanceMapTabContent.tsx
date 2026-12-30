@@ -47,8 +47,8 @@ type DistanceMapTabContentProps = {
     policy: OnyxEntry<Policy>;
     submitWaypoints: () => void;
 
-    /** Whether the distance is being saved, which shows a spinner on Save. Next on a new expense is fast and doesn't pass it. */
-    isSaving?: boolean;
+    /** Whether the distance is being saved or the expense is being created, which shows a spinner on the button */
+    isSaving: boolean;
 
     buttonText: string;
     errorState: ErrorState;
@@ -72,7 +72,7 @@ function DistanceMapTabContent({
     transaction,
     policy,
     submitWaypoints,
-    isSaving = false,
+    isSaving,
     buttonText,
     errorState,
     loadingState,
