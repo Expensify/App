@@ -70,6 +70,7 @@ function BaseModal({
     animationOut,
     animationInTiming,
     animationOutTiming,
+    accessibilityLabel,
     avoidKeyboard = false,
     children,
     shouldUseCustomBackdrop = false,
@@ -352,9 +353,7 @@ function BaseModal({
 
     const shouldShowBottomDockedDismissButton = isSmallScreenWidth && type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && !!(onBackdropPress ?? onClose);
 
-    // `bottomDockedDismissButtonRef.current` can be `null` by the time focus-trap reads `initialFocus` (the read is
-    // deferred via setTimeout) — e.g. the sheet was dismissed quickly, or a layout change flipped `shouldShowBottomDockedDismissButton`
-    // and unmounted the button. focus-trap throws on a `null` (vs `false`) initial focus, so coerce it to `false` ("no initial focus").
+    // When a modal on top closes while this sheet animates out, the button is already gone. focus-trap throws on `null`, and `false` means no first focus.
     const modalInitialFocus = shouldShowBottomDockedDismissButton
         ? () => {
               const dismissButton = bottomDockedDismissButtonRef.current;
@@ -421,6 +420,7 @@ function BaseModal({
                         animationOutTiming={animationOutTiming}
                         statusBarTranslucent
                         navigationBarTranslucent
+                        accessibilityLabel={accessibilityLabel}
                         avoidKeyboard={avoidKeyboard}
                         customBackdrop={shouldUseCustomBackdrop ? <Overlay onPress={handleBackdropPress} /> : undefined}
                         type={type}

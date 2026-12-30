@@ -318,7 +318,7 @@ type MockLegendListProps = {
     contentContainerStyle?: StyleProp<ViewStyle>;
     data?: OnyxTypes.ReportAction[];
     drawDistance?: number;
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- The mock must preserve LegendList's public prop name.
+    // eslint-disable-next-line hosted/naming-convention -- The mock must preserve LegendList's public prop name.
     experimental_hideItemsUntilMeasured?: boolean;
     extraData?: unknown;
     getItemType?: (item: OnyxTypes.ReportAction) => string;

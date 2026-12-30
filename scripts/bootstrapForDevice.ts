@@ -27,7 +27,7 @@ const DEFAULT_PLATFORMS: Platforms = PLATFORMS;
 
 async function main(rootDirectory: string): Promise<void> {
     // The CLI framework requires kebab-case named argument keys, which the naming-convention rule cannot express.
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     const cli = new CLI({
         positionalArgs: [
             {
@@ -61,7 +61,7 @@ async function main(rootDirectory: string): Promise<void> {
             },
         },
     });
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     const platforms = cli.positionalArgs.platform;
     const username = cli.namedArgs['github-username'] ?? (cli.namedArgs['bundle-identifier'] ? undefined : await githubUsername());
