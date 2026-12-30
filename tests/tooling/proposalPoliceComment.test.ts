@@ -15,7 +15,7 @@ import type {Conversation} from 'openai/resources/conversations/conversations';
 import type {ConversationItem} from 'openai/resources/conversations/items';
 import type {ResponseInputItem} from 'openai/resources/responses/responses';
 
-import {makeComment, VALID_PROPOSAL_BODY} from './proposalPoliceFixtures';
+import {CONTRIBUTOR_DETAILS_BODY, makeComment, VALID_PROPOSAL_BODY} from './proposalPoliceFixtures';
 
 // Typed to the shape each caller actually uses. bun:test's jest.fn() is otherwise `any`, which makes every
 // use of `.mock.calls` and every argument these are handed unsafe to the type-aware lint rules.
@@ -265,6 +265,62 @@ describe('proposalPoliceComment', () => {
         // Then the model is told the commenter is trusted, so the claim isn't collapsed as spam
         expect(mockPromptResponses.mock.calls.at(0)?.[0].input).toContain('<author_context>trusted:');
         expect(mockMinimizeCommentAsSpam).not.toHaveBeenCalled();
+    });
+
+    it('leaves the contributor details MelvinBot asks for alone, without asking the model', async () => {
+        // MelvinBot asks first-time contributors for exactly this reply. It has no technical content and it
+        // links to Upwork, so the model called it a claim on the job and the reply was collapsed as spam.
+        setPayload({action: 'created', comment: makeComment({body: CONTRIBUTOR_DETAILS_BODY})});
+
+        await run();
+
+        expect(mockPromptResponses).not.toHaveBeenCalled();
+        expect(mockGetTeamMembership).not.toHaveBeenCalled();
+        expect(mockMinimizeCommentAsSpam).not.toHaveBeenCalled();
+        expect(mockCreateComment).not.toHaveBeenCalled();
+        expect(mockUpdateComment).not.toHaveBeenCalled();
+    });
+
+    it('leaves contributor details alone when they are filled in the way people really fill them in', async () => {
+        // Given the angle brackets of the placeholders kept, the link from Upwork's share button, and stray blank lines
+        const body =
+            '\nContributor details\n\nYour Expensify account email: <first.last+expensify@mail.example.co.uk>\nUpwork Profile Link: https://www.upwork.com/freelancers/~0123456789abcdef01?mp_source=share\n';
+        setPayload({action: 'created', comment: makeComment({body})});
+
+        await run();
+
+        expect(mockPromptResponses).not.toHaveBeenCalled();
+        expect(mockMinimizeCommentAsSpam).not.toHaveBeenCalled();
+        expect(mockCreateComment).not.toHaveBeenCalled();
+    });
+
+    it('still minimizes a claim on the job that comes with contributor details', async () => {
+        // Adding the three lines must not carry a claim past the spam check, so anything beyond them is classified as before
+        const body = `${CONTRIBUTOR_DETAILS_BODY}\n\nPlease assign me, I can start today.`;
+        setPayload({action: 'created', comment: makeComment({id: 78, body})});
+        mockPromptResponses.mockResolvedValueOnce({text: JSON.stringify({intent: 'SPAM'}), responseID: 'resp_intent'});
+
+        await run();
+
+        // The model is given the whole comment, not only what was added to the details
+        expect(mockPromptResponses).toHaveBeenCalledTimes(1);
+        expect(mockPromptResponses.mock.calls.at(0)?.[0].input).toContain(body);
+        expect(mockMinimizeCommentAsSpam).toHaveBeenCalledWith('IC_node_78');
+        expect(mockCreateComment).toHaveBeenCalledWith('App', 1, buildJobClaimReminderMessage('contributor'));
+    });
+
+    it('still treats a proposal that also holds contributor details as a proposal', async () => {
+        mockComments([makeComment({id: 5, login: 'github-actions[bot]', type: 'Bot', body: '<!-- proposal-police-conversation-id: conv_existing -->'})]);
+        setPayload({action: 'created', comment: makeComment({body: `${CONTRIBUTOR_DETAILS_BODY}\n\n${VALID_PROPOSAL_BODY}`})});
+        mockPromptResponses.mockResolvedValueOnce({text: duplicateCheckResult(), responseID: 'resp_dup'});
+
+        await run();
+
+        // The single call is the duplicate check, so the proposal is compared and recorded like any other
+        expect(mockPromptResponses).toHaveBeenCalledTimes(1);
+        expect(mockPromptResponses).toHaveBeenCalledWith(expect.objectContaining({conversation: 'conv_existing'}));
+        expect(mockMinimizeCommentAsSpam).not.toHaveBeenCalled();
+        expect(mockCreateComment).not.toHaveBeenCalled();
     });
 
     it('leaves ordinary discussion alone', async () => {

@@ -1,6 +1,7 @@
 import CONST from '@github/libs/CONST';
 import GithubUtils from '@github/libs/GithubUtils';
 import isBotUser from '@github/libs/isBotUser';
+import isContributorDetails from '@github/libs/isContributorDetails';
 import isProposal from '@github/libs/isProposal';
 import {getTeamMembership} from '@github/libs/isTeamMember';
 
@@ -275,6 +276,14 @@ async function run() {
         // Whether a comment follows the template is a definition, not a judgment, so it's decided here
         // rather than by the model. Only what's left over needs classifying, which is a judgment call.
         if (!isProposal(newProposalBody)) {
+            // MelvinBot asks first-time contributors to reply with their contributor details in a fixed format.
+            // Whether a comment is that reply is a definition too, so it's decided here. Left to the model, a
+            // reply with no technical content that links to Upwork reads as a claim on the job.
+            if (isContributorDetails(newProposalBody)) {
+                console.log('Comment is the contributor details MelvinBot asks for, leaving it alone.');
+                return;
+            }
+
             console.log('Comment does not follow the proposal template. Classifying what it is trying to do...');
             const isTrustedCommenter = PARTNER_AGENCY_PATTERN.test(newProposalBody) || !!(await getTrustedTeamMembership(newProposalAuthor));
             const intentResponse = await openAI.promptResponses({

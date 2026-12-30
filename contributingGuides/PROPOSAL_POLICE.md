@@ -32,6 +32,7 @@ A comment counts as a proposal when it contains the word "Proposal" plus both ma
 | **Follows the template** | Compared against every earlier proposal on the issue. A close match is withdrawn (see below). |
 | **Does not follow the template, but makes a real technical attempt** | You get a reply pointing you at the template. Your comment is left alone. |
 | **Asks for the job with no technical content** — "assign me", "I applied on Upwork" | The comment is collapsed as spam and you get a reply asking for a proposal. |
+| **Only the contributor details MelvinBot asks for** — the three-line `Contributor details` reply with your email and Upwork link, and nothing else | Nothing. This is checked in code and never sent to the model. A comment that adds anything to those three lines is checked like any other. |
 | **Anything else** — questions, retest results, feedback on someone else's proposal, takeover coordination | Nothing. Ordinary discussion is not touched. |
 
 Members of `expensify-expensify`, `contributor-plus`, `backend-contributors`, `external-expert-contributors`, or `applause`, and anyone who says they are from agencies Expensify works with, can offer their services on a job without posting a proposal and won't be flagged as spam.

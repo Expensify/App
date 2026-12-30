@@ -14,6 +14,15 @@ const VALID_PROPOSAL_BODY = [
     'Some solution',
 ].join('\n');
 
+/**
+ * The reply MelvinBot asks first-time contributors for, with its two placeholders replaced.
+ */
+const CONTRIBUTOR_DETAILS_BODY = [
+    'Contributor details',
+    'Your Expensify account email: contributor@example.com',
+    'Upwork Profile Link: https://www.upwork.com/freelancers/~0123456789abcdef01',
+].join('\n');
+
 /* eslint-disable @typescript-eslint/naming-convention -- these match GitHub's REST API field names */
 type CommentOverrides = Partial<{id: number; body: string; login: string; type: string; created_at: string; html_url: string; node_id: string}>;
 
@@ -31,5 +40,5 @@ function makeComment(overrides: CommentOverrides = {}): ProposalComment {
 
 /* eslint-enable @typescript-eslint/naming-convention */
 
-export {VALID_PROPOSAL_BODY, makeComment};
+export {VALID_PROPOSAL_BODY, CONTRIBUTOR_DETAILS_BODY, makeComment};
 export type {CommentOverrides};

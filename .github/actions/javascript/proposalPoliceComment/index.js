@@ -53444,6 +53444,23 @@ function isBotUser(login, actorType) {
 }
 var isBotUser_default = isBotUser;
 
+// .github/libs/isContributorDetails.ts
+var EMAIL = String.raw`[^\s<>()[\]@]+@[^\s<>()[\]@.]+(?:\.[^\s<>()[\]@.]+)+`;
+var UPWORK_LINK = String.raw`https?:\/\/(?:www\.)?upwork\.com\/[^\s<>()[\]]+`;
+var CONTRIBUTOR_DETAILS_LINE_PATTERNS = [
+  /^contributor details$/i,
+  new RegExp(String.raw`^your expensify account email:\s*(?:${EMAIL}|<${EMAIL}>|\[${EMAIL}\]\(mailto:${EMAIL}\))$`, "i"),
+  new RegExp(String.raw`^upwork profile link:\s*(?:${UPWORK_LINK}|<${UPWORK_LINK}>)$`, "i")
+];
+function isContributorDetails(body) {
+  if (!body) {
+    return false;
+  }
+  const lines = body.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  return lines.length === CONTRIBUTOR_DETAILS_LINE_PATTERNS.length && CONTRIBUTOR_DETAILS_LINE_PATTERNS.every((pattern, index) => pattern.test(lines.at(index) ?? ""));
+}
+var isContributorDetails_default = isContributorDetails;
+
 // .github/libs/isProposal.ts
 function isProposal(body) {
   if (!body) {
@@ -67286,6 +67303,10 @@ async function run() {
     const newProposalBody = payload.comment.body;
     const newProposalAuthor = payload.comment.user.login;
     if (!isProposal_default(newProposalBody)) {
+      if (isContributorDetails_default(newProposalBody)) {
+        console.log("Comment is the contributor details MelvinBot asks for, leaving it alone.");
+        return;
+      }
       console.log("Comment does not follow the proposal template. Classifying what it is trying to do...");
       const isTrustedCommenter = PARTNER_AGENCY_PATTERN.test(newProposalBody) || !!await getTrustedTeamMembership(newProposalAuthor);
       const intentResponse = await openAI.promptResponses({
