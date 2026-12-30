@@ -21,6 +21,7 @@ import ROUTES from '@src/ROUTES';
 
 import type * as NativeNavigation from '@react-navigation/native';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -210,7 +211,7 @@ describe('CloseAccountPage', () => {
         act(() => jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].sendValidateCode());
 
         // Then the code goes to the primary contact without a reason code
-        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: primaryLogin, reasonCode: null});
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: primaryLogin, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT});
     });
 
     it('does not keep the close account button loading when the bill flag was left on before the page opened', async () => {
