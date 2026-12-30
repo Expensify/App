@@ -1,13 +1,8 @@
 /**
  * Removes the time formats from `@formatjs/intl-datetimeformat` locale data in the native bundle.
  *
- * The App only uses formatjs to format ranges of dates on Hermes, which has no `formatRange`. formatjs lists every date
- * format again with each time format, which adds about 4 MB of Hermes bytecode across the App's languages and makes the
- * first range slow, because formatjs parses the whole list. `polyfillDateTimeFormatRange` keeps ranges with a time away
- * from formatjs, so nothing reads what is removed here.
- *
- * It throws when the data doesn't have the expected shape, so a formatjs upgrade fails the build instead of shipping the
- * full data or breaking date ranges. Delete it along with the polyfill once Hermes supports `formatRange`.
+ * They bloat the bundle and slow down the first range, and `polyfillDateTimeFormatRange` never uses them.
+ * Delete this along with the polyfill once Hermes supports `formatRange`.
  */
 
 const DATA_START = 'JSON.parse(';
@@ -36,8 +31,7 @@ function trimLocaleData(data) {
         throw new Error('expected both date and time formats');
     }
 
-    // Every template pairs a date with a time, and `calendarData` is only for calendars other than Gregorian, which the
-    // polyfill never asks for. formatjs treats both as optional.
+    // The polyfill never needs the date-with-time templates or non-Gregorian calendars, and formatjs treats both as optional.
     const {intervalFormatTemplates, calendarData, ...dateData} = data;
     return {...dateData, formats: {gregory: dateFormats}, intervalFormats: removeTimeFormats(data.intervalFormats), timeZoneName: {}};
 }

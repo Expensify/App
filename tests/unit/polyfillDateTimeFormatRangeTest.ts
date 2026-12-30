@@ -183,8 +183,7 @@ describe('polyfillDateTimeFormatRange', () => {
         // When a range starting at midnight UTC is formatted in Los Angeles, where it is still the previous day
         const formatter = new Intl.DateTimeFormat('en-US', {...MONTH_DAY_IN_UTC, timeZone: 'America/Los_Angeles'});
 
-        // Then the engine's own dates are shown on the right days. formatjs reads a zone it has no data for as UTC and
-        // would show June 20 to 27.
+        // Then the engine's own dates are shown on the right days, since formatjs throws for a zone it has no data for
         expect(formatter.formatRange(JUNE_20, JUNE_27)).toBe('Jun 19 – Jun 26');
     });
 });

@@ -14,8 +14,8 @@ type FormatjsFormatter = InstanceType<typeof FormatjsDateTimeFormat>;
 const RANGE_SEPARATOR = ' – ';
 
 /**
- * formatjs ships no time zone data here, and it reads any zone it has no data for as UTC instead of throwing, so a
- * range in any other zone would show the wrong days.
+ * formatjs ships no time zone data here, and it throws for any zone it has no data for, so a range in any other zone is
+ * joined from the engine's own dates.
  */
 const UTC_TIME_ZONES = new Set(['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT']);
 
@@ -78,8 +78,7 @@ function getFormatjsFormatter(dateTimeFormat: Intl.DateTimeFormat): FormatjsForm
     // calendar and numbering system are left to the locale's defaults.
     const {locale, calendar, numberingSystem, ...options} = dateTimeFormat.resolvedOptions();
 
-    // The native build removes the time formats from the formatjs data (config/repack/formatjs-locale-data-loader.mjs), so
-    // formatjs would leave the time or time zone out.
+    // The native build strips time formats from the formatjs data (see config/repack/formatjs-locale-data-loader.mjs).
     if (TIME_OPTIONS.some((option) => options[option] !== undefined)) {
         formatjsFormatters.set(dateTimeFormat, null);
         return null;
@@ -118,10 +117,7 @@ export default function polyfillDateTimeFormatRange() {
             const start = this.format(startDate);
             const end = this.format(endDate);
 
-            // Web shows a single date when both ends are the same day, or the same month in a format without days. formatjs
-            // has its own pattern for that case, which writes a two-digit year in English as `Dec 28, ’25` instead of
-            // `Dec 28, 25`. Dates further apart can read the same and still differ, such as June 20 of two years in a
-            // format without a year, so they stay a range.
+            // Like web, show one date when both ends read the same, unless the format leaves out a year that differs.
             if (start === end && Math.abs(Number(endDate) - Number(startDate)) < LONGEST_MONTH_MS) {
                 return start;
             }
