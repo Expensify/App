@@ -1,6 +1,6 @@
 import {findColumnName} from '@components/ImportColumn';
 
-import {getApproverColumnRole} from '@libs/importSpreadsheetUtils';
+import {getApproverColumnRole, getColumnPreview} from '@libs/importSpreadsheetUtils';
 
 import CONST from '@src/CONST';
 
@@ -108,5 +108,45 @@ describe('findColumnName', () => {
         // Then only the last approver the import reads gets a column
         expect(findColumnName(`Approver ${lastApprover}`)).toBe(getApproverColumnRole(lastApprover, 'approver'));
         expect(findColumnName(`Approver ${lastApprover + 1}`)).toBe('');
+    });
+});
+
+describe('getColumnPreview', () => {
+    it('joins the values under the header and skips blank ones', () => {
+        // Given a column with a header and a blank cell between its values
+        const column = ['Merchant', 'Coffee Shop', '  ', 'Taxi'];
+
+        // When the preview is built for a file that contains headers
+        // Then the header and the blank cell are left out, because the header is already shown above the preview
+        expect(getColumnPreview(column, true)).toBe('Coffee Shop, Taxi');
+    });
+
+    it('keeps the first row when the file has no header row', () => {
+        // Given a column whose first row is data
+        const column = ['Coffee Shop', 'Taxi'];
+
+        // When the preview is built for a file without headers
+        // Then the first row is part of the preview
+        expect(getColumnPreview(column, false)).toBe('Coffee Shop, Taxi');
+    });
+
+    it('stops at the length limit, so a large file is not joined into one string', () => {
+        // Given a column with far more one-character values than two preview lines can show
+        const values = Array.from({length: 20000}, (_, index) => String(index % 10));
+
+        // When the preview is built
+        const preview = getColumnPreview(['Digit', ...values], true);
+
+        // Then it is the start of the full text up to the limit, because laying out the whole column froze the mapping screen
+        expect(preview).toBe(values.join(', ').slice(0, CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_MAX_LENGTH));
+    });
+
+    it('cuts a single value longer than the limit', () => {
+        // Given a column with one very long cell
+        const column = ['Description', 'a'.repeat(CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_MAX_LENGTH * 2)];
+
+        // When the preview is built
+        // Then the cell is cut too, because one long cell is as slow to lay out as many short ones
+        expect(getColumnPreview(column, true)).toHaveLength(CONST.IMPORT_SPREADSHEET.COLUMN_PREVIEW_MAX_LENGTH);
     });
 });
