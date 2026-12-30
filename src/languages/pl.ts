@@ -1052,6 +1052,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'jako drugi pilot dla',
         assistedBy: (agentName: string) => `wspierany przez ${agentName}`,
         humanSupportAgent: 'ludzki agent wsparcia',
+        viaExpensifySupport: 'przez wsparcie Expensify',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `utworzył(-a) ten raport, aby zawierał wszystkie wydatki z <a href="${reportUrl}">${reportName}</a>, których nie można było złożyć z wybraną przez Ciebie częstotliwością`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>

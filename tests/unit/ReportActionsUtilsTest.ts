@@ -52,6 +52,7 @@ import {
     getUpdatedEmployeeOfficeLocationMessage,
     getForeignCurrencyDefaultTaxUpdateMessage,
     getHumanAgentAccountIDFromReportAction,
+    getSupportAccountIDFromReportAction,
     getHumanAgentFirstName,
     getIntegrationSyncFailedMessage,
     getInvoiceCompanyNameUpdateMessage,
@@ -9124,6 +9125,28 @@ describe('ReportActionsUtils', () => {
             const actions = [getFakeReportAction(accountID), getFakeReportAction(2, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}), getFakeReportAction(accountID)];
             expect(isConsecutiveActionMadeByPreviousActor(actions, 0, true)).toBe(false);
         });
+
+        it('returns false when only the newer action was taken by a support agent', () => {
+            // Given the customer's own comment followed, within 5 minutes, by an action a support agent took as the customer
+            const actions = [
+                getFakeReportAction(accountID, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, supportAccountID: 777}),
+                getFakeReportAction(accountID, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}),
+            ];
+            // When deciding whether the newer action is grouped under the previous one
+            // Then it isn't, so its header and "via Expensify Support" label still show
+            expect(isConsecutiveActionMadeByPreviousActor(actions, 0, false)).toBe(false);
+        });
+
+        it('returns true when the same support agent took both actions', () => {
+            // Given two actions a support agent took as the customer within 5 minutes
+            const actions = [
+                getFakeReportAction(accountID, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, supportAccountID: 777}),
+                getFakeReportAction(accountID, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, supportAccountID: 777}),
+            ];
+            // When deciding whether the newer action is grouped under the previous one
+            // Then they group, because the label on the first row covers both
+            expect(isConsecutiveActionMadeByPreviousActor(actions, 0, false)).toBe(true);
+        });
     });
 
     describe('hasNextActionMadeBySameActor', () => {
@@ -9957,6 +9980,55 @@ describe('ReportActionsUtils', () => {
             const result = getIntegrationSyncFailedMessage(translateLocal, action, testPolicyID);
             expect(result).toContain('Rate limit');
             expect(result).not.toContain('Repeated');
+        });
+    });
+
+    describe('getSupportAccountIDFromReportAction', () => {
+        const SUPPORT_ACCOUNT_ID = 777;
+
+        function makeCommentAction(originalMessageOverrides: Record<string, unknown> = {}): ReportAction {
+            return {
+                ...createRandomReportAction(0),
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                supportAccountID: undefined,
+                originalMessage: {
+                    html: 'hello',
+                    lastModified: '2026-01-01 00:00:00.000',
+                    whisperedTo: [],
+                    ...originalMessageOverrides,
+                },
+            };
+        }
+
+        it('returns undefined when the action has no support agent', () => {
+            // Given an action the customer took themselves
+            // When reading the support agent
+            // Then there is none, so the action gets no "via Expensify Support" label
+            expect(getSupportAccountIDFromReportAction(makeCommentAction())).toBeUndefined();
+        });
+
+        it('reads the support agent from the top level, where real-time updates put it', () => {
+            // Given an action pushed to the client while a support agent was logged in as the customer
+            const action: ReportAction = {...makeCommentAction(), supportAccountID: SUPPORT_ACCOUNT_ID};
+            // When reading the support agent
+            // Then the top-level field is used
+            expect(getSupportAccountIDFromReportAction(action)).toBe(SUPPORT_ACCOUNT_ID);
+        });
+
+        it('reads the support agent from originalMessage, where loaded report history keeps it', () => {
+            // Given an action loaded with the report history, which only carries the agent in the stored message
+            const action = makeCommentAction({supportAccountID: SUPPORT_ACCOUNT_ID});
+            // When reading the support agent
+            // Then the agent is still found, so history and real-time updates are labeled the same way
+            expect(getSupportAccountIDFromReportAction(action)).toBe(SUPPORT_ACCOUNT_ID);
+        });
+
+        it('ignores a supportAccountID that is not a number', () => {
+            // Given a malformed value
+            const action = makeCommentAction({supportAccountID: '777'});
+            // When reading the support agent
+            // Then it's ignored instead of labeling the action
+            expect(getSupportAccountIDFromReportAction(action)).toBeUndefined();
         });
     });
 

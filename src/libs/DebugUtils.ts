@@ -86,6 +86,7 @@ const REPORT_ACTION_NUMBER_PROPERTIES: Array<keyof ReportAction> = [
     'childMoneyRequestCount',
     'delegateAccountID',
     'adminAccountID',
+    'supportAccountID',
     'reportActionTimestamp',
     'timestamp',
 ] satisfies Array<keyof ReportAction>;
@@ -897,6 +898,7 @@ const REPORT_ACTION_KEYS = {
     isOptimisticAction: true,
     isOriginalReportDeleted: true,
     adminAccountID: true,
+    supportAccountID: true,
     whisperedToAccountIDs: true,
     reportActionTimestamp: true,
     timestamp: true,
@@ -952,6 +954,7 @@ function validateReportActionDraftProperty(key: keyof ReportAction, value: strin
         case 'childMoneyRequestCount':
         case 'adminAccountID':
         case 'delegateAccountID':
+        case 'supportAccountID':
             return validateNumber(value);
         case 'isLoading':
         case 'automatic':
@@ -1016,6 +1019,7 @@ function validateReportActionDraftProperty(key: keyof ReportAction, value: strin
                 isOptimisticAction: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 isOriginalReportDeleted: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 adminAccountID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                supportAccountID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 whisperedToAccountIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 reportActionTimestamp: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 timestamp: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1607,6 +1611,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 isOptimisticAction: 'boolean',
                 isOriginalReportDeleted: 'boolean',
                 adminAccountID: 'number',
+                supportAccountID: 'number',
                 whisperedToAccountIDs: 'array',
                 reportActionTimestamp: 'string',
                 timestamp: 'string',
