@@ -185,7 +185,6 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
         toggleColumnSorting: () => {},
         getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
         updateFilter: () => {},
-        getActiveFilters: () => ({...defaultActiveFilters}),
         updateSearchString: () => {},
         getActiveSearchString: () => defaultTableContextValue.activeSearchString,
         handleSelectAll: () => {},
