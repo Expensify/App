@@ -172,7 +172,7 @@ describe('useTodoSearchResults', () => {
         // Given Drafts listing report A, which is a card statement report
         listReports(['A']);
         const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}A` as const;
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+        // eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
         mockReportNameValuePairs = {[reportNameValuePairsKey]: {expensify_statementCardID: 1}};
 
         // When the list builds its live data

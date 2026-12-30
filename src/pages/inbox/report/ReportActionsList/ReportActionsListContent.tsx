@@ -13,7 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useMarkAsRead from '@hooks/useMarkAsRead';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useReportStatus} from '@hooks/useReportAttributes';
+import useReportStatus from '@hooks/useReportStatus';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRetireMerchantRuleSuggestionOnLeave from '@hooks/useRetireMerchantRuleSuggestionOnLeave';
 import useSidePanelActions from '@hooks/useSidePanelActions';
@@ -50,6 +50,7 @@ import useReportActionsListData from './useReportActionsListData';
 import useReportActionsListProps from './useReportActionsListProps';
 import useReportActionsListRenderItem from './useReportActionsListRenderItem';
 import useReportActionsListTelemetry from './useReportActionsListTelemetry';
+import useRevealFocusedInputInList from './useRevealFocusedInputInList';
 
 /**
  * Renders the report-actions list. Reads its data from `ReportActionsListStateContext` / `ReportActionsListActionsContext` and holds the
@@ -149,6 +150,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
             onScrolledOverThresholdChange: setHasScrolledOverThreshold,
             onLayout: recordTimeToMeasureItemLayout,
         });
+
+    useRevealFocusedInputInList();
 
     const shouldShowActionBadgePill = !isProduction && (isActionBadgeAboveViewport || isActionBadgeBelowViewport);
 

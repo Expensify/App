@@ -265,6 +265,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     const iouReportTransactions = await getReportTransactionsFromOnyx(iouReport.reportID);
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -496,6 +497,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     const iouReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -683,6 +685,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     const iouReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -745,6 +748,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const chatReportPolicy = chatReportPolicyFromChat(chatReport);
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -850,6 +854,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             mockFetch?.fail?.();
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -899,6 +904,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
                 payMoneyRequest({
                     isChatIOUReportArchived: false,
+                    personalDetailsByLogins: {},
                     bankAccountList: undefined,
                     isWiseReimbursementsBetaEnabled: false,
                     isASAPSubmitBetaEnabled: false,
@@ -957,6 +963,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 // When paying with the account provided by the caller.
                 payMoneyRequest({
                     isChatIOUReportArchived: false,
+                    personalDetailsByLogins: {},
                     bankAccountList: {[bankAccountID]: {bankCurrency: CONST.CURRENCY.USD, bankCountry: CONST.COUNTRY.US, accountData: {accountNumber: 'XXXX9876'}}},
                     isWiseReimbursementsBetaEnabled: false,
                     methodID: bankAccountID,
@@ -1033,6 +1040,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
             };
         }
 
@@ -1151,6 +1159,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     };
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -1181,7 +1190,13 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 });
         });
 
+        const getNewExpenseReport = async (paidReport: Pick<Report, 'reportID' | 'chatReportID'>) => {
+            const allReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+            return Object.values(allReports ?? {}).find((report) => report?.chatReportID === paidReport.chatReportID && report?.reportID !== paidReport.reportID);
+        };
+
         it('new expense report should be a draft report when paying partially and the approval is disabled', async () => {
+            // Given an expense report on a workspace that doesn't require approval
             const adminAccountID = 1;
             const employeeAccountID = 3;
             const adminEmail = 'admin@test.com';
@@ -1253,8 +1268,10 @@ describe('actions/IOU/PayMoneyRequest', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
 
-            const newExpenseReportID = payMoneyRequest({
+            // When only part of the report is paid, which moves the rest to a new report
+            payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {[adminEmail]: {accountID: adminAccountID, login: adminEmail, displayName: 'Admin User'}},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1279,7 +1296,9 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 rules: undefined,
             });
             await waitForBatchedUpdates();
-            const newExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${newExpenseReportID}`);
+
+            // Then the new report is a draft, because nobody has to approve it
+            const newExpenseReport = await getNewExpenseReport(expenseReport);
             expect(newExpenseReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.OPEN);
             expect(newExpenseReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.OPEN);
         });
@@ -1291,6 +1310,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 type: CONST.POLICY.TYPE.CORPORATE,
                 approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
                 role: CONST.POLICY.ROLE.ADMIN,
+                // Rory approves the report, so the new report the scan-failed expense moves to gets Rory as its manager
+                approver: RORY_EMAIL,
             };
             const chatReport = {
                 reportID: '456',
@@ -1368,6 +1389,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const pay = (expenseReport: Report, iouReportTransactions: Transaction[]) =>
                 payMoneyRequest({
                     isChatIOUReportArchived: false,
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                     bankAccountList: undefined,
                     isWiseReimbursementsBetaEnabled: false,
                     paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
@@ -1393,16 +1415,20 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 });
 
             it('moves the scan-failed expense to a new report when another expense is being paid', async () => {
+                // Given a report with a payable expense and an expense whose scan failed without an amount
                 const validTransaction = buildTransaction('valid1', -3000, false);
                 const scanFailedTransaction = buildTransaction('scanFailed1', 0, true);
                 const expenseReport = await setUpReport([validTransaction, scanFailedTransaction]);
 
-                const newReportID = pay(expenseReport, [validTransaction, scanFailedTransaction]);
+                // When the report is paid
+                pay(expenseReport, [validTransaction, scanFailedTransaction]);
                 await waitForBatchedUpdates();
 
-                expect(newReportID).toBeDefined();
+                // Then only the scan-failed expense moves to a new report, because it has nothing to pay yet
+                const newReport = await getNewExpenseReport(expenseReport);
+                expect(newReport).toBeDefined();
                 const movedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${scanFailedTransaction.transactionID}`);
-                expect(movedTransaction?.reportID).toBe(newReportID);
+                expect(movedTransaction?.reportID).toBe(newReport?.reportID);
                 const paidTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${validTransaction.transactionID}`);
                 expect(paidTransaction?.reportID).toBe(expenseReport.reportID);
 
@@ -1412,26 +1438,32 @@ describe('actions/IOU/PayMoneyRequest', () => {
             });
 
             it('does not create a new report when every expense in the report is scan-failed', async () => {
+                // Given a report whose only expense failed to scan
                 const scanFailedTransaction = buildTransaction('scanFailed1', 0, true);
                 const expenseReport = await setUpReport([scanFailedTransaction]);
 
-                const newReportID = pay(expenseReport, [scanFailedTransaction]);
+                // When the report is paid
+                pay(expenseReport, [scanFailedTransaction]);
                 await waitForBatchedUpdates();
 
-                expect(newReportID).toBeUndefined();
+                // Then the expense stays where it is, because moving it would leave the paid report empty
+                expect(await getNewExpenseReport(expenseReport)).toBeUndefined();
                 const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${scanFailedTransaction.transactionID}`);
                 expect(transaction?.reportID).toBe(expenseReport.reportID);
             });
 
             it('does not move a scan-failed expense that has an amount, so the payment total stays in sync with the backend', async () => {
+                // Given a report with a payable expense and a scan-failed expense that has an amount
                 const validTransaction = buildTransaction('valid1', -3000, false);
                 const scanFailedTransaction = buildTransaction('scanFailed1', -5000, true);
                 const expenseReport = await setUpReport([validTransaction, scanFailedTransaction]);
 
-                const newReportID = pay(expenseReport, [validTransaction, scanFailedTransaction]);
+                // When the report is paid
+                pay(expenseReport, [validTransaction, scanFailedTransaction]);
                 await waitForBatchedUpdates();
 
-                expect(newReportID).toBeUndefined();
+                // Then no new report is created and both amounts are paid
+                expect(await getNewExpenseReport(expenseReport)).toBeUndefined();
                 const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${scanFailedTransaction.transactionID}`);
                 expect(transaction?.reportID).toBe(expenseReport.reportID);
 
@@ -1460,6 +1492,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const chatReportPolicyTrueTour = chatReportPolicyFromChat(chatReport);
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1519,6 +1552,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const chatReportPolicyFalseTour = chatReportPolicyFromChat(chatReport);
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1709,6 +1743,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1787,6 +1822,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1855,6 +1891,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -1902,6 +1939,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const chatReportPolicyAmountZero = chatReportPolicyFromChat(chatReport);
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList: undefined,
                 isWiseReimbursementsBetaEnabled: false,
                 isASAPSubmitBetaEnabled: false,
@@ -2426,6 +2464,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     const iouReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                     payMoneyRequest({
                         isChatIOUReportArchived: false,
+                        personalDetailsByLogins: {},
                         bankAccountList: undefined,
                         isWiseReimbursementsBetaEnabled: false,
                         isASAPSubmitBetaEnabled: false,
@@ -2627,43 +2666,53 @@ describe('actions/IOU/PayMoneyRequest', () => {
         });
 
         it.each([
-            ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED],
-            ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.BASIC, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
-            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.OPTIONAL, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED],
-            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.BASIC, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
-        ] as const)('moves %s with approval mode %s to the state Auth gives it when canceling a payment', (_, type, approvalMode, expectedStateNum, expectedStatusNum) => {
-            // Given a report paid elsewhere on a policy with the given approval mode. It is not waiting on a bank account,
-            // because Auth cancels that kind of payment as an ACH payment.
-            const policy: Policy = {...createRandomPolicy(101), approvalMode};
-            const paidReport: Report = {
-                ...createRandomReport(101, undefined),
-                type,
-                policyID: policy.id,
-                isWaitingOnBankAccount: false,
-                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
-                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
-                total: -amount,
-                nonReimbursableTotal: 0,
-            };
-            const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
-            try {
-                // When the payer cancels the payment
-                cancelPayment(paidReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+            ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, false, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED],
+            ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.OPTIONAL, true, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.CLOSED],
+            ['a bill', CONST.REPORT.TYPE.BILL, CONST.POLICY.APPROVAL_MODE.BASIC, false, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
+            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.OPTIONAL, false, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED],
+            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.OPTIONAL, true, CONST.REPORT.STATE_NUM.SUBMITTED, CONST.REPORT.STATUS_NUM.SUBMITTED],
+            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.BASIC, true, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
+            ['an expense report', CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.APPROVAL_MODE.BASIC, false, CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED],
+        ] as const)(
+            'moves %s with approval mode %s and instant submit %s to the state Auth gives it when canceling a payment',
+            (_, type, approvalMode, isInstantSubmit, expectedStateNum, expectedStatusNum) => {
+                // Given a report paid elsewhere on a policy with the given approval mode and instant submit setting.
+                // It is not waiting on a bank account, because Auth cancels that kind of payment as an ACH payment.
+                const policy: Policy = {
+                    ...createRandomPolicy(101),
+                    approvalMode,
+                    autoReporting: isInstantSubmit,
+                    autoReportingFrequency: isInstantSubmit ? CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT : CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY,
+                };
+                const paidReport: Report = {
+                    ...createRandomReport(101, undefined),
+                    type,
+                    policyID: policy.id,
+                    isWaitingOnBankAccount: false,
+                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                    statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                    total: -amount,
+                    nonReimbursableTotal: 0,
+                };
+                const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
+                try {
+                    // When the payer cancels the payment
+                    cancelPayment(paidReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
 
-                // Then the report shows the state that Auth's CancelReimbursement sets right away. Only a bill on a policy with
-                // approvals turned off goes back to submitted.
-                const optimisticReport = getRequiredOnyxUpdate(
-                    getRequiredWriteCall(writeSpy.mock.calls, 0)[2],
-                    'optimisticData',
-                    `${ONYXKEYS.COLLECTION.REPORT}${paidReport.reportID}`,
-                    Onyx.METHOD.MERGE,
-                    true,
-                ).value;
-                expect(optimisticReport).toMatchObject({stateNum: expectedStateNum, statusNum: expectedStatusNum});
-            } finally {
-                writeSpy.mockRestore();
-            }
-        });
+                    // Then the report shows the state that Auth's CancelReimbursement sets right away.
+                    const optimisticReport = getRequiredOnyxUpdate(
+                        getRequiredWriteCall(writeSpy.mock.calls, 0)[2],
+                        'optimisticData',
+                        `${ONYXKEYS.COLLECTION.REPORT}${paidReport.reportID}`,
+                        Onyx.METHOD.MERGE,
+                        true,
+                    ).value;
+                    expect(optimisticReport).toMatchObject({stateNum: expectedStateNum, statusNum: expectedStatusNum});
+                } finally {
+                    writeSpy.mockRestore();
+                }
+            },
+        );
 
         it('pendingAction is not null after canceling the payment failed', async () => {
             let expenseReport: OnyxEntry<Report>;
@@ -3039,6 +3088,147 @@ describe('actions/IOU/PayMoneyRequest', () => {
             expect(optimisticPreview?.childStatusNum).toBe(CONST.REPORT.STATUS_NUM.CLOSED);
         });
 
+        it('keeps an ACH payment cancellation Submitted and Closed on an instant submit policy with optional approval', async () => {
+            const adminEmail = 'admin5@expensifail.com';
+            const adminAccountID = 52;
+            const employeeAccountID = 53;
+
+            // Given a report on a policy with optional approval and instant submit, with an ACH payment still in flight
+            await Onyx.set(ONYXKEYS.SESSION, {email: adminEmail, accountID: adminAccountID});
+            const policy = {
+                id: 'cancelACHInstantOptionalPolicy',
+                name: 'Test Policy',
+                role: CONST.POLICY.ROLE.ADMIN,
+                owner: adminEmail,
+                ownerAccountID: adminAccountID,
+                outputCurrency: CONST.CURRENCY.USD,
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                achAccount: {
+                    bankAccountID: 1,
+                    accountNumber: '123456789',
+                    routingNumber: '011000015',
+                    addressName: 'Test User',
+                    bankName: 'Test Bank',
+                    reimburser: adminEmail,
+                },
+            };
+            const expenseReport = {
+                reportID: 'cancelACHInstantOptionalExpense',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: employeeAccountID,
+                managerID: adminAccountID,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.BILLING,
+                statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                canCancelReimbursement: true,
+                total: -1000,
+                nonReimbursableTotal: 0,
+                currency: CONST.CURRENCY.USD,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+
+            // When the admin cancels the ACH payment while the request is still pending
+            mockFetch?.pause?.();
+            cancelPayment(expenseReport, undefined, policy, true, adminAccountID, adminEmail, false, false, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the report is Submitted and Closed, because Auth cancels ACH payments through ACHReimbursement::cancel
+            const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(optimisticReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(optimisticReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.CLOSED);
+            expect(optimisticReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY);
+        });
+
+        it.each([
+            ['with a connected bank account', true, false, false, CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY],
+            ['without a connected bank account or violations', false, false, false, CONST.NEXT_STEP.MESSAGE_KEY.NO_FURTHER_ACTION],
+            ['without a connected bank account and with violations', false, true, false, CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES],
+            ['without a connected bank account and with violations on the ASAP submit beta', false, true, true, CONST.NEXT_STEP.MESSAGE_KEY.NO_FURTHER_ACTION],
+        ] as const)(
+            'moves a paid elsewhere expense report to Outstanding on an instant submit policy with optional approval %s',
+            async (_, hasBankAccount, hasViolations, isASAPSubmitBetaEnabled, expectedNextStepKey) => {
+                const adminEmail = 'admin6@expensifail.com';
+                const adminAccountID = 54;
+                const employeeAccountID = 55;
+                const parentReportActionID = 'cancelInstantOptionalPreviewAction';
+
+                // Given an expense report marked as paid elsewhere on a policy with optional approval and instant submit
+                await Onyx.set(ONYXKEYS.SESSION, {email: adminEmail, accountID: adminAccountID});
+                const policy = {
+                    id: 'cancelInstantOptionalPolicy',
+                    name: 'Test Policy',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    owner: adminEmail,
+                    ownerAccountID: adminAccountID,
+                    outputCurrency: CONST.CURRENCY.USD,
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                    autoReporting: true,
+                    autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    ...(hasBankAccount
+                        ? {
+                              achAccount: {
+                                  bankAccountID: 1,
+                                  accountNumber: '123456789',
+                                  routingNumber: '011000015',
+                                  addressName: 'Test User',
+                                  bankName: 'Test Bank',
+                                  reimburser: adminEmail,
+                              },
+                          }
+                        : {}),
+                };
+                const expenseReport = {
+                    reportID: 'cancelInstantOptionalExpense',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    ownerAccountID: employeeAccountID,
+                    managerID: adminAccountID,
+                    policyID: policy.id,
+                    isWaitingOnBankAccount: false,
+                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                    statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                    total: -1000,
+                    nonReimbursableTotal: 0,
+                    currency: CONST.CURRENCY.USD,
+                    parentReportID: 'cancelInstantOptionalChat',
+                    parentReportActionID,
+                    chatReportID: 'cancelInstantOptionalChat',
+                };
+                const chatReport = {
+                    reportID: 'cancelInstantOptionalChat',
+                    isOwnPolicyExpenseChat: true,
+                    ownerAccountID: employeeAccountID,
+                    iouReportID: expenseReport.reportID,
+                    policyID: policy.id,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                };
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
+
+                // When the admin cancels the payment while the request is still pending
+                mockFetch?.pause?.();
+                cancelPayment(expenseReport, chatReport, policy, isASAPSubmitBetaEnabled, adminAccountID, adminEmail, hasViolations, false, undefined);
+                await waitForBatchedUpdates();
+
+                // Then the report and its preview move to Submitted and Submitted (Outstanding) with the matching next step
+                const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+                expect(optimisticReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+                expect(optimisticReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+                expect(optimisticReport?.nextStep?.messageKey).toBe(expectedNextStepKey);
+                const optimisticPreview = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`))?.[parentReportActionID];
+                expect(optimisticPreview?.childStateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+                expect(optimisticPreview?.childStatusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
+            },
+        );
+
         it('clears canCancelReimbursement optimistically and restores it when the cancellation fails', async () => {
             const adminEmail = 'admin3@expensifail.com';
             const adminAccountID = 30;
@@ -3337,6 +3527,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 const iouReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
                 payMoneyRequest({
                     isChatIOUReportArchived: false,
+                    personalDetailsByLogins: {},
                     bankAccountList: undefined,
                     isWiseReimbursementsBetaEnabled: false,
                     isASAPSubmitBetaEnabled: false,
@@ -3636,6 +3827,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             payMoneyRequest({
                 isChatIOUReportArchived: false,
+                personalDetailsByLogins: {},
                 bankAccountList,
                 isWiseReimbursementsBetaEnabled,
                 isASAPSubmitBetaEnabled: false,
@@ -3928,7 +4120,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             expect(result).toEqual({abaFile: {fileName: 'ABA_Report_123.aba', content: 'ABA file'}, skippedReportIDs: {}});
         });
 
-        it('sends a JWT authToken in the Authorization header', async () => {
+        it('sends a JWT authToken in the Authorization header only', async () => {
             // Given a session whose authToken is a JWT
             const jwtAuthToken = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
             await Onyx.merge(ONYXKEYS.SESSION, {authToken: jwtAuthToken});
@@ -3937,7 +4129,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
             // When a report is paid via ABA, which fetches the file outside the API queue
             await payViaABA({...payViaABAParams, reportIDs: ['123']});
 
-            // Then the request carries the JWT in the header too, so Cloudflare can validate it at the edge
+            // Then the JWT travels in the header, where Cloudflare can validate it at the edge, and not in the body
+            expect(appendSpy).not.toHaveBeenCalledWith('authToken', expect.anything());
             expect(getPayViaABACalls()).toHaveLength(1);
             const [, payViaABARequest] = getPayViaABACalls().at(0) ?? [];
             expect(payViaABARequest?.headers).toEqual({Authorization: `Bearer ${jwtAuthToken}`});

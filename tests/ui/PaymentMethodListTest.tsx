@@ -513,7 +513,7 @@ describe('PaymentMethodList', () => {
                         shouldShowAddBankAccount={false}
                         filterType={CONST.BANK_ACCOUNT.TYPE.BUSINESS}
                         filterCurrency="NOK"
-                        isMismatchedReimbursementCurrencyBetaEnabled={isBetaOn}
+                        shouldIncludeMismatchedCurrencyBankAccounts={isBetaOn}
                         onPress={() => {}}
                     />
                 </PortalProvider>

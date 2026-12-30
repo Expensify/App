@@ -1,7 +1,6 @@
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isSecondaryActionAPaymentOption, isSecondaryActionAWorkspacePolicyOption} from '@libs/PaymentUtils';
@@ -13,8 +12,6 @@ import ROUTES from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
-import type {ValueOf} from 'type-fest';
-
 import React from 'react';
 
 import type {ButtonWithDropdownMenuRef, DropdownOption} from './ButtonWithDropdownMenu/types';
@@ -24,8 +21,6 @@ import ButtonWithDropdownMenu from './ButtonWithDropdownMenu';
 import KYCWall from './KYCWall';
 
 type MoneyReportHeaderKYCDropdownProps = Omit<KYCWallProps, 'children' | 'enablePaymentsRoute'> & {
-    primaryAction: ValueOf<typeof CONST.REPORT.PRIMARY_ACTIONS> | '';
-
     applicableSecondaryActions: Array<DropdownOption<string>>;
 
     onPaymentSelect: (event: KYCFlowEvent, iouPaymentType: PaymentMethodType, triggerKYCFlow: TriggerKYCFlow) => void;
@@ -57,7 +52,6 @@ type MoneyReportHeaderKYCDropdownProps = Omit<KYCWallProps, 'children' | 'enable
 
 function MoneyReportHeaderKYCDropdown({
     onSuccessfulKYC,
-    primaryAction,
     chatReportID,
     applicableSecondaryActions,
     iouReport,
@@ -77,12 +71,9 @@ function MoneyReportHeaderKYCDropdown({
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
-    const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const {isOffline} = useNetwork();
 
     const shouldDisplayNarrowVersion = shouldUseNarrowLayout || isMediumScreenWidth;
-    // Without a primary action the More button fills a line of its own, but not the header or status row it shares with other content
-    const shouldMoreButtonTakeRemainingWidth = (shouldDisplayButtonsInSeparateLine || isMediumScreenWidth) && !primaryAction && !customText;
 
     return (
         <KYCWall
@@ -125,8 +116,7 @@ function MoneyReportHeaderKYCDropdown({
                     customText={customText ?? translate('common.more')}
                     options={applicableSecondaryActions}
                     isSplitButton={false}
-                    wrapperStyle={[shouldMoreButtonTakeRemainingWidth && styles.w100, shouldDisplayNarrowVersion && !!customText && styles.w100]}
-                    style={shouldMoreButtonTakeRemainingWidth ? styles.w100 : undefined}
+                    wrapperStyle={shouldDisplayNarrowVersion && customText ? styles.w100 : undefined}
                     shouldUseModalPaddingStyle
                     onOptionsMenuShow={onOptionsMenuShow}
                     onOptionsMenuHide={onOptionsMenuHide}

@@ -10,6 +10,7 @@ import {
     FEATURE_ROWS,
     getReceiptPartnersCopySettingsDescription,
     getTimeTrackingCopySettingsDescription,
+    hasAutomaticJoiningToCopy,
     hasCurrencyConflictWithAnyTarget,
     isCopyPolicySettingsPartEnabledOnSource,
     hasTravelEntity,
@@ -26,6 +27,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import {isFromPublicDomainSelector} from '@selectors/Account';
 import {createExpenseDefaultRuleCountSelector} from '@selectors/Rule';
 import {useEffect, useState} from 'react';
 
@@ -61,6 +63,7 @@ function usePolicyCopySettingsSelection(
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicyID}`);
     const [codingRulesCount = 0] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createExpenseDefaultRuleCountSelector(sourcePolicyID)});
+    const [isFromPublicDomain] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isFromPublicDomainSelector});
     const {areRulesLoading, haveRulesLoaded} = useRulesPrefetch(sourcePolicyID, !isCollect);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
 
@@ -113,6 +116,7 @@ function usePolicyCopySettingsSelection(
         hasOverviewContent,
         shouldShowCurrency,
         memberCount,
+        hasAutomaticJoiningToCopy: hasAutomaticJoiningToCopy(sourcePolicy, isNewPolicy, isFromPublicDomain),
         categoriesCount,
         totalTags,
         reportFieldsCount,
@@ -328,8 +332,13 @@ function usePolicyCopySettingsSelection(
     };
 
     const confirmWorkflowsWithoutMembers = (continueCopy: () => void) => {
-        // Workflow approvers are replaced when their members are not copied.
-        if (!isWorkflowsSelected || effectiveSelectedFeatures.includes(CONST.POLICY.POLICY_FEATURE.MEMBERS) || !availablePartSet.has(CONST.POLICY.POLICY_FEATURE.MEMBERS)) {
+        // Workflow approvers are replaced when their members are not copied. A single member source has no other approvers to lose.
+        if (
+            !isWorkflowsSelected ||
+            memberCount < 2 ||
+            effectiveSelectedFeatures.includes(CONST.POLICY.POLICY_FEATURE.MEMBERS) ||
+            !availablePartSet.has(CONST.POLICY.POLICY_FEATURE.MEMBERS)
+        ) {
             continueCopy();
             return;
         }

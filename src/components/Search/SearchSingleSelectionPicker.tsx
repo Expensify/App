@@ -10,6 +10,7 @@ import {getNoneOption} from '@libs/OptionsListUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {sortOptionsWithEmptyValue} from '@libs/SearchQueryUtils';
 
+import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 
@@ -33,6 +34,9 @@ type SearchSingleSelectionPickerProps = {
     shouldNavigateOnSave?: boolean;
     shouldShowTextInput?: boolean;
     allowNoneOption?: boolean;
+
+    /** What the "None" option saves. Defaults to empty, which clears the selection, the same as deselecting the selected item. */
+    noneOptionValue?: string;
     shouldSkipFocusRestoreOnSave?: boolean;
 };
 
@@ -46,6 +50,7 @@ function SearchSingleSelectionPicker({
     shouldNavigateOnSave = true,
     shouldShowTextInput = true,
     allowNoneOption = false,
+    noneOptionValue = '',
     shouldSkipFocusRestoreOnSave = false,
 }: SearchSingleSelectionPickerProps) {
     const {translate, localeCompare} = useLocalize();
@@ -59,9 +64,14 @@ function SearchSingleSelectionPicker({
     }, [initiallySelectedItem]);
 
     const searchLower = debouncedSearchTerm?.toLowerCase();
-    const noneItem = allowNoneOption ? getNoneOption(debouncedSearchTerm, !selectedItem?.value, translate) : [];
+    const noneItem = allowNoneOption ? getNoneOption(debouncedSearchTerm, (selectedItem?.value ?? '') === noneOptionValue, translate, noneOptionValue) : [];
+
+    // A saved "None" comes back as the initially selected item, and the "None" option already shows it
+    const isInitialSelectedItemNone = allowNoneOption && initialSelectedItem?.value === noneOptionValue;
     const initialSelectedItemMatchesSearch =
-        !!initialSelectedItem && (initialSelectedItem.name.toLowerCase().includes(searchLower) || initialSelectedItem.searchableText?.toLowerCase().includes(searchLower));
+        !!initialSelectedItem &&
+        !isInitialSelectedItemNone &&
+        (initialSelectedItem.name.toLowerCase().includes(searchLower) || initialSelectedItem.searchableText?.toLowerCase().includes(searchLower));
 
     const initiallySelectedItemSection = initialSelectedItemMatchesSearch
         ? [
@@ -151,7 +161,7 @@ function SearchSingleSelectionPicker({
             sections={sections}
             onSelectRow={onSelectItem}
             ListItem={SingleSelectListItem}
-            initiallyFocusedItemKey={initialSelectedItem?.value}
+            initiallyFocusedItemKey={isInitialSelectedItemNone ? CONST.SEARCH.NONE_OPTION_KEY : initialSelectedItem?.value}
             shouldShowTextInput={shouldShowTextInput}
             textInputOptions={textInputOptions}
             footerContent={shouldAutoSave ? undefined : footerContent}

@@ -138,7 +138,8 @@ jest.mock('@libs/shouldPopoverUseScrollView', () => ({__esModule: true, default:
 
 const queryJSON = buildSearchQueryJSON('type:expense');
 const reportQueryJSON = buildSearchQueryJSON('type:expense-report');
-if (!queryJSON || !reportQueryJSON) {
+const billQueryJSON = buildSearchQueryJSON('type:bill');
+if (!queryJSON || !reportQueryJSON || !billQueryJSON) {
     throw new Error('Expected the search queries to be valid');
 }
 
@@ -327,6 +328,18 @@ describe('SearchBulkActionsButton all-matching count', () => {
         render(<SearchBulkActionsButton queryJSON={reportQueryJSON} />);
 
         expect(getBarProps()).toEqual({selectedCount: 50, isSelectedCountLoading: false});
+    });
+
+    it('labels bill reports with the server report count, not the expense count', () => {
+        // Given a bill search with more line items than bills
+        mockSearchCount = 12;
+        mockSearchReportCount = 4;
+
+        // When every matching bill is selected
+        render(<SearchBulkActionsButton queryJSON={billQueryJSON} />);
+
+        // Then the bar labels the selection with the report count
+        expect(getBarProps()).toEqual({selectedCount: 4, isSelectedCountLoading: false});
     });
 
     it('subtracts excluded reports from the server report count', () => {

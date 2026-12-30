@@ -10,7 +10,13 @@ import {createRequire} from 'node:module';
 type ResolverOptions = {
     /** The directory of the file that makes the request */
     basedir: string;
+    /** The package.json export conditions to resolve with, such as `require` */
+    conditions?: string[];
     defaultResolver: SyncResolver;
+    /** The file extensions to try, in order, such as `.ios.ts` */
+    extensions?: string[];
+    /** The root folder of the App */
+    rootDir: string;
 };
 
 /** The subset of Jest's `SyncResolver` (from `jest-resolve`) that this file relies on. */
@@ -30,7 +36,7 @@ const platformResolver: SyncResolver = (request, options) =>
 // program skips them, and when a test loads one of them on purpose, its own bare imports of other web-only files
 // (e.g. `@libs/LauncherStack` for `LauncherStack.web.ts`) only exist as `.web` files. Fall back to those, for paths
 // requested from App code only: a package in `node_modules` never imports an App file.
-const resolver: SyncResolver = (request, options) => {
+const findPath: SyncResolver = (request, options) => {
     try {
         return platformResolver(request, options);
     } catch (error) {
@@ -48,6 +54,26 @@ const resolver: SyncResolver = (request, options) => {
         }
         throw error;
     }
+};
+
+// Jest remembers the paths it resolves, except for aliases: `moduleNameMapper` turns `@libs/...` into an absolute path, and
+// Jest looks that up again in every test file. So a worker remembers the App's own files it found, together with everything
+// the answer depends on. Only worker processes do this: they live for one run, so in watch mode a moved file is found again.
+const foundPaths = new Map<string, string>();
+const isWorkerProcess = process.argv.at(1)?.endsWith('/jest-worker/build/processChild.js') ?? false;
+
+const resolver: SyncResolver = (request, options) => {
+    if (!isWorkerProcess || !request.startsWith(`${options.rootDir}/`)) {
+        return findPath(request, options);
+    }
+    const key = [request, options.basedir, String(options.extensions), String(options.conditions)].join('\0');
+    const foundPath = foundPaths.get(key);
+    if (foundPath !== undefined) {
+        return foundPath;
+    }
+    const path = findPath(request, options);
+    foundPaths.set(key, path);
+    return path;
 };
 
 export default resolver;

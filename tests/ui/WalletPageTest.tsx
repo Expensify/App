@@ -22,7 +22,7 @@ import type * as ReportModule from '@userActions/Report';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {AccountData, BankAccountList, Card, LastPaymentMethod, PolicyMemberBankAccounts, Report, Transaction} from '@src/types/onyx';
+import type {AccountData, BankAccountList, Card, LastPaymentMethod, Policy, PolicyMemberBankAccounts, Report, Transaction} from '@src/types/onyx';
 import type {SavedCSVColumnLayoutData} from '@src/types/onyx/SavedCSVColumnLayout';
 
 import type {GestureResponderEvent} from 'react-native';
@@ -282,12 +282,28 @@ describe('WalletPage event handlers', () => {
     });
 
     describe('add personal card', () => {
-        it('opens the upgrade page when the stored card list already has two bank linked personal cards', async () => {
-            // Given two bank linked personal cards and no paid workspace, which is the free plan limit
+        it.each<{description: string; policies: Array<Partial<Policy>>; cardCount: number; shouldUpgrade: boolean}>([
+            {description: 'no paid workspace', policies: [], cardCount: 2, shouldUpgrade: true},
+            {description: 'only an archived paid workspace', policies: [{archivedDate: '2026-12-11'}], cardCount: 2, shouldUpgrade: true},
+            {description: 'only a paid workspace pending deletion', policies: [{pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}], cardCount: 2, shouldUpgrade: true},
+            {description: 'an active Collect workspace', policies: [{}], cardCount: 2, shouldUpgrade: false},
+            {description: 'an active Control workspace', policies: [{type: CONST.POLICY.TYPE.CORPORATE}], cardCount: 2, shouldUpgrade: false},
+            {description: 'an archived and an active paid workspace', policies: [{archivedDate: '2026-12-11'}, {}], cardCount: 2, shouldUpgrade: false},
+            {description: 'an archived paid workspace below the card limit', policies: [{archivedDate: '2026-12-11'}], cardCount: 1, shouldUpgrade: false},
+        ])('checks the personal card limit with $description', async ({policies, cardCount, shouldUpgrade}) => {
+            // Given linked personal cards and workspaces whose lifecycle determines whether the free plan limit applies
             const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            await Promise.all(
+                policies.map((policy, index) => {
+                    const id = `paidPolicy${index}`;
+                    return Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${id}`, createMock<Policy>({id, type: CONST.POLICY.TYPE.TEAM, ...policy}));
+                }),
+            );
             await Onyx.set(ONYXKEYS.CARD_LIST, {
                 [PERSONAL_CARD_ID]: createMock<Card>({cardID: PERSONAL_CARD_ID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, cardName: 'Personal 1'}),
-                [OTHER_PERSONAL_CARD_ID]: createMock<Card>({cardID: OTHER_PERSONAL_CARD_ID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, cardName: 'Personal 2'}),
+                ...(cardCount === 2 && {
+                    [OTHER_PERSONAL_CARD_ID]: createMock<Card>({cardID: OTHER_PERSONAL_CARD_ID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, cardName: 'Personal 2'}),
+                }),
             });
             await renderWalletPage();
 
@@ -297,11 +313,47 @@ describe('WalletPage event handlers', () => {
                 await addPersonalCardButton?.onPress?.(createMock<GestureResponderEvent>({}));
             });
 
-            // Then the upgrade page opens instead of the add card flow
-            expect(navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_UPGRADE);
-            expect(navigate).not.toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW);
+            // Then only an active paid workspace bypasses the upgrade once the free plan limit is reached
+            expect(navigate).toHaveBeenCalledWith(shouldUpgrade ? ROUTES.SETTINGS_WALLET_PERSONAL_CARD_UPGRADE : ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW);
+            expect(navigate).not.toHaveBeenCalledWith(shouldUpgrade ? ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW : ROUTES.SETTINGS_WALLET_PERSONAL_CARD_UPGRADE);
             navigate.mockRestore();
         });
+
+        it.each<Partial<Policy>>([{pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, {archivedDate: '2026-12-11'}])(
+            'updates the upgrade gate when a workspace becomes inactive and is restored: %j',
+            async (inactivePolicy) => {
+                // Given two linked cards and an active paid workspace on an already mounted Wallet page
+                const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+                const policyKey = `${ONYXKEYS.COLLECTION.POLICY}paidPolicy` as const;
+                await Onyx.set(policyKey, createMock<Policy>({id: 'paidPolicy', type: CONST.POLICY.TYPE.TEAM}));
+                await Onyx.set(ONYXKEYS.CARD_LIST, {
+                    [PERSONAL_CARD_ID]: createMock<Card>({cardID: PERSONAL_CARD_ID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, cardName: 'Personal 1'}),
+                    [OTHER_PERSONAL_CARD_ID]: createMock<Card>({cardID: OTHER_PERSONAL_CARD_ID, bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, cardName: 'Personal 2'}),
+                });
+                await renderWalletPage();
+                const pressAddPersonalCard = async () => {
+                    const button = jest.mocked(MenuItemSectionRoot).mock.calls.findLast(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.SETTINGS_WALLET.ADD_PERSONAL_CARD)?.[0];
+                    await act(async () => {
+                        await button?.onPress?.(createMock<GestureResponderEvent>({}));
+                    });
+                };
+                await pressAddPersonalCard();
+                expect(navigate).toHaveBeenLastCalledWith(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW);
+
+                // When the workspace is archived or optimistically deleted, the limit must apply without reloading Wallet
+                await Onyx.merge(policyKey, inactivePolicy);
+                await waitForBatchedUpdatesWithAct();
+                await pressAddPersonalCard();
+                expect(navigate).toHaveBeenLastCalledWith(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_UPGRADE);
+
+                // Then unarchiving or rolling back a failed archive restores the paid entitlement on the same page
+                await Onyx.merge(policyKey, {archivedDate: null, pendingAction: null});
+                await waitForBatchedUpdatesWithAct();
+                await pressAddPersonalCard();
+                expect(navigate).toHaveBeenLastCalledWith(ROUTES.SETTINGS_WALLET_PERSONAL_CARD_ADD_NEW);
+                navigate.mockRestore();
+            },
+        );
     });
 
     describe('wallet terms errors', () => {

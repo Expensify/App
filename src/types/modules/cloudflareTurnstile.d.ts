@@ -2,9 +2,9 @@ declare global {
     type TurnstileRenderOptions = {
         sitekey: string;
         callback: (token: string) => void;
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Cloudflare uses these names
+        // eslint-disable-next-line hosted/naming-convention -- Cloudflare uses these names
         'error-callback': (errorCode: string) => void;
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Cloudflare uses these names
+        // eslint-disable-next-line hosted/naming-convention -- Cloudflare uses these names
         'expired-callback': () => void;
     };
 
