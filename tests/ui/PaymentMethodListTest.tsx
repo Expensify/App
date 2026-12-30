@@ -204,6 +204,45 @@ describe('PaymentMethodList', () => {
         }
     });
 
+    it('shows other assigned cards while an optimistic card update is missing its card details', async () => {
+        // Given an update to a card that has not loaded in Wallet yet
+        const pendingCard = createExpensifyCard(2, DOMAIN_NAME, {isVirtual: true, issuedBy: 123, cardTitle: 'Travel card'});
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(createExpensifyCard(1, DOMAIN_NAME)));
+            await Onyx.merge(ONYXKEYS.CARD_LIST, {[pendingCard.cardID]: {state: CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED}});
+        });
+
+        // When Wallet renders before the full card arrives
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the existing card remains visible and the other card appears once its details arrive
+        expect(screen.getByText(DOMAIN_NAME)).toBeOnTheScreen();
+        expect(screen.queryByText('Travel card')).toBeNull();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.CARD_LIST, createCardList(pendingCard));
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText('Travel card')).toBeOnTheScreen();
+    });
+
+    it('skips a card with a non-string bank before looking up its workspace feed', async () => {
+        // Given a malformed card whose fund has feed settings, so Wallet would try to parse its bank
+        const malformedCard = {...createExpensifyCard(2, DOMAIN_NAME), fundID: '101'};
+        Reflect.set(malformedCard, 'bank', 123);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${malformedCard.fundID}`, {settings: {companyCardNicknames: {}, companyCards: {}}});
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(createExpensifyCard(1, DOMAIN_NAME), malformedCard));
+        });
+
+        // When Wallet resolves the workspaces for assigned cards
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the malformed feed does not prevent the valid card from rendering
+        expect(screen.getByText(DOMAIN_NAME)).toBeOnTheScreen();
+    });
+
     it('shows the physical and virtual halves of a legacy combo card as one row', async () => {
         // Given a legacy combo card: a physical and a virtual Expensify Card on the same domain, with no custom title
         await act(async () => {
