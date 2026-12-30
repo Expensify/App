@@ -171,4 +171,36 @@ describe('StrictlyEnforceWorkspaceRulesToggle', () => {
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
+
+    it('keeps an already-on toggle manually disable-able when the preferred workspace submits instantly', async () => {
+        // Given a group that already has strict rules on with a preferred workspace that submits instantly
+        await seedGroup({...group, enableStrictPolicyRules: true});
+        await seedPreferredPolicy(CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT);
+
+        // When the toggle renders
+        const {unmount} = renderToggle();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the switch is on and not locked, so the admin of a group that already has both settings can still turn strict rules off
+        await waitFor(() => {
+            expect(screen.getByRole(CONST.ROLE.SWITCH, {checked: true})).toBeOnTheScreen();
+        });
+        expect(screen.getByRole(CONST.ROLE.SWITCH, {checked: true}).props.accessibilityLabel).not.toContain(getLockedSuffix());
+
+        // When the admin presses the toggle
+        fireEvent.press(screen.getByRole(CONST.ROLE.SWITCH));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then strict rules are written as false through the normal update action
+        expect(updateDomainSecurityGroup).toHaveBeenCalledWith(
+            domainAccountID,
+            groupID,
+            expect.objectContaining({enableStrictPolicyRules: true}),
+            {enableStrictPolicyRules: false},
+            'enableStrictPolicyRules',
+        );
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 });
