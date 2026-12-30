@@ -107,6 +107,20 @@ describe('addListMarkers', () => {
         expect(paste).toEqual({kind: 'html', markdown: '1. [link](https://example.com/?q=<li>x)\n2. b'});
     });
 
+    it('puts the marker inside a paragraph that follows a comment', () => {
+        // Given list HTML where a copy marker comment sits between the item and the paragraph that wraps its text
+        const html = '<ol><li><!--StartFragment--><p>a</p></li><li>\n<!-- note --><p>b</p></li></ol>';
+
+        // When it is converted to both clipboard formats, where a marker before the paragraph would land on its own line
+        const plainText = getClipboardText(html);
+        const paste = resolveComposerPaste(html, (value) => Parser.htmlToMarkdown(value));
+
+        // Then each marker is on the same line as its text and the comments leave nothing behind
+        expect(addListMarkers(html)).toBe('<div><p>1. a</p></div><div><p>2. b</p></div>');
+        expect(plainText).toBe('1. a\n2. b');
+        expect(paste).toEqual({kind: 'html', markdown: '1. a\n2. b'});
+    });
+
     it('escapes a list tag inside an attribute of the paragraph that wraps the item text', () => {
         // Given an item whose paragraph has a title containing an unescaped list tag
         const html = '<ul><li><p title="<li>">a</p></li></ul>';

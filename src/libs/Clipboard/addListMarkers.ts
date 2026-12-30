@@ -8,18 +8,22 @@ import CONST from '@src/CONST';
 // Attributes of a tag. A quoted value can contain `>`, which must not end the tag early.
 const TAG_ATTRIBUTES = String.raw`(?:"[^"]*"|'[^']*'|[^'">])*`;
 
-// A list tag, plus any paragraph or div that opens right after it. Web pages often wrap the text of an item in one,
-// and the marker has to go inside that wrapper to stay on the same line as the text. The whitespace after the tag is
-// captured for the same reason: formatted HTML puts a line break between `<li>` and its text.
-const LIST_TAG = String.raw`<(\/?)(ol|ul|li)\b(${TAG_ATTRIBUTES})>((?:\s*<(?:p|div)\b${TAG_ATTRIBUTES}>)*)(\s*)`;
-const LIST_ITEM_TAG = /<li\b/i;
-
 // Code is copied as written. Some pages number the lines of a code block with list tags, and those are not list items.
 const CODE_BLOCK = String.raw`<pre\b[\s\S]*?<\/pre>`;
 const CODE_BLOCK_START = /^<pre\b/i;
 
 const COMMENT_START = '<!--';
 const COMMENT = String.raw`${COMMENT_START}[\s\S]*?-->`;
+// Includes the whitespace in front of a comment, so that removing a comment on its own line does not leave an empty line.
+const COMMENTS_WITH_LEADING_WHITESPACE = new RegExp(String.raw`\s*${COMMENT}`, 'g');
+
+// A list tag, plus any paragraph or div that opens right after it. Web pages often wrap the text of an item in one,
+// and the marker has to go inside that wrapper to stay on the same line as the text. A comment can sit in front of
+// the wrapper, such as the `<!--StartFragment-->` that some apps add when copying, and it must not hide the wrapper.
+// The whitespace after the tag is captured for the same reason: formatted HTML puts a line break between `<li>` and
+// its text.
+const LIST_TAG = String.raw`<(\/?)(ol|ul|li)\b(${TAG_ATTRIBUTES})>((?:\s*(?:<(?:p|div)\b${TAG_ATTRIBUTES}>|${COMMENT}))*)(\s*)`;
+const LIST_ITEM_TAG = /<li\b/i;
 
 // Comments and other tags are matched whole, so a `<li>` written inside a comment or an attribute value is never read
 // as a list item.
@@ -63,7 +67,7 @@ function addListMarkers(html: string): string {
         }
 
         const isClosingTag = !!closingSlash;
-        const wrappers = escapeAttributeValues(rawWrappers);
+        const wrappers = escapeAttributeValues(rawWrappers.replaceAll(COMMENTS_WITH_LEADING_WHITESPACE, ''));
 
         // The list tags themselves are removed and each item becomes a div. The Markdown conversion indents every
         // `<li>` by two spaces, and a div is the line boundary that the plain-text and the Markdown conversion share.
