@@ -62,7 +62,7 @@ import type {CurrencyList} from './Currency';
 import type CustomStatusDraft from './CustomStatusDraft';
 import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
-import type {SpendDataSignatureDerivedValue, ApprovalRulesByPolicyIDDerivedValue, ReportAttributesDerivedValue, SortedReportActionsDerivedValue} from './DerivedValues';
+import type {SpendDataSignatureDerivedValue, ApprovalRulesByPolicyIDDerivedValue, ReportAttributesDerivedValue} from './DerivedValues';
 import type DeviceBiometrics from './DeviceBiometrics';
 import type DismissedProductTraining from './DismissedProductTraining';
 import type DismissedReferralBanners from './DismissedReferralBanners';
@@ -218,7 +218,7 @@ import type {RecentSearchItem} from './RecentSearch';
 import type RecentWaypoint from './RecentWaypoint';
 import type ReimbursementAccount from './ReimbursementAccount';
 import type Report from './Report';
-import type {ReportActions, VisibleReportActions} from './ReportAction';
+import type {ReportActions, SortedReportActionsData, VisibleReportActions} from './ReportAction';
 import type ReportAction from './ReportAction';
 import type ReportActionReactions from './ReportActionReactions';
 import type ReportActionsDrafts from './ReportActionsDrafts';
@@ -451,6 +451,7 @@ export type {
     ReportAction,
     ReportActionReactions,
     ReportActions,
+    SortedReportActionsData,
     ReportActionsDrafts,
     DeferredAttachmentEdits,
     ReportLastVisitTimes,
@@ -600,7 +601,6 @@ export type {
     LastSearchParams,
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActions,
-    SortedReportActionsDerivedValue,
     SpendDataSignatureDerivedValue,
     ScheduleCallDraft,
     ValidateUserAndGetAccessiblePolicies,

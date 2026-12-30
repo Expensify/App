@@ -1685,7 +1685,6 @@ const CONST = {
     BETAS: {
         ALL: 'all',
         ASAP_SUBMIT: 'asapSubmit',
-        SINGLE_EXPENSE_TABLE_VIEW: 'singleExpenseTableView',
         DEFAULT_ROOMS: 'defaultRooms',
         PREVENT_SPOTNANA_TRAVEL: 'preventSpotnanaTravel',
         TRAVEL_MEMBER_ACCESS: 'travelMemberAccess',
@@ -11018,6 +11017,9 @@ const CONST = {
 
         // How many approvers the members import reads for each member
         MAX_APPROVERS: 10,
+
+        // Enough characters to fill the two preview lines on a large tablet, even with the narrowest letters
+        COLUMN_PREVIEW_MAX_LENGTH: 1000,
 
         // What an approver's approval type column holds in the members import and export. Over limit approvers only get the
         // reports over their limit, and an empty approval type means Always.
