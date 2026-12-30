@@ -86,7 +86,7 @@ function useDistanceSubmission({
     action,
     onExpenseWriteWillStart,
 }: UseDistanceSubmissionParams): SubmissionHandle {
-    const {formatPhoneNumber} = useLocalize();
+    const {formatPhoneNumber, translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
@@ -153,6 +153,7 @@ function useDistanceSubmission({
         const shouldIncludeCommuterExclusionOverrides = hasAppliedCommuterExclusion(transaction);
 
         const distanceRequestPlan = planDistanceRequest({
+            translate,
             isVendorMatchingBetaEnabled,
             getCurrencyDecimals,
             report,

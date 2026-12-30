@@ -34,8 +34,8 @@ import {
     planDistanceRequest,
     resolveOptimisticSplitChatReportID,
     setDraftSplitTransaction,
-    splitBill,
-    splitBillAndOpenReport,
+    splitBill as splitBillAction,
+    splitBillAndOpenReport as splitBillAndOpenReportAction,
     startSplitBill,
 } from '@userActions/IOU/Split';
 import type {CreateDistanceRequestInformation} from '@userActions/IOU/Split';
@@ -100,6 +100,8 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import waitForNetworkPromises from '../../utils/waitForNetworkPromises';
 
 const APIlib = jest.requireActual<typeof API>('@libs/API');
+const splitBill = (params: Omit<Parameters<typeof splitBillAction>[0], 'translate'>) => splitBillAction({...params, translate: translateLocal});
+const splitBillAndOpenReport = (params: Omit<Parameters<typeof splitBillAndOpenReportAction>[0], 'translate'>) => splitBillAndOpenReportAction({...params, translate: translateLocal});
 
 jest.mock('@src/libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -13705,6 +13707,7 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
         recentWaypoints: Awaited<ReturnType<typeof getOnyxValue<typeof ONYXKEYS.NVP_RECENT_WAYPOINTS>>> = [],
     ): CreateDistanceRequestInformation {
         return {
+            translate: translateLocal,
             existingTransactionDraft: undefined,
             policyDraft: undefined,
             personalDetailsByLogins: distanceMockPersonalDetailsByLogins,

@@ -3,7 +3,14 @@ import type {RenderAPI} from '@testing-library/react-native';
 
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
-import {bulkDuplicateExpenses, bulkDuplicateReports, duplicateExpenseTransaction, duplicateReport, mergeDuplicates, resolveDuplicates} from '@libs/actions/IOU/Duplicate';
+import {
+    bulkDuplicateExpenses as bulkDuplicateExpensesAction,
+    bulkDuplicateReports,
+    duplicateExpenseTransaction as duplicateExpenseTransactionAction,
+    duplicateReport,
+    mergeDuplicates,
+    resolveDuplicates,
+} from '@libs/actions/IOU/Duplicate';
 import type {BulkDuplicateReportsParams, DuplicateReportParams} from '@libs/actions/IOU/Duplicate';
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
 import signalExpenseAddedGrowl from '@libs/actions/IOU/signalExpenseAddedGrowl';
@@ -73,6 +80,9 @@ jest.mock('@react-navigation/native');
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn());
 
 const RORY_EMAIL = 'rory@expensifail.com';
+const duplicateExpenseTransaction = (params: Omit<Parameters<typeof duplicateExpenseTransactionAction>[0], 'translate'>) =>
+    duplicateExpenseTransactionAction({...params, translate: translateLocal});
+const bulkDuplicateExpenses = (params: Omit<Parameters<typeof bulkDuplicateExpensesAction>[0], 'translate'>) => bulkDuplicateExpensesAction({...params, translate: translateLocal});
 const RORY_ACCOUNT_ID = 3;
 // Mirrors the PERSONAL_DETAILS_LIST seeded in Onyx, keyed by login the way PersonalDetailsByLoginProvider builds it
 const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {

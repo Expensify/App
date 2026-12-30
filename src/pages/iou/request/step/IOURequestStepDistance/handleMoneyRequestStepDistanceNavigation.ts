@@ -428,6 +428,7 @@ function handleMoneyRequestStepDistanceNavigation({
                 isSelfDMDestination,
                 executeWrite: (overrides) => {
                     const distanceRequestPlan = planDistanceRequest({
+                        translate,
                         isVendorMatchingBetaEnabled,
                         report,
                         participants,

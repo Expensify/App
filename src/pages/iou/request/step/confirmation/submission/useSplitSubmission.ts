@@ -74,7 +74,7 @@ function useSplitSubmission({
     transactionTaxAmount,
     transactionTaxValue,
 }: UseSplitSubmissionParams): SubmissionHandle {
-    const {formatPhoneNumber} = useLocalize();
+    const {formatPhoneNumber, translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
@@ -180,6 +180,7 @@ function useSplitSubmission({
         if (!transaction?.isFromGlobalCreate) {
             if (currentUserPersonalDetails.login && !!transaction) {
                 splitBill({
+                    translate,
                     isVendorMatchingBetaEnabled,
                     getCurrencyDecimals,
                     writeBarrier,
@@ -231,6 +232,7 @@ function useSplitSubmission({
         if (currentUserPersonalDetails.login && !!transaction) {
             const {optimisticSplitChatReportID, chatReportID} = resolveOptimisticSplitChatReportID(undefined, splitParticipants, currentUserPersonalDetails.accountID);
             splitBillAndOpenReport({
+                translate,
                 isVendorMatchingBetaEnabled,
                 getCurrencyDecimals,
                 writeBarrier,
