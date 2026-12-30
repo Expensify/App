@@ -169,6 +169,11 @@ function getDecodedCategoryName(categoryName: string) {
     return Str.htmlDecode(categoryName);
 }
 
+/** Returns the decoded category an expense row shows, or an empty string when the expense has no real category */
+function getCategoryForDisplay(category: string | undefined): string {
+    return isCategoryMissing(category) ? '' : getDecodedCategoryName(category ?? '');
+}
+
 function normalizeCategoryAuditName(value: unknown): string | undefined {
     if (typeof value === 'string') {
         return value || undefined;
@@ -349,6 +354,7 @@ function hasAnyCategoryRules(categories: PolicyCategories | undefined): boolean 
 
 export {
     getCategoryApproverRule,
+    getCategoryForDisplay,
     updateCategoryInMccGroup,
     getEnabledCategoriesCount,
     getMemberVisibleCategoryNames,

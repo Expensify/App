@@ -25,6 +25,7 @@ function ValidateCodeActionContent({
     onClose,
     shouldShowCloseButton = false,
     validateError,
+    shouldAllowResubmittingSameCode,
     validatePendingAction,
     validateCodeActionErrorField,
     handleSubmitForm,
@@ -116,6 +117,7 @@ function ValidateCodeActionContent({
                         validatePendingAction={validatePendingAction}
                         validateCodeActionErrorField={validateCodeActionErrorField}
                         validateError={validateError}
+                        shouldAllowResubmittingSameCode={shouldAllowResubmittingSameCode}
                         handleSubmitForm={handleSubmitForm}
                         sendValidateCode={sendValidateCode}
                         clearError={clearError}

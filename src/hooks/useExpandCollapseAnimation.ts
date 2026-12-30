@@ -1,4 +1,4 @@
-import {easing} from '@components/Modal/ReanimatedModal/utils';
+import {easing} from '@libs/Animation/easing';
 
 import type {LayoutChangeEvent} from 'react-native';
 import type {SharedValue} from 'react-native-reanimated';
