@@ -1,7 +1,7 @@
 ---
 title: Connect personal bank account
 description: Receive reimbursements for expense reports submitted to your employer
-keyword: [Expensify Classic, deposit account, reimbursement account]
+keywords: [Expensify Classic, deposit account, reimbursement account]
 ---
 
 
