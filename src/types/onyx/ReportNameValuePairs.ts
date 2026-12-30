@@ -114,7 +114,7 @@ type ReportNameValuePairs = OnyxCommon.OnyxValueWithOfflineFeedback<{
     originalID?: string;
 
     /** On a card statement report, the ID of the card the statement belongs to. Auth sends it as a number. */
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_statementCardID
+    // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_statementCardID
     expensify_statementCardID?: string | number;
 
     /** On an invoice, the reportID of the bill linked to it. Auth sends it as a number, and an empty value means no bill. */
@@ -175,7 +175,7 @@ type ReportNameValuePairs = OnyxCommon.OnyxValueWithOfflineFeedback<{
     };
 
     /** Title field configuration copied from policy - presence indicates auto-generated names are allowed */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     expensify_text_title?: {
         name: string;
 
