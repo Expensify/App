@@ -695,11 +695,6 @@ const staticStyles = (theme: ThemeColors) =>
             color: theme.heading,
         },
 
-        exportDownloadTitle: {
-            ...textVariants.pageHeader,
-            color: theme.heading,
-        },
-
         textWhite: {
             color: theme.textLight,
         },

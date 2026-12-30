@@ -1,3 +1,4 @@
+import {ModalLabelProvider} from '@components/DialogLabelContext';
 import FocusTrapForModal from '@components/FocusTrap/FocusTrapForModal';
 import KeyboardAvoidingView from '@components/KeyboardAvoidingView';
 import ModalVerticalBar from '@components/Modal/ModalVerticalBar';
@@ -19,7 +20,7 @@ import type {ComponentRef} from 'react';
 import type {EventSubscription, View, ViewStyle} from 'react-native';
 
 import noop from 'lodash/noop';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useId, useRef, useState} from 'react';
 import {BackHandler, Modal, StyleSheet} from 'react-native';
 import {LayoutAnimationConfig} from 'react-native-reanimated';
 
@@ -58,6 +59,7 @@ function ReanimatedModal({
     shouldEnableNewFocusManagement,
     shouldReturnFocus,
     launcherRef,
+    accessibilityLabel,
     ...props
 }: ReanimatedModalProps) {
     const [isVisibleState, setIsVisibleState] = useState(isVisible);
@@ -68,6 +70,7 @@ function ReanimatedModal({
     const backHandlerListener = useRef<EventSubscription | null>(null);
     const transitionHandleRef = useRef<TransitionHandle | null>(null);
     const containerRef = useRef<ComponentRef<typeof View> | null>(null);
+    const titleID = useId();
 
     const styles = useThemeStyles();
 
@@ -188,7 +191,12 @@ function ReanimatedModal({
             onSwipeComplete={onSwipeComplete}
             swipeDirection={swipeDirection}
         >
-            {children}
+            <ModalLabelProvider
+                containerRef={containerRef}
+                titleID={titleID}
+            >
+                {children}
+            </ModalLabelProvider>
         </Container>
     );
 
@@ -223,6 +231,8 @@ function ReanimatedModal({
                     }
                 }}
                 style={modalStyle}
+                accessibilityLabel={accessibilityLabel}
+                aria-labelledby={accessibilityLabel ? undefined : titleID}
                 {...props}
             >
                 <ModalVerticalBar isClosing={!isVisibleState}>

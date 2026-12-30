@@ -9,7 +9,6 @@ import CONST from '@src/CONST';
 import type {FetchBlobResponse} from 'react-native-blob-util';
 
 import RNFetchBlob from 'react-native-blob-util';
-import RNFS from 'react-native-fs';
 
 import type {FileDownload, OnDownloadFailed} from './types';
 
@@ -140,8 +139,9 @@ const postDownloadFile = async (
 
         const resolvedFileName = fileName ?? 'Expensify';
         const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
-        const downloadPath = `${RNFS.DownloadDirectoryPath}/${finalFileName}`;
-        await RNFS.writeFile(downloadPath, fileData, 'base64');
+        // The public Downloads folder, where users look for their downloads. `DownloadDir` is the app's own folder on Android.
+        const downloadPath = `${RNFetchBlob.fs.dirs.LegacyDownloadDir}/${finalFileName}`;
+        await RNFetchBlob.fs.writeFile(downloadPath, fileData, 'base64');
         await saveLocalFileToGallery(downloadPath, getFileName(downloadPath));
         RNFetchBlob.fs.unlink(downloadPath);
         showSuccessAlert(translate);

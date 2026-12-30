@@ -1,5 +1,6 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import ensureDirectory from '@libs/ensureDirectory';
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 import {getAuthToken} from '@libs/Network/NetworkStore';
 
@@ -9,7 +10,6 @@ import type {PhotoIdentifier} from '@react-native-camera-roll/camera-roll';
 
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
 import RNFetchBlob from 'react-native-blob-util';
-import RNFS from 'react-native-fs';
 import Share from 'react-native-share';
 
 import type {FileDownload, OnDownloadFailed} from './types';
@@ -72,13 +72,13 @@ const postDownloadFile = async (translate: LocalizedTranslate, url: string, file
         const finalFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
         // The file only exists to be handed to the share sheet, so it is written to the
         // cache directory, which the iOS Files app never shows to the user
-        const expensifyDir = `${RNFS.CachesDirectoryPath}/Expensify`;
+        const expensifyDir = `${RNFetchBlob.fs.dirs.CacheDir}/Expensify`;
         const localPath = `${expensifyDir}/${finalFileName}`;
-        await RNFS.mkdir(expensifyDir);
-        await RNFS.writeFile(localPath, fileData, 'base64');
+        await ensureDirectory(expensifyDir);
+        await RNFetchBlob.fs.writeFile(localPath, fileData, 'base64');
         // The share sheet lets the user save the file to the Files app. The staged copy is removed afterwards.
         await Share.open({url: localPath, failOnCancel: false, saveToFiles: true});
-        await RNFS.unlink(localPath);
+        await RNFetchBlob.fs.unlink(localPath);
     } catch (error) {
         // If the user cancels the iOS share/save dialog, we exit silently without showing an error
         if (isUserCancelled(error)) {
