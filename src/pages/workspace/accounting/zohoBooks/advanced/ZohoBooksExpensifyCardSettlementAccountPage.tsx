@@ -7,6 +7,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -90,6 +91,8 @@ function ZohoBooksExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, setSettlementsAccount, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -98,13 +101,13 @@ function ZohoBooksExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
             shouldBeBlocked={shouldBeBlocked}
             displayName="ZohoBooksExpensifyCardSettlementAccountPage"
             title="workspace.zohoBooks.settlementAccount.label"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
             shouldShowListEmptyContent={!textInputOptions.value}
-            onSelectRow={setSettlementsAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={settlementsBankAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS}

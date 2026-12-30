@@ -9,6 +9,7 @@ import CopyTextRenderer from './CopyTextRenderer';
 import DeletedActionRenderer from './DeletedActionRenderer';
 import EditedRenderer from './EditedRenderer';
 import EmojiRenderer from './EmojiRenderer';
+import ExplainLinkRenderer from './ExplainLinkRenderer';
 import ImageRenderer from './ImageRenderer';
 import MentionHereRenderer from './MentionHereRenderer';
 import MentionReportRenderer from './MentionReportRenderer';
@@ -67,6 +68,7 @@ const HTMLEngineProviderComponentList: CustomTagRendererRecord = {
     'concierge-link': ConciergeLinkRenderer,
     'transaction-history-link': TransactionHistoryLinkRenderer,
     'account-manager-link': AccountManagerLinkRenderer,
+    'explain-link': ExplainLinkRenderer,
     'sparkles-icon': SparklesIconRenderer,
     /* eslint-enable @typescript-eslint/naming-convention */
 

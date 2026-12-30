@@ -1,5 +1,6 @@
 import {getExpensifyCardFeedsForDisplay} from '@libs/CardFeedUtils';
 import {
+    getCardSettings,
     hasActiveExpensifyCard,
     hasAssignedCardMatching,
     hasDisplayableAssignedCards,
@@ -11,10 +12,11 @@ import {
     mergeCardListWithWorkspaceFeeds,
 } from '@libs/CardUtils';
 import {filterObject} from '@libs/ObjectUtils';
+import {getIsTravelBillingEnabled} from '@libs/TravelBillingUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardList, WorkspaceCardsList} from '@src/types/onyx';
+import type {CardList, ExpensifyCardSettings, WorkspaceCardsList} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -84,11 +86,7 @@ const getBankLinkedPersonalCards = (cards: OnyxEntry<CardList>): CardList => {
     );
 };
 
-/**
- * Selects all regular (non-travel) Expensify Card feeds for display. Callers scope to a specific workspace by
- * matching a feed's `fundID` against that workspace's candidate fund IDs — its primary feed (`linkedPolicyIDs`), a
- * `preferredPolicy`-linked feed, or the policy's `policyAccountID` — via `getActiveExpensifyCardFeedID`.
- */
+/** Selects regular Expensify Card feeds for the existing Accounting search visibility rules. */
 const expensifyCardFeedsForDisplaySelector = (allCards: OnyxEntry<CardList>) =>
     Object.values(getExpensifyCardFeedsForDisplay(allCards ?? undefined, undefined)).filter((feed) => feed.country !== CONST.TRAVEL.PROGRAM_TRAVEL_US);
 
@@ -203,6 +201,9 @@ const hasActiveExpensifyCardSelector = (cardList: OnyxEntry<CardList>): boolean 
 /** Reduces the card list to whether the Wallet shows any assigned card, so the Wallet page doesn't re-render on unrelated card changes. */
 const hasDisplayableAssignedCardsSelector = (cardList: OnyxEntry<CardList>): boolean => hasDisplayableAssignedCards(cardList ?? undefined);
 
+/** Whether the workspace's US travel program has Consolidated Travel Billing on, so pages subscribe to that flag instead of the whole card settings */
+const isTravelBillingEnabledSelector = (cardSettings: OnyxEntry<ExpensifyCardSettings>): boolean => getIsTravelBillingEnabled(getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
+
 const selectNoCardList = (): CardList | undefined => undefined;
 
 const selectNoWorkspaceCardsLists = (): OnyxCollection<WorkspaceCardsList> => undefined;
@@ -211,7 +212,6 @@ export {
     filterCardsHiddenFromSearch,
     filterOutPersonalCards,
     defaultExpensifyCardSelector,
-    expensifyCardFeedsForDisplaySelector,
     cardByIdSelector,
     buildFeedKeysWithAssignedCards,
     getBankLinkedPersonalCards,
@@ -223,6 +223,7 @@ export {
     personalAndWorkspaceCardListSelector,
     selectNoCardList,
     selectNoWorkspaceCardsLists,
+    isTravelBillingEnabledSelector,
     selectFromMergedCardList,
     isSameMergedCardList,
 };

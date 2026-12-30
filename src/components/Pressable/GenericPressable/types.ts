@@ -149,9 +149,6 @@ type PressableProps = RNPressableProps &
          */
         shouldUseAutoHitSlop?: boolean;
 
-        /** Turns off drag area for the component */
-        noDragArea?: boolean;
-
         /**
          * Specifies if the pressable responder should be disabled
          */

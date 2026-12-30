@@ -188,25 +188,17 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
         isOnSearch: isReportInSearch,
     });
 
-    const {
-        selectionModeReportLevelActions,
-        allExpensesSelected,
-        hasPayInSelectionMode,
-        onSelectionModePaymentSelect,
-        selectionModeKYCSuccess,
-        handleWorkspaceSelected,
-        primaryAction,
-        kycWallRef,
-    } = useSelectionModeReportActions({
-        report,
-        chatReport,
-        policy,
-        reportActions,
-        reportNameValuePairs,
-        reportMetadata,
-        transactions: transactionsWithoutPendingDelete,
-        selectedTransactionIDs,
-    });
+    const {selectionModeReportLevelActions, allExpensesSelected, hasPayInSelectionMode, onSelectionModePaymentSelect, selectionModeKYCSuccess, handleWorkspaceSelected, kycWallRef} =
+        useSelectionModeReportActions({
+            report,
+            chatReport,
+            policy,
+            reportActions,
+            reportNameValuePairs,
+            reportMetadata,
+            transactions: transactionsWithoutPendingDelete,
+            selectedTransactionIDs,
+        });
 
     const dismissRejectModalAndOpenBulkReject = () => {
         dismissRejectUseExplanation();
@@ -286,7 +278,6 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
                                 onSelectionModePaymentSelect={onSelectionModePaymentSelect}
                                 selectionModeKYCSuccess={selectionModeKYCSuccess}
                                 onWorkspacePolicySelect={handleWorkspaceSelected}
-                                primaryAction={primaryAction}
                                 selectedTransactionsOptions={selectedTransactionsOptions}
                                 selectedTransactionIDs={selectedTransactionIDs}
                                 kycWallRef={kycWallRef}

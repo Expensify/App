@@ -15,7 +15,6 @@ import type {AttachmentModalBaseContentProps} from '@pages/media/AttachmentModal
 import AttachmentModalContainer from '@pages/media/AttachmentModalScreen/AttachmentModalContainer';
 import useDownloadAttachment from '@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment';
 import useNavigateToReportOnRefresh from '@pages/media/AttachmentModalScreen/routes/hooks/useNavigateToReportOnRefresh';
-import useReportAttachmentModalType from '@pages/media/AttachmentModalScreen/routes/hooks/useReportAttachmentModalType';
 import type {AttachmentModalScreenProps} from '@pages/media/AttachmentModalScreen/types';
 
 import CONST from '@src/CONST';
@@ -136,7 +135,6 @@ function ReportAttachmentModalContent({route, navigation}: AttachmentModalScreen
     // Skip API root normalization for search attachments because this route is only opened from preview,
     // which already passes a resolved source. Keep normalization for other types to support email entry points.
     const source = getValidatedImageSource(sourceParam, type !== CONST.ATTACHMENT_TYPE.SEARCH);
-    const modalType = useReportAttachmentModalType(source);
 
     const shouldShowNotFoundPage = !isLoading && type !== CONST.ATTACHMENT_TYPE.SEARCH && !report?.reportID;
 
@@ -163,7 +161,6 @@ function ReportAttachmentModalContent({route, navigation}: AttachmentModalScreen
         <AttachmentModalContainer<typeof SCREENS.REPORT_ATTACHMENTS>
             navigation={navigation}
             contentProps={contentProps}
-            modalType={modalType}
             onShow={onShow}
             onClose={onClose}
         />

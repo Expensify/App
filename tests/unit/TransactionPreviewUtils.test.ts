@@ -1,7 +1,6 @@
 import {convertAmountToDisplayString} from '@libs/CurrencyUtils';
 import {buildOptimisticIOUReport, buildOptimisticIOUReportAction} from '@libs/ReportUtils';
 import {
-    compareByRBR,
     createTransactionPreviewConditionals,
     getReviewNavigationRoute,
     getTransactionPreviewParticipantIDs,
@@ -1317,34 +1316,6 @@ describe('TransactionPreviewUtils', () => {
             };
             const expenseReport = {...basicProps.iouReport, type: CONST.REPORT.TYPE.EXPENSE};
             expect(transactionHasRBR(scanningTransaction, [], rbrEmail, rbrAccountID, expenseReport, undefined, rbrPolicy)).toBe(false);
-        });
-    });
-
-    describe('compareByRBR', () => {
-        const cbrEmail = basicProps.currentUserEmail;
-        const cbrAccountID = basicProps.currentUserAccountID;
-        const cbrReport = basicProps.iouReport;
-        const cbrPolicy = basicProps.policy;
-
-        const cleanTransaction = basicProps.transaction;
-        const rbrTransaction = {...basicProps.transaction, transactionID: 'rbr_txn', comment: {hold: 'true'}};
-
-        it('should return 0 when both transactions have RBR', () => {
-            const secondRbrTransaction = {...basicProps.transaction, transactionID: 'rbr_txn_2', comment: {hold: 'true'}};
-            expect(compareByRBR(rbrTransaction, secondRbrTransaction, undefined, cbrEmail, cbrAccountID, cbrReport, undefined, cbrPolicy)).toBe(0);
-        });
-
-        it('should return 0 when neither transaction has RBR', () => {
-            const secondCleanTransaction = {...basicProps.transaction, transactionID: 'clean_txn_2'};
-            expect(compareByRBR(cleanTransaction, secondCleanTransaction, undefined, cbrEmail, cbrAccountID, cbrReport, undefined, cbrPolicy)).toBe(0);
-        });
-
-        it('should return -1 when only the first transaction has RBR', () => {
-            expect(compareByRBR(rbrTransaction, cleanTransaction, undefined, cbrEmail, cbrAccountID, cbrReport, undefined, cbrPolicy)).toBe(-1);
-        });
-
-        it('should return 1 when only the second transaction has RBR', () => {
-            expect(compareByRBR(cleanTransaction, rbrTransaction, undefined, cbrEmail, cbrAccountID, cbrReport, undefined, cbrPolicy)).toBe(1);
         });
     });
 

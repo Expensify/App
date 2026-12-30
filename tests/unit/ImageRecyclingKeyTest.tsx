@@ -75,11 +75,14 @@ describe('Image recyclingKey', () => {
         mockExpoImage.mockClear();
     });
 
-    describe('BaseImage on native', () => {
+    describe.each([
+        ['native', BaseImageNative],
+        ['web', BaseImageWeb],
+    ])('BaseImage on %s', (_platform, BaseImage) => {
         it('keys the view on the source URI when no recyclingKey is given', () => {
             // Given an image with no explicit key, the behaviour every existing caller relies on
             // When it renders
-            render(<BaseImageNative source={{uri: PICKER_URI}} />);
+            render(<BaseImage source={{uri: PICKER_URI}} />);
 
             // Then the URI stays the key, so nothing outside the attachment path changes
             expect(lastExpoImageProps().recyclingKey).toBe(PICKER_URI);
@@ -88,19 +91,19 @@ describe('Image recyclingKey', () => {
         it('keeps the given recyclingKey while the same picture moves from the picker path to the cache copy to the remote URL', () => {
             // Given a freshly sent attachment keyed on its ID, which goes through all three URIs in one session
             const {rerender} = render(
-                <BaseImageNative
+                <BaseImage
                     source={{uri: PICKER_URI}}
                     recyclingKey={ATTACHMENT_ID}
                 />,
             );
             rerender(
-                <BaseImageNative
+                <BaseImage
                     source={{uri: CACHE_URI}}
                     recyclingKey={ATTACHMENT_ID}
                 />,
             );
             rerender(
-                <BaseImageNative
+                <BaseImage
                     source={{uri: REMOTE_URI}}
                     recyclingKey={ATTACHMENT_ID}
                 />,
@@ -118,7 +121,7 @@ describe('Image recyclingKey', () => {
             // Given a caller that passes the prop through without a value, as ThumbnailImage does for non-attachments
             // When it renders
             render(
-                <BaseImageNative
+                <BaseImage
                     source={{uri: PICKER_URI}}
                     recyclingKey={undefined}
                 />,
@@ -127,21 +130,26 @@ describe('Image recyclingKey', () => {
             // Then the explicit undefined does not wipe the derived key
             expect(lastExpoImageProps().recyclingKey).toBe(PICKER_URI);
         });
-    });
-
-    describe('BaseImage on web', () => {
-        it('ignores recyclingKey and keeps the key derived from the source', () => {
-            // Given the web image gets the same prop, because the renderer does not know the platform
-            // When it renders
-            render(
-                <BaseImageWeb
-                    source={{uri: REMOTE_URI}}
+        it('resets the identity for a different attachment even when the source is reused', () => {
+            // Given an attachment whose view can be reused for another picture
+            const source = {uri: REMOTE_URI};
+            const {rerender} = render(
+                <BaseImage
+                    source={source}
                     recyclingKey={ATTACHMENT_ID}
                 />,
             );
 
-            // Then web keeps its URI key, so this change stays native only
-            expect(lastExpoImageProps().recyclingKey).toBe(REMOTE_URI);
+            // When the attachment identity changes
+            rerender(
+                <BaseImage
+                    source={source}
+                    recyclingKey="another-attachment"
+                />,
+            );
+
+            // Then the previous picture is cleared rather than retained for the new attachment
+            expect(lastExpoImageProps().recyclingKey).toBe('another-attachment');
         });
     });
 
