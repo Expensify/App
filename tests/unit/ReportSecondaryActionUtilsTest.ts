@@ -13,7 +13,7 @@ import {getValidConnectedIntegration, isPolicyAdmin, isPreferredExporter} from '
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import * as ReportTransactions from '@src/libs/ReportTransactions';
 import * as ReportUtils from '@src/libs/ReportUtils';
-import * as TransactionUtils from '@src/libs/TransactionUtils';
+import * as TransactionSplitInfo from '@src/libs/TransactionUtils/splitInfo';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {BankAccountList, Policy, Report, ReportAction, ReportNameValuePairs, Rule, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {Connections} from '@src/types/onyx/Policy';
@@ -7741,7 +7741,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             jest.spyOn(ReportUtils, 'isTrackExpenseReportNew').mockReturnValue(true);
             // An archived self-DM has no write access; mirror that so the shared write-action guard is exercised.
             jest.spyOn(ReportUtils, 'canUserPerformWriteAction').mockReturnValue(!isChatReportArchived);
-            jest.spyOn(TransactionUtils, 'getOriginalTransactionWithSplitInfo').mockReturnValue({
+            jest.spyOn(TransactionSplitInfo, 'getOriginalTransactionWithSplitInfo').mockReturnValue({
                 originalTransaction: createMock<Transaction>({}),
                 isBillSplit: false,
                 isExpenseSplit,

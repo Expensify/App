@@ -7,7 +7,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useOnyx from '@hooks/useOnyx';
 
 import {isTrackExpenseAction} from '@libs/ReportActionsUtils';
-import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils';
+import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils/splitInfo';
 
 import {deleteTrackExpense} from '@userActions/IOU/TrackExpense';
 

@@ -37,7 +37,6 @@ import {
     getWaypoints,
     hasValidModifiedAmount,
     isDistanceRequest,
-    isExpenseSplit,
     isFetchingWaypointsFromServer,
     isFromCreditCardImport,
     isMerchantMissing,
@@ -47,6 +46,7 @@ import {
     isTimeRequest,
     isTransactionPendingDelete,
 } from './TransactionUtils';
+import {isExpenseSplit} from './TransactionUtils/splitInfo';
 
 // Define the specific merge fields we want to handle
 const MERGE_FIELDS = ['amount', 'merchant', 'created', 'category', 'tag', 'description', 'taxValue', 'reimbursable', 'billable', 'attendees', 'reportID'] as const;

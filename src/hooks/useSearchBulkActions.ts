@@ -140,7 +140,6 @@ import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {
     getDeleteConfirmationPrompt,
     getDeleteExpenseTitle,
-    getOriginalTransactionWithSplitInfo,
     getTransactionViolations,
     hasCustomUnitOutOfPolicyViolation,
     hasReceipt as hasReceiptTransactionUtils,
@@ -152,6 +151,7 @@ import {
     isPerDiemRequest,
     isScanning,
 } from '@libs/TransactionUtils';
+import {getOriginalTransactionWithSplitInfo} from '@libs/TransactionUtils/splitInfo';
 import confirmApproveViolationsThenProceed from '@libs/Violations/confirmApproveViolationsThenProceed';
 import confirmSubmitViolationsThenProceed from '@libs/Violations/confirmSubmitViolationsThenProceed';
 import getReportApprovalWarningData from '@libs/Violations/getReportApprovalWarningData';

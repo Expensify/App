@@ -7,8 +7,9 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {canSubmitPerDiemExpenseFromWorkspace, getPerDiemCustomUnit, isTimeTrackingEnabled} from './PolicyUtils';
 import {isIOUReport} from './ReportTypeAndStatus';
 import {getTransactionDetails} from './ReportUtils';
-import {getOriginalTransactionWithSplitInfo, isPerDiemRequest, isTimeRequest, isUnreportedTransaction} from './TransactionUtils';
+import {isPerDiemRequest, isTimeRequest, isUnreportedTransaction} from './TransactionUtils';
 import hasCreateFailed from './TransactionUtils/hasCreateFailed';
+import {getOriginalTransactionWithSplitInfo} from './TransactionUtils/splitInfo';
 
 type GetEligibleTransactionsToAddParams = {
     transactions: OnyxCollection<Transaction>;

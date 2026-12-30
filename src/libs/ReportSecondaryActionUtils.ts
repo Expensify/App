@@ -109,7 +109,6 @@ import {
 } from './ReportUtils';
 import {
     allHavePendingRTERViolation,
-    getOriginalTransactionWithSplitInfo,
     hasOnlyPendingCardTransactions,
     hasOnlyUnsettledExpenses,
     hasReceipt as hasReceiptTransactionUtils,
@@ -123,9 +122,9 @@ import {
     isTimeRequest as isTimeRequestTransactionUtils,
     isReceiptBeingScanned,
     isScanning as isScanningTransactionUtils,
-    shouldRedirectDeleteToSplitExpenseEdit,
     shouldShowBrokenConnectionViolationForMultipleTransactions,
 } from './TransactionUtils';
+import {getOriginalTransactionWithSplitInfo, shouldRedirectDeleteToSplitExpenseEdit} from './TransactionUtils/splitInfo';
 
 function isAddExpenseAction(report: Report, reportTransactions: Transaction[], rules: OnyxCollection<Rule>, isReportArchived = false) {
     const isReportSubmitter = isCurrentUserSubmitter(report);

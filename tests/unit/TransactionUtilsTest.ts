@@ -18,6 +18,7 @@ import {
 } from '@libs/TransactionUtils';
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 import hasDistanceRouteErrors from '@libs/TransactionUtils/hasDistanceRouteErrors';
+import {isExpenseSplit} from '@libs/TransactionUtils/splitInfo';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -2984,7 +2985,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(false);
+            expect(isExpenseSplit(transaction)).toBe(false);
         });
 
         it('should return true when transaction is in split report and has split comment', () => {
@@ -2995,7 +2996,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(true);
+            expect(isExpenseSplit(transaction)).toBe(true);
         });
 
         it('should return true when transaction is unreported and has split comment', () => {
@@ -3006,7 +3007,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(true);
+            expect(isExpenseSplit(transaction)).toBe(true);
         });
 
         it('should return true when transaction has no reportID and has split comment', () => {
@@ -3017,7 +3018,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(true);
+            expect(isExpenseSplit(transaction)).toBe(true);
         });
 
         it('should return true when transaction is on expense report (regression: still treat as split)', () => {
@@ -3028,7 +3029,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(true);
+            expect(isExpenseSplit(transaction)).toBe(true);
         });
 
         it('should return false when transaction comment source is not split', () => {
@@ -3039,7 +3040,7 @@ describe('TransactionUtils', () => {
                     originalTransactionID: 'original123',
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(false);
+            expect(isExpenseSplit(transaction)).toBe(false);
         });
 
         it('should return false when transaction comment is missing originalTransactionID', () => {
@@ -3049,7 +3050,7 @@ describe('TransactionUtils', () => {
                     source: CONST.IOU.TYPE.SPLIT,
                 },
             });
-            expect(TransactionUtils.isExpenseSplit(transaction)).toBe(false);
+            expect(isExpenseSplit(transaction)).toBe(false);
         });
     });
 

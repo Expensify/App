@@ -228,7 +228,8 @@ import {
 } from '@libs/ReportUtils';
 import {getAddExpensifyCardRuleMessage, getRemoveExpensifyCardRuleMessage, getUpdateExpensifyCardRuleMessage} from '@libs/SpendRuleChangeLogUtils';
 import {getTaskCreatedMessage, getTaskReportActionMessage} from '@libs/TaskUtils';
-import {isExpenseSplit, isPerDiemRequest} from '@libs/TransactionUtils';
+import {isPerDiemRequest} from '@libs/TransactionUtils';
+import {isExpenseSplit} from '@libs/TransactionUtils/splitInfo';
 
 import {startAttachmentDownload} from '@userActions/Download';
 import toggleEmojiReaction from '@userActions/EmojiReactions';
