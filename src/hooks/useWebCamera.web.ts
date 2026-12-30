@@ -46,7 +46,7 @@ function queryCameraPermission(): Promise<PermissionState> {
 
 /**
  * On phones that have ultra-wide lens, react-webcam uses ultra-wide by default.
- * The last deviceId is of regular lens camera.
+ * On Android the last deviceId is of regular lens camera.
  */
 function getRegularLensID(devices: MediaDeviceInfo[]) {
     return devices.findLast((device) => device.kind === 'videoinput')?.deviceId;
@@ -119,8 +119,8 @@ function useWebCamera({onUnmount}: UseWebCameraOptions = {}) {
     };
 
     /**
-     * Shows the viewfinder when the camera is already allowed. The browser lists the lenses then, so the camera doesn't have
-     * to be started an extra time to find the right one, which takes about a second on a phone.
+     * Shows the viewfinder when the camera is already allowed. Most browsers list the lenses then, so the camera doesn't have
+     * to be started an extra time to find the right one, which takes most of a second on a phone.
      */
     const openAllowedCamera = () => {
         // In WebKit the last lens can be the telephoto one, and only a running camera tells which lens is the regular one
