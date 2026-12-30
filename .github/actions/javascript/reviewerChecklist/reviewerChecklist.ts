@@ -48,7 +48,7 @@ function checkIssueForCompletedChecklist(numberOfChecklistItems: number) {
         .then(() => GitHubUtils.getAllComments(issue))
         .then((comments) => {
             console.log(`Pulled ${comments.length} comments, now adding them to the list...`);
-            combinedComments.push(...(comments.filter(Boolean) as string[]));
+            combinedComments.push(...comments.filter((comment): comment is string => !!comment));
         })
         .then(() => {
             console.log(`Looking through all ${combinedComments.length} comments for the reviewer checklist...`);

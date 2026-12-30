@@ -69,7 +69,7 @@ function buildReceiptFiles({
         const transaction = shouldReuseInitialTransaction(initialTransaction, shouldAcceptMultipleFiles, index, isMultiScanEnabled, transactions)
             ? initialTransaction
             : buildOptimisticTransactionAndCreateDraft({
-                  initialTransaction: initialTransaction as Partial<Transaction>,
+                  initialTransaction: initialTransaction ?? {},
                   reportID,
               });
 

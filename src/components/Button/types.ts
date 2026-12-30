@@ -1,10 +1,11 @@
-import type {AccessibilityHasPopup} from '@components/Pressable/PressResponder/PressResponderContext';
+import type PressableProps from '@components/Pressable/GenericPressable/types';
 
 import type {StartWithLoading} from '@hooks/usePressLoading';
 
 import type {ButtonVariant} from '@styles/utils/types';
 
 import type CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, ForwardedRef} from 'react';
@@ -14,7 +15,7 @@ import type {ValueOf} from 'type-fest';
 
 type ButtonEventsProps = {
     /** A function that is called when the button is clicked on */
-    onPress?: (event?: GestureResponderEvent | KeyboardEvent, startWithLoading?: StartWithLoading) => void | Promise<void>;
+    onPress?: (event?: PressEvent, startWithLoading?: StartWithLoading) => void | Promise<void>;
 
     /** A function that is called when the button is long pressed */
     onLongPress?: (event?: GestureResponderEvent) => void;
@@ -105,7 +106,8 @@ type ButtonStyleProps = {
 type BaseButtonProps = WithSentryLabelWhenPressable<'onPress' | 'onLongPress'> &
     ButtonEventsProps &
     ButtonBehaviorProps &
-    ButtonStyleProps & {
+    ButtonStyleProps &
+    Pick<PressableProps, 'aria-haspopup'> & {
         /** Id to use for this button */
         id?: string;
 
@@ -119,8 +121,6 @@ type BaseButtonProps = WithSentryLabelWhenPressable<'onPress' | 'onLongPress'> &
 
         /** Extends the touch area past the button's edges, for a button smaller than the 44x44 minimum */
         hitSlop?: Insets;
-        /** What the button opens, for a button that opens a menu or a dialog rather than acting straight away */
-        accessibilityHasPopup?: AccessibilityHasPopup;
 
         ref?: ForwardedRef<ComponentRef<typeof View>>;
     };

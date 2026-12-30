@@ -8,11 +8,12 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 
 import variables from '@styles/variables';
 
+import type {PressEvent, WebElement} from '@src/types/utils/PlatformTypes';
 import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, ForwardedRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
-import type {GestureResponderEvent, Role, StyleProp, Text as TextType, View as ViewType, ViewStyle} from 'react-native';
+import type {Role, StyleProp, Text as TextType, View as ViewType, ViewStyle} from 'react-native';
 
 import React, {useEffect, useRef} from 'react';
 import Animated, {Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
@@ -30,23 +31,23 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 type FloatingActionButtonProps = WithRequiredSentryLabel & {
     /** Callback to fire on request to toggle the FloatingActionButton */
-    onPress: (event: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onPress: (event: PressEvent | undefined) => void;
 
-    onLongPress?: (event: GestureResponderEvent | KeyboardEvent | undefined) => Promise<void>;
+    onLongPress?: (event: PressEvent | undefined) => Promise<void>;
     isActive: boolean;
     accessibilityLabel: string;
     role: Role;
 
     /** Styles for the round button itself, for a place that draws it at another size */
     buttonStyle?: StyleProp<ViewStyle>;
-    ref?: ForwardedRef<HTMLDivElement | ComponentRef<typeof ViewType> | ComponentRef<typeof TextType>>;
+    ref?: ForwardedRef<WebElement<HTMLDivElement> | ComponentRef<typeof ViewType> | ComponentRef<typeof TextType>>;
 };
 
 function FloatingActionButton({onPress, onLongPress, isActive, accessibilityLabel, role, buttonStyle, ref, sentryLabel}: FloatingActionButtonProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const borderRadius = styles.floatingActionButton.borderRadius;
-    const fabPressable = useRef<HTMLDivElement | ComponentRef<typeof ViewType> | ComponentRef<typeof TextType> | null>(null);
+    const fabPressable = useRef<WebElement<HTMLDivElement> | ComponentRef<typeof ViewType> | ComponentRef<typeof TextType> | null>(null);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isLHBVisible = !shouldUseNarrowLayout;
     const isCompactLHB = useIsCompactLeftNavigationTabBar();
@@ -82,13 +83,13 @@ function FloatingActionButton({onPress, onLongPress, isActive, accessibilityLabe
         };
     });
 
-    const toggleFabAction = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const toggleFabAction = (event: PressEvent | undefined) => {
         // Drop focus to avoid blue focus ring.
         fabPressable.current?.blur();
         onPress(event);
     };
 
-    const longPressFabAction = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const longPressFabAction = (event: PressEvent | undefined) => {
         // Only execute on narrow layout - prevent event from firing on wide screens
         if (isLHBVisible) {
             return;

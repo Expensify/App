@@ -88,7 +88,6 @@ describe('useMerchantRuleSuggestion', () => {
         // The user changed the category of the report's only expense from its transaction thread
         await Onyx.clear();
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'admin@test.com'});
-        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, expenseReport);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[iouAction.reportActionID]: iouAction});
@@ -105,6 +104,7 @@ describe('useMerchantRuleSuggestion', () => {
             transactionID: TRANSACTION_ID,
             reportIDs: {[TRANSACTION_ID]: THREAD_REPORT_ID},
             editedFields: {[TRANSACTION_ID]: {[CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY]: true}},
+            editedFieldLocations: {[TRANSACTION_ID]: {[CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY]: POLICY_ID}},
         });
         await waitForBatchedUpdatesWithAct();
     });

@@ -29,7 +29,7 @@ type AnimatedSubmitButtonProps = WithRequiredSentryLabel & {
     text: string;
 
     /** Function to call when the button is pressed */
-    onPress: () => void;
+    onPress: () => void | Promise<void>;
 
     isSubmittingAnimationRunning: boolean;
     onAnimationFinish: () => void;

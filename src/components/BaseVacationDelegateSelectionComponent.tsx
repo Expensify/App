@@ -9,6 +9,7 @@ import useVacationDelegatePersonalDetails from '@hooks/useVacationDelegatePerson
 import {searchUserInServer} from '@libs/actions/Report';
 import getVacationDelegateDisplayName from '@libs/getVacationDelegateDisplayName';
 import {filterOption, getHeaderMessage} from '@libs/PersonalDetailOptionsListUtils';
+import {isExpensifyTeam} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -36,6 +37,9 @@ type BaseVacationDelegateSelectionComponentProps = {
 
     additionalExcludeLogins?: Record<string, boolean>;
     includeCurrentUser?: boolean;
+
+    /** Login of the account going on vacation. Expensify team accounts are only offered when this login is on the Expensify team too. */
+    vacationerLogin: string | undefined;
 };
 
 function BaseVacationDelegateSelectionComponent({
@@ -46,6 +50,7 @@ function BaseVacationDelegateSelectionComponent({
     cannotSetDelegateMessage,
     additionalExcludeLogins,
     includeCurrentUser = true,
+    vacationerLogin,
 }: BaseVacationDelegateSelectionComponentProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
@@ -119,12 +124,11 @@ function BaseVacationDelegateSelectionComponent({
     const pinnedLogins =
         shouldShowPinnedVacationDelegate && pinnedVacationDelegate ? new Set([normalizeLoginForMatch(pinnedVacationDelegate), normalizeLoginForMatch(pinnedDelegateLogin)]) : undefined;
     const isPinnedDelegateLogin = (login: string | undefined) => !!pinnedLogins?.has(normalizeLoginForMatch(login));
-    const filterPinnedVacationDelegateFromOptions = (options: typeof availableOptions.recentOptions) => {
-        if (!pinnedLogins) {
-            return options;
-        }
-        return options.filter((option) => !isPinnedDelegateLogin(option.login));
-    };
+
+    // Only Expensify team members can pick an Expensify team member as their vacation delegate
+    const shouldHideExpensifyTeam = !isExpensifyTeam(vacationerLogin);
+    const isHiddenLogin = (login: string | undefined) => isPinnedDelegateLogin(login) || (shouldHideExpensifyTeam && isExpensifyTeam(login));
+    const filterHiddenLoginsFromOptions = (options: typeof availableOptions.recentOptions) => options.filter((option) => !isHiddenLogin(option.login));
 
     const sectionsList = [];
 
@@ -136,7 +140,7 @@ function BaseVacationDelegateSelectionComponent({
         });
     }
 
-    const recentOptions = filterPinnedVacationDelegateFromOptions(availableOptions.recentOptions);
+    const recentOptions = filterHiddenLoginsFromOptions(availableOptions.recentOptions);
     if (recentOptions.length) {
         sectionsList.push({
             title: translate('common.recents'),
@@ -145,7 +149,7 @@ function BaseVacationDelegateSelectionComponent({
         });
     }
 
-    const personalDetails = filterPinnedVacationDelegateFromOptions(availableOptions.personalDetails);
+    const personalDetails = filterHiddenLoginsFromOptions(availableOptions.personalDetails);
     if (personalDetails.length) {
         sectionsList.push({
             title: translate('common.contacts'),
@@ -154,10 +158,10 @@ function BaseVacationDelegateSelectionComponent({
         });
     }
 
-    // Skip the invite row when it resolves to the pinned delegate. Otherwise, right after selecting a
+    // Skip the invite row when it resolves to the pinned delegate or a hidden Expensify team account. Otherwise, right after selecting a
     // freshly pasted number, it briefly renders in both the pinned section and the invite section
     // (the search term clears on a debounce, so both can be present for one render).
-    if (availableOptions.userToInvite && !isPinnedDelegateLogin(availableOptions.userToInvite.login)) {
+    if (availableOptions.userToInvite && !isHiddenLogin(availableOptions.userToInvite.login)) {
         sectionsList.push({
             title: undefined,
             sectionIndex: 3,

@@ -20,6 +20,7 @@ import {
     getDistanceInMeters,
     getDistanceRateTaxUpdates,
     getMerchant,
+    hasAppliedCommuterExclusion,
     isDistanceRequest,
     isFetchingWaypointsFromServer,
     isManualDistanceRequest,
@@ -37,11 +38,22 @@ type DistancePolicyChangeParams = {
     isExpenseReport: boolean;
 };
 
+/** The result for an expense the policy change leaves as it is. */
+function getUnchangedResult(transaction: Transaction) {
+    const commuterExclusionUpdate: CommuterExclusionCustomUnitUpdate = {};
+    return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate};
+}
+
 function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, getCurrencyDecimals, getCurrencySymbol, isExpenseReport}: DistancePolicyChangeParams) {
     if (!isDistanceRequest(transaction)) {
-        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+        return getUnchangedResult(transaction);
     }
     const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
+    // A P2P expense saved without a unit is priced in the default unit of the currency it was created in, which the app doesn't know.
+    // Repricing it here would read the distance in the wrong unit, so the expense waits for the server's response.
+    if (currentRateID === CONST.CUSTOM_UNITS.FAKE_P2P_ID && !transaction.comment?.customUnit?.distanceUnit) {
+        return getUnchangedResult(transaction);
+    }
     const currentRate =
         currentRateID && currentRateID !== CONST.CUSTOM_UNITS.FAKE_P2P_ID
             ? DistanceRequestUtils.getRateByCustomUnitRateIDAcrossPolicies({customUnitRateID: currentRateID, policy: sourcePolicy, policies})
@@ -49,7 +61,7 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
     const selection = DistanceRequestUtils.getRateForPolicyChange({transaction, policy, currentRate});
     const selectedRate = selection?.rate;
     if (!selectedRate?.customUnitRateID) {
-        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+        return getUnchangedResult(transaction);
     }
     const isRateChanged = selectedRate.customUnitRateID !== currentRateID;
     const updatedTransaction: Transaction = {
@@ -98,22 +110,33 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
         updatedCustomUnit.commuterExclusionType !== previousCustomUnit?.commuterExclusionType ||
         updatedCustomUnit.commuterExclusionMethod !== previousCustomUnit?.commuterExclusionMethod;
     if (!isRateChanged && !isCommuterExclusionChanged) {
-        return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate: {}};
+        return getUnchangedResult(transaction);
     }
     updatedTransaction.comment = {...updatedTransaction.comment, customUnit: updatedCustomUnit};
     const reimbursableDistance = updatedTransaction.comment?.customUnit?.reimbursableDistance;
 
-    const isFallback = !selection?.isMatchingRate;
+    // An expense whose fallback rate has the same value as its current rate keeps its price, even outside the rate's date range.
+    const isFallback = !selection?.isEquivalentRate;
     // A matching rate keeps the price unless the exclusion changes the distance the expense reimburses
     const isRepriced = isFallback || reimbursableDistance !== previousCustomUnit?.reimbursableDistance;
-    // Select the destination rate while waypoints load, but wait for their distance before calculating a price.
-    if (isRepriced && !isFetchingWaypointsFromServer(transaction)) {
+    if (isRepriced) {
+        // Whether the new price rounds to zero isn't known until the waypoints have a distance, so the expense waits for the server.
+        if (isFetchingWaypointsFromServer(transaction)) {
+            return getUnchangedResult(transaction);
+        }
         const {unit, rate} = selectedRate;
         // A commuter exclusion takes its distance out of what the expense reimburses
         const distanceInMeters =
             typeof reimbursableDistance === 'number' ? DistanceRequestUtils.convertToDistanceInMeters(reimbursableDistance, unit) : getDistanceInMeters(updatedTransaction, unit);
         const calculatedAmount = DistanceRequestUtils.getDistanceRequestAmount(distanceInMeters, unit, rate ?? 0);
-        const updatedAmount = isExpenseReport ? -calculatedAmount : calculatedAmount;
+        // The expense stays on its rate when the new price rounds to zero, unless a commuter exclusion covers the whole distance.
+        if (!calculatedAmount && !hasAppliedCommuterExclusion(updatedTransaction)) {
+            return getUnchangedResult(transaction);
+        }
+        // Expense reports store amounts with the opposite sign, and a repriced credit stays a credit.
+        const isCredit = isExpenseReport && getAmount(transaction, true) < 0;
+        const shouldStoreNegative = isExpenseReport && !isCredit;
+        const updatedAmount = shouldStoreNegative ? -calculatedAmount : calculatedAmount;
         const updatedCurrency = selectedRate.currency ?? CONST.CURRENCY.USD;
         const updatedMerchant = DistanceRequestUtils.getDistanceMerchant(
             true,
@@ -126,6 +149,7 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
             (digit) => toLocaleDigit(IntlStore.getCurrentLocale(), digit),
             getCurrencySymbol,
             isManualDistanceRequest(transaction),
+            DistanceRequestUtils.getCommuterExclusionDisplayData(updatedCustomUnit, unit),
         );
         updatedTransaction.amount = updatedAmount;
         updatedTransaction.modifiedAmount = updatedAmount;
@@ -135,10 +159,10 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
             const {taxCode, taxValue, taxAmount} = getDistanceRateTaxUpdates(policy, updatedTransaction, selectedRate.customUnitRateID, rules, getCurrencyDecimals);
             updatedTransaction.taxCode = taxCode;
             updatedTransaction.taxValue = taxValue;
-            updatedTransaction.taxAmount = isExpenseReport ? -taxAmount : taxAmount;
+            updatedTransaction.taxAmount = shouldStoreNegative ? -taxAmount : taxAmount;
         }
     }
-    // A repriced expense with unchanged effective values gets a report message, but Auth posts no expense message.
+    // A repriced expense with unchanged effective values gets a report message but no expense message.
     const repricedTransaction =
         isRepriced &&
         (getAmount(updatedTransaction, true) !== getAmount(transaction, true) ||

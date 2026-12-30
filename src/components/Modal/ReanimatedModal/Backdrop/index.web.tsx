@@ -1,9 +1,11 @@
 import type {BackdropProps} from '@components/Modal/ReanimatedModal/types';
-import {cssEasing, getModalOutAnimation} from '@components/Modal/ReanimatedModal/utils';
+import {getModalOutAnimation} from '@components/Modal/ReanimatedModal/utils';
 import {PressableWithoutFeedback} from '@components/Pressable';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import {cssEasing} from '@libs/Animation/easing';
 
 import variables from '@styles/variables';
 

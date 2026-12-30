@@ -1,6 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {useSession} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
@@ -169,27 +169,6 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         }
         Navigation.goBack(navigateBackFromChangeWorkspacePath);
         const filteredReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
-        if (isIOUReport(reportID)) {
-            const invite = moveIOUReportToPolicyAndInviteSubmitter(
-                report,
-                policy,
-                filteredReportActions,
-                reportPreviewAction,
-                session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                submitterLogin,
-                hasSubmitterPersonalDetail,
-                getCurrencyDecimals,
-                rules,
-                reportTransactions,
-            );
-            if (!invite?.policyExpenseChatReportID) {
-                moveIOUReportToPolicy(report, policy, reportPreviewAction, getCurrencyDecimals, rules, false, reportTransactions);
-            }
-            refreshSearch();
-            return;
-            // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
-        }
-
         const expenseData = {
             sourcePolicy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
             policies,
@@ -198,8 +177,31 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             transactionViolations,
             reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`],
             getCurrencySymbol,
+            getCurrencyDecimals,
             isVendorMatchingBetaEnabled,
         };
+        if (isIOUReport(reportID)) {
+            const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
+            const invite = moveIOUReportToPolicyAndInviteSubmitter(
+                report,
+                policy,
+                filteredReportActions,
+                reportPreviewAction,
+                currentUserAccountID,
+                submitterLogin,
+                hasSubmitterPersonalDetail,
+                rules,
+                expenseData,
+                reportTransactions,
+            );
+            if (!invite?.policyExpenseChatReportID) {
+                moveIOUReportToPolicy(report, policy, reportPreviewAction, currentUserAccountID, submitterLogin, rules, expenseData, false, reportTransactions);
+            }
+            refreshSearch();
+            return;
+            // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
+        }
+
         if (isExpenseReport(report) && isPolicyAdmin(policy) && report.ownerAccountID && !isPolicyMember(policy, submitterLogin)) {
             const employeeList = policy?.employeeList;
             changeReportPolicyAndInviteSubmitter({
@@ -304,7 +306,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             {({didScreenTransitionEnd}) => (
                 <>
                     <CollapsibleHeaderOnKeyboard alwaysCollapseHeaderOnKeyboard>
-                        <HeaderWithBackButton
+                        <HeaderWithBackButtonAndTitle
                             title={translate('iou.changeWorkspace')}
                             onBackButtonPress={() => {
                                 Navigation.goBack(navigateBackFromChangeWorkspacePath);
