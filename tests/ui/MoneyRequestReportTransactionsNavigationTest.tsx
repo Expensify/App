@@ -153,7 +153,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         await Onyx.clear();
         // The report's own actions are deliberately absent: this is the cache-cleared shape, where the
         // seeded sibling IDs are known but the IOU actions that resolve them have not been fetched yet.
-        await Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, [FIRST_TRANSACTION_ID, SECOND_TRANSACTION_ID]);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, [FIRST_TRANSACTION_ID, SECOND_TRANSACTION_ID]);
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${FIRST_TRANSACTION_ID}`, buildTransaction(FIRST_TRANSACTION_ID, 0));
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${SECOND_TRANSACTION_ID}`, buildTransaction(SECOND_TRANSACTION_ID, 1));
         await waitForBatchedUpdates();
@@ -373,7 +373,7 @@ function getRenderedTransactionIDs(): string[] {
 async function getCarouselTransactionIDs(): Promise<string[] | undefined> {
     return new Promise((resolve) => {
         const connection = Onyx.connectWithoutView({
-            key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+            key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
             callback: (ids) => {
                 connection.unsubscribe();
                 resolve(ids);

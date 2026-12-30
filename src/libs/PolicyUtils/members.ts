@@ -10,6 +10,7 @@ import {generateAccountID} from '@libs/UserUtils';
 import CONST from '@src/CONST';
 import type {BankAccount, PersonalDetailsList, Policy, PolicyEmployeeList} from '@src/types/onyx';
 import type PolicyEmployee from '@src/types/onyx/PolicyEmployee';
+import type {CustomFieldType} from '@src/types/onyx/PolicyEmployee';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -373,6 +374,14 @@ function isDeletedPolicyEmployee(policyEmployee: PolicyEmployee, isOffline: bool
     return !isOffline && policyEmployee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && isEmptyObject(policyEmployee.errors);
 }
 
+/**
+ * Returns true when the value is one of the member custom fields. Only the object's own keys count, so a link ending in
+ * a prototype key such as `constructor` isn't mistaken for a custom field.
+ */
+function isCustomFieldType(value: string): value is CustomFieldType {
+    return Object.hasOwn(CONST.CUSTOM_FIELD_KEYS, value);
+}
+
 export {
     getAccountingWriterEmployees,
     getIneligibleInvitees,
@@ -391,6 +400,7 @@ export {
     getEligibleBankAccountShareRecipientEmails,
     isPolicyMemberWithoutPendingDelete,
     hasActiveExpensifyCard,
+    isCustomFieldType,
 };
 
 export type {MemberEmailsToAccountIDs};

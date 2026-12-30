@@ -1,5 +1,5 @@
 import {search} from '@libs/actions/Search';
-import {showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
+import {evictBillSearchSnapshots, showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
 import * as API from '@libs/API';
 import SeedSearchSnapshotAccess from '@libs/migrations/SeedSearchSnapshotAccess';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
@@ -298,5 +298,25 @@ describe('trackSearchSnapshotAccess', () => {
         // Then Nothing changes, since the access records already exist
         expect(await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS)).toEqual(accessBefore);
         expect(await getSnapshotHashes()).toEqual([1, 2]);
+    });
+
+    it('evicts only bill snapshots that are not shown and keeps shown bill and non-bill snapshots', async () => {
+        // Given a shown bill snapshot, a bill snapshot that is not shown, and an expense snapshot that is not shown cached in Onyx
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}101`, {search: {hash: 101, type: CONST.SEARCH.DATA_TYPES.BILL}});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}102`, {search: {hash: 102, type: CONST.SEARCH.DATA_TYPES.BILL}});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}103`, {search: {hash: 103, type: CONST.SEARCH.DATA_TYPES.EXPENSE}});
+        await trackSearchSnapshotAccess([101, 102, 103]);
+        const hideShownBill = showSearchSnapshots([101]);
+
+        // When bill search snapshots are evicted after a policy approval setting change
+        await evictBillSearchSnapshots();
+        hideShownBill();
+
+        // Then the bill snapshot that is not shown and its access entry are removed while the shown bill and expense snapshots stay cached
+        expect(await getSnapshotHashes()).toEqual([101, 103]);
+        const access = await readOnceOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS);
+        expect(access).toHaveProperty('101');
+        expect(access).not.toHaveProperty('102');
+        expect(access).toHaveProperty('103');
     });
 });

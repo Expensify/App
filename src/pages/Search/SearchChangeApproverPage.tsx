@@ -46,6 +46,8 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import getLoadedReport from './getLoadedReport';
+
 type SelectedReportRef = {reportID: string | undefined; policyID?: string};
 
 function areAllSelectedPoliciesLoaded(selectedReports: SelectedReportRef[], allPolicies: OnyxCollection<Policy>): boolean {
@@ -53,7 +55,7 @@ function areAllSelectedPoliciesLoaded(selectedReports: SelectedReportRef[], allP
 }
 
 function areAllSelectedReportsLoaded(selectedReports: SelectedReportRef[], onyxReports: Record<string, Report> | undefined): boolean {
-    return selectedReports.every((selectedReport) => !!selectedReport.reportID && !!onyxReports?.[selectedReport.reportID]);
+    return selectedReports.every((selectedReport) => !!getLoadedReport(onyxReports, selectedReport.reportID));
 }
 
 export {areAllSelectedPoliciesLoaded, areAllSelectedReportsLoaded};
@@ -126,7 +128,7 @@ function canReassignAllReports({
         selectedReports.length > 0 &&
         selectedReports.every((selectedReport) => {
             const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
-            const report = selectedReport.reportID ? onyxReports?.[selectedReport.reportID] : undefined;
+            const report = getLoadedReport(onyxReports, selectedReport.reportID);
             if (!isReportEligibleForApproverChange(policy, report)) {
                 return false;
             }
@@ -162,7 +164,7 @@ function canAddApproverToAllReports({
         selectedReports.length > 0 &&
         selectedReports.every((selectedReport) => {
             const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
-            const report = selectedReport.reportID ? onyxReports?.[selectedReport.reportID] : undefined;
+            const report = getLoadedReport(onyxReports, selectedReport.reportID);
 
             return isReportEligibleForApproverChange(policy, report) && isPolicyAdmin(policy);
         })
@@ -189,7 +191,7 @@ function SearchChangeApproverPage() {
     const {isOffline} = useNetwork();
 
     const getOnyxReports = (allReports: OnyxCollection<Report>) => {
-        const reports = Object.create(null) as Record<string, Report>;
+        const reports: Record<string, Report> = {};
         for (const selectedReport of selectedReports) {
             const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReport.reportID}`];
             if (!report?.reportID) {
@@ -285,7 +287,7 @@ function SearchChangeApproverPage() {
             hasAdminPermission &&
             selectedReports.every((selectedReport) => {
                 const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
-                const report = selectedReport.reportID ? onyxReports?.[selectedReport.reportID] : undefined;
+                const report = getLoadedReport(onyxReports, selectedReport.reportID);
 
                 return !!policy && !!report && isAllowedToApproveExpenseReport(report, currentUserDetails.accountID, policy);
             });
@@ -355,7 +357,7 @@ function SearchChangeApproverPage() {
 
         for (const selectedReport of selectedReports) {
             const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
-            const report = selectedReport.reportID ? onyxReports?.[selectedReport.reportID] : undefined;
+            const report = getLoadedReport(onyxReports, selectedReport.reportID);
             if (!policy || !report) {
                 continue;
             }

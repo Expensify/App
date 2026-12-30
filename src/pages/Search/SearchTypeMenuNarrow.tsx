@@ -1,4 +1,4 @@
-import type BaseModalProps from '@components/Modal/types';
+import type PopoverProps from '@components/Popover/types';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
@@ -23,7 +23,8 @@ import {setSearchContext} from '@libs/actions/Search';
 import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useActiveAccountingSubtabDefinition';
 import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {getValidLastQuery, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
+import {getCannedSearchParams} from '@libs/SearchNavigationUtils';
+import {normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import {
     getItemBadgeText,
     getLastSearchQuery,
@@ -104,7 +105,7 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
     const styles = useThemeStyles();
     const isFocused = useIsFocused();
     const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isFocused);
-    const [restoreFocusType, setRestoreFocusType] = useState<BaseModalProps['restoreFocusType']>();
+    const [restoreFocusType, setRestoreFocusType] = useState<PopoverProps['restoreFocusType']>();
 
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
     const {counts: reportCounts} = useTodoCounts(isFocused);
@@ -219,12 +220,12 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
         }
         onTabPress?.();
         const searchFilters = await Onyx.get(ONYXKEYS.SEARCH_FILTERS);
-        const query = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, tabKey), searchData.query, tabKey));
+        const params = getCannedSearchParams(tabKey, searchData.query, getLastSearchQuery(searchFilters, tabKey));
         setSearchContext(false);
         navigation.dispatch({
             type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
             payload: {
-                params: {q: query, name: searchData.name, rawQuery: undefined, searchKey: tabKey},
+                params: {...params, q: normalizeDatePresetsInQuery(params.q), name: searchData.name, rawQuery: undefined},
             },
         });
     };

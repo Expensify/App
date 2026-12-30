@@ -35,9 +35,9 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 import type {ComponentRef} from 'react';
 import type {ValueOf} from 'type-fest';
 
-import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {BaseOnboardingPersonalTrackGoalProps} from './types';
 
@@ -65,12 +65,8 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
     const inputRef = useRef<AnimatedTextInputRef>(null);
     const illustrations = useMemoizedLazyIllustrations(['RealEstate', 'HouseMoney', 'TargetWithArrow', 'Binoculars']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Checkmark']);
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    const [personalDetailsForm] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM);
     const [personalTrackGoal] = useOnyx(ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL);
     const autoCreateTrackWorkspace = useAutoCreateTrackWorkspace();
-    const isPrivateDomainAndHasAccessiblePolicies = !account?.isFromPublicDomain && !!account?.hasAccessibleDomainPolicies;
 
     // Restore a previously made selection (e.g. after the user refreshes the next step and navigates back) from the persisted Onyx value.
     // Predefined goals are stored as their constant; "Something else" stores the free text the user typed.
@@ -82,8 +78,10 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
 
     // Private-domain users already entered their name before Purpose, so PERSONAL_DETAILS isn't part of their flow.
     // Mirror BaseOnboardingPurpose and complete the track workspace directly instead of sending them back to the name screen.
-    const completeTrackGoalSelection = (goal: string) => {
+    const completeTrackGoalSelection = async (goal: string) => {
         setOnboardingPersonalTrackGoal(goal);
+        const [account, personalDetailsForm] = await Onyx.multiGet([ONYXKEYS.ACCOUNT, ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM]);
+        const isPrivateDomainAndHasAccessiblePolicies = !account?.isFromPublicDomain && !!account?.hasAccessibleDomainPolicies;
         if (isPrivateDomainAndHasAccessiblePolicies && personalDetailsForm?.firstName) {
             autoCreateTrackWorkspace(personalDetailsForm.firstName, personalDetailsForm.lastName ?? '', CONST.ONBOARDING_CHOICES.TRACK_PERSONAL, goal);
             return;
@@ -173,14 +171,17 @@ function BaseOnboardingPersonalTrackGoal({shouldUseNativeStyles, route}: BaseOnb
                                 key={translationKey}
                                 style={styles.purposeMenuItem}
                                 isFocused={isSelected}
-                                onPress={callIfAuthenticated(() => {
-                                    setSelectedGoalOverride(goal);
-                                    setInputError('');
-                                    setShouldScrollToSomethingElseInput(goal === CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE);
-                                    if (goal !== CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE) {
-                                        completeTrackGoalSelection(goal);
-                                    }
-                                }, session)}
+                                onPress={async () => {
+                                    const session = await Onyx.get(ONYXKEYS.SESSION);
+                                    callIfAuthenticated(() => {
+                                        setSelectedGoalOverride(goal);
+                                        setInputError('');
+                                        setShouldScrollToSomethingElseInput(goal === CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE);
+                                        if (goal !== CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE) {
+                                            completeTrackGoalSelection(goal);
+                                        }
+                                    }, session)();
+                                }}
                             >
                                 <MenuItem.Row>
                                     <MenuItem.Leading>

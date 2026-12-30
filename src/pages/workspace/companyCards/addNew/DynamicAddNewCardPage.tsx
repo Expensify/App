@@ -23,7 +23,7 @@ import {clearAddNewCardFlow, openPolicyAddCardFeedPage} from '@userActions/Compa
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React, {useEffect} from 'react';
@@ -167,4 +167,4 @@ function DynamicAddNewCardPage({policy}: WithPolicyAndFullscreenLoadingProps) {
     );
 }
 
-export default withLimitedCopilotNoAccess(withPolicyAndFullscreenLoading(DynamicAddNewCardPage));
+export default withLimitedCopilotNoAccess(withPolicyAndFullscreenLoading(DynamicAddNewCardPage), DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARDS_ADD_NEW.path);

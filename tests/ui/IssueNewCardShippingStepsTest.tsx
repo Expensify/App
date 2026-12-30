@@ -1,12 +1,14 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import DelegateNoAccessModalProvider from '@components/DelegateNoAccessModalProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 
-import {navigationRef} from '@libs/Navigation/Navigation';
+import * as CardActions from '@libs/actions/Card';
+import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
@@ -86,7 +88,7 @@ function renderStep(Step: React.ComponentType<StepProps>) {
 
 function renderIssueNewCardPage() {
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, DelegateNoAccessModalProvider]}>
             <PortalProvider>
                 <NavigationContainer ref={navigationRef}>
                     <Stack.Navigator>
@@ -554,6 +556,36 @@ describe('Issue card shipping steps', () => {
             const inviteStepProps = jest.mocked(InviteNewMemberStep).mock.lastCall?.[0];
             expect(inviteStepProps?.stepNames).toHaveLength(7);
             expect(inviteStepProps?.startStepIndex).toBe(0);
+        });
+
+        it('shows a Limited Copilot the no-access screen without starting the issue-card flow', async () => {
+            // Given a Limited Copilot of a workspace admin, whom Auth rejects on the issue-card commands
+            const startIssueNewCardFlowSpy = jest.spyOn(CardActions, 'startIssueNewCardFlow');
+            const goBackSpy = jest.spyOn(Navigation, 'goBack');
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {...LHNTestUtils.getFakePolicy(POLICY_ID), role: CONST.POLICY.ROLE.ADMIN, areExpensifyCardsEnabled: true});
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                    delegatedAccess: {
+                        delegate: 'copilot@example.com',
+                        delegates: [{email: 'copilot@example.com', role: CONST.DELEGATE_ROLE.SUBMITTER}],
+                    },
+                });
+            });
+
+            // When the issue-card page opens
+            renderIssueNewCardPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the no-access screen replaces the flow, which never starts
+            expect(screen.getByText(TestHelper.translateLocal('delegate.notAllowed'))).toBeOnTheScreen();
+            expect(startIssueNewCardFlowSpy).not.toHaveBeenCalled();
+
+            // And Back goes to a path rather than popping history, so it still works when the page was opened from a deep link
+            fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('common.back')));
+            expect(goBackSpy).toHaveBeenCalledWith(expect.any(String));
+            startIssueNewCardFlowSpy.mockRestore();
+            goBackSpy.mockRestore();
         });
     });
 });

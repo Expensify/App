@@ -14,11 +14,12 @@ const mockConfig = {
     IS_USING_WEB_PROXY: false,
     EXPENSIFY: {
         DEFAULT_API_ROOT: 'https://www.expensify.com/',
+        SAML_URL: 'https://www.expensify.com/authentication/saml',
         DEFAULT_SECURE_API_ROOT: 'https://secure.expensify.com/',
         STAGING_API_ROOT: 'https://staging.expensify.com/',
         STAGING_SECURE_API_ROOT: 'https://staging-secure.expensify.com/',
         QA_API_ROOT: 'https://qa.exops.io/',
-        QA_SECURE_API_ROOT: 'https://qa-secure.exops.io/',
+        QA_SECURE_API_ROOT: 'https://secure.qa.exops.io/',
         EXPENSIFY_URL: 'https://www.expensify.com/',
         SECURE_EXPENSIFY_URL: 'https://secure.expensify.com/',
     },
@@ -143,6 +144,17 @@ describe('ApiUtils', () => {
     });
 
     describe('getCommandURL', () => {
+        it('redeems a SAML code on its issuing host', async () => {
+            // Given a staging app configured to use production SAML
+            await setActiveServer(CONST.SERVER.STAGING);
+
+            // When routing the code exchange
+            const url = ApiUtils.getCommandURL({command: 'SignInWithSAMLCode'});
+
+            // Then it goes to the production SAML host instead of the active app server
+            expect(url).toBe('https://www.expensify.com/api/SignInWithSAMLCode?');
+        });
+
         it('staging Ping → {root}api/Ping?', async () => {
             await setActiveServer(CONST.SERVER.STAGING);
             expect(ApiUtils.getCommandURL({command: 'Ping'} as CommandRequest)).toBe('https://staging.expensify.com/api/Ping?');
@@ -178,7 +190,7 @@ describe('ApiUtils', () => {
 
             expect(ApiUtils.isQAServerActive()).toBe(true);
             expect(ApiUtils.getApiRoot()).toBe('https://qa.exops.io/');
-            expect(ApiUtils.getApiRoot({shouldUseSecure: true})).toBe('https://qa-secure.exops.io/');
+            expect(ApiUtils.getApiRoot({shouldUseSecure: true})).toBe('https://secure.qa.exops.io/');
         });
 
         it('never routes to QA when forceProduction is set', async () => {
