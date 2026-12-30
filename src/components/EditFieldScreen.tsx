@@ -42,4 +42,3 @@ function EditFieldScreen({title, testID, onBackButtonPress, children}: EditField
 }
 
 export default EditFieldScreen;
-export type {EditFieldScreenProps};
