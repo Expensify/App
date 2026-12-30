@@ -1,3 +1,5 @@
+import WorkspaceMembersConfirmedSelectionList from '@components/WorkspaceMembersConfirmedSelectionList';
+
 import useLocalize from '@hooks/useLocalize';
 
 import {updateGustoFinalApprover} from '@libs/actions/connections/Gusto';
@@ -36,10 +38,18 @@ function GustoFinalApproverPage({
 
     return (
         <MergeFinalApproverPageBase
-            shouldRequireConfirmation
             policyID={policyID}
             config={config}
-        />
+        >
+            {({selectedApprover, saveApprover}) => (
+                <WorkspaceMembersConfirmedSelectionList
+                    key={policyID}
+                    policyID={policyID}
+                    selectedApprover={selectedApprover}
+                    onSave={saveApprover}
+                />
+            )}
+        </MergeFinalApproverPageBase>
     );
 }
 

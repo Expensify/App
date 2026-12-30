@@ -1,8 +1,11 @@
-/** Covers the Save step of the category approver, tag approver, member travel access and inline member role pickers. */
+/** Covers the Save step of the category approver, tag approver, HR final approver, member travel access and inline member role pickers. */
 import {act, render} from '@testing-library/react-native';
 
 import WorkspaceMemberRolePickerModal from '@components/WorkspaceMemberRolePickerModal';
 
+import {updateGustoFinalApprover} from '@libs/actions/connections/Gusto';
+import {updateMergeFinalApprover} from '@libs/actions/connections/merge';
+import {updateZenefitsFinalApprover} from '@libs/actions/connections/Zenefits';
 import {setPolicyTagApprover} from '@libs/actions/Policy/Tag';
 import {setPolicyTravelMemberAccess} from '@libs/actions/Policy/Travel';
 import Navigation from '@libs/Navigation/Navigation';
@@ -10,7 +13,11 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
 import DynamicCategoryApproverPage from '@pages/workspace/categories/DynamicCategoryApproverPage';
+import GustoFinalApproverPage from '@pages/workspace/hr/gusto/GustoFinalApproverPage';
+import MergeHRFinalApproverPage from '@pages/workspace/hr/merge/MergeHRFinalApproverPage';
+import ZenefitsFinalApproverPage from '@pages/workspace/hr/zenefits/ZenefitsFinalApproverPage';
 import WorkspaceMemberTravelSettingPage from '@pages/workspace/members/WorkspaceMemberTravelSettingPage';
+import MergeATSFinalApproverPage from '@pages/workspace/recruiting/approver/MergeATSFinalApproverPage';
 import DynamicTagApproverPage from '@pages/workspace/tags/DynamicTagApproverPage';
 
 import {setPolicyCategoryApprover} from '@userActions/Policy/Category';
@@ -34,20 +41,39 @@ const MEMBER_ACCOUNT_ID = 42;
 type Option = {keyForList: string; isSelected: boolean};
 type ListProps = {data: Option[]; onSelectRow: (option: Option) => void; confirmButtonOptions?: {onConfirm: () => void; isDisabled: boolean}; addBottomSafeAreaPadding?: boolean};
 type MembersListProps = {selectedApprover: string; onSave: (email: string) => void};
+type TapMembersListProps = {selectedApprover: string; setApprover: (email: string) => void};
 type CategoryPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_CATEGORY_APPROVER>;
 type TagPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_TAG_APPROVER>;
 type TravelPageProps = React.ComponentProps<typeof WorkspaceMemberTravelSettingPage>;
 
 const mockSelectionList = jest.fn<null, [ListProps]>(() => null);
 const mockMembersList = jest.fn<null, [MembersListProps]>(() => null);
+const mockConfirmedMembersList = jest.fn<null, [MembersListProps]>(() => null);
+const mockTapMembersList = jest.fn<null, [TapMembersListProps]>(() => null);
+const mockSetDraftFinalApprover = jest.fn();
 const mockPolicy = {
     id: 'policy1',
     rules: {approvalRules: [{id: 'rule1', approver: 'saved@example.com', applyWhen: [{condition: 'matches', field: 'category', value: 'Travel'}]}]},
+    connections: {
+        gusto: {config: {finalApprover: 'saved@example.com'}},
+        zenefits: {config: {finalApprover: 'saved@example.com'}},
+        // eslint-disable-next-line hosted/naming-convention -- connection name used by the backend
+        merge_hris: {config: {finalApprover: 'saved@example.com'}},
+    },
 };
 
 jest.mock('@components/SelectionList', () => (props: ListProps) => mockSelectionList(props));
 jest.mock('@components/SelectionList/ListItem/SingleSelectListItem', () => () => null);
 jest.mock('@components/WorkspaceMembersClearableSelectionList', () => (props: MembersListProps) => mockMembersList(props));
+jest.mock('@components/WorkspaceMembersConfirmedSelectionList', () => (props: MembersListProps) => mockConfirmedMembersList(props));
+jest.mock('@components/WorkspaceMembersSelectionList', () => (props: TapMembersListProps) => mockTapMembersList(props));
+jest.mock('@pages/workspace/recruiting/approver/MergeATSApprovalDraftContext', () => ({
+    useMergeATSApprovalDraftState: () => ({finalApprover: 'saved@example.com'}),
+    useMergeATSApprovalDraftActions: () => ({setDraftFinalApprover: mockSetDraftFinalApprover}),
+}));
+jest.mock('@libs/actions/connections/Gusto', () => ({updateGustoFinalApprover: jest.fn()}));
+jest.mock('@libs/actions/connections/Zenefits', () => ({updateZenefitsFinalApprover: jest.fn()}));
+jest.mock('@libs/actions/connections/merge', () => ({updateMergeFinalApprover: jest.fn()}));
 jest.mock(
     '@components/ScreenWrapper',
     () =>
@@ -194,6 +220,66 @@ describe('approver and member pickers with a Save step', () => {
         // Then the saved approver is sent again, because the action removes the rule when it gets the current approver
         expect(setPolicyTagApprover).toHaveBeenLastCalledWith(mockPolicy, TAG, SAVED_APPROVER);
         expect(setPolicyTagApprover).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        {
+            provider: 'Gusto',
+            Page: GustoFinalApproverPage,
+            expectSaved: () => expect(updateGustoFinalApprover).toHaveBeenCalledWith(POLICY_ID, NEW_APPROVER, SAVED_APPROVER),
+            action: updateGustoFinalApprover,
+        },
+        {
+            provider: 'Zenefits',
+            Page: ZenefitsFinalApproverPage,
+            expectSaved: () => expect(updateZenefitsFinalApprover).toHaveBeenCalledWith(POLICY_ID, NEW_APPROVER, SAVED_APPROVER),
+            action: updateZenefitsFinalApprover,
+        },
+        {
+            provider: 'Merge HR',
+            Page: MergeHRFinalApproverPage,
+            expectSaved: () => expect(updateMergeFinalApprover).toHaveBeenCalledWith(POLICY_ID, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, NEW_APPROVER, SAVED_APPROVER),
+            action: updateMergeFinalApprover,
+        },
+    ])('updates the $provider final approver and goes back only when the Save picker saves', ({Page, expectSaved, action}) => {
+        // Given the final approver page of a connected HR provider with a saved approver
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the page only reads the policyID from the route
+        const HRPage = Page as React.ComponentType<{route: {params: {policyID: string}}}>;
+        render(<HRPage route={{params: {policyID: POLICY_ID}}} />);
+
+        // Then the page shows the Save picker with the saved approver, not the picker that saves on tap, and nothing is saved while it is open
+        const savePicker = mockConfirmedMembersList.mock.lastCall?.[0];
+        expect(savePicker?.selectedApprover).toBe(SAVED_APPROVER);
+        expect(mockTapMembersList).not.toHaveBeenCalled();
+        expect(action).not.toHaveBeenCalled();
+        expect(Navigation.setNavigationActionToMicrotaskQueue).not.toHaveBeenCalled();
+
+        // When the Save picker saves another member
+        savePicker?.onSave(NEW_APPROVER);
+
+        // Then the provider's final approver is updated once and the page goes back
+        expect(action).toHaveBeenCalledTimes(1);
+        expectSaved();
+        expect(Navigation.setNavigationActionToMicrotaskQueue).toHaveBeenCalledTimes(1);
+    });
+
+    it('fills the ATS final approver draft on tap, without a Save picker', () => {
+        // Given the ATS final approver page, which only fills a draft that is saved later
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the page only reads the policyID from the route
+        const ATSPage = MergeATSFinalApproverPage as React.ComponentType<{route: {params: {policyID: string}}}>;
+        render(<ATSPage route={{params: {policyID: POLICY_ID}}} />);
+
+        // Then the page shows the picker that reports on tap
+        const tapPicker = mockTapMembersList.mock.lastCall?.[0];
+        expect(tapPicker?.selectedApprover).toBe(SAVED_APPROVER);
+        expect(mockConfirmedMembersList).not.toHaveBeenCalled();
+
+        // When another member is tapped
+        tapPicker?.setApprover(NEW_APPROVER);
+
+        // Then the draft gets that member and the page goes back
+        expect(mockSetDraftFinalApprover).toHaveBeenCalledWith(NEW_APPROVER);
+        expect(Navigation.setNavigationActionToMicrotaskQueue).toHaveBeenCalledTimes(1);
     });
 
     it('changes travel access only after Save and only once', () => {

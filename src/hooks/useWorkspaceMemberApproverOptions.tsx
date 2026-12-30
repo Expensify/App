@@ -1,3 +1,7 @@
+/**
+ * Builds the workspace member rows (eligibility, order, search) and the list props shared by the member pickers,
+ * so each picker only decides what a row tap does.
+ */
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 
@@ -37,10 +41,6 @@ type SelectionListApprover = {
     value: string;
 };
 
-/**
- * Builds the workspace member rows and the list props shared by the member pickers,
- * so each picker only decides what a row tap does.
- */
 function useWorkspaceMemberApproverOptions(policyID: string, selectedApprover: string) {
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
     const {translate, localeCompare} = useLocalize();

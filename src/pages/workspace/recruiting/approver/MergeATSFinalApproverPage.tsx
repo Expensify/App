@@ -1,3 +1,5 @@
+import WorkspaceMembersSelectionList from '@components/WorkspaceMembersSelectionList';
+
 import useLocalize from '@hooks/useLocalize';
 
 import {isMergeConnected} from '@libs/merge/MergeUtils';
@@ -43,7 +45,16 @@ function MergeATSFinalApproverPage({
         <MergeFinalApproverPageBase
             policyID={policyID}
             config={config}
-        />
+        >
+            {({selectedApprover, saveApprover}) => (
+                <WorkspaceMembersSelectionList
+                    key={policyID}
+                    policyID={policyID}
+                    selectedApprover={selectedApprover}
+                    setApprover={saveApprover}
+                />
+            )}
+        </MergeFinalApproverPageBase>
     );
 }
 

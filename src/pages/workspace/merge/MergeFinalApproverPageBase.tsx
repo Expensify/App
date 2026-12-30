@@ -1,7 +1,5 @@
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
-import WorkspaceMembersConfirmedSelectionList from '@components/WorkspaceMembersConfirmedSelectionList';
-import WorkspaceMembersSelectionList from '@components/WorkspaceMembersSelectionList';
 
 import usePolicy from '@hooks/usePolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -30,13 +28,23 @@ type MergeFinalApproverProviderConfig = {
     handleSave: (params: {policyID: string; email: string; currentFinalApprover: string | null}) => void;
 };
 
+type MergeFinalApproverPickerProps = {
+    /** The provider's current final approver, or an empty string when there is none */
+    selectedApprover: string;
+
+    /** Saves the approver with the provider and goes back */
+    saveApprover: (email: string) => void;
+};
+
 type MergeFinalApproverPageBaseProps = {
     policyID: string;
     config: MergeFinalApproverProviderConfig;
-    shouldRequireConfirmation?: boolean;
+
+    /** Renders the member picker of the page, so each page chooses whether a row tap or Save calls saveApprover */
+    children: (pickerProps: MergeFinalApproverPickerProps) => React.ReactNode;
 };
 
-function MergeFinalApproverPageBase({policyID, config, shouldRequireConfirmation = false}: MergeFinalApproverPageBaseProps) {
+function MergeFinalApproverPageBase({policyID, config, children}: MergeFinalApproverPageBaseProps) {
     const styles = useThemeStyles();
     const policy = usePolicy(policyID);
     const finalApprover = config.getCurrentFinalApprover(policy);
@@ -65,21 +73,7 @@ function MergeFinalApproverPageBase({policyID, config, shouldRequireConfirmation
                     title={config.getHeaderTitle(providerName)}
                     onBackButtonPress={() => Navigation.goBack(config.backRoute)}
                 />
-                {shouldRequireConfirmation ? (
-                    <WorkspaceMembersConfirmedSelectionList
-                        key={policyID}
-                        policyID={policyID}
-                        selectedApprover={finalApprover ?? ''}
-                        onSave={saveApprover}
-                    />
-                ) : (
-                    <WorkspaceMembersSelectionList
-                        key={policyID}
-                        policyID={policyID}
-                        selectedApprover={finalApprover ?? ''}
-                        setApprover={saveApprover}
-                    />
-                )}
+                {children({selectedApprover: finalApprover ?? '', saveApprover})}
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );
