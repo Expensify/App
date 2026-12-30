@@ -42,10 +42,11 @@ import type SCREENS from '@src/SCREENS';
 
 import {useRoute} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
-import {Platform, StyleSheet, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 import type {ReportActionsListProps} from './types';
 
+import getReportActionsListAccessibilityProps from './getReportActionsListAccessibilityProps';
 import ReportActionsListFloatingMessageCounter from './ReportActionsListFloatingMessageCounter';
 import useReportActionsListData from './useReportActionsListData';
 import useReportActionsListProps from './useReportActionsListProps';
@@ -287,11 +288,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 <ReportActionAllowOverflowContext.Provider value={allowActionOverflow}>
                     <ViewportBottomAnchoredLegendList
                         {...legendListProps}
-                        accessibilityLabel={Platform.OS === 'web' ? undefined : translate('sidebarScreen.listOfChatMessages')}
-                        aria-label={Platform.OS === 'web' ? translate('sidebarScreen.listOfChatMessages') : undefined}
-                        role={Platform.OS === 'web' ? CONST.ROLE.GROUP : undefined}
-                        data-testid={Platform.OS === 'web' ? CONST.TEST_ID.REPORT_ACTIONS_LIST : undefined}
-                        testID={Platform.OS === 'web' ? undefined : CONST.TEST_ID.REPORT_ACTIONS_LIST}
+                        {...getReportActionsListAccessibilityProps(translate('sidebarScreen.listOfChatMessages'))}
                         style={[styles.flex1, styles.overscrollBehaviorContain]}
                         data={listData}
                         renderItem={renderItem}

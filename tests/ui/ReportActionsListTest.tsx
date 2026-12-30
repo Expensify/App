@@ -36,6 +36,7 @@ import {useConciergeDraft, useConciergeDraftActions} from '@pages/inbox/Concierg
 import CollapsedSystemMessages from '@pages/inbox/report/CollapsedSystemMessages';
 import type * as ReportActionIndexContextModule from '@pages/inbox/report/ReportActionIndexContext';
 import ReportActionsList from '@pages/inbox/report/ReportActionsList';
+import type GetReportActionsListAccessibilityProps from '@pages/inbox/report/ReportActionsList/getReportActionsListAccessibilityProps';
 import ReportActionsListContent from '@pages/inbox/report/ReportActionsList/ReportActionsListContent';
 import ReportActionsListFloatingMessageCounter from '@pages/inbox/report/ReportActionsList/ReportActionsListFloatingMessageCounter';
 import type ReportActionsListRow from '@pages/inbox/report/ReportActionsList/ReportActionsListRow';
@@ -96,6 +97,15 @@ jest.mock('@pages/inbox/report/ReportActionsList/useViewportBottomAnchor', () =>
 jest.mock('@pages/inbox/report/ReportActionsList/useReportActionsListWebInput', () =>
     jest.requireActual<Record<string, unknown>>('@pages/inbox/report/ReportActionsList/useReportActionsListWebInput/index.web.ts'),
 );
+// Jest resolves the native list props. The web keyboard tests switch Platform.OS to web, so they get the web scroller's props.
+jest.mock('@pages/inbox/report/ReportActionsList/getReportActionsListAccessibilityProps', () => {
+    const {Platform: mockPlatform} = jest.requireActual<typeof ReactNative>('react-native');
+    const nativeProps = jest.requireActual<{default: typeof GetReportActionsListAccessibilityProps}>('@pages/inbox/report/ReportActionsList/getReportActionsListAccessibilityProps/index.ts');
+    const webProps = jest.requireActual<{default: typeof GetReportActionsListAccessibilityProps}>(
+        '@pages/inbox/report/ReportActionsList/getReportActionsListAccessibilityProps/index.web.ts',
+    );
+    return (label: string) => (mockPlatform.OS === 'web' ? webProps.default(label) : nativeProps.default(label));
+});
 jest.mock('@hooks/useNetwork', () => jest.fn());
 jest.mock('@pages/inbox/report/AskConciergeWelcome', () => {
     const {View} = jest.requireActual<typeof ReactNative>('react-native');
