@@ -99,7 +99,8 @@ function SettlementStreamAccountPage({
     const canClearAccount = isCampfire && accountSetting && selectedAccountID && !stream?.enabled;
     const firstValue = filteredData.at(0)?.value;
     const isSelectionPinnedToTop = firstValue !== undefined && pinnedValues.includes(firstValue);
-    const data = canClearAccount ? withClearRow(filteredData, {value: '', text: translate('common.none'), keyForList: ''}, isSelectionPinnedToTop) : filteredData;
+    const clearOption: AccountListItem = {value: '', text: translate('common.none'), keyForList: ''};
+    const data = canClearAccount ? withClearRow(filteredData, clearOption, isSelectionPinnedToTop) : filteredData;
 
     const accountType = isBankAccountSetting ? 'bankAccount' : 'cardAccount';
     const title = `workspace.${connectionName}.settlementStream.${accountType}.label` as const;
@@ -135,7 +136,7 @@ function SettlementStreamAccountPage({
         Navigation.goBack(backPath);
     };
 
-    const allOptions = canClearAccount ? [{value: '', text: translate('common.none'), keyForList: ''}, ...accountOptions] : accountOptions;
+    const allOptions = canClearAccount ? [clearOption, ...accountOptions] : accountOptions;
     const draft = useAccountingSelectionDraft(data, setStreamAccount, allOptions);
 
     return (
