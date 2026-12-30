@@ -646,6 +646,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-Filter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-Filter-WithdrawalStatus',
             PAID_STATUS: 'Search-Filter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-Filter-ApprovalChange',
             AMOUNT: 'Search-Filter-Amount',
             CONVERTED_AMOUNT: 'Search-Filter-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-Filter-PurchaseAmount',
@@ -711,6 +712,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-AdvancedFilter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-AdvancedFilter-WithdrawalStatus',
             PAID_STATUS: 'Search-AdvancedFilter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-AdvancedFilter-ApprovalChange',
             AMOUNT: 'Search-AdvancedFilter-Amount',
             CONVERTED_AMOUNT: 'Search-AdvancedFilter-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-AdvancedFilter-PurchaseAmount',
@@ -776,6 +778,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-FilterPopupApply-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-FilterPopupApply-WithdrawalStatus',
             PAID_STATUS: 'Search-FilterPopupApply-PaidStatus',
+            APPROVAL_CHANGE: 'Search-FilterPopupApply-ApprovalChange',
             AMOUNT: 'Search-FilterPopupApply-Amount',
             CONVERTED_AMOUNT: 'Search-FilterPopupApply-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-FilterPopupApply-PurchaseAmount',
@@ -3628,6 +3631,7 @@ const SENTRY_LABEL = {
     },
     ADD_AGENT_PAGE: {
         AVATAR: 'AddAgentPage-Avatar',
+        CREATE_AGENT: 'AddAgentPage-CreateAgent',
         INSTRUCTIONS: 'AddAgentPage-Instructions',
     },
     EDIT_AGENT_PAGE: {
@@ -3643,6 +3647,7 @@ const SENTRY_LABEL = {
     },
     EDIT_AGENT_PROMPT_PAGE: {
         INSTRUCTIONS: 'EditAgentPromptPage-Instructions',
+        SAVE: 'EditAgentPromptPage-Save',
     },
     SETTINGS_PROFILE: {
         AVATAR: 'SettingsProfile-Avatar',
