@@ -56,10 +56,10 @@ Any value used during render belongs in `useOnyx`, or in `useOnyxState` when it 
 It is appropriate for module-level state in actions/libraries that is read by non-React logic (e.g. network layer, pusher subscriptions, test files, etc.), where `useOnyx` is not possible. 
 
 ### - Existing `Onyx.connectWithoutView` usage is NOT a template to copy
-Do not add a new `Onyx.connectWithoutView` just because nearby code uses it. Justify each new use on its own against the rule above; when in doubt, use `useOnyx`.
+Do not add a new `Onyx.connectWithoutView` just because nearby code uses it. When in doubt, use `useOnyx`.
 
-### - Every new `Onyx.connectWithoutView` MUST have a comment explaining why it is needed
-Add an inline comment at each new `Onyx.connectWithoutView` call stating why the data cannot come from a pure function or `useOnyx`, so reviewers and future readers can see the choice was deliberate.
+### - Lint blocks every new `Onyx.connectWithoutView`
+If the data cannot come from a pure function or `useOnyx`, disable `no-restricted-properties` on that line and say why after `--`. Lint also fails when the reason is missing. For example: `// eslint-disable-next-line no-restricted-properties -- the network layer reads the session outside React`.
 
 ### - Using `Onyx.connectWithoutView` in a component for performance REQUIRES @frontend-performance approval
 In rare cases a component that subscribes to multiple large collections through `useOnyx` suffers a significant performance regression. Reaching for `Onyx.connectWithoutView` to avoid that is an explicit exception, not a self-serve option: it MUST be approved by the `@frontend-performance` team on Slack, and the PR description MUST link to that discussion.

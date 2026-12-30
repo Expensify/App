@@ -47,6 +47,7 @@ Library files are located in `/src/lib` but excluding the actions in `/src/lib/a
 ```ts
 // GOOD ✅ — non-React network layer keeps the auth token in module state
 let authToken: string | undefined;
+// eslint-disable-next-line no-restricted-properties -- the network layer reads the session outside React
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
     callback: (session) => {

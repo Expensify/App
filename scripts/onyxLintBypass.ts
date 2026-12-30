@@ -74,6 +74,8 @@ type BannedRule = {
     message: string;
 };
 
+type OnyxUses = Pick<BannedRule, 'objects' | 'methods' | 'reportsOnMember' | 'reportsOnObjectValue' | 'coversInnerLines'>;
+
 /** True for a file oxlint lints. A directive quoted in a markdown doc or a patch file silences nothing, so those files are skipped. */
 function isLintedFile(file: string): boolean {
     return /\.[cm]?[jt]sx?$/.test(file);
@@ -299,7 +301,7 @@ function isBannedObject(node: unknown, objects: Set<string>): boolean {
     return namespaceName !== null && objects.has(namespaceName);
 }
 
-function isBannedMember(node: ASTNode, ban: BannedRule, objects: Set<string>): boolean {
+function isBannedMember(node: ASTNode, ban: OnyxUses, objects: Set<string>): boolean {
     if (!isMemberNode(node)) {
         return false;
     }
@@ -321,7 +323,7 @@ function isDynamicBannedMember(node: ASTNode, objects: Set<string>): boolean {
  * import, or a bare `Onyx` in a file without the import also count. The rules would not report those, but a blanket
  * directive over such a call is still a bypass to refuse, and the repo has none today.
  */
-function collectBannedNames(root: ASTNode, ban: BannedRule): BannedNames {
+function collectBannedNames(root: ASTNode, ban: OnyxUses): BannedNames {
     const objects = new Set(ban.objects);
     const methods = new Set<string>();
     const sizeBefore = () => objects.size + methods.size;
@@ -370,7 +372,7 @@ function collectBannedNames(root: ASTNode, ban: BannedRule): BannedNames {
     return {objects, methods};
 }
 
-function isBannedCall(node: ASTNode, ban: BannedRule, names: BannedNames): boolean {
+function isBannedCall(node: ASTNode, ban: OnyxUses, names: BannedNames): boolean {
     // Babel parses optional chaining anywhere in a call (`Onyx?.connect(...)`, `Onyx.connect?.(...)`) as
     // `OptionalCallExpression` and `OptionalMemberExpression` instead of the plain node types. Both are matched,
     // or a blanket disable over an optional call would bypass the ban.
@@ -390,7 +392,7 @@ type BannedRange = {
     end: number;
 };
 
-function bannedDestructuredProperties(node: ASTNode, ban: BannedRule, objects: Set<string>): ASTNode[] {
+function bannedDestructuredProperties(node: ASTNode, ban: OnyxUses, objects: Set<string>): ASTNode[] {
     if (
         node.type !== 'VariableDeclarator' ||
         !BabelASTUtils.isASTNode(node.id) ||
@@ -527,7 +529,7 @@ function collectObjectValueUseRanges(root: ASTNode, objects: Set<string>): Banne
 }
 
 /** The source ranges a blanket disable must not cover: banned calls, plus the member, destructuring and object value uses that the ban's flags say the rule reports. */
-function collectBannedCallRanges(root: ASTNode, ban: BannedRule, file: string): BannedRange[] {
+function collectBannedCallRanges(root: ASTNode, ban: OnyxUses, file: string): BannedRange[] {
     const names = collectBannedNames(root, ban);
     const ranges: BannedRange[] = [];
     const visit = (node: ASTNode) => {
@@ -623,7 +625,7 @@ function directiveTargetsBan(args: string, ban: Pick<BannedRule, 'id' | 'name'>)
     }
     return trimmed.split(',').some((part) => {
         // oxlint does not strip quotes, so `"rulesdir/x"` silences nothing; it still counts, as an attempt to name the ban
-        const rule = part.trim().replace(/^(['"])(.*)\1$/, '$2');
+        const rule = (part.trim().split(/\s/).at(0) ?? '').replace(/^(['"])(.*)\1$/, '$2');
         return rule === ban.id || rule === ban.name || rule.endsWith(`/${ban.name}`);
     });
 }
@@ -668,7 +670,7 @@ function lineNumberAtOffset(source: string, offset: number): number {
  * Every other range is the first line of the use. A block disable stops covering a use once a blanket enable, or one that
  * names the ban, comes between them.
  */
-function blanketDirectiveCoversCall(source: string, match: DirectiveMatch, bannedRanges: BannedRange[], enableMatches: DirectiveMatch[], ban: BannedRule): boolean {
+function blanketDirectiveCoversCall(source: string, match: DirectiveMatch, bannedRanges: BannedRange[], enableMatches: DirectiveMatch[], ban: Pick<BannedRule, 'id' | 'name'>): boolean {
     const directiveLine = lineNumberAtOffset(source, match.index);
     const kind = match.kind;
     const directiveEnd = match.index + match.text.length;
@@ -799,12 +801,15 @@ export {
     ONYX_READ_BAN,
     ONYX_UTILS_IMPORT_BAN,
     SEATBELT_FORBIDDEN_RULES,
+    blanketDirectiveCoversCall,
+    collectBannedCallRanges,
     collectDirectiveMatches,
     collectDisableDirectivesFromSource,
     findForbiddenSeatbeltRows,
     configDirectiveNamesBan,
     directiveTargetsBan,
     findNewBypasses,
+    isBlanketDirective,
     directiveDescription,
     extractCommentsByRegex,
     isCheckedSourceFile,
@@ -812,4 +817,4 @@ export {
     lineNumberAtOffset,
     parseSource,
 };
-export type {BannedRule, ForbiddenSeatbeltRow};
+export type {BannedRule, ForbiddenSeatbeltRow, OnyxUses};

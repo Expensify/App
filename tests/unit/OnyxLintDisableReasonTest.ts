@@ -1,5 +1,5 @@
 import {ONYX_READ_BAN, collectDisableDirectivesFromSource} from '../../scripts/onyxLintBypass';
-import {MIN_REASON_LENGTH, ONYX_SNAPSHOT_KEY_RULE, collectUnreasonedDisables} from '../../scripts/onyxLintDisableReason';
+import {CONNECT_WITHOUT_VIEW_RULE, MIN_REASON_LENGTH, ONYX_SNAPSHOT_KEY_RULE, collectUnreasonedDisables} from '../../scripts/onyxLintDisableReason';
 
 const RULE_ID = 'rulesdir/no-onyx-get-snapshot-key';
 const snapshotKeyRead = `await Onyx${'.get'}(\`\${ONYXKEYS.COLLECTION.REPORT}\${reportID}\`);`;
@@ -162,5 +162,49 @@ describe('a config comment for the snapshot key rule', () => {
         // When the reason check scans it
         // Then it is reported, since the rule is off for the whole file and the reason covers nothing specific
         expect(collectUnreasonedDisables(source, FILE)).toEqual([{file: FILE, line: 1}]);
+    });
+});
+
+describe('disables around Onyx.connectWithoutView', () => {
+    const connection = 'Onyx.connectWithoutView({key: ONYXKEYS.SESSION, callback: () => {}});';
+
+    it.each([
+        '// eslint-disable-next-line',
+        '/* eslint-disable */',
+        '// eslint-disable-next-line no-restricted-properties',
+        '// eslint-disable-next-line no-restricted-properties - todo',
+        `// eslint-disable-next-line -- ${REASON}`,
+    ])('flags %s over a call', (directive) => {
+        // Given a call under a disable that is blanket or gives no reason
+        const source = [directive, connection].join('\n');
+
+        // When the reason check scans it
+        // Then it is reported, because it silences the ban without telling the next reader why
+        expect(collectUnreasonedDisables(source, FILE, CONNECT_WITHOUT_VIEW_RULE)).toEqual([{file: FILE, line: 1}]);
+    });
+
+    it('accepts a named disable with a reason', () => {
+        // Given a call under a one-line disable that names the rule and explains itself
+        const source = [`// eslint-disable-next-line no-restricted-properties -- ${REASON}`, connection].join('\n');
+
+        // When the reason check scans it
+        // Then nothing is reported, because this is the intended way to add an exception
+        expect(collectUnreasonedDisables(source, FILE, CONNECT_WITHOUT_VIEW_RULE)).toEqual([]);
+    });
+
+    it('ignores disables that do not cover a call', () => {
+        // Given a comment that mentions the method, a real call, and disables over unrelated code
+        const source = [
+            '// connectWithoutView is not needed below',
+            '// eslint-disable-next-line no-restricted-properties',
+            'HybridAppModule.closeReactNativeApp();',
+            '// eslint-disable-next-line',
+            'doSomething();',
+            connection,
+        ].join('\n');
+
+        // When the reason check scans it
+        // Then nothing is reported, because no-restricted-properties also bans other methods that need no reason here
+        expect(collectUnreasonedDisables(source, FILE, CONNECT_WITHOUT_VIEW_RULE)).toEqual([]);
     });
 });
