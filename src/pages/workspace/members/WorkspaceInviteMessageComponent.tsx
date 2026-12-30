@@ -115,13 +115,13 @@ function WorkspaceInviteMessageComponent({
 
     const backToPath = typeof backTo === 'string' ? (backTo.split('?').at(0) ?? '') : '';
     const isWorkflowApprovalExpensesFromRoute = backToPath.endsWith('/expenses-from');
-    // The approval workflow panel invites the people picked in its `Workflow applies to` list, as `Expenses from` does
-    const isWorkflowApprovalPanelRoute = /\/workflows\/approvals\/(new|[^/]+\/edit)$/.test(backToPath);
-    const isWorkflowApprovalInviteRoute = isWorkflowApprovalExpensesFromRoute || isWorkflowApprovalPanelRoute;
+    // The approval workflow builder invites the people picked in its `Workflow applies to` list, as `Expenses from` does
+    const isWorkflowApprovalBuilderRoute = /\/workflows\/approvals\/(new|[^/]+\/edit)$/.test(backToPath);
+    const isWorkflowApprovalInviteRoute = isWorkflowApprovalExpensesFromRoute || isWorkflowApprovalBuilderRoute;
     let headerTitle = translate('workspace.inviteMessage.confirmDetails');
     if (isWorkflowApprovalExpensesFromRoute) {
         headerTitle = translate('workflowsExpensesFromPage.title');
-    } else if (isWorkflowApprovalPanelRoute) {
+    } else if (isWorkflowApprovalBuilderRoute) {
         headerTitle = translate('workflowsApprovalPanel.workflowAppliesTo');
     }
     const subtitle = isWorkflowApprovalInviteRoute ? undefined : policyName;
@@ -130,7 +130,7 @@ function WorkspaceInviteMessageComponent({
     const [allPersonalDetails] = useAllPersonalDetails();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [shouldClearWorkflowOnDismiss] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW, {selector: (workflow) => !!workflow?.isFastEdit});
+    const [shouldClearWorkflowOnDismiss] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW, {selector: (workflow) => !!(workflow?.isInitialFlow || workflow?.isFastEdit)});
 
     const hasSubmittedWorkflowInvitationRef = useRef(false);
 
@@ -366,7 +366,13 @@ function WorkspaceInviteMessageComponent({
                 if (approvalWorkflowDraft?.pendingInviteMembers) {
                     setApprovalWorkflowMembers(approvalWorkflowDraft.pendingInviteMembers);
                 }
-                Navigation.goBack(backTo);
+                if (isWorkflowApprovalBuilderRoute) {
+                    Navigation.goBack(backTo);
+                    return;
+                }
+                // forceReplace so the invite page is removed from the stack. Otherwise it stays
+                // underneath the Approver page and an iOS swipe-back reopens the invite confirm page.
+                Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0), {forceReplace: true});
             }
             return;
         }

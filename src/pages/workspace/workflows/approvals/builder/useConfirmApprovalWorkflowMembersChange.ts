@@ -1,6 +1,6 @@
 /**
  * Asks the admin to confirm a change to the members of the approval workflow being edited when it moves people out of
- * other workflows, for every place that picks the members.
+ * other workflows. Used by the approval workflow builder's members list.
  */
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 

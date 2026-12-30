@@ -214,6 +214,11 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
     };
 
     /**
+     * Whether the user is in the initial creation flow
+     */
+    isInitialFlow?: boolean;
+
+    /**
      * Whether this edit session was opened from the "+N more" shortcut on the workflows page. No edit page is
      * behind it, so the members page has to save the workflow itself.
      */

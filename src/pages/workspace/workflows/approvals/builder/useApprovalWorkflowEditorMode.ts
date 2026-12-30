@@ -18,7 +18,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useState} from 'react';
 
-import type {ApprovalWorkflowEditorMode} from './ApprovalWorkflowEditor';
+import type {ApprovalWorkflowEditorMode} from './ApprovalWorkflowBuilderEditor';
 
 function useApprovalWorkflowEditorMode(policy: OnyxEntry<Policy>) {
     const {translate} = useLocalize();

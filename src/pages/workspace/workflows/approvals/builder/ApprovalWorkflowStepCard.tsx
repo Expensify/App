@@ -21,12 +21,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
-import {isEmptyApprovalStep, isOptionalOverLimitApprover} from '@libs/WorkflowUtils';
+import {canApprovalStepHaveCondition, isEmptyApprovalStep, isOptionalOverLimitApprover} from '@libs/WorkflowUtils';
 
 import variables from '@styles/variables';
 
+import {clearApprovalWorkflowStepApprover, removeApprovalBuilderStep} from '@userActions/ApprovalWorkflowBuilder';
 import {callIfAuthenticated} from '@userActions/Session';
-import {clearApprovalWorkflowStepApprover, removeApprovalWorkflowApprover} from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -47,9 +47,6 @@ type ApprovalWorkflowStepCardProps = {
     /** Whether the editor shows the report total conditions */
     isAdvancedMode: boolean;
 
-    /** Whether the step can only get the reports over an amount */
-    canHaveCondition: boolean;
-
     policyID: string;
 
     /** Currency the report totals are in */
@@ -62,7 +59,7 @@ type ApprovalWorkflowStepCardProps = {
     children?: React.ReactNode;
 };
 
-function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, canHaveCondition, policyID, currency, errorText, children}: ApprovalWorkflowStepCardProps) {
+function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, policyID, currency, errorText, children}: ApprovalWorkflowStepCardProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['Clear', 'Filters', 'Pencil', 'Plus', 'Trashcan']);
@@ -75,14 +72,14 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
     const approverName = Str.isSMSLogin(approver?.displayName ?? '') ? formatPhoneNumber(approver?.displayName ?? '') : (approver?.displayName ?? '');
     const hasCondition = isOptionalOverLimitApprover(step);
     const shouldShowCondition = isAdvancedMode && hasCondition;
-    const shouldShowAddCondition = isAdvancedMode && canHaveCondition && !hasCondition;
+    const shouldShowAddCondition = isAdvancedMode && canApprovalStepHaveCondition(stepIndex) && !hasCondition;
     // From a member's profile, the first approver picks the workflow the member joins, so it is only changed through the picker
     const canRemoveApprover = !(approvalWorkflow.memberWorkflow && stepIndex === 0);
 
     const openApproverPicker = () => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, stepIndex));
-    const openCondition = () => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, stepIndex, !hasCondition));
+    const openCondition = () => Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(policyID, stepIndex, false, !hasCondition));
     const removeApprover = () => clearApprovalWorkflowStepApprover({approverIndex: stepIndex, currentApprovalWorkflow: approvalWorkflow});
-    const deleteStep = () => removeApprovalWorkflowApprover({approverIndex: stepIndex, currentApprovalWorkflow: approvalWorkflow});
+    const deleteStep = () => removeApprovalBuilderStep({approverIndex: stepIndex, currentApprovalWorkflow: approvalWorkflow});
 
     const menuItems: PopoverMenuItem[] = [];
     if (shouldShowCondition) {

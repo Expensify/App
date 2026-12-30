@@ -7,7 +7,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {INITIAL_APPROVAL_WORKFLOW} from '@libs/WorkflowUtils';
 
-import useConfirmApprovalWorkflowMembersChange from '@pages/workspace/workflows/approvals/useConfirmApprovalWorkflowMembersChange';
+import useConfirmApprovalWorkflowMembersChange from '@pages/workspace/workflows/approvals/builder/useConfirmApprovalWorkflowMembersChange';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

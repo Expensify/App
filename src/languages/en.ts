@@ -4144,6 +4144,12 @@ const translations = {
         employeePays: 'Employee pays',
         errorMessage: "Currency conversion fee preference couldn't be changed. Please try again or contact support.",
     },
+    workflowsCreateApprovalsPage: {
+        title: 'Confirm',
+        header: 'Add more approvers or confirm',
+        additionalApprover: 'Additional approver',
+        submitButton: 'Add workflow',
+    },
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Choose workflow',
         chooseWorkflowDescription: ({approver, member}: {approver: string; member: string}) =>
@@ -4154,6 +4160,7 @@ const translations = {
         memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
         memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
+        title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',
         hiddenRoutesTitle: 'Some reports will be routed differently',
@@ -4182,7 +4189,9 @@ const translations = {
         overSetAmount: 'Only for reports over a set amount',
         reportTotal: 'Report total',
         approvesOverAmount: ({approverName, amount}: {approverName: string; amount: string}) => `${approverName} only approves reports over ${amount}.`,
-        enterAmountError: 'Enter an amount greater than zero.',
+        removeApprover: 'Remove approver',
+        next: 'Next',
+        enterAmountError: 'Please enter a valid amount',
         addCondition: 'Add condition',
         editCondition: 'Edit condition',
         whenShouldStepApprove: 'When should this step approve?',
@@ -4206,6 +4215,7 @@ const translations = {
         removeAdvancedSettingsTitle: 'Remove Advanced settings?',
         removeAdvancedSettingsPrompt: "Saving in Simple removes this workflow's conditions. Steps that only applied to reports over a set amount will apply to every report.",
         saveAndRemove: 'Save and remove',
+        enterAmountError: 'Enter an amount greater than zero.',
     },
     workflowsApprovalForkPage: {
         title: 'Approval fork',

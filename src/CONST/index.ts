@@ -1707,6 +1707,7 @@ const CONST = {
         COMMUTER_EXCLUSIONS: 'commuterExclusions',
         COMMUTER_EXCLUSIONS_ARRANGEMENTS: 'commuterExclusionsArrangements',
         MULTIPLE_APPROVERS: 'multipleApprovers',
+        APPROVAL_WORKFLOW_BUILDER: 'approvalWorkflowBuilder',
         GLOBAL_REIMBURSEMENTS: 'globalReimbursements',
         WISE_REIMBURSEMENTS: 'wiseReimbursements',
         MISMATCHED_REIMBURSEMENT_CURRENCY: 'mismatchedReimbursementCurrency',
@@ -10866,7 +10867,7 @@ const CONST = {
             UPDATE: 'update',
             REMOVE: 'remove',
         },
-        /** Which reports a step's approver gets */
+        /** Which reports an approver after the first one gets */
         APPROVER_CONDITION: {
             ALWAYS: 'always',
             OVER_AMOUNT: 'overAmount',
