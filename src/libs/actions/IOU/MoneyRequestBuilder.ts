@@ -5,7 +5,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorObject, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {isLocalFile} from '@libs/fileDownload/FileUtils';
+import {isLabelledTiff, isLocalFile} from '@libs/fileDownload/FileUtils';
 import type {MinimalTransaction} from '@libs/Formula';
 import {updateIOUOwnerAndTotal} from '@libs/IOUUtils';
 import {translateLocal} from '@libs/Localize';
@@ -506,7 +506,8 @@ function buildOnyxDataForTestDriveIOU(
 }
 
 function getTransactionWithPreservedLocalReceiptSource(transaction: OnyxTypes.Transaction, isScanRequest: boolean): OnyxTypes.Transaction {
-    if (isScanRequest && isLocalFile(transaction.receipt?.source)) {
+    const isBrowserRenderableLocalReceipt = !isLabelledTiff({name: transaction.receipt?.filename, type: transaction.receipt?.type});
+    if (isScanRequest && isLocalFile(transaction.receipt?.source) && isBrowserRenderableLocalReceipt) {
         const localSource = String(transaction.receipt?.source);
         ReceiptStorage.retain(localSource);
         return {...transaction, receipt: {...transaction.receipt, localSource}};
