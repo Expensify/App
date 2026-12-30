@@ -197,8 +197,6 @@ function create(context) {
             const contractNames = new Set();
             const declarations = new Map();
             const overloads = [];
-            // Types and type-only imports, which `export {A}` can name without exporting a runtime value.
-            const typeNames = new Set();
             const runtimeExports = [];
 
             for (const statement of program.body) {
@@ -207,9 +205,6 @@ function create(context) {
                     for (const specifier of statement.specifiers) {
                         if (fromContract) {
                             contractNames.add(specifier.local.name);
-                        }
-                        if (statement.importKind === 'type' || specifier.importKind === 'type') {
-                            typeNames.add(specifier.local.name);
                         }
                         declarations.set(specifier.local.name, {type: 'Import', fromContract, source: statement.source.value});
                     }
@@ -226,8 +221,6 @@ function create(context) {
                     declarations.set(declaration.id.name, declaration);
                 } else if (declaration?.type === 'TSDeclareFunction') {
                     overloads.push(declaration);
-                } else if ((declaration?.type === 'TSInterfaceDeclaration' || declaration?.type === 'TSTypeAliasDeclaration') && declaration.id) {
-                    typeNames.add(declaration.id.name);
                 }
             }
 
@@ -247,7 +240,7 @@ function create(context) {
                         runtimeExports.push({exportName: declaration.id.name, valueName: declaration.id.name, node: declaration, reportNode: declaration});
                     } else if (!declaration) {
                         for (const specifier of statement.specifiers) {
-                            if (specifier.exportKind === 'type' || (!statement.source && typeNames.has(specifier.local.name))) {
+                            if (specifier.exportKind === 'type') {
                                 continue;
                             }
                             const exportName = specifier.exported.name ?? specifier.exported.value;

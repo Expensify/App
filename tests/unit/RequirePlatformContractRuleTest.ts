@@ -116,8 +116,8 @@ describe('require-platform-contract', () => {
                 filename: fixture('typed/index.native.ts'),
             },
             {
-                // Given a local interface and a type-only import exported by name, When linted, Then it passes, since types don't exist at runtime
-                code: "import type Props from './types'; import {type Ref} from 'react'; interface Options { animated: boolean } function Component(props: Props) { return null; } export {Options, Ref}; export default Component;",
+                // Given types exported with inline `type` specifiers, When linted, Then it passes, since types don't exist at runtime
+                code: "import type Props from './types'; import {type Ref} from 'react'; interface Options { animated: boolean } function Component(props: Props) { return null; } export {type Options, type Ref}; export default Component;",
                 filename: fixture('typed/index.ts'),
             },
             {
@@ -328,6 +328,12 @@ describe('require-platform-contract', () => {
                 code: "import type {Options, Result} from './types'; function useValue(options: Options): Result; function useValue() { return {}; } export default useValue;",
                 filename: fixture('typed/index.native.ts'),
                 errors: [{messageId: 'untypedExport', data: {exportName: 'default', contract: '`types.ts`'}}],
+            },
+            {
+                // Given a value that shares its name with a local type, When linted, Then it is reported, since the export still has a runtime value and the local type isn't the contract
+                code: 'type IsMobile = () => boolean; const IsMobile: IsMobile = () => false; export {IsMobile};',
+                filename: fixture('typed/index.ts'),
+                errors: [{messageId: 'untypedExport', data: {exportName: 'IsMobile', contract: '`types.ts`'}}],
             },
             {
                 // Given a typed named export next to an untyped one, When linted, Then only the untyped export is reported
