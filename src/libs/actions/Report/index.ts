@@ -299,6 +299,7 @@ import {
     getPolicyChangeReportTotalsOnyxValues,
     getReportTotalsRollbackValue,
     getStaleConversionOnyxData,
+    isEveryReportTransactionLoaded,
 } from './PolicyChange';
 import {notifyNewAction} from './reportActionSubscribers';
 
@@ -9633,6 +9634,7 @@ function buildOptimisticChangePolicyData({
             updatedTransactions: updatedReportTransactions,
             sourceCurrency,
             destinationCurrency,
+            isEveryTransactionLoaded: isEveryReportTransactionLoaded(report, reportTransactions),
         });
         const {optimisticValue, successValue, failureValue} = getPolicyChangeReportTotalsOnyxValues(report, destinationCurrency, newTotals);
         optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: optimisticValue});

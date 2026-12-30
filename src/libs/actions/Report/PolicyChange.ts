@@ -52,7 +52,10 @@ function hasPolicyMoveChangedPrice(originalTransaction: Transaction, updatedTran
 
 type ReportTotals = Pick<Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'unheldReimbursableTotal' | 'unheldNonReimbursableTotal'>;
 
-/** Whether the transactions are all of the report's. Search can load only some of a report's expenses, while its cached totals count all of them. */
+/**
+ * Whether the transactions are all of the report's. Search can load only some of a report's expenses, while its cached totals count all of them.
+ * Pass the ones waiting to be deleted too, since transactionCount includes them until the server deletes them.
+ */
 function isEveryReportTransactionLoaded(report: Pick<Report, 'transactionCount'>, transactions: Transaction[]): boolean {
     return report.transactionCount !== undefined && transactions.length >= report.transactionCount;
 }
@@ -82,15 +85,17 @@ function getPolicyChangeReportTotals({
     updatedTransactions,
     sourceCurrency,
     destinationCurrency,
+    isEveryTransactionLoaded,
 }: {
-    report: ReportTotals & Pick<Report, 'transactionCount'>;
+    report: ReportTotals;
     originalTransactions: Transaction[];
     updatedTransactions: Transaction[];
     sourceCurrency: string | undefined;
     destinationCurrency: string;
+    /** Whether the report's totals can be rebuilt from its transactions, because none are missing */
+    isEveryTransactionLoaded: boolean;
 }): ReportTotals {
     const isReportCurrencyUnchanged = sourceCurrency === destinationCurrency;
-    const isEveryTransactionLoaded = isEveryReportTransactionLoaded(report, originalTransactions);
     const getReportCurrencyAmount = (transaction: Transaction, canUseConversion: boolean): number | undefined => {
         if (getCurrency(transaction) === destinationCurrency) {
             if (transaction.amount == null && !hasValidModifiedAmount(transaction)) {
@@ -482,10 +487,9 @@ function buildIOUReportPolicyChangeData({
 
     // The report moves to the workspace currency with the repriced expenses totaled in it. Converting the other expenses needs exchange
     // rates the app doesn't have, so the report keeps its currency and total until the server responds unless every expense is already in the workspace currency.
+    const isEveryTransactionLoaded = isEveryReportTransactionLoaded(iouReport, reportTransactions);
     const isEveryExpenseInWorkspaceCurrency =
-        isEveryReportTransactionLoaded(iouReport, reportTransactions) &&
-        updatedTransactions.length > 0 &&
-        updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
+        isEveryTransactionLoaded && updatedTransactions.length > 0 && updatedTransactions.every((transaction) => getCurrency(transaction) === policy.outputCurrency);
     const reportCurrency = isEveryExpenseInWorkspaceCurrency ? policy.outputCurrency : iouReport.currency;
     const isReportCurrencyChanged = reportCurrency !== iouReport.currency;
     let reportTotalsValue: ReturnType<typeof getPolicyChangeReportTotalsOnyxValues>['optimisticValue'] | undefined;
@@ -496,6 +500,7 @@ function buildIOUReportPolicyChangeData({
             updatedTransactions,
             sourceCurrency: iouReport.currency,
             destinationCurrency: reportCurrency,
+            isEveryTransactionLoaded,
         });
         const {optimisticValue, successValue} = getPolicyChangeReportTotalsOnyxValues(iouReport, reportCurrency, newTotals);
         reportTotalsValue = optimisticValue;
@@ -524,5 +529,6 @@ export {
     getPolicyChangeReportTotalsOnyxValues,
     getReportTotalsRollbackValue,
     getStaleConversionOnyxData,
+    isEveryReportTransactionLoaded,
 };
 export type {ChangePolicyExpenseData, MoveIOUReportExpenseData};
