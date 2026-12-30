@@ -38,19 +38,16 @@ type UseLoadMissingSplitOriginalParams = {
     /** The original of the selected expense, when it is already known from Onyx or the search results */
     originalTransaction: OnyxEntry<Transaction>;
 
-    /** Whether the known children of the original add up to it, meaning the whole split is loaded */
-    areAllSplitsLoaded: boolean;
-
     /** The current search results, which hold the IOU action that points at the expense's transaction thread */
     searchResultsData: SearchResults['data'] | undefined;
 };
 
 /**
  * Spend lists the children of a split that match the search, but never their original, which is what Edit splits needs for the total.
- * Opening the child's transaction thread loads the original and opening its expense report loads the siblings that share it,
- * so both are opened, without marking anything read, once a lone split child is selected.
+ * Opening the child's transaction thread loads the original when missing, and opening its expense report always runs while online
+ * so omitted siblings on the same report (even ones whose amounts cancel out) are fetched without marking anything read.
  */
-function useLoadMissingSplitOriginal({selectedTransaction, originalTransaction, areAllSplitsLoaded, searchResultsData}: UseLoadMissingSplitOriginalParams) {
+function useLoadMissingSplitOriginal({selectedTransaction, originalTransaction, searchResultsData}: UseLoadMissingSplitOriginalParams) {
     const {isOffline} = useNetwork();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -65,7 +62,8 @@ function useLoadMissingSplitOriginal({selectedTransaction, originalTransaction, 
     const requestedReportIDs = useRef(new Set<string>());
 
     const isSplitChild = selectedTransaction?.comment?.source === CONST.IOU.TYPE.SPLIT && !!selectedTransaction.comment.originalTransactionID;
-    const shouldLoadSplit = isSplitChild && !areAllSplitsLoaded && !isOffline;
+    // Always load the expense report while online because matching child totals cannot detect omitted cancelling shares (e.g. +$40 and -$40).
+    const shouldLoadSplit = isSplitChild && !isOffline;
 
     // The search results hold the IOU action of every listed expense, the live actions only exist for reports that were opened
     const reportActions = getReportActionsFromSearchSnapshot(resolvedReportID, searchResultsData, {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${resolvedReportID}`]: liveReportActions}, true);

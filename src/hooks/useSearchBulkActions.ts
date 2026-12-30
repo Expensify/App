@@ -859,7 +859,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     useLoadMissingSplitOriginal({
         selectedTransaction: selectedTransactionsKeys.length === 1 ? firstTransaction : undefined,
         originalTransaction: firstOriginalTransaction,
-        areAllSplitsLoaded: areAllFirstSplitsLoaded,
         searchResultsData: currentSearchResults?.data,
     });
     const [firstTransactionFetchedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${firstTransaction?.reportID}`);

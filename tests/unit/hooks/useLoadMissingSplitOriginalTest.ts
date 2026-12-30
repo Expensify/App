@@ -48,7 +48,7 @@ describe('useLoadMissingSplitOriginal', () => {
     it('opens the transaction thread and the expense report of a lone split child whose original is unknown', async () => {
         // Given Spend lists a split child, but never its original, as it does on a device with an empty cache.
         // When that child is the only selected expense.
-        renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: undefined, areAllSplitsLoaded: false, searchResultsData}));
+        renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: undefined, searchResultsData}));
         await waitForBatchedUpdates();
 
         // Then the thread is opened for the original and the expense report for its siblings, neither marked read.
@@ -57,10 +57,10 @@ describe('useLoadMissingSplitOriginal', () => {
         expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: REPORT_ID, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true}));
     });
 
-    it('only opens the expense report when the original is known but its siblings are not all loaded', async () => {
-        // Given the original is already known, while only some of the children are.
+    it('only opens the expense report when the original is already known', async () => {
+        // Given the original is already known, so only the expense report needs to be opened for same-report siblings.
         // When a lone split child is selected.
-        renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: original, areAllSplitsLoaded: false, searchResultsData}));
+        renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: original, searchResultsData}));
         await waitForBatchedUpdates();
 
         // Then only the expense report is opened, to bring in the siblings.
@@ -70,7 +70,7 @@ describe('useLoadMissingSplitOriginal', () => {
 
     it('requests each report once however often the selection re-renders', async () => {
         // Given a lone split child whose original is still loading.
-        const {rerender} = renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: undefined, areAllSplitsLoaded: false, searchResultsData}));
+        const {rerender} = renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: undefined, searchResultsData}));
         await waitForBatchedUpdates();
 
         // When the hook renders again with the same selection.
@@ -82,9 +82,8 @@ describe('useLoadMissingSplitOriginal', () => {
     });
 
     it.each([
-        ['the whole split is already loaded', {selectedTransaction: child, originalTransaction: original, areAllSplitsLoaded: true}],
-        ['several expenses are selected', {selectedTransaction: undefined, originalTransaction: undefined, areAllSplitsLoaded: false}],
-        ['the expense is not a split child', {selectedTransaction: {...child, comment: {}}, originalTransaction: undefined, areAllSplitsLoaded: true}],
+        ['several expenses are selected', {selectedTransaction: undefined, originalTransaction: undefined}],
+        ['the expense is not a split child', {selectedTransaction: {...child, comment: {}}, originalTransaction: undefined}],
     ])('does not open anything when %s', async (_name, params) => {
         // Given a selection that needs no extra data.
         // When the hook runs.
@@ -100,7 +99,7 @@ describe('useLoadMissingSplitOriginal', () => {
         mockIsOffline = true;
 
         // When a lone split child without its original is selected.
-        renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: undefined, areAllSplitsLoaded: false, searchResultsData}));
+        renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: undefined, searchResultsData}));
         await waitForBatchedUpdates();
 
         // Then no request is queued.
@@ -110,9 +109,7 @@ describe('useLoadMissingSplitOriginal', () => {
     it('only opens the expense report when the child has no transaction thread to open', async () => {
         // Given the child's IOU action carries no thread.
         // When it is selected.
-        renderHook(() =>
-            useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: undefined, areAllSplitsLoaded: false, searchResultsData: createMock<SearchResults['data']>({})}),
-        );
+        renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: child, originalTransaction: undefined, searchResultsData: createMock<SearchResults['data']>({})}));
         await waitForBatchedUpdates();
 
         // Then there is no thread to open, so only the expense report is.
@@ -138,9 +135,7 @@ describe('useLoadMissingSplitOriginal', () => {
         await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
 
         // When that unreported split child is selected with an empty cache.
-        renderHook(() =>
-            useLoadMissingSplitOriginal({selectedTransaction: unreportedChild, originalTransaction: undefined, areAllSplitsLoaded: false, searchResultsData: selfDMSearchResults}),
-        );
+        renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: unreportedChild, originalTransaction: undefined, searchResultsData: selfDMSearchResults}));
         await waitForBatchedUpdates();
 
         // Then both the transaction thread and the self-DM report are opened to load the original and siblings.
@@ -171,9 +166,7 @@ describe('useLoadMissingSplitOriginal', () => {
         });
 
         // When that unreported split child is selected before Onyx knows SELF_DM_REPORT_ID.
-        renderHook(() =>
-            useLoadMissingSplitOriginal({selectedTransaction: unreportedChild, originalTransaction: undefined, areAllSplitsLoaded: false, searchResultsData: selfDMSearchResults}),
-        );
+        renderHook(() => useLoadMissingSplitOriginal({selectedTransaction: unreportedChild, originalTransaction: undefined, searchResultsData: selfDMSearchResults}));
         await waitForBatchedUpdates();
 
         // Then both the transaction thread and the snapshot self-DM report are opened.
