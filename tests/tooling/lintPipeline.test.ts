@@ -775,7 +775,14 @@ describe('oxlint sharding', () => {
 
     it('keeps a whole-comment unused-directive message once when every leg reports it', () => {
         // Given a directive whose only rule is unused, reported by both legs as one whole-comment message
-        const wholeComment = makeMessage({ruleID: null, severity: LINT_SEVERITY.WARNING, message: 'Unused eslint-disable directive (no problems were reported).', line: 2, column: 1});
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 50],
+        });
 
         // When the legs merge
         const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [wholeComment]), shardResult('/repo/a.ts', 1, [wholeComment])]);
@@ -883,6 +890,7 @@ describe('oxlint sharding', () => {
             message: 'Unused eslint-disable directive (no problems were reported from @typescript-eslint/no-explicit-any).',
             line: 2,
             column: 55,
+            range: [67, 104],
         });
         const typeAwareFlagsHosted = makeMessage({
             ruleID: null,
@@ -890,6 +898,7 @@ describe('oxlint sharding', () => {
             message: 'Unused eslint-disable directive (no problems were reported from hosted/naming-convention).',
             line: 2,
             column: 29,
+            range: [41, 65],
         });
 
         // When the legs merge
@@ -902,7 +911,14 @@ describe('oxlint sharding', () => {
     it('drops a bare directive the type-aware leg used', () => {
         // Given a bare directive over a type-aware finding. The type-aware process suppresses it and reports nothing.
         // The shard does not run the rule, so it sees an unused comment
-        const wholeComment = makeMessage({ruleID: null, severity: LINT_SEVERITY.WARNING, message: 'Unused eslint-disable directive (no problems were reported).', line: 2, column: 1});
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 50],
+        });
 
         // When the legs merge
         const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [wholeComment]), shardResult('/repo/a.ts', 0, [])]);
@@ -913,7 +929,14 @@ describe('oxlint sharding', () => {
 
     it('keeps an unused-directive message of a file only one leg linted', () => {
         // Given a file only the shard lints, because the type-aware process left it out
-        const wholeComment = makeMessage({ruleID: null, severity: LINT_SEVERITY.WARNING, message: 'Unused eslint-disable directive (no problems were reported).', line: 2, column: 1});
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 50],
+        });
 
         // When the legs merge
         const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [wholeComment]), shardResult('/repo/b.ts', 0, [])]);
@@ -925,7 +948,7 @@ describe('oxlint sharding', () => {
     it('still dedupes an unused-directive message both sharded legs report, and keeps parse errors as today', () => {
         // Given two legs for one file: both report one unused-directive message, and only the first reports a
         // parse-error-shaped message with a null ruleID
-        const unused = makeMessage({ruleID: null, message: 'Unused oxlint-disable directive (no problems were reported from no-console).', line: 10, column: 1});
+        const unused = makeMessage({ruleID: null, message: 'Unused oxlint-disable directive (no problems were reported from no-console).', line: 10, column: 1, range: [80, 90]});
         const parseError = makeMessage({ruleID: null, message: 'Parsing error: Unexpected token', line: 11, column: 1});
 
         // When the legs merge

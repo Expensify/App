@@ -183,21 +183,12 @@ function messageKey(message: LintMessage): string {
     return [message.ruleID, message.severity, message.line, message.column, message.message].join('\u0000');
 }
 
-// oxlint flags a directive once when none of its rules is used, and once per unused rule otherwise.
-const UNUSED_RULE_IN_DIRECTIVE = / directive \(no problems were reported from .+\)\.$/;
-
 /**
- * A shard skips type-aware rules and the type-aware process skips JS plugins, so each leg flags the rules it does not
- * run as unused. A message stays only if every leg that linted the file flags it: the same message or, for one unused
- * rule, a whole-directive message whose comment contains that rule name.
+ * Each leg skips some rules and flags them as unused, so a message stays only if every leg that linted the file flags
+ * the same text: the same rule name, or the whole directive around it.
  */
-function isUnusedInEveryLeg(message: LintMessage, legs: LintMessage[][]): boolean {
-    const key = messageKey(message);
-    const isRuleMessage = UNUSED_RULE_IN_DIRECTIVE.test(message.message);
-    const range = message.range;
-    const isWholeDirectiveContaining = (other: LintMessage) =>
-        isRuleMessage && !!range && !!other.range && other.message.endsWith(' directive (no problems were reported).') && other.range[0] <= range[0] && range[1] <= other.range[1];
-    return legs.every((leg) => leg.some((other) => messageKey(other) === key || isWholeDirectiveContaining(other)));
+function isUnusedInEveryLeg({range}: LintMessage, legs: LintMessage[][]): boolean {
+    return !!range && legs.every((leg) => leg.some((other) => !!other.range && other.range[0] <= range[0] && range[1] <= other.range[1]));
 }
 
 function mergeShardResults(results: LinterResult[]): LinterResult {
