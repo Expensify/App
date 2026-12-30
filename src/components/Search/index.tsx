@@ -470,7 +470,9 @@ function Search({
     // that component state would have lost. `null` means the code for these errors has not been stored yet.
     const responseStatusCode = searchResults?.search?.responseJsonCode ?? null;
     const hasUnresolvedErrors = hasErrors && responseStatusCode === null;
-    const isWaitingForInitialData = !shouldUseLiveData && !isOffline && (!isDataLoaded || isSearchLoadingWithNoResults || hasUnresolvedErrors);
+    // search() stores the code a moment after the errors, so results from an earlier response, even empty ones, stay up until then instead of a skeleton.
+    const shouldShowUnresolvedErrorSkeleton = hasUnresolvedErrors && !(isDataLoaded && searchResults?.data !== undefined);
+    const isWaitingForInitialData = !shouldUseLiveData && !isOffline && (!isDataLoaded || isSearchLoadingWithNoResults || shouldShowUnresolvedErrorSkeleton);
     const shouldShowLoadingState = isDeferringHeavyWork || isWaitingForInitialData;
     const shouldShowRowSkeleton = (!skeletonWasDisplayed || shouldShowLoadingState) && showPendingExpensePlaceholder && !hasErrors;
 
@@ -1285,7 +1287,7 @@ function Search({
 
     // Results that still wait for their first data have nothing in common with the previous search, so the skeleton
     // replaces the previous results instead of leaving them on screen for the whole request.
-    const isShowingLoadingSkeleton = (isWaitingForInitialData && shouldShowRowSkeleton) || hasUnresolvedErrors;
+    const isShowingLoadingSkeleton = (isWaitingForInitialData && shouldShowRowSkeleton) || shouldShowUnresolvedErrorSkeleton;
     useEffect(() => {
         if (!isShowingLoadingSkeleton) {
             return;
@@ -1534,7 +1536,7 @@ function Search({
         return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
     }
 
-    if (hasUnresolvedErrors) {
+    if (shouldShowUnresolvedErrorSkeleton) {
         return (
             <SearchRowSkeleton
                 shouldAnimate
@@ -1543,7 +1545,7 @@ function Search({
         );
     }
 
-    if (hasErrors) {
+    if (hasErrors && !hasUnresolvedErrors) {
         cancelNavigationSpans();
         const retrySearch = () => {
             // A response replaces the snapshot's results rather than appending to them, so retrying at
