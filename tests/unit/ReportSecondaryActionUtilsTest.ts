@@ -1348,8 +1348,8 @@ describe('getSecondaryAction', () => {
         const rules: OnyxCollection<Rule> = {};
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
 
-        // And spies on the two approval rules scans that only the Submit checks run, so the scans that other actions may
-        // run don't affect this test
+        // And spies on the two approval rules scans that the Submit check runs. Other actions may read the rules too, so
+        // the test checks these two scans instead of failing on any read of the rules.
         const policyUtils = jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils');
         const isWorkflowApproverSpy = jest.spyOn(policyUtils, 'isWorkflowApprover');
         const isSubmittingToSelfSpy = jest.spyOn(policyUtils, 'isSubmittingToSelf');
