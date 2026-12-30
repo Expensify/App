@@ -7898,6 +7898,15 @@ describe('actions/Report', () => {
             await mockFetch?.resume();
         });
 
+        it('adds the price change to the cached total when only some of the expenses are loaded', async () => {
+            // Given a $25.00 report with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the report moves to a workspace that reprices the distance expense to $8.00
+            await changeWorkspace({reportOverrides: {total: -2500, unheldTotal: -2500, transactionCount: 2}});
+
+            // Then the total is $28.00, because the expense that isn't loaded still counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.USD, total: -2800, unheldTotal: -2800});
+        });
+
         if (!inviteSubmitter) {
             it.each([200, 400])('clears the total marker after two offline workspace moves finish with second response %s', async (secondResponse) => {
                 // Given a first queued move reprices the report and marks its total pending
@@ -7940,13 +7949,73 @@ describe('actions/Report', () => {
                 await waitForNetworkPromises();
                 await waitForBatchedUpdates();
 
-                // Then the queue finishes and neither success nor failure restores the earlier optimistic marker
+                // Then the queue finishes and neither success nor failure restores the earlier optimistic markers
                 expect(completedRequests).toBe(2);
                 const finalReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
                 expect(finalReport?.policyID).toBe(secondResponse === 200 ? nextPolicy.id : common.policy.id);
                 expect(finalReport?.total).toBe(secondResponse === 200 ? -900 : -800);
                 expect(finalReport?.pendingFields?.total).toBeUndefined();
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}distanceExpense`))?.pendingAction).toBeUndefined();
             });
+
+            it.each([CONST.JSON_CODE.SUCCESS, CONST.JSON_CODE.BAD_REQUEST])(
+                'clears the expense marker after two offline workspace currency changes finish with second response %s',
+                async (secondResponse) => {
+                    // Given a queued move to a EUR workspace, which marks a manual €5.00 expense pending because its USD conversion is stale
+                    setHasRadio(false);
+                    await waitForBatchedUpdates();
+                    const eurPolicy = {...createDistancePolicy('destination', 80), outputCurrency: CONST.CURRENCY.EUR};
+                    const manualExpense: OnyxTypes.Transaction = {
+                        transactionID: 'manualExpense',
+                        reportID,
+                        created: '2026-03-15',
+                        amount: -500,
+                        currency: CONST.CURRENCY.EUR,
+                        convertedAmount: -600,
+                        merchant: 'Cafe',
+                        reimbursable: true,
+                        comment: {},
+                    };
+                    const {common} = await changeWorkspace({policy: eurPolicy, transactions: [manualExpense], reportOverrides: {total: -600, transactionCount: 1}});
+                    const firstReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                    const firstTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}manualExpense`);
+                    if (!firstReport || !firstTransaction) {
+                        throw new Error('Expected the first move to update the cached report and expense');
+                    }
+                    expect(firstTransaction.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                    const usdPolicy = createDistancePolicy('nextDestination', 90);
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${usdPolicy.id}`, usdPolicy);
+
+                    // When a move back to a USD workspace captures that pending expense before either request has completed
+                    Report.changeReportPolicy({
+                        ...common,
+                        report: firstReport,
+                        reportTransactions: [firstTransaction],
+                        sourcePolicy: eurPolicy,
+                        policy: usdPolicy,
+                        currentUserAccountID: 1,
+                        email: ownerLogin,
+                        ownerLogin,
+                    });
+                    await waitForBatchedUpdates();
+                    let completedRequests = 0;
+                    mockFetch.mockAPICommand(WRITE_COMMANDS.CHANGE_REPORT_POLICY, () => {
+                        completedRequests++;
+                        return {jsonCode: completedRequests === 2 ? secondResponse : CONST.JSON_CODE.SUCCESS};
+                    });
+                    setHasRadio(true);
+                    await mockFetch.resume();
+                    await SequentialQueue.waitForIdle();
+                    await waitForNetworkPromises();
+                    await waitForBatchedUpdates();
+
+                    // Then the expense isn't pending, because no request is left to clear a marker the rollback restores
+                    expect(completedRequests).toBe(2);
+                    const finalReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                    expect(finalReport?.policyID).toBe(secondResponse === CONST.JSON_CODE.SUCCESS ? usdPolicy.id : eurPolicy.id);
+                    expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}manualExpense`))?.pendingAction).toBeUndefined();
+                },
+            );
         }
 
         describe('distance taxes', () => {
@@ -8424,6 +8493,31 @@ describe('actions/Report', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(originalTotals);
         });
 
+        it('leaves an expense waiting to be deleted out of the total when its conversion is still in the cached total', async () => {
+            // Given a USD report with a $5.00 distance expense and a €10.00 expense deleted offline. Its $12.00 is still in the cached total, since a delete can't subtract another currency.
+            const deletedTransaction: OnyxTypes.Transaction = {
+                transactionID: 'deletedForeignExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: -1000,
+                currency: CONST.CURRENCY.EUR,
+                convertedAmount: -1200,
+                merchant: 'Taxi',
+                reimbursable: true,
+                comment: {},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+
+            // When the report moves to a USD workspace that reprices the distance expense to $8.00
+            await changeWorkspace({
+                transactions: [createDistanceTransaction(), deletedTransaction],
+                reportOverrides: {total: -1700, unheldTotal: -1700, transactionCount: 2},
+            });
+
+            // Then the total is only the $8.00 expense, because every expense is loaded and the deleted one no longer counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({total: -800, unheldTotal: -800});
+        });
+
         it('keeps the rate of an expense awaiting waypoints and posts no rate message', async () => {
             // Given an expense awaiting waypoints, whose price on the workspace rate needs their distance
             const transaction = {...createDistanceTransaction(), pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
@@ -8775,10 +8869,12 @@ describe('actions/Report', () => {
             transaction = createP2PDistanceTransaction(),
             transactionViolations = {},
             reportTotals = {},
+            otherTransactions = [],
         }: {
             rate?: number;
             workspaceCurrency?: string;
             transaction?: OnyxTypes.Transaction;
+            otherTransactions?: OnyxTypes.Transaction[];
             transactionViolations?: OnyxCollection<OnyxTypes.TransactionViolations>;
             reportTotals?: Pick<OnyxTypes.Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'transactionCount'>;
         } = {}) {
@@ -8808,6 +8904,7 @@ describe('actions/Report', () => {
                 Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy),
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, reportActions),
                 Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction),
+                ...otherTransactions.map((otherTransaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${otherTransaction.transactionID}`, otherTransaction)),
                 Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`] ?? null),
             ]);
             await waitForBatchedUpdates();
@@ -8821,9 +8918,12 @@ describe('actions/Report', () => {
                 isVendorMatchingBetaEnabled: false,
             };
             if (inviteSubmitter) {
-                Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [transaction]);
+                Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [
+                    transaction,
+                    ...otherTransactions,
+                ]);
             } else {
-                Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction]);
+                Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction, ...otherTransactions]);
             }
             await waitForBatchedUpdates();
             const command = inviteSubmitter ? WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY;
@@ -8941,7 +9041,7 @@ describe('actions/Report', () => {
             await moveIOUReport({reportTotals: {total: 2500, unheldTotal: 2500, transactionCount: 2}});
 
             // Then the total is $28.00, because the expense that isn't loaded still counts
-            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: -2800, unheldTotal: -2800});
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.USD, total: -2800, unheldTotal: -2800});
         });
 
         it('keeps the total pending until the server totals an expense repriced into another currency', async () => {
@@ -8973,6 +9073,91 @@ describe('actions/Report', () => {
             // Then the report is in EUR and the $6.00 conversion is gone, so it doesn't show next to a €5.00 total
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'EUR', total: -500});
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+        });
+
+        it('moves the report to the workspace currency when its only other expense is waiting to be deleted', async () => {
+            // Given a USD IOU with a €5.00 distance expense cached as $6.00 and a $10.00 expense deleted offline, which the report still counts in transactionCount
+            const transaction = {...createP2PDistanceTransaction(), currency: CONST.CURRENCY.EUR, convertedAmount: 600};
+            const deletedTransaction: OnyxTypes.Transaction = {
+                transactionID: 'iouDeletedExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Taxi',
+                reimbursable: true,
+                comment: {},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+
+            // When the IOU report moves to a EUR workspace whose rate keeps the price
+            await moveIOUReport({
+                rate: 50,
+                workspaceCurrency: CONST.CURRENCY.EUR,
+                transaction,
+                otherTransactions: [deletedTransaction],
+                reportTotals: {total: 600, unheldTotal: 600, transactionCount: 2},
+            });
+
+            // Then the report is in EUR with only the €5.00 expense in its total, because every expense is loaded and the remaining one needs no conversion
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.EUR, total: -500, unheldTotal: -500});
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+
+            // Then the other expense is still waiting to be deleted, because moving the report must not revive it
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedTransaction.transactionID}`))?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        });
+
+        it('leaves an expense waiting to be deleted out of the total when its conversion is still in the cached total', async () => {
+            // Given a USD IOU with a $5.00 distance expense and a €10.00 expense deleted offline. Its $12.00 is still in the cached total, since a delete can't subtract another currency.
+            const deletedTransaction: OnyxTypes.Transaction = {
+                transactionID: 'iouDeletedForeignExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: 1000,
+                currency: CONST.CURRENCY.EUR,
+                convertedAmount: 1200,
+                merchant: 'Taxi',
+                reimbursable: true,
+                comment: {},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+
+            // When the IOU report moves to a USD workspace that reprices the distance expense to $8.00
+            await moveIOUReport({otherTransactions: [deletedTransaction], reportTotals: {total: 1700, unheldTotal: 1700, transactionCount: 2}});
+
+            // Then the total is only the $8.00 expense, because every expense is loaded and the deleted one no longer counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.USD, total: -800, unheldTotal: -800});
+        });
+
+        it('marks a manual expense pending while its conversion is stale and clears the marker when the move succeeds', async () => {
+            // Given a USD IOU with a manual €5.00 expense cached as $6.00, which has no distance rate update to clear a pending marker
+            const transaction: OnyxTypes.Transaction = {
+                transactionID,
+                reportID,
+                created: '2026-03-15',
+                amount: 500,
+                currency: CONST.CURRENCY.EUR,
+                convertedAmount: 600,
+                merchant: 'Cafe',
+                reimbursable: true,
+                comment: {},
+            };
+
+            // When the IOU report moves to a EUR workspace
+            await moveIOUReport({workspaceCurrency: CONST.CURRENCY.EUR, transaction});
+
+            // Then the expense is pending without its $6.00 conversion, because only the server can convert it again
+            const pendingTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            expect(pendingTransaction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(pendingTransaction?.convertedAmount).toBeUndefined();
+
+            // When the server accepts the move
+            mockFetch.succeed();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the expense isn't pending anymore
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.pendingAction).toBeUndefined();
         });
 
         it('clears the subtotals the move added when the move fails', async () => {
@@ -9423,66 +9608,11 @@ describe('actions/Report', () => {
             expect(transactionOptimisticData).toBeUndefined();
         });
 
-        it('should NOT clear convertedAmount when transaction matches destination currency', async () => {
-            const reportID = 'testReport345';
-            const transactionID = 'testTransaction678';
-            const transaction = {
-                ...createRandomTransaction(1),
-                transactionID,
-                reportID,
-                currency: CONST.CURRENCY.USD, // Transaction is in destination currency
-                convertedAmount: 15000,
-            };
-
-            const report: OnyxTypes.Report = {
-                ...createRandomReport(1, undefined),
-                reportID,
-                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-                type: CONST.REPORT.TYPE.EXPENSE,
-                currency: 'AUD', // Source report currency is different
-            };
-
-            const policy = {
-                ...createRandomPolicy(Number(1)),
-                outputCurrency: CONST.CURRENCY.USD, // Matches transaction currency
-            };
-
-            // Set up the transaction in Onyx
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
-            await waitForBatchedUpdates();
-
-            const {optimisticData} = Report.buildOptimisticChangePolicyData({
-                ...emptyChangePolicyExpenseData,
-                report,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
-                rules: undefined,
-                delegateAccountID: undefined,
-                parentReport: undefined,
-                policy,
-                currentUserAccountID: 1,
-                currentUserEmail: '',
-                ownerLogin: undefined,
-                managerLogin: '',
-                hasViolationsParam: false,
-                isASAPSubmitBetaEnabled: true,
-                isReportLastVisibleArchived: undefined,
-                reportPreviewAction: undefined,
-                isTrackIntentUser: false,
-                reportTransactions: [transaction],
-                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
-            });
-
-            // Should NOT find transaction optimistic data when transaction matches destination currency
-            const transactionOptimisticData = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
-            expect(transactionOptimisticData).toBeUndefined();
-        });
-
-        it('should only clear convertedAmount for non-matching transactions in mixed currency scenario', async () => {
+        it('should clear convertedAmount of every expense when the report currency changes, including expenses already in the new currency', async () => {
+            // Given an AUD report with conversions cached in AUD, one of a USD expense and one of an AUD expense
             const reportID = 'testReport999';
             const matchingTransactionID = 'matchingTransaction';
             const nonMatchingTransactionID = 'nonMatchingTransaction';
-
-            // Transaction that matches destination currency (USD)
             const matchingTransaction = {
                 ...createRandomTransaction(1),
                 transactionID: matchingTransactionID,
@@ -9490,8 +9620,6 @@ describe('actions/Report', () => {
                 currency: CONST.CURRENCY.USD,
                 convertedAmount: 10000,
             };
-
-            // Transaction that doesn't match destination currency (AUD != USD)
             const nonMatchingTransaction = {
                 ...createRandomTransaction(2),
                 transactionID: nonMatchingTransactionID,
@@ -9499,26 +9627,23 @@ describe('actions/Report', () => {
                 currency: 'AUD',
                 convertedAmount: 15000,
             };
-
             const report: OnyxTypes.Report = {
                 ...createRandomReport(1, undefined),
                 reportID,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 type: CONST.REPORT.TYPE.EXPENSE,
-                currency: 'AUD', // Source report currency
+                currency: 'AUD',
             };
-
             const policy = {
                 ...createRandomPolicy(Number(1)),
-                outputCurrency: CONST.CURRENCY.USD, // Destination currency
+                outputCurrency: CONST.CURRENCY.USD,
             };
-
-            // Set up both transactions in Onyx
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${matchingTransactionID}`, matchingTransaction);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${nonMatchingTransactionID}`, nonMatchingTransaction);
             await waitForBatchedUpdates();
 
-            const {optimisticData} = Report.buildOptimisticChangePolicyData({
+            // When the report moves to a USD workspace
+            const {optimisticData, failureData} = Report.buildOptimisticChangePolicyData({
                 ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
@@ -9539,16 +9664,21 @@ describe('actions/Report', () => {
                 personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
-            // Should NOT find optimistic data for the matching transaction (USD matches USD destination)
-            const matchingOptimisticData = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${matchingTransactionID}`);
-            expect(matchingOptimisticData).toBeUndefined();
+            // Then both conversions are cleared, because a cached conversion is in the old report currency and the Total column would show it as USD
+            for (const {transactionID, convertedAmount} of [
+                {transactionID: matchingTransactionID, convertedAmount: 10000},
+                {transactionID: nonMatchingTransactionID, convertedAmount: 15000},
+            ]) {
+                const optimisticUpdate = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                const optimisticMerge = isTransactionMergeUpdate(optimisticUpdate) ? optimisticUpdate : undefined;
+                expect(optimisticMerge?.value?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                expect(optimisticMerge?.value?.convertedAmount).toBeNull();
 
-            // Should find optimistic data for the non-matching transaction (AUD doesn't match USD destination)
-            const nonMatchingOptimisticData = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${nonMatchingTransactionID}`);
-            expect(nonMatchingOptimisticData).toBeDefined();
-            const nonMatchingTransactionMerge = isTransactionMergeUpdate(nonMatchingOptimisticData) ? nonMatchingOptimisticData : undefined;
-            expect(nonMatchingTransactionMerge?.value?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-            expect(nonMatchingTransactionMerge?.value?.convertedAmount).toBeNull();
+                // Then a failed request restores the cached conversion
+                const failureUpdate = failureData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                const failureMerge = isTransactionMergeUpdate(failureUpdate) ? failureUpdate : undefined;
+                expect(failureMerge?.value?.convertedAmount).toBe(convertedAmount);
+            }
         });
 
         it('should mark old report preview action as deleted when changing report policy', () => {
