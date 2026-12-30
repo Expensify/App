@@ -535,10 +535,16 @@ function isStringConcatenationChain(node: ts.BinaryExpression): boolean {
  * The native printer preserves comments, but translation targets must not carry English context annotations.
  * AST literal boundaries keep the scanner from treating regex or template contents as comments.
  */
-async function printWithoutComments(api: TsrsApi, node: ts.Node): Promise<string> {
+async function printWithoutComments(api: TsrsApi, node: ts.Expression | ts.SourceFile): Promise<string> {
     // The printer can cook tagged templates without substitutions, changing the raw strings passed to their tags.
     const rawTemplates = getTaggedTemplatesWithoutSubstitutions(node).map((template) => (isRemoteNode(template) ? template.getText() : taggedTemplateRawText.get(template)));
-    const code = await api.printer.printNode(node, {preserveSourceNewlines: false});
+    const printed = await api.printer.printNode(node, {preserveSourceNewlines: false});
+    // Without parentheses, the parser reads a bare object initializer as a block.
+    const isSourceFile = ts.isSourceFile(node);
+    const prefix = isSourceFile ? '' : '(';
+    // A trailing line comment must end before the closing parenthesis.
+    const suffix = isSourceFile ? '' : '\n)';
+    const code = `${prefix}${printed}${suffix}`;
     const lease = await api.createSourceFile('printed.ts', code);
     try {
         const ranges = new Map<number, number>();
@@ -565,6 +571,7 @@ async function printWithoutComments(api: TsrsApi, node: ts.Node): Promise<string
                 ranges.set(start, scanner.getTokenEnd());
             }
         }
+        // Preserve token separation and line breaks that affect automatic semicolon insertion.
         const replacements = [...ranges].map(([start, end]) => ({start, end, text: code.slice(start, end).replaceAll(/[^\r\n]/g, ' ')}));
         if (printedTemplates.length !== rawTemplates.length) {
             throw new Error('Could not preserve tagged template raw text after printing');
@@ -580,7 +587,7 @@ async function printWithoutComments(api: TsrsApi, node: ts.Node): Promise<string
         for (const {start, end, text} of replacements.sort((left, right) => right.start - left.start)) {
             result = result.slice(0, start) + text + result.slice(end);
         }
-        return result;
+        return result.slice(prefix.length, result.length - suffix.length);
     } finally {
         await lease.dispose();
     }

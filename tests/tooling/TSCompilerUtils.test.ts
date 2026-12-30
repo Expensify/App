@@ -1088,6 +1088,20 @@ describe('TSCompilerUtils', () => {
         expect(printed).not.toContain('/**/');
     });
 
+    it('preserves regex literals in object initializers printed for incremental translations', async () => {
+        // Given a single-line translation section whose regex contains comment-like characters.
+        const sourceFile = await createSourceFile("const section = {label: 'Name', function: /[/*][/*]/.test(value) ? 'Yes' : 'No'};");
+        const statement = getStatement(sourceFile, 0, ts.isVariableStatement, 'variable statement');
+        const section = expectNode(statement.declarationList.declarations.at(0)?.initializer, ts.isObjectLiteralExpression, 'object literal initializer');
+
+        // When the initializer is printed separately to patch a target translation.
+        const printed = await TSCompilerUtils.printWithoutComments(api, section);
+
+        // Then parsing the result succeeds and the regex is intact.
+        expectNode(await TSCompilerUtils.parseCodeStringToAST(printed, api), ts.isObjectLiteralExpression, 'object literal initializer');
+        expect(printed).toContain('/[/*][/*]/');
+    });
+
     describe('objectHas', () => {
         it('returns true for top-level property that exists', async () => {
             const source = await createSourceFile(
