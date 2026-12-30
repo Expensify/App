@@ -26,7 +26,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePrevious from '@hooks/usePrevious';
-import {useReportName} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportNames';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useSplitEffectivePolicy from '@hooks/useSplitEffectivePolicy';
 import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';

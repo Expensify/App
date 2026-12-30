@@ -78,6 +78,7 @@ function InlineTextEditCell({value, accessibilityLabel, displayTextStyle, canEdi
             isEditing={isEditing}
             onStartEditing={startEditing}
             shouldRenderDisplayChrome={!children}
+            accessibilityLabel={[accessibilityLabel, value].filter(Boolean).join(', ')}
             editContent={
                 <TextInput
                     ref={inputRef}
