@@ -1,4 +1,5 @@
 import {isControlPolicy} from '@libs/PolicyUtils';
+import {isNewApprovalWorkflowDraft} from '@libs/WorkflowUtils';
 
 import {initializeApprovalBuilderDraft} from '@userActions/ApprovalWorkflowBuilder';
 
@@ -20,13 +21,13 @@ type UseInitializeApprovalBuilderDraftParams = {
 
 /**
  * The "Add approval workflow" button seeds the creation draft before opening the create page.
- * Direct links to the create page skip that, so seed it here when it's missing or belongs to another workspace.
+ * Direct links to the create page skip that, so seed it here when it's missing, belongs to another workspace or is an edit.
  */
 function useInitializeApprovalBuilderDraft({policy, approvalWorkflow, availableMembers, usedApproverEmails, shouldShowNotFoundView}: UseInitializeApprovalBuilderDraftParams) {
     const isControlWorkspace = isControlPolicy(policy);
 
     useEffect(() => {
-        if ((approvalWorkflow && approvalWorkflow.policyID === policy?.id) || isEmptyObject(policy) || shouldShowNotFoundView || !isControlWorkspace) {
+        if (isNewApprovalWorkflowDraft(approvalWorkflow, policy?.id) || isEmptyObject(policy) || shouldShowNotFoundView || !isControlWorkspace) {
             return;
         }
 

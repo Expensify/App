@@ -202,6 +202,26 @@ describe('ApprovalWorkflowBuilderCreatePage', () => {
         expect(draft?.members).toEqual([]);
     });
 
+    it('starts empty after an edit of a workflow in the same workspace', async () => {
+        // Given a draft left over from editing one of this workspace's workflows
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                policyID: POLICY_ID,
+                members: [{email: CAROL_EMAIL, displayName: 'carol'}],
+            });
+        });
+
+        // When the create page is opened directly
+        await renderCreatePage();
+
+        // Then it starts a new workflow, rather than taking over the members of the one that was edited
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(draft?.action).toBe(CONST.APPROVAL_WORKFLOW.ACTION.CREATE);
+        expect(draft?.members).toEqual([]);
+    });
+
     it('preserves an existing draft and its selections across reloads', async () => {
         // Given a draft with selected members and an approver
         const page = await renderCreatePageWithMembers([CAROL_EMAIL]);
@@ -223,6 +243,7 @@ describe('ApprovalWorkflowBuilderCreatePage', () => {
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
                 ...INITIAL_APPROVAL_WORKFLOW,
                 action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                policyID: POLICY_ID,
                 members: [{email: CAROL_EMAIL, displayName: 'carol'}],
                 approvers: [{email: BOB_EMAIL, displayName: 'bob'}],
             });

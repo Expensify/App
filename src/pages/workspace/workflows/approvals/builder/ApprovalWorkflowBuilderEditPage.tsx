@@ -43,15 +43,8 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
 import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPolicyAndFullscreenLoading';
 
-import {clearApprovalWorkflowAfterClose, validateApprovalBuilderWorkflow} from '@userActions/ApprovalWorkflowBuilder';
-import {
-    clearApprovalWorkflow,
-    removeApprovalWorkflow,
-    removeApprovalWorkflowRules,
-    selectApprovalWorkflowForEdit,
-    updateApprovalWorkflow,
-    updateApprovalWorkflowRules,
-} from '@userActions/Workflow';
+import {clearApprovalWorkflowAfterClose, initializeApprovalBuilderEditDraft, validateApprovalBuilderWorkflow} from '@userActions/ApprovalWorkflowBuilder';
+import {clearApprovalWorkflow, removeApprovalWorkflow, removeApprovalWorkflowRules, updateApprovalWorkflow, updateApprovalWorkflowRules} from '@userActions/Workflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -249,20 +242,24 @@ function ApprovalWorkflowBuilderEditPageContent({policy, isLoadingReportData = t
         const isResumingEdit =
             !approvalWorkflow?.memberWorkflow &&
             approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT &&
-            approvalWorkflow?.originalApprovers?.at(0)?.email === route.params.firstApproverEmail;
+            approvalWorkflow?.policyID === route.params.policyID &&
+            approvalWorkflow?.originalApprovers?.at(0)?.email === route.params.firstApproverEmail &&
+            // Workflows of one workspace can share their first approver, so the member tells them apart
+            approvalWorkflow?.memberEmail === route.params.memberEmail;
         if (isResumingEdit) {
             // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time snapshot guarded by isResumingEdit + early return; runs at most once per mount
             setInitialApprovalWorkflow(currentApprovalWorkflow);
             return;
         }
 
-        selectApprovalWorkflowForEdit({
+        initializeApprovalBuilderEditDraft({
+            policyID: route.params.policyID,
             workflow: currentApprovalWorkflow,
             defaultWorkflowMembers,
             usedApproverEmails,
             memberEmail: route.params.memberEmail,
         });
-        // Snapshot for diffing on save; runs alongside selectApprovalWorkflowForEdit above.
+        // Snapshot for diffing on save; runs alongside initializeApprovalBuilderEditDraft above.
         setInitialApprovalWorkflow(currentApprovalWorkflow);
     }, [
         currentApprovalWorkflow,
@@ -274,6 +271,8 @@ function ApprovalWorkflowBuilderEditPageContent({policy, isLoadingReportData = t
         route.params.firstApproverEmail,
         route.params.memberEmail,
         approvalWorkflow?.action,
+        approvalWorkflow?.policyID,
+        approvalWorkflow?.memberEmail,
         approvalWorkflow?.originalApprovers,
         approvalWorkflow?.memberWorkflow,
     ]);

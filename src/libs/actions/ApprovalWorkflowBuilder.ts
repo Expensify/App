@@ -22,7 +22,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import {clearApprovalWorkflow, setApprovalWorkflow} from './Workflow';
+import {clearApprovalWorkflow, selectApprovalWorkflowForEdit, setApprovalWorkflow} from './Workflow';
 
 type SetApprovalWorkflowApproverParams = {
     approver: Approver;
@@ -209,6 +209,20 @@ function initializeApprovalBuilderDraft({policyID, availableMembers, usedApprove
     });
 }
 
+type InitializeApprovalBuilderEditDraftParams = Parameters<typeof selectApprovalWorkflowForEdit>[0] & {
+    /** Workspace the workflow belongs to */
+    policyID: string;
+};
+
+/**
+ * Seed the draft of an existing workflow. The draft records its workspace, since workflows of two workspaces can start with the
+ * same approver and the edit page would otherwise resume one workspace's changes in the other.
+ */
+function initializeApprovalBuilderEditDraft({policyID, ...params}: InitializeApprovalBuilderEditDraftParams) {
+    selectApprovalWorkflowForEdit(params);
+    Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {policyID});
+}
+
 /**
  * Drops the draft of an editor that's about to close. The draft outlives the page, so opening its URL again would otherwise
  * resume the discarded changes. Clearing waits for the close animation, so the editor doesn't empty while it slides away.
@@ -262,6 +276,7 @@ function validateApprovalBuilderWorkflow(approvalWorkflow: ApprovalWorkflowOnyx)
 
 export {
     initializeApprovalBuilderDraft,
+    initializeApprovalBuilderEditDraft,
     setApprovalBuilderApprover,
     validateApprovalBuilderWorkflow,
     removeApprovalBuilderStep,

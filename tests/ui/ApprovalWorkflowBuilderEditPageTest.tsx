@@ -420,6 +420,7 @@ describe('ApprovalWorkflowBuilderEditPage', () => {
         };
         const seededWorkflow: ApprovalWorkflowOnyx = {
             action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+            policyID: POLICY_ID,
             approvers: [aliceApprover],
             originalApprovers: [aliceApprover],
             members: [PENDING_MEMBER],
@@ -446,6 +447,55 @@ describe('ApprovalWorkflowBuilderEditPage', () => {
         });
 
         expect(members.map((m) => m.email)).toContain(PENDING_MEMBER.email);
+    });
+
+    it("starts over from a draft of another workspace's workflow with the same first approver", async () => {
+        // Given an unfinished edit in another workspace of a workflow that also starts with Alice
+        const aliceApprover: Approver = {email: ALICE_EMAIL, displayName: 'alice'};
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                policyID: 'another-workspace',
+                approvers: [aliceApprover],
+                originalApprovers: [aliceApprover],
+                members: [{email: 'someone@other.com', displayName: 'someone'}],
+            });
+        });
+
+        // When this workspace's workflow is opened directly
+        renderEditPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it shows its own members, since saving the other workspace's here would route the wrong people
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(draft?.members.map((member) => member.email)).toEqual([ALICE_EMAIL]);
+        expect(draft?.policyID).toBe(POLICY_ID);
+    });
+
+    it('starts over from a draft of another workflow in the same workspace with the same first approver', async () => {
+        // Given an unfinished edit of Carol's workflow, which starts with Alice like the one Alice is in
+        const aliceApprover: Approver = {email: ALICE_EMAIL, displayName: 'alice'};
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                policyID: POLICY_ID,
+                memberEmail: CAROL_EMAIL,
+                approvers: [aliceApprover],
+                originalApprovers: [aliceApprover],
+                members: [{email: CAROL_EMAIL, displayName: 'carol'}],
+            });
+        });
+
+        // When the workflow Alice is in is opened directly
+        renderEditPage({...mockRoute, params: {...mockRoute.params, memberEmail: ALICE_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it shows its own members, since saving Carol's here would move her into the wrong workflow
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(draft?.members.map((member) => member.email)).toEqual([ALICE_EMAIL]);
+        expect(draft?.memberEmail).toBe(ALICE_EMAIL);
     });
 
     it('should write deduplicated availableMembers to the approval workflow onyx state for self-approval workflow', async () => {
@@ -493,6 +543,7 @@ describe('ApprovalWorkflowBuilderEditPage', () => {
             // And the admin has added everyone to Bob's workflow
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
                 action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                policyID: POLICY_ID,
                 approvers: [bobApprover],
                 originalApprovers: [bobApprover],
                 members: [ALICE_EMAIL, bobEmail, carolEmail].map((email) => ({email, displayName: email})),
@@ -684,6 +735,7 @@ describe('ApprovalWorkflowBuilderEditPage', () => {
             await act(async () => {
                 await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
                     action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                    policyID: POLICY_ID,
                     approvers,
                     originalApprovers: [aliceApprover],
                     members: [{email: ALICE_EMAIL, displayName: 'alice'}],
@@ -865,6 +917,7 @@ describe('ApprovalWorkflowBuilderEditPage', () => {
         await act(async () => {
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
                 action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                policyID: POLICY_ID,
                 approvers: [{email: ALICE_EMAIL, displayName: 'alice'}],
                 originalApprovers: [{email: ALICE_EMAIL, displayName: 'alice'}],
                 members: [{email: BOB_EMAIL, displayName: 'bob'}],
@@ -1023,6 +1076,7 @@ describe('ApprovalWorkflowBuilderEditPage', () => {
         await act(async () => {
             await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
                 action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                policyID: POLICY_ID,
                 approvers: [
                     {email: ALICE_EMAIL, displayName: 'alice'},
                     {email: BOB_EMAIL, displayName: 'bob'},
@@ -1066,6 +1120,7 @@ describe('ApprovalWorkflowBuilderEditPage', () => {
         // Alice also approves another workflow, which is the case the hint is about.
         const workflowWithSharedApprover: ApprovalWorkflowOnyx = {
             action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+            policyID: POLICY_ID,
             approvers: [aliceApprover],
             originalApprovers: [aliceApprover],
             members: [{email: 'member@example.com', displayName: 'Member'}],

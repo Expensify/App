@@ -174,7 +174,7 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
      */
     usedApproverEmails: string[];
 
-    /** Workspace a new workflow is being created in, so opening another workspace's create page starts a new draft */
+    /** Workspace the approval workflow builder is creating or editing the workflow in, so its pages never resume another workspace's draft */
     policyID?: string;
 
     errors?: Record<string, TranslationPaths>;

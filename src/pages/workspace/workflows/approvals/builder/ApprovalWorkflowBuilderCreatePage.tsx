@@ -23,7 +23,14 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
 import {shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
-import {getWorkflowMemberEmails, hasApprovalWorkflowChanged, includesEveryWorkspaceMember, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {
+    getWorkflowMemberEmails,
+    hasApprovalWorkflowChanged,
+    includesEveryWorkspaceMember,
+    INITIAL_APPROVAL_WORKFLOW,
+    isApprovalWorkflowLockedByIntegration,
+    isNewApprovalWorkflowDraft,
+} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -71,7 +78,7 @@ function ApprovalWorkflowBuilderCreatePage({policy, isLoadingReportData = true, 
     const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         // A draft from anywhere else isn't shown here, so it has nothing to lose on this page
-        getHasUnsavedChanges: () => approvalWorkflow?.policyID === route.params.policyID && hasApprovalWorkflowChanged(approvalWorkflow, INITIAL_APPROVAL_WORKFLOW),
+        getHasUnsavedChanges: () => isNewApprovalWorkflowDraft(approvalWorkflow, route.params.policyID) && hasApprovalWorkflowChanged(approvalWorkflow, INITIAL_APPROVAL_WORKFLOW),
         shouldPromptWhenUnfocused: true,
         onConfirm: clearApprovalWorkflowAfterClose,
     });

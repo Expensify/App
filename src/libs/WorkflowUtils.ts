@@ -2376,6 +2376,11 @@ function hasApprovalWorkflowChanged(
     return getStepsKey(workflow.approvers) !== getStepsKey(initialWorkflow?.approvers ?? []) || getMemberEmailsKey(workflow.members) !== getMemberEmailsKey(initialWorkflow?.members ?? []);
 }
 
+/** Whether the draft is a new workflow being created in the workspace, rather than an edit or another workspace's draft */
+function isNewApprovalWorkflowDraft(approvalWorkflow: OnyxEntry<ApprovalWorkflowOnyx>, policyID: string | undefined): approvalWorkflow is ApprovalWorkflowOnyx {
+    return approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && approvalWorkflow.policyID === policyID;
+}
+
 /**
  * True when the policy's default workflow has rules of its own, meaning at least one rule declares itself part
  * of it through `isDefaultApprovalWorkflow`.
@@ -3057,6 +3062,7 @@ export {
     buildApproverChainFromRules,
     getApproverChainKey,
     hasApprovalWorkflowChanged,
+    isNewApprovalWorkflowDraft,
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesForSave,
     calculateApprovers,
