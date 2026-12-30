@@ -178,7 +178,7 @@ function create(context) {
         return {};
     }
     const {directory, moduleName, contractNames: possibleContracts, existingContract, hasOwnContract} = moduleInfo;
-    const contractLabel = formatContractNames(hasOwnContract ? [existingContract] : possibleContracts);
+    const contractLabel = formatContractNames(existingContract ? [existingContract] : possibleContracts);
 
     /** Whether an import source resolves to the module's contract. */
     function isContractSource(source) {

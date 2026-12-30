@@ -129,7 +129,7 @@ describe('require-platform-contract', () => {
                 filename: fixture('typed/index.native.ts'),
             },
             {
-                // Given a basename module typed with the directory's `types.ts`, When linted, Then it passes even though `index` is split too, since all its platform files share that contract
+                // Given a basename module typed with the directory's `types.ts`, When linted, Then it passes even though `index` is split too, since the contract doesn't have to be the module's own
                 code: "import type {GetImageResolution} from './types'; const getImageResolution: GetImageResolution = () => Promise.resolve({width: 0, height: 0}); export default getImageResolution;",
                 filename: fixture('directoryTypes/getImageResolution.native.ts'),
             },
@@ -307,10 +307,10 @@ describe('require-platform-contract', () => {
                 errors: [{messageId: 'missingContract', data: {file: 'useFoo.ios.ts', exportName: 'default', expected: '`useFoo.types.ts` or `types.ts`'}}],
             },
             {
-                // Given an untyped basename module next to the directory's `types.ts`, When linted, Then it is reported and names both files, since either can hold its contract
+                // Given an untyped basename module next to the directory's `types.ts`, When linted, Then it is reported and names only `types.ts`, since adding `<name>.types.ts` would break platform files already typed with it
                 code: 'export default function getImageResolution() {}',
                 filename: fixture('directoryTypes/getImageResolution.native.ts'),
-                errors: [{messageId: 'untypedExport', data: {exportName: 'default', contract: '`getImageResolution.types.ts` or `types.ts`'}}],
+                errors: [{messageId: 'untypedExport', data: {exportName: 'default', contract: '`types.ts`'}}],
             },
             {
                 // Given a basename module typed with the directory's `types.ts` although it has its own contract, When linted, Then it is reported, since platform files split between two contracts could drift
