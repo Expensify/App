@@ -309,6 +309,9 @@ type CompleteSplitBillActionParams = {
     accountIDToName?: Record<string, string>;
     /** Draft of the split chat's workspace, used when an expense report is created for a workspace that isn't saved yet. */
     policyDraft: OnyxEntry<OnyxTypes.Policy>;
+
+    /** Needed in full because the 1:1 chat is found by scanning every report for its participants, and each participant's workspace chat and IOU report are looked up by IDs only known inside the loop */
+    allReports: OnyxCollection<OnyxTypes.Report>;
 };
 
 type SplitBillActionsParams = {
@@ -1022,6 +1025,7 @@ function completeSplitBill({
     personalDetailsByLogins,
     accountIDToName,
     policyDraft,
+    allReports,
 }: CompleteSplitBillActionParams) {
     if (!reportAction) {
         return;
@@ -1112,7 +1116,7 @@ function completeSplitBill({
     // Built on first use so a split with many participants doesn't scan every report for each of them
     let oneOnOneChatsByParticipantsKey: Map<string, OnyxTypes.Report> | undefined;
     const getExistingOneOnOneChat = (accountIDs: number[]) => {
-        oneOnOneChatsByParticipantsKey ??= getChatsByParticipantsKey();
+        oneOnOneChatsByParticipantsKey ??= getChatsByParticipantsKey(allReports);
         return oneOnOneChatsByParticipantsKey.get(getParticipantsChatKey(accountIDs));
     };
     for (const participant of splitParticipants) {
@@ -1139,7 +1143,7 @@ function completeSplitBill({
         let isNewOneOnOneChatReport = false;
         if (isPolicyExpenseChat) {
             // The expense chat reportID is saved in the splits array when starting a split expense with a workspace
-            oneOnOneChatReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${participant.chatReportID}`];
+            oneOnOneChatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${participant.chatReportID}`];
         } else {
             const existingChatReport = getExistingOneOnOneChat(participant.accountID ? [participant.accountID, sessionAccountID] : []);
             isNewOneOnOneChatReport = !existingChatReport;
@@ -1151,7 +1155,7 @@ function completeSplitBill({
                 });
         }
 
-        let oneOnOneIOUReport: OneOnOneIOUReport = oneOnOneChatReport?.iouReportID ? getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReport.iouReportID}`] : null;
+        let oneOnOneIOUReport: OneOnOneIOUReport = oneOnOneChatReport?.iouReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReport.iouReportID}`] : null;
         const shouldCreateNewOneOnOneIOUReport = shouldCreateNewMoneyRequestReportReportUtils(oneOnOneIOUReport, oneOnOneChatReport, false, isASAPSubmitBetaEnabled, rules);
 
         // Generate IDs upfront so we can pass them to buildOptimisticExpenseReport for formula computation
