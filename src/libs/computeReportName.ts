@@ -152,10 +152,13 @@ import {
     isUnapprovedAction,
     wasActionTakenByCurrentUser,
 } from './ReportActionsUtils';
+import {buildReportNameFromParticipantNames, getInvoicesChatName, getPolicyExpenseChatName} from './ReportChatNameUtils';
 import {buildReportIDToNameMap, getMentionedReportIDsInReportActions} from './ReportIDToNameMapUtils';
-import {buildReportNameFromParticipantNames, getGroupChatName, getInvoiceReportName, getInvoicesChatName, getMoneyRequestReportName, getPolicyExpenseChatName} from './ReportNameUtils';
 import {isThread} from './ReportTypeAndStatus';
 import {
+    getGroupChatName,
+    getInvoiceReportName,
+    getMoneyRequestReportName,
     formatReportLastMessageText,
     getDisplayNameForParticipant,
     getInvoiceReceiverPolicyID,

@@ -49,6 +49,7 @@ import type {
     VisibleReportActions,
 } from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
+import type {SelectedParticipant} from '@src/types/onyx/NewGroupChatDraft';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';
 import type {ErrorFields, Errors, Icon, PendingAction} from '@src/types/onyx/OnyxCommon';
@@ -102,6 +103,7 @@ import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
+import getCollator from './CollatorUtils';
 import {convertToDisplayStringEnLocale} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getEnvironmentURL} from './Environment/Environment';
@@ -168,6 +170,7 @@ import {
     isInstantSubmitEnabled,
     isPaidGroupPolicyByType,
     isPerDiemEnabled,
+    isPolicyFieldListEmpty,
     isPolicyAdmin as isPolicyAdminPolicyUtils,
     isPolicyAuditor,
     isPolicyGuest,
@@ -266,11 +269,7 @@ import {
     isModifiedExpenseAction,
 } from './ReportActionsUtils';
 import {getMentionedReportIDs, hasMentionedReportIDs} from './ReportIDToNameMapUtils';
-// This cycle import is safe because ReportNameUtils was extracted from ReportUtils to separate report name computation logic.
-// The functions imported here are pure utility functions that don't create initialization-time dependencies.
-// ReportNameUtils imports helper functions from ReportUtils, and ReportUtils imports name generation functions from ReportNameUtils.
-// eslint-disable-next-line import/no-cycle
-import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportName} from './ReportNameUtils';
+import {getReportName} from './ReportNameUtils';
 import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
 import {getReportTransactions} from './ReportTransactions';
 import {
@@ -16923,7 +16922,195 @@ function canMergeReports(
     return selectedReports.every(validator);
 }
 
+/**
+ * @private
+ * This is a custom collator only for getGroupChatName function.
+ * The reason for this is that the computation of default group name should not depend on the locale.
+ * This is used to ensure that group name stays consistent across locales.
+ */
+const customCollator = getCollator(CONST.LOCALES.EN);
+
+/**
+ * Returns the report name if the report is a group chat
+ *
+ * Callers that pass a `report` must pass `pendingDeleteMemberAccountIDs` too (see pendingDeleteMemberAccountIDsSelector),
+ * otherwise members pending removal are still listed. Callers that pass `participants` instead don't need it.
+ */
+function getGroupChatName(
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    translate: LocalizedTranslate,
+    participants?: SelectedParticipant[],
+    shouldApplyLimit = false,
+    report?: OnyxEntry<Report>,
+    pendingDeleteMemberAccountIDs?: string[],
+    personalDetailsData?: Partial<PersonalDetailsList>,
+): string | undefined {
+    // If we have a report always try to get the name from the report.
+    if (report?.reportName) {
+        return report.reportName;
+    }
+
+    const pendingMemberAccountIDs = new Set(pendingDeleteMemberAccountIDs);
+    let participantAccountIDs =
+        participants?.map((participant) => participant.accountID) ??
+        Object.keys(report?.participants ?? {})
+            .map(Number)
+            .filter((accountID) => !pendingMemberAccountIDs.has(accountID.toString()));
+    const shouldAddEllipsis = participantAccountIDs.length > CONST.DISPLAY_PARTICIPANTS_LIMIT && shouldApplyLimit;
+    if (shouldApplyLimit) {
+        participantAccountIDs = participantAccountIDs.slice(0, CONST.DISPLAY_PARTICIPANTS_LIMIT);
+    }
+    const isMultipleParticipantReport = participantAccountIDs.length > 1;
+
+    if (isMultipleParticipantReport) {
+        // Resolve the translation once, not per participant.
+        const hiddenText = translate('common.hidden');
+        return participantAccountIDs
+            .map(
+                (participantAccountID, index) =>
+                    getDisplayNameForParticipant({
+                        accountID: participantAccountID,
+                        shouldUseShortForm: isMultipleParticipantReport,
+                        personalDetailsData,
+                        formatPhoneNumber,
+                        hiddenTranslation: hiddenText,
+                    }) || formatPhoneNumber(participants?.[index]?.login ?? ''),
+            )
+            .sort((first, second) => customCollator.compare(first ?? '', second ?? ''))
+            .filter(Boolean)
+            .join(', ')
+            .slice(0, CONST.REPORT_NAME_LIMIT)
+            .concat(shouldAddEllipsis ? '...' : '');
+    }
+    return translate(
+        'groupChat.defaultReportName',
+        getDisplayNameForParticipant({accountID: participantAccountIDs.at(0), personalDetailsData, formatPhoneNumber, hiddenTranslation: translate('common.hidden')}),
+    );
+}
+
+function getInvoiceReportName(
+    report: OnyxEntry<Report>,
+    linkedTransactions: Transaction[],
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
+    personalDetailsList: OnyxEntry<PersonalDetailsList>,
+    policy?: OnyxEntry<Policy>,
+    invoiceReceiverPolicy?: OnyxEntry<Policy>,
+): string {
+    // Auth names every new invoice, so the payer and amount name is only for an invoice whose stored name is empty.
+    if (report?.reportName) {
+        return report.reportName;
+    }
+
+    return getMoneyRequestReportName({
+        report,
+        policy,
+        invoiceReceiverPolicy,
+        linkedTransactions,
+        personalDetailsList,
+        translate,
+        formatPhoneNumber,
+        convertToDisplayString,
+    });
+}
+
+/**
+ * Get the invoice payer name based on its type:
+ * - Individual - a receiver display name.
+ * - Policy - a receiver policy name.
+ */
+function getInvoicePayerName(
+    report: OnyxEntry<Report>,
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    invoiceReceiverPersonalDetail: OnyxEntry<PersonalDetails> | null,
+    invoiceReceiverPolicy?: OnyxEntry<Policy>,
+): string {
+    const invoiceReceiver = report?.invoiceReceiver;
+    const isIndividual = invoiceReceiver?.type === CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL;
+
+    if (isIndividual) {
+        return temporaryGetDisplayNameOrDefault({passedPersonalDetails: invoiceReceiverPersonalDetail ?? undefined, translate, formatPhoneNumber});
+    }
+
+    return getPolicyName({report, policy: invoiceReceiverPolicy, unavailableTranslation: translate('workspace.common.unavailable')});
+}
+
+/**
+ * Get the title for an IOU or expense chat which will be showing the payer and the amount
+ */
+function getMoneyRequestReportName({
+    report,
+    policy,
+    invoiceReceiverPolicy,
+    linkedTransactions,
+    personalDetailsList,
+    translate,
+    formatPhoneNumber,
+    convertToDisplayString,
+}: {
+    report: OnyxEntry<Report>;
+    policy?: OnyxEntry<Policy>;
+    invoiceReceiverPolicy?: OnyxEntry<Policy>;
+    linkedTransactions: Transaction[];
+    personalDetailsList: OnyxEntry<PersonalDetailsList>;
+    translate: LocalizedTranslate;
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
+}): string {
+    // For expense reports with empty fieldList and empty reportName, return "New Report" (matches OldDot behavior)
+    if (isExpenseReport(report)) {
+        if (report?.reportName === '' && isPolicyFieldListEmpty(policy)) {
+            return CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME;
+        }
+    }
+
+    if (report?.reportName && isExpenseOrBillReport(report)) {
+        return report.reportName;
+    }
+
+    const moneyRequestTotal = getMoneyRequestSpendBreakdown(report).totalDisplaySpend;
+    const formattedAmount = convertToDisplayString(moneyRequestTotal, report?.currency);
+
+    let payerOrApproverName;
+    if (isExpenseOrBillReport(report)) {
+        const parentReport = getParentReport(report);
+        payerOrApproverName = getPolicyName({report: parentReport ?? report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
+    } else if (isInvoiceReport(report)) {
+        const chatReport = getReportOrDraftReport({reportID: report?.chatReportID});
+        const invoiceReceiverPersonalDetail = getInvoiceReceiverPersonalDetail(chatReport, personalDetailsList);
+        payerOrApproverName = getInvoicePayerName(chatReport, translate, formatPhoneNumber, invoiceReceiverPersonalDetail, invoiceReceiverPolicy);
+    } else {
+        payerOrApproverName = getDisplayNameForParticipant({accountID: report?.managerID, formatPhoneNumber, hiddenTranslation: translate('common.hidden')}) ?? '';
+    }
+    const payerPaidAmountMessage = translate('iou.payerPaidAmount', formattedAmount, payerOrApproverName);
+
+    if (isReportApproved({report})) {
+        return translate('iou.managerApprovedAmount', payerOrApproverName, formattedAmount);
+    }
+
+    if (report?.isWaitingOnBankAccount) {
+        return `${payerPaidAmountMessage} ${CONST.DOT_SEPARATOR} ${translate('iou.pending')}`;
+    }
+
+    if (!isSettled(report?.reportID) && hasNonReimbursableTransactions(linkedTransactions)) {
+        payerOrApproverName = getDisplayNameForParticipant({accountID: report?.ownerAccountID, formatPhoneNumber, hiddenTranslation: translate('common.hidden')}) ?? '';
+        return translate('iou.payerSpentAmount', formattedAmount, payerOrApproverName);
+    }
+
+    if (isProcessingReport(report) || isOpenExpenseReport(report) || isOpenInvoiceReport(report) || moneyRequestTotal === 0) {
+        return translate('iou.payerOwesAmount', formattedAmount, payerOrApproverName);
+    }
+
+    return payerPaidAmountMessage;
+}
+
 export {
+    getGroupChatName,
+    getInvoicePayerName,
+    getInvoiceReportName,
+    getMoneyRequestReportName,
     shouldReportActionBeVisible,
     isReportActionVisible,
     isReportActionVisibleAsLastAction,
