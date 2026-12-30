@@ -12,7 +12,8 @@ import * as APIActions from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportActionHtml, getReportActionText, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {buildOptimisticIOUReport, buildOptimisticIOUReportAction} from '@libs/ReportUtils';
+import {buildOptimisticIOUReport, buildOptimisticIOUReportAction, canMergeReports} from '@libs/ReportUtils';
+import {isSearchReportWaitingOnBankAccount} from '@libs/SearchUIUtils';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -25,6 +26,7 @@ import ROUTES from '@src/ROUTES';
 import type {BankAccountList, IntroSelected, Policy, Report, TransactionViolation} from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions, ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
+import type {SearchReport, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type Transaction from '@src/types/onyx/Transaction';
 import type {TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
 import type WiseQuote from '@src/types/onyx/WiseQuote';
@@ -3233,6 +3235,53 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 expect(optimisticPreview?.childStatusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
             },
         );
+
+        it.each([true, false])('restores cached Search eligibility during offline cancellation (request succeeds: %s)', async (succeeds) => {
+            // Given two approved reports in one workspace, only the pending payment blocks a merge
+            const policy = {...createRandomPolicy(101), role: CONST.POLICY.ROLE.ADMIN, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, type: CONST.POLICY.TYPE.CORPORATE};
+            const report: Report = {
+                reportID: '4200',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                managerID: CARLOS_ACCOUNT_ID,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                total: -4200,
+                currency: CONST.CURRENCY.USD,
+                canCancelReimbursement: true,
+            };
+            const otherReport = {...report, reportID: '3100', total: -3100};
+            const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
+            const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}4200` as const;
+            const waitingReport: SearchReport = {...report, isWaitingOnBankAccount: true};
+            const data: SearchResultDataType = {};
+            data[reportKey] = waitingReport;
+            data[`${ONYXKEYS.COLLECTION.REPORT}${otherReport.reportID}`] = otherReport;
+            await Onyx.set(snapshotKey, {search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}, data});
+            await Onyx.set(reportKey, report);
+            const canMerge = (snapshot: SearchResultDataType) =>
+                canMergeReports([otherReport, snapshot[reportKey]], CARLOS_ACCOUNT_ID, undefined, undefined, undefined, undefined, policy, snapshot);
+            expect(canMerge(data)).toBe(false);
+
+            // When the admin cancels before the server can refresh Search
+            mockFetch.pause?.();
+            cancelPayment(report, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined, true);
+            await waitForBatchedUpdates();
+            const optimistic = await getOnyxValue(snapshotKey);
+
+            // Then Search allows Pay and merging immediately and restores the restrictions only if cancellation fails
+            if (!succeeds) {
+                mockFetch.fail?.();
+            }
+            await mockFetch.resume?.();
+            await waitForBatchedUpdates();
+            const settled = await getOnyxValue(snapshotKey);
+            expect(isSearchReportWaitingOnBankAccount(optimistic?.data, report.reportID)).toBe(false);
+            expect(canMerge(optimistic?.data ?? {})).toBe(true);
+            expect(isSearchReportWaitingOnBankAccount(settled?.data, report.reportID)).toBe(!succeeds);
+            expect(canMerge(settled?.data ?? {})).toBe(succeeds);
+        });
 
         it('clears canCancelReimbursement optimistically and restores it when the cancellation fails', async () => {
             const adminEmail = 'admin3@expensifail.com';

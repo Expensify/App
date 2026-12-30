@@ -57,6 +57,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {OnyxData} from '@src/types/onyx/Request';
+import type {SearchReport} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -616,6 +617,12 @@ function getPayMoneyRequestParams({
     };
 }
 
+// Onyx mirrors report fields into cached Search results. Clearing the live name value pair alone leaves the snapshot blocking Pay and Merge reports.
+// Keep the snapshot flag present as false so a rollback or a later payment can update it again.
+function getCancellationReportFields(isCancelledIOU: boolean, wasWaiting: boolean): Pick<SearchReport, 'isCancelledIOU' | 'isWaitingOnBankAccount'> {
+    return {isCancelledIOU, isWaitingOnBankAccount: !isCancelledIOU && wasWaiting};
+}
+
 /** Clear the waiting flag on cancellation and restore its previous value if the request fails. */
 function buildWaitingOnBankAccountUpdate(reportID: string, value: boolean | null): OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS> {
     return {
@@ -653,7 +660,7 @@ function cancelSendMoneyPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
             value: {
-                isCancelledIOU: true,
+                ...getCancellationReportFields(true, !!waitingOnEmployeeBankAccount),
                 // These reports belong to the sender's personal policy, which approves optionally, so cancelling
                 // returns the report to submitted and closed rather than approved.
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
@@ -692,7 +699,7 @@ function cancelSendMoneyPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
             value: {
-                isCancelledIOU: false,
+                ...getCancellationReportFields(false, !!waitingOnEmployeeBankAccount),
                 stateNum: iouReport.stateNum,
                 statusNum: iouReport.statusNum,
             },
@@ -834,7 +841,7 @@ function cancelPayment(
                 lastMessageHtml: getReportActionHtml(optimisticReportAction),
                 stateNum,
                 statusNum,
-                isCancelledIOU: true,
+                ...getCancellationReportFields(true, !!waitingOnEmployeeBankAccount),
                 nextStep: optimisticNextStep,
                 pendingFields: {
                     reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -898,7 +905,7 @@ function cancelPayment(
                 stateNum: expenseReport.stateNum,
                 statusNum: expenseReport.statusNum,
                 canCancelReimbursement: expenseReport.canCancelReimbursement,
-                isCancelledIOU: false,
+                ...getCancellationReportFields(false, !!waitingOnEmployeeBankAccount),
                 nextStep: expenseReport.nextStep ?? null,
                 pendingFields: {
                     reimbursed: null,
