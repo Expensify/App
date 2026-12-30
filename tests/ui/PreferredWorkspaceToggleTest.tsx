@@ -184,4 +184,24 @@ describe('PreferredWorkspaceToggle', () => {
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
+
+    it('keeps the no workspaces message when the admin has no workspace', async () => {
+        // Given a group with strict rules on and no admin workspace
+        await seedGroup();
+        const {unmount} = renderToggle();
+        await waitForBatchedUpdatesWithAct();
+        await waitFor(() => {
+            expect(screen.getByRole(CONST.ROLE.SWITCH).props.accessibilityLabel).toContain(getLockedSuffix());
+        });
+
+        // When the admin presses the locked toggle
+        fireEvent.press(screen.getByRole(CONST.ROLE.SWITCH));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the modal shows the no workspaces message, since that is the reason the toggle is locked and strict rules are not
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: TestHelper.translateLocal('domain.groups.noWorkspacesMessage')}));
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 });
