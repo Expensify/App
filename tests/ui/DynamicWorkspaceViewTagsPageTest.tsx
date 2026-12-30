@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import {act, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -15,6 +15,8 @@ import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigati
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import DynamicWorkspaceViewTagsPage from '@pages/workspace/tags/DynamicWorkspaceViewTagsPage';
+
+import * as TagActions from '@userActions/Policy/Tag';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -106,7 +108,7 @@ describe('DynamicWorkspaceViewTagsPage', () => {
         await act(async () => {
             await Onyx.clear();
         });
-        jest.clearAllMocks();
+        jest.restoreAllMocks();
     });
 
     it('shows the tags of the list at the given orderWeight when another list has the same name', async () => {
@@ -135,5 +137,74 @@ describe('DynamicWorkspaceViewTagsPage', () => {
 
         unmount();
         await waitForBatchedUpdatesWithAct();
+    });
+
+    describe('custom tag name', () => {
+        /** Opens the tag list at orderWeight 0 ("Clients") of a workspace with three tag lists */
+        const openClientsTagList = async () => {
+            await TestHelper.signInWithTestUser();
+            const policy = {
+                ...LHNTestUtils.getFakePolicy(),
+                role: CONST.POLICY.ROLE.ADMIN,
+                areTagsEnabled: true,
+                hasMultipleTagLists: true,
+            };
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`, tagListsWithDuplicateNames);
+            });
+            renderPage({policyID: policy.id, orderWeight: 0});
+            await waitForBatchedUpdatesWithAct();
+            return {policy, nameLabel: TestHelper.translateLocal('workspace.tags.customTagName')};
+        };
+
+        const typeAndLeave = async (label: string, text: string) => {
+            const input = screen.getByLabelText(label);
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, text);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('shows the name of the tag list as an input and renames the list when the input is left', async () => {
+            // Given a tag list, whose name is an input on the list's own page instead of a row that opens a page
+            const renamePolicyTagList = jest.spyOn(TagActions, 'renamePolicyTagList').mockImplementation(jest.fn());
+            const {policy, nameLabel} = await openClientsTagList();
+            expect(screen.getByLabelText(nameLabel).props.value).toBe('Clients');
+
+            // When a new name is typed, with spaces around it, and the input is left
+            await typeAndLeave(nameLabel, '  Customers ');
+
+            // Then the list is renamed to the trimmed name, through the write the name page used
+            expect(renamePolicyTagList).toHaveBeenCalledTimes(1);
+            expect(renamePolicyTagList).toHaveBeenCalledWith(policy.id, {oldName: 'Clients', newName: 'Customers'}, expect.anything(), 0, expect.anything());
+        });
+
+        it('shows an error instead of renaming the list to a name or key another list has', async () => {
+            // Given a workspace with a "Sub-projects" list stored under the key "Sub-projects_2"
+            const renamePolicyTagList = jest.spyOn(TagActions, 'renamePolicyTagList').mockImplementation(jest.fn());
+            const {nameLabel} = await openClientsTagList();
+
+            // When the Clients list is renamed to that key
+            await typeAndLeave(nameLabel, 'Sub-projects_2');
+
+            // Then nothing is saved and the field says why, because the rename would write the list over the other one
+            expect(renamePolicyTagList).not.toHaveBeenCalled();
+            expect(screen.getByText(TestHelper.translateLocal('workspace.tags.existingTagError'))).toBeOnTheScreen();
+            expect(screen.getByLabelText(nameLabel).props.value).toBe('Sub-projects_2');
+        });
+
+        it('shows an error instead of saving an empty list name', async () => {
+            // Given the page of a tag list
+            const renamePolicyTagList = jest.spyOn(TagActions, 'renamePolicyTagList').mockImplementation(jest.fn());
+            const {nameLabel} = await openClientsTagList();
+
+            // When the name is cleared and the input is left
+            await typeAndLeave(nameLabel, '   ');
+
+            // Then nothing is saved and the field asks for a name, since a tag list cannot go without one
+            expect(renamePolicyTagList).not.toHaveBeenCalled();
+            expect(screen.getByText(TestHelper.translateLocal('common.error.fieldRequired'))).toBeOnTheScreen();
+        });
     });
 });

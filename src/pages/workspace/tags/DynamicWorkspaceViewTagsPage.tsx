@@ -2,9 +2,9 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import SaveOnBlurTextInput from '@components/SaveOnBlurTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {WorkspaceTagTableRowData} from '@components/Tables/WorkspaceTagsTable';
 import WorkspaceViewTagsTable from '@components/Tables/WorkspaceViewTagsTable';
@@ -22,13 +22,21 @@ import usePolicyData from '@hooks/usePolicyData';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
-import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useSearchBackPress from '@hooks/useSearchBackPress';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {clearPolicyTagErrors, clearPolicyTagListErrors, deletePolicyTags, openPolicyTagsPage, setPolicyTagsRequired, setWorkspaceTagEnabled} from '@libs/actions/Policy/Tag';
+import {
+    clearPolicyTagErrors,
+    clearPolicyTagListErrors,
+    deletePolicyTags,
+    openPolicyTagsPage,
+    renamePolicyTagList,
+    setPolicyTagsRequired,
+    setWorkspaceTagEnabled,
+} from '@libs/actions/Policy/Tag';
+import containsHtmlTag from '@libs/containsHtmlTag';
 import appendParentTagsFilter from '@libs/Navigation/helpers/dynamicRoutesUtils/appendParentTagsFilter';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -41,6 +49,7 @@ import {
     hasDependentTags as hasDependentTagsPolicyUtils,
     isMultiLevelTags as isMultiLevelTagsPolicyUtils,
 } from '@libs/PolicyUtils';
+import StringUtils from '@libs/StringUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
@@ -72,7 +81,6 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
     const {isSmallScreenWidth} = useResponsiveLayout();
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
     const styles = useThemeStyles();
-    const buildDynamicRoute = useScreenBoundDynamicRoute();
     const {pageGutter} = useLayoutSpacing();
     const icons = useMemoizedLazyExpensifyIcons(['Close', 'Checkmark', 'Trashcan']);
     const {translate} = useLocalize();
@@ -301,16 +309,27 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
         setPolicyTagsRequired(policyData, false, orderWeight, isVendorMatchingBetaEnabled);
     }
 
-    const editTagRoute = isQuickSettingsFlow
-        ? buildDynamicRoute(DYNAMIC_ROUTES.SETTINGS_TAGS_EDIT.getRoute(currentPolicyTag?.orderWeight ?? 0))
-        : buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_EDIT_TAGS.getRoute(currentPolicyTag?.orderWeight ?? 0));
+    // The list name is a single-line value, so it is validated and saved with any pasted line breaks turned into spaces.
+    const getTagListNameToSave = (typedName: string) => StringUtils.lineBreaksToSpaces(typedName).trim();
 
-    const navigateToEditTag = () => {
-        if (!canWriteTags) {
-            return;
+    const getTagListNameErrorText = (newName: string) => {
+        if (!newName) {
+            return translate('common.error.fieldRequired');
         }
+        // The name page checked for HTML tags strictly, which also catches angle brackets around other characters.
+        if (containsHtmlTag(newName, true)) {
+            return translate('common.error.invalidCharacter');
+        }
+        if (newName === '0') {
+            return translate('workspace.tags.invalidTagNameError');
+        }
+        // A tag list's Onyx key can differ from its name (e.g. "Sub-projects_2"), and renaming writes the list to the new name as its key, so check keys too
+        const isNameTaken = Object.entries(policyTags ?? {}).some(([key, tagList]) => tagList.orderWeight !== orderWeight && (tagList.name === newName || key === newName));
+        return isNameTaken ? translate('workspace.tags.existingTagError') : undefined;
+    };
 
-        Navigation.navigate(editTagRoute);
+    const renameTagList = (newName: string) => {
+        renamePolicyTagList(policyID, {oldName: currentPolicyTag.name, newName}, policyTags, orderWeight, getReviewWorkspaceSettingsTaskCompletion());
     };
 
     const selectionModeHeader = isMobileSelectionModeEnabled && isSmallScreenWidth;
@@ -331,13 +350,16 @@ function DynamicWorkspaceViewTagsPage({route}: DynamicWorkspaceViewTagsProps) {
                 pendingAction={currentPolicyTag.pendingAction}
                 errorRowStyles={styles.mh5}
             >
-                <View style={styles.mb5}>
-                    <MenuItemField
-                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.VIEW_TAGS_LIST_NAME}
-                        name={translate(`workspace.tags.customTagName`)}
+                <View style={[pageGutter, styles.mb5]}>
+                    <SaveOnBlurTextInput
+                        label={translate('workspace.tags.customTagName')}
+                        accessibilityLabel={translate('workspace.tags.customTagName')}
                         value={getCleanedTagName(currentPolicyTag.name)}
-                        onPress={canWriteTags ? navigateToEditTag : undefined}
-                        linkRoute={editTagRoute}
+                        onSave={renameTagList}
+                        getValueToSave={getTagListNameToSave}
+                        getErrorMessage={getTagListNameErrorText}
+                        disabled={!canWriteTags}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.VIEW_TAGS_LIST_NAME}
                     />
                 </View>
             </OfflineWithFeedback>
