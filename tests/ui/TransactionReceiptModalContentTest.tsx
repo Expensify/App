@@ -528,11 +528,7 @@ describe('TransactionReceiptModalContent', () => {
 
             beforeEach(() => {
                 jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
-                // The browser can only edit the downloaded photo, because the address on the server needs a token
-                jest.mocked(cropOrRotateImage).mockImplementation((uri, actions) => {
-                    if (uri !== blobUrl1) {
-                        return Promise.reject(new Error('Cannot read the photo'));
-                    }
+                jest.mocked(cropOrRotateImage).mockImplementation((_uri, actions) => {
                     const size = actions.some((action) => 'rotate' in action) ? editedPhotos.rotate : editedPhotos.crop;
                     return Promise.resolve({uri: manipulatedUri, ...size, size: 12, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
                 });

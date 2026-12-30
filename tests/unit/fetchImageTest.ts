@@ -126,22 +126,22 @@ describe('fetchImage', () => {
             });
         });
 
-        describe('with a copy that the viewer saved', () => {
-            const savedPhoto = new Blob(['the saved photo']);
-            const serverPhoto = new Blob(['the photo from the server']);
-            const photoAddresses = new Map<Blob | MediaSource, string>([
-                [savedPhoto, 'blob:saved-photo'],
-                [serverPhoto, 'blob:server-photo'],
+        describe('with a copy saved in the browser', () => {
+            const savedImage = new Blob(['the saved image']);
+            const serverImage = new Blob(['the image from the server']);
+            const imageAddresses = new Map<Blob | MediaSource, string>([
+                [savedImage, 'blob:saved-image'],
+                [serverImage, 'blob:server-image'],
             ]);
             const createSavedCopy = (contentType: string, content: Blob) => createMock<Response>({headers: {get: () => contentType}, blob: () => Promise.resolve(content)});
-            const server = jest.fn(() => Promise.resolve(createMock<Response>({ok: true, blob: () => Promise.resolve(serverPhoto)})));
+            const server = jest.fn(() => Promise.resolve(createMock<Response>({ok: true, blob: () => Promise.resolve(serverImage)})));
             let savedCopy: Response | undefined;
 
             beforeEach(() => {
                 server.mockClear();
                 global.fetch = server;
-                jest.spyOn(URL, 'createObjectURL').mockImplementation((photo) => photoAddresses.get(photo) ?? 'blob:unknown-photo');
-                // The browser only finds a copy under the address and the cache name that the viewer saved it with
+                jest.spyOn(URL, 'createObjectURL').mockImplementation((image) => imageAddresses.get(image) ?? 'blob:unknown-image');
+                // The browser only finds a copy under the address and the cache name it was saved with
                 const match = (url: string, {cacheName}: {cacheName: string}) => Promise.resolve(url === RECEIPT_URL && cacheName === CONST.CACHE_NAME.AUTH_IMAGES ? savedCopy : undefined);
                 Object.defineProperty(window, 'caches', {configurable: true, value: {match}});
             });
@@ -152,15 +152,15 @@ describe('fetchImage', () => {
             });
 
             it('uses the saved copy instead of asking the server', async () => {
-                // Given a receipt photo that the viewer already showed and saved
+                // Given an image that is already saved in the browser
                 const webFetchImage = loadWebFetchImage();
-                savedCopy = createSavedCopy('image/jpeg', savedPhoto);
+                savedCopy = createSavedCopy('image/jpeg', savedImage);
 
-                // When it is needed for an edit
-                const photo = await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
+                // When it is fetched
+                const image = await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
 
-                // Then the edit gets the saved photo, and no request reaches the server
-                expect(photo).toBe('blob:saved-photo');
+                // Then the saved image is returned, and no request reaches the server
+                expect(image).toBe('blob:saved-image');
                 expect(server).not.toHaveBeenCalled();
             });
 
@@ -168,16 +168,16 @@ describe('fetchImage', () => {
                 ['is not an image', createSavedCopy('text/html', new Blob(['error page']))],
                 ['is empty', createSavedCopy('image/jpeg', new Blob())],
                 ['is missing', undefined],
-            ])('gets the photo from the server when the copy %s', async (_reason, unusableCopy) => {
-                // Given no saved copy that can be edited
+            ])('gets the image from the server when the copy %s', async (_reason, unusableCopy) => {
+                // Given no usable saved copy
                 const webFetchImage = loadWebFetchImage();
                 savedCopy = unusableCopy;
 
-                // When the photo is needed for an edit
-                const photo = await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
+                // When the image is fetched
+                const image = await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
 
-                // Then the edit gets the photo from the server
-                expect(photo).toBe('blob:server-photo');
+                // Then the image from the server is returned
+                expect(image).toBe('blob:server-image');
             });
         });
 
