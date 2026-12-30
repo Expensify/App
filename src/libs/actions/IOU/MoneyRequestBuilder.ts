@@ -249,6 +249,8 @@ type MoneyRequestInformationParams = {
     participantParams: RequestMoneyParticipantParams;
     policyParams?: BasePolicyParams;
     moneyRequestReportID?: string;
+    /** Caller-loaded destination used only before the IOU report collection initializes, not carried batch state. */
+    moneyRequestReport?: OnyxEntry<OnyxTypes.Report>;
     existingTransactionID?: string;
     optimisticTransactionID?: string;
     existingTransaction?: OnyxEntry<OnyxTypes.Transaction>;
@@ -1377,6 +1379,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         existingTransactionID,
         optimisticTransactionID: providedOptimisticTransactionID,
         moneyRequestReportID = '',
+        moneyRequestReport,
         retryParams,
         newReportTotal,
         newReimbursableTotal,
@@ -1509,11 +1512,14 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
 
     // STEP 2: Get the Expense/IOU report. If the existingIOUReport or moneyRequestReportID has been provided, we want to add the transaction to this specific report.
     // If no such reportID has been provided, let's use the chatReport.iouReportID property. In case that is not present, build a new optimistic Expense/IOU report.
+    // Native lazy loading can reach this builder before the IOU subscription delivers its first collection.
+    // Once initialized, the collection must remain authoritative, including missing or deleted reports.
+    const fallbackMoneyRequestReport = allReports === undefined && moneyRequestReport?.reportID === moneyRequestReportID ? moneyRequestReport : undefined;
     let iouReport: OnyxInputValue<OnyxTypes.Report> = null;
     if (existingIOUReport) {
         iouReport = existingIOUReport;
     } else if (moneyRequestReportID) {
-        iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReportID}`] ?? null;
+        iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReportID}`] ?? fallbackMoneyRequestReport ?? null;
     } else if (!allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`]?.errorFields?.createChat) {
         iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
 
@@ -1527,8 +1533,11 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
     const shouldCreateNewMoneyRequestReport = isSplitExpense
         ? false
         : shouldCreateNewMoneyRequestReportReportUtils(iouReport, chatReport, isScanRequest, isASAPSubmitBetaEnabled, rules, action, !!moneyRequestReportID);
-    // Read from Onyx rather than using iouReport, which can be the previous batch item's in-memory report that Onyx doesn't have yet
-    const previousIOUReport = shouldCreateNewMoneyRequestReport ? undefined : allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`];
+    // Do not snapshot iouReport: it can contain earlier batch items that Onyx doesn't have yet.
+    // The matching caller-loaded report preserves rollback during the same initial subscription delay.
+    const previousIOUReport = shouldCreateNewMoneyRequestReport
+        ? undefined
+        : (allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`] ?? (fallbackMoneyRequestReport?.reportID === iouReport?.reportID ? fallbackMoneyRequestReport : undefined));
 
     // Generate IDs upfront so we can pass them to buildOptimisticExpenseReport for formula computation
     const optimisticTransactionID = existingTransactionID ?? providedOptimisticTransactionID ?? rand64();

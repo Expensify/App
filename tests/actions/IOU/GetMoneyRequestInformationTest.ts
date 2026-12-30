@@ -1,3 +1,4 @@
+import * as IOU from '@libs/actions/IOU';
 import {getMoneyRequestInformation} from '@libs/actions/IOU/MoneyRequestBuilder';
 import type {NewTransactionFlagScope} from '@libs/actions/IOU/PendingNewTransactions';
 import {isRecord} from '@libs/ObjectUtils';
@@ -97,6 +98,124 @@ describe('getMoneyRequestInformation', () => {
     beforeEach(async () => {
         await Onyx.clear();
         await waitForBatchedUpdates();
+    });
+
+    describe('cold-cache explicit destination', () => {
+        const destination: Report = {
+            reportID: 'cold-cache-destination',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: POLICY_ID,
+            chatReportID: CHAT_REPORT_ID,
+            ownerAccountID: PAYEE_ACCOUNT_ID,
+            managerID: PAYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            currency: 'USD',
+            total: -5000,
+            nonReimbursableTotal: 0,
+        };
+        let reportsSpy: jest.SpyInstance<ReturnType<typeof IOU.getAllReports>>;
+
+        beforeEach(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: PAYEE_ACCOUNT_ID, email: 'payee@example.com'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {id: POLICY_ID, type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.USER});
+            await waitForBatchedUpdates();
+            reportsSpy = jest.spyOn(IOU, 'getAllReports').mockReturnValue(undefined);
+        });
+
+        afterEach(() => reportsSpy.mockRestore());
+
+        function buildRequest(overrides: Partial<Parameters<typeof getMoneyRequestInformation>[0]> = {}) {
+            return getMoneyRequestInformation({
+                ...baseParams,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                moneyRequestReportID: destination.reportID,
+                moneyRequestReport: destination,
+                ...overrides,
+            });
+        }
+
+        it('reuses the loaded report and preserves its pre-update rollback snapshot before the collection initializes', () => {
+            // Given a form holding an existing report before the IOU subscription delivers its first value
+            // When a new expense is prepared for that explicit destination
+            const result = buildRequest();
+
+            // Then both optimistic records target it, and rollback retains the original rather than the updated totals
+            expect(result.iouReport.reportID).toBe(destination.reportID);
+            expect(result.transaction.reportID).toBe(destination.reportID);
+            expect(result.iouReport.total).toBe(-6000);
+            expect(result.previousIOUReport).toBe(destination);
+            expect(destination.total).toBe(-5000);
+        });
+
+        it.each([{}, {[`${ONYXKEYS.COLLECTION.REPORT}${destination.reportID}`]: undefined}])('does not revive a missing report from an initialized collection (%p)', (collection) => {
+            // Given an initialized collection that no longer contains the form's destination
+            reportsSpy.mockReturnValue(collection);
+
+            // When the stale form is submitted
+            const result = buildRequest();
+
+            // Then it follows normal new-report selection, without treating the stale form as a rollback snapshot
+            expect(result.iouReport.reportID).not.toBe(destination.reportID);
+            expect(result.previousIOUReport).toBeUndefined();
+        });
+
+        it('prefers the current cached report over the form snapshot', () => {
+            // Given a newer cached total than the one the form originally received
+            const cachedReport = {...destination, total: -8000};
+            reportsSpy.mockReturnValue({[`${ONYXKEYS.COLLECTION.REPORT}${destination.reportID}`]: cachedReport});
+
+            // When another expense is prepared
+            const result = buildRequest();
+
+            // Then the cached total and rollback snapshot win
+            expect(result.iouReport.total).toBe(-9000);
+            expect(result.previousIOUReport).toBe(cachedReport);
+        });
+
+        it('rejects a fallback with a different destination ID', () => {
+            // Given a loaded report that does not match the explicit target
+            // When the target cannot be looked up during startup
+            const result = buildRequest({moneyRequestReportID: 'another-destination'});
+
+            // Then the unrelated form report is neither updated nor retained for rollback
+            expect(result.iouReport.reportID).not.toBe(destination.reportID);
+            expect(result.previousIOUReport).toBeUndefined();
+        });
+
+        it('still checks whether the loaded report can accept an expense', () => {
+            // Given a caller-loaded report owned by somebody else
+            // When it is selected during startup
+            const result = buildRequest({moneyRequestReport: {...destination, ownerAccountID: PAYER_ACCOUNT_ID}});
+
+            // Then the fallback does not bypass eligibility
+            expect(result.iouReport.reportID).not.toBe(destination.reportID);
+            expect(result.previousIOUReport).toBeUndefined();
+        });
+
+        it('keeps carried batch state separate from the original rollback snapshot', () => {
+            // Given an earlier batch item has already changed the working total but has not flushed to Onyx
+            const carriedReport = {...destination, total: -7000};
+
+            // When the next item is prepared with both reports available
+            const result = buildRequest({existingIOUReport: carriedReport});
+
+            // Then the carried total wins, but rollback still uses the original persisted report
+            expect(result.iouReport.total).toBe(-8000);
+            expect(result.previousIOUReport).toBe(destination);
+        });
+
+        it('does not retain a caller snapshot for a different newly created batch report', () => {
+            // Given an earlier item selected a different optimistic destination
+            const carriedReport = {...destination, reportID: 'new-batch-report'};
+
+            // When the batch continues while the collection is still cold
+            const result = buildRequest({existingIOUReport: carriedReport});
+
+            // Then rollback must not restore the unrelated source report into the new report's key
+            expect(result.iouReport.reportID).toBe(carriedReport.reportID);
+            expect(result.previousIOUReport).toBeUndefined();
+        });
     });
 
     describe('optimistic recently used tags', () => {

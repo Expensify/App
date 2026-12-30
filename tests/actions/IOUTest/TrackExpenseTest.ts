@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import type {RenderAPI} from '@testing-library/react-native';
 
+import * as IOU from '@libs/actions/IOU';
 import {
     commitTrackExpense,
     convertBulkTrackedExpensesToIOU,
@@ -2678,6 +2679,44 @@ describe('actions/IOU/TrackExpense', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${policyExpenseChat.reportID}`, policyExpenseChat);
                 await waitForBatchedUpdates();
+            });
+
+            it('keeps the form destination when planning track with a cold-cache report collection', async () => {
+                // Given an eligible report held by the form before the IOU subscription initializes
+                const report: Report = {
+                    reportID: 'cold-track-report',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    chatReportID: policyExpenseChat.reportID,
+                    policyID: policy.id,
+                    ownerAccountID: RORY_ACCOUNT_ID,
+                    managerID: RORY_ACCOUNT_ID,
+                    currency: 'USD',
+                    total: -1000,
+                    nonReimbursableTotal: -1000,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                };
+                await Onyx.set(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.USER});
+                await waitForBatchedUpdates();
+                const reportsSpy = jest.spyOn(IOU, 'getAllReports').mockReturnValue(undefined);
+                try {
+                    // When a tracked expense is planned into that report
+                    const plan = planTrackExpense({
+                        ...getDefaultTrackExpenseParams(report),
+                        participantParams: {payeeEmail: RORY_EMAIL, payeeAccountID: RORY_ACCOUNT_ID, participant: {reportID: policyExpenseChat.reportID, isPolicyExpenseChat: true}},
+                        policyParams: {policy},
+                    });
+
+                    // Then its optimistic transaction is written to the explicit source report
+                    expect(plan?.write.onyxData.optimisticData).toEqual(
+                        expect.arrayContaining([
+                            expect.objectContaining({key: `${ONYXKEYS.COLLECTION.TRANSACTION}${plan?.transactionID}`, value: expect.objectContaining({reportID: report.reportID})}),
+                        ]),
+                    );
+                } finally {
+                    reportsSpy.mockRestore();
+                }
             });
 
             it('writes nothing while planning, and writes the expense at the planned transaction ID once the plan is committed', async () => {
