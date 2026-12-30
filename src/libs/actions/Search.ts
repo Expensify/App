@@ -669,7 +669,11 @@ function getSearchApproveOnyxData(hash: number, reportID: string, currentSearchK
 // An unapproved report goes back to submitted, so it no longer belongs in the lists of reports waiting to be paid or exported.
 // Search rows render from the snapshot, so a report shown there is moved to submitted too, which keeps the row and its actions current while the request is queued offline.
 function getSearchUnapproveOnyxData(hash: number, reportID: string, snapshotReport: OnyxEntry<Report>, currentSearchKey?: SearchKey): AdditionalPayOnyxData {
-    const searchActionOnyxData = getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT]);
+    const searchActionOnyxData = getSearchActionOnyxData(hash, reportID, currentSearchKey, [
+        CONST.SEARCH.SEARCH_KEYS.PAY,
+        CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+        CONST.SEARCH.SEARCH_KEYS.EXPORT,
+    ]);
     if (!snapshotReport) {
         return searchActionOnyxData;
     }

@@ -5,7 +5,7 @@
  */
 import type {SearchFooterTotal} from '@components/Search/types';
 
-import {isBillReimbursementPending, isBillReport} from '@libs/BillUtils';
+import {isBillInPayableApprovalState, isBillReimbursementPending, isBillReport} from '@libs/BillUtils';
 import {isInvoiceReport, isProcessingReport, isSettled} from '@libs/ReportTypeAndStatus';
 import type {ReportKey, SearchKey} from '@libs/SearchKeyUtils';
 import {isReportEntry} from '@libs/SearchKeyUtils';
@@ -61,10 +61,30 @@ function getSnapshotBillReportKeys(data: SearchResults['data'] | undefined): Rep
     return reportKeys;
 }
 
+function isBillPayableFromState(state: OnyxStateView, report: Report, login: string): boolean {
+    const policy = report.policyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`] : undefined;
+    const billReportNameValuePairs = state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
+    const linkedInvoiceID = billReportNameValuePairs?.invoiceID ? String(billReportNameValuePairs.invoiceID) : undefined;
+    const linkedInvoice = linkedInvoiceID ? state[`${ONYXKEYS.COLLECTION.REPORT}${linkedInvoiceID}`] : undefined;
+    const linkedInvoiceNameValuePairs = linkedInvoiceID ? state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${linkedInvoiceID}`] : undefined;
+    const linkedInvoicePolicy = linkedInvoice?.policyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${linkedInvoice.policyID}`] : undefined;
+    return isPayableBillTodoReport({
+        report,
+        policy,
+        login,
+        billReportNameValuePairs,
+        linkedInvoice,
+        linkedInvoiceNameValuePairs,
+        linkedInvoicePolicy,
+    });
+}
+
 function hasReportLeftBillTodo(
     searchKey: typeof CONST.SEARCH.SEARCH_KEYS.BILLS_PAY | typeof CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+    state: OnyxStateView,
     liveReport: OnyxEntry<Report>,
     accountID: number,
+    login: string,
 ): boolean {
     // Reports absent from live Onyx (such as snapshot-only standalone invoices) stay visible.
     if (!liveReport) {
@@ -72,7 +92,18 @@ function hasReportLeftBillTodo(
     }
 
     if (searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_PAY) {
-        return isSettled(liveReport) || isBillReimbursementPending(liveReport);
+        if (isSettled(liveReport) || isBillReimbursementPending(liveReport)) {
+            return true;
+        }
+        if (!isBillReport(liveReport)) {
+            return false;
+        }
+        const policy = liveReport.policyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${liveReport.policyID}`] : undefined;
+        if (policy && login) {
+            return !isBillPayableFromState(state, liveReport, login);
+        }
+        // When policy or login is not hydrated, still drop bills that moved out of a payable approval state (for example unapproved offline).
+        return !isBillInPayableApprovalState(liveReport, policy);
     }
 
     return !isProcessingReport(liveReport) || (accountID !== CONST.DEFAULT_NUMBER_ID && liveReport.managerID !== accountID);
@@ -271,10 +302,11 @@ function useReconciledBillTodoSnapshot(
 
         const accountID =
             searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE || shouldCheckLocalPayableBills ? (state[ONYXKEYS.SESSION]?.accountID ?? CONST.DEFAULT_NUMBER_ID) : CONST.DEFAULT_NUMBER_ID;
+        const login = searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_PAY ? (currentUserLogin ?? state[ONYXKEYS.SESSION]?.email ?? '') : '';
         const removed: string[] = [];
 
         for (const reportKey of snapshotReportKeys) {
-            if (hasReportLeftBillTodo(searchKey, state[reportKey], accountID)) {
+            if (hasReportLeftBillTodo(searchKey, state, state[reportKey], accountID, login)) {
                 removed.push(reportKey.slice(ONYXKEYS.COLLECTION.REPORT.length));
             }
         }
@@ -282,7 +314,6 @@ function useReconciledBillTodoSnapshot(
         const added: string[] = [];
         if (shouldCheckLocalPayableBills) {
             const snapshotReportKeySet = new Set<string>(snapshotReportKeys);
-            const login = currentUserLogin ?? state[ONYXKEYS.SESSION]?.email ?? '';
             const allReports = state[ONYXKEYS.COLLECTION.REPORT];
 
             for (const report of Object.values(allReports ?? {})) {
@@ -297,23 +328,7 @@ function useReconciledBillTodoSnapshot(
                 if (hasMoreResults && !report.pendingFields?.nextStep && !report.pendingFields?.createReport) {
                     continue;
                 }
-                const policy = report.policyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`] : undefined;
-                const billReportNameValuePairs = state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
-                const linkedInvoiceID = billReportNameValuePairs?.invoiceID ? String(billReportNameValuePairs.invoiceID) : undefined;
-                const linkedInvoice = linkedInvoiceID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${linkedInvoiceID}`] : undefined;
-                const linkedInvoiceNameValuePairs = linkedInvoiceID ? state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${linkedInvoiceID}`] : undefined;
-                const linkedInvoicePolicy = linkedInvoice?.policyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${linkedInvoice.policyID}`] : undefined;
-                if (
-                    isPayableBillTodoReport({
-                        report,
-                        policy,
-                        login,
-                        billReportNameValuePairs,
-                        linkedInvoice,
-                        linkedInvoiceNameValuePairs,
-                        linkedInvoicePolicy,
-                    })
-                ) {
+                if (isBillPayableFromState(state, report, login)) {
                     added.push(report.reportID);
                 }
             }

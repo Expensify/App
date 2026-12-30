@@ -2,6 +2,8 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useReconciledBillTodoSnapshot from '@hooks/useReconciledBillTodoSnapshot';
 
+import {getSearchUnapproveOnyxData} from '@libs/actions/Search';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, SearchResults, Transaction} from '@src/types/onyx';
@@ -14,6 +16,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 const CURRENT_USER_ACCOUNT_ID = 100;
 const CURRENT_USER_EMAIL = 'payer@example.com';
 const NEXT_APPROVER_ACCOUNT_ID = 200;
+const SEARCH_HASH = 12345;
 
 const billPolicy: Policy = createMock<Policy>({
     id: 'billPolicy1',
@@ -86,7 +89,7 @@ function buildBillSnapshot(reports: Report[], transactions: Transaction[], overr
     return {
         search: {
             offset: 0,
-            hash: 12345,
+            hash: SEARCH_HASH,
             type: CONST.SEARCH.DATA_TYPES.BILL,
             sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
             sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
@@ -419,5 +422,82 @@ describe('useReconciledBillTodoSnapshot', () => {
         // Then the original snapshot reference is returned unchanged without double-counting the bill
         expect(result.current).toBe(snapshot);
         expect(result.current?.search).toMatchObject({count: 1, total: 5000, reportCount: 1});
+    });
+
+    it('removes an approved bill from Ready to pay when it is unapproved offline while keeping standalone invoices visible', async () => {
+        // Given a cached Ready to pay snapshot holding an approved bill on a policy with approvals enabled and a standalone received invoice
+        const payableBill: Report = {...approvedBill, policyID: billPolicy.id};
+        const snapshot = buildBillSnapshot([payableBill, standaloneInvoice], [billTransaction, invoiceTransaction]);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${billPolicy.id}`, billPolicy);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${payableBill.reportID}`, payableBill);
+        await waitForBatchedUpdatesWithAct();
+
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, snapshot, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toBe(snapshot);
+
+        // When the approved bill is unapproved offline and moves back to SUBMITTED
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${payableBill.reportID}`, {
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the unapproved bill leaves Ready to pay immediately while the standalone received invoice stays visible
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${payableBill.reportID}`]).toBeUndefined();
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.TRANSACTION}${billTransaction.transactionID}`]).toBeUndefined();
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${standaloneInvoice.reportID}`]).toEqual(standaloneInvoice);
+        expect(result.current?.search).toMatchObject({hasResults: true, count: 1, total: 3000, reportCount: 1});
+    });
+
+    it('removes an unapproved bill from Ready to pay even when policy and login are not hydrated, while keeping optional-approval submitted bills', async () => {
+        // Given a cached Ready to pay snapshot with an approved bill and no hydrated session or policy
+        const snapshot = buildBillSnapshot([approvedBill], [billTransaction]);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, approvedBill);
+        await waitForBatchedUpdatesWithAct();
+
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, snapshot, undefined));
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toBe(snapshot);
+
+        // When the bill moves back to SUBMITTED offline without hydrated policy or session
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, {
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the unapproved bill is removed from Ready to pay
+        expect(result.current?.data).toEqual({});
+        expect(result.current?.search.hasResults).toBe(false);
+
+        // When the bill belongs to a policy with optional approval mode and no session is hydrated
+        const optionalPolicy: Policy = {...billPolicy, id: 'optionalPolicy', approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL};
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${optionalPolicy.id}`, optionalPolicy);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, {policyID: optionalPolicy.id});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the submitted bill remains payable on the optional-approval policy
+        expect(result.current).toBe(snapshot);
+    });
+
+    it('removes unapproved bills from the BILLS_PAY snapshot on success via getSearchUnapproveOnyxData', () => {
+        // Given a bill row unapproved from the BILLS_PAY search snapshot
+        // When getSearchUnapproveOnyxData builds its Onyx updates
+        const onyxData = getSearchUnapproveOnyxData(SEARCH_HASH, approvedBill.reportID, approvedBill, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY);
+
+        // Then successData clears the bill from the BILLS_PAY snapshot
+        expect(onyxData.successData).toContainEqual({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`,
+            value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`]: null}},
+        });
     });
 });

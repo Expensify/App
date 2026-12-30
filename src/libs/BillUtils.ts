@@ -70,6 +70,19 @@ function isBillReimbursementPending(report: OnyxInputOrEntry<Report>): boolean {
     return isBillReport(report) && !!report?.pendingFields?.reimbursed;
 }
 
+/** Returns whether a bill's approval state allows payment under the policy's approval mode. */
+function isBillInPayableApprovalState(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>): boolean {
+    const isFinallyApproved =
+        report?.stateNum === CONST.REPORT.STATE_NUM.APPROVED && (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
+
+    // When approvals are turned off on the policy, a submitted bill and a bill whose payment was canceled can be paid without approval.
+    const isPayableWithoutApproval =
+        policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL &&
+        report?.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED &&
+        (report.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
+    return isFinallyApproved || isPayableWithoutApproval;
+}
+
 /**
  * Returns whether a bill's linked invoice can be paid, matching Auth's getBillWithPayableLinkedInvoiceFilter.
  * When the bill's name-value pairs are not loaded (such as an optimistic bill), returns true rather than hiding it.
@@ -167,6 +180,7 @@ export {
     getPayableBillBankAccounts,
     getRejectToStartAccountID,
     hasPayableLinkedInvoice,
+    isBillInPayableApprovalState,
     isBillReimbursementPending,
     isBillReport,
     isStandaloneReceivedInvoice,

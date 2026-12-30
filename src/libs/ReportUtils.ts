@@ -99,7 +99,7 @@ import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAc
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
 import {getBillPayHistoryActorAccountID, isBillPayHistoryAction} from './BillPayReportActionUtils';
-import {isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport} from './BillUtils';
+import {isBillInPayableApprovalState, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
@@ -3146,15 +3146,7 @@ function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<P
         return false;
     }
 
-    const isFinallyApproved =
-        report.stateNum === CONST.REPORT.STATE_NUM.APPROVED && (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-
-    // When approvals are turned off on the policy, a submitted bill and a bill whose payment was canceled can be paid without approval.
-    const isPayableWithoutApproval =
-        policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL &&
-        report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED &&
-        (report.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-    if (!isFinallyApproved && !isPayableWithoutApproval) {
+    if (!isBillInPayableApprovalState(report, policy)) {
         return false;
     }
 
