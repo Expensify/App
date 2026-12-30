@@ -13,16 +13,13 @@ type AttachSharedVideoElement = (sharedElement: SharedElement, container: Origin
 /** Moves the shared `<video>` back to the container of the player that owns it. */
 type ReturnSharedVideoElement = (sharedElement: SharedElement, originalParent: OriginalParent) => void;
 
-/** Removes the first element left in a container. */
 type RemoveLeftoverElement = (container: OriginalParent) => void;
 
-/** Loads the source of a player's `<video>` again. */
 type ReloadVideoElement = (videoView: VideoView | null) => void;
 
 /** Keeps wheel events inside a player's container, so nothing behind it scrolls. */
 type StopWheelPropagation = (container: OriginalParent) => void;
 
-/** Undoes `StopWheelPropagation`. */
 type ResumeWheelPropagation = (container: OriginalParent) => void;
 
 export type {AttachSharedVideoElement, GetVideoElement, ReloadVideoElement, RemoveLeftoverElement, ResumeWheelPropagation, ReturnSharedVideoElement, StopWheelPropagation};

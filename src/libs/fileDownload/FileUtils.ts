@@ -702,13 +702,13 @@ const createFile = (file: File & Pick<ImagePickerResponse, 'width' | 'height'>):
     return clonedFile;
 };
 
-const resizeImageIfNeeded = (file: FileObject, maxSize: number = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) => {
+const resizeImageIfNeeded = async (file: FileObject, maxSize: number = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) => {
     if (!file || !Str.isImage(file.name ?? '') || (file?.size ?? 0) <= maxSize) {
-        return Promise.resolve(file);
+        return file;
     }
-    return getImageDimensionsAfterResize(file)
-        .then(({width, height}) => getImageManipulator({fileUri: file.uri ?? '', width, height, fileName: file.name ?? '', type: file.type}))
-        .then((result) => (result instanceof File ? createFile(result) : createNativeFile(result)));
+    const {width, height} = await getImageDimensionsAfterResize(file);
+    const result = await getImageManipulator({fileUri: file.uri ?? '', width, height, fileName: file.name ?? '', type: file.type});
+    return result instanceof File ? createFile(result) : createNativeFile(result);
 };
 
 const isValidReceiptExtension = (file: FileObject) => {

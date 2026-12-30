@@ -140,9 +140,16 @@ describe('dotlottie WASM binary', () => {
 });
 
 describe('current date', () => {
+    beforeEach(() => {
+        jest.spyOn(AppRegistry, 'runApplication').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
     it('is saved on the first user activity, then skipped while the throttle lasts', () => {
         // Given a started web app, which can stay open past midnight
-        jest.spyOn(AppRegistry, 'runApplication').mockImplementation(() => {});
         platformSetup();
         expect(setCurrentDate).not.toHaveBeenCalled();
 
@@ -153,7 +160,6 @@ describe('current date', () => {
         // Then the date is saved once, because every activity shares one throttle and frequent events must not write to Onyx each time
         expect(setCurrentDate).toHaveBeenCalledTimes(1);
         expect(setCurrentDate).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
-        jest.restoreAllMocks();
     });
 });
 

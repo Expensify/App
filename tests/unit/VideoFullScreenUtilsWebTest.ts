@@ -40,7 +40,7 @@ describe('FullScreenUtils on web', () => {
         mockFullscreenElement.mockReturnValue(document.createElement('video'));
 
         // When checking the video
-        // Then it's in fullscreen
+        // Then it's in fullscreen, because the app state only catches up after the browser's event
         expect(isVideoFullScreen({videoView, isFullScreen: false})).toBe(true);
     });
 
