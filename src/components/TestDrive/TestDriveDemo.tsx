@@ -139,9 +139,9 @@ function TestDriveDemo() {
             {({paddingTop, paddingBottom}) => (
                 <Modal
                     isVisible={isVisible}
+                    accessibilityLabel={testDrive.EMBEDDED_DEMO_IFRAME_TITLE}
                     onClose={closeModal}
                     type={CONST.MODAL.MODAL_TYPE.FULLSCREEN}
-                    style={styles.backgroundWhite}
                     innerContainerStyle={{...styles.flex1, marginTop: paddingTop, marginBottom: paddingBottom}}
                 >
                     <TestDriveBanner onPress={closeModal} />
