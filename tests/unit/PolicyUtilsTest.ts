@@ -9526,6 +9526,47 @@ describe('PolicyUtils', () => {
                 expect(findVendorByID(policy, 'v-1')).toEqual({id: 'v-1', name: 'Acme', currency: 'USD'});
             });
 
+            it('finds a vendor when a later entry of its synced list is empty', () => {
+                // Given an active QBO list whose second entry is empty
+                const policy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: createMock<Connections>({
+                        [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                            config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
+                            // @ts-expect-error - Defensively handles malformed Onyx data that violates the vendor type.
+                            data: {vendors: [{id: 'v-1', name: 'Acme', currency: 'USD'}, null]},
+                        },
+                    }),
+                });
+
+                // When the first vendor is looked up
+                // Then the empty entry does not break the lookup, and the list is still reported as loaded
+                expect(isMatchingVendorListLoaded(policy)).toBe(true);
+                expect(getMatchingVendorByID(policy, 'v-1')?.name).toBe('Acme');
+                expect(findVendorByID(policy, 'v-1')?.name).toBe('Acme');
+            });
+
+            it('does not read the vendors of a connection that the search does not reach', () => {
+                // Given a vendor in a QBO list that no longer matches vendors, and two later connections whose vendor data is broken
+                const policy = createMock<Policy>({
+                    ...createRandomPolicy(0),
+                    connections: createMock<Connections>({
+                        [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                            config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL},
+                            data: {vendors: [{id: 'v-1', name: 'Acme', currency: 'USD'}]},
+                        },
+                        // @ts-expect-error - Defensively handles malformed Onyx data that violates the vendor list type.
+                        [CONST.POLICY.CONNECTIONS.NAME.RILLET]: {config: {isConfigured: false}, data: {vendors: {}}},
+                        // @ts-expect-error - Defensively handles malformed Onyx data that violates the vendor type.
+                        [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: {config: {isConfigured: false}, data: {vendors: [null]}},
+                    }),
+                });
+
+                // When the QBO vendor is looked up
+                // Then it is found, because the search stops at the first connection that has the vendor
+                expect(findVendorByID(policy, 'v-1')?.name).toBe('Acme');
+            });
+
             it('resolves an Intacct vendor (normalized) even when the current export mode is no longer Credit Card Charge', () => {
                 const policy = buildIntacctPolicy(CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL, [{id: 'iv-1', name: 'V001', value: 'Acme Intacct'}]);
                 expect(findVendorByID(policy, 'iv-1')).toEqual({id: 'iv-1', name: 'Acme Intacct', currency: '', email: ''});

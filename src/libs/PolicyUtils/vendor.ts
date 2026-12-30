@@ -8,7 +8,7 @@ import {getQuickbooksOnlineIntegrationName} from '@libs/AccountingUtils';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyVendor, PolicyVendors} from '@src/types/onyx';
-import type {ConnectionName, CountVendor, Vendor} from '@src/types/onyx/Policy';
+import type {ConnectionName, Connections, CountVendor, Vendor} from '@src/types/onyx/Policy';
 import type {TransactionCommentVendor} from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -363,13 +363,20 @@ type VendorIndex = {
 
 const activeVendorIndexes = new WeakMap<Policy, VendorIndex>();
 
-/** Adds vendors to an index by ID. The first vendor with an ID stays, the same one a search of the lists in that order finds. */
-function addVendorsByID(vendorsByID: Map<string, Vendor>, vendors: Vendor[] | undefined) {
-    for (const vendor of vendors ?? []) {
-        if (vendorsByID.has(vendor.id)) {
+/**
+ * Adds the vendors of one list to an index by ID. The first vendor with an ID stays, the same one a search of the list
+ * finds. Anything that isn't a list of vendors is left out, so one bad entry in a synced list doesn't break the lookups
+ * of the other vendors.
+ */
+function addVendorsByID<TVendor extends {id: string}>(vendorsByID: Map<string, Vendor>, vendors: TVendor[] | undefined, toVendor: (vendor: TVendor) => Vendor) {
+    if (!Array.isArray(vendors)) {
+        return;
+    }
+    for (const vendor of vendors) {
+        if (!vendor || vendorsByID.has(vendor.id)) {
             continue;
         }
-        vendorsByID.set(vendor.id, vendor);
+        vendorsByID.set(vendor.id, toVendor(vendor));
     }
 }
 
@@ -391,7 +398,7 @@ function getActiveVendorIndex(policy: OnyxEntry<Policy>): VendorIndex | undefine
         return undefined;
     }
     const vendorsByID = new Map<string, Vendor>();
-    addVendorsByID(vendorsByID, vendors);
+    addVendorsByID(vendorsByID, vendors, (vendor) => vendor);
     const index = {vendors, vendorsByID};
     activeVendorIndexes.set(policy, index);
     return index;
@@ -506,67 +513,32 @@ function getMatchingVendorByID(policy: OnyxEntry<Policy>, vendorID: string | und
     return getActiveVendorIndex(policy)?.vendorsByID.get(vendorID);
 }
 
-type ConnectionVendorIndex = {
-    /** QuickBooks Online and Sage Intacct vendors, which are searched before the Xero contacts */
-    vendorsBeforeXeroByID: Map<string, Vendor>;
+type AccountingConnection = Connections[ConnectionName];
 
-    /** Vendors of the connections that are searched after the Xero contacts */
-    vendorsAfterXeroByID: Map<string, Vendor>;
-};
-
-const connectionVendorIndexes = new WeakMap<Policy, ConnectionVendorIndex>();
+const connectionVendorIndexes = new WeakMap<AccountingConnection, Map<string, Vendor>>();
 
 /**
- * Indexes the vendors of every connection once per policy object, in the order `findVendorByID` searches the connections, so
- * the connection that had a vendor ID first still wins. An expense whose vendor has left the active list is looked up here
- * for every row, so rebuilding or scanning each connection's vendors on every lookup would cost rows × vendors. Xero contacts
- * are already read by key, so they aren't copied.
+ * Looks a vendor up in one connection, for `findVendorByID`. The connection's vendors are indexed by ID once per connection
+ * object: an expense whose vendor has left the active list is looked up for every row, so rebuilding or scanning the
+ * connection's vendors on every lookup would cost rows × vendors. A sync or a settings change saves a new connection object,
+ * which gets its own entry. Any other change to the workspace keeps the connection object, and its entry.
  */
-function getConnectionVendorIndex(policy: Policy): ConnectionVendorIndex {
-    const cachedIndex = connectionVendorIndexes.get(policy);
-    if (cachedIndex) {
-        return cachedIndex;
+function getConnectionVendorByID<TVendor extends {id: string}>(
+    connection: AccountingConnection | undefined,
+    vendorID: string,
+    getVendors: () => TVendor[] | undefined,
+    toVendor: (vendor: TVendor) => Vendor,
+): Vendor | undefined {
+    if (!connection) {
+        return undefined;
     }
-    const connections = policy.connections;
-
-    const vendorsBeforeXeroByID = new Map<string, Vendor>();
-    addVendorsByID(vendorsBeforeXeroByID, connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO]?.data?.vendors);
-    addVendorsByID(
-        vendorsBeforeXeroByID,
-        connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]?.data?.vendors?.map((vendor) => ({id: vendor.id, name: vendor.value, currency: '', email: ''})),
-    );
-
-    const vendorsAfterXeroByID = new Map<string, Vendor>();
-    addVendorsByID(
-        vendorsAfterXeroByID,
-        connections?.[CONST.POLICY.CONNECTIONS.NAME.RILLET]?.data?.vendors?.map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''})),
-    );
-    // A blocked Business Central vendor is left out of the active list, but an expense coded to it earlier still shows its name
-    addVendorsByID(
-        vendorsAfterXeroByID,
-        connections?.[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]?.data?.vendors?.map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''})),
-    );
-    addVendorsByID(vendorsAfterXeroByID, getCampfireVendors(policy));
-    addVendorsByID(vendorsAfterXeroByID, getZohoBooksVendors(policy));
-    addVendorsByID(vendorsAfterXeroByID, getDigitsVendors(policy));
-    addVendorsByID(vendorsAfterXeroByID, [...(getCountVendorIndex(policy)?.vendorsByID.values() ?? [])]);
-    addVendorsByID(vendorsAfterXeroByID, getDualEntryVendors(policy));
-    addVendorsByID(vendorsAfterXeroByID, getCertiniaVendors(policy));
-    const qbdVendors = connections?.[CONST.POLICY.CONNECTIONS.NAME.QBD]?.data?.vendors;
-    if (Array.isArray(qbdVendors)) {
-        addVendorsByID(vendorsAfterXeroByID, qbdVendors);
+    let vendorsByID = connectionVendorIndexes.get(connection);
+    if (!vendorsByID) {
+        vendorsByID = new Map<string, Vendor>();
+        addVendorsByID(vendorsByID, getVendors(), toVendor);
+        connectionVendorIndexes.set(connection, vendorsByID);
     }
-    const netsuiteVendors = connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE]?.options?.data?.vendors;
-    if (Array.isArray(netsuiteVendors)) {
-        addVendorsByID(
-            vendorsAfterXeroByID,
-            netsuiteVendors.map((vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''})),
-        );
-    }
-
-    const index = {vendorsBeforeXeroByID, vendorsAfterXeroByID};
-    connectionVendorIndexes.set(policy, index);
-    return index;
+    return vendorsByID.get(vendorID);
 }
 
 /**
@@ -588,16 +560,86 @@ function findVendorByID(policy: OnyxEntry<Policy>, vendorID: string | undefined)
     if (activeMatch) {
         return activeMatch;
     }
-    const connectionVendorIndex = getConnectionVendorIndex(policy);
-    const vendorBeforeXero = connectionVendorIndex.vendorsBeforeXeroByID.get(vendorID);
-    if (vendorBeforeXero) {
-        return vendorBeforeXero;
-    }
-    const xeroContact = policy.connections?.[CONST.POLICY.CONNECTIONS.NAME.XERO]?.data?.contacts?.[vendorID];
-    if (xeroContact) {
-        return {id: xeroContact.id, name: xeroContact.name, currency: '', email: xeroContact.email};
-    }
-    return connectionVendorIndex.vendorsAfterXeroByID.get(vendorID);
+    // Each connection is read only when the search reaches it, and the search stops at the first one that has the vendor
+    const connections = policy.connections;
+    const qbo = connections?.[CONST.POLICY.CONNECTIONS.NAME.QBO];
+    const intacct = connections?.[CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT];
+    const rillet = connections?.[CONST.POLICY.CONNECTIONS.NAME.RILLET];
+    const businessCentral = connections?.[CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL];
+    const qbd = connections?.[CONST.POLICY.CONNECTIONS.NAME.QBD];
+    const netsuite = connections?.[CONST.POLICY.CONNECTIONS.NAME.NETSUITE];
+    return (
+        getConnectionVendorByID(
+            qbo,
+            vendorID,
+            () => qbo?.data?.vendors,
+            (vendor) => vendor,
+        ) ??
+        getConnectionVendorByID(
+            intacct,
+            vendorID,
+            () => intacct?.data?.vendors,
+            (vendor) => ({id: vendor.id, name: vendor.value, currency: '', email: ''}),
+        ) ??
+        // Xero contacts are stored by ID, so they are read by key
+        getXeroSupplierByID(policy, vendorID) ??
+        getConnectionVendorByID(
+            rillet,
+            vendorID,
+            () => rillet?.data?.vendors,
+            (vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''}),
+        ) ??
+        // A blocked Business Central vendor is left out of the active list, but an expense coded to it earlier still shows its name
+        getConnectionVendorByID(
+            businessCentral,
+            vendorID,
+            () => businessCentral?.data?.vendors,
+            (vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''}),
+        ) ??
+        getConnectionVendorByID(
+            connections?.[CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE],
+            vendorID,
+            () => getCampfireVendors(policy),
+            (vendor) => vendor,
+        ) ??
+        getConnectionVendorByID(
+            connections?.[CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS],
+            vendorID,
+            () => getZohoBooksVendors(policy),
+            (vendor) => vendor,
+        ) ??
+        getConnectionVendorByID(
+            connections?.[CONST.POLICY.CONNECTIONS.NAME.DIGITS],
+            vendorID,
+            () => getDigitsVendors(policy),
+            (vendor) => vendor,
+        ) ??
+        getCountVendorIndex(policy)?.vendorsByID.get(vendorID) ??
+        getConnectionVendorByID(
+            connections?.[CONST.POLICY.CONNECTIONS.NAME.DUALENTRY],
+            vendorID,
+            () => getDualEntryVendors(policy),
+            (vendor) => vendor,
+        ) ??
+        getConnectionVendorByID(
+            connections?.[CONST.POLICY.CONNECTIONS.NAME.CERTINIA],
+            vendorID,
+            () => getCertiniaVendors(policy),
+            (vendor) => vendor,
+        ) ??
+        getConnectionVendorByID(
+            qbd,
+            vendorID,
+            () => qbd?.data?.vendors,
+            (vendor) => vendor,
+        ) ??
+        getConnectionVendorByID(
+            netsuite,
+            vendorID,
+            () => netsuite?.options?.data?.vendors,
+            (vendor) => ({id: vendor.id, name: vendor.name, currency: '', email: vendor.email ?? ''}),
+        )
+    );
 }
 
 /**
