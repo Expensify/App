@@ -1,3 +1,4 @@
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 
 import {getUnitTranslationKey} from '@libs/WorkspaceDisplayUtils';
@@ -21,11 +22,12 @@ type UnitItemType = {
 type UnitPickerProps = {
     defaultValue?: Unit;
     onOptionSelected: (unit: UnitItemType) => void;
+    shouldRequireConfirmation?: boolean;
 };
 
 const units = [CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES];
 
-function UnitPicker({defaultValue, onOptionSelected}: UnitPickerProps) {
+function UnitPicker({defaultValue, onOptionSelected, shouldRequireConfirmation = false}: UnitPickerProps) {
     const {translate} = useLocalize();
 
     const unitOptions = units.map((unit) => ({
@@ -34,12 +36,14 @@ function UnitPicker({defaultValue, onOptionSelected}: UnitPickerProps) {
         keyForList: unit,
         isSelected: defaultValue === unit,
     }));
+    const draft = useAccountingSelectionDraft(unitOptions, onOptionSelected);
 
     return (
         <SelectionList
-            data={unitOptions}
+            data={shouldRequireConfirmation ? draft.data : unitOptions}
             ListItem={SingleSelectListItem}
-            onSelectRow={onOptionSelected}
+            onSelectRow={shouldRequireConfirmation ? draft.selectRow : onOptionSelected}
+            confirmButtonOptions={shouldRequireConfirmation ? draft.confirmButtonOptions : undefined}
             initiallyFocusedItemKey={unitOptions.find((unit) => unit.isSelected)?.keyForList}
         />
     );

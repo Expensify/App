@@ -1,3 +1,4 @@
+import ConfirmedSelectionListWithSections from '@components/ConfirmedSelectionListWithSections';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 
@@ -27,6 +28,8 @@ function CurrencySelectionList({
     excludedCurrencies = [],
     shouldAllowEmptySelection = false,
     shouldAutoFocusSearchInput = true,
+    shouldRequireConfirmation = false,
+    shouldAllowUnchangedConfirmation = false,
     ...restProps
 }: CurrencySelectionListProps) {
     const {currencyList} = useCurrencyListState();
@@ -124,13 +127,32 @@ function CurrencySelectionList({
         headerMessage: isEmpty ? translate('common.noResultsFound') : undefined,
         disableAutoFocus: !shouldAutoFocusSearchInput,
     };
+    if (shouldRequireConfirmation) {
+        return (
+            <ConfirmedSelectionListWithSections
+                {...restProps}
+                sections={sections}
+                allData={currencyOptions}
+                onSave={onSelect}
+                isSelectionChanged={shouldAllowUnchangedConfirmation ? () => true : undefined}
+                ListItem={SingleSelectListItem}
+                textInputOptions={textInputOptions}
+                shouldShowTextInput={!!searchInputLabel}
+                shouldUpdateFocusedIndex
+                initiallyFocusedItemKey={initiallySelectedCurrencyCode}
+                shouldShowLoadingPlaceholder={!didScreenTransitionEnd}
+            />
+        );
+    }
 
     return (
         <SelectionListWithSections
             {...restProps}
             sections={sections}
             ListItem={SingleSelectListItem}
-            onSelectRow={onSelect}
+            onSelectRow={(item) => {
+                onSelect(item);
+            }}
             textInputOptions={textInputOptions}
             shouldShowTextInput={!!searchInputLabel}
             shouldSingleExecuteRowSelect

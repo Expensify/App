@@ -81,6 +81,7 @@ function PolicyDistanceRateTaxRateEditPage({route, policy}: PolicyDistanceRateTa
             >
                 <HeaderWithBackButtonAndTitle title={translate('workspace.taxes.taxRate')} />
                 <TaxPicker
+                    shouldRequireConfirmation
                     selectedTaxRate={selectedTaxRate}
                     policyID={policyID}
                     onSubmit={onTaxRateChange}

@@ -66,6 +66,7 @@ function DynamicDefaultCategorySelectorPage({route}: DynamicDefaultCategorySelec
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
                 <CategoryPicker
+                    shouldRequireConfirmation
                     policyID={policyID}
                     selectedCategory={currentCategory}
                     onSubmit={onCategorySelected}

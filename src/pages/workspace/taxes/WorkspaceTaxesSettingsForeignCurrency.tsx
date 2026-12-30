@@ -64,6 +64,7 @@ function WorkspaceTaxesSettingsForeignCurrency({
 
                 <View style={[styles.mb4, styles.flex1]}>
                     <TaxPicker
+                        shouldRequireConfirmation
                         selectedTaxRate={selectedTaxRate}
                         policyID={policyID}
                         onSubmit={submit}

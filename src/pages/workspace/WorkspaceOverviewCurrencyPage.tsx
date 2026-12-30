@@ -59,7 +59,7 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
 
     const onSelectCurrency = (item: CurrencyListItem) => {
         if (!policy) {
-            return;
+            return false;
         }
 
         if (isCurrencyChangeBlockedByDirectReimbursement(policy, item.currencyCode)) {
@@ -75,7 +75,7 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                 }
                 Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy.id, CONST.TAB.WORKFLOWS.PAYMENTS));
             });
-            return;
+            return false;
         }
 
         const isAutoUpdateOn = !!policy.shouldAutoUpdateGovernmentDistanceRates;
@@ -92,7 +92,7 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                           shouldStartExpensifyCardEnrollment,
                       }),
             );
-            return;
+            return false;
         }
 
         // Moving to another supported currency with auto-update on swaps which government's rates get copied
@@ -111,7 +111,7 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                 }
                 applyCurrencySelection(item.currencyCode);
             });
-            return;
+            return false;
         }
 
         applyCurrencySelection(item.currencyCode);
@@ -137,6 +137,8 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                     onBackButtonPress={goBack}
                 />
                 <CurrencySelectionList
+                    shouldRequireConfirmation
+                    shouldAllowUnchangedConfirmation={isForcedToChangeCurrency || shouldStartExpensifyCardEnrollment}
                     searchInputLabel={translate('workspace.editor.currencyInputLabel')}
                     onSelect={onSelectCurrency}
                     initiallySelectedCurrencyCode={policy?.outputCurrency}

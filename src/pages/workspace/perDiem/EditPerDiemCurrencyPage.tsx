@@ -70,6 +70,7 @@ function EditPerDiemCurrencyPage({route}: EditPerDiemCurrencyPageProps) {
                     <Text style={[styles.sidebarLinkText, styles.optionAlternateText]}>{translate('workspace.perDiem.editCurrencySubtitle', selectedRate?.name ?? '')}</Text>
                 </View>
                 <CurrencySelectionList
+                    shouldRequireConfirmation
                     initiallySelectedCurrencyCode={selectedRate?.currency}
                     onSelect={editCurrency}
                     searchInputLabel={translate('common.search')}

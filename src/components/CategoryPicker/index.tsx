@@ -5,6 +5,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useDebouncedState from '@hooks/useDebouncedState';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -44,6 +45,7 @@ type CategoryPickerProps = {
     policyID: string | undefined;
     selectedCategory?: string;
     onSubmit: (item: ListItem) => void;
+    shouldRequireConfirmation?: boolean;
 
     /**
      * Receives the sanitized search text when the user taps the create row. The row is offered only when this is passed,
@@ -236,7 +238,7 @@ function useCategoryPickerOptions({policyID, ...options}: CategoryPickerOptionsP
 
 type CategoryPickerListProps = Pick<
     CategoryPickerProps,
-    'policyID' | 'selectedCategory' | 'onSubmit' | 'onCreateCategory' | 'addBottomSafeAreaPadding' | 'shouldAutoFocusSearchInput' | 'ownerAccountID'
+    'policyID' | 'selectedCategory' | 'onSubmit' | 'onCreateCategory' | 'addBottomSafeAreaPadding' | 'shouldAutoFocusSearchInput' | 'ownerAccountID' | 'shouldRequireConfirmation'
 > & {
     options: ReturnType<typeof getCategoryPickerOptions>;
     /** Sections for the debounced query, so the create row uses the same query as the displayed results. */
@@ -259,6 +261,7 @@ function useCategoryPickerListProps({
     searchValue,
     debouncedSearchValue,
     setSearchValue,
+    shouldRequireConfirmation = false,
 }: CategoryPickerListProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -337,10 +340,19 @@ function useCategoryPickerListProps({
     };
     const visibleSections = shouldShowCreateCategoryRow ? [...sectionsWithTitleStyles, buildCreateCategorySection()] : sectionsWithTitleStyles;
 
+    const draft = useAccountingSelectionDraft(categoryData, onSubmit, shouldRequireConfirmation ? options.getSections('').flatMap((section) => section.data) : categoryData);
+    const selectedKeys = new Set(draft.data.filter((row) => row.isSelected).map((row) => row.keyForList));
+    const stagedSections = shouldRequireConfirmation
+        ? visibleSections.map((section) => ({...section, data: section.data.map((row) => ({...row, isSelected: selectedKeys.has(row.keyForList)}))}))
+        : visibleSections;
     const selectCategory = (item: ListItem) => {
         // The create row only shows when nothing matched, so whenever it is shown it is the only row that can be tapped.
         if (shouldShowCreateCategoryRow) {
             onCreateCategory(createCategoryName);
+            return;
+        }
+        if (shouldRequireConfirmation) {
+            draft.selectRow(item);
             return;
         }
         onSubmit(item);
@@ -361,7 +373,8 @@ function useCategoryPickerListProps({
     return {
         // The list only renders the skeleton when it has no items, so the sections have to be emptied too.
         // Otherwise the selected-only fallback row still shows while the fetch is in flight.
-        sections: isLoadingNewOptions ? getEmptyArray<never>() : visibleSections,
+        sections: isLoadingNewOptions ? getEmptyArray<never>() : stagedSections,
+        confirmButtonOptions: shouldRequireConfirmation ? draft.confirmButtonOptions : undefined,
         onSelectRow: selectCategory,
         ListItem: SingleSelectListItem,
         shouldShowTextInput: options.shouldShowTextInput,

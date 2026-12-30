@@ -73,6 +73,29 @@ describe('CurrencySelectionList', () => {
         mockedSelectionList.mockClear();
     });
 
+    it('stages repeated choices and saves the final currency even when search hides it', () => {
+        // Given a persistent currency editor with USD saved.
+        const onSelect = jest.fn();
+        renderCurrencyList({initiallySelectedCurrencyCode: 'USD', onSelect, shouldRequireConfirmation: true});
+        const choose = (code: string) => {
+            const props = mockedSelectionList.mock.lastCall?.[0];
+            const row = props?.sections.flatMap((section) => section.data).find((item) => item.keyForList === code);
+            if (!row || !props) {
+                throw new Error('Expected currency');
+            }
+            act(() => props.onSelectRow(row));
+        };
+        // When two choices are staged and a subsequent search hides the latest one.
+        choose('EUR');
+        choose('GBP');
+        act(() => mockedSelectionList.mock.lastCall?.[0].textInputOptions?.onChangeText?.('JPY'));
+        expect(onSelect).not.toHaveBeenCalled();
+        act(() => mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+        // Then Save, not a row tap, commits the final currency once.
+        expect(onSelect).toHaveBeenCalledTimes(1);
+        expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({currencyCode: 'GBP'}));
+    });
+
     it.each([
         {initiallySelectedCurrencyCode: 'USD', recentlyUsedCurrencies: ['EUR']},
         {initiallySelectedCurrencyCode: 'USD', recentlyUsedCurrencies: []},

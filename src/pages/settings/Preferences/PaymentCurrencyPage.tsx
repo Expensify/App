@@ -47,6 +47,7 @@ function PaymentCurrencyPage() {
                     <Text style={[styles.mh5, styles.mv4]}>{translate('billingCurrency.paymentCurrencyDescription')}</Text>
 
                     <CurrencySelectionList
+                        shouldRequireConfirmation
                         recentlyUsedCurrencies={[]}
                         searchInputLabel={translate('common.search')}
                         onSelect={(option: CurrencyListItem) => {

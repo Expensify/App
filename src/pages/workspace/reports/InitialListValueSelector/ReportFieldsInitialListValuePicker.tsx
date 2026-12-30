@@ -1,5 +1,6 @@
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
+import type {ConfirmButtonOptions, ListItem} from '@components/SelectionList/types';
 
 import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
@@ -15,9 +16,10 @@ type ReportFieldsInitialListValuePickerProps = {
     disabledOptions: boolean[];
     value: string;
     onValueChange: (value: string) => void;
+    confirmButtonOptions?: ConfirmButtonOptions<ListItem>;
 };
 
-function ReportFieldsInitialListValuePicker({listValues, disabledOptions, value, onValueChange}: ReportFieldsInitialListValuePickerProps) {
+function ReportFieldsInitialListValuePicker({listValues, disabledOptions, value, onValueChange, confirmButtonOptions}: ReportFieldsInitialListValuePickerProps) {
     const {localeCompare} = useLocalize();
     // Freeze the value that was selected when this picker opened so the pre-selected option stays pinned to the top for the whole open/focus cycle, even as the live selection changes.
     const initialValue = useInitialSelection(value, {resetOnFocus: true});
@@ -38,7 +40,8 @@ function ReportFieldsInitialListValuePicker({listValues, disabledOptions, value,
             ListItem={SingleSelectListItem}
             onSelectRow={(item) => onValueChange(item.value)}
             initiallyFocusedItemKey={initialValue}
-            shouldSingleExecuteRowSelect
+            shouldSingleExecuteRowSelect={!confirmButtonOptions}
+            confirmButtonOptions={confirmButtonOptions}
             shouldScrollToFocusedIndexOnMount={false}
             shouldUpdateFocusedIndex
             addBottomSafeAreaPadding

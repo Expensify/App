@@ -1,3 +1,4 @@
+import ConfirmedSelectionListWithSections from '@components/ConfirmedSelectionListWithSections';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
@@ -49,6 +50,7 @@ type TaxPickerProps = {
 
     /** Whether the search input should auto-focus when the picker mounts. Only opted into by the anchored pop-over. */
     shouldAutoFocusSearchInput?: boolean;
+    shouldRequireConfirmation?: boolean;
 };
 
 function TaxPicker({
@@ -62,6 +64,7 @@ function TaxPicker({
     addBottomSafeAreaPadding,
     allowDeselect = false,
     shouldAutoFocusSearchInput = false,
+    shouldRequireConfirmation = false,
 }: TaxPickerProps) {
     const {translate, localeCompare} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
@@ -161,6 +164,25 @@ function TaxPicker({
           }))
         : sections;
 
+    const allOptions = getTaxRatesSection({policy, searchValue: '', localeCompare, translate, selectedOptions, transaction: currentTransaction})
+        .flatMap((section) => section.data)
+        .map((row) => ({...row, keyForList: row.code ?? ''}));
+    if (shouldRequireConfirmation) {
+        return (
+            <ConfirmedSelectionListWithSections
+                sections={updatedSections.map((section) => ({...section, data: section.data.map((row) => ({...row, keyForList: row.code ?? ''}))}))}
+                allData={allOptions}
+                onSave={handleSelectRow}
+                isSelectionChanged={hasTaxValueChanged ? () => true : undefined}
+                shouldShowTextInput={shouldShowTextInput}
+                textInputOptions={textInputOptions}
+                ListItem={SingleSelectListItem}
+                initiallyFocusedItemKey={allOptions.find((row) => row.isSelected)?.keyForList}
+                addBottomSafeAreaPadding={addBottomSafeAreaPadding}
+            />
+        );
+    }
+
     return (
         <SelectionListWithSections
             sections={updatedSections}
@@ -168,7 +190,7 @@ function TaxPicker({
             textInputOptions={textInputOptions}
             onSelectRow={handleSelectRow}
             ListItem={SingleSelectListItem}
-            initiallyFocusedItemKey={selectedOptionKey ?? undefined}
+            initiallyFocusedItemKey={selectedOptionKey}
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
         />
     );

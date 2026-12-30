@@ -11,7 +11,9 @@ type CurrencySelectionListProps = Partial<SelectionListWithSectionsProps<Currenc
 
     initiallySelectedCurrencyCode?: string;
     recentlyUsedCurrencies?: string[];
-    onSelect: (item: CurrencyListItem) => void;
+    onSelect: (item: CurrencyListItem) => void | boolean;
+    shouldRequireConfirmation?: boolean;
+    shouldAllowUnchangedConfirmation?: boolean;
 
     /** The array of selected currencies. This prop should be used when multiple currencies can be selected */
     selectedCurrencies?: string[];
