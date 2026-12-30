@@ -48,9 +48,7 @@ function useReportActionsScrollBehavior({
     hasNewerActions,
     draftAutoScrollKey,
     actionBadgeTargetIndex,
-    sortedAllReportActionsForPagination,
-    treatAsNoPaginationAnchor,
-    setTreatAsNoPaginationAnchor,
+    releaseUnreadAnchor,
 }: UseReportActionsScrollBehaviorParams): UseReportActionsScrollBehaviorResult {
     const reportScrollManager = useReportScrollManager();
     const {scrollOffsetRef, syncScrollSharedValues, getListRef} = useActionListContext();
@@ -151,9 +149,7 @@ function useReportActionsScrollBehavior({
         linkedReportActionID,
         hasNewestReportAction,
         sortedVisibleReportActions,
-        sortedAllReportActionsForPagination,
-        setTreatAsNoPaginationAnchor,
-        treatAsNoPaginationAnchor,
+        releaseUnreadAnchor,
     });
 
     useReportActionsAutoScroll({

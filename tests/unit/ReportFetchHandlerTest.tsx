@@ -108,9 +108,7 @@ function LatestMessagesPill() {
         linkedReportActionID: typeof mockRoute.params.reportActionID === 'string' ? mockRoute.params.reportActionID : undefined,
         hasNewestReportAction: false,
         sortedVisibleReportActions: [],
-        sortedAllReportActionsForPagination: [],
-        setTreatAsNoPaginationAnchor: jest.fn(),
-        treatAsNoPaginationAnchor: false,
+        releaseUnreadAnchor: jest.fn(),
     });
     useEffect(() => {
         pressLatestMessagesPillRef.current = requestLiveTailJump;

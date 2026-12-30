@@ -172,7 +172,7 @@ type ScrollParams = Parameters<typeof useReportActionsScrollBehavior>[0];
 
 const mockMarkNewestActionAsRead = jest.fn();
 const mockCompleteSkippedMarkAsRead = jest.fn();
-const mockSetTreatAsNoPaginationAnchor = jest.fn();
+const mockReleaseUnreadAnchor = jest.fn();
 const mockScrollOffsetRef = {current: 0};
 
 function makeAction(reportActionID: string, overrides: Partial<ReportAction> = {}): ReportAction {
@@ -199,9 +199,7 @@ function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
         hasNewerActions: false,
         draftAutoScrollKey: '',
         actionBadgeTargetIndex: -1,
-        sortedAllReportActionsForPagination: [],
-        treatAsNoPaginationAnchor: false,
-        setTreatAsNoPaginationAnchor: mockSetTreatAsNoPaginationAnchor,
+        releaseUnreadAnchor: mockReleaseUnreadAnchor,
         ...overrides,
     };
 }

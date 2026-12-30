@@ -95,7 +95,6 @@ import {rand64} from '@libs/NumberUtils';
 import {isRecord} from '@libs/ObjectUtils';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 import capturePageHTML from '@libs/PageHTMLCapture';
-import {prunePagesToNewestWindow} from '@libs/PaginationUtils';
 import Parser from '@libs/Parser';
 import {getParsedMessageWithShortMentions} from '@libs/ParsingUtils';
 import {getAccountIDToNameMap, getAllPersonalDetailLogins, getPersonalDetail} from '@libs/PersonalDetailsStore';
@@ -260,7 +259,6 @@ import type {
     NewGroupChatDraft,
     OnboardingPurpose,
     OnboardingRHPVariant,
-    Pages,
     PersonalDetailsList,
     Policy,
     PolicyCategories,
@@ -2542,18 +2540,6 @@ function openReport(params: OpenReportActionParams) {
             checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters),
         });
     }
-}
-
-/**
- * Drops stale mid-chat pagination rows after the list shows the live tail and scroll completed.
- */
-function pruneReportActionPagesToNewestWindow(reportID: string | undefined, sortedReportActions: ReportAction[], pages: Pages | undefined) {
-    if (!reportID || !pages?.length || pages.length <= 1) {
-        return;
-    }
-
-    const pruned = prunePagesToNewestWindow(sortedReportActions, pages, (action) => action.reportActionID);
-    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}`, pruned);
 }
 
 /**
@@ -10887,7 +10873,6 @@ export {
     optimisticReportLastData,
     setOptimisticTransactionThread,
     prepareOnyxDataForCleanUpOptimisticParticipants,
-    pruneReportActionPagesToNewestWindow,
     getGuidedSetupDataForOpenReport,
     getReportChannelName,
     setViewingPublicRoomReportID,

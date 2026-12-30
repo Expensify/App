@@ -50,8 +50,8 @@ function useReportActionsListProps({
     onLayout,
 }: UseReportActionsListPropsParams) {
     const {windowHeight} = useWindowDimensions();
-    const {hasOnceLoadedReportActions, hasNewerActions, sortedAllReportActions, oldestUnreadReportAction, transactionThreadReport, treatAsNoPaginationAnchor} = useReportActionsListState();
-    const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats} = useReportActionsListActions();
+    const {hasOnceLoadedReportActions, hasNewerActions, oldestUnreadReportAction, transactionThreadReport} = useReportActionsListState();
+    const {releaseUnreadAnchor, loadOlderChats, loadNewerChats} = useReportActionsListActions();
 
     // Remount the list when the deep-linked message or unread anchor changes (scroll positioning), or when the report changes.
     const listID = [reportID, linkedReportActionID, hasOnceLoadedReportActions ? undefined : oldestUnreadReportAction?.reportActionID].join(':');
@@ -93,9 +93,7 @@ function useReportActionsListProps({
         hasNewerActions,
         draftAutoScrollKey,
         actionBadgeTargetIndex,
-        sortedAllReportActionsForPagination: sortedAllReportActions ?? [],
-        treatAsNoPaginationAnchor,
-        setTreatAsNoPaginationAnchor,
+        releaseUnreadAnchor,
     });
 
     const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {

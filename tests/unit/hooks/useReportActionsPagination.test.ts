@@ -53,7 +53,7 @@ beforeEach(async () => {
     await waitForBatchedUpdates();
 });
 
-it('keeps the newest page after releasing an unread anchor and pruning older pages', async () => {
+it('shows the newest page, not the unread page from mount, once the unread anchor is released', async () => {
     // Given a chat last read before its second action, so the list opens on that unread action's page.
     const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
     const actions = Object.fromEntries(
@@ -77,14 +77,10 @@ it('keeps the newest page after releasing an unread anchor and pruning older pag
     const {result} = renderHook(() => useReportActionsPagination(reportID, undefined));
     await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['2', '1']));
 
-    // When posting jumps to the newest window, the older unread page is pruned before the temporary override ends.
-    act(() => result.current.setTreatAsNoPaginationAnchor(true));
-    await act(async () => {
-        await Onyx.set(pagesKey, [['4', '3']]);
-    });
-    act(() => result.current.setTreatAsNoPaginationAnchor(false));
+    // When the chat jumps to the newest messages, which keeps every cached page
+    act(() => result.current.releaseUnreadAnchor());
 
-    // Then the mounted chat must stay on the newest page instead of isolating the stale unread action.
+    // Then the mounted chat shows the newest page instead of going back to the unread page it opened at
     await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['4', '3']));
     expect(result.current.oldestUnreadReportAction).toBeUndefined();
 });
@@ -117,8 +113,8 @@ it('shows the newest cached page, not the unread page from mount, after leaving 
     });
     await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['2', '1']));
 
-    // When the "Latest messages" pill leaves the link offline, which keeps every cached page and releases no anchor override
-    act(() => result.current.setTreatAsNoPaginationAnchor(false));
+    // When the "Latest messages" pill or a send leaves the link, which keeps every cached page
+    act(() => result.current.releaseUnreadAnchor());
     rerender({linkedReportActionID: ''});
 
     // Then the list shows the newest cached page, which the reader asked for, instead of the stale unread page

@@ -52,8 +52,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         transactionThreadReportID,
         transactionThreadReport,
         parentReportActionForTransactionThread,
-        treatAsNoPaginationAnchor,
-        setTreatAsNoPaginationAnchor,
+        releaseUnreadAnchor,
         reportPreviewAction,
     } = useReportActionsPagination(reportID, reportActionIDFromRoute);
 
@@ -153,7 +152,6 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         oldestUnreadReportAction,
         transactionThreadReport,
         parentReportActionForTransactionThread,
-        treatAsNoPaginationAnchor,
         parentReportAction,
         sortedReportActions,
         sortedVisibleReportActions,
@@ -166,7 +164,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // The command handles on `ReportActionsListActionsContext`. Referentially stable, so actions-only
     // consumers don't re-render when the state slice churns.
     const actions = {
-        setTreatAsNoPaginationAnchor,
+        releaseUnreadAnchor,
         handleShowPreviousMessages,
         loadOlderChats,
         loadNewerChats,
