@@ -11,7 +11,7 @@ import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginPr
 
 import {setMoneyRequestDistance, setMoneyRequestTimeCount} from '@libs/actions/IOU/MoneyRequest';
 import type * as MoneyRequest from '@libs/actions/IOU/MoneyRequest';
-import {updateMoneyRequestAmountAndCurrency, updateMoneyRequestAttendees, updateMoneyRequestDistance, updateMoneyRequestTaxAmount} from '@libs/actions/IOU/UpdateMoneyRequest';
+import {updateMoneyRequestAttendees, updateMoneyRequestDistance} from '@libs/actions/IOU/UpdateMoneyRequest';
 import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import KeyboardShortcut from '@libs/KeyboardShortcut';
@@ -23,8 +23,6 @@ import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigati
 import DynamicIOURequestStepAttendees from '@pages/iou/request/step/DynamicIOURequestStepAttendees';
 import DynamicIOURequestStepDistance from '@pages/iou/request/step/DynamicIOURequestStepDistance';
 import DynamicIOURequestStepDistanceManual from '@pages/iou/request/step/DynamicIOURequestStepDistanceManual';
-import DynamicIOURequestStepTaxAmountPage from '@pages/iou/request/step/DynamicIOURequestStepTaxAmountPage';
-import IOURequestStepAmount from '@pages/iou/request/step/IOURequestStepAmount';
 import IOURequestStepDistanceMap from '@pages/iou/request/step/IOURequestStepDistanceMap';
 import IOURequestStepDistanceOdometer from '@pages/iou/request/step/IOURequestStepDistanceOdometer';
 import IOURequestStepHours from '@pages/iou/request/step/IOURequestStepHours';
@@ -71,10 +69,8 @@ jest.mock('@libs/actions/IOU/MoneyRequest', () => {
 });
 jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
     ...jest.requireActual<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest'),
-    updateMoneyRequestAmountAndCurrency: jest.fn(),
     updateMoneyRequestAttendees: jest.fn(),
     updateMoneyRequestDistance: jest.fn(),
-    updateMoneyRequestTaxAmount: jest.fn(),
 }));
 
 const ACCOUNT_ID = 1;
@@ -86,7 +82,6 @@ const TRANSACTION_ID = 'transaction-1';
 const REPORT_ID = 'report-1';
 const POLICY_ID = 'policy-1';
 const CUSTOM_UNIT_ID = 'unit-1';
-const TAX_CODE = 'tax-1';
 const ROUTE_ERROR = 'No route between these addresses';
 const NEXT_STEP = 'NextStep';
 // The three distance pages of a new expense share one screen in the app, so the map gets its own here
@@ -105,8 +100,6 @@ const policy = createMock<Policy>({
     type: CONST.POLICY.TYPE.CORPORATE,
     owner: ACCOUNT_LOGIN,
     outputCurrency: CONST.CURRENCY.USD,
-    tax: {trackingEnabled: true},
-    taxRates: {name: 'Tax', defaultExternalID: TAX_CODE, defaultValue: '10%', foreignTaxDefault: TAX_CODE, taxes: {[TAX_CODE]: {name: 'Tax', value: '10%'}}},
     units: {time: {enabled: true, rate: 50}},
     customUnits: {
         [CUSTOM_UNIT_ID]: {
@@ -133,8 +126,6 @@ const cashExpense = createMock<Transaction>({
     reportID: REPORT_ID,
     currency: CONST.CURRENCY.USD,
     amount: -1000,
-    taxAmount: -50,
-    taxCode: TAX_CODE,
     created: '2026-12-01',
     merchant: 'Taxi',
     comment: {attendees: [{email: ACCOUNT_LOGIN, displayName: 'Test User', avatarUrl: ''}]},
@@ -186,8 +177,6 @@ const timeExpense = createMock<Transaction>({
 });
 
 const PAGES = {
-    [SCREENS.MONEY_REQUEST.STEP_AMOUNT]: IOURequestStepAmount,
-    [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAX_AMOUNT]: DynamicIOURequestStepTaxAmountPage,
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_MANUAL]: DynamicIOURequestStepDistanceManual,
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE]: DynamicIOURequestStepDistance,
     [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_ATTENDEES]: DynamicIOURequestStepAttendees,
@@ -205,7 +194,6 @@ const typeIn = (label: RegExp | string, value: string) => {
     }
     fireEvent.changeText(input, value);
 };
-const typeAmount = (value: string) => typeIn(/^Amount/, value);
 const typeDistance = (value: string) => typeIn(/^Distance/, value);
 const typeEndReading = (value: string) => typeIn('End reading', value);
 const typeHours = (value: string) => typeIn('Hours', value);
@@ -227,26 +215,6 @@ type PageCase = {
 };
 
 const SAVE_CASES: PageCase[] = [
-    {
-        name: 'Amount',
-        screenName: SCREENS.MONEY_REQUEST.STEP_AMOUNT,
-        transaction: cashExpense,
-        change: () => typeAmount('25'),
-        makeInvalid: () => typeAmount(''),
-        getError: () => TestHelper.translateLocal('iou.error.invalidAmount'),
-        action: jest.mocked(updateMoneyRequestAmountAndCurrency),
-        saved: {amount: 2500},
-    },
-    {
-        name: 'Tax amount',
-        screenName: SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAX_AMOUNT,
-        transaction: cashExpense,
-        change: () => typeAmount('0.75'),
-        makeInvalid: () => typeAmount(''),
-        getError: () => TestHelper.translateLocal('iou.error.invalidAmount'),
-        action: jest.mocked(updateMoneyRequestTaxAmount),
-        saved: {taxAmount: 75},
-    },
     {
         name: 'Manual distance',
         screenName: SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_MANUAL,
@@ -305,7 +273,7 @@ const SAVE_CASES: PageCase[] = [
 ];
 
 // These two pages close without waiting for the save to finish, so a failed save never leaves the user on the page
-const CASES_THAT_STAY_OPEN_ON_FAILURE = SAVE_CASES.filter(({name}) => name !== 'Tax amount' && name !== 'Attendees');
+const CASES_THAT_STAY_OPEN_ON_FAILURE = SAVE_CASES.filter(({name}) => name !== 'Attendees');
 
 type NextCase = Omit<PageCase, 'tab' | 'change' | 'saved'> & {
     /** Types another value that can be used */
@@ -829,23 +797,20 @@ describe('Expense pages spinner', () => {
         );
     });
 
-    it.each(SAVE_CASES.filter(({name}) => ['Amount', 'Manual distance', 'Attendees', 'Odometer'].includes(name)))(
-        'unchanged $name closes without a spinner',
-        async ({screenName, transaction, action}) => {
-            // Given an existing expense with no edits
-            await openPage(screenName, transaction, CONST.IOU.ACTION.EDIT);
+    it.each(SAVE_CASES)('unchanged $name closes without a spinner', async ({screenName, transaction, tab, action}) => {
+        // Given an existing expense with no edits
+        await openPage(screenName, transaction, CONST.IOU.ACTION.EDIT, tab);
 
-            // When Save is pressed without changing the value
-            stopTimers();
-            pressButton('common.save');
-            const spinning = getCurrentScreen() === screenName && isSpinning('common.save');
-            await restartTimers();
+        // When Save is pressed without changing the value
+        stopTimers();
+        pressButton('common.save');
+        const spinning = getCurrentScreen() === screenName && isSpinning('common.save');
+        await restartTimers();
 
-            // Then there is no update and no spinner, because nothing slow runs
-            expect(action).not.toHaveBeenCalled();
-            expect(spinning).toBe(false);
-        },
-    );
+        // Then there is no update and no spinner, because nothing slow runs
+        expect(action).not.toHaveBeenCalled();
+        expect(spinning).toBe(false);
+    });
 
     it('Attendees: an update of the report between the pick and Save does not lose the pick', async () => {
         // Given another attendee picked, and a new message in the report before the user saves

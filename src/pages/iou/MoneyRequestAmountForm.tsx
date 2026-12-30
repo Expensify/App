@@ -8,7 +8,6 @@ import type {PaymentActionParams} from '@components/SettlementButton/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
-import type {StartWithLoading} from '@hooks/usePressLoading';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -52,8 +51,8 @@ type MoneyRequestAmountFormProps = Omit<MoneyRequestAmountInputProps, 'shouldSho
     iouType?: ValueOf<typeof CONST.IOU.TYPE>;
     policyID?: string;
 
-    /** Fired when submit button pressed, saves the given amount and navigates to the next page. A slow save goes in `startWithLoading`, which shows the button's spinner before it runs. */
-    onSubmitButtonPress: (currentMoney: CurrentMoney, startWithLoading?: StartWithLoading) => void | Promise<void>;
+    /** Fired when submit button pressed, saves the given amount and navigates to the next page */
+    onSubmitButtonPress: (currentMoney: CurrentMoney) => void | Promise<void>;
 
     /** Fired when the visible amount sign differs from its initial value */
     onSignDirtyChange?: (isSignDirty: boolean) => void;
@@ -199,7 +198,7 @@ function MoneyRequestAmountForm({
     /**
      * Submit amount and navigate to a proper page
      */
-    const submitAndNavigateToNextPage = ({paymentType: iouPaymentType}: PaymentActionParams = {}, startWithLoading?: StartWithLoading) => {
+    const submitAndNavigateToNextPage = ({paymentType: iouPaymentType}: PaymentActionParams = {}) => {
         const isTaxAmountForm = Navigation.getActiveRouteWithoutParams().includes('taxAmount');
 
         // Skip the check for tax amount form as 0 is a valid input
@@ -216,7 +215,7 @@ function MoneyRequestAmountForm({
 
         const newAmount = isNegative ? `-${currentAmount}` : currentAmount;
 
-        onSubmitButtonPress({amount: newAmount, currency, paymentMethod: iouPaymentType}, startWithLoading);
+        onSubmitButtonPress({amount: newAmount, currency, paymentMethod: iouPaymentType});
     };
 
     let buttonText: string;
@@ -266,7 +265,7 @@ function MoneyRequestAmountForm({
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={isExtraSmallScreenHeight ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.LARGE}
                     style={[styles.w100, canUseTouchScreen ? styles.mt5 : styles.mt0]}
-                    onPress={(_event, startWithLoading) => submitAndNavigateToNextPage(undefined, startWithLoading)}
+                    onPress={() => submitAndNavigateToNextPage()}
                     testID="next-button"
                     sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST.AMOUNT_NEXT_BUTTON}
                 >
