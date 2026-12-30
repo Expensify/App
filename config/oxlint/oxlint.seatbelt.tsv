@@ -445,7 +445,7 @@
 "../../src/libs/actions/Wallet.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/Welcome/index.ts"	"no-restricted-syntax"	1
 "../../src/libs/API/makeRequest.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
+"../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	5
 "../../src/libs/CategoryOptionListUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/ChronosUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
