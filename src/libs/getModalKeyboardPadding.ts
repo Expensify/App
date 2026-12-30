@@ -1,15 +1,10 @@
-type ModalKeyboardPaddingParams = {
+import type {ModalBottomInsetParams} from './getModalBottomInset';
+
+import getModalBottomInset from './getModalBottomInset';
+
+type ModalKeyboardPaddingParams = ModalBottomInsetParams & {
     /** Keyboard height reported by react-native-keyboard-controller, measured from the bottom of the screen */
     keyboardHeight: number;
-
-    /** Height of the safe-area frame (useWindowDimensions) */
-    frameHeight: number;
-
-    /** Height of the window the modal is laid out in (Dimensions.get('window')) */
-    windowHeight: number;
-
-    safeAreaPaddingTop: number;
-    safeAreaPaddingBottom: number;
 };
 
 /**
@@ -19,7 +14,7 @@ type ModalKeyboardPaddingParams = {
 function getModalKeyboardPadding({keyboardHeight, frameHeight, windowHeight, safeAreaPaddingTop, safeAreaPaddingBottom}: ModalKeyboardPaddingParams): number {
     'worklet';
 
-    const modalBottomInset = Math.min(Math.max(frameHeight - windowHeight - safeAreaPaddingTop, 0), safeAreaPaddingBottom);
+    const modalBottomInset = getModalBottomInset({frameHeight, windowHeight, safeAreaPaddingTop, safeAreaPaddingBottom});
     return Math.max(safeAreaPaddingBottom, keyboardHeight - modalBottomInset);
 }
 
