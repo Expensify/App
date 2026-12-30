@@ -1422,7 +1422,7 @@ describe('actions/PolicyMember', () => {
                 [auditorEmail]: auditorAccountID,
                 [userEmail]: userAccountID,
             };
-            Member.removeMembers(policy, [adminEmail, auditorEmail, userEmail], memberEmailsToAccountIDs);
+            Member.removeMembers(policy, [adminEmail, auditorEmail, userEmail], memberEmailsToAccountIDs, {});
 
             await waitForBatchedUpdates();
 
@@ -1515,7 +1515,7 @@ describe('actions/PolicyMember', () => {
                 [auditorEmail]: auditorAccountID,
                 [userEmail]: userAccountID,
             };
-            Member.removeMembers(policy, [adminEmail, auditorEmail, userEmail], memberEmailsToAccountIDs);
+            Member.removeMembers(policy, [adminEmail, auditorEmail, userEmail], memberEmailsToAccountIDs, {});
 
             await waitForBatchedUpdates();
 
@@ -1561,13 +1561,19 @@ describe('actions/PolicyMember', () => {
                 actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
                 childReportID: expenseReportID,
             };
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceReportID}`, {
-                [expenseAction.reportActionID]: expenseAction,
-            });
 
             // When removing a member from the workspace
             mockFetch?.pause?.();
-            Member.removeMembers(policy, [userEmail], {[userEmail]: userAccountID});
+            Member.removeMembers(
+                policy,
+                [userEmail],
+                {[userEmail]: userAccountID},
+                {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceReportID}`]: {
+                        [expenseAction.reportActionID]: expenseAction,
+                    },
+                },
+            );
 
             await waitForBatchedUpdates();
 
@@ -1594,6 +1600,205 @@ describe('actions/PolicyMember', () => {
             await mockFetch?.resume?.();
         });
 
+        it('should archive only the reports of report preview actions in the member expense chat', async () => {
+            // Given a member expense chat with a report preview action and a comment that both have a child report
+            const policyID = '1';
+            const workspaceReportID = '1';
+            const expenseReportID = '2';
+            const threadReportID = '3';
+            const userAccountID = 1236;
+            const userEmail = 'user@example.com';
+            const ownerEmail = 'owner@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                employeeList: {
+                    [ownerEmail]: {role: CONST.POLICY.ROLE.ADMIN},
+                    [userEmail]: {role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${workspaceReportID}`, {
+                ...createRandomReport(Number(workspaceReportID), CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                policyID,
+                ownerAccountID: userAccountID,
+            });
+            const expenseAction: ReportAction = {
+                ...createRandomReportAction(1),
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                childReportID: expenseReportID,
+            };
+            const commentAction: ReportAction = {
+                ...createRandomReportAction(2),
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                childReportID: threadReportID,
+            };
+
+            // When removing the member from the workspace
+            mockFetch?.pause?.();
+            Member.removeMembers(
+                policy,
+                [userEmail],
+                {[userEmail]: userAccountID},
+                {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceReportID}`]: {
+                        [expenseAction.reportActionID]: expenseAction,
+                        [commentAction.reportActionID]: commentAction,
+                    },
+                },
+            );
+            await waitForBatchedUpdates();
+
+            // Then the expense report is archived and the comment thread is not, because only expense reports are closed with the workspace chat
+            const expenseReportNVP = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`);
+            const threadReportNVP = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${threadReportID}`);
+            expect(expenseReportNVP?.private_isArchived).toBeTruthy();
+            expect(threadReportNVP?.private_isArchived).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
+
+        it('should archive only the expense reports of the removed member', async () => {
+            // Given two members who each have an expense chat with one expense report
+            const policyID = '1';
+            const removedMemberChatID = '1';
+            const removedMemberExpenseReportID = '2';
+            const otherMemberChatID = '3';
+            const otherMemberExpenseReportID = '4';
+            const removedAccountID = 1236;
+            const removedEmail = 'user@example.com';
+            const otherAccountID = 1237;
+            const otherEmail = 'other@example.com';
+            const ownerEmail = 'owner@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                employeeList: {
+                    [ownerEmail]: {role: CONST.POLICY.ROLE.ADMIN},
+                    [removedEmail]: {role: CONST.POLICY.ROLE.USER},
+                    [otherEmail]: {role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${removedMemberChatID}`, {
+                ...createRandomReport(Number(removedMemberChatID), CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                policyID,
+                ownerAccountID: removedAccountID,
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${otherMemberChatID}`, {
+                ...createRandomReport(Number(otherMemberChatID), CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                policyID,
+                ownerAccountID: otherAccountID,
+            });
+            const removedMemberAction: ReportAction = {
+                ...createRandomReportAction(1),
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                childReportID: removedMemberExpenseReportID,
+            };
+            const otherMemberAction: ReportAction = {
+                ...createRandomReportAction(2),
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                childReportID: otherMemberExpenseReportID,
+            };
+
+            // When removing one of the two members
+            mockFetch?.pause?.();
+            Member.removeMembers(
+                policy,
+                [removedEmail],
+                {[removedEmail]: removedAccountID, [otherEmail]: otherAccountID},
+                {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${removedMemberChatID}`]: {
+                        [removedMemberAction.reportActionID]: removedMemberAction,
+                    },
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${otherMemberChatID}`]: {
+                        [otherMemberAction.reportActionID]: otherMemberAction,
+                    },
+                },
+            );
+            await waitForBatchedUpdates();
+
+            // Then only the removed member's expense report is archived, because the other member stays in the workspace
+            const removedMemberNVP = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${removedMemberExpenseReportID}`);
+            const otherMemberNVP = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${otherMemberExpenseReportID}`);
+            expect(removedMemberNVP?.private_isArchived).toBeTruthy();
+            expect(otherMemberNVP?.private_isArchived).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
+
+        it('should archive the member expense chat when it has no report actions', async () => {
+            // Given a member expense chat and no report actions for it
+            const policyID = '1';
+            const workspaceReportID = '1';
+            const userAccountID = 1236;
+            const userEmail = 'user@example.com';
+            const ownerEmail = 'owner@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                employeeList: {
+                    [ownerEmail]: {role: CONST.POLICY.ROLE.ADMIN},
+                    [userEmail]: {role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${workspaceReportID}`, {
+                ...createRandomReport(Number(workspaceReportID), CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                policyID,
+                ownerAccountID: userAccountID,
+            });
+
+            // When removing the member from the workspace
+            mockFetch?.pause?.();
+            Member.removeMembers(policy, [userEmail], {[userEmail]: userAccountID}, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the expense chat is still archived, because the chat closes whether or not it has expense reports
+            const workspaceChatNVP = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${workspaceReportID}`);
+            expect(workspaceChatNVP?.private_isArchived).toBeTruthy();
+            await mockFetch?.resume?.();
+        });
+
+        it('should unarchive the member expense chat and expense report when member removal fails', async () => {
+            // Given a member expense chat with one expense report
+            const policyID = '1';
+            const workspaceReportID = '1';
+            const expenseReportID = '2';
+            const userAccountID = 1236;
+            const userEmail = 'user@example.com';
+            const ownerEmail = 'owner@gmail.com';
+            const policy = {
+                ...createRandomPolicy(Number(policyID)),
+                employeeList: {
+                    [ownerEmail]: {role: CONST.POLICY.ROLE.ADMIN},
+                    [userEmail]: {role: CONST.POLICY.ROLE.USER},
+                },
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${workspaceReportID}`, {
+                ...createRandomReport(Number(workspaceReportID), CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                policyID,
+                ownerAccountID: userAccountID,
+            });
+            const expenseAction: ReportAction = {
+                ...createRandomReportAction(1),
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                childReportID: expenseReportID,
+            };
+
+            // When removing the member and the request fails
+            mockFetch?.fail?.();
+            Member.removeMembers(
+                policy,
+                [userEmail],
+                {[userEmail]: userAccountID},
+                {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceReportID}`]: {
+                        [expenseAction.reportActionID]: expenseAction,
+                    },
+                },
+            );
+            await waitForBatchedUpdates();
+
+            // Then neither report stays archived, because the member is still in the workspace
+            const workspaceChatNVP = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${workspaceReportID}`);
+            const expenseReportNVP = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`);
+            expect(workspaceChatNVP?.private_isArchived).toBeUndefined();
+            expect(expenseReportNVP?.private_isArchived).toBeUndefined();
+        });
+
         it('should preserve pendingAction DELETE when member removal fails', async () => {
             // Given a workspace with a member
             const policyID = '123';
@@ -1617,7 +1822,7 @@ describe('actions/PolicyMember', () => {
 
             // When removing a member and the request fails
             mockFetch?.fail?.();
-            Member.removeMembers(policy, [userEmail], {[userEmail]: userAccountID});
+            Member.removeMembers(policy, [userEmail], {[userEmail]: userAccountID}, {});
 
             await waitForBatchedUpdates();
 
@@ -1670,7 +1875,7 @@ describe('actions/PolicyMember', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
 
-            Member.removeMembers(policy, [userEmail], {[userEmail]: userAccountID});
+            Member.removeMembers(policy, [userEmail], {[userEmail]: userAccountID}, {});
 
             await waitForBatchedUpdates();
 
@@ -1718,7 +1923,7 @@ describe('actions/PolicyMember', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
 
             // Remove the primary (rendered) login; the paired secondary entry should be cleared as well.
-            Member.removeMembers(policy, [primaryEmail], {[primaryEmail]: primaryAccountID});
+            Member.removeMembers(policy, [primaryEmail], {[primaryEmail]: primaryAccountID}, {});
 
             await waitForBatchedUpdates();
 
@@ -1768,7 +1973,7 @@ describe('actions/PolicyMember', () => {
 
             // When the default approver and the primary login are removed while the request is still pending
             mockFetch?.pause?.();
-            Member.removeMembers(policy, [approverEmail, primaryEmail], {[approverEmail]: 2, [primaryEmail]: 3});
+            Member.removeMembers(policy, [approverEmail, primaryEmail], {[approverEmail]: 2, [primaryEmail]: 3}, {});
             await waitForBatchedUpdates();
 
             // Then the paired secondary login is skipped too, so the default approver moves to the next member who stays,

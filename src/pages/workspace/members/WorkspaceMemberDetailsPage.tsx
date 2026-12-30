@@ -49,6 +49,7 @@ import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWorkspaceChatsReportActions from '@hooks/useWorkspaceChatsReportActions';
 
 import {setPolicyPreventSelfApproval} from '@libs/actions/Policy/Policy';
 import {clearApprovalWorkflow, clearMemberApproverError, saveApprovalWorkflowsOnApproversRemoval, setApprovalWorkflow} from '@libs/actions/Workflow';
@@ -280,6 +281,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const memberPersonalDetails = usePersonalDetailByLogin(memberLogin);
     const memberPersonalDetailsByLogin = usePersonalDetailsByLogins([memberLogin]);
     const accountID = memberPersonalDetails?.accountID ?? routeAccountID;
+    const workspaceChatsReportActions = useWorkspaceChatsReportActions(policyID, [accountID]);
     const [memberChatReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: createMemberChatReportIDSelector(accountID, currentUserAccountID)});
     const [hasMemberChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${memberChatReportID}`, {selector: Boolean});
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
@@ -485,7 +487,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
 
     // Function to remove a member and close the modal
     const removeMemberAndCloseModal = () => {
-        removeMembers(policy, [memberLogin], {[memberLogin]: accountID});
+        removeMembers(policy, [memberLogin], {[memberLogin]: accountID}, workspaceChatsReportActions);
         const previousEmployeesCount = Object.keys(policy?.employeeList ?? {}).length;
         const remainingEmployeeCount = previousEmployeesCount - 1;
         if (remainingEmployeeCount === 1 && policy?.preventSelfApproval) {

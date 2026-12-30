@@ -36,6 +36,7 @@ import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useSearchBackPress from '@hooks/useSearchBackPress';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWorkspaceChatsReportActions from '@hooks/useWorkspaceChatsReportActions';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 import useWorkspaceMembers from '@hooks/useWorkspaceMembers';
 
@@ -200,6 +201,10 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const filteredMembers = useWorkspaceMembers(policy);
 
     const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true);
+    const selectedMembersWorkspaceChatsReportActions = useWorkspaceChatsReportActions(
+        policyID,
+        selectedEmployees.map((email) => policyMemberEmailsToAccountIDs[email]).filter((accountID) => accountID !== undefined),
+    );
     const prevPolicyMemberEmailsToAccountIDs = usePrevious(policyMemberEmailsToAccountIDs);
     const invitedEmails = Object.keys(invitedEmailsToAccountIDsDraft ?? {});
 
@@ -348,7 +353,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         }
 
         setSelectedEmployees([]);
-        removeMembers(policy, selectedEmployees, policyMemberEmailsToAccountIDs);
+        removeMembers(policy, selectedEmployees, policyMemberEmailsToAccountIDs, selectedMembersWorkspaceChatsReportActions);
     };
 
     /**

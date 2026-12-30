@@ -121,12 +121,6 @@ function hasPolicyAdminsRoomsAccess(role: string | undefined): boolean {
     );
 }
 
-let allReportActions: OnyxCollection<ReportActions>;
-Onyx.connect({
-    key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
-    callback: (actions) => (allReportActions = actions),
-});
-
 let policyOwnershipChecks: Record<string, PolicyOwnershipChangeChecks>;
 /** We use `connectWithoutView` here since this connection only stores non-reactive data that is needed across different pages */
 Onyx.connectWithoutView({
@@ -428,7 +422,12 @@ function findNextApproverInChain(policy: OnyxEntry<Policy>, selectedMemberEmails
  * Remove the passed members from the policy employeeList
  * Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
  */
-function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[], policyMemberEmailsToAccountIDs: Record<string, number>) {
+function removeMembers(
+    policy: OnyxEntry<Policy>,
+    selectedMemberEmails: string[],
+    policyMemberEmailsToAccountIDs: Record<string, number>,
+    workspaceChatsReportActions: OnyxCollection<ReportActions>,
+) {
     if (!policy?.id || selectedMemberEmails.length === 0) {
         return;
     }
@@ -568,7 +567,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
                 },
             },
         );
-        const reportActions = allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`] ?? {};
+        const reportActions = workspaceChatsReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`] ?? {};
         for (const action of Object.values(reportActions)) {
             if (action.actionName !== CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
                 continue;
