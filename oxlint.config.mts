@@ -547,6 +547,7 @@ const config = await buildOxlintConfig({
                 'rulesdir/no-manual-memoization': 'error',
                 'rulesdir/no-object-keys-includes': 'error',
                 'rulesdir/prefer-locale-compare-from-context': 'error',
+                'rulesdir/require-platform-contract': 'error',
             },
         },
         {
