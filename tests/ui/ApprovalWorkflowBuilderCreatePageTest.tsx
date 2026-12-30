@@ -34,6 +34,16 @@ const CAROL_EMAIL = 'carol@example.com';
 const CAROL_ACCOUNT_ID = 3;
 const EVERYONE = [ALICE_EMAIL, BOB_EMAIL, CAROL_EMAIL];
 
+// Holds the page's own check for unsaved changes, which decides whether closing it asks to discard them
+let mockGetHasUnsavedChanges: (() => boolean) | undefined;
+jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
+    __esModule: true,
+    default: ({getHasUnsavedChanges}: {getHasUnsavedChanges: () => boolean}) => {
+        mockGetHasUnsavedChanges = getHasUnsavedChanges;
+        return {suppressDiscardPrompt: jest.fn()};
+    },
+}));
+
 jest.mock('@react-navigation/native', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const actualNav = jest.requireActual('@react-navigation/native');
@@ -204,6 +214,36 @@ describe('ApprovalWorkflowBuilderCreatePage', () => {
         // Then initialization does not replace the in-progress selections
         expect(screen.getByText(translateLocal('workflowsApprovalPanel.saveWorkflow'))).toBeTruthy();
         expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+    });
+
+    it.each([CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.TYPE.TEAM])('closes without asking to discard a draft left over from editing a workflow, on a %s workspace', async (type) => {
+        // Given a draft left over from an existing workflow that was opened and closed
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {type});
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {
+                ...INITIAL_APPROVAL_WORKFLOW,
+                action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+                members: [{email: CAROL_EMAIL, displayName: 'carol'}],
+                approvers: [{email: BOB_EMAIL, displayName: 'bob'}],
+            });
+        });
+
+        // When the create page is opened directly and nothing is changed
+        await renderCreatePage();
+
+        // Then it closes freely, since the admin entered nothing here. A Collect workspace also leaves for the upgrade page this way.
+        expect(mockGetHasUnsavedChanges?.()).toBe(false);
+    });
+
+    it('still asks to discard the picked members after a reload', async () => {
+        // Given a new workflow with a member picked before the page was reloaded
+        await renderCreatePageWithMembers([CAROL_EMAIL]);
+
+        // When the admin closes the reloaded page without changing anything else
+        const hasUnsavedChanges = mockGetHasUnsavedChanges?.();
+
+        // Then it asks first, since the member would be lost
+        expect(hasUnsavedChanges).toBe(true);
     });
 
     it.each([

@@ -23,7 +23,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
 import {shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
-import {getWorkflowMemberEmails, hasApprovalWorkflowChanged, includesEveryWorkspaceMember, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {getWorkflowMemberEmails, hasApprovalWorkflowChanged, includesEveryWorkspaceMember, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import withPolicyAndFullscreenLoading from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -42,7 +42,7 @@ import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports -- the ref is typed as the native ScrollView it points at
 import type {ScrollView} from 'react-native';
 
-import React, {useRef, useState} from 'react';
+import React, {useRef} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -69,10 +69,9 @@ function ApprovalWorkflowBuilderCreatePage({policy, isLoadingReportData = true, 
     const {isLoading, startWithLoading} = usePressLoading();
     const isControlWorkspace = isControlPolicy(policy);
     const {mode, setMode, getApproversToSave, confirmConditionsRemoval} = useApprovalWorkflowEditorMode(policy);
-    // Entry points such as a member's profile open the page with members already picked, so only changes after that count
-    const [initialApprovalWorkflow] = useState(approvalWorkflow);
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
-        getHasUnsavedChanges: () => !!approvalWorkflow && hasApprovalWorkflowChanged(approvalWorkflow, initialApprovalWorkflow),
+        // A draft from anywhere else isn't shown here, so it has nothing to lose on this page
+        getHasUnsavedChanges: () => approvalWorkflow?.policyID === route.params.policyID && hasApprovalWorkflowChanged(approvalWorkflow, INITIAL_APPROVAL_WORKFLOW),
         shouldPromptWhenUnfocused: true,
         onConfirm: clearApprovalWorkflowAfterClose,
     });
