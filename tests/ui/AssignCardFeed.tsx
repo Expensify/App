@@ -18,11 +18,8 @@ import {setHasRadio} from '@libs/NetworkState';
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import AssigneeStep from '@pages/workspace/companyCards/assignCard/AssigneeStep';
-import CardNameStep from '@pages/workspace/companyCards/assignCard/CardNameStep';
-import CardSelectionStep from '@pages/workspace/companyCards/assignCard/CardSelectionStep';
 import ConfirmationStep from '@pages/workspace/companyCards/assignCard/ConfirmationStep';
 import InviteNewMemberStep from '@pages/workspace/companyCards/assignCard/InviteNewMemberStep';
-import TransactionStartDateStep from '@pages/workspace/companyCards/assignCard/TransactionStartDateStep';
 import BrokenCardFeedConnectionPage from '@pages/workspace/companyCards/BrokenCardFeedConnectionPage';
 
 import {assignWorkspaceCompanyCard, setAssignCardStepAndData} from '@userActions/CompanyCards';
@@ -126,7 +123,7 @@ const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 // Renders the AssigneeStep inside a navigation container with necessary providers.
 const renderAssigneeStep = (initialParams: SettingsNavigatorParamList[typeof SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE]) => {
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, DelegateNoAccessModalProvider]}>
             <PortalProvider>
                 <NavigationContainer>
                     <Stack.Navigator initialRouteName={SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE}>
@@ -145,7 +142,7 @@ const renderAssigneeStep = (initialParams: SettingsNavigatorParamList[typeof SCR
 // Renders the ConfirmationStep inside a navigation container with necessary providers.
 const renderConfirmationStep = (initialParams: SettingsNavigatorParamList[typeof SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_CONFIRMATION]) => {
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, DelegateNoAccessModalProvider]}>
             <PortalProvider>
                 <NavigationContainer>
                     <Stack.Navigator initialRouteName={SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_CONFIRMATION}>
@@ -235,13 +232,8 @@ describe('AssignCardFeed', () => {
         jest.clearAllMocks();
     });
 
-    describe('Limited Copilot direct links', () => {
+    describe('Limited Copilot', () => {
         it.each([
-            ['assignee', () => <AssigneeStep {...createMock<ComponentProps<typeof AssigneeStep>>({})} />],
-            ['card selection', () => <CardSelectionStep {...createMock<ComponentProps<typeof CardSelectionStep>>({})} />],
-            ['transaction start date', () => <TransactionStartDateStep {...createMock<ComponentProps<typeof TransactionStartDateStep>>({})} />],
-            ['card name', () => <CardNameStep {...createMock<ComponentProps<typeof CardNameStep>>({})} />],
-            ['confirmation', () => <ConfirmationStep {...createMock<ComponentProps<typeof ConfirmationStep>>({})} />],
             ['invite member', () => <InviteNewMemberStep {...createMock<ComponentProps<typeof InviteNewMemberStep>>({})} />],
             ['broken feed recovery', () => <BrokenCardFeedConnectionPage {...createMock<ComponentProps<typeof BrokenCardFeedConnectionPage>>({})} />],
         ])('blocks the %s screen before mounting its contents', async (_name, page) => {
@@ -257,7 +249,7 @@ describe('AssignCardFeed', () => {
                 await Onyx.set(ONYXKEYS.ASSIGN_CARD, createMockAssignCardData({feedType: 'commercial'}));
             });
 
-            // When opening any assignment route, its inner step must not mount or read route params
+            // When opening a route that invites a member or reconnects a feed, its inner step must not mount, because the server refuses both actions
             const {unmount} = render(
                 <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, DelegateNoAccessModalProvider]}>
                     <PortalProvider>
@@ -278,6 +270,77 @@ describe('AssignCardFeed', () => {
             expect(Navigation.navigate).not.toHaveBeenCalled();
             expect(Navigation.goBack).not.toHaveBeenCalled();
             unmount();
+        });
+
+        it('assigns the card from the confirmation step', async () => {
+            // Given a Limited Copilot of a workspace admin, who has picked a card and a cardholder
+            await TestHelper.signInWithTestUser();
+            const policy = {...LHNTestUtils.getFakePolicy(), areCompanyCardsEnabled: true, role: CONST.POLICY.ROLE.ADMIN};
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                    delegatedAccess: {
+                        delegate: 'copilot@example.com',
+                        delegates: [{email: 'copilot@example.com', role: CONST.DELEGATE_ROLE.SUBMITTER}],
+                    },
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.set(ONYXKEYS.ASSIGN_CARD, createMockAssignCardData({feedType: 'commercial'}));
+            });
+            const {unmount} = renderConfirmationStep({policyID: policy.id, feed: COMMERCIAL_FEED, cardID: CARD_ID});
+
+            // When they confirm the assignment
+            fireEvent.press(await screen.findByTestId(CONST.ASSIGN_CARD_BUTTON_TEST_ID));
+
+            // Then the card is assigned, because product decided Limited Copilots can assign company cards
+            await waitFor(() => expect(assignWorkspaceCompanyCard).toHaveBeenCalledTimes(1));
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it.each([
+            ['offers to invite a non-member as cardholder to a Full Copilot', CONST.DELEGATE_ROLE.ALL, true],
+            ['does not offer to invite a non-member as cardholder to a Limited Copilot', CONST.DELEGATE_ROLE.SUBMITTER, false],
+        ])('%s', async (_name, role, canInvite) => {
+            // Given a copilot assigning a card for a workspace admin
+            await TestHelper.signInWithTestUser();
+            const memberEmail = 'member@example.com';
+            const nonMemberEmail = 'nonmember@example.com';
+            const policy = {
+                ...LHNTestUtils.getFakePolicy(),
+                areCompanyCardsEnabled: true,
+                role: CONST.POLICY.ROLE.ADMIN,
+                employeeList: {[memberEmail]: {email: memberEmail}},
+            };
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                    delegatedAccess: {
+                        delegate: 'copilot@example.com',
+                        delegates: [{email: 'copilot@example.com', role}],
+                    },
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+                await Onyx.merge(ONYXKEYS.ASSIGN_CARD, {currentStep: CONST.COMPANY_CARD.STEP.ASSIGNEE, isEditing: false});
+            });
+            const {unmount} = renderAssigneeStep({policyID: policy.id, feed: COMMERCIAL_FEED, cardID: CARD_ID});
+
+            // When they open the assignee step, both can pick an existing member, because product decided Limited Copilots can assign cards
+            expect(await screen.findByText(memberEmail)).toBeOnTheScreen();
+
+            // When the search options have loaded, which is when searching for a member finds them again
+            const searchInput = screen.getByTestId('selection-list-text-input');
+            fireEvent.changeText(searchInput, nonMemberEmail);
+            await waitFor(() => expect(screen.queryByText(memberEmail)).not.toBeOnTheScreen());
+            fireEvent.changeText(searchInput, memberEmail);
+            await waitFor(() => expect(screen.getAllByText(memberEmail).length).toBeGreaterThan(0), {timeout: 5000});
+
+            // When they search for someone outside the workspace
+            fireEvent.changeText(searchInput, nonMemberEmail);
+            await waitFor(() => expect(screen.queryByText(memberEmail)).not.toBeOnTheScreen());
+
+            // Then only the Full Copilot can pick that person, because the server refuses invites from Limited Copilots
+            expect(screen.queryAllByText(nonMemberEmail).length > 0).toBe(canInvite);
+            unmount();
+            await waitForBatchedUpdatesWithAct();
         });
     });
 
