@@ -57,7 +57,7 @@ If your accounting software supports CSV imports but isn't listed above, you can
    - Use **Display** to add, remove, and reorder columns to match your required file format.
 4. Click **Save** and enter a name for the saved search, such as "Accounting Software Export".
 
-After creating the saved search, open it and select **Export current view** to download a CSV file that you can upload into your accounting software. [Learn how to export data to CSV](/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses#export-as-csv).
+After creating the saved search, open it and select **Export current view** to download a CSV file that you can upload into your accounting software. [Learn how to export data to CSV](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet#how-to-export-the-columns-shown-on-the-spend-page-with-current-view).
 
 
 ---

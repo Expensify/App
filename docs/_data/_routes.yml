@@ -114,9 +114,9 @@ topics:
     hub: /new-expensify/hubs/reports-and-expenses/
     links:
       - label: Search and filter
-        href: /articles/new-expensify/reports-and-expenses/Using-Reports-in-New-Expensify
+        href: /articles/new-expensify/reports-and-expenses/Search-Expenses-and-Reports-with-Filters
       - label: Export data
-        href: /articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses
+        href: /articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet
       - label: Reconciliation
         href: /articles/new-expensify/reports-and-expenses/Statement-Matching-and-Reconciliation
 

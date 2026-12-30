@@ -79,7 +79,7 @@ For instructions on creating a custom CSV template, see [Create a custom export 
 
 Once your template is set up, export expenses using the custom CSV template to capture Fringe Benefit Tax data. 
 
-For more detailed guidance on exporting expenses, see [Download via CSV](https://help.expensify.com/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses#export-as-csv).
+For more detailed guidance on exporting expenses, see [Learn how to export expenses to a spreadsheet](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet).
 
 ## Example of Fringe Benefits Tax expense coding levels
 
@@ -91,4 +91,4 @@ If your Workspace uses multiple coding levels, a Fringe Benefits Tax report may 
 - **Number of Internal Attendees** (Tag 3)  
 - **Number of External Attendees** (Tag 4)  
 
-For more details on exporting data, see [Search and download expenses](https://help.expensify.com/articles/new-expensify/reports-and-expenses/Search-and-Download-Expenses#export-as-csv).
+For more details on exporting data, see [Learn how to export expenses to a spreadsheet](/articles/new-expensify/reports-and-expenses/Export-Expenses-and-Reports-to-a-Spreadsheet).
