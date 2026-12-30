@@ -18,7 +18,7 @@ import type PlaidBankAccount from '@src/types/onyx/PlaidBankAccount';
 
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {add as dateAdd} from 'date-fns';
 import {sub as dateSubtract} from 'date-fns/sub';
 
@@ -43,7 +43,8 @@ const EMOJIS_REGEX =
 
 // Creating a default array and object this way because objects ({}) and arrays ([]) are not stable types.
 // Freezing the array ensures that it cannot be unintentionally modified.
-const EMPTY_ARRAY = Object.freeze([]);
+const EMPTY_ARRAY: never[] = [];
+Object.freeze(EMPTY_ARRAY);
 const EMPTY_OBJECT = Object.freeze({});
 // Shared immutable map used in hot paths that only read from the instance.
 const EMPTY_MAP = new Map<string, string>();
@@ -4395,6 +4396,7 @@ const CONST = {
         AUTO_SYNC: 'autoSync',
         AUTO_SYNC_ENABLED: 'enabled',
         IMPORT_EMPLOYEES: 'importEmployees',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         APPROVAL_MODE: 'approvalMode',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',
@@ -9307,6 +9309,12 @@ const CONST = {
             WITHDRAWING: 'withdrawing',
             CONFIRMED: 'confirmed',
         },
+        APPROVAL_CHANGE: {
+            BYPASS: 'bypass',
+            ADD: 'add',
+            REASSIGN: 'reassign',
+            NONE: 'none',
+        },
         IS_VALUES: {
             READ: 'read',
             UNREAD: 'unread',
@@ -9605,6 +9613,7 @@ const CONST = {
                     TITLE: this.TABLE_COLUMNS.TITLE,
                     FROM: this.TABLE_COLUMNS.FROM,
                     TO: this.TABLE_COLUMNS.TO,
+                    APPROVAL_CHANGE: this.TABLE_COLUMNS.APPROVAL_CHANGE,
                     POLICY_NAME: this.TABLE_COLUMNS.POLICY_NAME,
                     REIMBURSABLE_TOTAL: this.TABLE_COLUMNS.REIMBURSABLE_TOTAL,
                     NON_REIMBURSABLE_TOTAL: this.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL,
@@ -9913,6 +9922,7 @@ const CONST = {
             SUBMITTER_USER_ID: 'submitterUserID',
             SUBMITTER_PAYROLL_ID: 'submitterPayrollID',
             ORDER_DEAL_NUMBERS: 'orderDealNumbers',
+            APPROVAL_CHANGE: 'approvalChange',
             AMOUNT_DEBITED: 'amountDebited',
             AMOUNT_REIMBURSED: 'amountReimbursed',
             AVATAR: 'avatar',
@@ -10076,6 +10086,7 @@ const CONST = {
             WITHDRAWAL_TYPE: 'withdrawalType',
             WITHDRAWAL_STATUS: 'withdrawalStatus',
             PAID_STATUS: 'paidStatus',
+            APPROVAL_CHANGE: 'approvalChange',
             WITHDRAWN: 'withdrawn',
             TOTAL: 'total',
             AMOUNT_DEBITED: 'amountDebited',
@@ -10185,6 +10196,7 @@ const CONST = {
             WITHDRAWAL_TYPE: 'withdrawal-type',
             WITHDRAWAL_STATUS: 'withdrawal-status',
             PAID_STATUS: 'paid-status',
+            APPROVAL_CHANGE: 'approval-change',
             WITHDRAWN: 'withdrawn',
             TITLE: 'title',
             ASSIGNEE: 'assignee',
@@ -11008,6 +11020,9 @@ const CONST = {
 
         // How many approvers the members import reads for each member
         MAX_APPROVERS: 10,
+
+        // Enough characters to fill the two preview lines on a large tablet, even with the narrowest letters
+        COLUMN_PREVIEW_MAX_LENGTH: 1000,
 
         // What an approver's approval type column holds in the members import and export. Over limit approvers only get the
         // reports over their limit, and an empty approval type means Always.

@@ -121,7 +121,9 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
         willAlertModalBecomeVisibleRef.current = willAlertModalBecomeVisible;
     }, [willAlertModalBecomeVisible]);
 
-    const submitToContentKey = `${reportID}:${getSubmitToEmail(policy, report, ownerLogin, policyApprovalRules)}`;
+    // Finding who the report submits to scans the workspace approval rules. The key is only read by the popover
+    // content, so skip the scan until the popover mounts. Most Submit buttons render with it closed.
+    const submitToContentKey = shouldRenderSubmitToPopover ? `${reportID}:${getSubmitToEmail(policy, report, ownerLogin, policyApprovalRules)}` : undefined;
 
     const clearDismissGuard = () => {
         setIsDismissGuardActive(false);

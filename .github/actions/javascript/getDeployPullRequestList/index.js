@@ -26756,7 +26756,7 @@ async function run() {
       {
         owner: context2.repo.owner,
         repo: context2.repo.repo,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         per_page: 100
       },
       ({ data }, done) => {

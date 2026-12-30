@@ -10,7 +10,7 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
 import useAccordionAnimation from '@hooks/useAccordionAnimation';
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -64,8 +64,11 @@ function CountAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const syncTravelInvoicingSettlements = countConfig?.sync?.syncTravelInvoicingSettlements ?? false;
     const travelBillingSettlementsBankAccount = getCountAccount(policy, countConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const travelBillingPayableAccount = getCountAccount(policy, countConfig?.export?.travelInvoicingPayableAccountID);
-    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const allCardSettings = useExpensifyCardProgramFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+
+    // Without a card program, the switch only shows so admins can turn off a sync that was saved as on
+    const shouldShowCardSettlementToggle = isExpensifyCardsEnabled || countConfig?.sync?.syncExpensifyCardSettlements === true;
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [isTravelBillingEnabled = false] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID), {selector: isTravelBillingEnabledSelector});
 
@@ -169,7 +172,7 @@ function CountAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     onCloseError={() => policyID && clearCountErrorField(policyID, CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED)}
                 />
             </Accordion>
-            {isExpensifyCardsEnabled && (
+            {shouldShowCardSettlementToggle && (
                 <>
                     <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
                     <ToggleSettingOptionRow
@@ -184,24 +187,26 @@ function CountAdvancedPage({policy}: WithPolicyConnectionsProps) {
                         errors={getLatestErrorField(countConfig ?? {}, CONST.COUNT_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS)}
                         onCloseError={() => policyID && clearCountErrorField(policyID, CONST.COUNT_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS)}
                     />
-                    <Accordion
-                        isExpanded={isSyncExpensifyCardSettlementsAccordionExpanded}
-                        isToggleTriggered={shouldAnimateSyncExpensifyCardSettlementsAccordionSection}
-                    >
-                        <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], countConfig?.pendingFields)}>
-                            <MenuItemField
-                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.COUNT.SETTLEMENT_ACCOUNT}
-                                name={translate('workspace.count.settlementAccount.label')}
-                                onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT.getRoute(policyID)) : undefined)}
-                                value={settlementsBankAccount?.name}
-                            >
-                                {areSettingsInErrorFields([CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], countConfig?.errorFields) && (
-                                    <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
-                                )}
-                            </MenuItemField>
-                        </OfflineWithFeedback>
-                    </Accordion>
                 </>
+            )}
+            {isExpensifyCardsEnabled && (
+                <Accordion
+                    isExpanded={isSyncExpensifyCardSettlementsAccordionExpanded}
+                    isToggleTriggered={shouldAnimateSyncExpensifyCardSettlementsAccordionSection}
+                >
+                    <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], countConfig?.pendingFields)}>
+                        <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.COUNT.SETTLEMENT_ACCOUNT}
+                            name={translate('workspace.count.settlementAccount.label')}
+                            onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT.getRoute(policyID)) : undefined)}
+                            value={settlementsBankAccount?.name}
+                        >
+                            {areSettingsInErrorFields([CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], countConfig?.errorFields) && (
+                                <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
+                            )}
+                        </MenuItemField>
+                    </OfflineWithFeedback>
+                </Accordion>
             )}
             {isTravelBillingEnabled && (
                 <>

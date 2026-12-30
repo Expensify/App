@@ -33,7 +33,7 @@ type Login = OnyxValueWithOfflineFeedback<
         /** Additional name-value pairs for this login */
         additionalData?: {
             /** The app version used where this account is logged in */
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             app_version: string;
 
             /** The device name where this account is logged in */
