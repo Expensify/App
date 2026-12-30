@@ -7,10 +7,13 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type PDFThumbnailProps from '@components/PDFThumbnail/types';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
+import Accessibility from '@libs/Accessibility';
 import * as BillPay from '@libs/actions/BillPay';
+import * as HadTabNavigation from '@libs/hadTabNavigation';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {resetCycle} from '@libs/ScreenFocusArbiter';
+import * as SuppressFocusRing from '@libs/suppressFocusRing';
 import type * as ValidateAttachmentFileModule from '@libs/validateAttachmentFile';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
@@ -1326,8 +1329,11 @@ describe('CreateBillPage', () => {
         expect(discardReceiptSpy).toHaveBeenCalledWith(corruptedPDF.uri);
     });
 
-    it('lets the user dismiss a PDF attachment error without removing an existing valid PDF', async () => {
+    it('lets the user dismiss a PDF attachment error without removing an existing valid PDF and restores focus to the PDF button', async () => {
         // Given the Create bill page with a valid PDF attached and a password-protected PDF error shown
+        const moveAccessibilityFocusSpy = jest.spyOn(Accessibility, 'moveAccessibilityFocus').mockImplementation(jest.fn());
+        const hadTabNavigationSpy = jest.spyOn(HadTabNavigation, 'default').mockReturnValue(false);
+        const suppressFocusRingSpy = jest.spyOn(SuppressFocusRing, 'default').mockImplementation(jest.fn());
         const validPDF: FileObject = {
             name: 'valid.pdf',
             type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
@@ -1341,30 +1347,59 @@ describe('CreateBillPage', () => {
             uri: 'file:///app/receipts/locked.pdf',
         };
 
-        renderCreateBillPage();
-        await waitForBatchedUpdatesWithAct();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
 
-        mockPickedFiles = [validPDF];
-        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
-        await waitFor(() => {
+            mockPickedFiles = [validPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            });
+
+            mockPDFValidationMode = 'password';
+            mockPickedFiles = [protectedPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+            });
+
+            // When the user dismisses the PDF error without keyboard Tab navigation
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the PDF error disappears, focus moves back to the PDF button with the focus ring suppressed, and the valid PDF stays attached
+            expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
+            expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'})).not.toBeOnTheScreen();
             expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
-        });
+            const pdfButtonTarget = moveAccessibilityFocusSpy.mock.calls.at(0)?.at(0);
+            expect(moveAccessibilityFocusSpy).toHaveBeenCalledTimes(1);
+            expect(pdfButtonTarget).toBeTruthy();
+            expect(suppressFocusRingSpy).toHaveBeenCalledWith(pdfButtonTarget);
 
-        mockPDFValidationMode = 'password';
-        mockPickedFiles = [protectedPDF];
-        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
-        await waitFor(() => {
-            expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
-        });
+            // When another PDF error appears and the user dismisses it during keyboard Tab navigation
+            moveAccessibilityFocusSpy.mockClear();
+            suppressFocusRingSpy.mockClear();
+            hadTabNavigationSpy.mockReturnValue(true);
+            mockPDFValidationMode = 'password';
+            mockPickedFiles = [protectedPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+            });
 
-        // When the user presses the Dismiss button next to the PDF error
-        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
-        await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
+            await waitForBatchedUpdatesWithAct();
 
-        // Then the PDF error and its dismiss button disappear while the existing valid PDF stays attached
-        expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
-        expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'})).not.toBeOnTheScreen();
-        expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            // Then focus moves back to the PDF button without suppressing the keyboard focus ring
+            expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
+            expect(moveAccessibilityFocusSpy).toHaveBeenCalledWith(pdfButtonTarget);
+            expect(suppressFocusRingSpy).not.toHaveBeenCalled();
+        } finally {
+            moveAccessibilityFocusSpy.mockRestore();
+            hadTabNavigationSpy.mockRestore();
+            suppressFocusRingSpy.mockRestore();
+        }
     });
 
     it('deletes unused native durable copies on replace, remove, rejection, and discard, but keeps the submitted copy', async () => {

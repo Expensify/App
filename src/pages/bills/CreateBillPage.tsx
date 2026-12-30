@@ -29,27 +29,30 @@ import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Accessibility from '@libs/Accessibility';
 import {createBill} from '@libs/actions/BillPay';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
+import getHadTabNavigation from '@libs/hadTabNavigation';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import suppressFocusRing from '@libs/suppressFocusRing';
 import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
-import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/CreateBillForm';
 
+import type {ComponentRef} from 'react';
 import type {ValueOf} from 'type-fest';
 
 import {emailSelector} from '@selectors/Session';
 import {format} from 'date-fns';
 import {Str} from 'expensify-common';
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import useBillPDFAttachment from './useBillPDFAttachment';
@@ -64,6 +67,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
+    const attachPDFButtonRef = useRef<ComponentRef<typeof View>>(null);
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['Close', 'ReceiptPlus']);
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -156,6 +160,14 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
 
     const attachButtonLabel = translate(attachment ? 'billPay.replacePDF' : 'billPay.attachPDF');
 
+    const dismissPDFError = () => {
+        dismissAttachmentError();
+        if (!getHadTabNavigation()) {
+            suppressFocusRing(attachPDFButtonRef.current);
+        }
+        Accessibility.moveAccessibilityFocus(attachPDFButtonRef.current);
+    };
+
     return (
         <>
             <HeaderWithBackButtonAndTitle
@@ -216,6 +228,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                 {({openPicker}) => (
                                     <Tooltip text={attachButtonLabel}>
                                         <PressableWithFeedback
+                                            ref={attachPDFButtonRef}
                                             accessibilityLabel={attachButtonLabel}
                                             role={CONST.ROLE.BUTTON}
                                             style={styles.moneyRequestAddReceiptButton}
@@ -243,19 +256,22 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                             />
                         )}
                         {!!attachmentError && (
-                            <View style={[styles.flexRow, styles.alignItemsCenter, formSpacingStyles.fieldMessage]}>
+                            // Negative margins keep the 8px message gap and right edge alignment while giving the Dismiss button a 44x44 target.
+                            <View
+                                style={[styles.flexRow, styles.alignItemsCenter, styles.mtn1, styles.mbn3]}
+                                pointerEvents="box-none"
+                            >
                                 <FormHelpMessage
                                     message={attachmentError}
-                                    style={[styles.flex1, styles.mt0, styles.mb0]}
+                                    style={[styles.flex1, styles.mt3, styles.mb3]}
                                 />
                                 <Tooltip text={translate('common.dismiss')}>
                                     <PressableWithFeedback
-                                        onPress={dismissAttachmentError}
-                                        style={styles.ml2}
+                                        onPress={dismissPDFError}
+                                        style={[styles.p3, styles.mrn3]}
                                         role={CONST.ROLE.BUTTON}
                                         accessibilityLabel={translate('common.dismiss')}
                                         sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.DISMISS_PDF_ERROR}
-                                        shouldUseAutoHitSlop
                                     >
                                         <Icon
                                             fill={theme.icon}
