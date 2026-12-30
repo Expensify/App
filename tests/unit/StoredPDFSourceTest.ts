@@ -148,6 +148,7 @@ describe('useStoredPDFSource', () => {
     it.each([
         ['is refused', () => Promise.resolve(createDownload('Not found', false))],
         ['fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+        ['brings an error page with a success status', () => Promise.resolve(createDownload('<!DOCTYPE html>'))],
     ])('lets the viewer download the PDF itself when the download %s', async (_, download) => {
         // Given a download that doesn't bring the PDF
         fetchPDF.mockImplementation(download);
@@ -174,21 +175,6 @@ describe('useStoredPDFSource', () => {
         // Then it is shown, and the cache is emptied as it is for images
         await waitFor(() => expect(getReceivedPDFs()).toEqual([PDF_TEXT]));
         await waitFor(() => expect(deleteCache).toHaveBeenCalledWith(CONST.CACHE_NAME.AUTH_IMAGES));
-    });
-
-    it('does not store a file that is not a PDF', async () => {
-        // Given a server that answers with an error page and a success status
-        fetchPDF.mockImplementation(() => Promise.resolve(createDownload('<!DOCTYPE html>')));
-
-        // When the PDF is opened
-        startViewer(openPDF(SOURCE_URL).result.current);
-        await waitFor(() => expect(mockFinishPDF).toHaveBeenCalledTimes(1));
-        await act(async () => {
-            await Promise.resolve();
-        });
-
-        // Then the page isn't kept, so the next opening asks the server again
-        expect(putFile).not.toHaveBeenCalled();
     });
 
     it('stops the download when the PDF is closed before it arrives', async () => {

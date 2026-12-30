@@ -82,10 +82,16 @@ async function findStoredPDF(key: string) {
     }
 }
 
+function isPDF(bytes: ArrayBuffer) {
+    return String.fromCharCode(...new Uint8Array(bytes.slice(0, PDF_HEADER_SEARCH_LENGTH))).includes(PDF_HEADER);
+}
+
 async function downloadPDF(sourceURL: string, signal: AbortSignal) {
     try {
         const response = await fetch(sourceURL, {signal});
-        return response.ok ? await response.arrayBuffer() : undefined;
+        const bytes = response.ok ? await response.arrayBuffer() : undefined;
+        // The server can also answer with an error page and a success status, for example when the token has expired
+        return bytes && isPDF(bytes) ? bytes : undefined;
     } catch {
         // The viewer downloads the PDF itself then, and reports the error if that fails too
         return undefined;
@@ -94,11 +100,6 @@ async function downloadPDF(sourceURL: string, signal: AbortSignal) {
 
 /** Saves a downloaded PDF. When that fails, it is downloaded again the next time it is opened. */
 async function storePDF(key: string, bytes: ArrayBuffer) {
-    // An error page sent with a success status would otherwise stay in place of the PDF until sign-out
-    const start = String.fromCharCode(...new Uint8Array(bytes.slice(0, PDF_HEADER_SEARCH_LENGTH)));
-    if (!start.includes(PDF_HEADER)) {
-        return;
-    }
     try {
         const cache = await caches.open(CONST.CACHE_NAME.AUTH_IMAGES);
         // Only the file is stored, because a response also keeps the URL it came from, which holds the token
