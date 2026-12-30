@@ -1,3 +1,5 @@
+import CONST from '@src/CONST';
+
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
@@ -6,6 +8,15 @@ import type * as TablesKeyboardFixturesModule from '../utils/tablesKeyboardFixtu
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+const {
+    ARROW_DOWN: {shortcutKey: ARROW_DOWN},
+    ARROW_UP: {shortcutKey: ARROW_UP},
+    SPACE: {
+        trigger: {
+            DEFAULT: {input: SPACE},
+        },
+    },
+} = CONST.KEYBOARD_SHORTCUTS;
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const FIXTURES_PATH = 'tests/utils/tablesKeyboardFixtures.tsx';
 const TABLE_NAMES = fs
@@ -131,14 +142,14 @@ describe('Tables keyboard navigation', () => {
         act(() => getRows().at(0)?.focus());
 
         // When the down arrow is pressed
-        await pressKey('ArrowDown');
+        await pressKey(ARROW_DOWN);
 
         // Then the next row is focused, so the rows can be reached without tabbing through every control in between
         expect(getFocusedRowIndex()).toBe('1');
 
         // When the up arrow is pressed twice, once more than there are rows above
-        await pressKey('ArrowUp');
-        await pressKey('ArrowUp');
+        await pressKey(ARROW_UP);
+        await pressKey(ARROW_UP);
 
         // Then the focus wraps to the last row instead of getting stuck at the top
         expect(getFocusedRowIndex()).toBe('2');
@@ -151,13 +162,13 @@ describe('Tables keyboard navigation', () => {
         expect(getCheckedStates()).toEqual([false, false, false]);
 
         // When Space is pressed
-        await pressKey(' ');
+        await pressKey(SPACE);
 
         // Then the row is selected once, and the press doesn't also reach the row, which could toggle it back
         expect(getCheckedStates()).toEqual([true, false, false]);
 
         // When Shift and the down arrow are pressed
-        await pressKey('ArrowDown', {shiftKey: true});
+        await pressKey(ARROW_DOWN, {shiftKey: true});
 
         // Then the selection grows to the next row and the focus follows, so the key can be repeated
         expect(getCheckedStates()).toEqual([true, true, false]);
@@ -204,7 +215,7 @@ describe('Tables keyboard navigation', () => {
 
         // When a row is selected, which shows the bulk action bar over the last rows
         act(() => getRows().at(0)?.focus());
-        await pressKey(' ');
+        await pressKey(SPACE);
 
         // Then it has padding at the bottom too, so moving down doesn't leave the focused row behind the bar
         expect(getScrollPadding('bottom')).toBeGreaterThan(0);

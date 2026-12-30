@@ -29,6 +29,7 @@ import {useColumnResizeController} from './columnResize/ColumnResizeContext';
 import ColumnResizeHandle from './columnResize/ColumnResizeHandle';
 import {TABLE_ROW_DATA_SET} from './columnResize/columnWidthExpressions';
 import getGridTemplateColumns from './getGridTemplateColumns';
+import isRowSelectable from './isRowSelectable';
 import {getColumnHeaderAccessibilityProps, getRowAccessibilityProps, shouldUseTableSemantics} from './tableAccessibility';
 import TableCheckbox from './TableCheckbox';
 import {useTableContext} from './TableContext';
@@ -106,7 +107,7 @@ function TableHeader<DataType extends TableData, ColumnKey extends string = stri
         gridTemplateColumns.unshift(`${variables.tableCheckboxColumnWidth}px`);
     }
 
-    const selectableRows = processedData.filter((row) => !row.disabled && !row.isSelectionDisabled);
+    const selectableRows = processedData.filter(isRowSelectable);
     const hasSelectableRows = selectableRows.length > 0;
     let isSelectionIndeterminate = false;
     let isEverySelectableRowSelected = hasSelectableRows;

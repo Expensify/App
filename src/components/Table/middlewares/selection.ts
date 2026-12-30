@@ -1,3 +1,4 @@
+import isRowSelectable from '@components/Table/isRowSelectable';
 import type {TableData, TableRow} from '@components/Table/types';
 
 import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
@@ -102,7 +103,7 @@ function getSelectionState<DataType extends TableData>(data: DataType[], selecte
             } else {
                 indexByKey.set(item.keyForList, index);
             }
-            if (!item.disabled && !item.isSelectionDisabled) {
+            if (isRowSelectable(item)) {
                 selectableKeys.push(item.keyForList);
             }
             return {...item, selected: selectedKeySet.has(item.keyForList)};
@@ -160,7 +161,7 @@ export default function useSelection<DataType extends TableData>({
         getItemKey: (item) => item.keyForList,
         keyIndex: indexByKey,
         isItemSelected: (item) => selectedKeySet.has(item.keyForList),
-        isDisabledItem: (item) => !!item.disabled || !!item.isSelectionDisabled,
+        isDisabledItem: (item) => !isRowSelectable(item),
         onApplyRange: (batch) => onRowSelectionChange?.(applyShiftRangeBatchToKeySet(batch, selectedKeys, (item) => item.keyForList)),
     });
 
@@ -246,7 +247,7 @@ export default function useSelection<DataType extends TableData>({
      */
     const handleSingleRowSelection = (keyForList: string) => {
         const item = findRow(keyForList);
-        if (!item || item.disabled || item.isSelectionDisabled) {
+        if (!isRowSelectable(item)) {
             return;
         }
 

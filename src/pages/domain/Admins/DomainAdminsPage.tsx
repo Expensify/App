@@ -157,6 +157,8 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
                   name: temporaryGetDisplayNameOrDefault({passedPersonalDetails: details, translate, formatPhoneNumber}),
                   email: formatPhoneNumber(login),
                   canApprove: !!login,
+                  // Only its buttons do something, not the row.
+                  disabled: true,
                   errors: getLatestError(errors),
                   pendingAction,
                   approve: () => {

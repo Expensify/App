@@ -53,6 +53,7 @@ const mockUseResponsiveLayout = jest.mocked(useResponsiveLayout);
 const mockUseSidePanelState = jest.mocked(useSidePanelState);
 const ARROW_DOWN = CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN.shortcutKey;
 const ARROW_UP = CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey;
+const SPACE = CONST.KEYBOARD_SHORTCUTS.SPACE.trigger.DEFAULT.input;
 const ENTER = CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey;
 const ITEMS: TestItem[] = ['a', 'b', 'c', 'd'].map((keyForList) => ({keyForList}));
 
@@ -307,7 +308,7 @@ describe('useTableKeyboardNavigation', () => {
         });
 
         it('reaches a row that opens but can not be selected', () => {
-            // Given a row whose data is disabled to keep it from being deleted, though it opens, like the default card rule
+            // Given a row whose data is disabled only to keep it from being selected, though it opens
             renderTable({items: [{keyForList: 'a'}, {keyForList: 'b', disabled: true}, {keyForList: 'c'}]});
             delete getRow('b').dataset.tableRowInactive;
             getRow('a').focus();
@@ -457,23 +458,21 @@ describe('useTableKeyboardNavigation', () => {
             expect(document.activeElement).toBe(input);
         });
 
-        it('still goes to the row when React puts the focus back on the current one', async () => {
+        it('stays on the row the user goes back to during the scroll', async () => {
             // Given a scroll to the last row that has not ended
             const scrolls = holdScrolls();
             renderTable();
             getRow('d').remove();
-            const row = getRow('a');
-            row.focus();
+            getRow('a').focus();
             pressKey(ARROW_UP);
 
-            // When the list reorders its rows meanwhile, which drops the focus of the current row, and React restores it
-            row.blur();
-            row.focus();
+            // When the user goes back to the row they came from, and the scroll ends
+            getRow('a').focus();
             mountRow({keyForList: 'd'}, 3);
             await finishScroll(scrolls.at(0));
 
-            // Then the last row is focused, because the user hasn't gone anywhere
-            expect(document.activeElement).toBe(getRow('d'));
+            // Then that row keeps the focus
+            expect(document.activeElement).toBe(getRow('a'));
         });
 
         it('does not move the focus after the table is gone', async () => {
@@ -521,10 +520,14 @@ describe('useTableKeyboardNavigation', () => {
             // When the list reuses the element of the current row for another record
             row.dataset.tableRowIndex = '2';
 
-            // Then that record doesn't have the focus, so Enter can't open it and Space can't select it
+            // Then that record doesn't have the focus, so Enter can't open it
             expect(document.activeElement).toBe(document.body);
-            const space = pressKey(' ');
-            expect(selectedKeys).toEqual([]);
+
+            // When Space is pressed
+            const space = pressKey(SPACE);
+
+            // Then it selects the row the user went to and doesn't scroll the page
+            expect(selectedKeys).toEqual(['d']);
             expect(space.defaultPrevented).toBe(true);
 
             // When the scroll ends
@@ -553,6 +556,64 @@ describe('useTableKeyboardNavigation', () => {
 
             // Then the target takes the focus at its new place
             expect(document.activeElement).toBe(getRow('c'));
+        });
+
+        it('follows the row when it moves out of the rendered rows during the scroll', async () => {
+            // Given a scroll to the last of many rows
+            const items = Array.from({length: 200}, (_, index) => ({keyForList: `row-${index}`}));
+            const scrolls = holdScrolls();
+            const {rerender} = render(<Harness items={items} />);
+            mountRow(items[0], 0).focus();
+            pressKey(ARROW_UP);
+
+            // When the row gets a new name that sorts it into the middle before the scroll ends
+            rerender(<Harness items={[...items.slice(0, 100), items[199], ...items.slice(100, 199)]} />);
+            await finishScroll(scrolls.at(0));
+
+            // Then the list scrolls on to its new place
+            expect(scrollToIndex).toHaveBeenLastCalledWith(expect.objectContaining({index: 100}));
+
+            // When that scroll ends with the row rendered
+            const row = mountRow(items[199], 100);
+            await finishScroll(scrolls.at(1));
+
+            // Then it takes the focus
+            expect(document.activeElement).toBe(row);
+        });
+
+        it('does not take the focus under a Side Panel that came to cover the page', async () => {
+            // Given a scroll to the third row that has not ended, with the Side Panel beside the page
+            const scrolls = holdScrolls();
+            const {rerender} = renderTable();
+            getRow('c').remove();
+            getRow('b').focus();
+            pressKey(ARROW_DOWN);
+
+            // When the window gets narrower, so the panel covers the page, and the scroll ends
+            mockSidePanel(false);
+            rerender(<Harness items={ITEMS} />);
+            mountRow({keyForList: 'c'}, 2);
+            await finishScroll(scrolls.at(0));
+
+            // Then the row under it doesn't have the focus
+            expect(document.activeElement).toBe(document.body);
+        });
+
+        it('goes to the right one of two rows with the same key', async () => {
+            // Given a row that shares its key with the first one, which the selection allows for too, and that is not rendered
+            const scrolls = holdScrolls();
+            const items = ['a', 'b', 'a'].map((keyForList) => ({keyForList}));
+            mountRow(items[0], 0);
+            mountRow(items[1], 1).focus();
+            render(<Harness items={items} />);
+
+            // When the down arrow goes to it
+            pressKey(ARROW_DOWN);
+            const lastRow = mountRow(items[2], 2);
+            await finishScroll(scrolls.at(0));
+
+            // Then it takes the focus, and not the first row
+            expect(document.activeElement).toBe(lastRow);
         });
 
         it('does not focus another record that took the place of the row', async () => {
@@ -627,12 +688,14 @@ describe('useTableKeyboardNavigation', () => {
 
             // When a modal opens and the scroll ends before the modal has taken the focus
             const unregisterModal = setCloseModal(() => {});
+            const enter = pressKey(ENTER);
             mountRow({keyForList: 'c'}, 2);
             await finishScroll(scrolls.at(0));
             unregisterModal();
 
-            // Then the row behind it doesn't have the focus
+            // Then the row behind it doesn't have the focus, and Enter confirms in the modal
             expect(document.activeElement).toBe(document.body);
+            expect(enter.defaultPrevented).toBe(false);
         });
 
         it('keeps Enter from the rest of the page until the row has the focus', async () => {
@@ -710,7 +773,7 @@ describe('useTableKeyboardNavigation', () => {
             row.focus();
 
             // When Space is pressed
-            const event = pressKey(' ');
+            const event = pressKey(SPACE);
 
             // Then the row is selected, the page stays and the row never hears the key
             expect(selectedKeys).toEqual(['b']);
@@ -718,7 +781,7 @@ describe('useTableKeyboardNavigation', () => {
             expect(pressRow).not.toHaveBeenCalled();
 
             // When the key repeats because it is held down
-            const repeatedEvent = pressKey(' ', {repeat: true});
+            const repeatedEvent = pressKey(SPACE, {repeat: true});
 
             // Then the row doesn't flicker between selected and not, and the page still doesn't scroll
             expect(selectedKeys).toEqual(['b']);
@@ -726,7 +789,7 @@ describe('useTableKeyboardNavigation', () => {
             expect(pressRow).not.toHaveBeenCalled();
 
             // When Space is pressed again
-            pressKey(' ');
+            pressKey(SPACE);
 
             // Then the row is no longer selected
             expect(selectedKeys).toEqual([]);
@@ -738,7 +801,7 @@ describe('useTableKeyboardNavigation', () => {
             getCheckbox('b').focus();
 
             // When Space is pressed
-            const event = pressKey(' ');
+            const event = pressKey(SPACE);
 
             // Then the table doesn't toggle the row a second time
             expect(onRowSelectionChange).not.toHaveBeenCalled();
@@ -783,7 +846,7 @@ describe('useTableKeyboardNavigation', () => {
             getRow('b').focus();
 
             // When the selection keys are pressed
-            const events = [pressKey(' '), pressKey('a', {ctrlKey: true}), pressKey(ARROW_DOWN, {shiftKey: true})];
+            const events = [pressKey(SPACE), pressKey('a', {ctrlKey: true}), pressKey(ARROW_DOWN, {shiftKey: true})];
 
             // Then the row and the browser keep them, and nothing is selected out of sight
             expect(events.map((event) => event.defaultPrevented)).toEqual([false, false, false]);
@@ -945,7 +1008,7 @@ describe('useTableKeyboardNavigation', () => {
 
         it.each([
             ['a plain arrow and back', () => [pressKey(ARROW_DOWN), pressKey(ARROW_UP)]],
-            ['Space twice', () => [pressKey(' '), pressKey(' ')]],
+            ['Space twice', () => [pressKey(SPACE), pressKey(SPACE)]],
             [
                 'the focus moving elsewhere and back',
                 () => {
@@ -1107,6 +1170,46 @@ describe('useTableKeyboardNavigation', () => {
             expect(selectedKeys).toEqual(expect.arrayContaining(['c', 'd']));
         });
 
+        it('goes on from the row it aimed at when a row is added during the scroll', async () => {
+            // Given the focus on its way to the third row
+            const scrolls = holdScrolls();
+            const {rerender} = renderTable();
+            getRow('c').remove();
+            getRow('d').remove();
+            getRow('b').focus();
+            pressKey(ARROW_DOWN);
+
+            // When a new row takes its place, and Shift and the down arrow are pressed before the scroll ends
+            const items = ['a', 'b', 'new', 'c', 'd'].map((keyForList) => ({keyForList}));
+            rerender(<Harness items={items} />);
+            for (const [index, item] of items.slice(2).entries()) {
+                mountRow(item, index + 2);
+            }
+            pressKey(ARROW_DOWN, {shiftKey: true});
+            await finishScroll(scrolls.at(0));
+
+            // Then the new row isn't selected, as a bulk action would then change a row the user never went to
+            expect(selectedKeys).toEqual(['c', 'd']);
+        });
+
+        it('does not focus the end of the range when it gets disabled during the scroll', async () => {
+            // Given a range that reaches a row the list hasn't rendered
+            const scrolls = holdScrolls();
+            const {rerender} = renderTable();
+            getRow('c').remove();
+            getRow('b').focus();
+            pressKey(ARROW_DOWN, {shiftKey: true});
+
+            // When that row is deleted by someone else, which disables it, before the scroll ends
+            const items = ITEMS.map((item) => ({...item, disabled: item.keyForList === 'c'}));
+            rerender(<Harness items={items} />);
+            mountRow(items[2], 2);
+            await finishScroll(scrolls.at(0));
+
+            // Then it doesn't take the focus
+            expect(document.activeElement).toBe(document.body);
+        });
+
         it('still reaches the last row when the key repeats at the end of the table', async () => {
             // Given a last row that is not rendered
             const scrolls = holdScrolls();
@@ -1214,7 +1317,7 @@ describe('useTableKeyboardNavigation', () => {
             input.focus();
 
             // When keys the table uses are pressed
-            const events = [pressKey(ARROW_DOWN), pressKey(' '), pressKey('a', {ctrlKey: true})];
+            const events = [pressKey(ARROW_DOWN), pressKey(SPACE), pressKey('a', {ctrlKey: true})];
 
             // Then the input keeps them all
             expect(events.map((event) => event.defaultPrevented)).toEqual([false, false, false]);
@@ -1374,6 +1477,16 @@ describe('useTableKeyboardNavigation', () => {
             // Then only the second table reacts, though the first one hears the keys before it
             expect(document.activeElement).toBe(getRow('f'));
             expect(onRowSelectionChange.mock.calls).toEqual([[['e', 'f']]]);
+
+            // When the up arrow is pressed twice, and the list has to scroll to the row first, so nothing has the focus in between
+            holdScrolls();
+            getRow('e').remove();
+            pressKey(ARROW_UP);
+            expect(document.activeElement).toBe(document.body);
+            pressKey(ARROW_UP);
+
+            // Then it is still the second table that reacts
+            expect(document.activeElement).toBe(getRow('f'));
         });
     });
 });

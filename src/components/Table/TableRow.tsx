@@ -160,7 +160,7 @@ export default function TableRow({
         ...dataSet,
         ...TABLE_ROW_DATA_SET,
         ...(shouldAllowTextSelection ? COPYABLE_ROW_DATA_SET : {}),
-        // Read by useTableKeyboardNavigation. A row that does nothing on Enter can still take DOM focus, so it is marked to be passed over.
+        // Read by useTableKeyboardNavigation. A disabled row or a group header can still take DOM focus, so it is marked to be passed over.
         tableRowIndex: rowIndex,
         ...(isDisabled || !interactive ? {tableRowInactive: true} : {}),
     };

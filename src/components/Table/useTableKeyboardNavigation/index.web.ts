@@ -3,11 +3,12 @@
  * Shift with an arrow key selects a range, and Ctrl+A or Cmd+A selects every row. Enter opens a row without this hook,
  * because the row is pressable.
  *
- * The focused element is the only record of where the user is, so moving between rows renders nothing.
+ * The focused element is what tells where the user is, except while the list scrolls to a row. Moving between rows renders nothing.
  */
 import {getDataVisibleIndices, getListIndex} from '@components/Table/buildTableListData';
+import isRowSelectable from '@components/Table/isRowSelectable';
 import {useTableContext} from '@components/Table/TableContext';
-import type {TableData, TableRow} from '@components/Table/types';
+import type {TableData} from '@components/Table/types';
 import useSelectionVisibility from '@components/Table/useSelectionVisibility';
 
 import useSidePanelState from '@hooks/useSidePanelState';
@@ -35,11 +36,11 @@ const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 
 const ROW_SELECTOR = '[data-table-row-index]';
 
-/** A rendered row that does something on Enter */
+/** A rendered row the user can act on. Disabled rows and the headers of groups are left out */
 const ACTIVE_ROW_SELECTOR = `${ROW_SELECTOR}:not([data-table-row-inactive]):not([aria-hidden="true"])`;
 
 /** Controls other than text fields that use the arrows or select all themselves */
-const OWN_KEYS_SELECTOR = 'select, [contenteditable="true"]';
+const OWN_KEYS_SELECTOR = 'select, [contenteditable]:not([contenteditable="false"])';
 
 /** A step to the next row (`1`) or the previous one (`-1`) */
 type Step = 1 | -1;
@@ -53,18 +54,17 @@ type SelectionRange = {
 
 /** A move that waits for the list to render its row */
 type PendingMove = {
+    key: string;
+
+    /** Where the row was at last. It can move meanwhile, so read its place with `getMoveIndex` */
     index: number;
 
     /** Where the columns were scrolled to sideways, which the list would reset */
     scrollLeft: number;
 };
 
-/** The lists of the tables that listen for keys now, so a table can tell that the focus is in another one */
-const activeListRefs = new Set<RefObject<unknown>>();
-
-function isSelectable(row: TableRow<TableData> | undefined): row is TableRow<TableData> {
-    return !!row && !row.disabled && !row.isSelectionDisabled;
-}
+/** The list and the pending move of each table that listens for keys now, so a table can tell that the user is in another one */
+const activeTables = new Map<RefObject<unknown>, RefObject<PendingMove | null>>();
 
 /** The index of the row that is the element or holds it. Read each time, since the list reuses a row's element for other records while it scrolls. */
 function getRowIndex(container: HTMLElement, element: Element | null): number | undefined {
@@ -75,6 +75,11 @@ function getRowIndex(container: HTMLElement, element: Element | null): number | 
 function getRenderedRow(container: HTMLElement, index: number) {
     // The list can keep a hidden copy of a row.
     return container.querySelector<HTMLElement>(`[data-table-row-index="${index}"]:not([aria-hidden="true"])`);
+}
+
+/** The place of the row a move goes to. The last known one comes first, as rows can share a key. */
+function getMoveIndex(rows: TableData[], {key, index}: PendingMove) {
+    return rows.at(index)?.keyForList === key ? index : rows.findIndex(({keyForList}) => keyForList === key);
 }
 
 function isSelectAllKey({key, code}: KeyboardEvent) {
@@ -93,17 +98,21 @@ function useTableKeyboardNavigation() {
     const rangeRef = useRef<SelectionRange | null>(null);
     const lastFocusedElementRef = useRef<EventTarget | null>(null);
 
-    // The rows can change while a move waits for the list to scroll, so what comes after the scroll reads them from here.
-    const latestRowsRef = useRef(processedData);
+    // The rows and the Side Panel can change while a move waits for the list to scroll, so what comes after the scroll reads them from here.
+    const latestRef = useRef({rows: processedData, isSidePanelHiddenOrLargeScreen});
     useLayoutEffect(() => {
-        latestRowsRef.current = processedData;
+        latestRef.current = {rows: processedData, isSidePanelHiddenOrLargeScreen};
     });
 
-    /** The next row that opens on Enter, going past either end. A rendered row knows whether it does. For the others the data has to tell. */
+    /** Whether something lies over the page, which takes its keys. */
+    const isPageCovered = () => !areAllModalsHidden() || !latestRef.current.isSidePanelHiddenOrLargeScreen;
+
+    /** The next row the user can act on, going past either end. A rendered row knows whether it is one. For the others the data has to tell. */
     const getNextIndex = (container: HTMLElement, rows: typeof processedData, startIndex: number, step: Step) => {
+        const renderedRows = new Map([...container.querySelectorAll<HTMLElement>(`${ROW_SELECTOR}:not([aria-hidden="true"])`)].map((row) => [Number(row.dataset.tableRowIndex), row]));
         for (let distance = 1; distance <= rows.length; distance++) {
             const index = (startIndex + step * distance + rows.length) % rows.length;
-            const row = getRenderedRow(container, index);
+            const row = renderedRows.get(index);
             if (row ? !row.dataset.tableRowInactive : !rows.at(index)?.disabled) {
                 return index;
             }
@@ -111,11 +120,15 @@ function useTableKeyboardNavigation() {
         return undefined;
     };
 
-    /** Focuses a row, once the list has scrolled to it if it isn't rendered. With a step, it goes on from a row that turns out to do nothing on Enter. */
+    /** Focuses a row, once the list has scrolled to it if it isn't rendered. With a step, it goes on from a row that turns out to be one the user can't act on. */
     const focusRow = async (container: HTMLElement, targetIndex: number, step?: Step) => {
+        const targetRow = processedData.at(targetIndex);
+        if (!targetRow) {
+            return;
+        }
         const scrollableNode: unknown = listRef.current?.getScrollableNode();
         const scroller = scrollableNode instanceof HTMLElement ? scrollableNode : undefined;
-        const move = {index: targetIndex, scrollLeft: pendingMoveRef.current?.scrollLeft ?? scroller?.scrollLeft ?? 0};
+        const move = {key: targetRow.keyForList, index: targetIndex, scrollLeft: pendingMoveRef.current?.scrollLeft ?? scroller?.scrollLeft ?? 0};
         pendingMoveRef.current = move;
         const keepScrollLeft = () => {
             if (!scroller) {
@@ -124,40 +137,47 @@ function useTableKeyboardNavigation() {
             scroller.scrollLeft = move.scrollLeft;
         };
 
-        let row = getRenderedRow(container, move.index);
+        let row = getRenderedRow(container, targetIndex);
         // One scroll per row at most, so a table without a row to focus can't loop forever.
         for (let scrollCount = 0; !row && scrollCount < processedData.length; scrollCount++) {
-            const targetKey = latestRowsRef.current.at(move.index)?.keyForList;
+            const scrolledIndex = move.index;
             // The list reuses the element of the current row for other records while it scrolls. Without the focus, Enter can't open one of those.
             if (document.activeElement instanceof HTMLElement && container.contains(document.activeElement)) {
                 document.activeElement.blur();
+                // When the user goes back to that row during the scroll, the move is off.
+                lastFocusedElementRef.current = null;
             }
             // FlashList scrolls a list with wide columns back to its left edge, which this undoes before it shows.
             scroller?.addEventListener('scroll', keepScrollLeft);
             // Centered, so the row doesn't end up behind the sticky header or the bulk action bar.
             // eslint-disable-next-line no-await-in-loop -- whether to go on to the next row is only known once this one renders
-            await listRef.current?.scrollToIndex({index: getListIndex(move.index, tableListMetadata), viewPosition: 0.5, animated: false});
+            await listRef.current?.scrollToIndex({index: getListIndex(scrolledIndex, tableListMetadata), viewPosition: 0.5, animated: false});
             scroller?.removeEventListener('scroll', keepScrollLeft);
             if (pendingMoveRef.current !== move) {
                 return;
             }
 
-            const rows = latestRowsRef.current;
-            // The rows can change during the scroll, and another record must not take the focus in place of the target.
-            move.index = rows.findIndex(({keyForList}) => keyForList === targetKey);
-            row = areAllModalsHidden() ? getRenderedRow(container, move.index) : null;
-            // The rows after it wouldn't render either, and trying each would scroll through the whole table.
-            if (!row) {
+            const {rows} = latestRef.current;
+            move.index = getMoveIndex(rows, move);
+            row = getRenderedRow(container, move.index);
+            const hasMoved = move.index !== -1 && move.index !== scrolledIndex;
+            // A row that is gone, or that the list doesn't render, is given up on. Trying the next ones could scroll through the whole table.
+            if (isPageCovered() || (!row && !hasMoved)) {
+                row = null;
                 break;
             }
-            if (step && row.dataset.tableRowInactive) {
-                move.index = getNextIndex(container, rows, move.index, step) ?? move.index;
-                row = getRenderedRow(container, move.index);
+            const nextIndex = step && row?.dataset.tableRowInactive ? getNextIndex(container, rows, move.index, step) : undefined;
+            const nextRow = nextIndex === undefined ? undefined : rows.at(nextIndex);
+            if (nextIndex !== undefined && nextRow) {
+                move.key = nextRow.keyForList;
+                move.index = nextIndex;
+                row = getRenderedRow(container, nextIndex);
             }
         }
 
         pendingMoveRef.current = null;
-        if (!row || (step && row.dataset.tableRowInactive)) {
+        // A range can end at a row that doesn't open, as long as it can be selected.
+        if (!row || (row.dataset.tableRowInactive && (step || !isRowSelectable(latestRef.current.rows.at(move.index))))) {
             return;
         }
         // Counts as tabbing to the row, or the app would hide the focus ring and not return the focus to the row when the user comes back to the page.
@@ -170,7 +190,7 @@ function useTableKeyboardNavigation() {
     /** Selects right away and not once the row has the focus, so a key pressed in between, like Escape, has the last word. */
     const extendSelection = (container: HTMLElement, startIndex: number, step: Step) => {
         let targetIndex = startIndex + step;
-        while (targetIndex >= 0 && targetIndex < processedData.length && !isSelectable(processedData.at(targetIndex))) {
+        while (targetIndex >= 0 && targetIndex < processedData.length && !isRowSelectable(processedData.at(targetIndex))) {
             targetIndex += step;
         }
         const targetRow = targetIndex < 0 ? undefined : processedData.at(targetIndex);
@@ -181,8 +201,8 @@ function useTableKeyboardNavigation() {
         const startRow = processedData.at(startIndex);
         const range = rangeRef.current;
         // Without its anchor the range would start at the top of the table instead.
-        const isContinuing = range?.endKey === startRow?.keyForList && processedData.some((row) => row.keyForList === range?.anchorKey && isSelectable(row));
-        const anchorKey = isContinuing && range ? range.anchorKey : (isSelectable(startRow) ? startRow : targetRow).keyForList;
+        const isContinuing = range?.endKey === startRow?.keyForList && processedData.some((row) => row.keyForList === range?.anchorKey && isRowSelectable(row));
+        const anchorKey = isContinuing && range ? range.anchorKey : (isRowSelectable(startRow) ? startRow : targetRow).keyForList;
         if (!isContinuing) {
             tableMethods.setSelectionAnchor(anchorKey);
         }
@@ -209,17 +229,21 @@ function useTableKeyboardNavigation() {
         // The Side Panel isn't in the list of open modals. When it sits beside the page, its keys are left to it. It
         // renders outside the app's root element, the child of the body that holds the table.
         const isInAppRoot = target === document.body || !!container.closest('body > *')?.contains(target);
-        const isInSiblingTable = [...activeListRefs].some(({current}) => current !== container && current instanceof HTMLElement && current.contains(target));
-        if (!areAllModalsHidden() || !isSidePanelHiddenOrLargeScreen || !isInAppRoot || isInSiblingTable) {
+        const isInSiblingTable = [...activeTables].some(
+            ([{current: siblingList}, siblingMoveRef]) => siblingList !== container && (!!siblingMoveRef.current || (siblingList instanceof HTMLElement && siblingList.contains(target))),
+        );
+        if (isPageCovered() || !isInAppRoot || isInSiblingTable) {
             return;
         }
-        const focusedRowIndex = getRowIndex(container, document.activeElement);
-        const startIndex = pendingMoveRef.current?.index ?? focusedRowIndex;
+        const pendingIndex = pendingMoveRef.current && getMoveIndex(processedData, pendingMoveRef.current);
+        const startIndex = pendingIndex === null || pendingIndex === -1 ? getRowIndex(container, document.activeElement) : pendingIndex;
         if (event.ctrlKey || event.metaKey) {
-            if (isSelectionCheckboxVisible && !event.shiftKey && isSelectAllKey(event) && processedData.some(isSelectable)) {
+            if (isSelectionCheckboxVisible && !event.shiftKey && isSelectAllKey(event) && processedData.some(isRowSelectable)) {
                 event.preventDefault();
-                tableMethods.selectAllRows();
-                const firstRow = processedData.find(isSelectable);
+                if (!event.repeat) {
+                    tableMethods.selectAllRows();
+                }
+                const firstRow = processedData.find(isRowSelectable);
                 const startRow = startIndex === undefined ? undefined : processedData.at(startIndex);
                 // The next Shift+Arrow narrows the selection from the top, as Shift+click does.
                 rangeRef.current = firstRow && startRow ? {anchorKey: firstRow.keyForList, endKey: startRow.keyForList} : null;
@@ -228,21 +252,18 @@ function useTableKeyboardNavigation() {
         }
 
         if (key === SPACE) {
-            // Nothing has the focus during a move, and then Space would scroll the page away from the row it goes to.
-            if (pendingMoveRef.current) {
-                event.preventDefault();
-                return;
-            }
-            const row = focusedRowIndex === undefined ? undefined : processedData.at(focusedRowIndex);
-            // A control inside the row, like its checkbox or a switch, does its own thing on Space.
-            const isOnRowItself = target.matches(ROW_SELECTOR);
-            if (!isSelectionCheckboxVisible || event.shiftKey || !row || !isOnRowItself) {
+            const isMoving = !!pendingMoveRef.current;
+            const canSelect = isSelectionCheckboxVisible && !event.shiftKey;
+            // A control inside the row, like its checkbox or a switch, does its own thing on Space. During a move nothing has
+            // the focus, and Space is for the row the list scrolls to.
+            if (!isMoving && (!canSelect || !target.matches(ROW_SELECTOR))) {
                 return;
             }
             // Some rows are buttons, which React Native Web presses on Space even when the event is default prevented.
             event.preventDefault();
             event.stopPropagation();
-            if (!event.repeat) {
+            const row = startIndex === undefined ? undefined : processedData.at(startIndex);
+            if (row && canSelect && !event.repeat) {
                 tableMethods.handleSingleRowSelection(row.keyForList);
             }
             return;
@@ -271,18 +292,28 @@ function useTableKeyboardNavigation() {
             }
             return step === 1 ? visibleIndices.startIndex - 1 : visibleIndices.endIndex + 1;
         };
-        // When the rendered rows do nothing on Enter though the data doesn't say so, the rest won't either, like company cards the user can't manage.
-        const canHaveRowToOpen =
+        // Rows can turn out to do nothing though their data doesn't say so, like company cards the user can't manage. With only those
+        // rendered, the keys scroll the list as usual until another row shows, instead of the table searching all its rows.
+        const canMove =
             !!pendingMoveRef.current ||
             !!container.querySelector(ACTIVE_ROW_SELECTOR) ||
             [...container.querySelectorAll<HTMLElement>(ROW_SELECTOR)].every((row) => processedData.at(Number(row.dataset.tableRowIndex))?.disabled);
-        const nextIndex = canHaveRowToOpen ? getNextIndex(container, processedData, startIndex ?? getStartIndexOnScreen(), step) : undefined;
+        const nextIndex = canMove ? getNextIndex(container, processedData, startIndex ?? getStartIndexOnScreen(), step) : undefined;
         // With no row to go to, the arrow keys scroll the page as usual.
         if (nextIndex === undefined) {
             return;
         }
         event.preventDefault();
         focusRow(container, nextIndex, step);
+    });
+
+    // No row has the focus during a move, and then Enter would press the page's submit button.
+    const ignoreEnterDuringMove = useEffectEvent((event: KeyboardEvent) => {
+        if (event.key !== ENTER || !pendingMoveRef.current || isPageCovered()) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
     });
 
     useEffect(() => {
@@ -307,18 +338,11 @@ function useTableKeyboardNavigation() {
             forgetPosition();
         };
 
-        // No row has the focus during a move, and then Enter would press the page's submit button.
-        const ignoreEnterDuringMove = (event: KeyboardEvent) => {
-            if (event.key !== ENTER || !pendingMoveRef.current) {
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-        };
+        const onWindowKeyDown = (event: KeyboardEvent) => ignoreEnterDuringMove(event);
 
-        activeListRefs.add(listContainerRef);
+        activeTables.set(listContainerRef, pendingMoveRef);
         // On the window, to come before the keyboard library.
-        window.addEventListener('keydown', ignoreEnterDuringMove, true);
+        window.addEventListener('keydown', onWindowKeyDown, true);
         // The keyboard library listens in the same place and first, so a key that an open menu or a shortcut took arrives
         // here as default prevented.
         document.addEventListener('keydown', onKeyDown, true);
@@ -326,8 +350,8 @@ function useTableKeyboardNavigation() {
         document.addEventListener('pointerdown', forgetPosition, true);
 
         return () => {
-            activeListRefs.delete(listContainerRef);
-            window.removeEventListener('keydown', ignoreEnterDuringMove, true);
+            activeTables.delete(listContainerRef);
+            window.removeEventListener('keydown', onWindowKeyDown, true);
             document.removeEventListener('keydown', onKeyDown, true);
             document.removeEventListener('focusin', forgetPositionOnFocusChange, true);
             document.removeEventListener('pointerdown', forgetPosition, true);
