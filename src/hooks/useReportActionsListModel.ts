@@ -1,4 +1,5 @@
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import {isAddCommentAction} from '@libs/ReportActionsUtils';
 import {canUserPerformWriteAction, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
@@ -110,6 +111,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
 
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
     const isSingleExpenseReport = reportPreviewAction?.childMoneyRequestCount === 1;
+    const onlyAction = reportActions.length === 1 ? reportActions.at(0) : undefined;
 
     // Readiness signals for the skeleton decision (some also read by the guard's effect hooks). Off the
     // context so their churn (loading, app-load, navigation) never re-renders the list.
@@ -128,6 +130,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         isLoadingInitialReportActions,
         isLoadingApp: isAppLoadPending,
         reportActionsLength: reportActions.length,
+        hasOnlyCachedComment: isAddCommentAction(onlyAction) && !onlyAction.pendingAction,
         oldestReportActionID: currentReportOldestActionID,
         hasOlderActions,
         hasNewerActions,

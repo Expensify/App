@@ -1,6 +1,6 @@
 import type {ReportActionsListActions, ReportActionsListState, ReportActionsReadinessSignals} from '@hooks/useReportActionsListModel';
 
-import {isUnread} from '@libs/ReportUtils';
+import {isDM, isUnread} from '@libs/ReportUtils';
 
 import {createContext, useContext} from 'react';
 
@@ -54,6 +54,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         isLoadingInitialReportActions,
         isLoadingApp,
         reportActionsLength,
+        hasOnlyCachedComment,
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
@@ -74,6 +75,10 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     // which is the only one we will have in cache.
     const isInitiallyLoadingReport = isReportUnread && shouldKeepInitialReportLoadGated && reportActionsLength <= 1;
 
+    // A read DM can start with just the inbox preview. Wait for its first OpenReport so the CREATED
+    // action that renders the welcome header can appear with the message.
+    const isWaitingForChatHistory = shouldKeepInitialReportLoadGated && !hasOnceLoadedReportActions && hasOnlyCachedComment && !reportActionIDFromRoute && isDM(report);
+
     // Same for unread messages, we need to wait for the results from the OpenReport API call
     // if the oldest unread report action is not available yet. Only applies during the *first* load
     // for this report: after `hasOnceLoadedReportActions` is set, a later "mark as unread" must not
@@ -82,7 +87,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         shouldWaitForUnreadAnchor && !reportActionIDFromRoute && isReportUnread && !oldestUnreadReportAction && !hasOnceLoadedReportActions && shouldKeepInitialReportLoadGated;
 
     // Once all the above conditions are met, we can consider the report ready.
-    const isReportLoading = isInitiallyLoadingReport || isUnreadMessagePageLoadingInitially;
+    const isReportLoading = isInitiallyLoadingReport || isWaitingForChatHistory || isUnreadMessagePageLoadingInitially;
     const isReportReady = isOffline || !isReportLoading;
 
     const isMissingTransactionThreadReportID = !transactionThreadReport?.reportID;
