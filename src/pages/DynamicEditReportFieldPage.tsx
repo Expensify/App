@@ -6,6 +6,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useConfirmModal from '@hooks/useConfirmModal';
+import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -81,6 +82,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
         reportField?.type !== CONST.REPORT_FIELD_TYPES.FORMULA;
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
+    const {getCurrencyDecimals} = useCurrencyListActions();
     const icons = useMemoizedLazyExpensifyIcons(['Trashcan']);
     const isReportFieldTitle = isReportFieldOfTypeTitle(reportField);
     const isReportFieldsFeatureEnabled = report?.type === CONST.REPORT.TYPE.INVOICE ? policy?.areInvoiceFieldsEnabled : policy?.areReportFieldsEnabled;
@@ -117,7 +119,7 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
         Navigation.setNavigationActionToMicrotaskQueue(() => {
             goBack();
             setTimeout(() => {
-                deleteReportField(report.reportID, reportField);
+                deleteReportField({report, reportField, policy, getCurrencyDecimals});
             }, CONST.ANIMATED_TRANSITION);
         });
     };

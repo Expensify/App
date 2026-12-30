@@ -5945,6 +5945,7 @@ describe('actions/Report', () => {
                 shouldFixViolations: false,
                 isTrackIntentUser: false,
                 rules: undefined,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
             });
 
         beforeEach(async () => {
@@ -5986,7 +5987,7 @@ describe('actions/Report', () => {
             mockFetch.pause();
 
             // When the user deletes the field from the report
-            Report.deleteReportField(reportID, projectField);
+            Report.deleteReportField({report, reportField: projectField, policy: undefined, getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal});
             await waitForBatchedUpdates();
 
             // Then the column is blank for this report
@@ -5999,6 +6000,165 @@ describe('actions/Report', () => {
 
             // Then the column shows the value again, since the report still has the field
             expect(await getShownValue()).toBe('Apollo');
+        });
+
+        describe('with formula fields', () => {
+            const projectKey = 'expensify_field_id_PROJECT';
+            const buildFormulaField = (name: string, formula: string, value: string) =>
+                createMock<OnyxTypes.PolicyReportField>({
+                    fieldID: `field_id_${name.toUpperCase()}`,
+                    name,
+                    type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                    defaultValue: formula,
+                    value,
+                });
+            const formulaReport: OnyxTypes.Report = {
+                ...report,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                fieldList: {
+                    [projectKey]: projectField,
+                    // References Project directly
+                    expensify_field_id_LABEL: buildFormulaField('Label', 'Client: {field:Project}', 'Client: Apollo'),
+                    // References Project through Label
+                    expensify_field_id_SUMMARY: buildFormulaField('Summary', '{field:Label}!', 'Client: Apollo!'),
+                    // Doesn't reference Project
+                    expensify_field_id_KIND: buildFormulaField('Kind', '{report:type}', 'Expense Report'),
+                    // References Project next to a name only the server can fill in
+                    expensify_field_id_OWNER: buildFormulaField('Owner', '{report:submit:from} {field:Project}', 'Jane Apollo'),
+                },
+            };
+            const initialValues = {
+                [column]: 'Apollo',
+                'reportField-label': 'Client: Apollo',
+                'reportField-summary': 'Client: Apollo!',
+                'reportField-kind': 'Expense Report',
+                'reportField-owner': 'Jane Apollo',
+            };
+
+            const getShownValues = async () => {
+                const snapshot = await getOnyxValue(snapshotKey);
+                return snapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.reportFieldValues;
+            };
+
+            const updateFormulaReportProject = async (reportToUpdate: OnyxTypes.Report, value: string) => {
+                const previousReportField = reportToUpdate.fieldList?.[projectKey] ?? projectField;
+                Report.updateReportField({
+                    report: reportToUpdate,
+                    reportField: {...previousReportField, value},
+                    previousReportField,
+                    policy: undefined,
+                    isASAPSubmitBetaEnabled: false,
+                    accountID: 1,
+                    email: 'test@test.com',
+                    hasViolationsParam: false,
+                    recentlyUsedReportFields: undefined,
+                    shouldFixViolations: false,
+                    isTrackIntentUser: false,
+                    rules: undefined,
+                    getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                });
+                await waitForBatchedUpdates();
+            };
+
+            const openSearchWithReport = async (reportToShow: OnyxTypes.Report) => {
+                const data: SearchResultDataType = {};
+                data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = {...reportToShow, reportFieldValues: initialValues};
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, reportToShow);
+                await Onyx.set(snapshotKey, createMock<OnyxTypes.SearchResults>({data}));
+            };
+
+            it('should update the formula columns that follow the edited field, and bring them back when the edit fails', async () => {
+                // Given formula columns that follow Project directly and through another formula, and a paused request
+                const mockFetch = TestHelper.createGlobalFetchMock();
+                global.fetch = mockFetch;
+                await openSearchWithReport(formulaReport);
+                mockFetch.pause();
+
+                // When the user changes Project
+                await updateFormulaReportProject(formulaReport, 'Zeus');
+
+                // Then both columns follow it. The one with a name the app can't fill in keeps its value instead of losing the name.
+                expect(await getShownValues()).toEqual({...initialValues, [column]: 'Zeus', 'reportField-label': 'Client: Zeus', 'reportField-summary': 'Client: Zeus!'});
+
+                // When the server rejects the edit
+                mockFetch.fail();
+                await mockFetch.resume();
+                await waitForBatchedUpdates();
+
+                // Then every column matches the report again
+                expect(await getShownValues()).toEqual(initialValues);
+            });
+
+            it('should keep following the field when it is edited again before the server answers', async () => {
+                // Given an edit to Project that is still waiting for the server, as when the user is offline
+                const mockFetch = TestHelper.createGlobalFetchMock();
+                global.fetch = mockFetch;
+                await openSearchWithReport(formulaReport);
+                mockFetch.pause();
+                await updateFormulaReportProject(formulaReport, 'Zeus');
+
+                // When the user changes Project again, starting from the report as it is now
+                const editedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                await updateFormulaReportProject({...formulaReport, ...editedReport}, 'Hermes');
+
+                // Then the formula columns show the latest value, so the first edit must also have updated the values on the report
+                expect(await getShownValues()).toEqual(expect.objectContaining({'reportField-label': 'Client: Hermes', 'reportField-summary': 'Client: Hermes!'}));
+                await mockFetch.resume();
+                await waitForBatchedUpdates();
+            });
+
+            it('should update a formula column when the field it follows is empty at first', async () => {
+                // Given a report whose Project is empty, so the server saved Label without the space its formula ends with
+                global.fetch = TestHelper.createGlobalFetchMock();
+                const emptyProjectReport = {
+                    ...formulaReport,
+                    fieldList: {[projectKey]: {...projectField, value: ''}, expensify_field_id_LABEL: buildFormulaField('Label', 'Client: {field:Project}', 'Client:')},
+                };
+                await openSearchWithReport(emptyProjectReport);
+
+                // When the user fills in Project
+                await updateFormulaReportProject(emptyProjectReport, 'Zeus');
+
+                // Then the column shows it
+                expect(await getShownValues()).toEqual(expect.objectContaining({'reportField-label': 'Client: Zeus'}));
+            });
+
+            it('should keep the formula columns of an approved report', async () => {
+                // Given an approved report, whose formulas the server no longer recalculates
+                global.fetch = TestHelper.createGlobalFetchMock();
+                const approvedReport = {...formulaReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+                await openSearchWithReport(approvedReport);
+
+                // When Project is changed on it
+                await updateFormulaReportProject(approvedReport, 'Zeus');
+
+                // Then only the Project column changes, matching what the next search returns
+                expect(await getShownValues()).toEqual({...initialValues, [column]: 'Zeus'});
+            });
+
+            it('should update the formula columns when the field they follow is deleted, and bring them back when that fails', async () => {
+                // Given formula columns that follow Project, and a paused request
+                const mockFetch = TestHelper.createGlobalFetchMock();
+                global.fetch = mockFetch;
+                await openSearchWithReport(formulaReport);
+                mockFetch.pause();
+
+                // When the user deletes Project from the report
+                Report.deleteReportField({report: formulaReport, reportField: projectField, policy: undefined, getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal});
+                await waitForBatchedUpdates();
+
+                // Then the formulas no longer show the deleted value, and show the unresolved reference like the report does
+                expect(await getShownValues()).toEqual(expect.objectContaining({'reportField-label': 'Client: {field:Project}', 'reportField-summary': 'Client: {field:Project}!'}));
+
+                // When the server rejects the deletion
+                mockFetch.fail();
+                await mockFetch.resume();
+                await waitForBatchedUpdates();
+
+                // Then every column shows its value again
+                expect(await getShownValues()).toEqual(initialValues);
+            });
         });
     });
 

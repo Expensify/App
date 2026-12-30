@@ -637,7 +637,12 @@ describe('MoneyRequestViewReportFields', () => {
         // Then the user is asked first, as on the editor page, and the field is removed from this report
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
         expect(deleteReportField).toHaveBeenCalledTimes(1);
-        expect(deleteReportField).toHaveBeenCalledWith(reportID, expect.objectContaining({fieldID: 'deletedField'}));
+        expect(deleteReportField).toHaveBeenCalledWith(
+            expect.objectContaining({
+                report: expect.objectContaining({reportID}),
+                reportField: expect.objectContaining({fieldID: 'deletedField'}),
+            }),
+        );
     });
 
     it('locks the fields for the submitter once the report is forwarded past the first approver', async () => {
