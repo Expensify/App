@@ -11,12 +11,11 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isReceiptError} from '@libs/ErrorUtils';
 import {isLocalFile} from '@libs/fileDownload/FileUtils';
 import ReceiptStorage from '@libs/ReceiptStorage';
-import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
+import {getLastReceiptError, getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
-import {hasReceiptSource, isPerDiemRequest} from '@libs/TransactionUtils';
+import {hasReceiptSource, isPerDiemRequest, isScanning} from '@libs/TransactionUtils';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
 import variables from '@styles/variables';
@@ -29,7 +28,6 @@ import type {ComponentRef} from 'react';
 import type {ViewStyle} from 'react-native';
 
 import {Str} from 'expensify-common';
-import findLast from 'lodash/findLast';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -83,24 +81,27 @@ function ReceiptCell({
     // Use 320px thumbnail for the receipt cell image
     const serverThumbnail = receiptURIs.thumbnail320 ?? receiptURIs.thumbnail;
     const localImageUri = typeof receiptURIs.image === 'string' ? receiptURIs.image : undefined;
-    const preservedLocalUri = !isMissingReceiptSource && !isReceiptError(findLast(transactionItem.errors)) ? ReceiptStorage.resolve(liveLocalSource) : undefined;
+    // The photo on this device wins over the server thumbnail, which may not be ready yet. A receipt error has its own file to show instead.
+    const preservedLocalUri = !isMissingReceiptSource && !getLastReceiptError(transactionItem) ? ReceiptStorage.resolve(liveLocalSource) : undefined;
     let localPreviewUri = receiptURIs.isLocalFile ? localImageUri : undefined;
     if (preservedLocalUri && isLocalFile(preservedLocalUri)) {
         localPreviewUri = preservedLocalUri;
     }
     const isLocalReceipt = !!(localPreviewUri && Str.isImage(filename));
     const {thumbnailUri: localThumbnail, isGenerating} = useLocalReceiptThumbnail(isLocalReceipt ? localPreviewUri : undefined, isLocalReceipt);
+    // The failure belongs to one image, so a reused row or a new receipt tries its own local thumbnail again
     const hasLocalPreviewFailed =
         failedLocalPreview?.transactionID === transactionItem.transactionID && failedLocalPreview?.localUri === localPreviewUri && failedLocalPreview?.thumbnail === localThumbnail;
     const shouldUseLocalThumbnail = isLocalReceipt && !!localThumbnail && !hasLocalPreviewFailed;
     let source = tryResolveUrlFromApiRoot(serverThumbnail ?? receiptURIs.image ?? '');
     if (shouldUseLocalThumbnail) {
         source = localThumbnail;
-    } else if (isLocalReceipt && isGenerating) {
+    } else if (isLocalReceipt && isGenerating && (!serverThumbnail || isScanning(transactionItem))) {
+        // The server has nothing to show before the scan ends. After that, keep its thumbnail while the local one is generated.
         source = '';
     }
 
-    const handleLoadFailure = () => {
+    const markLocalPreviewAsFailed = () => {
         if (!shouldUseLocalThumbnail || !localPreviewUri || !localThumbnail) {
             return;
         }
@@ -145,7 +146,7 @@ function ReceiptCell({
                     transactionItem={transactionItem}
                     shouldUseInitialObjectPosition
                     isPerDiemRequest={isPerDiem}
-                    onLoadFailure={handleLoadFailure}
+                    onLoadFailure={markLocalPreviewAsFailed}
                 />
             </ImageLoadEventContext.Provider>
             {shouldMountPreview && (

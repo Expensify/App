@@ -36,6 +36,12 @@ function constructReceiptSourceFromFilename(filename: string): string {
     return `${CONFIG.EXPENSIFY.RECEIPTS_URL}${filename}`;
 }
 
+/** Returns the newest error of the transaction, only when it is a receipt error. */
+function getLastReceiptError(transaction: OnyxEntry<Transaction>) {
+    const lastError = findLast(transaction?.errors);
+    return isReceiptError(lastError) ? lastError : undefined;
+}
+
 /**
  * Grab the appropriate receipt image and thumbnail URIs based on file type
  *
@@ -52,8 +58,7 @@ function getThumbnailAndImageURIs(transaction: OnyxEntry<Transaction>, receiptPa
         return {isThumbnail: true, isLocalFile: true};
     }
     // If there're errors, we need to display them in preview. We can store many files in errors, but we just need to get the last one
-    const lastError = findLast(transaction?.errors);
-    const errors = isReceiptError(lastError) ? lastError : undefined;
+    const errors = getLastReceiptError(transaction);
     // URI to image, i.e. blob:new.expensify.com/9ef3a018-4067-47c6-b29f-5f1bd35f213d or expensify.com/receipts/w_e616108497ef940b7210ec6beb5a462d01a878f4.jpg
     // When receipt.source is missing but filename exists (e.g. receipts added via email or billing), fall back to constructing the URL from the filename
     const receiptFilename = transaction?.receipt?.filename;
@@ -132,5 +137,5 @@ function canAddReceiptPage(receipt: OnyxEntry<Receipt>, draftReceiptCount: numbe
     return !!receipt?.cameraMode && draftReceiptCount <= 1 && getReceiptPages(receipt).length < CONST.RECEIPT.MAX_PAGES;
 }
 
-export {getThumbnailAndImageURIs, shouldValidateFile, constructReceiptSourceFromFilename, getReceiptPages, canAddReceiptPage};
+export {getLastReceiptError, getThumbnailAndImageURIs, shouldValidateFile, constructReceiptSourceFromFilename, getReceiptPages, canAddReceiptPage};
 export type {ThumbnailAndImageURI};

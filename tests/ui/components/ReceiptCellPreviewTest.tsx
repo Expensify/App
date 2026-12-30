@@ -27,6 +27,7 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 const RECEIPT_URL = 'https://www.expensify.com/receipts/w_receipt';
 const OTHER_RECEIPT_URL = 'https://www.expensify.com/receipts/w_other';
 const LOCAL_RECEIPT_URI = 'blob:https://new.expensify.com/receipt';
+const OTHER_LOCAL_RECEIPT_URI = 'blob:https://new.expensify.com/other-receipt';
 const mockLocalThumbnailURI = 'blob:https://new.expensify.com/thumbnail';
 const TRANSACTION_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION}1` as const;
 
@@ -317,7 +318,7 @@ describe('ReceiptCell hover preview', () => {
         const transaction = buildTransaction({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg')});
         ReceiptStorage.retain(LOCAL_RECEIPT_URI);
         await act(async () => {
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
+            await Onyx.set(TRANSACTION_KEY, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}42`, {data: {[TRANSACTION_KEY]: transaction}});
         });
 
@@ -359,61 +360,113 @@ describe('ReceiptCell hover preview', () => {
 
         // When only the live local source arrives, without any snapshot or prop update
         await act(async () => {
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, transaction);
+            await Onyx.set(TRANSACTION_KEY, transaction);
         });
 
-        // Then the row shows the local thumbnail
+        // Then the row shows the local thumbnail, because only the live transaction keeps the device photo
         expect(screen.getByTestId('row-image')).toHaveProp('source', mockLocalThumbnailURI);
 
-        // When upload cleanup clears the live local source
+        // When the live local source is cleared, as replacing the receipt does
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {receipt: {localSource: null}});
+            await Onyx.merge(TRANSACTION_KEY, {receipt: {localSource: null}});
         });
 
         // Then the stale localSource in the row is ignored
         expect(screen.getByTestId('row-image')).toHaveProp('source', `${RECEIPT_URL}.jpg.320.jpg`);
     });
 
-    it.each([true, false])('falls back to the server when local generation fails or the local image cannot load (generation: %s)', async (doesGenerationFail) => {
-        // Given a remote receipt with a preserved local source
-        const transaction = buildTransaction({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg')});
+    it.each([
+        {isScanning: true, expectedSource: ''},
+        {isScanning: false, expectedSource: `${RECEIPT_URL}.jpg.320.jpg`},
+    ])('only leaves the row empty while generating the local thumbnail during a scan (scanning: $isScanning)', async ({isScanning, expectedSource}) => {
+        // Given a remote receipt with a preserved local source whose local thumbnail is still being generated
+        const transaction = buildTransaction({
+            ...(isScanning ? {amount: 0, merchant: ''} : {}),
+            receipt: {...buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), state: isScanning ? CONST.IOU.RECEIPT_STATE.SCANNING : CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE},
+        });
         ReceiptStorage.retain(LOCAL_RECEIPT_URI);
         await act(async () => {
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
+            await Onyx.set(TRANSACTION_KEY, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
         });
-        if (doesGenerationFail) {
-            jest.mocked(useLocalReceiptThumbnail).mockReturnValue({thumbnailUri: undefined, isGenerating: true});
-        }
-        const {rerender} = render(
+        jest.mocked(useLocalReceiptThumbnail).mockReturnValue({thumbnailUri: undefined, isGenerating: true});
+
+        // When the row renders
+        render(
             <ReceiptCell
                 transactionItem={transaction}
                 isSelected={false}
             />,
         );
 
-        // When generation settles without an image, or the generated image fails to load
-        if (doesGenerationFail) {
-            expect(screen.getByTestId('row-image')).toHaveProp('source', '');
-            jest.mocked(useLocalReceiptThumbnail).mockReturnValue({thumbnailUri: undefined, isGenerating: false});
-            rerender(
-                <ReceiptCell
-                    transactionItem={transaction}
-                    isSelected={false}
-                />,
-            );
-        } else {
-            fireEvent(screen.getByTestId('row-image'), 'loadFailure');
-        }
+        // Then it only waits for the device photo during a scan, because a scanned receipt already has a server thumbnail to show
+        expect(screen.getByTestId('row-image')).toHaveProp('source', expectedSource);
+    });
 
-        // Then the existing server path is used rather than leaving the local placeholder indefinitely
+    it('falls back to the server when the local thumbnail cannot be generated', async () => {
+        // Given a scanning receipt whose local thumbnail is still being generated
+        const transaction = buildTransaction({amount: 0, merchant: '', receipt: {...buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), state: CONST.IOU.RECEIPT_STATE.SCANNING}});
+        ReceiptStorage.retain(LOCAL_RECEIPT_URI);
+        await act(async () => {
+            await Onyx.set(TRANSACTION_KEY, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
+        });
+        jest.mocked(useLocalReceiptThumbnail).mockReturnValue({thumbnailUri: undefined, isGenerating: true});
+        const {rerender} = render(
+            <ReceiptCell
+                transactionItem={transaction}
+                isSelected={false}
+            />,
+        );
+        expect(screen.getByTestId('row-image')).toHaveProp('source', '');
+
+        // When generation finishes without an image
+        jest.mocked(useLocalReceiptThumbnail).mockReturnValue({thumbnailUri: undefined, isGenerating: false});
+        rerender(
+            <ReceiptCell
+                transactionItem={transaction}
+                isSelected={false}
+            />,
+        );
+
+        // Then the server thumbnail is used, so the row does not stay empty forever
         expect(screen.getByTestId('row-image')).toHaveProp('source', `${RECEIPT_URL}.jpg.320.jpg`);
+    });
+
+    it('falls back to the server when the local thumbnail cannot load, and tries again for a new local source', async () => {
+        // Given a row showing the local thumbnail of a remote receipt
+        const transaction = buildTransaction({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg')});
+        ReceiptStorage.retain(LOCAL_RECEIPT_URI);
+        ReceiptStorage.retain(OTHER_LOCAL_RECEIPT_URI);
+        await act(async () => {
+            await Onyx.set(TRANSACTION_KEY, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
+        });
+        render(
+            <ReceiptCell
+                transactionItem={transaction}
+                isSelected={false}
+            />,
+        );
+        expect(screen.getByTestId('row-image')).toHaveProp('source', mockLocalThumbnailURI);
+
+        // When the local thumbnail fails to load
+        fireEvent(screen.getByTestId('row-image'), 'loadFailure');
+
+        // Then the server thumbnail is used instead of a broken local image
+        expect(screen.getByTestId('row-image')).toHaveProp('source', `${RECEIPT_URL}.jpg.320.jpg`);
+
+        // When the transaction gets a different local source
+        await act(async () => {
+            await Onyx.merge(TRANSACTION_KEY, {receipt: {localSource: OTHER_LOCAL_RECEIPT_URI}});
+        });
+
+        // Then the row uses a local thumbnail again, because the earlier failure was for another file
+        expect(screen.getByTestId('row-image')).toHaveProp('source', mockLocalThumbnailURI);
     });
 
     it('does not use a preserved photo over a receipt error or a PDF', async () => {
         // Given a live local photo from a previous receipt
         ReceiptStorage.retain(LOCAL_RECEIPT_URI);
         await act(async () => {
-            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, buildTransaction({receipt: {...buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), localSource: LOCAL_RECEIPT_URI}}));
+            await Onyx.set(TRANSACTION_KEY, buildTransaction({receipt: {...buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), localSource: LOCAL_RECEIPT_URI}}));
         });
 
         // When the row shows a failed replacement receipt
