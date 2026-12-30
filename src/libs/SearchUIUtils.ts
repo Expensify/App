@@ -53,7 +53,6 @@ import type {
     SearchFooterTotal,
     SearchGroupBy,
     SearchPaidStatus,
-    SearchApprovalType,
     SearchQueryJSON,
     SearchQueryString,
     SearchSortBy,
@@ -5150,7 +5149,7 @@ function getSortedReportData(
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE) {
         return data.sort((a, b) => {
-            // Ranked by the stored value to match the backend, with reports that have no approvals first.
+            // Sort by the untranslated values to match the backend.
             const aValue = a.approvalType ?? '';
             const bValue = b.approvalType ?? '';
             return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
@@ -7481,7 +7480,7 @@ function getDisplayValue(
     }
 
     if (key === FILTER_KEYS.APPROVAL_TYPE || key === FILTER_KEYS.APPROVAL_TYPE_NOT) {
-        return getApprovalTypeDisplayText(form[key], translate);
+        return getSelectedOptionsDisplayText(form[key], getApprovalTypeOptions(translate));
     }
 
     if (key === FILTER_KEYS.STATUS || key === FILTER_KEYS.STATUS_NOT) {
@@ -7940,10 +7939,6 @@ function getApprovalChangeOptions(translate: LocaleContextProps['translate']) {
 
 function getApprovalTypeOptions(translate: LocaleContextProps['translate']) {
     return Object.values(CONST.SEARCH.APPROVAL_TYPE).map((value) => ({text: translate(`search.filters.approvalType.${value}`), value}));
-}
-
-function getApprovalTypeDisplayText(value: SearchApprovalType | undefined, translate: LocaleContextProps['translate']): string | undefined {
-    return getSelectedOptionsDisplayText(value, getApprovalTypeOptions(translate));
 }
 
 /**

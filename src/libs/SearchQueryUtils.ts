@@ -2371,9 +2371,7 @@ function buildFilterFormValuesFromQuery(
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.find((withdrawalType): withdrawalType is SearchWithdrawalType => VALID_WITHDRAWAL_TYPES.has(withdrawalType));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((withdrawalStatus): withdrawalStatus is ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS> =>
-                VALID_WITHDRAWAL_STATUSES.has(withdrawalStatus),
-            );
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((status): status is ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS> => VALID_WITHDRAWAL_STATUSES.has(status));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((status): status is ValueOf<typeof CONST.SEARCH.PAID_STATUS> => VALID_PAID_STATUSES.has(status));
