@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import Navigation from '@navigation/Navigation';
 import type {PlatformStackScreenProps} from '@navigation/PlatformStackNavigation/types';
@@ -8,11 +8,13 @@ import type * as DomainPaymentCardPageModule from '@pages/domain/Admins/DomainPa
 import DomainPaymentCardPage from '@pages/domain/Admins/DomainPaymentCardPage';
 
 import {setPrimaryContact, toggleConsolidatedDomainBilling} from '@userActions/Domain';
+import {addSubscriptionPaymentCard} from '@userActions/PaymentMethods';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {FundList} from '@src/types/onyx';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
 import type {PropsWithChildren, ReactNode} from 'react';
@@ -22,7 +24,10 @@ import type {ValueOf} from 'type-fest';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+type MockPaymentCardFormProps = {headerContent: ReactNode; footerContent: ReactNode; addPaymentCard: (values: Record<string, string>) => void};
 
 type PaymentCardFlow = ValueOf<typeof CONST.DOMAIN.PAYMENT_CARD_FLOW>;
 
@@ -33,7 +38,11 @@ const DOMAIN_MEMBER_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBE
 const PRIMARY_CONTACT_EMAIL = 'owner@acme.com';
 const CURRENT_USER_EMAIL = 'admin@acme.com';
 
+const CURRENT_USER_ACCOUNT_ID = 7;
+const FUND_ID = 1;
+
 let mockBackPath = '';
+const mockCardFormValues = {nameOnCard: 'Test Card', cardNumber: '4242 4242 4242 4242', expirationDate: '12/30', securityCode: '123', addressZipCode: '94105', currency: 'USD'};
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
@@ -59,9 +68,11 @@ jest.mock('@components/Header', () => {
     Object.assign(ComposedHeader, {BackButton, Title});
     return {__esModule: true, default: ComposedHeader};
 });
-jest.mock('@components/AddPaymentCard/PaymentCardForm', () => ({headerContent, footerContent}: {headerContent: ReactNode; footerContent: ReactNode}) => {
+jest.mock('@components/AddPaymentCard/PaymentCardForm', () => ({headerContent, footerContent, addPaymentCard}: MockPaymentCardFormProps) => {
     const ReactMock = jest.requireActual<typeof React>('react');
-    return ReactMock.createElement(ReactMock.Fragment, null, headerContent, footerContent) as ReactNode;
+    const {Text} = jest.requireActual<typeof ReactNative>('react-native');
+    const submitButton = ReactMock.createElement(Text, {onPress: () => addPaymentCard(mockCardFormValues)}, 'Save card');
+    return ReactMock.createElement(ReactMock.Fragment, null, headerContent, submitButton, footerContent) as ReactNode;
 });
 jest.mock('@userActions/Domain', () => ({setPrimaryContact: jest.fn(), toggleConsolidatedDomainBilling: jest.fn()}));
 jest.mock('@userActions/PaymentMethods', () => ({addSubscriptionPaymentCard: jest.fn(), clearPaymentCardFormErrorAndSubmit: jest.fn()}));
@@ -170,6 +181,26 @@ describe('DomainPaymentCardPage', () => {
         expect(toggleConsolidatedDomainBilling).not.toHaveBeenCalled();
         expect(setPrimaryContact).not.toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('saves the card with the stored account and payment cards', async () => {
+        // Given a signed-in admin who already has a payment card, both stored in Onyx
+        const fundList = createMock<FundList>({[FUND_ID]: {accountData: {additionalData: {isBillingCard: true}}}});
+        await Onyx.multiSet({[ONYXKEYS.SESSION]: {accountID: CURRENT_USER_ACCOUNT_ID}, [ONYXKEYS.FUND_LIST]: fundList});
+        await renderPage(CONST.DOMAIN.PAYMENT_CARD_FLOW.CONSOLIDATED_BILLING, ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(DOMAIN_ACCOUNT_ID), false);
+
+        // When the admin submits the card form
+        fireEvent.press(screen.getByText('Save card'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the entered card is saved once, with the account and existing cards the purchase analytics depend on
+        expect(addSubscriptionPaymentCard).toHaveBeenCalledTimes(1);
+        expect(addSubscriptionPaymentCard).toHaveBeenCalledWith(
+            CURRENT_USER_ACCOUNT_ID,
+            expect.objectContaining({cardNumber: '4242424242424242', currency: 'USD'}),
+            fundList,
+            'DomainPaymentCard',
+        );
     });
 
     it('shows no subscription price under the card form', async () => {
