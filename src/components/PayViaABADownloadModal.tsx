@@ -76,7 +76,7 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
                 isSavingRef.current = true;
 
                 // Re-requesting the file again would pay the reports again, so this saves the copy from the first request
-                saveTextFile({...abaFile, shouldShare: false})
+                saveTextFile(abaFile)
                     .then(() => showFileSavedAlert(translate))
                     .catch((error: unknown) => {
                         // The message can hold the file's path and name, so only the code and error name are logged

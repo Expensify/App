@@ -3,7 +3,7 @@ type SaveTextFileOptions = {
 
     content: string;
 
-    /** On native, whether to open the share sheet so the file can be sent to another app instead of saved. Defaults to true. Ignored on web. */
+    /** On native, whether to open the share sheet so the file can be sent to another app instead of saved. Defaults to false. Ignored on web. */
     shouldShare?: boolean;
 };
 

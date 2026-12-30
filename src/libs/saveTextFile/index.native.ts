@@ -5,7 +5,7 @@ import type SaveTextFile from './types';
 
 import saveFileToDevice from './saveFileToDevice';
 
-const saveTextFile: SaveTextFile = async ({fileName, content, shouldShare = true}) => {
+const saveTextFile: SaveTextFile = async ({fileName, content, shouldShare = false}) => {
     const path = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/${fileName}`;
     try {
         await ReactNativeBlobUtil.fs.writeFile(path, content, 'utf8');
