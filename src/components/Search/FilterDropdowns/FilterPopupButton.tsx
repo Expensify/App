@@ -87,7 +87,7 @@ function FilterPopupButton({
         addOfflineIndicatorBottomSafeAreaPadding: false,
     });
     const StyleUtils = useStyleUtils();
-    const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom} = useSafeAreaPaddings(true);
+    const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom, safeAreaPaddingBottomStyle} = useSafeAreaPaddings(true);
     // The modal's avoidKeyboard falls short for inset windows. Lift the phone sheet on the native driver so layout commits cannot delay its keyboard updates.
     const shouldTranslateForKeyboard = isSmallScreenWidth && !isTablet();
     // The controller's height type still uses the generic AnimatedMultiplication removed in React Native 0.88.
@@ -194,9 +194,7 @@ function FilterPopupButton({
                     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
                     enableEdgeToEdgeBottomSafeAreaPadding
                 >
-                    <View style={[containerStyles, styles.flexShrink1, shouldTranslateForKeyboard ? {paddingBottom: safeAreaPaddingBottom} : bottomSafeAreaPaddingStyle]}>
-                        {popoverContent}
-                    </View>
+                    <View style={[containerStyles, styles.flexShrink1, shouldTranslateForKeyboard ? safeAreaPaddingBottomStyle : bottomSafeAreaPaddingStyle]}>{popoverContent}</View>
                 </PopoverWithMeasuredContent>
             )}
         </View>
