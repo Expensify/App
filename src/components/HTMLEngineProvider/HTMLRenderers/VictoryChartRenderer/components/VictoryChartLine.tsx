@@ -4,7 +4,7 @@ import getYKey from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRe
 import parseCurveType from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseCurveType';
 import parseStyles from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseStyles';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import React from 'react';
 import {Line} from 'victory-native';

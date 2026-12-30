@@ -8,6 +8,7 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePolicy from '@hooks/usePolicy';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -45,6 +46,7 @@ function PreviewMatchesPage({route}: PreviewMatchesPageProps) {
     const policyID = route.params.policyID;
     const {backToRoute} = useMerchantRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_PREVIEW_MATCHES_FROM_EXPENSE.path, policyID, ruleID);
 
+    const policy = usePolicy(policyID);
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -56,7 +58,7 @@ function PreviewMatchesPage({route}: PreviewMatchesPageProps) {
     const [matchingTransactions] = useOnyx(ONYXKEYS.COLLECTION.RULE_MATCHING_TRANSACTION);
 
     // The preview matches on everything the rule does, so it asks with the tree the rule would be saved with.
-    const filters = buildExpenseDefaultFilters(form ?? {});
+    const filters = buildExpenseDefaultFilters(form ?? {}, policy);
 
     // A fresh tree is built on every render, so the request is keyed on what the tree holds rather than on its
     // identity. Keying on the tree itself asks again on every render, and each answer renders again.

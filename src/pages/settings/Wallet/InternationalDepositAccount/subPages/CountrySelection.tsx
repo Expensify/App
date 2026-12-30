@@ -1,3 +1,4 @@
+import useABADepositAccountCheck from '@hooks/useABADepositAccountCheck';
 import useOnyx from '@hooks/useOnyx';
 
 import CountrySelectionList from '@pages/settings/Wallet/CountrySelectionList';
@@ -17,7 +18,12 @@ function CountrySelection({isEditing, onNext, onMove, formValues, fieldsMap}: Cu
     const [isUserValidated] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isUserValidatedSelector});
     const [selectedCountry, setSelectedCountry] = useState(formValues.bankCountry || '');
 
+    const {isCheckingABAWorkspace, navigateToABAFormIfNeeded} = useABADepositAccountCheck(selectedCountry);
+
     const onCountrySelected = () => {
+        if (navigateToABAFormIfNeeded()) {
+            return;
+        }
         if (COUNTRIES_US_BANK_FLOW.includes(selectedCountry)) {
             navigateToUSBankAccountFlow(isUserValidated);
             return;
@@ -39,6 +45,7 @@ function CountrySelection({isEditing, onNext, onMove, formValues, fieldsMap}: Cu
             countries={countries}
             onCountrySelected={setSelectedCountry}
             onConfirm={onCountrySelected}
+            isLoading={isCheckingABAWorkspace}
         />
     );
 }

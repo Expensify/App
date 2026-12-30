@@ -2,7 +2,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import FormHelpMessage from '@components/FormHelpMessage';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -10,6 +10,7 @@ import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionAction
 import type {SplitListItemType} from '@components/SelectionList/ListItem/types';
 import TabSelector from '@components/TabSelector/TabSelector';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -78,6 +79,7 @@ import KeyboardUtils from '@src/utils/keyboard';
 import type {ValueOf} from 'type-fest';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import {authTokenTypeSelector} from '@selectors/Session';
 import {deepEqual} from 'fast-equals';
 import React, {useEffect} from 'react';
@@ -161,17 +163,19 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const isSplitAvailable =
         report &&
         transaction &&
-        isSplitAction(
-            currentReport,
-            [transaction],
+        isSplitAction({
+            report: currentReport,
+            reportTransactions: [transaction],
             originalTransaction,
-            currentUserPersonalDetails.login ?? '',
-            currentUserPersonalDetails.accountID,
+            currentUserLogin: currentUserPersonalDetails.login ?? '',
+            currentUserAccountID: currentUserPersonalDetails.accountID,
             rules,
-            getLoginByAccountID(currentReport?.ownerAccountID, personalDetails),
-            effectivePolicy,
+            reportOwnerLogin: getLoginByAccountID(currentReport?.ownerAccountID, personalDetails),
+            reportManagerLogin: getLoginByAccountID(currentReport?.managerID, personalDetails),
+            policy: effectivePolicy,
             parentReport,
-        );
+            reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentReport?.reportID}`],
+        });
 
     const transactionDetails: Partial<TransactionDetails> = getTransactionDetails(transaction, effectivePolicy, true) ?? {};
     let transactionDetailsAmount;
@@ -228,6 +232,8 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const isPercentageMode = selectedSplitTab === CONST.TAB.SPLIT.PERCENTAGE;
     const isDateMode = selectedSplitTab === CONST.TAB.SPLIT.DATE;
     const childTransactions = getChildTransactions(allTransactions, transactionID);
+    const allTransactionComments = [transaction?.comment?.comment, ...childTransactions.map((child) => child?.comment?.comment)].filter(Boolean).join(' ');
+    const accountIDToName = useMentionedAccountIDToNameMap(allTransactionComments);
     const isDraftSelfDMContext = isSelfDM(draftTransactionReport);
     const splitFieldDataFromChildTransactions = childTransactions.map((childTransaction) => {
         const childTransactionReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childTransaction?.reportID}`];
@@ -254,6 +260,8 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const hasCustomUnitOutOfPolicyViolation = currentTransactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY);
 
     let isUnitRateIDOutOfPolicy = false;
+    // A $0 rate can't turn an amount into a distance, so a split that carries an amount under a $0 rate still needs its own distance
+    let hasZeroRateSplitMissingQuantity = false;
     for (const splitExpense of splitExpenses) {
         const splitTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(splitExpense.transactionID)}`] ?? transaction;
         const isEditable = !frozenSplitTransactionIDs.has(splitExpense.transactionID);
@@ -277,8 +285,10 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
         const splitSelectedRate =
             (effectivePolicy ? DistanceRequestUtils.getMileageRates(effectivePolicy, false, currentRateID)[currentRateID] : undefined) ??
             DistanceRequestUtils.getEnabledRateByCustomUnitRateIDFromAnyPolicy(currentRateID, allPolicies);
-        if (!splitSelectedRate?.rate) {
+        if (splitSelectedRate?.rate === undefined) {
             isUnitRateIDOutOfPolicy = true;
+        } else if (splitSelectedRate.rate === 0 && !splitExpense.customUnit?.quantity && !!splitExpense.amount) {
+            hasZeroRateSplitMissingQuantity = true;
         }
     }
 
@@ -347,6 +357,10 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             });
             return;
         }
+        if (hasZeroRateSplitMissingQuantity) {
+            setErrorMessage(translate('iou.splitExpenseZeroDistance'));
+            return;
+        }
 
         if (splitExpenses.length <= 1 && !childTransactions.length) {
             const splitFieldDataFromOriginalTransactionWithoutID = {...splitFieldDataFromOriginalTransaction, transactionID: ''};
@@ -399,7 +413,9 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             policyCategories,
             policyRecentlyUsedCategories,
             introSelected,
-            reportTransactionsAndViolations,
+            allReportTransactions,
+            allTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
         ] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.REPORT_DRAFT,
             ONYXKEYS.COLLECTION.SNAPSHOT,
@@ -409,14 +425,16 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getIOURequestPolicyID(transaction, currentReport)}`,
             ONYXKEYS.NVP_INTRO_SELECTED,
-            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ]);
         updateSplitTransactionsFromSplitExpensesFlow({
+            translate,
             isVendorMatchingBetaEnabled,
             getCurrencyDecimals,
             getCurrencySymbol,
             allTransactionsList: allTransactions,
-            reportTransactionsAndViolations,
+            reportTransactionsAndViolations: getReportTransactionsAndViolationsIndex(allReportTransactions, allTransactionViolations),
             allReportsList: allReports,
             reportDrafts,
             allReportActionsList: allReportActions,
@@ -454,6 +472,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             formatPhoneNumber,
             rules,
+            accountIDToName,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
     };
@@ -650,7 +669,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
         }
         KeyboardUtils.dismiss({
             afterTransition: () => {
-                initDraftSplitExpenseDataForEdit(draftTransaction, item.transactionID, item.reportID ?? reportID);
+                initDraftSplitExpenseDataForEdit(draftTransaction, transaction, item.transactionID, item.reportID ?? reportID);
                 Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.SPLIT_EXPENSE_EDIT.getRoute(item.reportID ?? reportID, item.transactionID)));
             },
         });
@@ -667,7 +686,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             <FullPageNotFoundView shouldShow={!reportID || isEmptyObject(draftTransaction) || !isSplitAvailable}>
                 <View style={styles.flex1}>
                     <CollapsibleHeaderOnKeyboard collapsibleHeaderOffset={collapsibleHeaderOffset}>
-                        <HeaderWithBackButton
+                        <HeaderWithBackButtonAndTitle
                             title={headerTitle}
                             subtitle={translate('iou.splitExpenseSubtitle', convertToDisplayString(transactionDetailsAmount, transactionDetails?.currency), draftTransaction?.merchant ?? '')}
                             onBackButtonPress={() => Navigation.goBack(backPath)}

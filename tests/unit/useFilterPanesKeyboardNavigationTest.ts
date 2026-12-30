@@ -1,6 +1,6 @@
 import {renderHook} from '@testing-library/react-native';
 
-import useFilterPanesKeyboardNavigation from '@components/Search/hooks/useFilterPanesKeyboardNavigation';
+import useFilterPanesKeyboardNavigation from '@components/Search/hooks/useFilterPanesKeyboardNavigation.web';
 
 import CONST from '@src/CONST';
 

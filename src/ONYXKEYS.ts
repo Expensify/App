@@ -12,6 +12,7 @@ import type * as OnyxTypes from './types/onyx';
 import type DefaultP2PMileageRate from './types/onyx/DefaultP2PMileageRate';
 import type {Attendee, DistanceExpenseType, Participant} from './types/onyx/IOU';
 import type Onboarding from './types/onyx/Onboarding';
+import type OnboardingAccountingDraft from './types/onyx/OnboardingAccountingDraft';
 import type {AnyOnyxUpdate} from './types/onyx/Request';
 import type {SavedCSVColumnLayoutList} from './types/onyx/SavedCSVColumnLayout';
 import type {SearchDataTypes} from './types/onyx/SearchResults';
@@ -44,6 +45,9 @@ const ONYXKEYS = {
     /** Boolean flag set whenever the sidebar has loaded */
     RAM_ONLY_IS_SIDEBAR_LOADED: 'isSidebarLoaded',
 
+    /** True from app start until the splash screen hides, so the report attributes are not computed while the app starts */
+    RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED: 'isReportAttributesComputeDeferred',
+
     /** Whether a semantic modal is covering the product marketing window in this app instance */
     RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED: 'isProductMarketingWindowCovered',
 
@@ -68,10 +72,16 @@ const ONYXKEYS = {
      */
     WISE_ONBOARDING_UNSAVED_PAGES: 'wiseOnboardingUnsavedPages',
 
+    /**
+     * The direct-debit authorizations the server has not recorded yet, by bank account ID. They are kept apart from the bank account list, since the Wallet replaces it
+     * each time it loads, which would drop the error. They are kept on disk, since Wise names the instrument only once.
+     */
+    WISE_UNSAVED_PAYMENT_INSTRUMENTS: 'wiseUnsavedPaymentInstruments',
+
     /** The ID of the bank account whose business details the Wise intro page has started reading. RAM-only, since a reload ends the read. */
     RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID: 'wiseIntroReadBankAccountID',
 
-    /** The reports a Home to-do row's `Begin` button pages through. RAM-only, since a reload ends the review. */
+    /** The reports a Home to-do row's `Begin` button pages through. RAM-only so each browser tab keeps its own review, and restored from session storage after a refresh. */
     RAM_ONLY_HOME_TODO_REVIEW: 'homeTodoReview',
 
     /** Ordered reportIDs from the latest SearchForReports response, used to display server search results in the tier order Auth returned. */
@@ -106,7 +116,7 @@ const ONYXKEYS = {
     MARKETING_ATTRIBUTION: 'marketingAttribution',
 
     /** Keeps track if there is modal currently visible or not */
-    MODAL: 'modal',
+    RAM_ONLY_MODAL: 'modal',
 
     /** Keeps track if OpenApp failure modal is opened */
     IS_OPEN_APP_FAILURE_MODAL_OPEN: 'isOpenAppFailureModalOpen',
@@ -232,6 +242,9 @@ const ONYXKEYS = {
     /** UTC signup timestamp for the account's Odoo waitlist membership */
     NVP_ODOO_WAITLIST: 'nvp_expensify_odooWaitlist',
 
+    /** UTC signup timestamp for the account's Greenhouse (ATS) waitlist membership */
+    NVP_GREENHOUSE_WAITLIST: 'nvp_expensify_greenhouseWaitlist',
+
     /** Accounting integrations the user is waiting for, one entry per integration and workspace */
     NVP_ACCOUNTING_INTEGRATION_WAITLIST: 'nvp_accountingIntegrationWaitlist',
 
@@ -252,6 +265,12 @@ const ONYXKEYS = {
 
     /** Contains the user preference for the active inbox tab filter */
     NVP_INBOX_TAB: 'nvp_inboxTab',
+
+    /** What the Insights Details panel's Biggest changes section groups by on Spend */
+    NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY: 'nvp_insightsBiggestChangesGroupBy',
+
+    /** What the Insights Details panel's Biggest changes section groups by on Compliance */
+    NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY: 'nvp_insightsComplianceBiggestChangesGroupBy',
 
     /** Contains the users's block expiration (if they have one) */
     NVP_BLOCKED_FROM_CONCIERGE: 'nvp_private_blockedFromConcierge',
@@ -409,6 +428,9 @@ const ONYXKEYS = {
     /** User's first policy creation date */
     NVP_PRIVATE_FIRST_POLICY_CREATED_DATE: 'nvp_private_firstPolicyCreatedDate',
 
+    /** The user's first sign-in date, derived server-side from the earliest platform login NVP */
+    NVP_PRIVATE_FIRST_SIGN_IN_DATE: 'nvp_private_firstSignInDate',
+
     /** If the user should see the team 2025 subscription pricing */
     NVP_PRIVATE_MANUAL_TEAM_2025_PRICING: 'nvp_private_manualTeam2025Pricing',
 
@@ -461,7 +483,13 @@ const ONYXKEYS = {
     /** Stores information whether wallet data is stale */
     RAM_ONLY_HAS_FRESH_WALLET_DATA: 'hasFreshWalletData',
 
-    /** Whether a successful OpenApp or ReconnectApp from the request queue has been applied since the app started or Onyx was cleared */
+    /** Whether the latest OpenSearchPage request succeeded, since the app started or Onyx was cleared */
+    RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA: 'hasFreshSearchPageData',
+
+    /** Active card counts from Search, keyed by Feed filter value */
+    SEARCH_ACTIVE_CARD_COUNTS_BY_FEED: 'searchActiveCardCountsByFeed',
+
+    /** Whether a successful OpenApp or ReconnectApp has been applied since the app started or Onyx was cleared, in this tab or in the leader tab that processed it */
     RAM_ONLY_HAS_FRESH_APP_DATA: 'hasFreshAppData',
 
     /** Stores information about additional details form entry */
@@ -562,21 +590,6 @@ const ONYXKEYS = {
     /** Set whether the search filters category data has loaded */
     IS_SEARCH_FILTERS_CATEGORY_DATA_LOADED: 'isSearchFiltersCategoryDataLoaded',
 
-    /**
-     * Set once `GetRules` has answered, so screens that only consume the rules collection fetch it once.
-     * RAM only, so a new session fetches again rather than trusting a collection another device has since changed.
-     */
-    RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED: 'hasRulesDataBeenFetched',
-
-    /** Set while a `GetRules` request is in flight, so screens can wait for it instead of reading an empty collection */
-    RAM_ONLY_IS_LOADING_RULES: 'isLoadingRules',
-
-    /**
-     * Set when a `GetRules` request fails, which tells a failed fetch apart from one still to send.
-     * Readers stop waiting on it, while the next screen that needs the collection asks for it again.
-     */
-    RAM_ONLY_HAS_RULES_FETCH_FAILED: 'hasRulesFetchFailed',
-
     /** Set while search filter card data is loading, so callers can wait instead of reading a partial list */
     RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CARD_DATA: 'isLoadingSearchFiltersCardData',
 
@@ -585,7 +598,11 @@ const ONYXKEYS = {
 
     HAS_LOADED_APP: 'hasLoadedApp',
 
-    IS_TEST_TOOLS_MODAL_OPEN: 'isTestToolsModalOpen',
+    /** Changes each time OpenApp succeeds, so every tab can tell that fresh app data arrived */
+    LAST_OPEN_APP_SUCCESS_ID: 'lastOpenAppSuccessID',
+
+    /** Changes each time OpenApp or ReconnectApp succeeds. Persisted so tabs that did not process the response see it too */
+    APP_DATA_REFRESH_ID: 'appDataRefreshID',
 
     /** Stores information about active wallet transfer amount, selectedAccountID, status, etc */
     WALLET_TRANSFER: 'walletTransfer',
@@ -651,6 +668,7 @@ const ONYXKEYS = {
 
     /** Onboarding error message translation key to be displayed to the user */
     ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY: 'onboardingErrorMessageTranslationKey',
+    ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY: 'onboardingMergeAccountBlockedTranslationKey',
 
     /** Onboarding policyID selected by the user during Onboarding flow */
     ONBOARDING_POLICY_ID: 'onboardingPolicyID',
@@ -661,8 +679,11 @@ const ONYXKEYS = {
     /** Onboarding personal track goal selected by the user during Onboarding flow */
     ONBOARDING_PERSONAL_TRACK_GOAL: 'onboardingPersonalTrackGoal',
 
-    /** Onboarding user reported integration selected by the user during Onboarding flow */
+    /** Client-side onboarding selection, including connector IDs independently of the canonical API answer. */
     ONBOARDING_USER_REPORTED_INTEGRATION: 'onboardingUserReportedIntegration',
+
+    /** Complete accounting answer retained while navigating between onboarding steps. */
+    ONBOARDING_ACCOUNTING_DRAFT: 'onboardingAccountingDraft',
 
     /** Whether the user kept Accounting enabled during Onboarding feature selection */
     ONBOARDING_ACCOUNTING_ENABLED: 'onboardingAccountingEnabled',
@@ -687,6 +708,9 @@ const ONYXKEYS = {
 
     // Whether the MoveFilesOutOfDocuments migration has rewritten attachment record paths, so later launches skip the collection scan
     ATTACHMENT_RECORD_PATHS_MIGRATED: 'attachmentRecordPathsMigrated',
+
+    /** Edit mode of the Spend expense table and its unsaved edits */
+    EXPENSE_TABLE_EDIT: 'expenseTableEdit',
 
     // Stores last visited path
     LAST_VISITED_PATH: 'lastVisitedPath',
@@ -713,11 +737,30 @@ const ONYXKEYS = {
     /** @deprecated Use ACTIVE_SERVER. */
     SHOULD_USE_STAGING_SERVER: 'shouldUseStagingServer',
 
+    /** @deprecated The report transactions and violations are computed through useOnyxState now. Only read by the RemoveReportTransactionsAndViolationsDerivedValue migration. */
+    LEGACY_REPORT_TRANSACTIONS_AND_VIOLATIONS: 'reportTransactionsAndViolations',
+    /** @deprecated The report attributes are computed through useOnyxState now. Only read by the RemoveReportAttributesDerivedValue migration. */
+    LEGACY_REPORT_ATTRIBUTES: 'reportAttributes',
+    /** @deprecated The 1:1 chat reportID is looked up through useOnyxState now. Only read by the RemoveOneOnOneChatReportIDsDerivedValue migration. */
+    LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS: 'oneOnOneChatReportIDs',
+
+    /** @deprecated The visible report actions are computed through useOnyxState now. Only read by the RemoveVisibleReportActionsDerivedValue migration. */
+    LEGACY_VISIBLE_REPORT_ACTIONS: 'visibleReportActions',
+
+    /** @deprecated The personal and workspace card list is computed through useOnyxState now. Only read by the RemovePersonalAndWorkspaceCardListDerivedValue migration. */
+    LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST: 'personalAndWorkspaceCardList',
+    /** @deprecated The spend data signature is computed through useOnyxState now. Only read by the RemoveSpendDataSignatureDerivedValue migration. */
+    LEGACY_SPEND_DATA_SIGNATURE: 'spendDataSignature',
+
+    /** @deprecated The expense navigation list is kept in memory only now. These three are only read by the RemoveStoredTransactionThreadNavigation migration. */
+    LEGACY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS: 'transactionThreadNavigationTransactionIDs',
+    /** @deprecated See LEGACY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS. */
+    LEGACY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH: 'transactionThreadNavigationSnapshotHash',
+    /** @deprecated See LEGACY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS. */
+    LEGACY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS: 'transactionThreadNavigationThreadReportIDs',
+
     /** Which server environment the app talks to */
     ACTIVE_SERVER: 'activeServer',
-
-    /** OAuth session used to reach the Cloudflare Access-protected QA server */
-    CLOUDFLARE_SESSION: 'cloudflareSession',
 
     /** Indicates whether the debug mode is currently enabled */
     IS_DEBUG_MODE_ENABLED: 'isDebugModeEnabled',
@@ -751,6 +794,9 @@ const ONYXKEYS = {
 
     /** Screen name that initiated the current 3DS verification, so only that screen reacts to the link by navigating */
     VERIFY_3DS_SUBSCRIPTION_SOURCE: 'verify3dsSubscriptionSource',
+
+    /** Whether the current 3DS verification is for a retry payment, which authenticates a Payment Intent instead of a Setup Intent */
+    VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT: 'verify3dsSubscriptionIsRetryPayment',
 
     /** Holds the checks used while transferring the ownership of the workspace */
     POLICY_OWNERSHIP_CHANGE_CHECKS: 'policyOwnershipChangeChecks',
@@ -840,6 +886,9 @@ const ONYXKEYS = {
     /** Stores the current search page context (e.g., whether to show the search query) */
     SEARCH_CONTEXT: 'searchContext',
 
+    /** When each cached Search snapshot was last used, by query hash, so the least recently used ones can be evicted */
+    SEARCH_SNAPSHOT_ACCESS: 'searchSnapshotAccess',
+
     /** Stores report IDs selected for the Search Merge Reports flow so they survive app refreshes. */
     SEARCH_MERGE_REPORT_IDS: 'searchMergeReportIDs',
 
@@ -883,6 +932,9 @@ const ONYXKEYS = {
     /** A fresh link to Wise's embedded KYC page */
     RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK: 'wiseKYCReviewEmbeddedLink',
 
+    /** A fresh link to Wise's embedded page where the admin authorizes direct debit */
+    RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK: 'wisePaymentInstrumentEmbeddedLink',
+
     /** The user's session that will be preserved when using imported state */
     PRESERVED_USER_SESSION: 'preservedUserSession',
 
@@ -900,6 +952,9 @@ const ONYXKEYS = {
 
     /** Signals the UI to show the Enable Global Reimbursements modal when a pay attempt fails because the workspace USD VBBA is not set up on Corpay */
     RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL: 'enableGlobalReimbursementsModal',
+
+    /** Signals the UI to show the Wise quote and pay again when a pay attempt without a quote fails because the payment converts currency */
+    RAM_ONLY_WISE_QUOTE_REQUIRED: 'wiseQuoteRequired',
 
     /** Signals the UI to show the "Cannot disable category" modal when the backend rejects disabling categories some members can't do without */
     RAM_ONLY_MEMBERS_NEED_CATEGORY_MODAL: 'membersNeedCategoryModal',
@@ -943,7 +998,7 @@ const ONYXKEYS = {
     /** Pagination state of the workspace rooms page, keyed by policyID */
     POLICY_ROOMS_METADATA: 'policyRoomsMetadata',
 
-    /** Maps an agent's optimistic accountID to the real one assigned by CreateAgent, consumed and cleared by replaceOptimisticAgentWithActualAgent */
+    /** Retains agent optimistic-to-real accountID mappings for queued actions, other tabs, and late-opened settings screens */
     OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING: 'optimisticAgentAccountIDMapping',
 
     /**
@@ -977,17 +1032,20 @@ const ONYXKEYS = {
     /** Stores information for InitiateBankAccountUnlock API call */
     INITIATING_BANK_ACCOUNT_UNLOCK: 'initiatingBankAccountUnlock',
 
-    /** List of transaction IDs used when navigating to prev/next transaction when viewing it in RHP */
-    TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS: 'transactionThreadNavigationTransactionIDs',
+    /** List of transaction IDs used when navigating to prev/next transaction when viewing it in RHP. This and the two keys below are RAM-only and not synced, so each browser tab keeps its own list. */
+    RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS: 'ramOnlyTransactionThreadNavigationTransactionIDs',
 
-    /** Hash of the search snapshot that holds the transactions referenced by TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS.
+    /** Hash of the search snapshot that holds the transactions referenced by RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS.
      * Used to fall back to snapshot data when the live transaction collection hasn't loaded those transactions yet (e.g. opening an expense from the Spend page as an approver). */
-    TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH: 'transactionThreadNavigationSnapshotHash',
+    RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH: 'ramOnlyTransactionThreadNavigationSnapshotHash',
 
     /** Optional map of transactionID -> sibling descriptor for prev/next navigation in snapshot-backed flows (e.g. Home "Recently added"), where siblings may be absent from the main Onyx collections. When set, navigation resolves (and lazily creates) each sibling's thread on demand from its descriptor. */
-    TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS: 'transactionThreadNavigationThreadReportIDs',
+    RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS: 'ramOnlyTransactionThreadNavigationThreadReportIDs',
 
     REPORT_NAVIGATION_LAST_SEARCH_QUERY: 'ReportNavigationLastSearchQuery',
+
+    /** The search the user last had open in each flat nav section */
+    FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION: 'flatNavLastSearchKeyBySection',
 
     /** Timestamp of the last login on iOS */
     NVP_LAST_ECASH_IOS_LOGIN: 'nvp_lastECashIOSLogin',
@@ -1005,6 +1063,9 @@ const ONYXKEYS = {
 
     /** Stores the user's report layout option preference (detailed grouped view or flat matrix view) */
     NVP_REPORT_LAYOUT_OPTION: 'nvp_expensify_layoutOption',
+
+    /** Stores the preferred view for eligible single-expense reports */
+    NVP_SINGLE_EXPENSE_REPORT_VIEW: 'nvp_expensify_singleExpenseReportView',
 
     /** Stores the user's report details columns preference */
     NVP_REPORT_DETAILS_COLUMNS: 'nvp_reportDetailsColumns',
@@ -1073,8 +1134,10 @@ const ONYXKEYS = {
         POLICY_MERGE_HR_INITIAL_SYNC_MODAL_SHOWN: 'policyMergeHRInitialSyncModalShown_',
         POLICY_MERGE_ATS_INITIAL_SYNC_MODAL_SHOWN: 'policyMergeATSInitialSyncModalShown_',
 
-        /** Pending domain-controlled account merge requests, keyed by requestID. Requesters see only their own entry; admins see what they are authorized to review. */
+        /** The current user's own pending domain-controlled account merge request, keyed by requestID. */
         DOMAIN_ACCOUNT_MERGE_REQUEST: 'domainAccountMergeRequest_',
+        /** Pending domain-controlled account merge requests the current user is authorized to review, keyed by the target domain's accountID. */
+        DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW: 'domainAccountMergeRequestsToReview_',
         RULE: 'rules_',
         WORKSPACE_INVITE_MEMBERS_DRAFT: 'workspaceInviteMembersDraft_',
         WORKSPACE_INVITE_MESSAGE_DRAFT: 'workspaceInviteMessageDraft_',
@@ -1097,13 +1160,19 @@ const ONYXKEYS = {
         // keys below (REPORT_LOADING_STATE, REPORT_PAGINATION_STATE, REPORT_LAST_VISIT_TIMES)
         // so they don't ripple to every subscriber of the report's business state.
         REPORT_METADATA: 'reportMetadata_',
+        /** Persisted so a tab that isn't the leader learns when the leader finished its OpenReport for a linked message. Keyed by the request's result ID. */
+        OPEN_REPORT_RESULT: 'openReportResult_',
         REPORT_UPCOMING_STEPS: 'reportUpcomingSteps_',
         /** Session-scoped loading/error flags for a report's action list.
          *  Registered as RAM-only in `setup/index.ts`. */
         RAM_ONLY_REPORT_LOADING_STATE: 'reportLoadingState_',
+        /** Status of a workspace's GetRules fetch in this session, keyed by policyID. */
+        RAM_ONLY_POLICY_RULES_FETCH_STATUS: 'policyRulesFetchStatus_',
         /** Set while `GetDuplicateTransactionDetails` is in flight, keyed by transactionID.
          *  Registered as RAM-only in `setup/index.ts`. */
         RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS: 'isLoadingDuplicateTransactionDetails_',
+        /** Whether a workspace's per diem rates are still being fetched, keyed by policy ID. */
+        RAM_ONLY_IS_LOADING_PER_DIEM_RATES: 'isLoadingPerDiemRates_',
         /** Set while `OpenPolicyReceiptPartnersPage` is in flight, keyed by policyID. Kept off the policy so the request doesn't
          *  rewrite it and rerun everything that reads it. Registered as RAM-only in `setup/index.ts`. */
         RAM_ONLY_IS_LOADING_RECEIPT_PARTNERS: 'isLoadingReceiptPartners_',
@@ -1148,6 +1217,14 @@ const ONYXKEYS = {
         /** Session-scoped loading flags for a policy's on-demand tags read, keyed by policyID.
          *  Registered as RAM-only in `setup/index.ts`. */
         RAM_ONLY_POLICY_TAGS_LOADING_STATE: 'policyTagsLoadingState_',
+        /** Session-scoped loading flags for a policy's on-demand vendors read, keyed by policyID.
+         *  Registered as RAM-only in `setup/index.ts`. */
+        RAM_ONLY_POLICY_VENDORS_LOADING_STATE: 'policyVendorsLoadingState_',
+        /** Session-scoped loading flags for a policy's connection data read, keyed by policyID. Registered as RAM-only in `setup/index.ts`. */
+        RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE: 'policyConnectionsLoadingState_',
+        /** Session-scoped flag for whether a policy's full member list has loaded, keyed by policyID.
+         *  Registered as RAM-only in `setup/index.ts`. */
+        RAM_ONLY_POLICY_MEMBERS_LOADING_STATE: 'policyMembersLoadingState_',
         /** The policy lastModified of the last full policy snapshot OpenReport returned, keyed by policyID.
          *  Registered as RAM-only in `setup/index.ts`, so it never outlives the in-memory policy collections it vouches for. */
         RAM_ONLY_FULL_POLICY_SNAPSHOT: 'ramOnlyFullPolicySnapshot_',
@@ -1163,8 +1240,6 @@ const ONYXKEYS = {
         PENDING_CONCIERGE_RESPONSE: 'pendingConciergeResponse_',
         CONCIERGE_PENDING_FOLLOWUP_LIST: 'conciergePendingFollowupList_',
         REPORT_USER_IS_LEAVING_ROOM: 'reportUserIsLeavingRoom_',
-        /** Deprecated: security group data now uses SHARED_NVP_SECURITY_GROUP. Kept so the legacy key is still read during the backend rollout. */
-        SECURITY_GROUP: 'securityGroup_',
         TRANSACTION: 'transactions_',
         TRANSACTION_VIOLATIONS: 'transactionViolations_',
         TRANSACTION_DRAFT: 'transactionsDraft_',
@@ -1203,9 +1278,6 @@ const ONYXKEYS = {
 
         /** Data of the Insights Details panels, keyed by a hash of the graph, filters, period and item */
         INSIGHTS_DETAILS: 'insightsDetails_',
-
-        /** Preloaded Concierge answers keyed by question, account, and Insights filters. */
-        INSIGHTS_EXPLANATION: 'insightsExplanation_',
 
         // Shared NVPs
         /** Collection of agent prompts keyed by agent accountID, representing agents owned by the current user */
@@ -1310,15 +1382,19 @@ const ONYXKEYS = {
 
     /** List of Form ids */
     FORMS: {
+        CREATE_BILL_FORM: 'createBillForm',
+        CREATE_BILL_FORM_DRAFT: 'createBillFormDraft',
         ADD_PAYMENT_CARD_FORM: 'addPaymentCardForm',
         ADD_PAYMENT_CARD_FORM_DRAFT: 'addPaymentCardFormDraft',
         WORKSPACE_SETTINGS_FORM: 'workspaceSettingsForm',
         WORKSPACE_CATEGORY_FORM: 'workspaceCategoryForm',
+        WORKSPACE_VENDOR_FORM: 'workspaceVendorForm',
         WORKSPACE_CONFIRMATION_FORM: 'workspaceConfirmationForm',
         WORKSPACE_CONFIRMATION_FORM_DRAFT: 'workspaceConfirmationFormDraft',
         WORKSPACE_DUPLICATE_FORM: 'workspaceDuplicateForm',
         WORKSPACE_DUPLICATE_FORM_DRAFT: 'workspaceDuplicateFormDraft',
         WORKSPACE_CATEGORY_FORM_DRAFT: 'workspaceCategoryFormDraft',
+        WORKSPACE_VENDOR_FORM_DRAFT: 'workspaceVendorFormDraft',
         WORKSPACE_CATEGORY_DESCRIPTION_HINT_FORM: 'workspaceCategoryDescriptionHintForm',
         WORKSPACE_CATEGORY_DESCRIPTION_HINT_FORM_DRAFT: 'workspaceCategoryDescriptionHintFormDraft',
         WORKSPACE_CATEGORY_FLAG_AMOUNTS_OVER_FORM: 'workspaceCategoryFlagAmountsOverForm',
@@ -1454,8 +1530,6 @@ const ONYXKEYS = {
         WORKSPACE_TAX_CODE_FORM: 'workspaceTaxCodeForm',
         WORKSPACE_TAX_CODE_FORM_DRAFT: 'workspaceTaxCodeFormDraft',
         WORKSPACE_TAX_NAME_FORM_DRAFT: 'workspaceTaxNameFormDraft',
-        WORKSPACE_TAX_VALUE_FORM: 'workspaceTaxValueForm',
-        WORKSPACE_TAX_VALUE_FORM_DRAFT: 'workspaceTaxValueFormDraft',
         WORKSPACE_INVOICES_COMPANY_NAME_FORM: 'workspaceInvoicesCompanyNameForm',
         WORKSPACE_INVOICES_COMPANY_NAME_FORM_DRAFT: 'workspaceInvoicesCompanyNameFormDraft',
         WORKSPACE_INVOICES_COMPANY_WEBSITE_FORM: 'workspaceInvoicesCompanyWebsiteForm',
@@ -1478,8 +1552,8 @@ const ONYXKEYS = {
         EDIT_EXPENSIFY_CARD_NAME_DRAFT_FORM: 'editExpensifyCardNameDraft',
         EDIT_EXPENSIFY_CARD_LIMIT_FORM: 'editExpensifyCardLimit',
         EDIT_EXPENSIFY_CARD_LIMIT_DRAFT_FORM: 'editExpensifyCardLimitDraft',
-        EDIT_TRAVEL_BILLING_MONTHLY_LIMIT_FORM: 'editTravelInvoicingMonthlyLimit',
-        EDIT_TRAVEL_BILLING_MONTHLY_LIMIT_DRAFT_FORM: 'editTravelInvoicingMonthlyLimitDraft',
+        EDIT_TRAVEL_BILLING_MONTHLY_LIMIT_FORM: 'editTravelBillingMonthlyLimit',
+        EDIT_TRAVEL_BILLING_MONTHLY_LIMIT_DRAFT_FORM: 'editTravelBillingMonthlyLimitDraft',
         TRAVEL_LEGAL_ENTITY_TAX_ID_FORM: 'travelLegalEntityTaxIDForm',
         TRAVEL_LEGAL_ENTITY_TAX_ID_DRAFT_FORM: 'travelLegalEntityTaxIDFormDraft',
         EDIT_EXPENSIFY_CARD_LIMIT_TYPE_FORM: 'editExpensifyCardLimitType',
@@ -1592,20 +1666,12 @@ const ONYXKEYS = {
         ODOO_CREDENTIALS_FORM_DRAFT: 'odooCredentialsFormDraft',
         ABA_WITHDRAWAL_ACCOUNT_FORM: 'abaWithdrawalAccountForm',
         ABA_WITHDRAWAL_ACCOUNT_FORM_DRAFT: 'abaWithdrawalAccountFormDraft',
+        ABA_DEPOSIT_ACCOUNT_FORM: 'abaDepositAccountForm',
+        ABA_DEPOSIT_ACCOUNT_FORM_DRAFT: 'abaDepositAccountFormDraft',
     },
     DERIVED: {
-        REPORT_ATTRIBUTES: 'reportAttributes',
-        REPORT_TRANSACTIONS_AND_VIOLATIONS: 'reportTransactionsAndViolations',
-        OUTSTANDING_REPORTS_BY_POLICY_ID: 'outstandingReportsByPolicyID',
-        VISIBLE_REPORT_ACTIONS: 'visibleReportActions',
-        NON_PERSONAL_AND_WORKSPACE_CARD_LIST: 'nonPersonalAndWorkspaceCardList',
-        PERSONAL_AND_WORKSPACE_CARD_LIST: 'personalAndWorkspaceCardList',
-        CARD_FEED_ERRORS: 'cardFeedErrors',
         RAM_ONLY_SORTED_REPORT_ACTIONS: 'sortedReportActions',
-        LOGIN_TO_ACCOUNT_ID_MAP: 'loginToAccountIDMap',
-        GUIDE_ACCOUNT_IDS: 'guideAccountIDs',
-        SPEND_DATA_SIGNATURE: 'spendDataSignature',
-        ONE_ON_ONE_CHAT_REPORT_IDS: 'oneOnOneChatReportIDs',
+        HAS_SENT_INVOICE_REPORT: 'hasSentInvoiceReport',
         RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID: 'approvalRulesByPolicyID',
     },
 
@@ -1616,9 +1682,11 @@ const ONYXKEYS = {
 type AllOnyxKeys = DeepValueOf<typeof ONYXKEYS>;
 
 type OnyxFormValuesMapping = {
+    [ONYXKEYS.FORMS.CREATE_BILL_FORM]: FormTypes.CreateBillForm;
     [ONYXKEYS.FORMS.ADD_PAYMENT_CARD_FORM]: FormTypes.AddPaymentCardForm;
     [ONYXKEYS.FORMS.WORKSPACE_SETTINGS_FORM]: FormTypes.WorkspaceSettingsForm;
     [ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FORM]: FormTypes.WorkspaceCategoryForm;
+    [ONYXKEYS.FORMS.WORKSPACE_VENDOR_FORM]: FormTypes.WorkspaceVendorForm;
     [ONYXKEYS.FORMS.WORKSPACE_CONFIRMATION_FORM]: FormTypes.WorkspaceConfirmationForm;
     [ONYXKEYS.FORMS.WORKSPACE_DUPLICATE_FORM]: FormTypes.WorkspaceDuplicateForm;
     [ONYXKEYS.FORMS.WORKSPACE_TAG_FORM]: FormTypes.WorkspaceTagForm;
@@ -1685,7 +1753,6 @@ type OnyxFormValuesMapping = {
     [ONYXKEYS.FORMS.POLICY_DISTANCE_RATE_TAX_RECLAIMABLE_ON_EDIT_FORM]: FormTypes.PolicyDistanceRateTaxReclaimableOnEditForm;
     [ONYXKEYS.FORMS.WORKSPACE_TAX_NAME_FORM]: FormTypes.WorkspaceTaxNameForm;
     [ONYXKEYS.FORMS.WORKSPACE_TAX_CODE_FORM]: FormTypes.WorkspaceTaxCodeForm;
-    [ONYXKEYS.FORMS.WORKSPACE_TAX_VALUE_FORM]: FormTypes.WorkspaceTaxValueForm;
     [ONYXKEYS.FORMS.WORKSPACE_INVOICES_COMPANY_NAME_FORM]: FormTypes.WorkspaceInvoicesCompanyNameForm;
     [ONYXKEYS.FORMS.WORKSPACE_INVOICES_COMPANY_WEBSITE_FORM]: FormTypes.WorkspaceInvoicesCompanyWebsiteForm;
     [ONYXKEYS.FORMS.WORKSPACE_TIME_TRACKING_DEFAULT_RATE_FORM]: FormTypes.WorkspaceTimeTrackingDefaultRateForm;
@@ -1757,6 +1824,7 @@ type OnyxFormValuesMapping = {
     [ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM]: FormTypes.BusinessCentralCredentialsForm;
     [ONYXKEYS.FORMS.ODOO_CREDENTIALS_FORM]: FormTypes.OdooCredentialsForm;
     [ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM]: FormTypes.ABAWithdrawalAccountForm;
+    [ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM]: FormTypes.ABADepositAccountForm;
 };
 
 type OnyxFormDraftValuesMapping = {
@@ -1792,10 +1860,13 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]: OnyxTypes.ReportNameValuePairs;
     [ONYXKEYS.COLLECTION.REPORT_DRAFT]: OnyxTypes.Report;
     [ONYXKEYS.COLLECTION.REPORT_PRE_MOUNTED_DRAFT]: boolean;
+    [ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT]: OnyxTypes.OpenReportResult;
     [ONYXKEYS.COLLECTION.REPORT_METADATA]: OnyxTypes.ReportMetadata;
     [ONYXKEYS.COLLECTION.REPORT_UPCOMING_STEPS]: OnyxTypes.ReportUpcomingSteps;
     [ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE]: OnyxTypes.ReportLoadingState;
+    [ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS]: ValueOf<typeof CONST.RULES.FETCH_STATUS>;
     [ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS]: boolean;
+    [ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_PER_DIEM_RATES]: boolean;
     [ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_RECEIPT_PARTNERS]: boolean;
     [ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_LOADING_STATE]: OnyxTypes.CompanyCardsLoadingState;
     [ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE]: OnyxTypes.CompanyCardsPageLoadingState;
@@ -1810,6 +1881,9 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS]: boolean;
     [ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE]: OnyxTypes.PolicyDataLoadingState;
     [ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE]: OnyxTypes.PolicyDataLoadingState;
+    [ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE]: OnyxTypes.PolicyDataLoadingState;
+    [ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CONNECTIONS_LOADING_STATE]: OnyxTypes.PolicyDataLoadingState;
+    [ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE]: OnyxTypes.PolicyDataLoadingState;
     [ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT]: OnyxTypes.FullPolicySnapshot;
     [ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE]: OnyxTypes.ReportPaginationState;
     [ONYXKEYS.COLLECTION.REPORT_ACTIONS]: OnyxTypes.ReportActions;
@@ -1823,7 +1897,6 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.PENDING_CONCIERGE_RESPONSE]: OnyxTypes.PendingConciergeResponse;
     [ONYXKEYS.COLLECTION.CONCIERGE_PENDING_FOLLOWUP_LIST]: OnyxTypes.ConciergePendingFollowupList;
     [ONYXKEYS.COLLECTION.REPORT_USER_IS_LEAVING_ROOM]: boolean;
-    [ONYXKEYS.COLLECTION.SECURITY_GROUP]: OnyxTypes.SecurityGroup;
     [ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP]: OnyxTypes.SecurityGroup;
     [ONYXKEYS.COLLECTION.TRANSACTION]: OnyxTypes.Transaction;
     [ONYXKEYS.COLLECTION.TRANSACTION_DRAFT]: OnyxTypes.Transaction;
@@ -1845,11 +1918,11 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.POLICY_MERGE_HR_INITIAL_SYNC_MODAL_SHOWN]: boolean;
     [ONYXKEYS.COLLECTION.POLICY_MERGE_ATS_INITIAL_SYNC_MODAL_SHOWN]: boolean;
     [ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUEST]: OnyxTypes.DomainAccountMergeRequest;
+    [ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW]: OnyxTypes.DomainAccountMergeRequestsToReview;
     [ONYXKEYS.COLLECTION.SNAPSHOT]: OnyxTypes.SearchResults;
     [ONYXKEYS.COLLECTION.INSIGHTS]: OnyxTypes.InsightsDashboard;
     [ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS]: OnyxTypes.InsightsResponseTagLevels;
     [ONYXKEYS.COLLECTION.INSIGHTS_DETAILS]: OnyxTypes.InsightsDetails;
-    [ONYXKEYS.COLLECTION.INSIGHTS_EXPLANATION]: OnyxTypes.InsightsExplanation;
     [ONYXKEYS.COLLECTION.SHARED_NVP_AGENT_PROMPT]: OnyxTypes.Agent;
     [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END]: OnyxTypes.BillingGraceEndPeriod;
     [ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER]: OnyxTypes.CardFeeds;
@@ -1896,6 +1969,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.SEARCH_FILTERS]: OnyxTypes.SearchFilters;
     [ONYXKEYS.NVP_HAS_SEEDED_MY_EXPENSES_SEARCH]: boolean;
     [ONYXKEYS.SEARCH_CONTEXT]: OnyxTypes.SearchContext;
+    [ONYXKEYS.SEARCH_SNAPSHOT_ACCESS]: OnyxTypes.SearchSnapshotAccess;
     [ONYXKEYS.SEARCH_MERGE_REPORT_IDS]: string[];
     [ONYXKEYS.SEARCH_FOOTER_CONVERSION]: OnyxTypes.SearchFooterConversion;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed while the migration still reads it
@@ -1904,6 +1978,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.ACTIVE_CLIENTS]: string[];
     [ONYXKEYS.DEVICE_ID]: string;
     [ONYXKEYS.RAM_ONLY_IS_SIDEBAR_LOADED]: boolean;
+    [ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED]: boolean;
     [ONYXKEYS.RAM_ONLY_IS_PRODUCT_MARKETING_WINDOW_COVERED]: boolean;
     [ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS]: Record<number, boolean>;
     [ONYXKEYS.PERSISTED_REQUESTS]: OnyxTypes.AnyRequest[];
@@ -1914,7 +1989,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.CREDENTIALS]: OnyxTypes.Credentials;
     [ONYXKEYS.STASHED_CREDENTIALS]: OnyxTypes.Credentials;
     [ONYXKEYS.MARKETING_ATTRIBUTION]: OnyxTypes.StoredMarketingAttribution;
-    [ONYXKEYS.MODAL]: OnyxTypes.Modal;
+    [ONYXKEYS.RAM_ONLY_MODAL]: OnyxTypes.Modal;
     [ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN]: boolean;
     [ONYXKEYS.IS_GPS_IN_PROGRESS_MODAL_OPEN]: boolean;
     [ONYXKEYS.GPS_DRAFT_DETAILS]: OnyxTypes.GpsDraftDetails;
@@ -1953,6 +2028,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_MUTED_PLATFORMS]: Partial<Record<Platform, true>>;
     [ONYXKEYS.NVP_PRIORITY_MODE]: ValueOf<typeof CONST.PRIORITY_MODE>;
     [ONYXKEYS.NVP_INBOX_TAB]: ValueOf<typeof CONST.INBOX_TAB>;
+    [ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY]: OnyxTypes.InsightsBiggestChangesGroupBy;
+    [ONYXKEYS.NVP_INSIGHTS_COMPLIANCE_BIGGEST_CHANGES_GROUP_BY]: OnyxTypes.InsightsBiggestChangesGroupBy;
     [ONYXKEYS.NVP_BLOCKED_FROM_CONCIERGE]: OnyxTypes.BlockedFromConcierge;
     [ONYXKEYS.QUEUE_FLUSHED_DATA]: AnyOnyxUpdate[];
     [ONYXKEYS.TRANSACTIONS_PENDING_3DS_REVIEW]: OnyxTypes.TransactionsPending3DSReview;
@@ -1965,6 +2042,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_PRIVATE_PUSH_NOTIFICATION_ID]: string;
     [ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST]: string;
     [ONYXKEYS.NVP_ODOO_WAITLIST]: string;
+    [ONYXKEYS.NVP_GREENHOUSE_WAITLIST]: string;
     [ONYXKEYS.NVP_ACCOUNTING_INTEGRATION_WAITLIST]: OnyxTypes.AccountingIntegrationWaitlist;
     [ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS]: OnyxTypes.AccountingIntegrationWaitlistRequests;
     [ONYXKEYS.NVP_RECENT_ATTENDEES]: Attendee[];
@@ -2006,6 +2084,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.USER_WALLET]: OnyxTypes.UserWallet;
     [ONYXKEYS.RAM_ONLY_WALLET_ONFIDO]: OnyxTypes.WalletOnfido;
     [ONYXKEYS.RAM_ONLY_HAS_FRESH_WALLET_DATA]: boolean;
+    [ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA]: boolean;
+    [ONYXKEYS.SEARCH_ACTIVE_CARD_COUNTS_BY_FEED]: Record<string, number>;
     [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: boolean;
     [ONYXKEYS.WALLET_ADDITIONAL_DETAILS]: OnyxTypes.WalletAdditionalDetails;
     [ONYXKEYS.WALLET_TERMS]: OnyxTypes.WalletTerms;
@@ -2039,14 +2119,10 @@ type OnyxValuesMapping = {
     [ONYXKEYS.IS_LOADING_REPORT_DATA]: boolean;
     [ONYXKEYS.IS_SEARCH_FILTERS_CARD_DATA_LOADED]: boolean;
     [ONYXKEYS.IS_SEARCH_FILTERS_CATEGORY_DATA_LOADED]: boolean;
-    [ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED]: boolean;
-    [ONYXKEYS.RAM_ONLY_IS_LOADING_RULES]: boolean;
-    [ONYXKEYS.RAM_ONLY_HAS_RULES_FETCH_FAILED]: boolean;
     [ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CARD_DATA]: boolean;
     [ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CATEGORY_DATA]: boolean;
     [ONYXKEYS.IS_LOADING_SUBSCRIPTION_DATA]: boolean;
     [ONYXKEYS.IS_PENDING_UPDATE_PERSONAL_KARMA]: boolean;
-    [ONYXKEYS.IS_TEST_TOOLS_MODAL_OPEN]: boolean;
     [ONYXKEYS.IS_LOADING_APP]: boolean;
     [ONYXKEYS.IS_SWITCHING_TO_DELEGATOR]: boolean;
     [ONYXKEYS.ARE_AGENTS_LOADED]: boolean;
@@ -2054,6 +2130,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.POLICY_ROOMS_METADATA]: Record<string, OnyxTypes.PolicyRoomsMetadata>;
     [ONYXKEYS.OPTIMISTIC_AGENT_ACCOUNT_ID_MAPPING]: Record<string, number>;
     [ONYXKEYS.HAS_LOADED_APP]: boolean;
+    [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: string;
+    [ONYXKEYS.APP_DATA_REFRESH_ID]: string;
     [ONYXKEYS.NVP_HAS_SEEN_FOR_YOU_TODO]: boolean;
     [ONYXKEYS.NVP_HOME_SELECTED_INSIGHT]:
         | typeof CONST.SEARCH.SEARCH_KEYS.SPEND_OVER_TIME
@@ -2072,6 +2150,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_WORKSPACE_CATEGORIES_SELECTED_FOR_BULK_EDIT]: OnyxTypes.WorkspaceCategoriesSelectedForBulkEdit;
     [ONYXKEYS.VERIFY_3DS_SUBSCRIPTION]: string;
     [ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_SOURCE]: string;
+    [ONYXKEYS.VERIFY_3DS_SUBSCRIPTION_IS_RETRY_PAYMENT]: boolean;
     [ONYXKEYS.PREFERRED_THEME]: ValueOf<typeof CONST.THEME>;
     [ONYXKEYS.SIGN_IN_HIGH_CONTRAST_INTENT]: boolean;
     [ONYXKEYS.MAPBOX_ACCESS_TOKEN]: OnyxTypes.MapboxAccessToken;
@@ -2085,6 +2164,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.ONBOARDING_PERSONAL_TRACK_GOAL]: string;
     [ONYXKEYS.ONBOARDING_CUSTOM_CHOICES]: OnyxTypes.OnboardingPurpose[] | [];
     [ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY]: TranslationPaths;
+    [ONYXKEYS.ONBOARDING_MERGE_ACCOUNT_BLOCKED_TRANSLATION_KEY]: TranslationPaths;
     [ONYXKEYS.ONBOARDING_POLICY_ID]: string;
     [ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID]: string;
     [ONYXKEYS.ONBOARDING_LAST_VISITED_PATH]: string;
@@ -2092,12 +2172,14 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_IS_LOADING_DEPOSIT_ACCOUNT_SETUP]: boolean;
     [ONYXKEYS.RAM_ONLY_WISE_ONBOARDING_PENDING_SAVES]: Record<string, boolean>;
     [ONYXKEYS.WISE_ONBOARDING_UNSAVED_PAGES]: OnyxTypes.WiseOnboardingUnsavedPages;
+    [ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS]: Record<string, OnyxTypes.WiseUnsavedPaymentInstrument>;
     [ONYXKEYS.RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID]: number;
     [ONYXKEYS.RAM_ONLY_SEARCH_RESULT_REPORT_IDS]: string[] | null;
     [ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW]: OnyxTypes.HomeTodoReview | null;
     [ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES]: {writeID: number; oldestWriteID: number; transactionIDs: Record<string, number>; reportIDs: Record<string, number>};
     [ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS]: boolean;
     [ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN]: boolean;
+    [ONYXKEYS.EXPENSE_TABLE_EDIT]: OnyxTypes.ExpenseTableEdit;
     [ONYXKEYS.LAST_VISITED_PATH]: string | undefined;
     [ONYXKEYS.REPORT_LAST_VISIT_TIMES]: OnyxTypes.ReportLastVisitTimes;
     [ONYXKEYS.RECENTLY_USED_REPORT_FIELDS]: OnyxTypes.RecentlyUsedReportFields;
@@ -2110,8 +2192,25 @@ type OnyxValuesMapping = {
     [ONYXKEYS.SHOULD_MASK_ONYX_STATE]: boolean;
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed while it is still read
     [ONYXKEYS.SHOULD_USE_STAGING_SERVER]: boolean;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_REPORT_TRANSACTIONS_AND_VIOLATIONS]: OnyxTypes.ReportTransactionsAndViolationsByReportID;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_REPORT_ATTRIBUTES]: OnyxTypes.ReportAttributesDerivedValue;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_ONE_ON_ONE_CHAT_REPORT_IDS]: {reportIDs: Record<string, string>; accountID?: number};
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_VISIBLE_REPORT_ACTIONS]: OnyxTypes.VisibleReportActions;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_PERSONAL_AND_WORKSPACE_CARD_LIST]: OnyxTypes.CardList;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_SPEND_DATA_SIGNATURE]: OnyxTypes.SpendDataSignatureDerivedValue;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS]: string[];
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH]: number;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the key stays typed until the migration has removed it everywhere
+    [ONYXKEYS.LEGACY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS]: Record<string, TransactionThreadNavigationDescriptor>;
     [ONYXKEYS.ACTIVE_SERVER]: ValueOf<typeof CONST.SERVER>;
-    [ONYXKEYS.CLOUDFLARE_SESSION]: OnyxTypes.CloudflareSession;
     [ONYXKEYS.IS_DEBUG_MODE_ENABLED]: boolean;
     [ONYXKEYS.BETA_OVERRIDES]: OnyxTypes.BetaOverrides;
     [ONYXKEYS.SHOULD_SHOW_BRANCH_NAME_IN_TITLE]: boolean;
@@ -2148,6 +2247,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.RAM_ONLY_PENDING_TRANSACTION_DELETE_URL]: string | undefined;
     [ONYXKEYS.NVP_RECONNECT_APP_IF_FULL_RECONNECT_BEFORE]: string;
     [ONYXKEYS.NVP_PRIVATE_FIRST_POLICY_CREATED_DATE]: string;
+    [ONYXKEYS.NVP_PRIVATE_FIRST_SIGN_IN_DATE]: string;
     [ONYXKEYS.NVP_PRIVATE_MANUAL_TEAM_2025_PRICING]: string;
     [ONYXKEYS.NVP_PRIVATE_GRANDFATHERED_FREE]: boolean;
     [ONYXKEYS.NVP_PRIVATE_LOCK_ACCOUNT_DETAILS]: OnyxTypes.LockAccountDetails;
@@ -2170,7 +2270,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.VALIDATED_FILE_OBJECT]: OnyxTypes.FileObject | undefined;
     [ONYXKEYS.CORPAY_FIELDS]: OnyxTypes.CorpayFields;
     [ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS]: OnyxTypes.WiseBankAccountFields;
-    [ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK]: OnyxTypes.WiseKYCReviewEmbeddedLink;
+    [ONYXKEYS.RAM_ONLY_WISE_KYC_REVIEW_EMBEDDED_LINK]: OnyxTypes.WiseEmbeddedLink;
+    [ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK]: OnyxTypes.WiseEmbeddedLink;
     [ONYXKEYS.PRESERVED_USER_SESSION]: OnyxTypes.Session;
     [ONYXKEYS.PRESERVED_ACCOUNT]: OnyxTypes.Account;
     [ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING]: OnyxTypes.DismissedProductTraining;
@@ -2180,6 +2281,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.LAST_FULL_RECONNECT_TIME]: string;
     [ONYXKEYS.TRAVEL_PROVISIONING]: OnyxTypes.TravelProvisioning;
     [ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL]: OnyxTypes.EnableGlobalReimbursementsModal;
+    [ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED]: OnyxTypes.WiseQuoteRequired;
     [ONYXKEYS.RAM_ONLY_MEMBERS_NEED_CATEGORY_MODAL]: OnyxTypes.MembersNeedCategoryModal;
     [ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS]: OnyxTypes.DynamicFormSensitiveAnswers;
     [ONYXKEYS.IS_LOADING_BILL_WHEN_DOWNGRADE]: boolean | undefined;
@@ -2205,12 +2307,14 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_LAST_ECASH_ANDROID_LOGIN]: string;
     [ONYXKEYS.NVP_LAST_IPHONE_LOGIN]: string;
     [ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY]: OnyxTypes.LastSearchParams;
+    [ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION]: OnyxTypes.FlatNavLastSearchKeyBySection;
     [ONYXKEYS.NVP_LAST_ANDROID_LOGIN]: string;
-    [ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS]: string[];
-    [ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH]: number;
-    [ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS]: Record<string, TransactionThreadNavigationDescriptor>;
+    [ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS]: string[];
+    [ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH]: number;
+    [ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS]: Record<string, TransactionThreadNavigationDescriptor>;
     [ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES]: OnyxTypes.ExportTemplate[];
     [ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION]: OnboardingAccounting;
+    [ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: OnboardingAccountingDraft;
     [ONYXKEYS.ONBOARDING_ACCOUNTING_ENABLED]: boolean;
     [ONYXKEYS.ONBOARDING_INTERESTED_FEATURES_MAP]: OnboardingFeatureMapItem[];
     [ONYXKEYS.HYBRID_APP]: OnyxTypes.HybridApp;
@@ -2219,6 +2323,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE]: DistanceExpenseType;
     [ONYXKEYS.NVP_REPORT_LAYOUT_GROUP_BY]: string;
     [ONYXKEYS.NVP_REPORT_LAYOUT_OPTION]: string;
+    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: string;
     [ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS]: string[];
     [ONYXKEYS.TABLE_COLUMN_WIDTHS]: OnyxTypes.TableColumnWidths;
     [ONYXKEYS.SINGLE_RHP_WIDTH]: number;
@@ -2232,19 +2337,9 @@ type OnyxValuesMapping = {
 };
 
 type OnyxDerivedValuesMapping = {
-    [ONYXKEYS.DERIVED.REPORT_ATTRIBUTES]: OnyxTypes.ReportAttributesDerivedValue;
-    [ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS]: OnyxTypes.ReportTransactionsAndViolationsDerivedValue;
-    [ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID]: OnyxTypes.OutstandingReportsByPolicyIDDerivedValue;
     [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: OnyxTypes.ApprovalRulesByPolicyIDDerivedValue;
-    [ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS]: OnyxTypes.VisibleReportActionsDerivedValue;
-    [ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST]: OnyxTypes.NonPersonalAndWorkspaceCardListDerivedValue;
-    [ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST]: OnyxTypes.PersonalAndWorkspaceCardListDerivedValue;
-    [ONYXKEYS.DERIVED.CARD_FEED_ERRORS]: OnyxTypes.CardFeedErrorsDerivedValue;
     [ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS]: OnyxTypes.SortedReportActionsDerivedValue;
-    [ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP]: OnyxTypes.LoginToAccountIDMapDerivedValue;
-    [ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE]: OnyxTypes.SpendDataSignatureDerivedValue;
-    [ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS]: OnyxTypes.GuideAccountIDsDerivedValue;
-    [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: OnyxTypes.OneOnOneChatReportIDsDerivedValue;
+    [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: boolean;
 };
 
 type OnyxValues = OnyxValuesMapping & OnyxCollectionValuesMapping & OnyxFormValuesMapping & OnyxFormDraftValuesMapping & OnyxDerivedValuesMapping;

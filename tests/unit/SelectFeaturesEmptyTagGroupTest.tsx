@@ -119,12 +119,13 @@ describe('Select features pages with an empty tag group', () => {
     });
 
     beforeEach(async () => {
-        // Both pages send GetRules when they mount, so mock fetch to keep that request off the real network.
+        // Keep background requests local to the test.
         global.fetch = getGlobalFetchMock();
         mockSelectionListData.length = 0;
         mockSelectionListProps = undefined;
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, createRandomPolicy(Number(POLICY_ID)));
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}`, POLICY_TAGS_WITH_EMPTY_GROUP);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${POLICY_ID}`, CONST.RULES.FETCH_STATUS.LOADED);
         await waitForBatchedUpdates();
     });
 

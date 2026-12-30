@@ -3,7 +3,7 @@ import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
@@ -32,6 +32,7 @@ import {
     getDefaultExpensifyCardLimitType,
     getExpensifyCardLimitTypeChangeWarningKey,
     getVisibleExpensifyCardLimitTypes,
+    isExpensifyCardLimitType,
     shouldConfirmExpensifyCardLimitTypeChange,
 } from '@libs/CardUtils';
 import DateUtils from '@libs/DateUtils';
@@ -49,7 +50,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/EditExpensifyCardLimitTypeForm';
-import type {CardLimitType} from '@src/types/onyx/Card';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {emailSelector} from '@selectors/Session';
@@ -234,7 +234,7 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                 shouldEnablePickerAvoiding={false}
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.card.issueNewCard.limitType')}
                     onBackButtonPress={goBack}
                 />
@@ -259,7 +259,10 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                             defaultValue={initialLimitType}
                             items={data}
                             onValueChange={(value) => {
-                                setTypeSelected(value as CardLimitType);
+                                if (!isExpensifyCardLimitType(value)) {
+                                    return;
+                                }
+                                setTypeSelected(value);
                             }}
                             shouldShowModal={false}
                             addBottomSafeAreaPadding={false}

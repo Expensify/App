@@ -28,6 +28,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const POLICY_ID = '1';
 const TARGET_POLICY_ID = '2';
+const RULES_FETCH_STATUS_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${POLICY_ID}` as const;
 
 const travelProvisioningMarkers: Array<Partial<Policy>> = [
     {travelSettings: {spotnanaEntityID: 'source-entity'}},
@@ -103,10 +104,12 @@ function createSourcePolicy(hasWorkspaceRules: boolean): Policy {
     };
 }
 
-async function renderForm(hasWorkspaceRules: boolean, overrides: Partial<Policy> = {}) {
+async function renderForm(hasWorkspaceRules: boolean, overrides: Partial<Policy> = {}, haveRulesLoaded = true) {
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {...createSourcePolicy(hasWorkspaceRules), ...overrides});
-    await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}merchantRule`, MERCHANT_RULE);
-    await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED, true);
+    if (haveRulesLoaded) {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}merchantRule`, MERCHANT_RULE);
+    }
+    await Onyx.set(RULES_FETCH_STATUS_KEY, haveRulesLoaded ? CONST.RULES.FETCH_STATUS.LOADED : CONST.RULES.FETCH_STATUS.LOADING);
     await Onyx.set(ONYXKEYS.DUPLICATE_WORKSPACE, {name: 'Duplicate', policyID: TARGET_POLICY_ID});
     await waitForBatchedUpdates();
 
@@ -162,6 +165,25 @@ describe('WorkspaceDuplicateSelectFeaturesForm Rules and Merchant rules', () => 
         await Onyx.clear();
         await waitForBatchedUpdates();
         jest.clearAllMocks();
+    });
+
+    it('waits for Merchant rules and includes them if they arrive after a timeout', async () => {
+        // Given an uncached source workspace whose rules are still loading.
+        await renderForm(true, {}, false);
+        expect(mockSelectionListProps).toBeUndefined();
+
+        // When the admin deselects workspace Rules after the timeout and Merchant rules arrive later.
+        await act(async () => Onyx.set(RULES_FETCH_STATUS_KEY, CONST.RULES.FETCH_STATUS.FAILED));
+        await pressRow('rules');
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}merchantRule`, MERCHANT_RULE);
+            await Onyx.set(RULES_FETCH_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADED);
+        });
+        pressContinue();
+
+        // Then Merchant rules remain selected and are included in the duplicate.
+        expect(getSentParts()).toContain('codingRules');
+        expect(getSentParts()).not.toContain('rules');
     });
 
     it('keeps Merchant rules selected independently when Rules is deselected', async () => {

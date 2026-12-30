@@ -1,9 +1,10 @@
-import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
+import type {TransactionListItemType, TripListItemType} from '@components/Search/SearchList/ListItem/types';
 
 import getSearchColumnContentToMeasure from '@libs/getSearchColumnContentToMeasure';
 import type {SearchColumnMeasurementContext} from '@libs/getSearchColumnContentToMeasure';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import createRandomPolicy from '../../utils/collections/policies';
@@ -63,6 +64,18 @@ function buildTransactionItem(overrides: Partial<TransactionListItemType> = {}):
 }
 
 describe('getSearchColumnContentToMeasure', () => {
+    it('measures the localized personal card label instead of the legacy feed key', async () => {
+        // Given an expense from a personal Plaid card with server-provided label data.
+        await IntlStore.load('en');
+        const item = buildTransactionItem({feedName: 'plaid.ins_109508', feedLabel: {type: 'personal'}});
+
+        // When Search measures the Feed column.
+        const result = getSearchColumnContentToMeasure(CONST.SEARCH.TABLE_COLUMNS.FEED, item, translateLocal);
+
+        // Then it uses the same label that renders in the cell.
+        expect(result).toEqual([{text: 'Personal card'}]);
+    });
+
     describe('Category GL code', () => {
         it('measures an unreported row with no report or policy against the fallback policy', () => {
             // Given an unreported row that carries neither a report nor a policy
@@ -156,6 +169,33 @@ describe('getSearchColumnContentToMeasure', () => {
 
             // Then there is no policy to read a GL code from
             expect(result).toEqual([{text: ''}]);
+        });
+    });
+
+    describe('Trips', () => {
+        const trip: TripListItemType = {
+            reportID: '1',
+            chatType: CONST.REPORT.CHAT_TYPE.TRIP_ROOM,
+            travelerAccountID: 1,
+            status: CONST.SEARCH.TRIP_STATUS.UPCOMING,
+            tripName: 'Team offsite in Lisbon',
+            traveler: {accountID: 1},
+            formattedTraveler: 'Alexandra Montgomery',
+            keyForList: '1',
+        };
+
+        it('measures a trip row from the text its cells render', () => {
+            // Given a trip row, whose cells read trip fields rather than transaction or report fields
+
+            // When its trip name, traveler and status columns are measured
+            const tripName = getSearchColumnContentToMeasure(CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME, trip, translateLocal);
+            const traveler = getSearchColumnContentToMeasure(CONST.SEARCH.TABLE_COLUMNS.TRAVELER, trip, translateLocal);
+            const [status] = getSearchColumnContentToMeasure(CONST.SEARCH.TABLE_COLUMNS.STATUS, trip, translateLocal);
+
+            // Then each one measures what the row shows, so the Trips table sizes and resizes from its own rows
+            expect(tripName).toEqual([{text: 'Team offsite in Lisbon'}]);
+            expect(traveler).toEqual([{text: 'Alexandra Montgomery'}]);
+            expect(status?.text).toBe(translateLocal('search.trip.status.upcoming'));
         });
     });
 });

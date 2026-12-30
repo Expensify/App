@@ -29,8 +29,7 @@ import EditReportFieldDropdown from '@pages/EditReportFieldDropdown';
 
 import CONST from '@src/CONST';
 import type {PolicyReportField} from '@src/types/onyx';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {Str} from 'expensify-common';
 import React, {useRef, useState} from 'react';
@@ -54,7 +53,7 @@ type ReportFieldInlineInputProps = {
     /** Policy field list, used to reject values that make a formula refer to itself */
     fieldList?: FieldList;
 
-    onSaveValue: (value: string) => void;
+    onSaveValue: (value: string) => Promise<void>;
 
     /**
      * Removes the field from the report. Passed only for a field that was deleted from the workspace, so the field
@@ -83,7 +82,7 @@ function ReportFieldInlineInput({reportField, fieldKey, value, isDisabled, error
     // On Android a tap on the list field's input reports the same press twice, once as `onPress` and once as
     // `onPressOut`, and the dropdown trigger toggles. Remembering the last press lets each tap open the list once
     // instead of opening and then closing it.
-    const lastOptionsPressEventRef = useRef<GestureResponderEvent | KeyboardEvent | null>(null);
+    const lastOptionsPressEventRef = useRef<PressEvent | null>(null);
 
     const textInputRef = useRef<BaseTextInputRef | null>(null);
 
@@ -192,7 +191,7 @@ function ReportFieldInlineInput({reportField, fieldKey, value, isDisabled, error
     }
 
     if (reportField.type === CONST.REPORT_FIELD_TYPES.LIST && !isReadOnly) {
-        const enabledOptions = reportField.values.filter((_option: string, index: number) => !reportField.disabledOptions.at(index));
+        const enabledOptions = reportField.values.filter((_option: string, index: number) => !reportField.disabledOptions?.at(index));
 
         // A short list is quicker to scan than to search, so the search input is dropped and its height is not reserved.
         const shouldShowSearchInput = enabledOptions.length >= CONST.REPORT_FIELD_LIST_SEARCH_THRESHOLD;
@@ -243,7 +242,7 @@ function ReportFieldInlineInput({reportField, fieldKey, value, isDisabled, error
             <FilterPopupButton
                 PopoverComponent={renderOptionsPopup}
                 renderButton={({onPress, ref, isExpanded}) => {
-                    const openOptions = (event: GestureResponderEvent | KeyboardEvent) => {
+                    const openOptions = (event: PressEvent) => {
                         if (event === lastOptionsPressEventRef.current) {
                             return;
                         }

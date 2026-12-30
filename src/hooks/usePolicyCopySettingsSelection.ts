@@ -10,6 +10,7 @@ import {
     FEATURE_ROWS,
     getReceiptPartnersCopySettingsDescription,
     getTimeTrackingCopySettingsDescription,
+    hasAutomaticJoiningToCopy,
     hasCurrencyConflictWithAnyTarget,
     isCopyPolicySettingsPartEnabledOnSource,
     hasTravelEntity,
@@ -26,6 +27,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import {isFromPublicDomainSelector} from '@selectors/Account';
 import {createExpenseDefaultRuleCountSelector} from '@selectors/Rule';
 import {useEffect, useState} from 'react';
 
@@ -55,12 +57,14 @@ function usePolicyCopySettingsSelection(
         ? [{id: '', name: '', owner: '', role: CONST.POLICY.ROLE.ADMIN, type: sourcePolicy?.type ?? CONST.POLICY.TYPE.TEAM, outputCurrency: newPolicyCurrency}]
         : targetPolicies;
     const sourcePolicyID = sourcePolicy?.id;
+    const isCollect = isCollectPolicy(sourcePolicy);
     const {translate, numberFormat} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicyID}`);
     const [codingRulesCount = 0] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createExpenseDefaultRuleCountSelector(sourcePolicyID)});
-    useRulesPrefetch();
+    const [isFromPublicDomain] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isFromPublicDomainSelector});
+    const {areRulesLoading, haveRulesLoaded} = useRulesPrefetch(sourcePolicyID, !isCollect);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
 
     const isCodingCompatible = isNewPolicy || areAllTargetsAccountingCompatible(sourcePolicy, targets);
@@ -104,13 +108,15 @@ function usePolicyCopySettingsSelection(
     const shouldShowCurrency = isNewPolicy || hasCurrencyConflictWithAnyTarget(sourcePolicy, targets);
     const currencyBlockedByBA = isCurrencyBlockedByTargetBA(sourcePolicy, targets);
     const currencyNeededForWorkflows = needsCurrencyForWorkflows(sourcePolicy, targets);
-    const hasOverviewContent = !!formattedAddress || !!sourcePolicy?.description || (isNewPolicy && !!sourcePolicy?.rulesDocumentURL);
+    const hasOffices = Object.values(sourcePolicy?.officeLocations ?? {}).some((office) => !!office && office.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    const hasOverviewContent = !!formattedAddress || !!sourcePolicy?.description || hasOffices || (isNewPolicy && !!sourcePolicy?.rulesDocumentURL);
 
     const sourceFeatureContext = {
         policy: sourcePolicy,
         hasOverviewContent,
         shouldShowCurrency,
         memberCount,
+        hasAutomaticJoiningToCopy: hasAutomaticJoiningToCopy(sourcePolicy, isNewPolicy, isFromPublicDomain),
         categoriesCount,
         totalTags,
         reportFieldsCount,
@@ -122,7 +128,7 @@ function usePolicyCopySettingsSelection(
         hasWorkspaceRules: !!rules?.length && arePolicyRulesEnabled(sourcePolicy, activePolicyCategories),
         codingRulesCount,
         hasInvoiceConfiguration: !!sourcePolicy?.areInvoicesEnabled && (!!sourcePolicy.invoice?.markUp || invoiceFieldsCount > 0 || isInvoiceFieldsEnabled(sourcePolicy)),
-        isCollectPolicy: isCollectPolicy(sourcePolicy),
+        isCollectPolicy: isCollect,
     };
 
     useEffect(() => {
@@ -149,10 +155,15 @@ function usePolicyCopySettingsSelection(
     };
 
     const availableFeatureRows = FEATURE_ROWS.filter((row) => isCopyPolicySettingsPartEnabledOnSource(row.part, sourceFeatureContext));
-    const availablePartSet = new Set(availableFeatureRows.map((row) => row.part));
+    const defaultFeatures = availableFeatureRows.map((row) => row.part);
+    const availablePartSet = new Set(defaultFeatures);
+    // A timed-out request can still return Merchant rules after the user edits the selection.
+    if (isNewPolicy && !isCollect && !haveRulesLoaded && !availablePartSet.has('codingRules')) {
+        defaultFeatures.push('codingRules');
+    }
 
     const [selectedFeatures, setSelectedFeatures] = useState<readonly Part[] | null>(null);
-    const resolvedSelectedFeatures = selectedFeatures ?? initialParts ?? availableFeatureRows.map((row) => row.part);
+    const resolvedSelectedFeatures = selectedFeatures ?? initialParts ?? defaultFeatures;
     const selectedAvailableFeatures = resolvedSelectedFeatures.filter((part) => availablePartSet.has(part) && !isPartIncompatible(part));
     const isAccountingSelected = selectedAvailableFeatures.includes(CONST.POLICY.POLICY_FEATURE.ACCOUNTING);
     const isWorkflowsSelected = selectedAvailableFeatures.includes(CONST.POLICY.POLICY_FEATURE.WORKFLOWS);
@@ -308,7 +319,7 @@ function usePolicyCopySettingsSelection(
             return;
         }
         // Select all adds Overview too, so evaluate Travel against that proposed selection, not the current one.
-        const bulkSelectableFeatures = availableFeatureRows.filter((row) => !isPartIncompatible(row.part)).map((row) => row.part);
+        const bulkSelectableFeatures = defaultFeatures.filter((part) => !isPartIncompatible(part));
         const nextSelection = Array.from(new Set([...selectedAvailableFeatures, ...bulkSelectableFeatures]));
         const isAddingMembers = !isNewPolicy && selectableFeatures.some(isMembersPart) && !selectedAvailableFeatures.some(isMembersPart);
         if (!isAddingMembers) {
@@ -321,8 +332,13 @@ function usePolicyCopySettingsSelection(
     };
 
     const confirmWorkflowsWithoutMembers = (continueCopy: () => void) => {
-        // Workflow approvers are replaced when their members are not copied.
-        if (!isWorkflowsSelected || effectiveSelectedFeatures.includes(CONST.POLICY.POLICY_FEATURE.MEMBERS) || !availablePartSet.has(CONST.POLICY.POLICY_FEATURE.MEMBERS)) {
+        // Workflow approvers are replaced when their members are not copied. A single member source has no other approvers to lose.
+        if (
+            !isWorkflowsSelected ||
+            memberCount < 2 ||
+            effectiveSelectedFeatures.includes(CONST.POLICY.POLICY_FEATURE.MEMBERS) ||
+            !availablePartSet.has(CONST.POLICY.POLICY_FEATURE.MEMBERS)
+        ) {
             continueCopy();
             return;
         }
@@ -341,6 +357,7 @@ function usePolicyCopySettingsSelection(
 
     return {
         listItems,
+        areRulesLoading,
         selectableFeatures,
         effectiveSelectedFeatures,
         availablePartSet,

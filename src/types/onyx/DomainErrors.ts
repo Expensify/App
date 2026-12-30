@@ -28,6 +28,8 @@ type DomainMemberErrors = {
      * Errors related to specific domain member lock account status.
      */
     lockAccountErrors?: OnyxCommon.Errors;
+
+    unlockAccountErrors?: OnyxCommon.Errors;
     /**
      * Errors related to changing domain member group.
      */
@@ -97,6 +99,12 @@ type DomainErrors = {
      * Errors related to approving/denying a pending domain adminship request, keyed by the requester's accountID
      */
     adminshipRequesterErrors?: Record<number, GeneralDomainMemberErrors>;
+
+    /**
+     * Errors related to denying a pending account merge request, keyed by the merge request ID. Stored here rather than on the
+     * review entry because the OpenDomainPage response replaces that collection and would otherwise clear a failed denial's error.
+     */
+    accountMergeRequestErrors?: Record<string, GeneralDomainMemberErrors>;
 
     technicalContactEmailErrors?: OnyxCommon.Errors;
 

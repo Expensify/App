@@ -9,18 +9,20 @@ import CONST from '@src/CONST';
 import type ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/HomeAddressForm';
 
-import type {ReactNode} from 'react';
+import type {ReactNode, Ref} from 'react';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {createContext, useContext} from 'react';
 import {View} from 'react-native';
 
 import type {FormInputErrors, FormOnyxValues} from './Form/types';
+import type {AnimatedTextInputRef} from './RNTextInput';
 
 import AddressSearch from './AddressSearch';
 import CountrySelector from './CountrySelector';
 import FormProvider from './Form/FormProvider';
 import InputWrapper from './Form/InputWrapper';
+import FSClassView from './FSClassView';
 import StateSelector from './StateSelector';
 import TextInput from './TextInput';
 
@@ -122,8 +124,13 @@ const AddressFieldsContext = createContext<AddressFieldsSettings>({
     shouldHideCountrySelector: false,
 });
 
+type AddressFormFieldsProps = {
+    /** Ref to Address line 1, so the containing screen can manage focus. */
+    ref?: Ref<AnimatedTextInputRef>;
+};
+
 /** The address inputs of an AddressForm */
-function AddressFormFields() {
+function AddressFormFields({ref}: AddressFormFieldsProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector} = useContext(AddressFieldsContext);
@@ -139,6 +146,7 @@ function AddressFormFields() {
             <View>
                 <InputWrapper
                     InputComponent={AddressSearch}
+                    ref={ref}
                     inputID={INPUT_IDS.ADDRESS_LINE_1}
                     label={translate('common.addressLine', 1)}
                     onValueChange={(data: unknown, key: unknown) => {
@@ -151,7 +159,7 @@ function AddressFormFields() {
                         city: INPUT_IDS.CITY,
                         state: INPUT_IDS.STATE,
                         zipCode: INPUT_IDS.ZIP_POST_CODE,
-                        country: INPUT_IDS.COUNTRY as Country,
+                        country: INPUT_IDS.COUNTRY,
                     }}
                     shouldSaveDraft={shouldSaveDraft}
                     autoComplete="address-line1"
@@ -348,10 +356,10 @@ function AddressForm<TFormID extends AddressFormID>({
             submitButtonText={submitButtonText}
             enabledWhenOffline={enabledWhenOfflineProp}
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
-            forwardedFSClass={forwardedFSClass}
         >
             <AddressFieldsContext.Provider value={{city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector}}>
-                {children ?? <AddressFormFields />}
+                {/* The class goes on the fields, not the form, so a masked address keeps the submit button readable in session recordings */}
+                <FSClassView forwardedFSClass={forwardedFSClass}>{children ?? <AddressFormFields />}</FSClassView>
             </AddressFieldsContext.Provider>
         </FormProvider>
     );

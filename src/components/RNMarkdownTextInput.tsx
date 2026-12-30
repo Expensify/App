@@ -6,13 +6,13 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import toggleSelectionFormat from '@libs/FormatSelectionUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import {scrollToBottom} from '@libs/InputUtils';
 import {parseExpensiMarkWithShortMentions} from '@libs/ParsingUtils';
 
 import CONST from '@src/CONST';
 
 import type {MarkdownTextInputProps} from '@expensify/react-native-live-markdown';
-import type {ComponentRef, ForwardedRef} from 'react';
-import type {TextInput} from 'react-native';
+import type {ForwardedRef} from 'react';
 
 import {MarkdownTextInput} from '@expensify/react-native-live-markdown';
 import React, {useEffect, useRef} from 'react';
@@ -22,7 +22,7 @@ import Animated from 'react-native-reanimated';
 // Convert the underlying TextInput into an Animated component so that we can take an animated ref and pass it to a worklet
 const AnimatedMarkdownTextInput = Animated.createAnimatedComponent(MarkdownTextInput);
 
-type AnimatedMarkdownTextInputRef = typeof AnimatedMarkdownTextInput & MarkdownTextInput & ComponentRef<typeof TextInput> & HTMLInputElement;
+type AnimatedMarkdownTextInputRef = typeof AnimatedMarkdownTextInput & MarkdownTextInput & HTMLInputElement;
 
 // Make the parser prop optional for this component because we are always defaulting to `parseExpensiMark`
 type RNMarkdownTextInputWithRefProps = Omit<MarkdownTextInputProps, 'parser'> &
@@ -53,10 +53,7 @@ function RNMarkdownTextInputWithRef({maxLength, parser, ref, forwardedFSClass, .
             return;
         }
 
-        if ('scrollTop' in inputRef.current && 'scrollHeight' in inputRef.current) {
-            const currentRef = inputRef.current as unknown as {scrollTop: number; scrollHeight: number};
-            currentRef.scrollTop = currentRef.scrollHeight;
-        }
+        scrollToBottom(inputRef.current);
     }, [props.value, isCursorAtEnd]);
 
     // The parser runs on the locked Live Markdown runtime, so reading a SharedValue here can deadlock the app.
@@ -83,6 +80,8 @@ function RNMarkdownTextInputWithRef({maxLength, parser, ref, forwardedFSClass, .
                 formatSelection={toggleSelectionFormat}
                 // eslint-disable-next-line react/forbid-component-props
                 fsClass={fsClass}
+                // On web, FullStory's input rules only match a class on the editable element itself, not on the wrapper
+                className={fsClass}
                 {...props}
                 /**
                  * If maxLength is not set, we should set it to CONST.MAX_COMMENT_LENGTH + 1, to avoid parsing markdown for large text

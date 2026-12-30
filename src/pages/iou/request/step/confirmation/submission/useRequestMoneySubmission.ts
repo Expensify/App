@@ -24,7 +24,8 @@ import {
     isManualDistanceRequest as isManualDistanceRequestTransactionUtils,
 } from '@libs/TransactionUtils';
 
-import {requestMoney as requestMoneyIOUActions} from '@userActions/IOU/TrackExpense';
+import type {NewTransactionFlagScope} from '@userActions/IOU/PendingNewTransactions';
+import {commitRequestMoney, planRequestMoney} from '@userActions/IOU/TrackExpense';
 import type {GPSPoint as GpsPoint} from '@userActions/IOU/types/TrackExpenseTransactionParams';
 
 import CONST from '@src/CONST';
@@ -39,7 +40,6 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 
 import type {CreateTransactionParams, SubmissionHandle} from './types';
@@ -130,7 +130,6 @@ function useRequestMoneySubmission({
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
 
     const {policyRecentlyUsedCategories, policyRecentlyUsedTags, policyRecentlyUsedCurrencies} = useSubmissionRecentlyUsedData(policy?.id);
-    const [delegateEmail] = useOnyx(ONYXKEYS.ACCOUNT, {selector: delegateEmailSelector});
 
     const isIouReport = isMoneyRequestReportReportUtils(report);
     const policyTagsForRequestMoney = useMoneyRequestPolicyTags({
@@ -159,7 +158,7 @@ function useRequestMoneySubmission({
             return;
         }
 
-        // requestMoney bails per-item on malformed SUBMIT too late for UI cleanup — reject the batch upfront.
+        // planRequestMoney bails per-item on malformed SUBMIT too late for UI cleanup — reject the batch upfront.
         const requiresLinkedTracked = action === CONST.IOU.ACTION.SUBMIT;
         if (requiresLinkedTracked && !transactions.every((item) => item.linkedTrackedExpenseReportAction && item.linkedTrackedExpenseReportID)) {
             return;
@@ -181,6 +180,7 @@ function useRequestMoneySubmission({
         let existingReportPreviewAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> | undefined;
         let allTransactionsCreated = true;
         let lastOptimisticTransactionID: string | undefined;
+        const newTransactionFlagScope: NewTransactionFlagScope = new Map();
 
         for (const [index, item] of transactions.entries()) {
             const shouldDeferAutoSubmit = shouldDeferAutoSubmitForBatchItem({
@@ -216,7 +216,7 @@ function useRequestMoneySubmission({
                     currentUserPersonalDetails.accountID,
                     hasOutstandingChildTask,
                     parentReportAction,
-                    delegateEmail,
+                    delegateAccountID,
                     false,
                 );
             }
@@ -246,10 +246,9 @@ function useRequestMoneySubmission({
                 }
             }
 
-            const {iouReport, reportPreviewAction} = requestMoneyIOUActions({
+            const requestMoneyPlan = planRequestMoney({
                 isVendorMatchingBetaEnabled,
                 getCurrencyDecimals,
-                writeBarrier,
                 report,
                 existingIOUReport,
                 existingReportPreviewAction,
@@ -311,6 +310,7 @@ function useRequestMoneySubmission({
                 optimisticTransactionID: lastOptimisticTransactionID,
                 shouldGenerateTransactionThreadReport,
                 shouldDeferAutoSubmit,
+                newTransactionFlagScope,
                 isASAPSubmitBetaEnabled,
                 currentUserAccountIDParam: currentUserPersonalDetails.accountID,
                 currentUserEmailParam: currentUserPersonalDetails.email ?? '',
@@ -328,12 +328,15 @@ function useRequestMoneySubmission({
                 formatPhoneNumber,
                 rules,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
+                currentUserPersonalDetails,
             });
-            existingIOUReport = iouReport;
-            existingReportPreviewAction = reportPreviewAction;
-            if (!iouReport) {
+            if (requestMoneyPlan) {
+                commitRequestMoney(requestMoneyPlan, writeBarrier);
+            } else {
                 allTransactionsCreated = false;
             }
+            existingIOUReport = requestMoneyPlan?.iouReport;
+            existingReportPreviewAction = requestMoneyPlan?.reportPreviewAction;
         }
 
         performPostBatchCleanup({
@@ -359,9 +362,17 @@ function useRequestMoneySubmission({
     }
 
     function createTransaction({locationPermissionGranted, shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
-        const hasAnyReceiptFile = Object.values(receiptFiles).filter((receipt) => !!receipt).length > 0;
+        const hasAnyReceiptFile = Object.values(receiptFiles).some((receipt) => !!receipt);
         // A zero amount means the expense came through the "Scan" flow, which needs GPS coordinates attached.
-        const shouldCaptureGpsPoint = hasAnyReceiptFile && !!transaction && transaction.amount === 0 && !isSharingTrackExpense && !isCategorizingTrackExpense && locationPermissionGranted;
+        // Tracked Submit conversions do not send receipt GPS points, so they must not wait for a location read.
+        const shouldCaptureGpsPoint =
+            hasAnyReceiptFile &&
+            !!transaction &&
+            transaction.amount === 0 &&
+            action !== CONST.IOU.ACTION.SUBMIT &&
+            !isSharingTrackExpense &&
+            !isCategorizingTrackExpense &&
+            locationPermissionGranted;
 
         return submitWithGpsPoint({shouldCaptureGpsPoint, shouldHandleNavigation, writeBarrier, write: requestMoney});
     }

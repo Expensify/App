@@ -52,8 +52,8 @@ function getVendorSelectionItems(
  * Resolves the picker's currently-selected item for a stored vendorID using the same display-value fallback as
  * every other merchant-rule surface.
  */
-function getSelectedVendorItem(policy: Policy | undefined, vendorID: string | undefined, unavailableLabel: string): VendorSelectionItem | undefined {
-    return vendorID ? {name: getVendorRuleDisplayValue(policy, vendorID, unavailableLabel), value: vendorID} : undefined;
+function getSelectedVendorItem(policy: Policy | undefined, vendorID: string | undefined, unavailableLabel: string, noneLabel: string): VendorSelectionItem | undefined {
+    return vendorID ? {name: getVendorRuleDisplayValue(policy, vendorID, unavailableLabel, noneLabel), value: vendorID} : undefined;
 }
 
 function AddVendorPage({route}: AddVendorPageProps) {
@@ -73,7 +73,7 @@ function AddVendorPage({route}: AddVendorPageProps) {
     // hasVendorFeature, because that itself depends on the connection data being fetched. The hook
     // already skips the fetch when the app is offline, when the workspace has no accounting
     // connection, and when the data has already been fetched.
-    const {isFetchNeeded, isLoadingFetchedFlag} = usePolicyConnectionsPrefetch(policy, true);
+    const {isFetchNeeded} = usePolicyConnectionsPrefetch(policy, true);
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
@@ -95,7 +95,7 @@ function AddVendorPage({route}: AddVendorPageProps) {
     }, []);
 
     const unavailableLabel = translate('workspace.rules.merchantRules.vendorUnavailable');
-    const selectedVendorItem = getSelectedVendorItem(policy, form?.vendorID, unavailableLabel);
+    const selectedVendorItem = getSelectedVendorItem(policy, form?.vendorID, unavailableLabel, translate('common.none'));
 
     const vendorItems = getVendorSelectionItems(policy, localeCompare, policyVendors, form?.vendorID);
 
@@ -106,7 +106,7 @@ function AddVendorPage({route}: AddVendorPageProps) {
     // While the prefetch is in flight, show a loading indicator instead of falling through to the NotFoundPage
     // gate below. On a deep-link cold-load policy.connections is empty until the fetch lands, so hasVendorFeature
     // would briefly return false and flash NotFoundPage before the picker appears.
-    if (isFetchNeeded || isLoadingFetchedFlag) {
+    if (isFetchNeeded) {
         return <FullScreenLoadingIndicator onGoBack={() => Navigation.goBack(backToRoute)} />;
     }
 
@@ -131,6 +131,7 @@ function AddVendorPage({route}: AddVendorPageProps) {
                 items={vendorItems}
                 onSave={saveVendor}
                 backToRoute={backToRoute}
+                noneOptionValue={CONST.RULES.VENDOR_ID_NONE}
             />
         </RuleSelectionBase>
     );

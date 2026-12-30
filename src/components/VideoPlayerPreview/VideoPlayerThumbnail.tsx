@@ -13,8 +13,7 @@ import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -24,7 +23,7 @@ type VideoPlayerThumbnailProps = {
     thumbnailUrl?: string;
 
     /** Callback executed on thumbnail press. */
-    onPress: (event?: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+    onPress: (event?: PressEvent) => void | Promise<void>;
 
     accessibilityLabel: string;
     isDeleted?: boolean;
@@ -33,7 +32,7 @@ type VideoPlayerThumbnailProps = {
 function VideoPlayerThumbnail({thumbnailUrl, onPress, accessibilityLabel, isDeleted}: VideoPlayerThumbnailProps) {
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Play']);
-    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID} = useShowContextMenuState();
+    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
 
     return (
@@ -62,7 +61,7 @@ function VideoPlayerThumbnail({thumbnailUrl, onPress, accessibilityLabel, isDele
                             return;
                         }
                         onShowContextMenu(() => {
-                            showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID);
+                            showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel);
                         });
                     }}
                     shouldUseHapticsOnLongPress

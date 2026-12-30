@@ -44,7 +44,6 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
-import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
@@ -68,6 +67,7 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import lodashIsEmpty from 'lodash/isEmpty';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -399,6 +399,13 @@ function IOURequestStepDistanceOdometer({
         if (isEditing) {
             // In the split flow, when editing we use SPLIT_TRANSACTION_DRAFT to save draft value
             if (isEditingSplit && transaction) {
+                // A split keeps the readings of the whole trip while its distance is only its share of it, so readings
+                // saved unchanged must not replace the split's distance with the whole trip's distance
+                const hasReadingChanges = splitDraftTransaction?.comment?.odometerStart !== start || splitDraftTransaction?.comment?.odometerEnd !== end;
+                if (!hasReadingChanges) {
+                    Navigation.goBack();
+                    return;
+                }
                 setDraftSplitTransaction(
                     translate,
                     transaction.transactionID,
@@ -424,17 +431,21 @@ function IOURequestStepDistanceOdometer({
             const hasChanges = previousDistance !== calculatedDistance || previousStart !== start || previousEnd !== end;
 
             if (hasChanges) {
-                const [rules, recentWaypoints, introSelected, policyTags, policyCategories, reportPolicyTags, reportTransactionsAndViolations] = await Onyx.multiGet([
-                    ONYXKEYS.COLLECTION.RULE,
-                    ONYXKEYS.NVP_RECENT_WAYPOINTS,
-                    ONYXKEYS.NVP_INTRO_SELECTED,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
-                    ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
-                ]);
+                const [rules, recentWaypoints, introSelected, policyTags, policyCategories, reportPolicyTags, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] =
+                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
+                    await Onyx.multiGet([
+                        ONYXKEYS.COLLECTION.RULE,
+                        ONYXKEYS.NVP_RECENT_WAYPOINTS,
+                        ONYXKEYS.NVP_INTRO_SELECTED,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+                        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
+                        ONYXKEYS.COLLECTION.TRANSACTION,
+                        ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+                    ]);
                 // Update distance (which will also update amount and merchant)
-                const iouReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, parentReport?.reportID);
+                const iouReportTransactions = getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID);
                 updateMoneyRequestDistance({
                     translate,
                     isVendorMatchingBetaEnabled,
@@ -465,6 +476,7 @@ function IOURequestStepDistanceOdometer({
                     getCurrencyDecimals,
                     getCurrencySymbol,
                     rules,
+                    parentReportNameValuePairs,
                 });
             }
             Navigation.goBack();

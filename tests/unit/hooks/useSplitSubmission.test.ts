@@ -138,6 +138,23 @@ describe('useSplitSubmission', () => {
             expect(mockDismissModalAndOpenReportInInboxTab).toHaveBeenCalledWith('optimistic-split-chat', undefined, false);
         });
 
+        it('splits with the draft transaction saved at the optimistic transaction ID', async () => {
+            // Given a draft transaction saved at the optimistic transaction ID and a split from global create with no existing chat
+            const existingTransactionDraft = buildTransaction({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, existingTransactionDraft);
+            mockResolveOptimisticSplitChatReportID.mockReturnValue({optimisticSplitChatReportID: 'optimistic-split-chat', chatReportID: 'optimistic-split-chat'});
+
+            // When it is submitted
+            await submit(buildSplitParams({isFromGlobalCreate: true}), true);
+
+            // Then the split is built from that draft
+            expect(mockSplitBillAndOpenReportAction).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    existingTransactionDraft: expect.objectContaining({transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID, iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP}),
+                }),
+            );
+        });
+
         it('dismisses to the existing chat when one already resolves, leaving the optimistic ID undefined', async () => {
             // Given a split from global create to a group that already has a chat
             mockResolveOptimisticSplitChatReportID.mockReturnValue({optimisticSplitChatReportID: undefined, chatReportID: 'existing-group-chat'});

@@ -10,6 +10,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearStaleDomainFromFailedCreation} from '@libs/actions/Domain';
@@ -25,12 +26,13 @@ import {accountIDSelector} from '@src/selectors/Session';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {useIsFocused} from '@react-navigation/native';
+import {reviewableMergeRequestIDsByDomainSelector} from '@selectors/Domain';
 import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 function DomainsListPage() {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
     const {translate} = useLocalize();
@@ -44,6 +46,9 @@ function DomainsListPage() {
     const [allDomains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
     const [allDomainErrors] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ERRORS);
     const [allDomainPendingActions] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS);
+    const [reviewableMergeRequestIDsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, {selector: reviewableMergeRequestIDsByDomainSelector});
+    const {isBetaEnabled} = usePermissions();
+    const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
     const [createDomainForm] = useOnyx(ONYXKEYS.FORMS.CREATE_DOMAIN_FORM);
 
     const failedDomainAccountID = createDomainForm?.domainAccountID;
@@ -64,6 +69,11 @@ function DomainsListPage() {
         }
 
         Navigation.navigate(ROUTES.DOMAIN_INITIAL.getRoute(domainAccountID));
+    };
+
+    const navigateToAddDomain = async () => {
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        interceptAnonymousUser(() => Navigation.navigate(ROUTES.WORKSPACES_ADD_DOMAIN), session);
     };
 
     const domainRows: DomainRowData[] = [];
@@ -93,7 +103,11 @@ function DomainsListPage() {
                 pendingAction: domain.pendingAction,
                 disabled: domain.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                 brickRoadIndicator: getDomainBrickRoadIndicator(
-                    hasDomainErrors(domainErrors, domain),
+                    hasDomainErrors(
+                        domainErrors,
+                        domain,
+                        canUseMergeDomainAccounts ? reviewableMergeRequestIDsByDomain?.[`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domain.accountID}`] : undefined,
+                    ),
                     hasPendingDomainAdminRequestsToReview(domain, currentUserAccountID, allDomainPendingActions?.[`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domain.accountID}`]),
                 ),
                 action: () => navigateToDomain({domainAccountID: domain.accountID, isAdmin: isDomainAdmin}),
@@ -106,7 +120,7 @@ function DomainsListPage() {
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             accessibilityLabel={translate('common.new')}
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.LIST.NEW_DOMAIN_BUTTON}
-            onPress={() => interceptAnonymousUser(() => Navigation.navigate(ROUTES.WORKSPACES_ADD_DOMAIN), session)}
+            onPress={navigateToAddDomain}
         >
             <Button.Icon src={icons.Plus} />
             <Button.Text>{translate('common.new')}</Button.Text>

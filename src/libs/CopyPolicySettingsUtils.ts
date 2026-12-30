@@ -9,7 +9,7 @@ import type {Part} from './actions/Policy/CopyPolicySettings';
 
 import {isAuthenticationError} from './actions/connections';
 import {PART_TO_POLICY_FEATURE} from './actions/Policy/CopyPolicySettings';
-import {canPolicyAccessFeature, isCollectPolicy, isInvoiceFieldsEnabled, isPolicyProvisionedForTravel, isTimeTrackingEnabled} from './PolicyUtils';
+import {canPolicyAccessFeature, isCollectPolicy, isInvoiceFieldsEnabled, isPolicyProvisionedForTravel, isPreApproveJoinRequestsAvailable, isTimeTrackingEnabled} from './PolicyUtils';
 
 type FeatureRow = {
     part: Part;
@@ -41,6 +41,7 @@ type CopyPolicySettingsSourceFeatureContext = {
     hasOverviewContent: boolean;
     shouldShowCurrency: boolean;
     memberCount: number;
+    hasAutomaticJoiningToCopy: boolean;
     categoriesCount: number;
     totalTags: number;
     reportFieldsCount: number;
@@ -133,6 +134,11 @@ function getConnectionCompanyID(policy: Policy | undefined, connectionName: Conn
             // in to the same Digits company are only recognized as such by the company the sync returned.
             const companyID = connections[CONST.POLICY.CONNECTIONS.NAME.DIGITS]?.data?.company?.id;
             return companyID || undefined;
+        }
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT: {
+            // A COUNT sign-in covers exactly one COUNT workspace, so its ID is only known once the sync has returned it
+            const workspaceID = connections[CONST.POLICY.CONNECTIONS.NAME.COUNT]?.data?.workspace?.id;
+            return workspaceID || undefined;
         }
         default:
             return undefined;
@@ -260,6 +266,15 @@ function hasCurrencyConflictWithAnyTarget(source: Policy | undefined, targets: R
 }
 
 /**
+ * Returns true when a duplicate needs the Members part to copy pre-approve join requests. New workspaces start
+ * with it on, so only a source showing it off needs copying. Existing workspaces are skipped because copying
+ * members removes target members who aren't on the source.
+ */
+function hasAutomaticJoiningToCopy(source: Policy | undefined, isNewPolicy: boolean, isFromPublicDomain: boolean | undefined): boolean {
+    return isNewPolicy && isPreApproveJoinRequestsAvailable(source, isFromPublicDomain) && source?.automaticJoiningEnabled === false;
+}
+
+/**
  * Returns true when at least one target has a bank account with a different currency than the source
  * (Case 4 / Expensify#642646). Changing the target's currency while a BA is attached is blocked by
  * setCurrency, so the Currency menu item must be disabled in this case.
@@ -296,7 +311,7 @@ function isCopyPolicySettingsPartEnabledOnSource(part: Part, context: CopyPolicy
         case 'currency':
             return context.shouldShowCurrency;
         case 'members':
-            return context.memberCount > 1;
+            return context.memberCount > 1 || context.hasAutomaticJoiningToCopy;
         case 'reports':
             return (
                 context.reportFieldsCount > 0 || Object.values(policy?.exportLayouts ?? {}).some((layout) => !!layout && layout.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
@@ -423,6 +438,7 @@ export {
     areAllTargetsAccountingCompatible,
     isTargetCompatibleForAccountingPart,
     areAllTargetsCompatibleForAccountingPart,
+    hasAutomaticJoiningToCopy,
     hasCurrencyConflictWithAnyTarget,
     isCurrencyBlockedByTargetBA,
     needsCurrencyForWorkflows,

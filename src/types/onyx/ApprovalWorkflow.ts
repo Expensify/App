@@ -186,6 +186,9 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
      */
     originalMembers?: Member[];
 
+    /** Candidate selection passed to invitation confirmation; not accepted into members until invitations are sent. */
+    pendingInviteMembers?: Member[];
+
     /**
      * The policy's default workflow, where members taken out of this workflow go back to
      */
@@ -195,6 +198,17 @@ type ApprovalWorkflowOnyx = Omit<ApprovalWorkflow, 'approvers'> & {
      * Email of the member whose workflow this edit session belongs to.
      */
     memberEmail?: string;
+
+    /** Members entry point context. Changing the first approver requires a confirmed destination. */
+    memberWorkflow?: {
+        policyID: string;
+        member: Member;
+        isConfirmed: boolean;
+        /** Undefined for a new chain; otherwise the shared destination before this member joins. */
+        destination?: ApprovalWorkflow;
+        /** First approver whose workflow chooser opened this editor. */
+        chooserApprover?: Approver;
+    };
 
     /**
      * Whether the user is in the initial creation flow

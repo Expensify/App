@@ -57,7 +57,7 @@ function RuleTaxesDisabledEmptyState({policyID}: RuleTaxesDisabledEmptyStateProp
             return;
         }
 
-        enablePolicyTaxes(policyID, true, isVendorMatchingBetaEnabled, {policy: policyData.policy, governmentMileageRates, policyData});
+        enablePolicyTaxes(policyID, true, isVendorMatchingBetaEnabled, {policy: policyData.policy, governmentMileageRates, policyData}, false);
     };
 
     return (

@@ -1,4 +1,5 @@
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 import SingleFieldStep from '@components/SubStepForms/SingleFieldStep';
 
 import useLocalize from '@hooks/useLocalize';
@@ -42,7 +43,7 @@ function WebsiteBusiness({onNext, onMove, isEditing}: SubPageProps) {
     const handleSubmit = useReimbursementAccountStepFormSubmit({
         fieldIds: STEP_FIELDS,
         onNext: (values) => {
-            const website = Str.sanitizeURL((values as {website: string})?.website, CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
+            const website = Str.sanitizeURL(getStringParam(values, COMPANY_WEBSITE_KEY) ?? '', CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
             addBusinessWebsiteForDraft(website);
             onNext();
         },

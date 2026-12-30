@@ -42,8 +42,10 @@ const SHORT_PLACEHOLDER = 'homePage.conciergePrompt.inputPlaceholderMobile';
 const ADD_ATTACHMENT = 'reportActionCompose.addAttachment';
 // `translate` resolves to the key in tests, so the greeting matches whichever time-of-day key the clock lands on.
 const GREETING = /^homePage\.conciergePrompt\.good/;
-const PLUS_BUTTON = 'accessibilityHints.openActionsMenu';
+const PLUS_BUTTON = 'accessibilityHints.openConciergeActionsMenu';
+const FAB_BUTTON = 'accessibilityHints.openActionsMenu';
 const SEND_BUTTON = 'common.send';
+const MESSAGE_INPUT = 'accessibilityHints.message';
 const TEAMMATE = {accountID: 2, login: 'alex@expensify.com', displayName: 'Alex Adams'};
 const OTHER_TEAMMATE = {accountID: 3, login: 'blake@expensify.com', displayName: 'Blake Brown'};
 
@@ -237,7 +239,7 @@ function setAskConcierge(shouldShowAskConcierge = true) {
 }
 
 function getInput() {
-    return screen.getByLabelText(/inputPlaceholder/);
+    return screen.getByLabelText(MESSAGE_INPUT);
 }
 
 function pressEnter(options?: {shiftKey?: boolean}) {
@@ -687,6 +689,16 @@ describe('ConciergePromptBox', () => {
             expect(screen.queryByLabelText(ADD_ATTACHMENT)).toBeNull();
         });
 
+        it('names the "+" button apart from the FAB, which is on Home too', () => {
+            // Given the box, which sits on Home next to the FAB named "Open actions menu"
+            // When it renders
+            render(<ConciergePromptBoxWrapper />);
+
+            // Then its "+" button has its own name, so screen readers and agents can tell the two buttons apart
+            expect(screen.getByLabelText(PLUS_BUTTON)).toBeOnTheScreen();
+            expect(screen.queryByLabelText(FAB_BUTTON)).toBeNull();
+        });
+
         it('opens the picker after the menu finishes closing', () => {
             // Given the open actions menu
             render(<ConciergePromptBoxWrapper />);
@@ -836,13 +848,25 @@ describe('ConciergePromptBox', () => {
             measureLongPlaceholder(200);
 
             // Then the short copy stays, so the long one never flashes wrapped
-            expect(screen.getByLabelText(SHORT_PLACEHOLDER)).toBeOnTheScreen();
+            expect(getInput()).toHaveProp('placeholder', SHORT_PLACEHOLDER);
 
             // When it fits one line instead
             measureLongPlaceholder(20);
 
             // Then the long copy is used
-            expect(screen.getByLabelText(LONG_PLACEHOLDER)).toBeOnTheScreen();
+            expect(getInput()).toHaveProp('placeholder', LONG_PLACEHOLDER);
+        });
+
+        it('names the input by its purpose rather than by the example prompt', () => {
+            // Given a wide layout
+            render(<ConciergePromptBoxWrapper />);
+
+            // When the long copy fits one line
+            measureLongPlaceholder(20);
+
+            // Then the input is named "Message", since the example prompt as its name hides what the field is for
+            expect(getInput()).toHaveProp('placeholder', LONG_PLACEHOLDER);
+            expect(screen.queryByLabelText(LONG_PLACEHOLDER)).toBeNull();
         });
 
         it('keeps the short copy on the narrow layout', () => {
@@ -854,7 +878,7 @@ describe('ConciergePromptBox', () => {
             measureLongPlaceholder(20);
 
             // Then the short copy stays
-            expect(screen.getByLabelText(SHORT_PLACEHOLDER)).toBeOnTheScreen();
+            expect(getInput()).toHaveProp('placeholder', SHORT_PLACEHOLDER);
         });
 
         it('shows no placeholder copy until the probe has measured on the wide layout', () => {

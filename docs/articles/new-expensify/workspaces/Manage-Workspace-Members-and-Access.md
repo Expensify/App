@@ -184,6 +184,16 @@ Workspace admins, people admins, and editors on Submit workspaces can download a
 
 The file downloads to your device.
 
+To export members from multiple workspaces into one CSV:
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces**.
+2. Select the workspaces to export:
+   - On web: Select their checkboxes.
+   - On mobile: Long-press a workspace, select **Select**, then select the other workspace checkboxes.
+3. Start the export:
+   - On web: Select **Export members** from the selection bar. If it isn't shown, select **More (⋮)** first.
+   - On mobile: Select the menu showing the number of selected workspaces, such as **2 selected**, then select **Export members**.
+
 Members, auditors, card admins, and payments admins cannot download the workspace member list.
 
 # FAQ

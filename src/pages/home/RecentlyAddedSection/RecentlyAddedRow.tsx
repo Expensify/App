@@ -5,6 +5,7 @@ import ReceiptCell from '@components/TransactionItemRow/DataCells/ReceiptCell';
 import TypeCell from '@components/TransactionItemRow/DataCells/TypeCell';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -19,10 +20,12 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
-import type {RecentlyAddedExpense} from './useRecentlyAddedData';
+import type {RecentlyAddedItem} from './useRecentlyAddedData';
+
+import {useRecentlyAddedExpense} from './useRecentlyAddedData';
 
 type RecentlyAddedRowProps = {
-    expense: RecentlyAddedExpense;
+    item: RecentlyAddedItem;
 
     /** Called when the row is pressed */
     onPress: () => void;
@@ -30,17 +33,32 @@ type RecentlyAddedRowProps = {
     /** Whether to render a separator line below the row */
     shouldShowSeparator: boolean;
 
+    /** Whether the separator below the row is hidden, because this row or the next one is hovered */
+    isSeparatorHidden: boolean;
+
+    /** Reports the hover to the section, which hides the separators touching this row */
+    onHoverIn: () => void;
+
+    /** Clears the hover reported by onHoverIn */
+    onHoverOut: () => void;
+
     /** Whether the hovered receipt preview may be shown. Becomes false once the screen blurs so the preview is dismissed after opening an expense. */
     shouldShowReceiptPreview: boolean;
 
-    /** Horizontal padding that aligns the row content with the widget title while the full-width pressable spans the whole widget */
+    /** Horizontal spacing that aligns the row content with the widget title while the hover background stops short of the widget edge */
     rowStyle: StyleProp<ViewStyle>;
 };
 
-function RecentlyAddedRow({expense, onPress, shouldShowSeparator, shouldShowReceiptPreview, rowStyle}: RecentlyAddedRowProps) {
+function RecentlyAddedRow({item, onPress, shouldShowSeparator, isSeparatorHidden, onHoverIn, onHoverOut, shouldShowReceiptPreview, rowStyle}: RecentlyAddedRowProps) {
     const styles = useThemeStyles();
+    const {cardPaddingHorizontal} = useLayoutSpacing();
     const {convertToDisplayString} = useCurrencyListActions();
     const {dateFnsLocale, translate} = useLocalize();
+    const expense = useRecentlyAddedExpense(item);
+
+    if (!expense) {
+        return null;
+    }
 
     const formattedDate = DateUtils.formatToMonthDayWithOptionalYearInUTC(expense.created, dateFnsLocale);
 
@@ -104,20 +122,23 @@ function RecentlyAddedRow({expense, onPress, shouldShowSeparator, shouldShowRece
                 sentryLabel={CONST.SENTRY_LABEL.HOME_PAGE.RECENTLY_ADDED_ROW}
                 onPress={isPendingDelete ? () => {} : onPress}
                 wrapperStyle={styles.w100}
+                onHoverIn={onHoverIn}
+                onHoverOut={onHoverOut}
                 hoverStyle={styles.hoveredComponentBG}
-                style={[
-                    styles.flexRow,
-                    styles.alignItemsCenter,
-                    styles.gap3,
-                    styles.pv3,
-                    styles.w100,
-                    rowStyle,
-                    shouldShowSeparator && styles.borderBottom,
-                    isPendingDelete && styles.cursorDefault,
-                ]}
+                style={[styles.flexRow, styles.alignItemsCenter, styles.gap3, styles.pv3, rowStyle, isPendingDelete && styles.cursorDefault]}
             >
                 {rowContent}
             </PressableWithFeedback>
+            {shouldShowSeparator && (
+                // The separator spans the card content, so it stays narrower than the inset hover background.
+                // It keeps its height when hidden, so hovering a row doesn't shift the rows below.
+                <View style={cardPaddingHorizontal}>
+                    <View
+                        testID={`recentlyAddedRowSeparator-${expense.transactionID}`}
+                        style={[styles.borderBottom, isSeparatorHidden && styles.borderTransparent]}
+                    />
+                </View>
+            )}
         </OfflineWithFeedback>
     );
 }

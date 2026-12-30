@@ -34,6 +34,12 @@ function getReportActionsFromOnyx(reportID: string): Promise<ReportActions | und
     });
 }
 
+/** Reads every report's actions once, the same data ReportActionItem passes when an error is dismissed */
+function getAllReportActionsFromOnyx() {
+    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- mirrors ReportActionItem's read, which replaced a module-level Onyx.connect that never read a Search snapshot
+    return Onyx.get(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
+}
+
 describe('ClearReportActionErrors', () => {
     beforeAll(() =>
         Onyx.init({
@@ -59,7 +65,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with null reportAction
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction: null, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction: null, originalReportID: REPORT_ID, isOffline: false, reports: undefined, reportActions: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified
@@ -71,7 +77,7 @@ describe('ClearReportActionErrors', () => {
             // Given no initial state
 
             // When clearAllRelatedReportActionErrors is called with undefined reportAction
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction: undefined, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction: undefined, originalReportID: REPORT_ID, isOffline: false, reports: undefined, reportActions: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified
@@ -84,7 +90,7 @@ describe('ClearReportActionErrors', () => {
             const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {errors: undefined});
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined, reportActions: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified
@@ -97,7 +103,7 @@ describe('ClearReportActionErrors', () => {
             const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {errors: {error1: 'Error message'}});
 
             // When clearAllRelatedReportActionErrors is called with undefined reportID
-            clearAllRelatedReportActionErrors({reportID: undefined, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({reportID: undefined, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined, reportActions: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified
@@ -116,7 +122,15 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with specific keys to clear
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, keys: ['error1', 'error2'], reports: undefined});
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                keys: ['error1', 'error2'],
+                reports: undefined,
+                reportActions: undefined,
+            });
             await waitForBatchedUpdates();
 
             // Then only the specified errors should be cleared, leaving error3
@@ -138,7 +152,14 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: undefined,
+                reportActions: await getAllReportActionsFromOnyx(),
+            });
             await waitForBatchedUpdates();
 
             // Then the entire report action should be deleted (not just errors cleared)
@@ -183,6 +204,7 @@ describe('ClearReportActionErrors', () => {
                     [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: report,
                     [`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`]: parentReport,
                 }),
+                reportActions: await getAllReportActionsFromOnyx(),
             });
             await waitForBatchedUpdates();
 
@@ -220,6 +242,7 @@ describe('ClearReportActionErrors', () => {
                 reports: {
                     [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
                 },
+                reportActions: await getAllReportActionsFromOnyx(),
             });
             await waitForBatchedUpdates();
 
@@ -248,7 +271,15 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with ignore='child'
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, ignore: 'child', reports: undefined});
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                ignore: 'child',
+                reports: undefined,
+                reportActions: await getAllReportActionsFromOnyx(),
+            });
             await waitForBatchedUpdates();
 
             // Then the child action's error should remain unchanged
@@ -282,6 +313,7 @@ describe('ClearReportActionErrors', () => {
                 reports: {
                     [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
                 },
+                reportActions: await getAllReportActionsFromOnyx(),
             });
             await waitForBatchedUpdates();
 
@@ -301,7 +333,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with different reportID and originalReportID
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID, isOffline: false, reports: undefined, reportActions: undefined});
             await waitForBatchedUpdates();
 
             // Then the errors should be cleared from the originalReportID location
@@ -314,7 +346,7 @@ describe('ClearReportActionErrors', () => {
             const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {errors: {}});
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined, reportActions: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified (early return)
@@ -332,7 +364,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined, reportActions: undefined});
             await waitForBatchedUpdates();
 
             // Then the report action should remain unchanged (early return due to missing reportActionID)
@@ -368,7 +400,14 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: undefined,
+                reportActions: await getAllReportActionsFromOnyx(),
+            });
             await waitForBatchedUpdates();
 
             // Then all child actions with matching error keys should have their errors cleared
@@ -397,7 +436,14 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: undefined,
+                reportActions: await getAllReportActionsFromOnyx(),
+            });
             await waitForBatchedUpdates();
 
             // Then only matching errors should be cleared, leaving non-matching errors intact
@@ -433,6 +479,7 @@ describe('ClearReportActionErrors', () => {
                 reports: {
                     [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
                 },
+                reportActions: await getAllReportActionsFromOnyx(),
             });
             await waitForBatchedUpdates();
 
@@ -476,6 +523,7 @@ describe('ClearReportActionErrors', () => {
                 reports: {
                     [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
                 },
+                reportActions: await getAllReportActionsFromOnyx(),
             });
             await waitForBatchedUpdates();
 
@@ -521,6 +569,7 @@ describe('ClearReportActionErrors', () => {
                     [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
                     [`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`]: {parentReportID: GRANDPARENT_REPORT_ID, parentReportActionID: GRANDPARENT_REPORT_ACTION_ID},
                 },
+                reportActions: await getAllReportActionsFromOnyx(),
             });
             await waitForBatchedUpdates();
 
@@ -555,7 +604,14 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with an empty reports collection
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: {}});
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: {},
+                reportActions: await getAllReportActionsFromOnyx(),
+            });
             await waitForBatchedUpdates();
 
             // Then the parent action's error should remain because the supplied collection has no parent link
@@ -589,7 +645,14 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with undefined reports
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: undefined,
+                reportActions: await getAllReportActionsFromOnyx(),
+            });
             await waitForBatchedUpdates();
 
             // Then the action's own error is cleared, but the parent action's error remains because no parent link was supplied
@@ -597,6 +660,45 @@ describe('ClearReportActionErrors', () => {
             expect(reportActions?.[REPORT_ACTION_ID]?.errors).toBeUndefined();
             const parentReportActions = await getReportActionsFromOnyx(PARENT_REPORT_ID);
             expect(parentReportActions?.[PARENT_REPORT_ACTION_ID]?.errors).toEqual({sharedError: 'Parent error message'});
+        });
+
+        it('should not read report actions from Onyx when reportActions is undefined', async () => {
+            // Given an optimistic action with a child thread, an orphaned reject sibling and a child action with a matching error,
+            // all stored in Onyx, while the caller has no report actions to pass. The walk must only read the caller-supplied
+            // data, so there must be no hidden REPORT_ACTIONS cache behind the parameter.
+            const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
+                childReportID: CHILD_REPORT_ID,
+                errors: {sharedError: 'Error message'},
+                isOptimisticAction: true,
+            });
+            const rejectSiblingAction = getFakeReportAction(Number(SIBLING_REPORT_ACTION_ID), {
+                actionName: CONST.REPORT.ACTIONS.TYPE.REJECTED,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                errors: undefined,
+            });
+            const childReportAction = getFakeReportAction(Number(CHILD_REPORT_ACTION_ID), {
+                errors: {sharedError: 'Child error message'},
+            });
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [REPORT_ACTION_ID]: reportAction,
+                [SIBLING_REPORT_ACTION_ID]: rejectSiblingAction,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CHILD_REPORT_ID}`, {
+                [CHILD_REPORT_ACTION_ID]: childReportAction,
+            });
+            await waitForBatchedUpdates();
+
+            // When clearAllRelatedReportActionErrors is called with undefined reportActions
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined, reportActions: undefined});
+            await waitForBatchedUpdates();
+
+            // Then the optimistic action itself is deleted, but the sibling and the child error stay because no report actions were supplied
+            const reportActions = await getReportActionsFromOnyx(REPORT_ID);
+            expect(reportActions?.[REPORT_ACTION_ID]).toBeUndefined();
+            expect(reportActions?.[SIBLING_REPORT_ACTION_ID]).toBeDefined();
+            const childReportActions = await getReportActionsFromOnyx(CHILD_REPORT_ID);
+            expect(childReportActions?.[CHILD_REPORT_ACTION_ID]?.errors).toEqual({sharedError: 'Child error message'});
         });
 
         it('should clean up orphaned reject actions based on the reportActions parameter', async () => {

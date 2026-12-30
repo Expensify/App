@@ -17,6 +17,7 @@ export * from './errors';
 export * from './approvals';
 export * from './payments';
 export * from './policy';
+export * from './getPolicyList';
 export * from './navigation';
 export * from './members';
 export * from './expensifyTeam';

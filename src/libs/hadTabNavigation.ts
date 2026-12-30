@@ -1,3 +1,8 @@
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
+
+import {isTextFieldElement} from './FormElementUtils';
+import isHTMLElement from './isHTMLElement';
+
 /** True when the user is keyboard-navigating; false when typing or using a mouse. Only Tab sets true; printable/typing keys clear it. */
 let hadTabNavigation = false;
 let teardown: (() => void) | null = null;
@@ -11,7 +16,7 @@ function setup(): void {
         return;
     }
 
-    const keydownHandler = (e: KeyboardEvent) => {
+    const keydownHandler = (e: WebKeyboardEvent) => {
         // Autofill/password-manager synthetic events can omit `key` — guard before .length access.
         if (typeof e.key !== 'string') {
             return;
@@ -30,8 +35,8 @@ function setup(): void {
             return;
         }
         // Typing inside an editable field is data entry, not a modality switch — preserves ring focus through form-submit Enter onto the next screen. Mouse-arrived users are already false via mousedown/pointerdown.
-        const target = e.target as HTMLElement | null;
-        const isInEditable = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        const target = e.target;
+        const isInEditable = isHTMLElement(target) && (isTextFieldElement(target) || target.isContentEditable);
         if (isInEditable) {
             return;
         }

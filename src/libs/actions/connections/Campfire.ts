@@ -2,6 +2,7 @@ import {write} from '@libs/API';
 import type {
     ConnectPolicyToCampfireParams,
     UpdateCampfireAccountingMethodParams,
+    UpdateCampfireAutoCreateVendorParams,
     UpdateCampfireAutoSyncParams,
     UpdateCampfireBillPaymentAccountParams,
     UpdateCampfireCardProgramAccountParams,
@@ -13,6 +14,9 @@ import type {
     UpdateCampfireExportToMultipleAccountsParams,
     UpdateCampfireFieldMappingParams,
     UpdateCampfireSettlementsAccountParams,
+    UpdateCampfireSettlementStreamBankAccountParams,
+    UpdateCampfireSettlementStreamCardAccountParams,
+    UpdateCampfireSettlementStreamEnabledParams,
     UpdateCampfireSubsidiaryParams,
     UpdateCampfireSyncExpensifyCardSettlementsParams,
     UpdateCampfireSyncReimbursedReportsParams,
@@ -26,12 +30,14 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CampfireAutoSync, CampfireCoding, CampfireConnectionsConfig, CampfireExport, CampfireSync} from '@src/types/onyx/Policy';
+import type {CampfireAccount, CampfireAutoSync, CampfireCoding, CampfireConnectionsConfig, CampfireExport, CampfireSync, SettlementStreamKey} from '@src/types/onyx/Policy';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
+
+import prepareSettlementStreamOnyxData from './prepareSettlementStreamOnyxData';
 
 function connectToCampfire(policyID: string, apiKey: string) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
@@ -689,6 +695,15 @@ function updateCampfireAccountingMethod(policyID: string, accountingMethod: Camp
     write(WRITE_COMMANDS.UPDATE_CAMPFIRE_ACCOUNTING_METHOD, parameters, onyxData);
 }
 
+function updateCampfireAutoCreateVendor(policyID: string, enabled: CampfireExport['autoCreateVendor'], oldEnabled?: CampfireExport['autoCreateVendor']) {
+    const onyxData = prepareCampfireExportOnyxData(policyID, CONST.CAMPFIRE_CONFIG.AUTO_CREATE_VENDOR, enabled, oldEnabled ?? null);
+    const parameters: UpdateCampfireAutoCreateVendorParams = {
+        policyID,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_CAMPFIRE_AUTO_CREATE_VENDOR, parameters, onyxData);
+}
+
 function updateCampfireSyncReimbursedReports(policyID: string, enabled: CampfireSync['syncReimbursedReports'], oldEnabled?: CampfireSync['syncReimbursedReports']) {
     const onyxData = prepareCampfireSyncOnyxData(policyID, CONST.CAMPFIRE_CONFIG.SYNC_REIMBURSED_REPORTS, enabled, oldEnabled ?? null);
     const parameters: UpdateCampfireSyncReimbursedReportsParams = {
@@ -727,6 +742,57 @@ function updateCampfireSettlementsAccount(
         settlementsBankAccountID,
     };
     write(WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENTS_ACCOUNT, parameters, onyxData);
+}
+
+function updateCampfireSettlementStreamEnabled(policyID: string, streamKey: SettlementStreamKey, enabled: boolean, oldEnabled?: boolean) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED,
+        enabled,
+        oldEnabled ?? false,
+    );
+    const parameters: UpdateCampfireSettlementStreamEnabledParams = {
+        policyID,
+        settlementStream: streamKey,
+        enabled,
+    };
+    write(WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_ENABLED, parameters, onyxData);
+}
+
+function updateCampfireSettlementStreamBankAccount(policyID: string, streamKey: SettlementStreamKey, bankAccountID: CampfireAccount['id'], oldBankAccountID?: CampfireAccount['id']) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID,
+        bankAccountID,
+        oldBankAccountID ?? null,
+    );
+    const parameters: UpdateCampfireSettlementStreamBankAccountParams = {
+        policyID,
+        settlementStream: streamKey,
+        settlementsBankAccountID: bankAccountID,
+    };
+    write(WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_BANK_ACCOUNT, parameters, onyxData);
+}
+
+function updateCampfireSettlementStreamCardAccount(policyID: string, streamKey: SettlementStreamKey, cardAccountID: CampfireAccount['id'], oldCardAccountID?: CampfireAccount['id']) {
+    const onyxData = prepareSettlementStreamOnyxData(
+        CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE,
+        policyID,
+        streamKey,
+        CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID,
+        cardAccountID,
+        oldCardAccountID ?? null,
+    );
+    const parameters: UpdateCampfireSettlementStreamCardAccountParams = {
+        policyID,
+        settlementStream: streamKey,
+        settlementsCardAccountID: cardAccountID,
+    };
+    write(WRITE_COMMANDS.UPDATE_CAMPFIRE_SETTLEMENT_STREAM_CARD_ACCOUNT, parameters, onyxData);
 }
 
 function updateCampfireSyncTravelBillingSettlements(policyID: string, enabled: CampfireSync['syncTravelInvoicingSettlements'], oldEnabled?: CampfireSync['syncTravelInvoicingSettlements']) {
@@ -811,10 +877,14 @@ export {
     updateCampfireCreditCardAccount,
     updateCampfireAutoSync,
     updateCampfireAccountingMethod,
+    updateCampfireAutoCreateVendor,
     updateCampfireSyncReimbursedReports,
     updateCampfireBillPaymentAccount,
     updateCampfireSyncExpensifyCardSettlements,
     updateCampfireSettlementsAccount,
+    updateCampfireSettlementStreamEnabled,
+    updateCampfireSettlementStreamBankAccount,
+    updateCampfireSettlementStreamCardAccount,
     updateCampfireSyncTravelBillingSettlements,
     updateCampfireTravelBillingSettlementsAccount,
     updateCampfireTravelBillingPayableAccount,

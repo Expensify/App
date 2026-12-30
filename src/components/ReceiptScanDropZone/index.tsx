@@ -1,5 +1,7 @@
 import {DragAndDropStateContext} from '@components/DragAndDrop/Provider/DragAndDropContext';
 
+import type {WebElement} from '@src/types/utils/PlatformTypes';
+
 import type {ComponentRef, ReactNode, RefObject} from 'react';
 import type {StyleProp, View, ViewStyle} from 'react-native';
 
@@ -12,7 +14,7 @@ type ReceiptScanDropZoneProps = {
     children: ReactNode;
 
     /** Ref to the container receipts are dropped onto */
-    dropZoneRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    dropZoneRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     /** Whether the drop zone is disabled, keeping the scan logic unmounted */
     isDisabled?: boolean;

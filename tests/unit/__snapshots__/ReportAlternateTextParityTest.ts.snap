@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`getOptionData alternateText parity snapshots branches with bespoke payloads ACTIONABLE_CARD_FRAUD_ALERT with resolution 1`] = `"cleared the suspicious activity and reactivated card x4444. All set to keep expensing!"`;
 
@@ -61,6 +61,8 @@ exports[`getOptionData alternateText parity snapshots report-type and fallback v
 exports[`getOptionData alternateText parity snapshots report-type and fallback variants multiline last message collapses line breaks 1`] = `"Alice: line one line two line three"`;
 
 exports[`getOptionData alternateText parity snapshots special-action chain branches (policy room) ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL 1`] = `"Alice: Fixture last message"`;
+
+exports[`getOptionData alternateText parity snapshots special-action chain branches (policy room) ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL 1`] = `"Alice: Fixture last message"`;
 
 exports[`getOptionData alternateText parity snapshots special-action chain branches (policy room) AUTOPAYFEEDISCLOSURE 1`] = `"Global Reimbursements was enabled by Hidden on the account ending in . Exact exchange rates and fees cannot be previewed prior to payment when cross-border reports are auto-paid. Review your auto-pay settings for more information on rates and fees."`;
 

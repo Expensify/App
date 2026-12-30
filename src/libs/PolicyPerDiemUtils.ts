@@ -105,4 +105,8 @@ function getAvailablePerDiemRate(rate: Rate | undefined, shouldIncludePendingDel
     return {...rate, subRates: rate.subRates?.filter((subrate) => subrate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)};
 }
 
-export {getPerDiemNameError, getPerDiemNameErrorMessage, getPerDiemAmountError, getPerDiemAmountErrorMessage, getPerDiemRowKey, getAvailablePerDiemRate};
+function hasAvailablePerDiemRates(rates: Record<string, Rate> | undefined): boolean {
+    return Object.values(rates ?? {}).some((rate) => !!getAvailablePerDiemRate(rate));
+}
+
+export {getPerDiemNameError, getPerDiemNameErrorMessage, getPerDiemAmountError, getPerDiemAmountErrorMessage, getPerDiemRowKey, getAvailablePerDiemRate, hasAvailablePerDiemRates};

@@ -15,7 +15,7 @@ jest.resetModules();
 jest.doMock('react', () => React);
 jest.doMock('react-native-reanimated', () => Reanimated);
 jest.mock('react-native', () => jest.requireActual<Record<string, unknown>>('react-native-web'));
-jest.mock('@components/Pressable/GenericPressable/implementation', () => jest.requireActual<Record<string, unknown>>('@components/Pressable/GenericPressable/implementation/index.tsx'));
+jest.mock('@components/Pressable/GenericPressable/implementation', () => jest.requireActual<Record<string, unknown>>('@components/Pressable/GenericPressable/implementation/index.web.tsx'));
 jest.mock('@components/OpacityView', () => ({
     __esModule: true,
     default: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
@@ -36,7 +36,7 @@ jest.mock('@libs/NavigationFocusReturn', () => ({
 jest.mock('@libs/AppState', () => ({__esModule: true, default: () => {}}));
 
 const Button = jest.requireActual<{default: typeof ButtonComponent}>('@components/Button/Button').default;
-const WebGenericPressable = jest.requireActual<{default: typeof WebGenericPressableComponent}>('@components/Pressable/GenericPressable/implementation/index.tsx').default;
+const WebGenericPressable = jest.requireActual<{default: typeof WebGenericPressableComponent}>('@components/Pressable/GenericPressable/implementation/index.web.tsx').default;
 const CONFIRM_TEXT = 'Sign out on all devices';
 
 describe('Button web accessibility', () => {

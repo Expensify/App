@@ -11,10 +11,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addErrorMessage, getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {settingsPendingAction} from '@libs/PolicyUtils';
 import {isNumeric} from '@libs/ValidationUtils';
 
-import type {ExpenseRouteParams} from '@pages/workspace/accounting/netsuite/types';
+import type {SettingsNavigatorParamList} from '@navigation/types';
+
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
@@ -24,18 +26,19 @@ import {clearNetSuiteErrorField} from '@userActions/Policy/Policy';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type SCREENS from '@src/SCREENS';
 
-import {useRoute} from '@react-navigation/native';
 import React from 'react';
 import {View} from 'react-native';
 
-function NetSuiteCustomFormIDPage({policy}: WithPolicyConnectionsProps) {
+type NetSuiteCustomFormIDPageProps = WithPolicyConnectionsProps & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.NETSUITE_CUSTOM_FORM_ID>;
+
+function NetSuiteCustomFormIDPage({policy, route}: NetSuiteCustomFormIDPageProps) {
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
 
     const styles = useThemeStyles();
-    const route = useRoute();
-    const params = route.params as ExpenseRouteParams;
+    const params = route.params;
     const policyID = params.policyID;
     const isReimbursable = params.expenseType === CONST.NETSUITE_EXPENSE_TYPE.REIMBURSABLE;
 

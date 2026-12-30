@@ -136,7 +136,7 @@ describe('searchRouterQuerySpans', () => {
             buckets.LONG,
             buckets.VERY_LONG,
         ]);
-        expect(Object.values(buckets)).toEqual([...Object.values(buckets)].sort());
+        expect(Object.values(buckets)).toEqual(Object.values(buckets).sort());
     });
 
     it('does not start a span for an empty query and cancels the pending one as cleared', () => {

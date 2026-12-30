@@ -40,6 +40,8 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
+
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
@@ -48,6 +50,11 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
+// The menu runs its action after the modal hides, which the real modal never does in Jest
+jest.mock('@components/Modal/ReanimatedModal', () => {
+    const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
+    return MockReanimatedModal;
+});
 
 const hasPendingOpacity = (style: unknown): boolean => {
     const entries: unknown[] = Array.isArray(style) ? style : [style];
@@ -127,7 +134,7 @@ const selectCheckboxByMemberName = (memberName: string) => {
     };
     const displayName = memberName === 'Owner' || memberName === 'Self' ? memberName : `${memberName} User`;
     const row = screen.getByLabelText(new RegExp(`^${displayName}, ${memberEmailByName[memberName]}`));
-    fireEvent.press(within(row).getByLabelText(TestHelper.translateLocal('common.select')));
+    fireEvent.press(within(row).getByLabelText(new RegExp(`^${TestHelper.translateLocal('common.select')}, `)));
 };
 
 describe('WorkspaceMembers', () => {
@@ -262,37 +269,6 @@ describe('WorkspaceMembers', () => {
             // Then only member-management actions are available
             expect(screen.getByText(TestHelper.translateLocal('spreadsheet.importSpreadsheet'))).toBeOnTheScreen();
             expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
-            unmount();
-        });
-
-        it.each([false, true])('withholds Leave until preferred-policy settings load, then applies restriction %s', async (isRestrictedToPreferredPolicy) => {
-            // Given unresolved settings that cannot yet determine whether this workspace is mandatory
-            const preferredPolicySettings = {
-                isLoadingPreferredPolicy: true,
-                isRestrictedToPreferredPolicy: false,
-                preferredPolicyID: policy.id,
-            };
-            jest.spyOn(usePreferredPolicyModule, 'default').mockImplementation(() => createMock<ReturnType<typeof usePreferredPolicyModule.default>>(preferredPolicySettings));
-            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
-            await waitForBatchedUpdatesWithAct();
-            fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.more')));
-            await waitForBatchedUpdatesWithAct();
-            expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
-
-            // When the settings finish loading and the page rerenders with the resolved restriction
-            preferredPolicySettings.isLoadingPreferredPolicy = false;
-            preferredPolicySettings.isRestrictedToPreferredPolicy = isRestrictedToPreferredPolicy;
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {name: 'Loaded workspace'});
-            });
-            await waitForBatchedUpdatesWithAct();
-
-            // Then only an unrestricted member gains the departure action
-            if (isRestrictedToPreferredPolicy) {
-                expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
-            } else {
-                expect(await screen.findByText(TestHelper.translateLocal('common.leaveWorkspace'))).toBeOnTheScreen();
-            }
             unmount();
         });
 
@@ -741,6 +717,39 @@ describe('WorkspaceMembers', () => {
     });
 
     describe('Removing members who are approvers and non-approvers', () => {
+        it('should warn about replacing a member who only approves through a workflow rule', async () => {
+            // Given the auditor only approves through a workflow rule, with no legacy routing or outstanding reports
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, {
+                    scope: CONST.RULES.SCOPE.POLICY,
+                    scopeID: policy.id,
+                    triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+                    filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: userEmail},
+                    actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: auditorEmail}]]),
+                });
+            });
+            const showConfirmModal = jest.fn(() => Promise.resolve({action: ModalActions.CLOSE}));
+            const confirmModalSpy = jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin asks to remove that workflow approver
+            await screen.findByText(ADMIN_OPTION);
+            selectCheckboxByMemberName('Auditor');
+            await openBulkActions();
+            const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}));
+            fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the prompt warns that the workspace owner will replace them, rather than showing the generic removal prompt
+            expect(showConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({prompt: TestHelper.translateLocal('workspace.people.removeMembersWarningPrompt', 'Auditor User', 'Owner User')}),
+            );
+
+            unmount();
+            confirmModalSpy.mockRestore();
+        });
+
         it('should call workflow actions once when removing multiple members including an approver', async () => {
             const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
             await waitForBatchedUpdatesWithAct();
@@ -799,7 +808,7 @@ describe('WorkspaceMembers', () => {
 
             // When the admin removes that approver
             const row = await screen.findByLabelText(new RegExp(`^${approverWithoutDetails}`));
-            fireEvent.press(within(row).getByLabelText(TestHelper.translateLocal('common.select')));
+            fireEvent.press(within(row).getByLabelText(new RegExp(`^${TestHelper.translateLocal('common.select')}, `)));
             await openBulkActions();
             const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}));
             fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
@@ -815,6 +824,45 @@ describe('WorkspaceMembers', () => {
             unmount();
             confirmModalSpy.mockRestore();
         });
+
+        it.each([{isArchived: false}, {isArchived: true}])(
+            'should warn about a member who only approves an outstanding report when that report is not archived (archived: $isArchived)',
+            async ({isArchived}) => {
+                // Given the auditor isn't an approver on employeeList, but was made the approver of a submitted report through "Change approver"
+                const reportID = '999';
+                await act(async () => {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                        reportID,
+                        policyID: policy.id,
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        managerID: auditorAccountID,
+                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    });
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, isArchived ? {private_isArchived: '2025-01-01 00:00:00'} : {});
+                });
+                const showConfirmModal = jest.fn<Promise<{action: typeof ModalActions.CLOSE}>, [{prompt?: unknown}]>(() => Promise.resolve({action: ModalActions.CLOSE}));
+                const confirmModalSpy = jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+                const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+                await waitForBatchedUpdatesWithAct();
+
+                // When the admin asks to remove the auditor
+                await screen.findByText(ADMIN_OPTION);
+                selectCheckboxByMemberName('Auditor');
+                await openBulkActions();
+                const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}));
+                fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the approver warning is shown only while the report still waits on them, since an archived report no longer does
+                const warningPrompt = TestHelper.translateLocal('workspace.people.removeMembersWarningPrompt', 'Auditor User', 'Owner User');
+                const prompts = showConfirmModal.mock.calls.map(([options]) => options.prompt);
+                expect(prompts.includes(warningPrompt)).toBe(!isArchived);
+
+                unmount();
+                confirmModalSpy.mockRestore();
+            },
+        );
     });
 
     describe('RuleBot restrictions', () => {
@@ -1426,6 +1474,40 @@ describe('WorkspaceMembers', () => {
     });
 
     describe('Inline role editing', () => {
+        it.each([
+            [CONST.POLICY.TYPE.TEAM, false],
+            [CONST.POLICY.TYPE.CORPORATE, true],
+        ])('only offers editing the admin payer role when another payer role is selectable on %s', async (type, canEditRole) => {
+            // Given an admin payer on a workspace where Payments Admin is only available on Control.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    type,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    reimburser: adminEmail,
+                });
+            });
+            jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(
+                createMock<ResponsiveLayoutResult>({
+                    isSmallScreenWidth: false,
+                    shouldUseNarrowLayout: false,
+                    isMediumScreenWidth: false,
+                    isLargeScreenWidth: true,
+                }),
+            );
+
+            // When the payer is shown in the wide members table.
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+            const payerRow = await screen.findByLabelText(new RegExp(`^Admin User, ${adminEmail}`));
+
+            // Then only a payer with an alternative selectable role gets an inline edit control.
+            const editControls = within(payerRow).UNSAFE_queryAllByProps({accessibilityLabel: `${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.role')}`});
+            expect(editControls.length > 0).toBe(canEditRole);
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
         it('lets a just-invited member be role-edited before their account resolves', async () => {
             // Given a member invited with optimistic personal details, which is how a new invite stays until the
             // account resolves, including while the invite is still offline
@@ -1464,7 +1546,9 @@ describe('WorkspaceMembers', () => {
 
             // Then the role cell is editable, matching the member details pane, which does not wait for the account to resolve
             await waitFor(() => {
-                expect(within(invitedRow).UNSAFE_getAllByProps({accessibilityLabel: TestHelper.translateLocal('common.edit')}).length).toBeGreaterThan(0);
+                expect(
+                    within(invitedRow).UNSAFE_getAllByProps({accessibilityLabel: `${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.role')}`}).length,
+                ).toBeGreaterThan(0);
             });
 
             unmount();

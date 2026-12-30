@@ -1,11 +1,19 @@
 import {
     getAccountingIntegrationDisplayName,
+    getConnectionNameFromExportLabel,
     getExportLabelForConnection,
+    getExportTemplateSearchValue,
+    getExportedToDisplayName,
+    getExportedToPickerValue,
     getExportLabelsForConnection,
     getQBORefreshTokenExpiryDate,
     getQBORefreshTokenExpiryStatus,
     getQuickbooksOnlineIntegrationName,
+    getStandardExportTemplateDisplayName,
+    isAccountingConnectionAvailable,
+    isOnboardingAccountingConnector,
     isIntuitEnterpriseSuiteConnection,
+    isStandardExportTemplate,
     isQBORefreshTokenExpiringSoon,
 } from '@libs/AccountingUtils';
 
@@ -59,6 +67,21 @@ describe('AccountingUtils', () => {
     beforeAll(() => {
         IntlStore.load(CONST.LOCALES.DEFAULT);
         return waitForBatchedUpdates();
+    });
+
+    it('keeps Count behind its beta and offers it as an onboarding connector', () => {
+        // Given a workspace without Count and an account outside its beta
+        const isBetaEnabled = jest.fn(() => false);
+        const connectionName = CONST.POLICY.CONNECTIONS.NAME.COUNT;
+
+        // When checking the shared connection availability
+        expect(isAccountingConnectionAvailable(connectionName, undefined, isBetaEnabled)).toBe(false);
+        expect(isBetaEnabled).toHaveBeenCalledWith(CONST.BETAS.COUNT);
+
+        // Then beta access or an existing connection makes it available, and it counts as an onboarding connector
+        expect(isAccountingConnectionAvailable(connectionName, undefined, () => true)).toBe(true);
+        expect(isAccountingConnectionAvailable(connectionName, createMock<Policy>({connections: {count: {}}}), isBetaEnabled)).toBe(true);
+        expect(isOnboardingAccountingConnector(connectionName)).toBe(true);
     });
 
     describe('getQBORefreshTokenExpiryDate', () => {
@@ -183,6 +206,25 @@ describe('AccountingUtils', () => {
         });
     });
 
+    describe('getConnectionNameFromExportLabel', () => {
+        it.each([
+            ['xero', CONST.POLICY.CONNECTIONS.NAME.XERO],
+            ['NetSuite QuickStart', CONST.POLICY.CONNECTIONS.NAME.NETSUITE],
+            ['Intacct', CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT],
+            ['FinancialForce', CONST.POLICY.CONNECTIONS.NAME.CERTINIA],
+            ['Intuit Enterprise Suite', CONST.POLICY.CONNECTIONS.NAME.QBO],
+            ['COUNT', CONST.POLICY.CONNECTIONS.NAME.COUNT],
+            ['Unknown export label', undefined],
+        ])('resolves the App connection for export label %s', (label, connectionName) => {
+            // Given an export label from a saved search, including labels with no App connection
+            // When resolving the connection for the integration icon
+            const result = getConnectionNameFromExportLabel(label);
+
+            // Then use the known connection or let the picker show its default icon
+            expect(result).toBe(connectionName);
+        });
+    });
+
     describe('getExportLabelsForConnection', () => {
         it('returns distinct labels for standard QBO and IES policies', () => {
             expect(
@@ -192,5 +234,70 @@ describe('AccountingUtils', () => {
                 ]),
             ).toEqual([CONST.EXPORT_LABELS.QBO, CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE]);
         });
+    });
+});
+
+describe('getExportTemplateSearchValue', () => {
+    it.each([
+        ['NetSuite', 'template:NetSuite'],
+        ['Sage Intacct', 'template:Sage Intacct'],
+        ['Intacct', 'template:Intacct'],
+        ['Certinia', 'template:Certinia'],
+        ['NetSuite QuickStart', 'template:NetSuite QuickStart'],
+        ['Sage Accounting', 'template:Sage Accounting'],
+        ['Odoo', 'template:Odoo'],
+        ['My export', 'template:My export'],
+        ['template:NetSuite', 'template:template:NetSuite'],
+    ])('keeps template %s distinct as %s', (label, expected) => {
+        // Given a template name that may also be an accounting destination
+        // When preparing its picker value
+        const value = getExportTemplateSearchValue(label);
+        // Then keep its identity separate without changing the name
+        expect(value).toBe(expected);
+    });
+});
+
+describe('getExportedToDisplayName', () => {
+    it.each([
+        ['NetSuite', 'NetSuite'],
+        ['template:NetSuite', 'NetSuite'],
+        ['My export', 'My export'],
+        ['template:template:NetSuite', 'template:NetSuite'],
+    ])('keeps %s displayed as %s', (value, expected) => {
+        // Given an integration or template picker value
+        // When preparing its visible name
+        const displayName = getExportedToDisplayName(value);
+        // Then preserve the original name, including a literal prefix
+        expect(displayName).toBe(expected);
+    });
+});
+
+describe('getExportedToPickerValue', () => {
+    it.each([
+        ['NetSuite', false, 'NetSuite'],
+        ['NetSuite', true, 'template:NetSuite'],
+        ['Budget', false, 'template:Budget'],
+        ['Budget', true, 'template:Budget'],
+        ['template:Budget', false, 'template:template:Budget'],
+        ['template:Budget', true, 'template:template:Budget'],
+    ])('maps %s with template=%s to %s', (label, isTemplate, expected) => {
+        // Given a query value from either the legacy or explicit template key
+        // When resolving its picker identity
+        const value = getExportedToPickerValue(label, isTemplate);
+        // Then preserve accounting destinations and complete literal template names
+        expect(value).toBe(expected);
+    });
+});
+
+describe('getStandardExportTemplateDisplayName', () => {
+    it('rejects inherited Object.prototype keys in both isStandardExportTemplate and display-name lookup', () => {
+        // Given a template name that matches an inherited Object.prototype property rather than a standard template key
+        // When checking standard-template membership and resolving its display name
+        const isStandard = isStandardExportTemplate('toString');
+        const displayName = getStandardExportTemplateDisplayName('toString');
+
+        // Then the own-key check rejects the prototype property and falls back to the input string
+        expect(isStandard).toBe(false);
+        expect(displayName).toBe('toString');
     });
 });

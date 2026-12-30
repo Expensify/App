@@ -260,6 +260,45 @@ describe('ChatThreadAvatar (connected)', () => {
         expect(screen.getByTestId(expectedTestID)).toBeOnTheScreen();
     });
 
+    it('shows the bill processor on a submission thread', () => {
+        // Given a submission made with a harvest token on behalf of the bill receiver
+        const processor = 456;
+        const createdActionID = '1';
+        seedThread(CONST.REPORT.TYPE.BILL, harvestedSubmitAction);
+        mockOnyxData[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`] = {
+            [PARENT_ACTION_ID]: harvestedSubmitAction,
+            [createdActionID]: {reportActionID: createdActionID, actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, originalMessage: {processor}},
+        };
+
+        // When the user opens a reply thread on that submission
+        render(
+            <ChatThreadAvatar
+                reportID={THREAD_ID}
+                size={CONST.AVATAR_SIZE.DEFAULT}
+            />,
+        );
+
+        // Then the avatar identifies the same processor as the parent row
+        expect(mockCapturedSingleAvatarProps.avatar).toEqual(expect.objectContaining({id: processor}));
+    });
+
+    it('keeps the submission actor on a bill thread until the bill creation loads', () => {
+        // Given a bill submission thread whose parent creation action, which names the processor, has not loaded
+        const submitAction = {...harvestedSubmitAction, originalMessage: {amount: 100, currency: CONST.CURRENCY.USD}};
+        seedThread(CONST.REPORT.TYPE.BILL, submitAction);
+
+        // When the user opens the reply thread
+        render(
+            <ChatThreadAvatar
+                reportID={THREAD_ID}
+                size={CONST.AVATAR_SIZE.DEFAULT}
+            />,
+        );
+
+        // Then the avatar keeps the action's actor, like the thread's Inbox row, instead of guessing Concierge
+        expect(mockCapturedSingleAvatarProps.avatar).toEqual(expect.objectContaining({id: ACTOR_ACCOUNT_ID}));
+    });
+
     it('should hand a horizontal stack the thread row, the resolved actor, the stacking options and the sort order', () => {
         seedThread(CONST.REPORT.TYPE.CHAT, createCommentAction(), {chatType: CONST.REPORT.CHAT_TYPE.POLICY_ROOM});
 

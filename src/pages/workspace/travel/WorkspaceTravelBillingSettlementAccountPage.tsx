@@ -1,7 +1,7 @@
 import BankAccountVerificationView from '@components/BankAccountVerificationView';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SettlementAccountSelector, {BankAccountListItemLeftElement} from '@components/SettlementAccountSelector';
 import type {BankAccountListItem} from '@components/SettlementAccountSelector';
@@ -27,7 +27,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {BankName} from '@src/types/onyx/Bank';
 
 import React from 'react';
 
@@ -66,7 +65,7 @@ function WorkspaceTravelBillingSettlementAccountPage({route}: WorkspaceTravelBil
     const verificationState = getVerificationState();
 
     const eligibleBankAccountsOptions: BankAccountListItem[] = eligibleBankAccounts?.map((bankAccount) => {
-        const bankName = (bankAccount.accountData?.addressName ?? '') as BankName;
+        const bankName = bankAccount.accountData?.addressName ?? '';
         const bankAccountNumber = bankAccount.accountData?.accountNumber ?? '';
         const bankAccountID = bankAccount.accountData?.bankAccountID ?? bankAccount.methodID;
 
@@ -134,10 +133,7 @@ function WorkspaceTravelBillingSettlementAccountPage({route}: WorkspaceTravelBil
                 shouldShowOfflineIndicator={false}
             >
                 <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.SUBMITTER]}>
-                    <HeaderWithBackButton
-                        title={getHeaderTitle()}
-                        onBackButtonPress={() => Navigation.goBack()}
-                    />
+                    <HeaderWithBackButtonAndTitle title={getHeaderTitle()} />
                     <BankAccountVerificationView
                         verificationState={verificationState}
                         onVerifiedButtonPress={() => Navigation.goBack()}

@@ -45,6 +45,7 @@ import {hasHoverSupport} from '@libs/DeviceCapabilities';
 import {getMicroSecondOnyxErrorObject, getMicroSecondOnyxErrorWithTranslationKey, isReceiptError} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
+import {isTransactionShowingScanErrorOnly} from '@libs/MoneyRequestReportUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isGroupPolicyByType} from '@libs/PolicyUtils';
@@ -85,7 +86,7 @@ import {clearAllRelatedReportActionErrors} from '@userActions/ClearReportActionE
 import {cleanUpMoneyRequest} from '@userActions/IOU/DeleteMoneyRequest';
 import {clearReceiptUploadError, replaceReceipt} from '@userActions/IOU/Receipt';
 import {addAttachmentWithComment, navigateToConciergeChatAndDeleteReport, setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
-import {clearError, getLastModifiedExpense, revert} from '@userActions/Transaction';
+import {clearError, getLastFailedModifiedExpense, revert} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -107,6 +108,7 @@ import {Str} from 'expensify-common';
 import mapValues from 'lodash/mapValues';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import HoveredDistanceEReceipt from './HoveredDistanceEReceipt';
 import {isElementHovered, resetButtonHoverState} from './receiptHoverUtils';
@@ -352,7 +354,7 @@ function MoneyRequestReceiptView({
     const doesTransactionHaveReceipt = !!transactionToCheck?.receipt && !isEmptyObject(transactionToCheck?.receipt);
     // Empty state for invoices should be displayed only in WideRHP
     const shouldShowReceiptEmptyState = (isDisplayedInWideRHP || !isInvoice) && !hasReceipt && !!transactionToCheck && !doesTransactionHaveReceipt;
-    const isMarkAsCash = parentReport && currentUserLogin ? isMarkAsCashActionForTransaction(currentUserLogin, parentReport, transactionViolations, policy) : false;
+    const isMarkAsCash = parentReport && currentUserLogin ? isMarkAsCashActionForTransaction(currentUserLogin, currentUserAccountID, parentReport, transactionViolations, policy) : false;
 
     const routeDistanceMeters = transaction?.comment?.customUnit?.routeDistanceMeters;
     const distanceUnit = transaction?.comment?.customUnit?.distanceUnit;
@@ -395,6 +397,7 @@ function MoneyRequestReceiptView({
     const customRulesViolation = transactionViolations?.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_RULES);
 
     const errorsWithoutReportCreation = {
+        ...transaction?.errorFields?.scan,
         ...(transaction?.errorFields?.route ?? transaction?.errorFields?.waypoints ?? transaction?.errors),
         ...parentReportAction?.errors,
     };
@@ -434,6 +437,10 @@ function MoneyRequestReceiptView({
     const hasErrors = !isEmptyObject(errors);
     const showReceiptErrorWithEmptyState = shouldShowReceiptEmptyState && !hasReceipt && hasErrors;
 
+    // The moved expense's receipt scan message is informational: the expense moved fine, only its scan did not start.
+    // Dismissing it clears the scan field like a plain error, so it must not report a creation-failure telemetry event.
+    const isShowingScanErrorOnly = isTransactionShowingScanErrorOnly(transaction) && isEmptyObject(parentReportAction?.errors) && isEmptyObject(reportCreationError);
+
     const retryableReceiptError = Object.values(errors ?? {}).find((error): error is ReceiptError => isReceiptError(error));
     const receiptRetryContext: ReceiptRetryContext | undefined = retryableReceiptError
         ? {
@@ -445,7 +452,6 @@ function MoneyRequestReceiptView({
               policyParams: {policy, policyCategories, policyTagList},
               isVendorMatchingBetaEnabled,
               rules,
-              conciergeReportID,
               isSelfTourViewed: !!isSelfTourViewed,
               isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
               isTrackIntentUser: isTrackOnboardingChoice(introSelected?.choice),
@@ -462,19 +468,25 @@ function MoneyRequestReceiptView({
 
     const canRetryUpload = !!receiptRetryContext && canRetryReceiptUpload(receiptRetryContext);
 
-    const retryReceiptUploadAndClearError = () => {
+    const retryReceiptUploadAndClearError = async () => {
         if (!receiptRetryContext) {
             return;
         }
 
-        retryReceiptUpload({...receiptRetryContext, personalDetailsByLogins: getPersonalDetailsByLogin()}, () =>
-            clearReceiptUploadError({
-                transactionID: transaction?.transactionID,
-                reportID: parentReportAction?.reportID ?? report?.reportID,
-                reportActionID: parentReportAction?.reportActionID,
-                reportIDWithCreationError: report?.reportID,
-            }),
-        ).catch((error: unknown) => Log.alert('[ReceiptRetry] Retry failed unexpectedly', {error}));
+        const personalDetailsByLogins = getPersonalDetailsByLogin();
+        try {
+            const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+            await retryReceiptUpload({...receiptRetryContext, personalDetailsByLogins, conciergeChat}, () =>
+                clearReceiptUploadError({
+                    transactionID: transaction?.transactionID,
+                    reportID: parentReportAction?.reportID ?? report?.reportID,
+                    reportActionID: parentReportAction?.reportActionID,
+                    reportIDWithCreationError: report?.reportID,
+                }),
+            );
+        } catch (error: unknown) {
+            Log.alert('[ReceiptRetry] Retry failed unexpectedly', {error});
+        }
     };
 
     const transactionAndReportActionErrors = {
@@ -484,6 +496,14 @@ function MoneyRequestReceiptView({
 
     const dismissReceiptError = () => {
         if (!report?.reportID) {
+            return;
+        }
+
+        // A skipped scan is not a creation failure, so clear it directly and skip the creation-error tracking below.
+        if (isShowingScanErrorOnly) {
+            if (transaction?.transactionID) {
+                clearError(transaction.transactionID);
+            }
             return;
         }
 
@@ -580,7 +600,7 @@ function MoneyRequestReceiptView({
             return;
         }
         if (!isEmptyObject(transactionAndReportActionErrors)) {
-            revert(transaction, getLastModifiedExpense(report?.reportID));
+            revert(transaction, getLastFailedModifiedExpense(report?.reportID));
         }
         if (!isEmptyObject(errorsWithoutReportCreation)) {
             clearError(transaction.transactionID);
@@ -663,14 +683,15 @@ function MoneyRequestReceiptView({
 
         const file = files.at(0);
 
-        if (!file || !linkedTransactionID) {
+        // The wide RHP picker only runs on web, where picked files are always Files.
+        if (!(file instanceof File) || !linkedTransactionID) {
             return;
         }
-        const source = URL.createObjectURL(file as Blob);
+        const source = URL.createObjectURL(file);
         replaceReceipt({
             isVendorMatchingBetaEnabled,
             transaction,
-            file: file as File,
+            file,
             source,
             transactionPolicy: policy,
             transactionPolicyCategories: policyCategories,
@@ -809,6 +830,7 @@ function MoneyRequestReceiptView({
                                                 filename={receiptURIs?.filename}
                                                 transaction={updatedTransaction ?? transaction}
                                                 enablePreviewModal
+                                                shouldUseCachedMapWhenOffline
                                                 readonly={readonly || !canEditReceipt}
                                                 mergeTransactionID={mergeTransactionID}
                                                 report={report}
@@ -826,6 +848,7 @@ function MoneyRequestReceiptView({
                                     pageCount={receiptPageCount}
                                     isLoading={isReceiptPDFLoading}
                                     onChangePage={(page) => setReceiptPDFPagesState({source: displayedReceiptSource, page, status: 'loaded'})}
+                                    getLabel={(page) => translate('receipt.pageCount', {page, pageCount: receiptPageCount})}
                                 />
                             )}
                             {shouldShowReceiptPageCount && !shouldShowReceiptPageNavigator && (

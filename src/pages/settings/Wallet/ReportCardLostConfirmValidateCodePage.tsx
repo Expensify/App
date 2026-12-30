@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
@@ -74,7 +74,7 @@ function ReportCardLostConfirmValidateCodePage({
                 includeSafeAreaPaddingBottom
                 testID="ReportCardLostConfirmValidateCodePage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.success')}
                     onBackButtonPress={() => Navigation.goBack(newCardDetailsPath, {compareParams: false})}
                 />
@@ -90,7 +90,7 @@ function ReportCardLostConfirmValidateCodePage({
             isLoading={formData?.isLoading}
             title={translate('cardPage.validateCardTitle')}
             descriptionPrimary={translate('cardPage.enterSecurityCode', primaryLogin ?? '')}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REPLACE_CARD, reasonCardID: Number(cardID)})}
+            sendValidateCode={() => requestValidateCodeAction({email: primaryLogin, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REPLACE_CARD, reasonCardID: Number(cardID)})}
             validateError={validateError}
             clearError={() => {
                 if (!physicalCard?.cardID) {

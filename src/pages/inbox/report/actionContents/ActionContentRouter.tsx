@@ -58,7 +58,7 @@ import {
     isTaskAction,
     isTripPreview,
 } from '@libs/ReportActionsUtils';
-import {getMovedActionMessage, isExpenseReport, isInvoiceReport} from '@libs/ReportUtils';
+import {getMovedActionMessage, isExpenseOrBillReport, isInvoiceReport} from '@libs/ReportUtils';
 
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 
@@ -82,6 +82,7 @@ import ChatMessageContent from './ChatMessageContent';
 import ChatTransactionPreview from './ChatTransactionPreview';
 import ConciergeAutoMatchVendorContent from './ConciergeAutoMatchVendorContent';
 import ConfirmWhisperContent from './ConfirmWhisperContent';
+import ExportFailedContent from './ExportFailedContent';
 import FraudAlertContent from './FraudAlertContent';
 import HomeAddressRequiredContent from './HomeAddressRequiredContent';
 import IntegrationMessage from './IntegrationMessage';
@@ -535,7 +536,7 @@ function ActionContentRouter({
         );
     }
     if (isRenamedAction(action)) {
-        return <ReportActionItemBasicMessage message={getRenamedAction(translate, action, isExpenseReport(report))} />;
+        return <ReportActionItemBasicMessage message={getRenamedAction(translate, action, isExpenseOrBillReport(report))} />;
     }
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
         return (
@@ -543,6 +544,15 @@ function ActionContentRouter({
                 action={action}
                 policyID={policyID}
                 originalReport={originalReport}
+            />
+        );
+    }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
+        return (
+            <ExportFailedContent
+                action={action}
+                policyID={actionOwnerReportStable?.policyID}
+                reportID={actionOwnerReportID}
             />
         );
     }

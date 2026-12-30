@@ -1,4 +1,4 @@
-import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import getAddressInputKeys from '@components/DynamicForm/utils/getAddressInputKeys';
 import {getPages} from '@components/DynamicForm/utils/paginate';
@@ -20,17 +20,24 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {WiseVerificationOfPayee} from '@src/types/form/InternationalBankAccountForm';
+import type {Policy} from '@src/types/onyx';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import wiseBankAccountFieldsGB from '../../../../data/wise/wiseBankAccountFieldsGB';
+import createMock from '../../../../utils/createMock';
 import getOnyxValue from '../../../../utils/getOnyxValue';
 import * as TestHelper from '../../../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../../../utils/waitForBatchedUpdatesWithAct';
 
-jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
+jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string, param?: unknown) => (typeof param === 'string' ? `${key} ${param}` : key)})));
+
+// Picking the default workspace needs the user's login and their role on each workspace, so tests set it directly
+let mockDefaultExpensePolicy: Policy | undefined;
+jest.mock('@hooks/useDefaultExpensePolicy', () => () => mockDefaultExpensePolicy);
 // The terms label is HTML, whose renderer needs an engine this screen stack does not provide
 jest.mock('@components/RenderHTML', () => () => null);
 
@@ -62,6 +69,7 @@ const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
 // The flow names its pages by the schema's keys in lower case, so a page opens only under that name
 const FIRST_PAGE_NAME = getPages(wiseBankAccountFieldsGB.schema).at(0)?.key;
+const HOLDER_PAGE_NAME = getPages(wiseBankAccountFieldsGB.schema).at(1)?.key;
 
 /** Mounts the screen right away, as navigation does, without waiting for what Onyx has queued */
 function mountScreen(subPage?: string, backTo?: Route, action?: 'edit') {
@@ -96,6 +104,7 @@ describe('WiseDepositAccountContent', () => {
 
     beforeEach(async () => {
         await Onyx.clear();
+        mockDefaultExpensePolicy = undefined;
         global.fetch = TestHelper.getGlobalFetchMock();
         // The flow moves between its pages by route, which this single screen stack cannot follow
         navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
@@ -137,6 +146,48 @@ describe('WiseDepositAccountContent', () => {
 
         // Then the pick stays, since the server sent nothing new
         expect((await getOnyxValue(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM_DRAFT))?.currency).toBe('USD');
+    });
+
+    it('sends the user to the ABA form when they pick Australia and their default workspace pays with ABA files', async () => {
+        // Given a default workspace that pays via ABA
+        mockDefaultExpensePolicy = createMock<Policy>({id: '1', reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {isForABA: true}}}}});
+        await Onyx.set(ONYXKEYS.COUNTRY, CONST.COUNTRY.AU);
+        await renderScreen();
+
+        // When the user selects Australia as the country
+        fireEvent.press(screen.getByText('common.next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then they get sent to the ABA form
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
+        expect(TestHelper.getFetchMockCalls(READ_COMMANDS.GET_WISE_BANK_ACCOUNT_FIELDS)).toHaveLength(0);
+    });
+
+    it('waits for the workspace details before sending a user who picked Australia on', async () => {
+        // Given a default workspace that pays via ABA, whose details are still loading when the user picks Australia
+        mockDefaultExpensePolicy = createMock<Policy>({id: '1', reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {isForABA: true}}}}});
+        const mockFetch = TestHelper.getGlobalFetchMock();
+        global.fetch = mockFetch;
+        mockFetch.pause();
+        await Onyx.set(ONYXKEYS.COUNTRY, CONST.COUNTRY.AU);
+        await renderScreen();
+
+        // When the user presses Next before the details arrive
+        fireEvent.press(screen.getByText('common.next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then they stay on the country list, since without the details they would land in Wise's form
+        expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
+        expect(TestHelper.getFetchMockCalls(READ_COMMANDS.GET_WISE_BANK_ACCOUNT_FIELDS)).toHaveLength(0);
+
+        // When the details arrive and the user presses Next again
+        await mockFetch.resume();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText('common.next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then they go to the ABA form
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
     });
 
     it('returns to the country list when the URL points at a form page with no form', async () => {
@@ -640,6 +691,208 @@ describe('WiseDepositAccountContent', () => {
         // Then they land on the wallet, as the Corpay flow does, since the purpose page was only a step on the way in
         expect(goBackSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_WALLET);
         goBackSpy.mockRestore();
+    });
+
+    describe("when the bank's name check needs the user's acceptance", () => {
+        const addressKeys = getAddressInputKeys('address');
+        const NAME_ON_ACCOUNT = 'Todd A Clyde';
+        function getCreateRequests() {
+            return TestHelper.getFetchMockCalls(WRITE_COMMANDS.CREATE_WISE_BANK_ACCOUNT).map(([, init]) => (init?.body instanceof FormData ? Object.fromEntries(init.body) : {}));
+        }
+
+        function mockNameCheck(verificationOfPayee: WiseVerificationOfPayee) {
+            global.fetch = TestHelper.getGlobalFetchMock({
+                json: () =>
+                    Promise.resolve(
+                        getCreateRequests().at(-1)?.confirmVerificationOfPayee
+                            ? {jsonCode: 200}
+                            : {jsonCode: 400, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, value: {verificationOfPayee}}]},
+                    ),
+            });
+        }
+
+        async function openConfirmationPage() {
+            await renderScreen(CONST.DYNAMIC_FORM.CONFIRMATION_PAGE_KEY);
+            fireEvent.press(screen.getByRole('checkbox'));
+        }
+
+        async function pressConfirm() {
+            fireEvent.press(screen.getByRole('button', {name: 'common.confirm'}));
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        async function saveHolderPage(accountHolderName?: string) {
+            cleanup();
+            await renderScreen(HOLDER_PAGE_NAME, undefined, 'edit');
+            if (accountHolderName) {
+                fireEvent.changeText(screen.getByLabelText('Account holder full name', {exact: false}), accountHolderName);
+            }
+            await pressConfirm();
+            cleanup();
+            await openConfirmationPage();
+        }
+
+        beforeEach(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, wiseBankAccountFieldsGB);
+            await Onyx.merge(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM_DRAFT, {
+                currency: 'GBP',
+                accountNumber: '12345678',
+                sortCode: '403020',
+                accountHolderName: 'Todd Clyde',
+                [addressKeys.street]: '1 High Street',
+                [addressKeys.city]: 'London',
+                [addressKeys.zipCode]: 'SW1A 1AA',
+                [addressKeys.country]: 'GB',
+            });
+        });
+
+        it('flags the checked answer with the name the bank holds', async () => {
+            // Given a bank that holds the account under another name
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+
+            // When the user confirms
+            await pressConfirm();
+
+            // Then the holder's row shows the bank's name, without the generic failure or a request to fix the form
+            expect(within(screen.getByTestId('accountHolderName')).getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+            expect(screen.queryByText('walletPage.addBankAccountFailure')).not.toBeOnTheScreen();
+            expect(screen.queryByText('common.fixTheErrors')).not.toBeOnTheScreen();
+        });
+
+        it('adds the account when the user confirms the same answers again', async () => {
+            // Given a name check the user may accept
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user confirms again
+            await pressConfirm();
+
+            // Then only the second request accepts the check, and the account is added
+            expect(getCreateRequests()).toHaveLength(2);
+            expect(getCreateRequests().at(0)).not.toHaveProperty('confirmVerificationOfPayee');
+            expect(getCreateRequests().at(1)).toMatchObject({confirmVerificationOfPayee: 'true', inputs: getCreateRequests().at(0)?.inputs});
+            expect(screen.getByText('addPersonalBankAccountPage.bankAccountAddedTitle')).toBeOnTheScreen();
+        });
+
+        it('checks the answers again when the user changes one', async () => {
+            // Given a name check the user may accept
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user fixes the name
+            await saveHolderPage(NAME_ON_ACCOUNT);
+
+            // Then the old result no longer shows
+            expect(screen.queryByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).not.toBeOnTheScreen();
+
+            // And the next Confirm drops it and sends the new answers without accepting anything
+            global.fetch = TestHelper.getGlobalFetchMock();
+            await pressConfirm();
+            expect((await getOnyxValue(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM))?.verificationOfPayee).toBeUndefined();
+            expect(getCreateRequests()).toHaveLength(1);
+            expect(getCreateRequests().at(0)).not.toHaveProperty('confirmVerificationOfPayee');
+            const inputs = getCreateRequests().at(0)?.inputs;
+            expect(typeof inputs === 'string' ? JSON.parse(inputs) : undefined).toMatchObject({accountHolderName: NAME_ON_ACCOUNT});
+        });
+
+        it('keeps the result when the user saves a page without changing it', async () => {
+            // Given a name check the user may accept
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user opens the holder page and saves it as it is
+            await saveHolderPage();
+
+            // Then the row is still flagged, and Confirm accepts the check
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+            await pressConfirm();
+            expect(getCreateRequests().at(1)).toMatchObject({confirmVerificationOfPayee: 'true'});
+        });
+
+        it("shows the name the bank holds on the flagged answer's page while the user fixes it", async () => {
+            // Given a flagged holder name
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user opens the holder page and starts typing another name
+            cleanup();
+            await renderScreen(HOLDER_PAGE_NAME, undefined, 'edit');
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+            fireEvent.changeText(screen.getByLabelText('Account holder full name', {exact: false}), 'Todd A');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bank's name stays under the input, since it is what they are typing towards
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+        });
+
+        it("hides the bank's name on the flagged answer's page once another answer changes", async () => {
+            // Given a flagged holder name
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user changes the sort code, which can mean another account
+            cleanup();
+            await renderScreen(FIRST_PAGE_NAME, undefined, 'edit');
+            fireEvent.changeText(screen.getByLabelText('Sort code', {exact: false}), '403021');
+            await pressConfirm();
+            cleanup();
+            await renderScreen(HOLDER_PAGE_NAME, undefined, 'edit');
+
+            // Then the holder page no longer shows a name the bank gave for the earlier details
+            expect(screen.queryByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).not.toBeOnTheScreen();
+        });
+
+        it('shows the result as the form error when it names no answer', async () => {
+            // Given a result without a field or a name
+            mockNameCheck({status: 'FAILURE', field: '', nameOnAccount: '', canConfirm: true});
+            await openConfirmationPage();
+
+            // When the user confirms
+            await pressConfirm();
+
+            // Then the message replaces the generic failure above Confirm, and no row is flagged
+            expect(screen.getByText('addPersonalBankAccount.nameCheckUnmatched')).toBeOnTheScreen();
+            expect(within(screen.getByTestId('accountHolderName')).queryByText('addPersonalBankAccount.nameCheckUnmatched')).not.toBeOnTheScreen();
+            expect(screen.queryByText('walletPage.addBankAccountFailure')).not.toBeOnTheScreen();
+        });
+
+        it('does not accept a result the user may not confirm', async () => {
+            // Given a name check the user has to fix
+            mockNameCheck({status: 'FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: false});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user confirms again
+            await pressConfirm();
+
+            // Then the row stays flagged and nothing is accepted
+            expect(getCreateRequests()).toHaveLength(2);
+            expect(getCreateRequests().at(1)).not.toHaveProperty('confirmVerificationOfPayee');
+            expect(screen.getByText(`addPersonalBankAccount.nameCheckMismatch ${NAME_ON_ACCOUNT}`)).toBeOnTheScreen();
+        });
+
+        it('drops the result when the user leaves the flow', async () => {
+            // Given a flagged row
+            const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            mockNameCheck({status: 'PARTIAL_FAILURE', field: 'accountHolderName', nameOnAccount: NAME_ON_ACCOUNT, canConfirm: true});
+            await openConfirmationPage();
+            await pressConfirm();
+
+            // When the user adds the account and continues
+            await pressConfirm();
+            fireEvent.press(screen.getByText('common.continue'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing of the check is left for the next account
+            expect((await getOnyxValue(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM))?.verificationOfPayee).toBeUndefined();
+            goBackSpy.mockRestore();
+        });
     });
 
     it('asks for the Terms of Service before it sends the bank account', async () => {

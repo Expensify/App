@@ -1,4 +1,4 @@
-/** Maps oxlint's finding names to ESLint rule IDs: the package's toEslintRuleID plus the App's hosted rules and `rc`. */
+/** Maps oxlint's finding names to ESLint rule IDs: the package's toEslintRuleID plus the App's hosted rules. */
 import {toEslintRuleID} from 'eslint-config-expensify/oxlint/utils';
 
 import {APP_HOSTED_RULE_IDS_BY_NAME} from './appHostedRules.mjs';
@@ -9,7 +9,7 @@ import {APP_HOSTED_RULE_IDS_BY_NAME} from './appHostedRules.mjs';
  * @returns {string}
  */
 function oxlintCodeToESLintRuleID(code) {
-    return toEslintRuleID(code, {hostedRules: APP_HOSTED_RULE_IDS_BY_NAME, pluginPrefixes: {rc: 'react-hooks'}});
+    return toEslintRuleID(code, {hostedRules: APP_HOSTED_RULE_IDS_BY_NAME});
 }
 
 export default oxlintCodeToESLintRuleID;

@@ -15,6 +15,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
+import Onyx from 'react-native-onyx';
 
 import useAllTransactionViolations from './useAllTransactionViolations';
 import {useCurrencyListActions} from './useCurrencyList';
@@ -24,7 +26,6 @@ import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {usePersonalDetail} from './usePersonalDetails';
-import useReportTransactions from './useReportTransactions';
 
 type UseUpdateTransactionTaxRateParams = {
     /** ID of the expense being written to, and of the draft a not-yet-created expense lives in */
@@ -51,7 +52,7 @@ type UseUpdateTransactionTaxRateResult = {
      * Writes the picked tax rate, and the tax amount it works out to on the expense's amount, to whichever of the three
      * stores backs the expense. `shouldClearTax` clears the tax instead, for a rate the workspace no longer has.
      */
-    updateTaxRate: (taxes: TaxRatesOption, shouldClearTax?: boolean) => void;
+    updateTaxRate: (taxes: TaxRatesOption, shouldClearTax?: boolean) => Promise<void>;
 };
 
 /**
@@ -67,27 +68,32 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
 
     const policyID = policy?.id;
 
-    const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(policyID)}`);
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const parentReportTransactions = useReportTransactions(parentReport?.reportID);
-    const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const allTransactionViolations = useAllTransactionViolations(transactionID);
 
-    const currentTransaction = isEditingSplit && !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : transaction;
+    const updateTaxRate = async (taxes: TaxRatesOption, shouldClearTax?: boolean) => {
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot, and reads the live transactions and violations the next step is checked against
+        const [splitDraftTransaction, policyCategories, policyTags, reportPolicyTags, introSelected, rules, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
+            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(policyID)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.RULE,
+            `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+        ]);
+        const currentTransaction = isEditingSplit && !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : transaction;
 
-    const updateTaxRate = (taxes: TaxRatesOption, shouldClearTax?: boolean) => {
         const updateTaxRateParams = {
             translate,
             isVendorMatchingBetaEnabled: isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING),
             transactionID,
             transactionThreadReport: report,
             parentReport,
-            iouReportTransactions: parentReportTransactions,
+            iouReportTransactions: getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID),
             iouReportOwnerLogin,
             taxCode: '',
             taxValue: '',
@@ -101,11 +107,12 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
             isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
             delegateAccountID,
             reportPolicyTags,
-            isTrackIntentUser,
+            isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             violations: allTransactionViolations,
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            parentReportNameValuePairs,
         };
 
         if (shouldClearTax && isEditingSplit) {

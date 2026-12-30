@@ -1,6 +1,8 @@
 import type {SearchQueryJSON} from '@components/Search/types';
 import SearchFiltersSkeleton from '@components/Skeletons/SearchFiltersSkeleton';
 
+import useExpenseTableEditMode from '@hooks/useExpenseTableEditMode';
+
 import React from 'react';
 
 import type {UseSearchFiltersBarResult} from './useSearchFiltersBar';
@@ -38,6 +40,7 @@ function SearchFiltersBarWideContent({hasErrors, shouldShowFiltersBarLoading, fi
 
 function SearchFiltersBarWide({queryJSON}: SearchFiltersBarWideProps) {
     const {filters, hasErrors, shouldShowFiltersBarLoading, canReset, canSave, resetFilters} = useSearchFiltersBar(queryJSON);
+    const {isActive: isTableEditActive} = useExpenseTableEditMode();
 
     return (
         <>
@@ -47,8 +50,9 @@ function SearchFiltersBarWide({queryJSON}: SearchFiltersBarWideProps) {
                 filters={filters}
             />
             <SearchFiltersActionButtons
-                canReset={canReset}
-                canSave={canSave}
+                // Edit mode's toolbar only offers Discard and Save, so a second Save for the search would be confusing.
+                canReset={canReset && !isTableEditActive}
+                canSave={canSave && !isTableEditActive}
                 resetFilters={resetFilters}
             />
         </>

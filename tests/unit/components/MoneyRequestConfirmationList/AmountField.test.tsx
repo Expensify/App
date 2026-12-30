@@ -1,9 +1,10 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import type AmountCurrencyPickerButton from '@components/AmountActionButtons/AmountCurrencyPickerButton';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import AmountField from '@components/MoneyRequestConfirmationList/sections/AmountField';
 import ExpenseFormLayoutContext from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
-import type {NumberWithSymbolFormProps} from '@components/NumberWithSymbolForm';
 
 import {setMoneyRequestAmount, setMoneyRequestCurrency, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 
@@ -16,40 +17,28 @@ import type {IOURequestType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
+import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
 import React, {createRef} from 'react';
+
+type AmountCurrencyPickerButtonProps = React.ComponentProps<typeof AmountCurrencyPickerButton>;
 
 const mockFocusAmountInput = jest.fn();
 let mockIsScreenFocused = true;
 let mockCanUseTouchScreen = true;
 let mockCurrentRouteName: string | undefined;
 let mockOnScreenBlur: (() => void) | undefined;
-let mockCurrencyButtonRef: NumberWithSymbolFormProps['currencyButtonRef'];
+let mockCurrencyButtonRef: AmountCurrencyPickerButtonProps['ref'];
 let mockIsAmountInputReadOnly: boolean | undefined;
 let mockLauncherRef: React.ComponentProps<typeof IOURequestStepCurrencyModal>['launcherRef'];
 let mockOnyxValues: Record<string, unknown> = {};
-jest.mock('@components/NumberWithSymbolForm', () => {
+jest.mock('@components/AmountFormField', () => {
     const {Pressable, Text} =
         jest.requireActual<Record<'Pressable' | 'Text', React.ComponentType<{children?: React.ReactNode; onPress?: () => void; accessibilityRole?: 'button'}>>>('react-native');
     const {useImperativeHandle} = jest.requireActual<typeof React>('react');
-    return ({
-        onInputChange,
-        errorText,
-        currencyButtonRef,
-        readOnly,
-        ref,
-    }: {
-        onInputChange: (amount: string) => void;
-        errorText?: string;
-        currencyButtonRef?: NumberWithSymbolFormProps['currencyButtonRef'];
-        readOnly?: boolean;
-        ref?: React.Ref<{focus: () => void}>;
-    }) => {
-        useImperativeHandle(ref, () => ({focus: mockFocusAmountInput}));
-        mockCurrencyButtonRef = currencyButtonRef;
-        mockIsAmountInputReadOnly = readOnly;
-        return (
+    const AmountFormFieldMock = Object.assign(
+        ({onInputChange, errorText, children}: {onInputChange: (amount: string) => void; errorText?: string; children?: React.ReactNode}) => (
             <>
                 {!!errorText && <Text>{errorText}</Text>}
                 <Pressable
@@ -76,9 +65,44 @@ jest.mock('@components/NumberWithSymbolForm', () => {
                 >
                     <Text>Clear amount</Text>
                 </Pressable>
+                {children}
             </>
-        );
-    };
+        ),
+        {
+            Input: ({ref, readOnly, onFocus, children}: {ref?: React.Ref<{focus: () => void}>; readOnly?: boolean; onFocus?: () => void; children?: React.ReactNode}) => {
+                useImperativeHandle(ref, () => ({focus: mockFocusAmountInput}));
+                mockIsAmountInputReadOnly = readOnly;
+                return (
+                    <>
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={onFocus}
+                        >
+                            <Text>Focus amount</Text>
+                        </Pressable>
+                        {children}
+                    </>
+                );
+            },
+            SignFlipButton: () => <Text>Flip sign</Text>,
+            CurrencyPickerButton: ({ref, onPress}: {ref?: AmountCurrencyPickerButtonProps['ref']; onPress?: () => void}) => {
+                mockCurrencyButtonRef = ref;
+                return (
+                    <Pressable
+                        accessibilityRole="button"
+                        onPress={onPress}
+                    >
+                        <Text>Pick currency</Text>
+                    </Pressable>
+                );
+            },
+        },
+    );
+    return {__esModule: true, default: AmountFormFieldMock};
+});
+jest.mock('@components/MoneyRequestConfirmationList/sections/AutomaticFieldHint', () => {
+    const {Text} = jest.requireActual<Record<'Text', React.ComponentType<{children?: React.ReactNode}>>>('react-native');
+    return () => <Text>Automatic hint</Text>;
 });
 jest.mock('@pages/iou/request/step/IOURequestStepCurrencyModal', () => {
     const {Pressable, Text} =
@@ -166,7 +190,7 @@ jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
     setDraftHasUserEdits: jest.fn(),
     clearMoneyRequestAmount: jest.fn(),
 }));
-jest.mock('@userActions/IOU/Split', () => ({setDraftSplitTransaction: jest.fn()}));
+jest.mock('@userActions/IOU/Split', () => ({setDraftSplitTransaction: jest.fn(), updateSplitSharesForNewTotal: jest.fn()}));
 
 const amountFieldProps: React.ComponentProps<typeof AmountField> = {
     amount: 0,
@@ -476,6 +500,53 @@ describe('AmountField currency picker focus return', () => {
     });
 });
 
+describe('AmountField trailing accessories', () => {
+    beforeEach(() => {
+        mockTransactionSlice = {transactionID: '1', amount: 0, currency: 'USD', isAmountMissing: false};
+    });
+
+    it('shows the Automatic hint instead of the buttons while SmartScan is still filling the amount in', () => {
+        // Given a scan expense whose amount the user has not touched, so SmartScan is still the one filling it in
+        // When the amount field renders
+        render(
+            <ConfirmationFieldsProvider
+                transactionID="1"
+                reportID="2"
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+                canEnterScanFieldsManually
+            >
+                <AmountField {...amountFieldProps} />
+            </ConfirmationFieldsProvider>,
+        );
+
+        // Then the hint takes the right-hand side alone, since the hint and the buttons share that space
+        expect(screen.getByText('Automatic hint')).toBeOnTheScreen();
+        expect(screen.queryByText('Flip sign')).not.toBeOnTheScreen();
+        expect(screen.queryByText('Pick currency')).not.toBeOnTheScreen();
+    });
+
+    it('shows the flip and currency buttons instead of the hint on a manual expense', () => {
+        // Given a manual expense, where nothing is left for SmartScan to fill in
+        // When the amount field renders
+        render(
+            <ConfirmationFieldsProvider
+                transactionID="1"
+                reportID="2"
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+            >
+                <AmountField {...amountFieldProps} />
+            </ConfirmationFieldsProvider>,
+        );
+
+        // Then the buttons take the right-hand side and the hint is gone
+        expect(screen.getByText('Flip sign')).toBeOnTheScreen();
+        expect(screen.getByText('Pick currency')).toBeOnTheScreen();
+        expect(screen.queryByText('Automatic hint')).not.toBeOnTheScreen();
+    });
+});
+
 describe('AmountField while the receipt is scanning', () => {
     beforeEach(() => {
         mockTransactionSlice = {transactionID: '1', amount: 0, currency: 'USD', isAmountMissing: false, isAmountSet: true, isScanning: true};
@@ -556,12 +627,13 @@ describe('AmountField while the receipt is scanning', () => {
     ])('shows the amount error a blocked save revealed on the %s of a split edited while its receipt is scanning', (_layout, shouldUseDropdownRows) => {
         // Given a split being edited whose receipt is still scanning, so its amount is a read-only row, and whose save was blocked by its $0 amount
         const fieldViewRefs = {
-            amount: createRef<View>(),
-            merchant: createRef<View>(),
-            description: createRef<View>(),
-            date: createRef<View>(),
-            taxAmount: createRef<View>(),
-            attendees: createRef<View>(),
+            destination: createRef<ComponentRef<typeof View>>(),
+            amount: createRef<ComponentRef<typeof View>>(),
+            merchant: createRef<ComponentRef<typeof View>>(),
+            description: createRef<ComponentRef<typeof View>>(),
+            date: createRef<ComponentRef<typeof View>>(),
+            taxAmount: createRef<ComponentRef<typeof View>>(),
+            attendees: createRef<ComponentRef<typeof View>>(),
         };
 
         // When the field renders
@@ -697,5 +769,53 @@ describe('AmountField while the discard prompt shows', () => {
 
         // Then the prompt keeps the input from taking the focus iOS restores after a cancelled back swipe
         expect(mockIsAmountInputReadOnly).toBe(isDiscardModalVisible);
+    });
+});
+
+describe('AmountField active field', () => {
+    const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
+
+    beforeEach(() => {
+        onActiveFieldChange.mockClear();
+        mockOnyxValues = {};
+        mockTransactionSlice = {transactionID: '1', amount: 0, currency: 'USD', isAmountMissing: false, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL};
+    });
+
+    function renderManualAmountField() {
+        render(
+            <ConfirmationFieldsProvider
+                transactionID="1"
+                reportID="2"
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+                onActiveFieldChange={onActiveFieldChange}
+            >
+                <AmountField {...amountFieldProps} />
+            </ConfirmationFieldsProvider>,
+        );
+    }
+
+    it('reports the amount input when the user focuses it, so cancelling the discard prompt can put the cursor back there', () => {
+        // Given a new manual expense with its amount input
+        renderManualAmountField();
+
+        // When the user focuses the amount
+        fireEvent.press(screen.getByText('Focus amount'));
+
+        // Then the screen gets the ref of the amount input
+        expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
+        expect(onActiveFieldChange.mock.lastCall?.at(0)?.current).toEqual(expect.objectContaining({focus: mockFocusAmountInput}));
+    });
+
+    it('reports that the user left the amount when they open the currency picker', () => {
+        // Given a new manual expense where the user was typing an amount
+        renderManualAmountField();
+        fireEvent.press(screen.getByText('Focus amount'));
+
+        // When the user opens the currency picker
+        fireEvent.press(screen.getByText('Pick currency'));
+
+        // Then the screen hears the user moved on, so cancelling the discard prompt after the picker doesn't open the keyboard again
+        expect(onActiveFieldChange).toHaveBeenLastCalledWith();
     });
 });

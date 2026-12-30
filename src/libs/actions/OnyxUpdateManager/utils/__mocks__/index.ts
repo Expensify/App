@@ -2,13 +2,19 @@ import type {AnyDeferredUpdatesDictionary, AnyDetectGapAndSplitResult} from '@li
 
 import createProxyForObject from '@src/utils/createProxyForObject';
 
-import type {applyUpdates as applyUpdatesType, detectGapsAndSplit as detectGapsAndSplitType, validateAndApplyDeferredUpdates as validateAndApplyDeferredUpdatesType} from '..';
+import type {
+    applyUpdates as applyUpdatesType,
+    detectGapsAndSplit as detectGapsAndSplitType,
+    isFetchQueuedBehindStagedWrites as isFetchQueuedBehindStagedWritesType,
+    validateAndApplyDeferredUpdates as validateAndApplyDeferredUpdatesType,
+} from '..';
 
 import {applyUpdates} from './applyUpdates';
 
 type OnyxUpdateManagerUtilsModule = {
     applyUpdates: typeof applyUpdatesType;
     detectGapsAndSplit: typeof detectGapsAndSplitType;
+    isFetchQueuedBehindStagedWrites: typeof isFetchQueuedBehindStagedWritesType;
     validateAndApplyDeferredUpdates: typeof validateAndApplyDeferredUpdatesType;
 };
 
@@ -20,7 +26,7 @@ type OnyxUpdateManagerUtilsMockValues = {
 
 type OnyxUpdateManagerUtilsMock = typeof UtilsImplementation & {
     detectGapsAndSplit: jest.Mock<Promise<AnyDetectGapAndSplitResult>, [updates: AnyDeferredUpdatesDictionary, clientLastUpdateID?: number]>;
-    validateAndApplyDeferredUpdates: jest.Mock<Promise<void>, [clientLastUpdateID?: number]>;
+    validateAndApplyDeferredUpdates: jest.Mock<Promise<AnyDeferredUpdatesDictionary | undefined>, [clientLastUpdateID?: number]>;
     mockValues: OnyxUpdateManagerUtilsMockValues;
 };
 
@@ -30,6 +36,7 @@ const mockValues: OnyxUpdateManagerUtilsMockValues = {
 const mockValuesProxy = createProxyForObject(mockValues);
 
 const detectGapsAndSplit = jest.fn(UtilsImplementation.detectGapsAndSplit);
+const {isFetchQueuedBehindStagedWrites} = UtilsImplementation;
 
 const validateAndApplyDeferredUpdates = jest.fn((clientLastUpdateID?: number) => {
     if (mockValuesProxy.beforeValidateAndApplyDeferredUpdates === undefined) {
@@ -39,5 +46,5 @@ const validateAndApplyDeferredUpdates = jest.fn((clientLastUpdateID?: number) =>
     return mockValuesProxy.beforeValidateAndApplyDeferredUpdates(clientLastUpdateID).then(() => UtilsImplementation.validateAndApplyDeferredUpdates(clientLastUpdateID));
 });
 
-export {applyUpdates, detectGapsAndSplit, validateAndApplyDeferredUpdates, mockValuesProxy as mockValues};
+export {applyUpdates, detectGapsAndSplit, isFetchQueuedBehindStagedWrites, validateAndApplyDeferredUpdates, mockValuesProxy as mockValues};
 export type {OnyxUpdateManagerUtilsMock};

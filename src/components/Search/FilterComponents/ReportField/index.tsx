@@ -4,6 +4,7 @@ import MenuItem from '@components/MenuItem';
 import ScrollView from '@components/ScrollView';
 import DateFilterBase from '@components/Search/FilterComponents/DateFilterBase';
 import type {DateFilterBaseHandle} from '@components/Search/FilterComponents/DateFilterBase';
+import RangeDateInputs from '@components/Search/FilterComponents/RangeDateInputs';
 import type {ReportFieldDateKey, ReportFieldTextKey} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
@@ -24,7 +25,6 @@ import type {Policy, PolicyReportField} from '@src/types/onyx';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useImperativeHandle, useRef, useState} from 'react';
@@ -83,13 +83,7 @@ function getFilterKey(fieldName: string) {
 
 function SelectedReportField({ref, field, value: initialValue, footer, shouldUseScrollView, onError}: SelectedReportFieldProps) {
     const [value, setValue] = useState(initialValue);
-    const fieldType = field.type as Exclude<ValueOf<typeof CONST.REPORT_FIELD_TYPES>, typeof CONST.REPORT_FIELD_TYPES.FORMULA | typeof CONST.REPORT_FIELD_TYPES.DATE>;
     const filterKey = getFilterKey(field.name);
-
-    const UpdateReportFieldComponent = {
-        [CONST.REPORT_FIELD_TYPES.LIST]: ReportFieldList,
-        [CONST.REPORT_FIELD_TYPES.TEXT]: ReportFieldText,
-    }[fieldType];
 
     useImperativeHandle(ref, () => ({
         getValue: () => {
@@ -102,17 +96,33 @@ function SelectedReportField({ref, field, value: initialValue, footer, shouldUse
         applySelectedFieldAndGoBack: () => {},
     }));
 
-    return (
-        <UpdateReportFieldComponent
-            filterKey={filterKey}
-            field={field}
-            value={value}
-            footer={footer}
-            shouldUseScrollView={shouldUseScrollView}
-            onChange={setValue}
-            onError={onError}
-        />
-    );
+    if (field.type === CONST.REPORT_FIELD_TYPES.LIST) {
+        return (
+            <ReportFieldList
+                field={field}
+                value={value}
+                footer={footer}
+                onChange={setValue}
+            />
+        );
+    }
+
+    if (field.type === CONST.REPORT_FIELD_TYPES.TEXT) {
+        return (
+            <ReportFieldText
+                filterKey={filterKey}
+                field={field}
+                value={value}
+                footer={footer}
+                shouldUseScrollView={shouldUseScrollView}
+                onChange={setValue}
+                onError={onError}
+            />
+        );
+    }
+
+    // Date fields are handled by SelectedDateReportField and formula fields are filtered out by createAllPolicyReportFieldsSelector.
+    return null;
 }
 
 function SelectedDateReportField({ref, field, value: initialValue, selectedDateModifier, hasFeed, onDateModifierSelected}: SelectedDateReportFieldProps) {
@@ -174,6 +184,7 @@ function SelectedDateReportField({ref, field, value: initialValue, selectedDateM
                 presets={getDatePresets(filterKey, hasFeed)}
                 onSubmit={() => {}}
                 shouldShowActionButtons={false}
+                RangePicker={RangeDateInputs}
             />
         </>
     );

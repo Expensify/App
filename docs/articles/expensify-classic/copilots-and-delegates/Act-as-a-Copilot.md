@@ -64,7 +64,7 @@ When acting as a Copilot:
 
 **Note:** If a Copilot performs billable activity in your account, both the Copilot and the account owner count as active members.
 
-[Learn about billable activity and how active members are defined](/articles/expensify-classic/expensify-billing/Receipt-Breakdown#billable-activity).
+[Learn about billable activity and how active members are defined](/articles/expensify-classic/expensify-billing/Learn-About-Billing-Terms-and-Definitions#what-member-terms-mean).
     
 # FAQ
 

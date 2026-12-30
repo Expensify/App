@@ -10,7 +10,7 @@ import * as WorkflowUtils from '@libs/WorkflowUtils';
 import CONST from '@src/CONST';
 import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Domain, Policy, Rule} from '@src/types/onyx';
+import type {Domain, Policy, PolicyDataLoadingState, Rule} from '@src/types/onyx';
 import type {CustomUnit} from '@src/types/onyx/Policy';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
 
@@ -44,6 +44,11 @@ function createCustomUnitErrorFixture(customUnitError: string): CustomUnitErrorM
 
 function createPolicyCollectionDataSet(policy: Policy) {
     return toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [policy], (item) => item.id);
+}
+
+/** Marks the policies' full member lists as loaded, so an approver missing from them counts as removed. */
+function createMembersLoadedDataSet(policyIDs: string[]): Record<`${typeof ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${string}`, PolicyDataLoadingState> {
+    return Object.fromEntries(policyIDs.map((policyID) => [`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${policyID}`, {hasOnceLoaded: true}]));
 }
 
 function createNonMemberApproverPolicy(policyID: string) {
@@ -340,8 +345,8 @@ describe('usePolicyIndicatorChecks', () => {
             expect(result.current.indicatorPolicyID).toBe(WORKSPACE.policyID);
         });
 
-        it('returns HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER when a member submits to someone no longer on the workspace', async () => {
-            // Given an advanced-approval workspace the admin can edit, where a member still submits to a removed approver
+        it('defers HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER until the workspace members have loaded', async () => {
+            // Given an advanced-approval workspace summary cannot establish whether an absent approver was removed
             await act(async () => {
                 await Onyx.clear();
                 await Onyx.multiSet({
@@ -366,9 +371,16 @@ describe('usePolicyIndicatorChecks', () => {
                 await waitForBatchedUpdatesWithAct();
             });
 
-            // When the policy indicator checks run
+            // When the policy indicator checks run before the member request finishes
             const {result} = renderHook(() => usePolicyIndicatorChecks());
             await waitForBatchedUpdatesWithAct();
+            expect(result.current.policyErrorStatus).toBeUndefined();
+
+            // When the full member list loads and the approver really is absent
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${WORKSPACE.policyID}`, {hasOnceLoaded: true});
+                await waitForBatchedUpdatesWithAct();
+            });
 
             // Then the Workspaces tab gets the red dot for that workspace, matching the flagged card on its Workflows page
             expect(result.current.policyErrorStatus).toBe(CONST.INDICATOR_STATUS.HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER);
@@ -382,6 +394,7 @@ describe('usePolicyIndicatorChecks', () => {
                 await Onyx.multiSet({
                     [ONYXKEYS.SESSION]: {email: userID},
                     ...toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [createNonMemberApproverPolicy('1'), createNonMemberApproverPolicy('2')], (item) => item.id),
+                    ...createMembersLoadedDataSet(['1', '2']),
                 } satisfies OnyxMultiSetInput);
                 await waitForBatchedUpdatesWithAct();
             });
@@ -402,6 +415,7 @@ describe('usePolicyIndicatorChecks', () => {
                 await Onyx.multiSet({
                     [ONYXKEYS.SESSION]: {email: userID},
                     ...createPolicyCollectionDataSet(createNonMemberApproverPolicy(WORKSPACE.policyID)),
+                    ...createMembersLoadedDataSet([WORKSPACE.policyID]),
                 } satisfies OnyxMultiSetInput);
                 await waitForBatchedUpdatesWithAct();
             });
@@ -426,6 +440,7 @@ describe('usePolicyIndicatorChecks', () => {
                 await Onyx.multiSet({
                     [ONYXKEYS.SESSION]: {email: userID},
                     ...createPolicyCollectionDataSet(createNonMemberApproverPolicy(WORKSPACE.policyID)),
+                    ...createMembersLoadedDataSet([WORKSPACE.policyID]),
                 } satisfies OnyxMultiSetInput);
                 await waitForBatchedUpdatesWithAct();
             });
@@ -460,6 +475,7 @@ describe('usePolicyIndicatorChecks', () => {
                     [ONYXKEYS.SESSION]: {email: userID},
                     [ONYXKEYS.BETAS]: [CONST.BETAS.MULTIPLE_APPROVERS],
                     ...toCollectionDataSet(ONYXKEYS.COLLECTION.POLICY, [createRulesOnlyPolicy('1'), createRulesOnlyPolicy('2')], (item) => item.id),
+                    ...createMembersLoadedDataSet(['1', '2']),
                     ...createApprovalWorkflowRuleDataSet('1', otherUserID, userID),
                     ...createApprovalWorkflowRuleDataSet('2', otherUserID, 'removed@example.com'),
                 } satisfies OnyxMultiSetInput);
@@ -966,6 +982,96 @@ describe('usePolicyIndicatorChecks', () => {
 
             expect(result.current.policyErrorStatus).toBe(CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS);
             expect(result.current.indicatorPolicyID).toBe(SECOND_WORKSPACE.policyID);
+        });
+    });
+
+    describe('policy updates', () => {
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${WORKSPACE.policyID}` as const;
+
+        async function setWorkspace(policy: Partial<Policy>) {
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {email: userID},
+                    ...createPolicyCollectionDataSet(
+                        createMock<Policy>({
+                            id: WORKSPACE.policyID,
+                            name: WORKSPACE.policyName,
+                            owner: userID,
+                            role: 'admin',
+                            policyAccountID: WORKSPACE.policyAccountID,
+                            ...policy,
+                        }),
+                    ),
+                    [ONYXKEYS.CARD_LIST]: {
+                        card1: {
+                            bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE,
+                            fundID: String(WORKSPACE.policyAccountID),
+                            lastScrapeResult: 403,
+                        },
+                    },
+                } satisfies OnyxMultiSetInput);
+                await waitForBatchedUpdatesWithAct();
+            });
+        }
+
+        function renderCountingHook() {
+            const renders = {count: 0};
+            const {result} = renderHook(() => {
+                renders.count++;
+                return usePolicyIndicatorChecks();
+            });
+            return {result, renders};
+        }
+
+        it('does not render again when a policy field none of the checks read changes', async () => {
+            // Given a workspace the user is only a member of, so its card feed errors don't light the Workspaces tab
+            await setWorkspace({role: CONST.POLICY.ROLE.USER});
+            const {result, renders} = renderCountingHook();
+            await waitForBatchedUpdatesWithAct();
+            const rendersBeforeUpdate = renders.count;
+
+            // When the workspace is renamed, as any unrelated policy update does
+            await act(async () => {
+                await Onyx.merge(policyKey, {name: 'Renamed workspace'});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the hook doesn't render, so the tab bar that reads it doesn't either
+            expect(renders.count).toBe(rendersBeforeUpdate);
+            expect(result.current.policyErrorStatus).toBeUndefined();
+        });
+
+        it.each([
+            {
+                case: 'an admin workspace gets an error',
+                // Not linked to the broken card feed, so only the new error can light the indicator
+                initial: {role: CONST.POLICY.ROLE.ADMIN, policyAccountID: WORKSPACE.policyAccountID + 1},
+                update: {errors: {policyError: 'Something went wrong'}},
+                expectedStatus: CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS,
+            },
+            {
+                case: 'the user becomes an admin of a workspace with card feed errors',
+                initial: {role: CONST.POLICY.ROLE.USER},
+                update: {role: CONST.POLICY.ROLE.ADMIN},
+                expectedStatus: CONST.INDICATOR_STATUS.HAS_POLICY_ADMIN_CARD_FEED_ERRORS,
+            },
+        ])('reports the workspace when $case', async ({initial, update, expectedStatus}) => {
+            // Given a workspace with no indicator showing
+            await setWorkspace(initial);
+            const {result} = renderCountingHook();
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.policyErrorStatus).toBeUndefined();
+
+            // When the workspace changes in a way one of the checks reads
+            await act(async () => {
+                await Onyx.merge(policyKey, update);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the indicator shows and leads to that workspace
+            expect(result.current.policyErrorStatus).toBe(expectedStatus);
+            expect(result.current.indicatorPolicyID).toBe(WORKSPACE.policyID);
         });
     });
 });

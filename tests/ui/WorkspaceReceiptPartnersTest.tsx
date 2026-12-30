@@ -244,6 +244,35 @@ describe('WorkspaceReceiptPartners', () => {
         expect(screen.getByText(TestHelper.translateLocal('workspace.receiptPartners.uber.manageInvites'))).toBeOnTheScreen();
     });
 
+    it('shows the invite button for an employee whose Uber status is unknown', async () => {
+        await TestHelper.signInWithTestUser();
+
+        // Given a workspace whose only employee has an Uber status the app does not know
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+                ...basePolicy,
+                receiptPartners: {
+                    ...basePolicy.receiptPartners,
+                    uber: {
+                        ...basePolicy.receiptPartners.uber,
+                        employees: {[EMPLOYEE_EMAIL]: {status: 'UNKNOWN_STATUS'}},
+                    },
+                },
+                employeeList: {[EMPLOYEE_EMAIL]: basePolicy.employeeList[EMPLOYEE_EMAIL]},
+            });
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, employeePersonalDetails);
+        });
+
+        // When the manage invites page is opened
+        renderEditInvitePage({policyID, integration: UBER_INTEGRATION});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the employee is treated as not invited, so the row offers the invite button instead of a status badge
+        await waitFor(() => {
+            expect(screen.getAllByText(TestHelper.translateLocal('workspace.receiptPartners.uber.status.invite')).length).toBeGreaterThan(0);
+        });
+    });
+
     it('renders the change billing account page', async () => {
         await TestHelper.signInWithTestUser();
 

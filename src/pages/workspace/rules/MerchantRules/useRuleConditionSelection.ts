@@ -21,13 +21,21 @@ type RuleConditionSelection = {
  *
  * `toggleAll` takes the values rather than reading them, because the pickers apply it to what the search has
  * left visible rather than to the whole list.
+ *
+ * `resolveValue` is for a field whose values can be renamed while the picker is open, such as a tax rate. The
+ * selection is read through it on every render, so a renamed value stays selected on the row it now belongs to
+ * rather than leaving a stale row selected beside a cleared one for the same thing.
  */
-function useRuleConditionSelection(draftValues: string[]): RuleConditionSelection {
-    const [selectedValues, setSelectedValues] = useState<string[]>(draftValues);
-    const initialSelectedValues = useInitialSelection(draftValues, {resetOnFocus: true});
+function useRuleConditionSelection(draftValues: string[], resolveValue?: (value: string) => string): RuleConditionSelection {
+    const resolve = resolveValue ?? ((value: string) => value);
+    const [storedValues, setStoredValues] = useState<string[]>(draftValues);
+
+    const selectedValues = Array.from(new Set(storedValues.map(resolve)));
+    const initialStoredValues = useInitialSelection(draftValues, {resetOnFocus: true});
+    const initialSelectedValues = Array.from(new Set(initialStoredValues.map(resolve)));
 
     const toggleValue = (value: string) => {
-        setSelectedValues((previous) => (previous.includes(value) ? previous.filter((selected) => selected !== value) : [...previous, value]));
+        setStoredValues((previous) => (previous.some((stored) => resolve(stored) === value) ? previous.filter((stored) => resolve(stored) !== value) : [...previous, value]));
     };
 
     const toggleAll = (visibleValues: string[]) => {
@@ -35,11 +43,11 @@ function useRuleConditionSelection(draftValues: string[]): RuleConditionSelectio
 
         if (areAllSelected) {
             const visibleSet = new Set(visibleValues);
-            setSelectedValues((previous) => previous.filter((value) => !visibleSet.has(value)));
+            setStoredValues((previous) => previous.filter((stored) => !visibleSet.has(resolve(stored))));
             return;
         }
 
-        setSelectedValues((previous) => Array.from(new Set([...previous, ...visibleValues])));
+        setStoredValues((previous) => [...previous, ...visibleValues]);
     };
 
     return {selectedValues, initialSelectedValues, toggleValue, toggleAll};

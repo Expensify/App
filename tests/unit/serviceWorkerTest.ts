@@ -1,10 +1,14 @@
 /** Regression coverage for navigation freshness and the worker's coherent offline fallback. */
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
-import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
+import {createAppOnlyNavigationPaths, SHARED_NAVIGATION_PATHS, SIGN_OUT_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 
 import CONST from '@src/CONST';
 
 import createMock from '../utils/createMock';
+
+// A build define that jest.config.js sets for tests, so its name follows the build's define convention
+// eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle
+declare const __ROUTE_FIRST_SEGMENTS__: string[];
 
 type NavigationOptions = {
     networkTimeoutSeconds?: number;
@@ -78,7 +82,7 @@ const OTHER_HOST = 'new.expensify.com';
 // The worker builds one network strategy for each kind of page navigation, in this order
 const NETWORK_HANDLES = [mockUpgradeNavigation, mockSharedUpgradeNavigation, mockSharedNavigation];
 
-let realLocation: Location;
+let realURL: string;
 let realFetch: typeof fetch;
 let realAddEventListener: typeof globalThis.addEventListener;
 
@@ -87,11 +91,7 @@ function startWorker(hostname: string) {
     jest.clearAllMocks();
     mockRegistrationOrder.length = 0;
     mockRegisteredMatchers.length = 0;
-    Object.defineProperty(window, 'location', {
-        value: {hostname},
-        writable: true,
-        configurable: true,
-    });
+    setDocumentURL(`https://${hostname}/`);
     jest.isolateModules(() => {
         jest.requireActual('../../web/service-worker');
     });
@@ -200,7 +200,7 @@ describe('service worker navigation', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        realLocation = window.location;
+        realURL = window.location.href;
         for (const handle of NETWORK_HANDLES) {
             handle.mockReset();
             handle.mockResolvedValue(createMock<Response>({type: 'basic'}));
@@ -221,11 +221,7 @@ describe('service worker navigation', () => {
     afterEach(() => {
         jest.clearAllTimers();
         jest.useRealTimers();
-        Object.defineProperty(window, 'location', {
-            value: realLocation,
-            writable: true,
-            configurable: true,
-        });
+        setDocumentURL(realURL);
         Reflect.deleteProperty(globalThis, 'caches');
         Reflect.deleteProperty(globalThis, 'cookieStore');
     });
@@ -444,7 +440,7 @@ describe('service worker navigation', () => {
             // Then each kind of navigation has its own route, and all of them come before cache-first routes
             expect(mockRegistrationOrder).toEqual(['route', 'route', 'route', 'precache', 'route']);
             expect(getNavigationRoute(0).options.allowlist).toEqual(SIGN_OUT_NAVIGATION_PATHS);
-            expect(getNavigationRoute(1).options.allowlist).toEqual(APP_ONLY_NAVIGATION_PATHS);
+            expect(getNavigationRoute(1).options.allowlist).toEqual(createAppOnlyNavigationPaths(__ROUTE_FIRST_SEGMENTS__));
             expect(getNavigationRoute(2).options.allowlist).toEqual(SHARED_NAVIGATION_PATHS);
 
             // And precache does not answer /index with /index.html, so a Classic /index reaches the server

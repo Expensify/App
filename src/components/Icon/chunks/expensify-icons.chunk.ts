@@ -30,6 +30,7 @@ import Bill from '@assets/images/bill.svg';
 import Binoculars from '@assets/images/binoculars.svg';
 import boltSlash from '@assets/images/bolt-slash.svg';
 import Bolt from '@assets/images/bolt.svg';
+import Book from '@assets/images/book.svg';
 import Bookmark from '@assets/images/bookmark.svg';
 import Bot from '@assets/images/bot.svg';
 import Box from '@assets/images/box.svg';
@@ -147,6 +148,7 @@ import CertiniaSquare from '@assets/images/integrationicons/certinia-icon-square
 import ChatGPTSquare from '@assets/images/integrationicons/chatgpt-icon-square.svg';
 import CircleSlash from '@assets/images/integrationicons/circle-slash.svg';
 import ClaudeSquare from '@assets/images/integrationicons/claude-icon-square.svg';
+import CountSquare from '@assets/images/integrationicons/count-icon-square.svg';
 import CursorSquare from '@assets/images/integrationicons/cursor-icon-square.svg';
 import Delta from '@assets/images/integrationicons/delta.svg';
 import DigitsSquare from '@assets/images/integrationicons/digits-icon-square.svg';
@@ -165,6 +167,7 @@ import IntuitSquare from '@assets/images/integrationicons/intuit-icon-square.svg
 import Kayak from '@assets/images/integrationicons/kayak.svg';
 import Lyft from '@assets/images/integrationicons/lyft.svg';
 import MCPSquare from '@assets/images/integrationicons/mcp-icon-square.svg';
+import MicrosoftCopilotSquare from '@assets/images/integrationicons/microsoft-copilot-icon-square.svg';
 import MicrosoftDynamicsSquare from '@assets/images/integrationicons/microsoft-dynamics-icon-square.svg';
 import NetSuiteSquare from '@assets/images/integrationicons/netsuite-icon-square.svg';
 import OdooSquare from '@assets/images/integrationicons/odoo-icon-square.svg';
@@ -309,6 +312,7 @@ import VolumeHigh from '@assets/images/volume-high.svg';
 import VolumeLow from '@assets/images/volume-low.svg';
 import Wallet from '@assets/images/wallet.svg';
 import Workflows from '@assets/images/workflows.svg';
+import WorkspaceCopy from '@assets/images/workspace-copy.svg';
 import Workspace from '@assets/images/workspace-default-avatar.svg';
 import Wrench from '@assets/images/wrench.svg';
 import Clear from '@assets/images/x-circle.svg';
@@ -322,6 +326,8 @@ import MapCurrentLocationPuck from '@components/MapView/Icons/MapCurrentLocation
 import MapStartWaypoint from '@components/MapView/Icons/MapStartWaypoint';
 import MapStopWaypoint from '@components/MapView/Icons/MapStopWaypoint';
 import MapWaypoint from '@components/MapView/Icons/MapWaypoint';
+
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {SvgProps} from 'react-native-svg';
 
@@ -352,6 +358,7 @@ const Expensicons = {
     Bell,
     Binoculars,
     Bolt,
+    Book,
     Bot,
     Box,
     Briefcase,
@@ -568,6 +575,7 @@ const Expensicons = {
     Wallet,
     Workflows,
     Workspace,
+    WorkspaceCopy,
     Wrench,
     XeroSquare,
     GustoSquare,
@@ -577,6 +585,7 @@ const Expensicons = {
     GmailSquare,
     GrokSquare,
     MCPSquare,
+    MicrosoftCopilotSquare,
     IntacctSquare: SageIntacctSquare,
     AdvancedApprovalsSquare,
     Zoom,
@@ -647,6 +656,7 @@ const Expensicons = {
     CampfireSquare,
     ZohoBooksSquare,
     DigitsSquare,
+    CountSquare,
 };
 
 // Create the ExpensifyIcons object from the imported Expensicons
@@ -665,7 +675,7 @@ function getExpensifyIcon(iconName: ExpensifyIconName): React.FC<SvgProps> {
  * Get all available ExpensifyIcon names
  * @returns Array of available icon names
  */
-const AVAILABLE_EXPENSIFY_ICONS = Object.keys(ExpensifyIcons);
+const AVAILABLE_EXPENSIFY_ICONS = ObjectUtils.typedKeys(ExpensifyIcons);
 
 /**
  * Type representing all available ExpensifyIcon names

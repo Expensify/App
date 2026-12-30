@@ -14,7 +14,6 @@ import {getLeaveWorkspaceConfirmationPrompt} from '@libs/WorkspacesSettingsUtils
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {displayNameSelector} from '@src/selectors/PersonalDetails';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useEffect, useRef} from 'react';
 
@@ -38,12 +37,10 @@ function LeaveWorkspaceFlow({policyID, onDismiss, onLeave}: LeaveWorkspaceFlowPr
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const [policy, policyResult] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const ownerAccountID = policy?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const [policyOwnerDisplayName = ''] = usePersonalDetail(ownerAccountID, displayNameSelector);
     const isApproverOfOutstandingReports = useIsApproverOfOutstandingPolicyReports(policyID);
-
-    const isLoadingData = isLoadingOnyxValue(policyResult);
 
     // The global confirmation can outlive this flow, but its parent callbacks must not run after unmount.
     const isMountedRef = useRef(false);
@@ -54,20 +51,15 @@ function LeaveWorkspaceFlow({policyID, onDismiss, onLeave}: LeaveWorkspaceFlowPr
         };
     }, []);
 
-    // Closes the row popover (if still open) and shows the confirmation modal once the policy entry has loaded.
-    const hasStartedRef = useRef(false);
+    // Closes the row popover (if still open) and shows the confirmation modal once, when the flow mounts.
     useEffect(() => {
-        if (hasStartedRef.current || isLoadingData) {
-            return;
-        }
-        hasStartedRef.current = true;
-
         close(() => {
             const userLogin = currentUserPersonalDetails.login ?? '';
             const prompt = getLeaveWorkspaceConfirmationPrompt(policy, userLogin, policyOwnerDisplayName ?? '', translate, isApproverOfOutstandingReports);
             if (policy?.achAccount?.reimburser === userLogin) {
                 showConfirmModal({
                     title: policy?.name ? translate('common.leaveWorkspaceTitle', policy.name) : translate('common.leaveWorkspace'),
+                    numberOfTitleLines: 0,
                     prompt,
                     confirmText: translate('common.buttonConfirm'),
                     buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
@@ -83,6 +75,7 @@ function LeaveWorkspaceFlow({policyID, onDismiss, onLeave}: LeaveWorkspaceFlowPr
 
             showConfirmModal({
                 title: policy?.name ? translate('common.leaveWorkspaceTitle', policy.name) : translate('common.leaveWorkspace'),
+                numberOfTitleLines: 0,
                 prompt,
                 confirmText: translate('common.leave'),
                 cancelText: translate('common.cancel'),
@@ -99,7 +92,8 @@ function LeaveWorkspaceFlow({policyID, onDismiss, onLeave}: LeaveWorkspaceFlowPr
                 }
             });
         });
-    });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- run only on mount, re-running would reopen the modal
+    }, []);
 
     return null;
 }

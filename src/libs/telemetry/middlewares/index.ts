@@ -1,4 +1,4 @@
-import type {EventHint, Log, SpanJSON, TransactionEvent} from '@sentry/core';
+import type {EventHint, Log, Metric, SpanJSON, TransactionEvent} from '@sentry/core';
 
 import attachGlobalSpanAttributes from './attachGlobalSpanAttributes';
 import attachInpCategory from './attachInpCategory';
@@ -7,12 +7,15 @@ import copyTagsToChildSpans from './copyTagsToChildSpans';
 import emailDomainFilter from './emailDomainFilter';
 import httpClientCancelledFilter from './httpClientCancelledFilter';
 import maxDurationFilter from './maxDurationFilter';
+import metricUserFilter from './metricUserFilter';
 import onyxDerivedComputeDurationFilter from './onyxDerivedComputeDurationFilter';
 import onyxLogFilter from './onyxLogFilter';
+import redactSpanURLCredentials from './redactSpanURLCredentials';
 
 type TelemetryBeforeSend = (event: TransactionEvent, hint: EventHint) => TransactionEvent | null | Promise<TransactionEvent | null>;
 type TelemetryBeforeSendLog = (log: Log) => Log | null;
 type TelemetryBeforeSendSpan = (span: SpanJSON) => SpanJSON;
+type TelemetryBeforeSendMetric = (metric: Metric) => Metric | null;
 
 const middlewares: TelemetryBeforeSend[] = [
     emailDomainFilter,
@@ -24,7 +27,8 @@ const middlewares: TelemetryBeforeSend[] = [
     attachGlobalSpanAttributes,
 ];
 const logMiddlewares: TelemetryBeforeSendLog[] = [onyxLogFilter];
-const spanMiddlewares: TelemetryBeforeSendSpan[] = [attachInpCategory];
+const spanMiddlewares: TelemetryBeforeSendSpan[] = [attachInpCategory, redactSpanURLCredentials];
+const metricMiddlewares: TelemetryBeforeSendMetric[] = [metricUserFilter];
 
 function processBeforeSendTransactions(event: TransactionEvent, hint: EventHint): Promise<TransactionEvent | null> {
     return middlewares.reduce(
@@ -48,9 +52,18 @@ function processBeforeSendLogs(log: Log): Log | null {
     }, log);
 }
 
+function processBeforeSendMetric(metric: Metric): Metric | null {
+    return metricMiddlewares.reduce<Metric | null>((acc, middleware) => {
+        if (acc == null) {
+            return null;
+        }
+        return middleware(acc);
+    }, metric);
+}
+
 function processBeforeSendSpan(span: SpanJSON): SpanJSON {
     return spanMiddlewares.reduce((acc, middleware) => middleware(acc), span);
 }
 
 export type {TelemetryBeforeSend, TelemetryBeforeSendSpan};
-export {processBeforeSendTransactions, processBeforeSendLogs, processBeforeSendSpan};
+export {processBeforeSendTransactions, processBeforeSendLogs, processBeforeSendSpan, processBeforeSendMetric};
