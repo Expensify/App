@@ -73,7 +73,7 @@ Learn more about [dependent and independent multi-level Tags](/articles/new-expe
 
 On Draft and Outstanding reports, you can edit: 
 
- - Amount (cash expenses only)
+ - Amount (cash expenses only, not including per diem expenses)
  - Description
  - Merchant
  - Date
