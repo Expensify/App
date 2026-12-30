@@ -112,7 +112,7 @@ function ScrollAwayHeaderContainer({isEnabled, header, children, ref}: ScrollAwa
     const forwardedScrollSampleRef = useRef<ScrollSample | undefined>(undefined);
 
     // A context value. Because of the React Compiler we don't need to memoize it manually: it only closes over refs.
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const registerListScroller = (scroller: SearchListScroller) => {
         listScrollerRef.current = scroller;
         return () => {
