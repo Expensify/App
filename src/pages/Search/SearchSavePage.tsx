@@ -21,6 +21,7 @@ import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -200,8 +201,10 @@ function SearchSavePage() {
     const {currentDefaultSearchQueryFilterKeys, currentSearchQueryJSON, currentSearchKey} = useSearchQueryContext();
     const activeSavedSearch = useActiveSavedSearch();
     const {currentSearchResults} = useSearchResultsContext();
+    const {isBetaEnabled} = usePermissions();
     const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
-    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms) : undefined;
+    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
+    const queryError = currentSearchQueryJSON ? getSearchQueryError(currentSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms, isBillPayBetaEnabled) : undefined;
     const canSave = !!currentSearchQueryJSON && !queryError;
 
     const onSaveSearch = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.SEARCH_SAVE_FORM>) => {
@@ -269,7 +272,7 @@ function SearchSavePage() {
                     // The applied filters and display settings are listed under the name, so the name keeps the default growth limit instead of filling the panel.
                     autoGrowSingleLine
                     // Without a label the growing input has no top padding, so its first line would touch the border.
-                    textInputContainerStyles={[styles.pt3]}
+                    textInputContainerStyles={[styles.textInputMultilineContainer]}
                 />
                 {!!queryError && (
                     <Text

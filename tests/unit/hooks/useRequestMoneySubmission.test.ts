@@ -128,6 +128,21 @@ describe('useRequestMoneySubmission', () => {
         expect(mockCommitRequestMoney).toHaveBeenCalledWith(mockPlanRequestMoney.mock.results.at(0)?.value, writeBarrier);
     });
 
+    it('gives every expense of one submit the same flag scope, and the next submit its own', async () => {
+        // Given two expenses confirmed together
+        const transactions = [buildTransaction({transactionID: 'batch-1'}), buildTransaction({transactionID: 'batch-2'})];
+
+        // When they are submitted, then submitted again
+        await submit(buildParams({transactions}), false);
+        await submit(buildParams({transactions}), false);
+
+        // Then the two expenses of a submit share a scope, so the second one isn't highlighted because of the first, and nothing carries over to the next submit
+        const [firstScope, secondScope, nextSubmitScope] = mockPlanRequestMoney.mock.calls.map(([params]) => params.newTransactionFlagScope);
+        expect(firstScope).toBeInstanceOf(Map);
+        expect(secondScope).toBe(firstScope);
+        expect(nextSubmitScope).not.toBe(firstScope);
+    });
+
     describe('receipt state on a Scan the user filled in', () => {
         function buildScanParams(transactionOverrides: Partial<Transaction>, cachedReceiptState: Receipt['state']) {
             const transaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN, ...transactionOverrides});

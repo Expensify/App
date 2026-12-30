@@ -4,20 +4,11 @@ import type {FeatureTrainingActionsValue, FeatureTrainingStateValue} from './typ
 
 const defaultState: FeatureTrainingStateValue = {
     willShowAgain: true,
-    shouldShowLoadingImmediatelyOnPress: undefined,
-    isCarousel: false,
-    currentPage: undefined,
-    pageCount: undefined,
-    isLastPage: undefined,
-    contentMinHeight: undefined,
 };
 
 const defaultActions: FeatureTrainingActionsValue = {
     toggleWillShowAgain: () => {},
     handleConfirm: () => {},
-    handleClose: () => {},
-    advance: undefined,
-    goBack: undefined,
 };
 
 const FeatureTrainingStateContext = createContext<FeatureTrainingStateValue>(defaultState);
