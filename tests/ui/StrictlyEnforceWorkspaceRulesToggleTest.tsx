@@ -152,4 +152,23 @@ describe('StrictlyEnforceWorkspaceRulesToggle', () => {
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
+
+    it('does not lock the toggle when the preferred workspace setting is off', async () => {
+        // Given a group that still stores an Instant submit workspace but has the preferred workspace setting off
+        await seedGroup({...group, enableRestrictedPrimaryPolicy: false});
+        await seedPreferredPolicy(CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT);
+
+        // When the toggle renders
+        const {unmount} = renderToggle();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it is not locked, since a stored workspace does not apply to the group while the setting is off
+        await waitFor(() => {
+            expect(screen.getByRole(CONST.ROLE.SWITCH)).toBeOnTheScreen();
+        });
+        expect(screen.getByRole(CONST.ROLE.SWITCH).props.accessibilityLabel).not.toContain(getLockedSuffix());
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
 });
