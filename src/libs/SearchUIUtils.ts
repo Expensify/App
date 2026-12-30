@@ -96,6 +96,7 @@ import type {
     SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
+    SearchReport,
     SearchResultDataType,
     SearchTagGroup,
     SearchTask,
@@ -181,6 +182,7 @@ import {
     getIOUActionForReportID,
     getIOUReportIDFromReportActionPreview,
     getOriginalMessage,
+    isActionOfType,
     isCreatedAction,
     isDeletedAction,
     isExportedToIntegrationAction,
@@ -204,6 +206,7 @@ import {
     findSelfDMReportID,
     generateReportID,
     getIcons,
+    getLastApprovalResetTime,
     getMoneyRequestSpendBreakdown,
     getPendingDeleteMemberAccountIDs,
     getPersonalDetailsForAccountID,
@@ -233,6 +236,7 @@ import {
     isOpenReport,
     isPayOptional,
     isProcessingReport,
+    isReportActionSaved,
     isSettled,
     isWorkspaceEligibleForReportChange,
     shouldReportShowSubscript,
@@ -3044,12 +3048,12 @@ function findActionByCreated(
 
 /**
  * Returns the earliest APPROVED/FORWARDED action between the snapshot-derived one and the given report actions,
- * ignoring approvals that precede the latest unapprove/retract/reopen — those belong to a reversed approval cycle.
+ * ignoring approvals that precede the latest approval reset — those belong to a reversed approval cycle.
  */
 function getFirstApprovedAction(snapshotApprovedAction: OnyxTypes.ReportAction | undefined, actions: OnyxTypes.ReportAction[]): OnyxTypes.ReportAction | undefined {
-    const latestReversal = findActionByCreated(actions, [CONST.REPORT.ACTIONS.TYPE.UNAPPROVED, CONST.REPORT.ACTIONS.TYPE.RETRACTED, CONST.REPORT.ACTIONS.TYPE.REOPENED], 'latest');
-    const seed = snapshotApprovedAction && (!latestReversal || snapshotApprovedAction.created > latestReversal.created) ? snapshotApprovedAction : undefined;
-    const candidates = latestReversal ? actions.filter((action) => action.created > latestReversal.created) : actions;
+    const lastResetTime = getLastApprovalResetTime(actions);
+    const seed = snapshotApprovedAction && snapshotApprovedAction.created > lastResetTime ? snapshotApprovedAction : undefined;
+    const candidates = actions.filter((action) => action.created > lastResetTime);
     return findActionByCreated(candidates, [CONST.REPORT.ACTIONS.TYPE.APPROVED, CONST.REPORT.ACTIONS.TYPE.FORWARDED], 'earliest', seed);
 }
 
@@ -3169,6 +3173,92 @@ function getApprovedDate(reportItem: OnyxTypes.Report, actions: OnyxTypes.Report
     // workflow (report still Processing) doesn't get a premature date.
     const actionApproved = reportItem.statusNum === CONST.REPORT.STATUS_NUM.APPROVED ? (findActionByCreated(actions, [CONST.REPORT.ACTIONS.TYPE.APPROVED], 'latest')?.created ?? '') : '';
     return reportApproved >= actionApproved ? reportApproved : actionApproved;
+}
+
+type ApprovalActionName = typeof CONST.REPORT.ACTIONS.TYPE.APPROVED | typeof CONST.REPORT.ACTIONS.TYPE.FORWARDED | typeof CONST.REPORT.ACTIONS.TYPE.CLOSED;
+
+/**
+ * Whether the action approved the report. Final approvals on workspaces where approving is optional are recorded as CLOSED.
+ */
+function isApprovalAction(action: OnyxTypes.ReportAction): action is OnyxTypes.ReportAction<ApprovalActionName> {
+    return (
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.APPROVED) || isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.FORWARDED) || isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CLOSED)
+    );
+}
+
+/**
+ * Returns how a single approval counts: as automatic when no person made it, as self when the submitter made it, or as
+ * independent when anyone else did.
+ */
+function getApprovalTypeOfAction(action: OnyxTypes.ReportAction<ApprovalActionName>, submitterAccountID: number | undefined): ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> {
+    const {automaticAction, isAgentAction, agentZeroRequestID} = getOriginalMessage(action) ?? {};
+    if (automaticAction) {
+        return CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC;
+    }
+    // An agent approves for the member it acts for, so only an agent acting for the submitter counts as the submitter.
+    if (isAgentAction || agentZeroRequestID) {
+        return (action.adminAccountID ?? action.actorAccountID) === submitterAccountID ? CONST.SEARCH.APPROVAL_TYPE.SELF : CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC;
+    }
+    // A copilot or an admin acting in another member's account approves as that member, but is the person who approved.
+    const approverAccountID = action.delegateAccountID ?? action.adminAccountID ?? action.actorAccountID;
+    return approverAccountID === submitterAccountID ? CONST.SEARCH.APPROVAL_TYPE.SELF : CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT;
+}
+
+/**
+ * Returns the report's approval type, or null when it has no approvals since it was last submitted. The server's value is
+ * only as recent as the last search, so newer approvals are added to it, and it no longer counts once the report was
+ * submitted again or its approvals were reversed.
+ */
+function getApprovalType(
+    reportItem: OnyxTypes.Report,
+    snapshotApprovalType: SearchReport['approvalType'],
+    snapshotApprovedAction: OnyxTypes.ReportAction | undefined,
+    actions: OnyxTypes.ReportAction[],
+): SearchReport['approvalType'] {
+    if (reportItem.statusNum === CONST.REPORT.STATUS_NUM.OPEN) {
+        return null;
+    }
+    const savedActions = actions.filter(isReportActionSaved);
+    const submitted = reportItem.submitted ?? '';
+    // The submitted date has no milliseconds, so actions are compared to it by the second.
+    const getCreatedSecond = (action: OnyxTypes.ReportAction) => action.created.slice(0, CONST.DATE.FNS_DATE_TIME_FORMAT_STRING.length);
+    const latestReset = findActionByCreated(
+        savedActions,
+        [
+            CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+            CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED,
+            CONST.REPORT.ACTIONS.TYPE.UNAPPROVED,
+            CONST.REPORT.ACTIONS.TYPE.REJECTED,
+            CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER,
+            CONST.REPORT.ACTIONS.TYPE.RETRACTED,
+            CONST.REPORT.ACTIONS.TYPE.REOPENED,
+        ],
+        'latest',
+    );
+    const isResetAfterSubmitted = !!latestReset && getCreatedSecond(latestReset) > submitted;
+    const approvalsStart = isResetAfterSubmitted ? latestReset.created : submitted;
+    // The App may not have loaded an approval the server returned, and one newer than the reset means the search ran after it.
+    const isServerValueCurrent = !isResetAfterSubmitted || (!!snapshotApprovedAction && snapshotApprovedAction.created > latestReset.created);
+
+    const approvalTypes = new Set<SearchReport['approvalType']>(isServerValueCurrent ? [snapshotApprovalType] : []);
+    for (const action of savedActions) {
+        if (!isApprovalAction(action) || action.created < approvalsStart) {
+            continue;
+        }
+        // Closing a draft submits it in the same second, so the submitter closing it then isn't an approval.
+        if (action.actionName === CONST.REPORT.ACTIONS.TYPE.CLOSED && action.actorAccountID === reportItem.ownerAccountID && getCreatedSecond(action) === submitted) {
+            continue;
+        }
+        // Old copilot approvals only name the copilot's email, so their type is left to the server's value.
+        if (getOriginalMessage(action)?.delegate && !action.delegateAccountID) {
+            continue;
+        }
+        approvalTypes.add(getApprovalTypeOfAction(action, reportItem.ownerAccountID));
+    }
+
+    // One independent approval makes the whole report independent, and one by the submitter outweighs automatic ones.
+    const {INDEPENDENT, SELF, AUTOMATIC} = CONST.SEARCH.APPROVAL_TYPE;
+    return [INDEPENDENT, SELF, AUTOMATIC].find((approvalType) => approvalTypes.has(approvalType)) ?? null;
 }
 
 /**
@@ -3313,7 +3403,7 @@ function getReportSections({
                 const formattedPaidStatus = getReportStatusTooltipTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
                 const {approvalChange} = data[key];
                 const formattedApprovalChange = approvalChange?.map((change) => translate(`search.filters.approvalChange.${change}`)).join(', ') ?? '';
-                const {approvalType} = data[key];
+                const approvalType = getApprovalType(reportItem, data[key].approvalType, firstApprovedActionByReportID.get(reportItem.reportID), actions);
                 const formattedApprovalType = approvalType ? translate(`search.filters.approvalType.${approvalType}`) : '';
                 const policy = getPolicyFromKey(data, reportItem);
 
@@ -3367,6 +3457,7 @@ function getReportSections({
                     formattedStatus,
                     formattedPaidStatus,
                     formattedApprovalChange,
+                    approvalType,
                     formattedApprovalType,
                     transactions,
                     shouldShowStatusAsPending,

@@ -1244,6 +1244,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedStatus: 'Draft',
         formattedPaidStatus: '',
         formattedApprovalChange: '',
+        approvalType: null,
         formattedApprovalType: '',
         formattedTo: '',
         from: {
@@ -1389,6 +1390,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedStatus: 'Outstanding',
         formattedPaidStatus: '',
         formattedApprovalChange: '',
+        approvalType: null,
         formattedApprovalType: '',
         formattedTo: 'Admin',
         from: {
@@ -1539,6 +1541,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedStatus: 'Outstanding',
         formattedPaidStatus: '',
         formattedApprovalChange: '',
+        approvalType: null,
         formattedApprovalType: '',
         formattedTo: 'Approver',
         hasVisibleViolations: false,
@@ -1773,6 +1776,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedStatus: 'Draft',
         formattedPaidStatus: '',
         formattedApprovalChange: '',
+        approvalType: null,
         formattedApprovalType: '',
         formattedTo: '',
         from: {
@@ -9107,6 +9111,152 @@ describe('SearchUIUtils', () => {
                 expect(item?.firstApproverAccountID).toBe(approverAccountID);
                 expect(item?.formattedFirstApprover).toBeTruthy();
             });
+
+            describe('approval type from live report actions', () => {
+                const submittedAt = '2024-12-20 08:00:00';
+                const {SUBMITTED, APPROVED, FORWARDED, CLOSED, UNAPPROVED, REJECTED} = CONST.REPORT.ACTIONS.TYPE;
+                const {INDEPENDENT, SELF, AUTOMATIC} = CONST.SEARCH.APPROVAL_TYPE;
+
+                function getApprovalTypeCell(
+                    snapshotApprovalType: ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> | null,
+                    actions: Array<Record<string, unknown>>,
+                    {statusNum = CONST.REPORT.STATUS_NUM.APPROVED, snapshotActions = {}}: {statusNum?: number; snapshotActions?: Record<string, unknown>} = {},
+                ) {
+                    const report = {
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        ownerAccountID: submitterAccountID,
+                        submitted: submittedAt,
+                        statusNum,
+                        approvalType: snapshotApprovalType,
+                    };
+                    const data = makeReportFilterTestData(report, {}, {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: snapshotActions});
+                    const reportActions = {
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: actions.map((action, index) => ({
+                            reportActionID: String(index),
+                            created: `2024-12-21 0${index}:00:00.000`,
+                            ...action,
+                        })),
+                    };
+                    const [sections] = callGetReportSections(data, {reportActions});
+                    return sections.find((section) => section.keyForList === rptFilterReportID)?.formattedApprovalType;
+                }
+
+                it.each([
+                    ['another member approving', null, {actionName: APPROVED, actorAccountID: approverAccountID}, 'Independent'],
+                    ['another member approving one step', null, {actionName: FORWARDED, actorAccountID: approverAccountID}, 'Independent'],
+                    ['another member giving a final approval recorded as closed', null, {actionName: CLOSED, actorAccountID: approverAccountID}, 'Independent'],
+                    ['the submitter approving', null, {actionName: APPROVED, actorAccountID: submitterAccountID}, 'Self'],
+                    ['the submitter approving as a copilot', null, {actionName: APPROVED, actorAccountID: approverAccountID, delegateAccountID: submitterAccountID}, 'Self'],
+                    ['an automatic approval', null, {actionName: APPROVED, actorAccountID: approverAccountID, originalMessage: {automaticAction: true}}, 'Automatic'],
+                    ['an agent approving for the approver', null, {actionName: APPROVED, actorAccountID: approverAccountID, originalMessage: {isAgentAction: true}}, 'Automatic'],
+                    ['an agent approving for the submitter', null, {actionName: APPROVED, actorAccountID: submitterAccountID, originalMessage: {agentZeroRequestID: 'request'}}, 'Self'],
+                    ['another member approving after a self-approval the server returned', SELF, {actionName: APPROVED, actorAccountID: approverAccountID}, 'Independent'],
+                    ['the submitter approving after an independent approval the server returned', INDEPENDENT, {actionName: APPROVED, actorAccountID: submitterAccountID}, 'Independent'],
+                ])('should count %s after the search', (_description, snapshotApprovalType, action, expected) => {
+                    // Given a report whose search results are older than the approval
+                    // When the expense report sections are built from the old search results and the live actions
+                    const approvalType = getApprovalTypeCell(snapshotApprovalType, [action]);
+
+                    // Then the cell shows the type with the new approval counted, without a new search
+                    expect(approvalType).toBe(expected);
+                });
+
+                it.each([
+                    ['unapproved', [{actionName: UNAPPROVED}], ''],
+                    ['rejected', [{actionName: REJECTED}], ''],
+                    ['submitted again', [{actionName: SUBMITTED}], ''],
+                    ['unapproved and approved again automatically', [{actionName: UNAPPROVED}, {actionName: APPROVED, originalMessage: {automaticAction: true}}], 'Automatic'],
+                ])('should drop the approvals from before the report was %s', (_description, actions, expected) => {
+                    // Given a report the server returned as independent, whose approval is also in the live actions
+                    const approval = {actionName: APPROVED, actorAccountID: approverAccountID, created: '2024-12-20 09:00:00.000'};
+
+                    // When the expense report sections are built after its approvals were reversed
+                    const approvalType = getApprovalTypeCell(INDEPENDENT, [approval, ...actions]);
+
+                    // Then only the approvals made since then count
+                    expect(approvalType).toBe(expected);
+                });
+
+                it("should keep the server's type when the App only has the submission it is based on", () => {
+                    // Given an independently approved report whose approval was never loaded into the live actions
+                    // When the expense report sections are built with only the submission in the live actions
+                    const approvalType = getApprovalTypeCell(INDEPENDENT, [{actionName: SUBMITTED, created: `${submittedAt}.250`}]);
+
+                    // Then the cell keeps the type, because the server already knew about that submission
+                    expect(approvalType).toBe('Independent');
+                });
+
+                it("should keep the server's type when it returned an approval newer than the reset the App has", () => {
+                    // Given a report the App knows was unapproved, and a later approval that only the search returned
+                    const approval = {reportActionID: 'approval', actionName: APPROVED, actorAccountID: approverAccountID, created: '2024-12-22 08:00:00.000'};
+
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(INDEPENDENT, [{actionName: UNAPPROVED}], {snapshotActions: {approval}});
+
+                    // Then the cell keeps the type, because the search ran after the report was unapproved
+                    expect(approvalType).toBe('Independent');
+                });
+
+                it("should keep the server's type for an old approval that only names the copilot's email", () => {
+                    // Given a report the submitter approved as another member's copilot, before the copilot's account ID was recorded
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(SELF, [{actionName: APPROVED, actorAccountID: approverAccountID, originalMessage: {delegate: 'copilot@test.com'}}]);
+
+                    // Then the cell keeps the type, because the App can't tell that the copilot was the submitter
+                    expect(approvalType).toBe('Self');
+                });
+
+                it('should not count an approval that failed', () => {
+                    // Given a report without approvals, and an approval that failed and still shows its error in the report
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(null, [{actionName: APPROVED, actorAccountID: approverAccountID, errors: {error: 'Unexpected error'}}]);
+
+                    // Then the cell stays blank, because the report wasn't approved
+                    expect(approvalType).toBe('');
+                });
+
+                it('should not count the submitter closing their own draft', () => {
+                    // Given a draft its submitter closed, which also submitted it in the same second
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(null, [{actionName: CLOSED, actorAccountID: submitterAccountID, created: `${submittedAt}.250`}], {
+                        statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+                    });
+
+                    // Then the cell stays blank, because nobody approved the report
+                    expect(approvalType).toBe('');
+                });
+
+                it('should be blank for a draft', () => {
+                    // Given a report the server returned as automatically approved, which is a draft again
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(AUTOMATIC, [], {statusNum: CONST.REPORT.STATUS_NUM.OPEN});
+
+                    // Then the cell is blank, because a draft has no approvals
+                    expect(approvalType).toBe('');
+                });
+            });
+
+            it.each([CONST.REPORT.ACTIONS.TYPE.SUBMITTED, CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT])(
+                'should leave firstApprover/firstApproved blank when a live %s action follows the approval',
+                (actionName) => {
+                    // Given a report whose first step was approved before its approvals were reset
+                    const data = makeReportFilterTestData({type: CONST.REPORT.TYPE.EXPENSE, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+                    const reportActions = {
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: [
+                            {reportActionID: 'forwarded', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, actorAccountID: approverAccountID, created: '2024-12-20 08:00:00'},
+                            {reportActionID: 'reset', actionName, actorAccountID: approverAccountID, created: '2024-12-21 10:00:00'},
+                        ],
+                    };
+
+                    // When the expense report sections are built from the live actions
+                    const [sections] = callGetReportSections(data, {reportActions});
+
+                    // Then the earlier approval doesn't show, because the server doesn't count it either
+                    const item = sections.find((section) => section.keyForList === rptFilterReportID);
+                    expect(item?.firstApproved).toBe('');
+                    expect(item?.formattedFirstApprover).toBe('');
+                },
+            );
 
             it('should keep the earliest approval when both the snapshot and live actions have one', () => {
                 const snapshotApprovedAt = '2024-12-20 08:00:00';
