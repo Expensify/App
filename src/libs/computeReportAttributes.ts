@@ -46,6 +46,7 @@ import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from './PolicyUtils';
 import {getLinkedTransactionID, getOriginalMessage, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
 import {isActionOfType} from './ReportActionTypeGuards';
+import {isThread} from './ReportTypeAndStatus';
 import {
     generateIsEmptyReport,
     generateReportAttributes,
@@ -60,7 +61,6 @@ import {
     isPolicyExpenseChat,
     isProcessingReport,
     isSupportTicket,
-    isThread,
     isTripRoom,
     getPendingDeleteMemberAccountIDs,
     isValidReport,
