@@ -120,6 +120,10 @@ function useReportActionsListRenderItem({
         return isExpenseOrBillReport(report) || isIOUReport(report) || isInvoiceReport(report);
     })();
 
+    // Report actions are newest-first, while the list renders them chronologically.
+    const newestReportActionID = reportActionsToRender.at(0)?.reportActionID;
+    const hasReplies = reportActionsToRender.length > 1;
+
     const renderItem = ({item: reportAction, index}: LegendListRenderItemProps<OnyxTypes.ReportAction>) => {
         const canonicalIndex = canonicalIndexByReportActionID.get(reportAction.reportActionID) ?? index;
         const systemMessageRun = runsByAnchorReportActionID.get(reportAction.reportActionID);
@@ -157,7 +161,7 @@ function useReportActionsListRenderItem({
                 displayAsGroup={shouldGroupWithPreviousActor}
                 shouldHideThreadDividerLine={shouldHideThreadDividerLine}
                 shouldDisplayNewMarker={reportAction.reportActionID === unreadMarkerReportActionID}
-                shouldDisplayReplyDivider={reportActionsToRender.length > 1}
+                shouldDisplayReplyDivider={hasReplies}
                 isFirstVisibleReportAction={firstVisibleReportActionID === reportAction.reportActionID}
                 isLatestConciergeFeedbackAction={latestConciergeFeedbackActionIDs.includes(reportAction.reportActionID)}
                 reportsParentHierarchy={reportsParentHierarchy}
@@ -185,7 +189,10 @@ function useReportActionsListRenderItem({
         );
     };
 
-    // Ensure row presentation updates when these values change without changing the action data.
+    // LegendList renders a mounted row again only when its item, its index, or extraData changes. A new message keeps the
+    // indexes of the rows above it, so this lists every value renderItem reads that can change while those stay the same.
+    // The newest action ID also covers a message that joins a collapsed run without adding a row. A value with a new
+    // identity on every render would render every mounted row again, so the objects here keep theirs until Onyx changes them.
     const extraData = [
         unreadMarkerReportActionID,
         isArchivedNonExpenseReport(report, isReportArchived),
@@ -197,6 +204,20 @@ function useReportActionsListRenderItem({
         focusRequestedReportActionID,
         shouldShowSkeletonBelowLinkedAction,
         hasRowsBelowLinkedAction,
+        newestReportActionID,
+        hasReplies,
+        firstVisibleReportActionID,
+        linkedReportActionID,
+        isOffline,
+        shouldUseThreadDividerLine,
+        isHarvestCreatedExpenseReportAction,
+        isInvoiceLinkedToBill,
+        reportStable,
+        chatReportStable,
+        transactionThreadReport,
+        parentReportAction,
+        parentReportActionForTransactionThread,
+        reportsParentHierarchy,
     ];
 
     return {renderItem, extraData};

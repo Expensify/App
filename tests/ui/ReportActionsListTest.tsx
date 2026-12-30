@@ -38,6 +38,7 @@ import type * as ReportActionIndexContextModule from '@pages/inbox/report/Report
 import ReportActionsList from '@pages/inbox/report/ReportActionsList';
 import ReportActionsListContent from '@pages/inbox/report/ReportActionsList/ReportActionsListContent';
 import ReportActionsListFloatingMessageCounter from '@pages/inbox/report/ReportActionsList/ReportActionsListFloatingMessageCounter';
+import type ReportActionsListRow from '@pages/inbox/report/ReportActionsList/ReportActionsListRow';
 import type UseViewportBottomAnchor from '@pages/inbox/report/ReportActionsList/useViewportBottomAnchor';
 import ReportActionsListItemRenderer from '@pages/inbox/report/ReportActionsListItemRenderer';
 import ReportActionsSkeletonGuard from '@pages/inbox/report/ReportActionsSkeletonGuard';
@@ -376,6 +377,24 @@ const getRenderedReportActionsListItemProps = (
     }
 
     return props;
+};
+
+type MountedRow = {item: OnyxTypes.ReportAction; index: number; element: React.ReactElement | null | undefined; extraData: unknown};
+
+/** Renders a row the way LegendList mounts it, so a later update can be checked against what LegendList keeps showing. */
+const mountRow = (item: OnyxTypes.ReportAction, index: number): MountedRow => ({
+    item,
+    index,
+    element: getCapturedListProps()?.renderItem?.({item, index}),
+    extraData: getCapturedListProps()?.extraData,
+});
+
+/** LegendList 3.10 keeps a mounted row's element until the row's item, its index, or `extraData` changes. A new `renderItem` alone is not enough. */
+const getMountedRowProps = ({item, index, element, extraData}: MountedRow): Partial<React.ComponentProps<typeof ReportActionsListRow>> => {
+    const listProps = getCapturedListProps();
+    const isRowRenderedAgain = listProps?.extraData !== extraData || listProps?.data?.at(index) !== item;
+    const shownElement = isRowRenderedAgain ? listProps?.renderItem?.({item, index}) : element;
+    return React.isValidElement<React.ComponentProps<typeof ReportActionsListRow>>(shownElement) ? shownElement.props : {};
 };
 
 const mockUseMarkAsRead: jest.Mock = jest.requireMock('@hooks/useMarkAsRead');
@@ -1076,6 +1095,34 @@ describe('ReportActionsList (body)', () => {
             throw new Error('Expected unread marker action fixture');
         }
         expect(getRenderedReportActionsListItemProps(markerAction, 1).shouldDisplayNewMarker).toBe(true);
+    });
+
+    it('updates the previous newest row and the reply divider when a reply arrives below them', async () => {
+        // Given a thread whose only action is its created action, so that row is the newest one and has no reply divider
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        const [createdAction, reply] = mockReportActions;
+        if (!createdAction || !reply) {
+            throw new Error('Expected created and reply fixtures');
+        }
+        mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: [createdAction]});
+        const view = renderReportActionsList();
+        const createdRow = mountRow(createdAction, 0);
+        expect(getMountedRowProps(createdRow)).toMatchObject({isNewest: true, shouldDisplayReplyDivider: false});
+
+        // When the first reply arrives below it. Appending keeps the created row's item and index, so LegendList renders
+        // that row again only if extraData changes.
+        mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: [reply, createdAction]});
+        view.rerender(
+            <ReportActionsList
+                reportID={mockReport.reportID}
+                onLayout={jest.fn()}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the mounted created row knows it is no longer the newest and shows the divider above the replies
+        expect(getCapturedVisibleActions()?.map((action) => action.reportActionID)).toEqual([createdAction.reportActionID, reply.reportActionID]);
+        expect(getMountedRowProps(createdRow)).toMatchObject({isNewest: false, shouldDisplayReplyDivider: true});
     });
 
     it('does not follow the end of a page that still has newer actions to load', () => {
@@ -2213,6 +2260,30 @@ describe('ReportActionsList (body)', () => {
             // Then the following chat message keeps its own sender header.
             expect(findRenderedElement(summary, CollapsedSystemMessages)).toBeDefined();
             expect(getRenderedReportActionsListItemProps(newerMessage, 3)).toMatchObject({displayAsGroup: false});
+        });
+
+        it('counts an update that joins the newest collapsed run at the end', async () => {
+            // Given an expense report whose newest rows collapse two updates by the same user into one summary
+            const view = renderSystemActions(CONST.REPORT.TYPE.EXPENSE);
+            const anchorAction = getSystemAction(1);
+            const anchorRow = mountRow(anchorAction, getCapturedVisibleActions()?.indexOf(anchorAction) ?? -1);
+            expect(getMountedRowProps(anchorRow).collapsedSystemMessageRun?.reportActionIDs).toEqual(['system-older', 'system-newer']);
+
+            // When a third update by the same user arrives. It joins the run, so the list keeps the same rows and the
+            // summary keeps its item and index.
+            const newestUpdate = {...getSystemAction(0), reportActionID: 'system-newest', created: '2023-01-01 00:04:00.000'};
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: [newestUpdate, ...systemActions]});
+            view.rerender(
+                <ReportActionsList
+                    reportID={mockReport.reportID}
+                    onLayout={jest.fn()}
+                />,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the mounted summary counts the new update too
+            expect(getCapturedVisibleActions()?.at(anchorRow.index)).toBe(anchorAction);
+            expect(getMountedRowProps(anchorRow).collapsedSystemMessageRun?.reportActionIDs).toEqual(['system-older', 'system-newer', 'system-newest']);
         });
 
         it('maps an unread run member to the collapsed summary row', () => {
