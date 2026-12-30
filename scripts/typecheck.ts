@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 /**
- * Type-check the repo with the TypeScript 7 native compiler.
+ * Type-check the repo with tsrs, the Rust port of the TypeScript 7 compiler.
  *
  *   bun scripts/typecheck.ts                   -> check every project the root solution references
  *   bun scripts/typecheck.ts tsconfig.bun.json -> check just the named project
@@ -10,8 +10,8 @@
  * being referenced there and nowhere else.
  *
  * Every project is checked even after one fails, so a single run reports every error in the repo.
- * Projects are checked concurrently, which is why this fans out `tsc --build` per project instead of
- * running `tsc --build tsconfig.json` once: build mode walks a solution sequentially.
+ * Projects are checked concurrently, which is why this runs a separate `tsrs --build` for each project instead of
+ * running `tsrs --build tsconfig.json` once: build mode walks a solution sequentially.
  *
  * Every project must have 0 errors, except the native app project, which is compared with a per-file
  * baseline of known errors (see scripts/utils/TypecheckBaseline.ts), must never load the DOM lib, and
@@ -33,10 +33,7 @@ import TypecheckBaseline from './utils/TypecheckBaseline';
 
 const projectRoot = `${import.meta.dir}/..`;
 
-// typescript-eslint still needs the TypeScript 6 compiler API, so it requires `@typescript/typescript6`
-// (see the patches under patches/@typescript-eslint/). The root `typescript` package is TypeScript 7.
-// Invoke that bin by path so a leftover `.bin/tsc` from `@typescript/old` cannot win.
-const tsc = `${projectRoot}/node_modules/typescript/bin/tsc`;
+const tsrs = `${projectRoot}/node_modules/.bin/tsrs`;
 
 const NATIVE_PROJECT = 'tsconfig.app.native.json';
 const NATIVE_BASELINE_PATH = 'config/typescript/native-baseline.tsv';
@@ -58,7 +55,7 @@ function isUnknownArray(value: unknown): value is unknown[] {
 }
 
 /**
- * Pull the `references[].path` list out of a `tsc --showConfig` payload.
+ * Pull the `references[].path` list out of a `tsrs --showConfig` payload.
  *
  * Every entry is validated rather than filtered: silently dropping a malformed reference would
  * silently drop a project out of the typecheck gate.
@@ -78,13 +75,12 @@ function readReferencePaths(config: unknown): string[] {
 /**
  * The projects the root solution references, relative to the repo root.
  *
- * `--showConfig` is how we read them: the root config carries comments, so it is not plain JSON, and
- * TypeScript 7 does not yet expose a compiler API we could parse it with.
+ * `--showConfig` is how we read them: the root config carries comments, so it is not plain JSON.
  */
 async function getReferencedProjects(): Promise<string[]> {
-    const result = await $`${tsc} -p tsconfig.json --showConfig`.cwd(projectRoot).quiet().nothrow();
+    const result = await $`${tsrs} -p tsconfig.json --showConfig`.cwd(projectRoot).quiet().nothrow();
     if (result.exitCode !== 0) {
-        throw new Error(`Could not read the projects referenced by tsconfig.json:\n${result.stderr.toString()}`);
+        throw new Error(`Could not read the projects referenced by tsconfig.json:\n${result.stdout.toString()}${result.stderr.toString()}`);
     }
     const references = readReferencePaths(JSON.parse(result.stdout.toString()));
     if (references.length === 0) {
@@ -97,9 +93,8 @@ async function getReferencedProjects(): Promise<string[]> {
 /**
  * Fail loudly when a root-level project is missing from `tsconfig.json`'s `references`.
  *
- * `tsc --showConfig` drops a malformed reference (say, a misspelled `path` key) without reporting
- * anything, which would quietly take that project out of the typecheck gate. This turns both that
- * and "added a project but forgot to reference it" into an error.
+ * Nothing else notices a project that was added but never referenced, so it would quietly stay out of
+ * the typecheck gate.
  */
 function assertEveryRootProjectIsReferenced(references: string[]) {
     const referenced = new Set(references.map((reference) => path.basename(reference)));
@@ -140,7 +135,7 @@ async function checkNativeBaseline(output: string, exitCode: number): Promise<Pr
     if (!TypecheckBaseline.isFinishedRun(exitCode)) {
         return {
             passed: false,
-            output: [output, `tsc exited with code ${exitCode} before it finished, so its errors may be incomplete. ${NATIVE_BASELINE_PATH} was not compared or written.`]
+            output: [output, `tsrs exited with code ${exitCode} before it finished, so its errors may be incomplete. ${NATIVE_BASELINE_PATH} was not compared or written.`]
                 .filter(Boolean)
                 .join('\n\n'),
         };
@@ -148,7 +143,7 @@ async function checkNativeBaseline(output: string, exitCode: number): Promise<Pr
 
     const {errorsByFile, unlocatedErrors} = TypecheckBaseline.parseErrors(output);
 
-    // A non-zero exit without a single error we can read means tsc itself failed, so show everything it printed.
+    // A non-zero exit without a single error we can read means tsrs itself failed, so show everything it printed.
     if (unlocatedErrors.length > 0 || (exitCode !== 0 && errorsByFile.size === 0)) {
         return {passed: false, output};
     }
@@ -288,7 +283,7 @@ async function checkNativeBaseline(output: string, exitCode: number): Promise<Pr
  * to show for it, so the baseline can't catch it. `--listFilesOnly` skips type-checking, which keeps this to about a second.
  */
 async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
-    const result = await $`${tsc} -p ${NATIVE_PROJECT} --listFilesOnly --explainFiles`.cwd(projectRoot).quiet().nothrow();
+    const result = await $`${tsrs} -p ${NATIVE_PROJECT} --listFilesOnly --explainFiles`.cwd(projectRoot).quiet().nothrow();
     const output = `${result.stdout.toString()}${result.stderr.toString()}`;
     if (result.exitCode !== 0) {
         return {passed: false, output: `Could not list the files in ${NATIVE_PROJECT}:\n${output}`};
@@ -310,7 +305,7 @@ async function checkNativeDomLibraries(): Promise<ProjectOutcome> {
 
 /** Type-check one project. Build mode doesn't check a project again when its build info file is current, and prints the errors recorded in that file. */
 async function typecheckProject(project: string): Promise<ProjectOutcome> {
-    const result = await $`${tsc} --build ${project}`.cwd(projectRoot).quiet().nothrow();
+    const result = await $`${tsrs} --build ${project}`.cwd(projectRoot).quiet().nothrow();
     const output = `${result.stdout.toString()}${result.stderr.toString()}`.trim();
     if (isNativeProject(project)) {
         return checkNativeBaseline(output, result.exitCode);

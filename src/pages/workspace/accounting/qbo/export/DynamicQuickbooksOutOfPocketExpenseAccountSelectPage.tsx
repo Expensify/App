@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -80,7 +81,7 @@ function DynamicQuickbooksOutOfPocketExpenseAccountSelectPage({policy}: WithPoli
     const data: CardListItem[] = accounts.map((account) => ({
         value: account,
         text: account.name,
-        keyForList: account.name,
+        keyForList: account.id,
         isSelected: account.id === qboConfig?.reimbursableExpensesAccount?.id,
     }));
 
@@ -96,6 +97,8 @@ function DynamicQuickbooksOutOfPocketExpenseAccountSelectPage({policy}: WithPoli
         }
         goBack();
     };
+
+    const draft = useAccountingSelectionDraft(data, selectExportAccount);
 
     const listEmptyContent = (
         <BlockingView
@@ -114,10 +117,11 @@ function DynamicQuickbooksOutOfPocketExpenseAccountSelectPage({policy}: WithPoli
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="QuickbooksOutOfPocketExpenseAccountSelectPage"
-            data={data}
+            data={draft.data}
             headerContent={<Text style={[styles.ph5, styles.pb5]}>{description}</Text>}
             onBackButtonPress={goBack}
-            onSelectRow={selectExportAccount}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             title={title}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}
@@ -126,7 +130,6 @@ function DynamicQuickbooksOutOfPocketExpenseAccountSelectPage({policy}: WithPoli
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={() => clearQBOErrorField(policyID, CONST.QUICKBOOKS_CONFIG.REIMBURSABLE_EXPENSES_ACCOUNT)}
             listEmptyContent={listEmptyContent}
-            shouldSingleExecuteRowSelect
         />
     );
 }

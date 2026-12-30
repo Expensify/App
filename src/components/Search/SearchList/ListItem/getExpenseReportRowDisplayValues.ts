@@ -15,7 +15,8 @@ type ExpenseReportRowDisplayValuesDeps = {
 };
 
 // Only the fields this helper reads — keeps the API honest and makes it trivial to unit test.
-type ExpenseReportRowDisplayItem = Pick<ExpenseReportListItemType, 'isAllScanning' | 'totalDisplaySpend' | 'currency' | 'transactionCount' | 'created'> & {
+// Each one can be missing, as on the merge-reports rows built from a stored report, and the helper falls back for each.
+type ExpenseReportRowDisplayItem = Partial<Pick<ExpenseReportListItemType, 'isAllScanning' | 'totalDisplaySpend' | 'currency' | 'transactionCount' | 'created'>> & {
     transactions?: Array<Pick<TransactionListItemType, 'pendingAction'>>;
 };
 
@@ -36,3 +37,4 @@ function getExpenseReportRowDisplayValues(item: ExpenseReportRowDisplayItem, {tr
 }
 
 export default getExpenseReportRowDisplayValues;
+export type {ExpenseReportRowDisplayItem};

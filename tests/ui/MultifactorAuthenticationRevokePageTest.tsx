@@ -74,14 +74,6 @@ jest.mock('@components/ScreenWrapper', () => {
     return MockScreenWrapper;
 });
 
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeader() {
-        return null;
-    }
-    MockHeader.displayName = 'HeaderWithBackButton';
-    return MockHeader;
-});
-
 jest.mock('@components/BlockingViews/FullPageOfflineBlockingView', () => {
     const MockView = ({children}: {children: React.ReactNode}) => children;
     MockView.displayName = 'FullPageOfflineBlockingView';

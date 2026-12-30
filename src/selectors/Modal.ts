@@ -12,7 +12,7 @@ const isModalCoveringSelector = (modal: OnyxEntry<Modal>) => !!modal?.willAlertM
 const isModalActiveSelector = (modal: OnyxEntry<Modal>) => !!modal?.isVisible || !!modal?.willAlertModalBecomeVisible;
 
 // The RHP is a screen, so a modal can open on top of it.
-const isModalActiveOutsideRHPSelector = (modal: OnyxEntry<Modal>) => !!modal?.willAlertModalBecomeVisible || (!!modal?.isVisible && !isRHPVisibleSelector(modal));
+const isModalActiveOutsideRHPSelector = (modal: OnyxEntry<Modal>) => !!modal?.isModalComponentVisible || !!modal?.willAlertModalBecomeVisible;
 
 const activeModalKindSelector = (modal: OnyxEntry<Modal>): 'none' | 'popover' | 'other' => {
     if (!isModalActiveSelector(modal)) {

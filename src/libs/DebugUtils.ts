@@ -647,6 +647,8 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
             );
         case 'permissions':
             return validateArray<'constantEnum'>(value, CONST.REPORT.PERMISSIONS);
+        case 'approvedAccountIDs':
+            return validateArray(value, 'number');
         case 'wiseQuote':
             return validateObject<ObjectElement<Report, 'wiseQuote'>>(value, {
                 wiseQuoteID: 'string',
@@ -786,6 +788,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 isCancelledIOU: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasReportBeenRetracted: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasReportBeenReopened: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                approvedAccountIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 submitted: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 approved: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 paid: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1943,6 +1946,19 @@ function getTransactionID(report: OnyxEntry<Report>, reportActions: OnyxEntry<Re
               .find(Boolean);
 }
 
+/**
+ * Returns the value a Debug selector reads from its route param, or undefined when there is no text value.
+ * A URL that repeats the param name gives an array: its first value is used, because `appendParam` rewrites the first match when a picker returns its value.
+ */
+function getFieldValueFromRouteParams(routeParams: unknown, name: string): string | undefined {
+    if (!isRecord(routeParams)) {
+        return undefined;
+    }
+    const paramValue = routeParams[name];
+    const fieldValue: unknown = Array.isArray(paramValue) ? paramValue.at(0) : paramValue;
+    return typeof fieldValue === 'string' ? fieldValue : undefined;
+}
+
 const DebugUtils = {
     stringifyJSON,
     onyxDataToDraftData,
@@ -1970,6 +1986,7 @@ const DebugUtils = {
     getReasonAndReportActionForGBRInLHNRow,
     getReasonAndReportActionForRBRInLHNRow,
     getTransactionID,
+    getFieldValueFromRouteParams,
     REPORT_ACTION_REQUIRED_PROPERTIES,
     REPORT_REQUIRED_PROPERTIES,
     TRANSACTION_REQUIRED_PROPERTIES,

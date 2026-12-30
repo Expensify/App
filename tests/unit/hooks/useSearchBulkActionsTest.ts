@@ -29,7 +29,7 @@ import type * as SearchUIUtils from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Card, ReportAction, Transaction} from '@src/types/onyx';
+import type {Card, Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -1091,6 +1091,43 @@ describe('useSearchBulkActions - CSV export flow', () => {
             expect(mockUnholdRequest).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'tx1', reportID: 'childReport1', isOffline: true}));
             expect(mockUnholdRequest).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'tx2', reportID: 'childReport2', isOffline: true}));
             expect(mockShowDecisionModal).not.toHaveBeenCalled();
+        });
+
+        it('starts each unhold from the totals the previous unhold on the same report returned', async () => {
+            // Given two held expenses on one report, since the hook reads the report once and then removes the hold from both in one loop
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}report1`, createMock<Report>({reportID: 'report1', unheldTotal: 0, unheldReimbursableTotal: 0}));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}tx1`, createMock<Transaction>({transactionID: 'tx1', reportID: 'report1'}));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}tx2`, createMock<Transaction>({transactionID: 'tx2', reportID: 'report1'}));
+            const reportAfterFirstUnhold = createMock<Report>({reportID: 'report1', unheldTotal: -1400, unheldReimbursableTotal: -1400});
+            mockUnholdRequest.mockReturnValueOnce(reportAfterFirstUnhold);
+            mockSelectedTransactions = {
+                tx1: makeSelectedTransaction({
+                    canUnhold: true,
+                    isHeld: true,
+                    policyID: undefined,
+                    reportAction: createMock<ReportAction>({childReportID: 'childReport1'}),
+                }),
+                tx2: makeSelectedTransaction({
+                    canUnhold: true,
+                    isHeld: true,
+                    policyID: undefined,
+                    reportAction: createMock<ReportAction>({childReportID: 'childReport2'}),
+                }),
+            };
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD)).toBeDefined();
+            });
+
+            // When the user removes the hold from both
+            act(() => {
+                result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD)?.onSelected?.();
+            });
+
+            // Then the second unhold gets the totals the first one returned, not the report read before the loop
+            expect(mockUnholdRequest).toHaveBeenNthCalledWith(1, expect.objectContaining({transactionID: 'tx1', transactionReport: expect.objectContaining({unheldTotal: 0})}));
+            expect(mockUnholdRequest).toHaveBeenNthCalledWith(2, expect.objectContaining({transactionID: 'tx2', transactionReport: reportAfterFirstUnhold}));
         });
     });
 
