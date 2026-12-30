@@ -23,7 +23,7 @@ const RUNS = 8;
 const WARMUP_RUNS = 1;
 // One workspace for each measured run, one for the warm-up and one for the check of the result
 const WORKSPACE_COUNT = RUNS + WARMUP_RUNS + 1;
-const compare = new Intl.Collator('en').compare;
+const compare = new Intl.Collator(CONST.LOCALES.EN).compare;
 
 const getVendorID = (index: number) => `vendor-${String(index).padStart(4, '0')}`;
 const vendorIDs = Array.from({length: VENDOR_COUNT}, (_, index) => getVendorID(index));
@@ -37,7 +37,7 @@ const CONNECTION = CONST.POLICY.CONNECTIONS.NAME;
 const xeroContacts = Object.fromEntries(vendorIDs.map((id) => [id, {id, name: getVendorName(id), email: ''}]));
 const intacctVendors = vendorIDs.map((id) => ({id, name: id, value: getVendorName(id)}));
 const zohoBooksVendors = vendorIDs.map((id) => ({id, name: getVendorName(id), isActive: true, vendorType: CONST.ZOHO_BOOKS_VENDOR_TYPE.VENDOR}));
-const otherQBOVendors = vendorIDs.map((id) => ({id: `other-${id}`, name: `Other ${id}`, currency: 'USD', email: ''}));
+const otherQBOVendors = vendorIDs.map((id) => ({id: `other-${id}`, name: `Other ${id}`, currency: CONST.CURRENCY.USD, email: ''}));
 
 const vendorCases: Array<{name: string; buildConnections: () => Connections}> = [
     {name: 'Xero contacts', buildConnections: () => createMock<Connections>({[CONNECTION.XERO]: {config: {isConfigured: true}, data: {contacts: xeroContacts}}})},

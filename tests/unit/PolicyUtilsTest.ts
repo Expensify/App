@@ -9625,7 +9625,7 @@ describe('PolicyUtils', () => {
                         [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
                             config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD},
                             // @ts-expect-error - Defensively handles malformed Onyx data that violates the vendor type.
-                            data: {vendors: [{id: 'v-1', name: 'Acme', currency: 'USD'}, null]},
+                            data: {vendors: [{id: 'v-1', name: 'Acme', currency: CONST.CURRENCY.USD}, null]},
                         },
                     }),
                 });
@@ -9644,8 +9644,8 @@ describe('PolicyUtils', () => {
                         config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL},
                         data: {
                             vendors: [
-                                {id: 'shared', name: 'QBO first', currency: 'USD'},
-                                {id: 'shared', name: 'QBO second', currency: 'USD'},
+                                {id: 'shared', name: 'QBO first', currency: CONST.CURRENCY.USD},
+                                {id: 'shared', name: 'QBO second', currency: CONST.CURRENCY.USD},
                             ],
                         },
                     },
@@ -9657,10 +9657,11 @@ describe('PolicyUtils', () => {
                     createMock<Policy>({...createRandomPolicy(0), connections: createMock<Connections>(Object.fromEntries(names.map((name) => [name, connections[name]])))});
 
                 // Then the search order decides: QBO, Sage Intacct, Xero, Rillet
-                expect(findVendorByID(buildPolicy(['rillet', 'xero', 'intacct', 'quickbooksOnline']), 'shared')?.name).toBe('QBO first');
-                expect(findVendorByID(buildPolicy(['rillet', 'xero', 'intacct']), 'shared')?.name).toBe('Intacct');
-                expect(findVendorByID(buildPolicy(['rillet', 'xero']), 'shared')?.name).toBe('Xero');
-                expect(findVendorByID(buildPolicy(['rillet']), 'shared')?.name).toBe('Rillet');
+                const {QBO, SAGE_INTACCT, XERO, RILLET} = CONST.POLICY.CONNECTIONS.NAME;
+                expect(findVendorByID(buildPolicy([RILLET, XERO, SAGE_INTACCT, QBO]), 'shared')?.name).toBe('QBO first');
+                expect(findVendorByID(buildPolicy([RILLET, XERO, SAGE_INTACCT]), 'shared')?.name).toBe('Intacct');
+                expect(findVendorByID(buildPolicy([RILLET, XERO]), 'shared')?.name).toBe('Xero');
+                expect(findVendorByID(buildPolicy([RILLET]), 'shared')?.name).toBe('Rillet');
             });
 
             it('keeps the active vendors of a connection apart from all its vendors', () => {
@@ -9696,7 +9697,7 @@ describe('PolicyUtils', () => {
                     connections: createMock<Connections>({
                         [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
                             config: {nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL},
-                            data: {vendors: [{id: 'v-1', name: 'Acme', currency: 'USD'}]},
+                            data: {vendors: [{id: 'v-1', name: 'Acme', currency: CONST.CURRENCY.USD}]},
                         },
                         // @ts-expect-error - Defensively handles malformed Onyx data that violates the vendor list type.
                         [CONST.POLICY.CONNECTIONS.NAME.RILLET]: {config: {isConfigured: false}, data: {vendors: {}}},
@@ -9734,7 +9735,7 @@ describe('PolicyUtils', () => {
                         },
                     },
                 );
-                const qboPolicy = buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD, [{id: 'v-1', name: 'Acme', currency: 'USD'}]);
+                const qboPolicy = buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD, [{id: 'v-1', name: 'Acme', currency: CONST.CURRENCY.USD}]);
                 const policy = createMock<Policy>({
                     ...qboPolicy,
                     connections: {
