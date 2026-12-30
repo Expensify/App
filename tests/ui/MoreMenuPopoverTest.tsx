@@ -184,9 +184,11 @@ describe('MoreMenuPopover', () => {
     });
 
     it('highlights the entry the user is on', () => {
+        // The styles are read first, since a hook render replaces the tree that screen queries
+        const {result: styles} = renderHook(() => useThemeStyles());
+
         // Given Search focused on an Accounting search
         renderMenu(true, NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
-        const {result: styles} = renderHook(() => useThemeStyles());
 
         // When the menu is shown
         const accountingRow = getRow(MORE_MENU.ITEM.ACCOUNTING);
