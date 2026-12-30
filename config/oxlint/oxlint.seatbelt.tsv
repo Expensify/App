@@ -1028,6 +1028,8 @@
 "../../src/libs/savePendingReceiptsToGallery/getPendingReceiptRequests.ts"	"rulesdir/require-platform-contract"	2
 "../../src/libs/savePendingReceiptsToGallery/saveReceiptsToGallery.native.ts"	"rulesdir/require-platform-contract"	1
 "../../src/libs/savePendingReceiptsToGallery/saveReceiptsToGallery.ts"	"rulesdir/require-platform-contract"	1
+"../../src/libs/saveTextFile/showFileSavedAlert.android.ts"	"rulesdir/require-platform-contract"	1
+"../../src/libs/saveTextFile/showFileSavedAlert.ts"	"rulesdir/require-platform-contract"	1
 "../../src/libs/SearchQueryUtils.ts"	"unicorn/prefer-string-replace-all"	1
 "../../src/libs/SearchUIUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/libs/SearchUIUtils.ts"	"no-restricted-imports"	1
