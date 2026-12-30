@@ -27,7 +27,7 @@ function readLocaleData(language: string): string {
 
 /** Registers a locale data file with formatjs, replacing any data the language already has. */
 function registerLocaleData(source: string) {
-    // eslint-disable-next-line @typescript-eslint/naming-convention, no-underscore-dangle -- `__addLocaleData` is the name formatjs's locale data files call
+    // eslint-disable-next-line hosted/naming-convention, no-underscore-dangle -- `__addLocaleData` is the name formatjs's locale data files call
     vm.runInNewContext(source, {Intl: {DateTimeFormat: {__addLocaleData: (...data: Parameters<typeof DateTimeFormat.__addLocaleData>) => DateTimeFormat.__addLocaleData(...data)}}});
 }
 
