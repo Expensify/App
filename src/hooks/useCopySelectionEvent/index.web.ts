@@ -7,6 +7,8 @@ import type {WebClipboardEvent} from '@src/types/utils/PlatformTypes';
 
 import {useEffect} from 'react';
 
+import type UseCopySelectionEvent from './types';
+
 const copyableTextSelector = `[data-${CONST.COPYABLE_TEXT_ELEMENT}=true]`;
 const copyableRowSelector = `[data-${CONST.COPYABLE_ROW_ELEMENT}=true]`;
 const shouldPreserveCopyableSelectionAnchor = isMobileChrome();
@@ -78,7 +80,7 @@ function copySelectionToClipboard(event: WebClipboardEvent) {
 
 let copySelectionEventConsumerCount = 0;
 
-export default function useCopySelectionEvent() {
+const useCopySelectionEvent: UseCopySelectionEvent = () => {
     useEffect(() => {
         if (typeof document === 'undefined') {
             return;
@@ -103,4 +105,6 @@ export default function useCopySelectionEvent() {
             }
         };
     }, []);
-}
+};
+
+export default useCopySelectionEvent;

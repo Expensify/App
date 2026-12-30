@@ -3,6 +3,8 @@ import {act, renderHook} from '@testing-library/react-native';
 import type useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useListKeyboardNav from '@hooks/useListKeyboardNav';
 
+import type * as AddFocusWithinListenersWebModule from '@libs/addFocusWithinListeners/index.web';
+
 import type * as ReactNavigation from '@react-navigation/native';
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
@@ -21,6 +23,9 @@ jest.mock('@react-navigation/native', () => {
         useIsFocused: () => true,
     };
 });
+
+// Focus tracking only runs on web, and Jest resolves the bare path to the .native file.
+jest.mock('@libs/addFocusWithinListeners', () => jest.requireActual<typeof AddFocusWithinListenersWebModule>('@libs/addFocusWithinListeners/index.web'));
 
 jest.mock('@hooks/useKeyboardShortcut', () => (key: Parameters<typeof useKeyboardShortcut>[0], callback: ShortcutCallback, config?: ShortcutConfig) => {
     shortcuts[key.shortcutKey] = {callback, isActive: config?.isActive ?? true};

@@ -1,6 +1,4 @@
-import isHTMLElement from '@libs/isHTMLElement';
-
-import type {WebFocusEvent} from '@src/types/utils/PlatformTypes';
+import addFocusWithinListeners from '@libs/addFocusWithinListeners';
 
 import type {ComponentRef} from 'react';
 import type React from 'react';
@@ -48,38 +46,27 @@ function useListKeyboardNav<T extends ComponentRef<typeof View> | HTMLElement>({
         if (!isActive) {
             return;
         }
-        const container = containerRef.current;
-        if (!isHTMLElement(container)) {
-            return;
-        }
-        const handleFocusIn = (event: WebFocusEvent) => {
-            setHasBeenFocused(true);
-            setHasFocus(true);
-            const target = event.target;
-            if (isHTMLElement(target) && target.id) {
-                const index = itemKeysRef.current.indexOf(target.id);
+        return addFocusWithinListeners(containerRef.current, {
+            onFocusIn: (focusedElementID) => {
+                setHasBeenFocused(true);
+                setHasFocus(true);
+                if (!focusedElementID) {
+                    return;
+                }
+                const index = itemKeysRef.current.indexOf(focusedElementID);
                 if (index >= 0) {
                     setFocusedIndex(index);
                 }
-            }
-        };
-        const handleFocusOut = (event: WebFocusEvent) => {
-            if (event.relatedTarget instanceof Node && container.contains(event.relatedTarget)) {
-                return;
-            }
-            setHasFocus(false);
-            // When relatedTarget is null the focused element was destroyed by a React re-render.
-            // Preserve focusedIndex so the item at the same position can be refocused.
-            if (event.relatedTarget) {
-                setFocusedIndex(-1);
-            }
-        };
-        container.addEventListener('focusin', handleFocusIn);
-        container.addEventListener('focusout', handleFocusOut);
-        return () => {
-            container.removeEventListener('focusin', handleFocusIn);
-            container.removeEventListener('focusout', handleFocusOut);
-        };
+            },
+            onFocusOut: (hasNewTarget) => {
+                setHasFocus(false);
+                // Without a new target, the focused element was destroyed by a React re-render.
+                // Preserve focusedIndex so the item at the same position can be refocused.
+                if (hasNewTarget) {
+                    setFocusedIndex(-1);
+                }
+            },
+        });
     }, [isActive, setFocusedIndex, containerRef]);
 
     useEffect(() => {

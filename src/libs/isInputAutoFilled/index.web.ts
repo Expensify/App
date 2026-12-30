@@ -1,12 +1,11 @@
-import type {ComponentRef} from 'react';
-import type {TextInput} from 'react-native';
+import isSelectorSupported from '@libs/isSelectorSupported';
 
-import isSelectorSupported from './isSelectorSupported';
+import type IsInputAutoFilled from './types';
 
 /**
  * Check the input is auto filled or not
  */
-export default function isInputAutoFilled(input: (ComponentRef<typeof TextInput> | HTMLElement) | null): boolean {
+const isInputAutoFilled: IsInputAutoFilled = (input) => {
     if ((!!input && !('matches' in input)) || !input?.matches) {
         return false;
     }
@@ -14,4 +13,6 @@ export default function isInputAutoFilled(input: (ComponentRef<typeof TextInput>
         return input.matches(':-webkit-autofill') || input.matches(':autofill');
     }
     return input.matches(':-webkit-autofill');
-}
+};
+
+export default isInputAutoFilled;
