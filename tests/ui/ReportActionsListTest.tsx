@@ -1255,8 +1255,7 @@ describe('ReportActionsList (body)', () => {
     });
 
     describe('Skeleton Loading States', () => {
-        it.each(['report', 'thread'])('holds an early draft read until both loads finish when the %s finishes first', async (firstLoad) => {
-            // Given a cached expense whose report and transaction thread are both loading for the first time
+        const setupCachedDraft = async () => {
             const draft = {...mockReport, type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN, transactionCount: 1};
             const thread = {reportID: '789', parentReportID: draft.reportID, parentReportActionID: 'expense'};
             const [created] = mockReportActions;
@@ -1276,8 +1275,7 @@ describe('ReportActionsList (body)', () => {
                 [`${ONYXKEYS.COLLECTION.TRANSACTION}transaction`]: createMock<OnyxTypes.Transaction>({transactionID: 'transaction', reportID: draft.reportID}),
             });
             mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: [expense, created]});
-            let hasLoadedReport = false;
-            let isLoadingThread = true;
+            const loading = {hasLoadedReport: false, isLoadingThread: true};
             mockUseNetwork.mockReturnValue({isOffline: false});
             mockUseIsReportLoadPending.mockReturnValue(true);
             mockUseOnyx.mockImplementation((key, options) => {
@@ -1291,17 +1289,44 @@ describe('ReportActionsList (body)', () => {
                     return [{preview}, {status: 'loaded'}];
                 }
                 if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${thread.reportID}` && options?.selector === isLoadingInitialReportActionsSelector) {
-                    return [isLoadingThread, {status: 'loaded'}];
+                    return [loading.isLoadingThread, {status: 'loaded'}];
                 }
                 if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${draft.reportID}`) {
-                    return [getMockReportLoadingState(options?.selector, hasLoadedReport), {status: 'loaded'}];
+                    return [getMockReportLoadingState(options?.selector, loading.hasLoadedReport), {status: 'loaded'}];
                 }
                 return getMockOnyxValue(key, options);
             });
+            return {draft, created, loading};
+        };
+
+        it('shows the cached draft through ReportActionsList while the report and thread are still loading', async () => {
+            // Given the draft is cached but the opening transition is still in progress
+            const {draft, created} = await setupCachedDraft();
+            const view = render(<ReportActionsList reportID={draft.reportID} />);
+            expect(screen.getByTestId('ReportActionsSkeletonView')).toBeTruthy();
+            expect(mockUseMarkAsRead).not.toHaveBeenCalled();
+
+            // When the transition ends and the expense view allows the list to show the cached draft
+            view.rerender(
+                <ReportActionsList
+                    reportID={draft.reportID}
+                    canShowCachedExpense
+                />,
+            );
+
+            // Then the list shows the expense while its comments are still loading
+            expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
+            expect(getCapturedVisibleActions()).toEqual([created]);
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+        });
+
+        it.each(['report', 'thread'])('holds an early draft read until both loads finish when the %s finishes first', async (firstLoad) => {
+            // Given a cached expense whose report and transaction thread are both loading for the first time
+            const {draft, loading} = await setupCachedDraft();
             const renderList = () => (
                 <ReportActionsSkeletonGuard
                     reportID={draft.reportID}
-                    canShowCachedExpense={!hasLoadedReport && isLoadingThread}
+                    canShowCachedExpense={!loading.hasLoadedReport && loading.isLoadingThread}
                 >
                     <ReportActionsListContent reportID={draft.reportID} />
                 </ReportActionsSkeletonGuard>
@@ -1311,7 +1336,7 @@ describe('ReportActionsList (body)', () => {
             expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
 
             // When the parent load fails, the thread may already have finished
-            isLoadingThread = firstLoad !== 'thread';
+            loading.isLoadingThread = firstLoad !== 'thread';
             mockUseNetwork.mockReturnValue({isOffline: true});
             view.rerender(renderList());
             expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
@@ -1325,21 +1350,21 @@ describe('ReportActionsList (body)', () => {
             mockUseNetwork.mockReturnValue({isOffline: false});
             mockUseIsReportLoadPending.mockReturnValue(true);
             view.rerender(renderList());
-            hasLoadedReport = firstLoad === 'report';
-            mockUseIsReportLoadPending.mockReturnValue(!hasLoadedReport);
+            loading.hasLoadedReport = firstLoad === 'report';
+            mockUseIsReportLoadPending.mockReturnValue(!loading.hasLoadedReport);
             view.rerender(renderList());
 
             // Then comments may still be missing, so the read must wait for the other request
             expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
-            hasLoadedReport = true;
-            isLoadingThread = false;
+            loading.hasLoadedReport = true;
+            loading.isLoadingThread = false;
             mockUseIsReportLoadPending.mockReturnValue(false);
             view.rerender(renderList());
             expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false, hasNewerActions: false}));
             expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false}));
 
             // A later refresh must not defer reads again
-            isLoadingThread = true;
+            loading.isLoadingThread = true;
             mockUseIsReportLoadPending.mockReturnValue(true);
             view.rerender(renderList());
             expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false}));
