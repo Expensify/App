@@ -8,7 +8,7 @@ import type {RequestError} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticateLibs, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import type {ReauthenticationResult} from '@libs/Reauthentication';
-import {getSentRequestState, resendFromMiddleware} from '@libs/Request';
+import {getSentRequestState, resendFromMiddleware, shouldReauthenticate} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
@@ -219,17 +219,8 @@ function handleExpiredSession<TKey extends OnyxKey>(
         throw new Error('Unable to reauthenticate because we are offline');
     }
 
-    // There are some API requests that should not be retried when there is an auth failure like
-    // creating and deleting logins. In those cases, they should handle the original response instead
-    // of the new response created by handleExpiredAuthToken.
-    const shouldRetry = request?.data?.shouldRetry;
     const apiRequestType = request?.data?.apiRequestType;
-
-    // For the SignInWithShortLivedAuthToken command, if the short token expires, the server returns a 407 error,
-    // and credentials are still empty at this time, which causes reauthenticate to throw an error (requireParameters),
-    // and the subsequent SaveResponseInOnyx also cannot be executed, so we need this parameter to skip the reauthentication logic.
-    const skipReauthentication = request?.data?.skipReauthentication;
-    if ((!shouldRetry && !apiRequestType) || skipReauthentication) {
+    if (!shouldReauthenticate(request)) {
         if (isFromSequentialQueue) {
             return Promise.resolve(data);
         }

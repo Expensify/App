@@ -38,6 +38,14 @@ function getSentRequestState(request: WeakKey): SentRequestState | undefined {
     return sentRequestStateByRequest.get(request);
 }
 
+/**
+ * Some API requests should not be retried when there is an auth failure, like creating and deleting logins. They handle the original response instead.
+ * SignInWithShortLivedAuthToken and the other sign-in requests set skipReauthentication, because there are no credentials to reauthenticate with yet.
+ */
+function shouldReauthenticate<TKey extends OnyxKey>(request: Request<TKey>): boolean {
+    return (!!request.data?.shouldRetry || !!request.data?.apiRequestType) && !request.data?.skipReauthentication;
+}
+
 function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response<TKey> | void> {
     return hasReadRequiredDataFromStorage().then((): Promise<Response<TKey> | void> => {
         // Add the session only once storage has it, otherwise the first request of a launch goes without one
@@ -164,5 +172,5 @@ function clearMiddlewares() {
     middlewares = [];
 }
 
-export {clearMiddlewares, processWithMiddleware, resendFromMiddleware, addMiddleware, getSentRequestState};
+export {clearMiddlewares, processWithMiddleware, resendFromMiddleware, addMiddleware, getSentRequestState, shouldReauthenticate};
 export type {Middleware};
