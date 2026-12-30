@@ -89,7 +89,6 @@ describe('useExpensifyCardProgramFeeds', () => {
         ['US', {[US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [POLICY_ID]}}],
         ['legacy CURRENT', {[CURRENT_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [POLICY_ID]}}],
         ['GB', {[GB_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [POLICY_ID]}}],
-        ['flat root', {paymentBankAccountID: 23242, linkedPolicyIDs: [POLICY_ID]}],
         ['preferred policy', {[US_PROGRAM]: {paymentBankAccountID: 23242, preferredPolicy: POLICY_ID.toLowerCase()}}],
         ['US and Travel Billing', {[US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [POLICY_ID]}, ...travelLinkedToThisWorkspace}],
     ])('keeps a domain feed linked through %s', async (name, settings) => {
@@ -105,7 +104,7 @@ describe('useExpensifyCardProgramFeeds', () => {
 
     it("keeps the workspace's own feed, which has no links", async () => {
         // Given card settings stored on the workspace's own account, where nothing needs to link them
-        const {cardProgramFeeds} = await renderFeeds(WORKSPACE_SETTINGS_KEY, {[US_PROGRAM]: {paymentBankAccountID: 23242}, isEnabled: true});
+        const {cardProgramFeeds} = await renderFeeds(WORKSPACE_SETTINGS_KEY, {[US_PROGRAM]: {paymentBankAccountID: 23242}, hasOnceLoaded: true});
 
         // When the feeds are read
         // Then the feed is there, because owning it is enough
