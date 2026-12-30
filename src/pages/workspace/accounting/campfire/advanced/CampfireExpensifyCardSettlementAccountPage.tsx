@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -81,6 +82,8 @@ function CampfireExpensifyCardSettlementAccountPage({policy}: WithPolicyConnecti
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, setSettlementsAccount, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -89,12 +92,12 @@ function CampfireExpensifyCardSettlementAccountPage({policy}: WithPolicyConnecti
             shouldBeBlocked={shouldBeBlocked}
             displayName="CampfireExpensifyCardSettlementAccountPage"
             title="workspace.campfire.settlementAccount.label"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={setSettlementsAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={settlementsBankAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE}
