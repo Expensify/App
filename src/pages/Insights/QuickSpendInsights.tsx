@@ -213,8 +213,7 @@ function DistanceTrend({data, average}: {data: QuickSpendData; average: number |
                     return (
                         <Rect
                             key={bucket}
-                            x={bucket * barSlot + (barSlot - barWidth) / 2}
-                            y={Math.min(y, zeroY)}
+                            transform={[{translateX: bucket * barSlot + (barSlot - barWidth) / 2}, {translateY: Math.min(y, zeroY)}]}
                             width={barWidth}
                             height={Math.abs(y - zeroY)}
                             fill={colors.ice600}

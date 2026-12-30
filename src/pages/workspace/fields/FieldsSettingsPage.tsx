@@ -22,6 +22,7 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {deleteReportFields} from '@userActions/Policy/ReportField';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route as Routes} from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
@@ -31,6 +32,7 @@ import type {ValueOf} from 'type-fest';
 import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type FieldsSettingsPageProps = {
     policy: OnyxEntry<Policy>;
@@ -80,8 +82,14 @@ function FieldsSettingsPage({
     const isListFieldEmpty = isListFieldType && !hasEnabledListValue(reportField);
     const listValues = Object.values(policy?.fieldList?.[reportFieldKey]?.values ?? {})?.sort(localeCompare);
 
-    const deleteReportFieldAndHideModal = () => {
-        deleteReportFields({policy, reportFieldsToUpdate: [reportFieldKey], reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion()});
+    const deleteReportFieldAndHideModal = async () => {
+        // Only an expense list field's deletion updates the report snapshots, so skip the read for text and invoice fields.
+        const reports =
+            isListFieldType && expectedTarget === CONST.REPORT_FIELD_TARGETS.EXPENSE
+                ? // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Workspace settings never render inside a Search scope; deletion updates live report snapshots.
+                  await Onyx.get(ONYXKEYS.COLLECTION.REPORT)
+                : undefined;
+        deleteReportFields({policy, reports, reportFieldsToUpdate: [reportFieldKey], reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion()});
         Navigation.goBack();
     };
 

@@ -4,9 +4,6 @@ type FeatureTrainingProps = {
     /** Called when the user confirms the tutorial. `willShowAgain` reflects the DismissOption checkbox (true by default). */
     onConfirm?: (willShowAgain: boolean) => void;
 
-    /** Called when the modal closes */
-    onClose?: () => void;
-
     /** Called when the DismissOption checkbox is toggled */
     onWillShowAgainChange?: (willShowAgain: boolean) => void;
 
@@ -20,9 +17,4 @@ type FeatureTrainingProps = {
     children?: ReactNode;
 };
 
-type FeatureTrainingCarouselProps = FeatureTrainingProps & {
-    /** Called when the visible page changes */
-    onPageChange?: (index: number) => void;
-};
-
-export type {FeatureTrainingProps, FeatureTrainingCarouselProps};
+export default FeatureTrainingProps;

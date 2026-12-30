@@ -304,15 +304,13 @@ describe.each(['web', 'native'])('real %s bank icon names', (platform) => {
             expect(result.icon).not.toBeNull();
             if (key) {
                 const asset = getBankIconAsset(key, false);
-                expect(asset).toBe(cachedComponent);
                 if (platform === 'web') {
+                    // The loader unwraps the web module's default export, so the helper and the web consumer get the same component.
+                    expect(asset).toBe(webComponent);
                     expect(result.icon).toBe(webComponent);
-                    expect(result.icon).not.toBe(asset);
-                    if (asset === null || (typeof asset !== 'object' && typeof asset !== 'function') || !('default' in asset)) {
-                        throw new Error('Expected the web SVG namespace default');
-                    }
-                    expect(asset.default).toBe(webComponent);
+                    expect(result.icon).not.toBe(cachedComponent);
                 } else {
+                    expect(asset).toBe(cachedComponent);
                     expect(result.icon).toBe(cachedComponent);
                     expect(result.icon).not.toBe(webComponent);
                     expect(Object.getOwnPropertyDescriptor(cachedComponent, 'default')).toBeUndefined();

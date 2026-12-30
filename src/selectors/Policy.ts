@@ -20,7 +20,7 @@ import {
     getPolicyRole,
     hasAnyPaidPolicy,
     hasPolicyWithXeroConnection,
-    // eslint-disable-next-line no-restricted-imports -- isPaidGroupPolicy is intentional: copy-settings targets are billing/paid-only (Collect/Control), so free group plans like Submit must be excluded (see createCopySettingsEligibleTargetsSelector).
+    // eslint-disable-next-line no-restricted-imports -- Copy settings carries paid features, so only Collect and Control workspaces are eligible targets.
     isPaidGroupPolicy,
     isPendingDeletePolicy,
     isPerDiemEligiblePolicy,
@@ -35,11 +35,8 @@ import {
     isTimeTrackingEnabled,
     shouldShowPolicy,
 } from '@libs/PolicyUtils';
-import {getReportFieldKeyFromName} from '@libs/SearchColumnsUtils';
-import type {ReportFieldColumnNames} from '@libs/SearchColumnsUtils';
 import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
-import {isReportFieldTargetValid} from '@libs/WorkspaceReportFieldUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -117,29 +114,9 @@ const createIsInternationalCountrySelector =
 /** Whether the user both submits and approves on the workspaces they are in, which decides who gets the "My expenses" search. */
 const createIsSubmitterAndApproverSelector = (currentUserEmail: string | undefined) => (policies: OnyxCollection<Policy>) => isSubmitterAndApprover(policies, currentUserEmail);
 
-/**
- * Creates a selector returning only the IDs of policies eligible as copy-settings targets, so
- * subscribers don't re-render when anything else on the policy collection changes. Targets are
- * limited to paid group workspaces (Collect/Control) the user administers - copy-settings carries
- * paid features, and Collect targets are upgraded to Control in-flow, so Submit/Personal workspaces
- * are never valid targets.
- */
-const createCopySettingsEligibleTargetsSelector =
-    (currentUserLogin: string | undefined) =>
-    (policies: OnyxCollection<Policy>): string[] =>
-        Object.values(policies ?? {})
-            .filter((policy): policy is Policy => !!policy && isPaidGroupPolicy(policy) && isPolicyAdmin(policy, currentUserLogin) && !isPendingDeletePolicy(policy))
-            .map((policy) => policy.id);
-
-/** IDs of the workspaces whose reimburser is the current user, who can't leave them */
-const createReimburserPolicyIDsSelector =
-    (currentUserLogin: string | undefined) =>
-    (policies: OnyxCollection<Policy>): string[] =>
-        Object.values(policies ?? {})
-            .filter((policy): policy is Policy => !!policy && !!currentUserLogin && policy.achAccount?.reimburser === currentUserLogin)
-            .map((policy) => policy.id);
-
-type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'role' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
+type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'ownerAccountID' | 'avatarURL' | 'pendingAction' | 'errors'> & {
+    /** The current user's role on this policy */
+    role: string | undefined;
     /** Whether the policy is optimistically pending deletion */
     isPendingDelete: boolean;
 
@@ -159,69 +136,79 @@ type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'role' | 'owner
 };
 
 /**
- * Creates a selector returning a light, flat projection of the policies shown on the workspaces list,
- * so the page doesn't re-render when deep, frequently mutated policy fields change (isLoading* flags,
- * employeeList, customUnits, connections, etc.).
+ * Projects only the fields the Workspaces list needs so unrelated policy updates don't re-render the page.
  */
-const createWorkspaceListPoliciesSelector =
-    (currentUserLogin: string | undefined, showArchived = false) =>
-    (policies: OnyxCollection<Policy>): WorkspaceListPolicy[] => {
-        const result: WorkspaceListPolicy[] = [];
-        for (const policy of Object.values(policies ?? {})) {
-            if (!policy || !shouldShowPolicy(policy, true, currentUserLogin, showArchived)) {
-                continue;
-            }
-
-            const isArchived = isArchivedPolicy(policy);
-            const isJoinRequestPending = !!policy.isJoinRequestPending && !!policy.policyDetailsForNonMembers;
-
-            // A `policy_` record is merged field-by-field, so a freshly joined workspace can show up here before its
-            // `id` has landed. Such a row has no key, no avatar seed and nothing to navigate to, so skip it until the
-            // next update fills it in. Join requests are exempt because they carry their ID in `nonMemberDetails`.
-            if (!policy.id && !isJoinRequestPending) {
-                continue;
-            }
-
-            let nonMemberDetails: WorkspaceListPolicy['nonMemberDetails'];
-            if (isJoinRequestPending) {
-                const nonMemberEntry = Object.entries(policy.policyDetailsForNonMembers ?? {}).at(0);
-                if (nonMemberEntry) {
-                    const [nonMemberPolicyID, details] = nonMemberEntry;
-                    nonMemberDetails = {
-                        policyID: nonMemberPolicyID,
-                        name: details.name,
-                        type: details.type,
-                        ownerAccountID: details.ownerAccountID,
-                        ownerEmail: details.ownerEmail,
-                        ownerDefaultAvatar:
-                            details.ownerAccountID && details.ownerEmail
-                                ? getDefaultAvatarURL({
-                                      accountID: details.ownerAccountID,
-                                      accountEmail: details.ownerEmail,
-                                  })
-                                : undefined,
-                        avatar: details.avatar,
-                    };
-                }
-            }
-
-            result.push({
-                id: policy.id,
-                name: policy.name,
-                type: policy.type,
-                role: getPolicyRole(policy, currentUserLogin) as ValueOf<typeof CONST.POLICY.ROLE>,
-                ownerAccountID: policy.ownerAccountID,
-                avatarURL: policy.avatarURL,
-                pendingAction: policy.pendingAction,
-                errors: policy.errors,
-                isPendingDelete: isPendingDeletePolicy(policy),
-                isArchived,
-                isJoinRequestPending,
-                nonMemberDetails,
-            });
+const workspaceListDataSelector = (policies: OnyxCollection<Policy>, currentUserLogin: string | undefined, showArchived = false) => {
+    const workspaceListPolicies: WorkspaceListPolicy[] = [];
+    const copySettingsEligibleTargets: string[] = [];
+    const reimburserPolicyIDs: string[] = [];
+    for (const policy of Object.values(policies ?? {})) {
+        if (!policy) {
+            continue;
         }
-        return result;
-    };
+
+        // Copy targets and reimbursement roles are tracked independently of which rows are visible.
+        const isPendingDelete = isPendingDeletePolicy(policy);
+        const isArchived = isArchivedPolicy(policy);
+        if (!isPendingDelete && !isArchived && isPaidGroupPolicy(policy) && isPolicyAdmin(policy, currentUserLogin)) {
+            copySettingsEligibleTargets.push(policy.id);
+        }
+        if (currentUserLogin && policy.achAccount?.reimburser === currentUserLogin) {
+            reimburserPolicyIDs.push(policy.id);
+        }
+        if (!shouldShowPolicy(policy, true, currentUserLogin, showArchived)) {
+            continue;
+        }
+
+        const isJoinRequestPending = !!policy.isJoinRequestPending && !!policy.policyDetailsForNonMembers;
+
+        // A `policy_` record is merged field-by-field, so a freshly joined workspace can show up here before its
+        // `id` has landed. Such a row has no key, no avatar seed and nothing to navigate to, so skip it until the
+        // next update fills it in. Join requests are exempt because they carry their ID in `nonMemberDetails`.
+        if (!policy.id && !isJoinRequestPending) {
+            continue;
+        }
+
+        let nonMemberDetails: WorkspaceListPolicy['nonMemberDetails'];
+        if (isJoinRequestPending) {
+            const nonMemberEntry = Object.entries(policy.policyDetailsForNonMembers ?? {}).at(0);
+            if (nonMemberEntry) {
+                const [nonMemberPolicyID, details] = nonMemberEntry;
+                nonMemberDetails = {
+                    policyID: nonMemberPolicyID,
+                    name: details.name,
+                    type: details.type,
+                    ownerAccountID: details.ownerAccountID,
+                    ownerEmail: details.ownerEmail,
+                    ownerDefaultAvatar:
+                        details.ownerAccountID && details.ownerEmail
+                            ? getDefaultAvatarURL({
+                                  accountID: details.ownerAccountID,
+                                  accountEmail: details.ownerEmail,
+                              })
+                            : undefined,
+                    avatar: details.avatar,
+                };
+            }
+        }
+
+        workspaceListPolicies.push({
+            id: policy.id,
+            name: policy.name,
+            type: policy.type,
+            role: getPolicyRole(policy, currentUserLogin),
+            ownerAccountID: policy.ownerAccountID,
+            avatarURL: policy.avatarURL,
+            pendingAction: policy.pendingAction,
+            errors: policy.errors,
+            isPendingDelete,
+            isArchived,
+            isJoinRequestPending,
+            nonMemberDetails,
+        });
+    }
+    return {workspaceListPolicies, copySettingsEligibleTargets, reimburserPolicyIDs};
+};
 
 const activeAdminPoliciesSelector = (policies: OnyxCollection<Policy>, currentUserAccountLogin: string) => getActiveAdminWorkspaces(policies, currentUserAccountLogin);
 
@@ -370,25 +357,6 @@ const createAllPolicyReportFieldsSelector = (policies: OnyxCollection<Policy>, l
         .sort(([aKey], [bKey]) => localeCompare(aKey, bKey));
 
     return Object.fromEntries(nonFormulaReportFields);
-};
-
-/**
- * Names the column of every non-formula report field in the user's workspaces. Fields with the same name in different
- * workspaces share a column, the way they share a filter. Formula fields are left out, since search can't filter by them either.
- * The columns only show on expense reports, so invoice fields are left out too.
- */
-const reportFieldColumnNamesSelector = (policies: OnyxCollection<Policy>): ReportFieldColumnNames => {
-    const reportFieldColumnNames: ReportFieldColumnNames = {};
-    for (const policy of Object.values(policies ?? {})) {
-        for (const field of Object.values(policy?.fieldList ?? {})) {
-            if (field.type === CONST.POLICY.DEFAULT_FIELD_LIST_TYPE || !isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE)) {
-                continue;
-            }
-            const column = getReportFieldKeyFromName(field.name);
-            reportFieldColumnNames[column] ??= field.name;
-        }
-    }
-    return reportFieldColumnNames;
 };
 
 /**
@@ -907,15 +875,12 @@ export type {MemberCustomFieldsByPolicyID, PolicySelector, TimeSensitiveAdminPol
 export {
     reportPreviewPolicySelector,
     createAllPolicyReportFieldsSelector,
-    reportFieldColumnNamesSelector,
     ownerPoliciesSelector,
     createOwnedPaidPoliciesCountsSelector,
     createOwnedPaidAdminPolicyIDsSelector,
-    createCopySettingsEligibleTargetsSelector,
     createFilteredPoliciesInfoSelector,
     billingRestrictionPolicySelector,
-    createWorkspaceListPoliciesSelector,
-    createReimburserPolicyIDsSelector,
+    workspaceListDataSelector,
     activeAdminPoliciesSelector,
     hasActiveAdminPoliciesSelector,
     productTrainingPolicyFlagsSelector,

@@ -38,9 +38,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {Transaction} from '@src/types/onyx';
-
-import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
@@ -254,7 +251,7 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
                         expensePolicy={targetTransactionPolicy}
                         parentReportID={targetTransactionReport?.reportID}
                         readonly
-                        updatedTransaction={mergedTransactionData as unknown as OnyxEntry<Transaction>}
+                        updatedTransaction={mergedTransactionData ?? undefined}
                         mergeTransactionID={transactionID}
                     />
                 </ScrollView>

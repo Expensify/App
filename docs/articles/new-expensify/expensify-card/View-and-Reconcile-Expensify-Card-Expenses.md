@@ -61,6 +61,14 @@ The **Current balance** on the Expensify Card page reflects the card expenses th
 2. In the bar that appears at the bottom of the results, click **Export**. If you don't see it, click **More** first.
 3. Choose an export template to download the results as a CSV file.
 
+To export whole settlements:
+
+1. Select **Spend > Accounting > Bank reconciliation** and set **Withdrawal type** to **Expensify Card**.
+2. Select one or more whole settlement rows from the same Expensify Card feed using their checkboxes.
+3. Select **Export > Expensify Card settlements** from the selection bar.
+
+This downloads a CSV with settlement and cash back summary rows followed by the applicable transactions, using a fixed format independent of your displayed columns.
+
 ---
 
 ## How to Download an Expensify Card Statement PDF

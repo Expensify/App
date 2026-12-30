@@ -15,6 +15,8 @@ The App has a small set of primitives for this, all waiting on the "transition f
 
 The first two decide **what mounts when**. The last two decide **when work runs**. A single flow often combines them: the submit-expense flow pre-mounts the destination, reveals it, and only then applies the optimistic write through a barrier (see `SubmitExpenseOrchestrator.tsx`).
 
+`NavigationDeferredMount` skips the wait in a preloaded tab the user hasn't opened yet only when `shouldMountInPreloadedTab` is set. Set it when the tab freezes before the deferred swap commits, like the More menu in the expense report header on the Inbox tab, because the tree would otherwise mount during the tap that opens the tab. Don't set it on a tree that can be added to a preloaded tab while the user is busy elsewhere, like the Spend list, because that work would then land on whatever they're doing instead of being deferred.
+
 ## Deferring writes
 
 `API.writeWhenReady` works like `API.write`, but the optimistic update and the request both wait until a barrier settles, or until a safety timeout passes. After that, it runs the normal `write()` pipeline.

@@ -71,7 +71,7 @@ function StepScreenWrapper({
     const styles = useThemeStyles();
 
     if (!shouldShowWrapper) {
-        return <FullPageNotFoundView shouldShow={shouldShowNotFoundPage}>{children as ReactNode}</FullPageNotFoundView>;
+        return <FullPageNotFoundView shouldShow={shouldShowNotFoundPage}>{typeof children === 'function' ? null : children}</FullPageNotFoundView>;
     }
 
     const singleThreeDotsMenuItem = threeDotsMenuItems?.length === 1 && shouldMinimizeMenuButton ? threeDotsMenuItems.at(0) : undefined;

@@ -26597,7 +26597,7 @@ function checkIssueForCompletedChecklist(numberOfChecklistItems) {
     combinedComments.push(...reviewComments);
   }).then(() => GithubUtils_default.getAllComments(issue2)).then((comments) => {
     console.log(`Pulled ${comments.length} comments, now adding them to the list...`);
-    combinedComments.push(...comments.filter(Boolean));
+    combinedComments.push(...comments.filter((comment) => !!comment));
   }).then(() => {
     console.log(`Looking through all ${combinedComments.length} comments for the reviewer checklist...`);
     const minCompletedItems = numberOfChecklistItems - 2;
