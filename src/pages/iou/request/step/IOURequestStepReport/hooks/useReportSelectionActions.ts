@@ -143,6 +143,7 @@ function useReportSelectionActions({
 
         const draftWrites = transactions.map((transactionItem) => {
             const itemPolicyID = transactionItem.participants?.at(0)?.policyID ?? currentPolicyID;
+            // Vendors belong to a specific workspace, so clear the draft vendor when moving to a different workspace.
             if (itemPolicyID !== newPolicyID) {
                 setMoneyRequestVendor(transactionItem.transactionID, '', '');
             }
@@ -197,6 +198,7 @@ function useReportSelectionActions({
                 // when every draft was moved off the workspace together, every draft goes back together.
                 const transactionsToMove = shouldMoveAllDrafts && !isEditing ? transactions : [transaction];
                 const draftWrites = transactionsToMove.map((transactionToMove) => {
+                    // Vendors belong to a specific workspace, so clear the draft vendor on creation when moving to a different workspace.
                     if (!isEditing && transactionToMove.participants?.at(0)?.policyID !== report?.policyID) {
                         setMoneyRequestVendor(transactionToMove.transactionID, '', '');
                     }

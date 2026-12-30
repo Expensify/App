@@ -269,6 +269,7 @@ function useParticipantSubmission({
         // This handles the case where initialTransaction hasn't loaded yet but we still need to set participants
         if (drafts.length > 0) {
             for (const transaction of drafts) {
+                // Vendors belong to a specific workspace, so clear the draft vendor when switching to a different workspace.
                 if (transaction.participants?.at(0)?.policyID !== selectedPolicyID) {
                     setMoneyRequestVendor(transaction.transactionID, '', '');
                 }
