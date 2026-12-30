@@ -272,7 +272,6 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                         role={CONST.ROLE.BUTTON}
                                         accessibilityLabel={translate('common.dismiss')}
                                         sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.DISMISS_PDF_ERROR}
-                                        shouldUseAutoHitSlop
                                     >
                                         <Icon
                                             fill={theme.icon}
