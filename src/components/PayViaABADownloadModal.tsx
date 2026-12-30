@@ -6,18 +6,19 @@ import useLocalize from '@hooks/useLocalize';
 
 import HttpsError from '@libs/Errors/HttpsError';
 import Log from '@libs/Log';
-import {getSkippedABAReportsMessages} from '@libs/PaymentUtils';
 import saveTextFile from '@libs/saveTextFile';
 
 import type {PayViaABAResult} from '@userActions/IOU/PayMoneyRequest';
 
 import CONST from '@src/CONST';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React, {useEffect, useState} from 'react';
 
 import type {ModalProps} from './Modal/Global/ModalContext';
 
 import FileDownloadModalWrapper from './Modal/Global/FileDownloadModalWrapper';
+import SkippedABAReportsMessages from './SkippedABAReportsMessages';
 
 type PayViaABADownloadModalProps = ModalProps & {
     abaFileRequest: Promise<PayViaABAResult>;
@@ -51,7 +52,7 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
         if (!abaFile) {
             return translate('iou.waitForABAFile');
         }
-        return [translate('iou.successABAFile'), ...getSkippedABAReportsMessages(payViaABAResult?.skippedReportIDs, translate)].join('\n\n');
+        return translate('iou.successABAFile');
     })();
 
     return (
@@ -71,7 +72,9 @@ function PayViaABADownloadModal({abaFileRequest, getDownloadFailedMessage, close
                 // Re-requesting the file again would pay the reports again, so this saves the copy from the first request
                 saveTextFile(abaFile).catch(() => Log.warn('[PayViaABADownloadModal] Failed to save the ABA file'));
             }}
-        />
+        >
+            {!!abaFile && !isEmptyObject(payViaABAResult?.skippedReportIDs) && <SkippedABAReportsMessages skippedReportIDs={payViaABAResult?.skippedReportIDs} />}
+        </FileDownloadModalWrapper>
     );
 }
 
