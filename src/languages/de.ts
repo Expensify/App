@@ -14328,7 +14328,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         members: {
             title: 'Mitglieder',
             accountMergeRequestDenied: 'Kontenzusammenführung abgelehnt.',
-            accountMergeRequestApproved: 'Kontenzusammenführung genehmigt.',
+            accountMergeRequestApproved: 'Kontozusammenführung genehmigt.',
             findMember: 'Mitglied finden',
             addMember: 'Mitglied hinzufügen',
             allMembers: 'Alle Mitglieder',
