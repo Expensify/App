@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- Onyx keys like 'GL Code' and email-keyed employee lists are not camelCase. */
+/* eslint-disable hosted/naming-convention -- Onyx keys like 'GL Code' and email-keyed employee lists are not camelCase. */
 import type {Part} from '@libs/actions/Policy/CopyPolicySettings';
 import {buildCopyPolicySettingsCategories, buildCopyPolicySettingsTagLists} from '@libs/buildCopyPolicySettingsSource';
 import {getCollectTarget, getControlOnlyCopyReasons} from '@libs/CopyPolicySettingsControlRules';

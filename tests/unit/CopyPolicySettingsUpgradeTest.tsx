@@ -156,7 +156,7 @@ describe('CopyPolicySettingsUpgradePage', () => {
         // Given a Control source with a category GL code and only Categories selected
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${SOURCE_POLICY_ID}`, {areCategoriesEnabled: true, connections: null});
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${SOURCE_POLICY_ID}`, {
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- 'GL Code' is the key the server uses
+            // eslint-disable-next-line hosted/naming-convention -- 'GL Code' is the key the server uses
             Travel: {name: 'Travel', enabled: true, 'GL Code': '6000', areCommentsRequired: false, externalID: '', origin: '', unencodedName: 'Travel'},
         });
         await Onyx.merge(ONYXKEYS.COPY_POLICY_SETTINGS, {parts: [CONST.POLICY.POLICY_FEATURE.CATEGORIES]});
