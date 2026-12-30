@@ -13,7 +13,6 @@ import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {calculateAmount as calculateIOUAmount, updateIOUOwnerAndTotal} from '@libs/IOUUtils';
-import * as Localize from '@libs/Localize';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import * as NumberUtils from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
@@ -135,6 +134,7 @@ type DistanceRequestTransactionParams = BaseTransactionParams & {
 };
 
 type CreateDistanceRequestInformation = {
+    translate: LocaleContextProps['translate'];
     report: OnyxEntry<OnyxTypes.Report>;
     participants: Participant[];
     currentUserLogin: string;
@@ -221,6 +221,7 @@ type CreateSplitsTransactionParams = BaseTransactionParams & {
 };
 
 type CreateSplitsAndOnyxDataParams = {
+    translate: LocaleContextProps['translate'];
     participants: Participant[];
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -312,6 +313,7 @@ type CompleteSplitBillActionParams = {
 };
 
 type SplitBillActionsParams = {
+    translate: LocaleContextProps['translate'];
     participants: Participant[];
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -361,6 +363,7 @@ type SplitBillWithDraftParams = SplitBillActionsParams & {
  * @param existingSplitChatReportID - Either a group DM or a expense chat
  */
 function splitBill({
+    translate,
     participants,
     currentUserLogin,
     currentUserAccountID,
@@ -400,6 +403,7 @@ function splitBill({
 }: SplitBillWithDraftParams) {
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
+        translate,
         participants,
         currentUserLogin,
         currentUserAccountID,
@@ -475,6 +479,7 @@ function splitBill({
  * @param amount - always in the smallest currency unit
  */
 function splitBillAndOpenReport({
+    translate,
     participants,
     currentUserLogin,
     currentUserAccountID,
@@ -515,6 +520,7 @@ function splitBillAndOpenReport({
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
         existingTransactionDraft,
+        translate,
         participants,
         currentUserLogin,
         currentUserAccountID,
@@ -1637,6 +1643,7 @@ function getOrCreateOptimisticSplitChatReport(
  * @param existingSplitChatReportID - the report ID where the split expense happens, could be a group chat or a expense chat
  */
 function createSplitsAndOnyxData({
+    translate,
     isVendorMatchingBetaEnabled,
     participants,
     currentUserLogin,
@@ -1704,7 +1711,7 @@ function createSplitsAndOnyxData({
             reportID: CONST.REPORT.SPLIT_REPORT_ID,
             comment,
             created,
-            merchant: merchant || Localize.translateLocal('iou.expense'),
+            merchant: merchant || translate('iou.expense'),
             receipt,
             category,
             tag,
@@ -2035,7 +2042,7 @@ function createSplitsAndOnyxData({
                 reportID: oneOnOneIOUReport.reportID,
                 comment,
                 created,
-                merchant: merchant || Localize.translateLocal('iou.expense'),
+                merchant: merchant || translate('iou.expense'),
                 category,
                 tag,
                 taxCode,
@@ -2253,6 +2260,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         policyDraft,
         // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
         existingTransactionDraft = getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
+        translate,
     } = distanceRequestInformation;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
     const parsedComment = getParsedComment(transactionParams.comment);
@@ -2309,6 +2317,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             splits,
             onyxData: splitOnyxData,
         } = createSplitsAndOnyxData({
+            translate,
             existingTransactionDraft,
             participants,
             currentUserLogin: currentUserLogin ?? '',

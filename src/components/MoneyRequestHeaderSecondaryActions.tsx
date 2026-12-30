@@ -322,6 +322,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;
 
             duplicateTransactionAction({
+                translate,
                 isVendorMatchingBetaEnabled,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 getCurrencyDecimals,

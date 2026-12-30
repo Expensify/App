@@ -68,7 +68,7 @@ function useBulkDuplicateAction({
     const {accountID, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-    const {formatPhoneNumber} = useLocalize();
+    const {formatPhoneNumber, translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const defaultExpensePolicy = useDefaultExpensePolicy();
@@ -156,6 +156,7 @@ function useBulkDuplicateAction({
         const participantsPolicyTags = getPolicyTagsSelector(participants)(allPolicyTags);
 
         bulkDuplicateExpenses({
+            translate,
             isVendorMatchingBetaEnabled,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             getCurrencyDecimals,

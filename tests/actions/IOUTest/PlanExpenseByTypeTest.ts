@@ -21,7 +21,7 @@ import currencyList from '../../unit/currencyList.json';
 import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
 import createMock from '../../utils/createMock';
-import {formatPhoneNumber, getCurrencyDecimalsLocal} from '../../utils/TestHelper';
+import {formatPhoneNumber, getCurrencyDecimalsLocal, translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/IOU/TrackExpense', () => ({
@@ -156,6 +156,7 @@ describe('actions/IOU/planExpenseByType', () => {
         overrides: Partial<Parameters<typeof planExpenseByType>[0]> & Pick<Parameters<typeof planExpenseByType>[0], 'transactionType' | 'params' | 'transaction' | 'transactionDetails'>,
     ) {
         return planExpenseByType({
+            translate: translateLocal,
             waypoints: undefined,
             participants: [],
             policyRecentlyUsedCurrencies: [],

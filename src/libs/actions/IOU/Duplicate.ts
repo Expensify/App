@@ -800,6 +800,7 @@ function getDuplicateRequestType(transaction: OnyxTypes.Transaction, shouldDupli
  * Shared between planDuplicateExpense and duplicateReport.
  */
 function planExpenseByType({
+    translate,
     transactionType,
     params,
     transaction,
@@ -821,6 +822,7 @@ function planExpenseByType({
     optimisticTransactionDraft,
 }: {
     transactionType: string;
+    translate: LocalizedTranslate;
     params: DuplicateRequestMoneyInformation;
     transaction: OnyxTypes.Transaction;
     transactionDetails: ReturnType<typeof getTransactionDetails>;
@@ -847,6 +849,7 @@ function planExpenseByType({
         case CONST.SEARCH.TRANSACTION_TYPE.DISTANCE: {
             const duplicateRequestType = getDuplicateRequestType(transaction);
             const distanceParams: CreateDistanceRequestInformation = {
+                translate,
                 ...params,
                 participants,
                 currentUserLogin: params.currentUserEmailParam,
@@ -934,6 +937,7 @@ function commitDuplicateExpense(duplicate: DuplicateExpensePlan) {
 }
 
 type DuplicateExpenseTransactionParams = {
+    translate: LocalizedTranslate;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
     optimisticChatReportID: string;
     optimisticIOUReportID: string;
@@ -981,6 +985,7 @@ type DuplicateExpenseTransactionParams = {
  * The plan captures report state as it is now, so pass it to commitDuplicateExpense before planning the next copy.
  */
 function planDuplicateExpense({
+    translate,
     transaction,
     optimisticChatReportID,
     optimisticIOUReportID,
@@ -1142,6 +1147,7 @@ function planDuplicateExpense({
     };
 
     return planExpenseByType({
+        translate,
         transactionType: getTransactionType(transaction),
         params,
         transaction,
@@ -1450,6 +1456,7 @@ function duplicateReport({
         };
 
         const duplicate = planExpenseByType({
+            translate,
             transactionType: getTransactionType(transaction),
             params,
             transaction,
@@ -1483,6 +1490,7 @@ function duplicateReport({
 }
 
 type BulkDuplicateExpensesParams = {
+    translate: LocalizedTranslate;
     transactionIDs: string[];
     allTransactions: NonNullable<OnyxCollection<OnyxTypes.Transaction>>;
     sourcePolicyIDMap: Record<string, string | undefined>;
@@ -1517,6 +1525,7 @@ type BulkDuplicateExpensesParams = {
 };
 
 function bulkDuplicateExpenses({
+    translate,
     transactionIDs,
     allTransactions,
     sourcePolicyIDMap,
@@ -1634,6 +1643,7 @@ function bulkDuplicateExpenses({
         const shouldDeferAutoSubmit = i < lastReportBoundIndex && !reportWasSplit && !policyWillSplitReport;
 
         const duplicate = planDuplicateExpense({
+            translate,
             isVendorMatchingBetaEnabled,
             personalDetailsByLogins,
             transaction: item,

@@ -458,6 +458,7 @@ describe('actions/IOU', () => {
                 policyDraft?: Policy;
             } = {},
         ) => ({
+            translate: translateLocal,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             personalDetailsByLogins: mockPersonalDetailsByLogins,
             participants: overrides.participants ?? [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
@@ -483,6 +484,26 @@ describe('actions/IOU', () => {
             isVendorMatchingBetaEnabled: false,
             existingTransactionDraft: overrides.existingTransactionDraft,
             policyDraft: overrides.policyDraft,
+        });
+
+        it.each(['', 'Provided merchant'])('uses the supplied translator only for an empty merchant: %s', (merchant) => {
+            // Given a split with a caller-owned translator rather than the global locale
+            const translate = jest.fn(() => 'Localized expense');
+
+            // When building both the parent and participant optimistic transactions
+            const result = createSplitsAndOnyxData({...buildParams({transactionParamOverrides: {merchant}}), translate});
+            const transactions = result.onyxData.optimisticData?.filter((update) => update.key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) && update.onyxMethod === Onyx.METHOD.SET);
+
+            // Then all split merchants preserve the supplied merchant or use the injected fallback
+            expect(transactions?.length).toBeGreaterThanOrEqual(2);
+            for (const transaction of transactions ?? []) {
+                expect(transaction.value).toEqual(expect.objectContaining({merchant: merchant || 'Localized expense'}));
+            }
+            if (merchant) {
+                expect(translate).not.toHaveBeenCalled();
+            } else {
+                expect(translate).toHaveBeenCalledWith('iou.expense');
+            }
         });
 
         it('merges the transaction draft into the optimistic split transaction', () => {
