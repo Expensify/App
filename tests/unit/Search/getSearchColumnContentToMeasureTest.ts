@@ -18,35 +18,33 @@ const context: SearchColumnMeasurementContext = {
     fallbackPolicyID: FALLBACK_POLICY_ID,
     policyCategories: {
         [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${FALLBACK_POLICY_ID}`]: {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             Food: {name: 'Food', enabled: true, 'GL Code': 'FALLBACK-CAT'},
         },
         [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${OTHER_POLICY_ID}`]: {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             Food: {name: 'Food', enabled: true, 'GL Code': 'OTHER-CAT'},
         },
     },
     policyTags: {
         [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${FALLBACK_POLICY_ID}`]: {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
             Department: {
                 name: 'Department',
                 orderWeight: 0,
                 required: false,
                 tags: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     Sales: {name: 'Sales', enabled: true, 'GL Code': 'FALLBACK-TAG'},
                 },
             },
         },
         [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${OTHER_POLICY_ID}`]: {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
             Department: {
                 name: 'Department',
                 orderWeight: 0,
                 required: false,
                 tags: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     Sales: {name: 'Sales', enabled: true, 'GL Code': 'OTHER-TAG'},
                 },
             },

@@ -18,6 +18,8 @@ on:
       - '.github/libs/**'
       - '.github/scripts/**'
       - 'scripts/**'
+      # tests/tooling covers the custom loaders of the native bundle.
+      - 'config/repack/**'
       # tests/tooling reads the committed animations to check that they are readable and already fixed.
       - 'assets/animations/**'
       - 'bunfig.toml'

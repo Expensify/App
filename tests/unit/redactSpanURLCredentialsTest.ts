@@ -5,7 +5,7 @@ import type {SpanJSON} from '@sentry/core';
 const LCP_URL_ATTRIBUTE = 'lcp.url';
 
 function buildSpan(op: string, description: string, data: SpanJSON['data'] = {}): SpanJSON {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry protocol field names
+    // eslint-disable-next-line hosted/naming-convention -- Sentry protocol field names
     return {span_id: 'a', trace_id: 'b', start_timestamp: 0, timestamp: 1, op, description, data};
 }
 
