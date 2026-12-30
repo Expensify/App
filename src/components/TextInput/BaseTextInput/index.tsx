@@ -2,6 +2,7 @@ import isEnterWhileComposition from '@libs/KeyboardShortcut/isEnterWhileComposit
 
 import variables from '@styles/variables';
 
+import type {KeyboardEvent} from 'react';
 import type {TextInputKeyPressEvent, TextInputSubmitEditingEvent} from 'react-native';
 
 import React from 'react';

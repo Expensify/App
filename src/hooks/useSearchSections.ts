@@ -1,6 +1,7 @@
 import {getEffectiveSortBy} from '@libs/SearchQueryUtils';
 import {getSections, getSortedSections} from '@libs/SearchUIUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 
@@ -14,6 +15,8 @@ import useFilterPendingDeleteReports from './useFilterPendingDeleteReports';
 import useLocalize from './useLocalize';
 import useNonPersonalAndWorkspaceCardList from './useNonPersonalAndWorkspaceCardList';
 import useOnyx from './useOnyx';
+import usePermissions from './usePermissions';
+import usePersonalAndWorkspaceCardList from './usePersonalAndWorkspaceCardList';
 import useReportAttributes from './useReportAttributes';
 
 type UseSearchSectionsResult = {
@@ -31,7 +34,7 @@ function useSearchSections(): UseSearchSectionsResult {
     const {convertToDisplayString} = useCurrencyListActions();
 
     const [cardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const [personalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.PERSONAL_AND_WORKSPACE_CARD_LIST);
+    const personalAndWorkspaceCards = usePersonalAndWorkspaceCardList();
     const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
 
@@ -40,6 +43,8 @@ function useSearchSections(): UseSearchSectionsResult {
     const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const reportAttributes = useReportAttributes();
     const accountIDToName = useAccountIDToNameMap();
+    const {isBetaEnabled} = usePermissions();
+    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
 
     const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
     const searchResultsData = currentSearchResults?.data;
@@ -71,6 +76,7 @@ function useSearchSections(): UseSearchSectionsResult {
             conciergeReportID,
             convertToDisplayString,
             reportAttributes,
+            isBillPayBetaEnabled,
             accountIDToName,
         });
         results = getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(lastSearchQuery?.queryJSON), sortOrder, groupBy).map((value) => value.reportID);

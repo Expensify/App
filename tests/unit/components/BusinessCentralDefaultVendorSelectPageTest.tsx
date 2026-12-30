@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import * as BusinessCentral from '@libs/actions/connections/BusinessCentral';
 
@@ -13,7 +13,7 @@ import React from 'react';
 import createMock from '../../utils/createMock';
 
 type Option = {value: string; text: string; isSelected?: boolean};
-type SelectionProps = {data: Option[]; onSelectRow: (item: Option) => void};
+type SelectionProps = {data: Option[]; onSelectRow: (item: Option) => void; confirmButtonOptions?: {onConfirm?: () => void}};
 
 const mockSelectionScreen = jest.fn<null, [SelectionProps]>().mockReturnValue(null);
 let mockPolicy: Policy;
@@ -51,6 +51,10 @@ function renderPage() {
     return props;
 }
 
+function saveSelection() {
+    act(() => mockSelectionScreen.mock.calls.at(-1)?.[0].confirmButtonOptions?.onConfirm?.());
+}
+
 describe('BusinessCentralDefaultVendorSelectPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
@@ -71,7 +75,9 @@ describe('BusinessCentralDefaultVendorSelectPage', () => {
 
         // When the admin selects the first, None option.
         expect(props.data.at(0)?.text).toBe('common.none');
-        props.onSelectRow(props.data[0]);
+        act(() => props.onSelectRow(props.data[0]));
+        expect(BusinessCentral.updateBusinessCentralDefaultVendor).not.toHaveBeenCalled();
+        saveSelection();
 
         // Then the empty ID is sent with the old value for rollback.
         expect(BusinessCentral.updateBusinessCentralDefaultVendor).toHaveBeenCalledWith('policy-1', '', 'vendor-1');
@@ -105,7 +111,8 @@ describe('BusinessCentralDefaultVendorSelectPage', () => {
 
         // Then the admin can still clear the stale selection.
         expect(props.data.map((item) => item.value)).toEqual(['']);
-        props.onSelectRow(props.data[0]);
+        act(() => props.onSelectRow(props.data[0]));
+        saveSelection();
         expect(BusinessCentral.updateBusinessCentralDefaultVendor).toHaveBeenCalledWith('policy-1', '', 'vendor-1');
     });
 });

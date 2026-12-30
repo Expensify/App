@@ -172,6 +172,52 @@ describe('useAdvancedSearchFilters', () => {
     });
 
     describe('category filter visibility', () => {
+        it('hides category filter when the user has no workspaces', async () => {
+            // Given an account with no policies in Onyx
+            await waitForBatchedUpdates();
+
+            // When the advanced expense filters are built
+            const {result} = renderHook(() => useAdvancedSearchFilters(undefined), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then Category is not offered without a workspace
+            expect(result.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY);
+        });
+
+        it.each<{name: string; overrides: Partial<Policy>}>([
+            {name: 'personal', overrides: {type: CONST.POLICY.TYPE.PERSONAL}},
+            {name: 'pending join', overrides: {isJoinRequestPending: true}},
+            {name: 'pending delete', overrides: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        ])('hides category filter when the only workspace is $name', async ({overrides}) => {
+            // Given an account whose only policy is not an accessible group workspace
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, buildPolicy(1, overrides));
+            await waitForBatchedUpdates();
+
+            // When the advanced expense filters are built after the policy has loaded
+            const {result} = renderHook(() => useAdvancedSearchFilters(undefined), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then the inaccessible workspace does not expose Category
+            expect(result.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY);
+        });
+
+        it.each<{name: string; overrides: Partial<Policy>}>([
+            {name: 'enabled categories without a loaded catalog', overrides: {areCategoriesEnabled: true}},
+            {name: 'an archived workspace', overrides: {archivedDate: '2026-01-01'}},
+            {name: 'a Submit workspace', overrides: {type: CONST.POLICY.TYPE.SUBMIT}},
+        ])('shows category filter for $name', async ({overrides}) => {
+            // Given a group workspace, even if its categories are unavailable or historical
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, buildPolicy(1, overrides));
+            await waitForBatchedUpdates();
+
+            // When the advanced expense filters are built
+            const {result} = renderHook(() => useAdvancedSearchFilters(undefined), {wrapper});
+            await waitForBatchedUpdates();
+
+            // Then Category remains available, including the No category option
+            expect(result.current.flat()).toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY);
+        });
+
         it('shows category filter when no categories are configured', async () => {
             const policy = buildPolicy(1, {areCategoriesEnabled: false});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, policy);
@@ -752,6 +798,27 @@ describe('useAdvancedSearchFilters', () => {
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY,
+                ]);
+            });
+        });
+
+        it('lists Approval change on reports between Approved and Paid, and not on expenses', async () => {
+            // Given the backend only works out a report's approval changes for expense report searches
+            // When the expense and report filters are listed
+            const {result: expenseResult} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
+            const {result: reportResult} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT), {wrapper});
+
+            // Then the report filters offer Approval change in the approval section right before Paid, as in the mockup
+            await waitFor(() => {
+                expect(expenseResult.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE);
+                expect(reportResult.current.at(3)).toEqual([
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS,
                 ]);
             });
         });
