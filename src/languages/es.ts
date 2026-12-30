@@ -136,6 +136,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Billetera',
         preferences: 'Preferencias',
         view: 'Ver',
+        viewReports: 'Ver informes',
         review: (amount) => `Revisar${amount ? ` ${amount}` : ''}`,
         not: 'No',
         privacyPolicy: 'la Política de Privacidad de Expensify',
@@ -2064,6 +2065,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allTransactionsPendingMarkAsDoneDescription: 'No puedes marcar este informe como listo porque todas las transacciones están pendientes. Pueden tardar unos días en procesarse.',
             allExpensesOnHoldDescription: 'No puedes enviar este informe porque todos los gastos están retenidos. Elimina la retención para enviarlo.',
             allExpensesOnHoldMarkAsDoneDescription: 'No puedes marcar este informe como listo porque todos los gastos están retenidos. Elimina la retención para continuar.',
+            pendingStatementCardExpensesDescription: 'Espera a que se contabilicen las transacciones pendientes de la tarjeta y vuelve a enviar el informe.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Espera a que se contabilicen las transacciones pendientes de la tarjeta y luego marca el informe como listo.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Pide a un administrador del espacio de trabajo que arregle la conexión de la tarjeta para que las transacciones pendientes puedan actualizarse antes de marcar el informe como listo.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Arregla la conexión de la tarjeta en <a href="${companyCardsRoute}">Tarjetas de empresa</a> para que las transacciones pendientes puedan actualizarse antes de marcar el informe como listo.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Pide a un administrador del espacio de trabajo que arregle la conexión de la tarjeta para que las transacciones pendientes puedan actualizarse antes de volver a enviar el informe.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Arregla la conexión de la tarjeta en <a href="${companyCardsRoute}">Tarjetas de empresa</a> para que las transacciones pendientes puedan actualizarse antes de volver a enviar el informe.`,
             heldCorporateCardExpensesDescription:
                 'No puedes enviar este informe porque sus gastos retenidos de tarjetas de empresa no se pueden sacar de este estado de cuenta de la tarjeta. Elimina la retención para enviarlo.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3933,6 +3944,7 @@ ${amount} para ${merchant} - ${date}`,
         companyPays: 'Paga la empresa',
         employeePays: 'Paga el empleado',
         errorMessage: 'La preferencia de comisiones por conversión de moneda no pudo ser cambiada. Por favor, inténtelo de nuevo o contacte al soporte.',
+        employeePaysDisabledDescription: 'El espacio de trabajo debe pagar comisiones de conversión cuando la cuenta bancaria utiliza una moneda diferente.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmar',
@@ -14844,7 +14856,6 @@ ${reportName}`,
         }),
         noReportsTitle: 'No hay informes coincidentes',
         noReportsBody: 'Ninguno de los informes que seleccionaste necesitaba esta acción.',
-        viewFailedReports: 'Ver informes',
         viewUnreportedExpenses: 'Ver gastos no reportados',
         failedTitle: 'Algo salió mal',
         failedBody: 'No se pudo iniciar esta acción. Por favor, inténtalo de nuevo más tarde.',
