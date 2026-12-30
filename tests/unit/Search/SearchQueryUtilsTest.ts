@@ -1117,6 +1117,28 @@ describe('SearchQueryUtils', () => {
             expect(queryJSON?.flatFilters.find(({key}) => key === 'reportField-project')?.filters.at(0)?.value).toBe('“Acme”');
         });
 
+        test('tells a column named with a comma apart from two columns', () => {
+            // Given a search with one report field column named "Project,title", and a search with the Project and Title columns
+            const singleColumnQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues({type: 'expense-report', columns: ['reportField-project,title', 'total']}));
+            const twoColumnsQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues({type: 'expense-report', columns: ['reportField-project', 'title', 'total']}));
+
+            // When their hashes are compared
+            // Then they differ, so one search doesn't show the results saved for the other
+            expect(singleColumnQuery?.columns).toEqual(['reportField-project,title', 'total']);
+            expect(singleColumnQuery?.hash).not.toBe(twoColumnsQuery?.hash);
+        });
+
+        test('tells a lone column named with a comma apart from two columns', () => {
+            // Given the same two searches without any other column, so the parser returns the first one's column as a string
+            const singleColumnQuery = buildSearchQueryJSON('type:expense-report columns:"reportField-project,title"');
+            const twoColumnsQuery = buildSearchQueryJSON('type:expense-report columns:reportField-project,title');
+
+            // When their hashes are compared
+            // Then they still differ
+            expect(singleColumnQuery?.columns).toBe('reportField-project,title');
+            expect(singleColumnQuery?.hash).not.toBe(twoColumnsQuery?.hash);
+        });
+
         test('keeps a sort by a column named with a comma as one value', () => {
             // Given a reports search sorted by a report field whose name has a comma, as saving the columns keeps it
             const filterValues: Partial<SearchAdvancedFiltersForm> = {type: 'expense-report', columns: ['reportField-cost,-center', 'total']};
