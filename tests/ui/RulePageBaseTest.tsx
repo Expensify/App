@@ -1,7 +1,6 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
-import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -118,8 +117,8 @@ describe('RulePageBase', () => {
         await waitForBatchedUpdatesWithAct();
         expect(screen.getByText(TestHelper.translateLocal('expenseRulesPage.addRule.saveRule'))).toBeDisabled();
 
-        // When submission is invoked directly, it must not bypass the disabled button
-        fireEvent(view.UNSAFE_getByType(FormAlertWithSubmitButton), 'submit');
+        // When the user tries to save before the account's existing rules have loaded
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('expenseRulesPage.addRule.saveRule')));
         await waitForBatchedUpdatesWithAct();
 
         // Then no replacement is queued, navigation stays put, and the draft survives

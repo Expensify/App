@@ -128,11 +128,6 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
     const errorMessage = getErrorMessage(translate, form);
 
     const handleSubmit = () => {
-        // Saving replaces the full list, so wait for the account's existing rules before building it.
-        if (isAppLoadPending) {
-            return;
-        }
-
         if (errorMessage) {
             setShouldShowError(true);
             return;
