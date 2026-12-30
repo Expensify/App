@@ -60,6 +60,7 @@ import {
     isPayAction,
 } from './ReportActionsUtils';
 import {getReportPrimaryAction, isPrimaryPayAction} from './ReportPrimaryActionUtils';
+import {doesReportContainRequestsFromMultipleUsers} from './ReportTransactions';
 import {
     canAddTransaction,
     canDeleteMoneyRequestReport,
@@ -69,7 +70,6 @@ import {
     canRejectReportAction,
     canReassignAsApprover,
     canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
-    doesReportContainRequestsFromMultipleUsers,
     getTransactionDetails,
     hasExportError as hasExportErrorUtils,
     hasHeldExpensesFromTransactions,
@@ -698,7 +698,12 @@ function isExportAction(currentUserAccountID: number, currentUserLogin: string, 
         );
     }
 
-    if (!isExpenseReportUtils(report)) {
+    if (!isExpenseOrBillReportUtils(report)) {
+        return false;
+    }
+
+    // Auth rejects QueueReportExport with 406 Invalid State for expense and bill reports below APPROVED state.
+    if ((report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) < CONST.REPORT.STATE_NUM.APPROVED) {
         return false;
     }
 
@@ -708,7 +713,7 @@ function isExportAction(currentUserAccountID: number, currentUserLogin: string, 
     const isReportReimbursed = report.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
     const isReportFinished = isReportApproved || isReportClosed || isReportReimbursed || isReportSettled;
 
-    // Expense reports must be finished before they can be exported.
+    // Expense and bill reports must be finished before they can be exported.
     if (!isReportFinished) {
         return false;
     }
@@ -735,13 +740,12 @@ function isMarkAsExportedAction(currentAccountID: number, currentUserLogin: stri
         return true;
     }
 
-    const isExpenseReport = isExpenseReportUtils(report);
-
-    if (!isExpenseReport) {
+    if (!isExpenseOrBillReportUtils(report)) {
         return false;
     }
 
-    const isReportPayer = isPayerUtils(currentAccountID, currentUserLogin, report, bankAccountList, policy, false);
+    // Bills have their own payers, who are not always payers of the policy's expense reports.
+    const isReportPayer = isBillReport(report) ? isBillPayer(policy, currentUserLogin) : isPayerUtils(currentAccountID, currentUserLogin, report, bankAccountList, policy, false);
     const arePaymentsEnabled = arePaymentsEnabledUtils(policy);
     const isReportApproved = isReportApprovedUtils({report});
     const isReportClosed = isClosedReportUtils(report);
@@ -1198,7 +1202,6 @@ function getSecondaryReportActions({
     policyApprovalRules,
     cardList,
     areStrictPolicyRulesEnabled = true,
-    isSingleExpenseTableViewEnabled = false,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -1225,7 +1228,6 @@ function getSecondaryReportActions({
     policyApprovalRules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;
-    isSingleExpenseTableViewEnabled?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> = [];
     const reportNameValuePairs = moveExpenseReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
@@ -1234,7 +1236,7 @@ function getSecondaryReportActions({
     const hasExportError = hasExportErrorUtils(reportActions, report);
     const didExportFail = !isExported && hasExportError;
 
-    // Only BillPaymentButton can pay a bill, so Pay stays the primary action on a bill.
+    // Bills are paid from BillPaymentButton or the selection Pay menu via useBillPaymentOptions, so Pay stays the primary action on a bill.
     // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check.
     if (
         !isBillReport(report) &&
@@ -1431,7 +1433,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_APPROVER);
     }
 
-    if (isSingleExpenseTableViewEnabled && canUseSingleExpenseTableView(report, reportTransactions, reportActions ?? [])) {
+    if (canUseSingleExpenseTableView(report, reportTransactions, reportActions ?? [])) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
     }
 

@@ -81,7 +81,8 @@ jobs:
 
       - name: Fetch base ref for fallback
         if: steps.check-en-changes.outputs.HAS_CHANGES == 'true'
-        run: git fetch --no-tags --depth=1 --no-recurse-submodules origin +refs/heads/${{ steps.pr-data.outputs.BASE_REF }}:refs/heads/${{ steps.pr-data.outputs.BASE_REF }}
+        # See "Fast fetch" in .github/workflows/README.md for the setting
+        run: git -c core.alternateRefsCommand=true fetch --no-tags --depth=1 --no-recurse-submodules origin +refs/heads/${{ steps.pr-data.outputs.BASE_REF }}:refs/heads/${{ steps.pr-data.outputs.BASE_REF }}
 
       - name: Run generateTranslations for added translations
         if: steps.check-en-changes.outputs.HAS_CHANGES == 'true'

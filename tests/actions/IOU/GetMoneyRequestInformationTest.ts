@@ -1,4 +1,5 @@
 import {getMoneyRequestInformation} from '@libs/actions/IOU/MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from '@libs/actions/IOU/PendingNewTransactions';
 import {isRecord} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
@@ -322,11 +323,11 @@ describe('getMoneyRequestInformation', () => {
         });
 
         /**
-         * A multi-add action builds its adds in one synchronous run, passing each call the report the previous one returned.
-         * A single call can't express "this action's second add": from the report alone it looks like an add to a filled report.
+         * An action that adds several expenses passes each call the same scope and the report the previous one returned.
+         * Without the scope each call counts as its own action, so the second add looks like an add to a filled report.
          */
-        const addToReport = (moneyRequestReportID: string, existingIOUReport: Report) =>
-            getMoneyRequestInformation({...baseParams, getCurrencyDecimals: getCurrencyDecimalsLocal, existingIOUReport, moneyRequestReportID});
+        const addToReport = (moneyRequestReportID: string, existingIOUReport: Report, newTransactionFlagScope?: NewTransactionFlagScope) =>
+            getMoneyRequestInformation({...baseParams, getCurrencyDecimals: getCurrencyDecimalsLocal, existingIOUReport, moneyRequestReportID, newTransactionFlagScope});
         const flagFor = (moneyRequestReportID: string, transactionID: string) =>
             expect.objectContaining({
                 key: `${ONYXKEYS.COLLECTION.REPORT_METADATA}${moneyRequestReportID}`,
@@ -337,13 +338,43 @@ describe('getMoneyRequestInformation', () => {
             // Given a report this action created, so it was showing nothing when the action began
             const moneyRequestReportID = 'iou-report-rail-new-report';
 
-            // When the action adds two expenses to it in one run
-            const first = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 0));
-            const second = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 1));
+            // When the action adds two expenses to it
+            const scope: NewTransactionFlagScope = new Map();
+            const first = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 0), scope);
+            const second = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 1), scope);
 
             // Then neither is flagged: both are the report's initial contents
             expect(getRailFlagKeys(first.onyxData.optimisticData, moneyRequestReportID)).toEqual([]);
             expect(getRailFlagKeys(second.onyxData.optimisticData, moneyRequestReportID)).toEqual([]);
+        });
+
+        it('does not flag either expense of a report the action fills when it waits between the two adds', async () => {
+            // Given an action that has added the first expense to an empty report
+            const moneyRequestReportID = 'iou-report-rail-waits-between-adds';
+            const scope: NewTransactionFlagScope = new Map();
+            const first = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 0), scope);
+
+            // When it waits for the first expense to be saved before adding the second
+            await setReportTransaction(first.transaction.transactionID, moneyRequestReportID);
+            await waitForBatchedUpdates();
+            const second = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 1), scope);
+
+            // Then neither is flagged, since the wait doesn't change that the report was empty when the action began
+            expect(getRailFlagKeys(first.onyxData.optimisticData, moneyRequestReportID)).toEqual([]);
+            expect(getRailFlagKeys(second.onyxData.optimisticData, moneyRequestReportID)).toEqual([]);
+        });
+
+        it('flags the second of two actions that add to the same report without anything running between them', () => {
+            // Given an action that has just added the first expense to an empty report
+            const moneyRequestReportID = 'iou-report-rail-back-to-back-actions';
+            const first = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 0));
+
+            // When a separate action adds to that report straight away
+            const second = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 1));
+
+            // Then only the second is flagged, since the report already had a row when the second action began
+            expect(getRailFlagKeys(first.onyxData.optimisticData, moneyRequestReportID)).toEqual([]);
+            expect(second.onyxData.optimisticData ?? []).toEqual(expect.arrayContaining([flagFor(moneyRequestReportID, second.transaction.transactionID)]));
         });
 
         it('flags an expense added in a later run, since by then the rows already there are ones the user could have seen', async () => {
@@ -367,9 +398,10 @@ describe('getMoneyRequestInformation', () => {
             await setReportTransaction('before-the-action', moneyRequestReportID);
             await waitForBatchedUpdates();
 
-            // When the action adds two copies to it in one run
-            const first = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 1));
-            const second = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 2));
+            // When the action adds two copies to it
+            const scope: NewTransactionFlagScope = new Map();
+            const first = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 1), scope);
+            const second = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID, 2), scope);
 
             // Then both are flagged, since each is an insertion
             expect(first.onyxData.optimisticData ?? []).toEqual(expect.arrayContaining([flagFor(moneyRequestReportID, first.transaction.transactionID)]));
@@ -401,14 +433,16 @@ describe('getMoneyRequestInformation', () => {
 
             // When the run builds that entry first and then a genuinely new one
             // With no `transactionCount`, as for a split in place, the reused entry reads the cache, which minus itself looks empty.
+            const scope: NewTransactionFlagScope = new Map();
             const reused = getMoneyRequestInformation({
                 ...baseParams,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 existingIOUReport: buildExistingIOUReport(moneyRequestReportID),
                 moneyRequestReportID,
                 existingTransactionID: reusedTransactionID,
+                newTransactionFlagScope: scope,
             });
-            const inserted = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID));
+            const inserted = addToReport(moneyRequestReportID, buildExistingIOUReport(moneyRequestReportID), scope);
 
             // Then only the inserted row is flagged: a call that inserts nothing must not decide for the action
             expect(getRailFlagKeys(reused.onyxData.optimisticData, moneyRequestReportID)).toEqual([]);

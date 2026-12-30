@@ -7,7 +7,7 @@ import Log from '@libs/Log';
 import Pusher from '@libs/Pusher';
 import type {ConciergeDraftEvent, ConciergeDraftEventsEvent} from '@libs/Pusher/types';
 import stripFollowupListFromHtml from '@libs/ReportActionFollowupUtils/stripFollowupListFromHtml';
-import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
+import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage, findRevealStageByText} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 import type {RevealStages} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 import {getReportActionHtml} from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
@@ -390,7 +390,10 @@ function getRevealStageForCurrentDraft(runtime: PusherDraftPacingRuntime, event:
         return 0;
     }
 
-    return Math.max(0, findRevealStage(tokens, currentHTML));
+    // A draft streamed as Markdown is rendered by ExpensiMark, so its markup rarely matches the saved HTML.
+    // Resume after the text already on screen instead of replaying the reply from its first character.
+    const stage = findRevealStage(tokens, currentHTML);
+    return stage === -1 ? findRevealStageByText(tokens, currentHTML) : stage;
 }
 
 function tickFinalRenderedHTMLReveal(runtime: PusherDraftPacingRuntime) {
