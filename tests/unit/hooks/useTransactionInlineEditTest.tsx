@@ -62,7 +62,7 @@ const expenseReport: Report = {reportID: EXPENSE_REPORT_ID, type: CONST.REPORT.T
 
 function buildTitleNVP(type: string): ReportNameValuePairs {
     return createMock<ReportNameValuePairs>({
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         expensify_text_title: createMock<NonNullable<ReportNameValuePairs['expensify_text_title']>>({type, defaultValue: '{report:startdate}'}),
     });
 }

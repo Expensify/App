@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {renderHook} from '@testing-library/react-native';
 
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
@@ -2429,17 +2429,19 @@ describe('PolicyUtils', () => {
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}2`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}18441278`, {
-                currentBalance: 0,
                 domainName: 'expensify-policy8fe6324c4897.exfy',
-                earnedCashback: 0,
                 isLoading: false,
-                isMonthlySettlementAllowed: false,
-                marqetaBusinessToken: 18441278,
-                paymentBankAccountAddressName: 'Alberta Bobbeth Charleson',
-                paymentBankAccountID: 3288123,
-                paymentBankAccountNumber: 'XXXXXXXXXXXX1111',
                 preferredPolicy: '2',
-                remainingLimit: 0,
+                [CONST.COUNTRY.US]: {
+                    currentBalance: 0,
+                    earnedCashback: 0,
+                    isMonthlySettlementAllowed: false,
+                    marqetaBusinessToken: 18441278,
+                    paymentBankAccountAddressName: 'Alberta Bobbeth Charleson',
+                    paymentBankAccountID: 3288123,
+                    paymentBankAccountNumber: 'XXXXXXXXXXXX1111',
+                    remainingLimit: 0,
+                },
             });
             const {result} = renderHook(() => useDefaultFundID(policy.id));
 
