@@ -33,7 +33,6 @@ import {scheduleOnRN} from 'react-native-worklets';
 import type VideoPlayerProps from './types';
 
 import useHandleNativeVideoControls from './useHandleNativeVideoControls';
-import useVideoPlayerPosition from './useVideoPlayerPosition';
 import {buildVideoSourceURL} from './utils';
 import VideoErrorIndicator from './VideoErrorIndicator';
 import VideoPlayerControls from './VideoPlayerControls';
@@ -104,7 +103,13 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
     // `useEvent` — direct `.playing` read wouldn't re-render when play state changes.
     const {isPlaying} = useEvent(videoPlayerRef.current, 'playingChange', {isPlaying: videoPlayerRef.current.playing, oldIsPlaying: false});
 
-    const {currentTime, position, setSeekTargetPosition} = useVideoPlayerPosition(videoPlayerRef.current);
+    const [currentTime, setCurrentTime] = useState(0);
+    // The last write wins: a drop shows the seek at once, and every player update replaces it.
+    const [position, setPosition] = useState(0);
+    useEventListener(videoPlayerRef.current, 'timeUpdate', (event) => {
+        setCurrentTime(event.currentTime);
+        setPosition(event.currentTime);
+    });
     const {status} = useEvent(videoPlayerRef.current, 'statusChange', {status: shouldUseSharedVideoElement ? playerStatus.current : 'loading'});
 
     const isLoading = useMemo(() => {
@@ -207,18 +212,16 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         // finished and should be replayed. We rely on the position rather than the `isEnded` flag because
         // changing the playback speed can spuriously clear `isEnded` on iOS (the playbackRate write briefly
         // resumes playback and fires `playingChange`), which would otherwise make Play a no-op at the end.
-        // A paused player sends no time updates, so `position` is used to include a seek made after the video ended.
-        if (duration > 0 && position >= duration - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS) {
+        // A paused player sends no time updates, so the live player time is read to include a seek made after the video ended.
+        if (duration > 0 && player.currentTime >= duration - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS) {
             allowSharedAutoPlayRef.current = true;
-            // Replay starts a new timeline, so a seek made after the video ended must not hide its updates.
-            setSeekTargetPosition(null);
             replayVideo();
             return;
         }
 
         allowSharedAutoPlayRef.current = true;
         playVideo();
-    }, [isOffline, isCurrentlyURLSet, isLoading, position, duration, playVideo, updateCurrentURLAndReportID, url, report, reportID, pauseVideo, replayVideo, setSeekTargetPosition]);
+    }, [isOffline, isCurrentlyURLSet, isLoading, duration, playVideo, updateCurrentURLAndReportID, url, report, reportID, pauseVideo, replayVideo]);
 
     const hideControl = useCallback(() => {
         if (isEnded || isSeeking) {
@@ -636,7 +639,6 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
                                             ref={videoViewRef}
                                             contentFit="contain"
                                             onFullscreenEnter={() => {
-                                                setSeekTargetPosition(null);
                                                 setIsFullScreen(true);
                                                 if (typeof HTMLDivElement === 'undefined' || !(videoPlayerElementParentRef.current instanceof HTMLDivElement)) {
                                                     return;
@@ -665,7 +667,8 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
                                 (isPopoverVisible || isHovered || canUseTouchScreen || isEnded) && (
                                     <VideoPlayerControls
                                         duration={duration || 0}
-                                        position={position}
+                                        position={position || 0}
+                                        onSeek={setPosition}
                                         url={url}
                                         fileName={fileName}
                                         videoPlayerRef={videoPlayerRef}
@@ -676,8 +679,6 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
                                         togglePlayCurrentVideo={togglePlayCurrentVideo}
                                         controlsStatus={controlStatusState}
                                         reportID={reportID}
-                                        onSeek={setSeekTargetPosition}
-                                        onEnterFullScreen={() => setSeekTargetPosition(null)}
                                         onSeekStart={() => {
                                             allowSharedAutoPlayRef.current = false;
                                             debouncedHideControl.cancel();

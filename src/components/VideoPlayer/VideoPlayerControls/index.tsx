@@ -53,11 +53,8 @@ type VideoPlayerControlsProps = {
 
     reportID: string | undefined;
 
-    /** Receives the requested position in seconds before the native seek completes. */
+    /** Called with the dropped position, so the controls show it before the player reports it. */
     onSeek?: (position: number) => void;
-
-    /** Hands position tracking back to native fullscreen controls. */
-    onEnterFullScreen?: () => void;
 
     /** Callback when user starts dragging the progress bar. */
     onSeekStart?: () => void;
@@ -108,7 +105,6 @@ function VideoPlayerControls({
     controlsStatus = CONST.VIDEO_PLAYER.CONTROLS_STATUS.SHOW,
     reportID,
     onSeek,
-    onEnterFullScreen,
     onSeekStart,
     onSeekEnd,
 }: VideoPlayerControlsProps) {
@@ -125,7 +121,6 @@ function VideoPlayerControls({
     };
 
     const enterFullScreenMode = () => {
-        onEnterFullScreen?.();
         updateCurrentURLAndReportID(url, report, reportID);
         videoViewRef.current?.enterFullscreen();
     };

@@ -4,7 +4,6 @@ import {act, render} from '@testing-library/react-native';
 import BaseVideoPlayer from '@components/VideoPlayer/BaseVideoPlayer';
 import VideoPlayerControls from '@components/VideoPlayer/VideoPlayerControls';
 import {usePlaybackActionsContext, usePlaybackStateContext} from '@components/VideoPlayerContexts/PlaybackContext';
-import {VideoSeekTargetContextProvider} from '@components/VideoPlayerContexts/PlaybackContext/VideoSeekTargetContext';
 import {useVolumeState} from '@components/VideoPlayerContexts/VolumeContext';
 
 import type {VideoPlayer} from 'expo-video';
@@ -50,6 +49,14 @@ const mockUseEvent = jest.mocked(useEvent);
 const mockUseEventListener = jest.mocked(useEventListener);
 const replayVideo = jest.fn();
 const playVideo = jest.fn();
+let player: VideoPlayer;
+
+function reportTime(currentTime: number) {
+    const listener = mockUseEventListener.mock.calls.findLast((call) => call[1] === 'timeUpdate')?.[2];
+    act(() => {
+        listener?.({currentTime, bufferedPosition: 0, currentLiveTimestamp: null, currentOffsetFromLive: null});
+    });
+}
 
 function getControls() {
     const props = mockControls.mock.calls.at(-1)?.[0];
@@ -62,7 +69,8 @@ function getControls() {
 describe('BaseVideoPlayer seek and replay', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        jest.mocked(useVideoPlayer).mockReturnValue(createMock<VideoPlayer>({playing: false, duration: 60}));
+        player = createMock<VideoPlayer>({playing: false, duration: 60, currentTime: 60});
+        jest.mocked(useVideoPlayer).mockReturnValue(player);
         mockUseEvent.mockImplementation((_player, eventName) => {
             if (eventName === 'timeUpdate') {
                 return {currentTime: 60};
@@ -94,48 +102,33 @@ describe('BaseVideoPlayer seek and replay', () => {
     });
 
     it('plays from the dropped position after seeking backward from the end', () => {
-        // Given a finished video followed by an unacknowledged paused seek
-        const view = render(
+        // Given a finished video, paused at the end, whose last reported time is the end
+        render(
             <BaseVideoPlayer
                 url="https://example.com/video.mp4"
                 reportID="1"
                 videoDuration={60}
             />,
-            {wrapper: VideoSeekTargetContextProvider},
         );
-        const endListener = mockUseEventListener.mock.calls.findLast((call) => call[1] === 'playToEnd')?.[2];
-        act(() => {
-            endListener?.();
-        });
+        reportTime(60);
+
+        // When the bar is dropped at 35s, which moves the player before a paused player reports any update
+        player.currentTime = 35;
         act(() => getControls().onSeek?.(35));
+
+        // Then the controls show the dropped position at once
         expect(getControls().position).toBe(35);
 
-        // When Play is pressed before the paused player reports the seek
+        // When Play is pressed
         act(() => getControls().togglePlayCurrentVideo());
 
         // Then playback continues from the dropped position instead of replaying from zero
         expect(playVideo).toHaveBeenCalledTimes(1);
         expect(replayVideo).not.toHaveBeenCalled();
 
-        // And the controls follow the player once it reports times from the dropped position
+        // And every player update replaces the dropped position, so the controls follow playback
         for (const currentTime of [35, 35.1, 36]) {
-            mockUseEvent.mockImplementation((_player, eventName) => {
-                if (eventName === 'timeUpdate') {
-                    return {currentTime};
-                }
-                return eventName === 'playingChange' ? {isPlaying: true} : {status: 'readyToPlay'};
-            });
-            const timeUpdateListener = mockUseEventListener.mock.calls.findLast((call) => call[1] === 'timeUpdate')?.[2];
-            act(() => {
-                timeUpdateListener?.({currentTime, bufferedPosition: 0, currentLiveTimestamp: null, currentOffsetFromLive: null});
-            });
-            view.rerender(
-                <BaseVideoPlayer
-                    url="https://example.com/video.mp4"
-                    reportID="1"
-                    videoDuration={60}
-                />,
-            );
+            reportTime(currentTime);
             expect(getControls().position).toBe(currentTime);
         }
     });
