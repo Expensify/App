@@ -75,7 +75,7 @@ On Draft and Outstanding reports, you can edit:
 
  - Amount (cash expenses only, not including per diem expenses)
  - Description
- - Merchant
+ - Merchant (not per diem expenses)
  - Date
  - Other fields like Category, Tag and Attendees
 
