@@ -863,7 +863,6 @@ function isVendorReadOnly(vendor: PolicyVendor | undefined): boolean {
 
 export {
     canCreatePolicyVendor,
-    getVendorCreationIntegrationName,
     findVendorByID,
     findVendorByName,
     getVendorDisplayName,
