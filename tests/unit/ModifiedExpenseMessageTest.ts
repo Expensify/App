@@ -78,7 +78,7 @@ describe('ModifiedExpenseMessage', () => {
                     merchant: 'Cafe',
                     reportName: 'Trips',
                     tax: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention -- matches the persisted tax field name
+                        // eslint-disable-next-line hosted/naming-convention -- matches the persisted tax field name
                         field_id_TAX: {name: 'VAT', externalID: '', value: '10'},
                     },
                     reimbursable: false,
@@ -175,7 +175,7 @@ describe('ModifiedExpenseMessage', () => {
                 policyID: '1234',
                 policyRulesModifiedFields: {
                     tax: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention -- matches the persisted tax field name
+                        // eslint-disable-next-line hosted/naming-convention -- matches the persisted tax field name
                         field_id_TAX: {name: 'VAT', externalID: '', value: '10'},
                     },
                     billable: false,
@@ -1822,7 +1822,7 @@ describe('ModifiedExpenseMessage', () => {
                         policyID: '1234',
                         policyRulesModifiedFields: {
                             tax: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 field_id_TAX: {
                                     externalID: '',
                                     name: 'New Tax Rate',
