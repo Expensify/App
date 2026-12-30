@@ -254,7 +254,7 @@ describe('getReportPreviewAction', () => {
         {description: 'the current user is the submitter', isSubmitter: true, preventSelfApproval: true, expectedAction: CONST.REPORT.REPORT_PREVIEW_ACTIONS.SUBMIT},
         {description: 'self-approval prevention is disabled', isSubmitter: false, preventSelfApproval: false, expectedAction: CONST.REPORT.REPORT_PREVIEW_ACTIONS.VIEW},
     ])('should not scan approval rules when $description', async ({isSubmitter, preventSelfApproval, expectedAction}) => {
-        // Given an open report with an expense, rules cannot affect submission when either cheap condition rules out the self-approval guard.
+        // Given an open report with an expense. The preview's Submit check never reads the approval rules, whoever owns the report and whether or not the workspace prevents self approval.
         const ownerAccountID = isSubmitter ? CURRENT_USER_ACCOUNT_ID : CURRENT_USER_ACCOUNT_ID + 1;
         const ownerLogin = isSubmitter ? CURRENT_USER_EMAIL : 'owner@mail.com';
         const policy = createMock<Policy>({
