@@ -14373,6 +14373,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         members: {
             title: 'Membres',
             accountMergeRequestDenied: 'Fusion de compte refusée.',
+            accountMergeRequestApproved: 'Fusion de compte approuvée.',
             findMember: 'Trouver un membre',
             addMember: 'Ajouter un membre',
             allMembers: 'Tous les membres',
