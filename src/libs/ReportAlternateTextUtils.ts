@@ -1112,7 +1112,7 @@ function getLastMessageTextForReport({
         lastMessageTextFromReport = getReportActionMessageText(lastReportAction, reportIDToName);
     }
 
-    // If the last action is AddComment and no last message text was determined yet, use getLastVisibleMessage to get the preview text
+    // If the last action is AddComment and no last message text was determined yet, use getLastVisibleActionMessage to get the preview text
     if (reportID && !lastMessageTextFromReport && isAddCommentAction(lastReportAction)) {
         lastMessageTextFromReport = lastVisibleMessage?.lastMessageText;
     }
@@ -1162,7 +1162,7 @@ function getLastMessageTextForReport({
         }
     }
 
-    // If the last action differs from last original action, it means there's a hidden action (like a whisper), then use getLastVisibleMessage to get the preview text
+    // If the last action differs from last original action, it means there's a hidden action (like a whisper), then use getLastVisibleActionMessage to get the preview text
     if (!lastMessageTextFromReport && !lastReportAction && !!lastOriginalAction) {
         return lastVisibleMessage?.lastMessageText ?? '';
     }

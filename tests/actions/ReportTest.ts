@@ -3088,7 +3088,7 @@ describe('actions/Report', () => {
     it("builds the failure rollback's last message from the commenting user's own whisper visibility", async () => {
         const REPORT_ID = '60101';
         const CURRENT_USER_ACCOUNT_ID = 515;
-        const getLastVisibleMessageSpy = jest.spyOn(require('@libs/ReportUtils'), 'getLastVisibleActionMessage');
+        const getLastVisibleActionMessageSpy = jest.spyOn(require('@libs/ReportUtils'), 'getLastVisibleActionMessage');
 
         // Given a user adding an attachment to a report
         // When the attachment is added
@@ -3104,8 +3104,8 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // Then the last message restored on failure is resolved with that user's whisper visibility instead of the session fallback
-        expect(getLastVisibleMessageSpy).toHaveBeenCalledWith(REPORT_ID, undefined, {}, undefined, undefined, CURRENT_USER_ACCOUNT_ID);
-        getLastVisibleMessageSpy.mockRestore();
+        expect(getLastVisibleActionMessageSpy).toHaveBeenCalledWith(REPORT_ID, undefined, {}, undefined, undefined, CURRENT_USER_ACCOUNT_ID);
+        getLastVisibleActionMessageSpy.mockRestore();
     });
 
     it('should send not DeleteComment request and remove AddTextAndAttachment accordingly', async () => {

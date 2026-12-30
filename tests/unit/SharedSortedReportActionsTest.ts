@@ -1,5 +1,5 @@
-import type * as EnvironmentModule from '@libs/Environment/Environment';
 /** Regression coverage for sharing a report sort without retaining unresolved policy URLs. */
+import type * as EnvironmentModule from '@libs/Environment/Environment';
 import {getSortedReportActionsForDisplay} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
