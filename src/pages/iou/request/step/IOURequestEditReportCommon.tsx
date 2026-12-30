@@ -10,7 +10,7 @@ import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useBlockDistanceRequest from '@hooks/useBlockDistanceRequest';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useDebouncedState from '@hooks/useDebouncedState';
+import {useDebounceWithControls} from '@hooks/useDebounce';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -43,7 +43,7 @@ import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useRef} from 'react';
+import React, {startTransition, useEffect, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
 import navigateAwayFromReportPicker from './IOURequestStepReport/navigateAwayFromReportPicker';
@@ -210,7 +210,22 @@ function IOURequestEditReportCommon({
         isDistanceRequest,
     });
 
-    const [searchValue, debouncedSearchValue, setSearchValue] = useDebouncedState('');
+    const [searchValue, setSearchValue] = useState('');
+    const [debouncedSearchValue, setDebouncedSearchValue] = useState('');
+    const {invoke: debounceSearch, cancel: cancelSearch} = useDebounceWithControls(setDebouncedSearchValue, CONST.TIMING.USE_DEBOUNCED_STATE_DELAY);
+
+    const handleSearchChange = (value: string) => {
+        setSearchValue(value);
+        if (value) {
+            debounceSearch(value);
+            return;
+        }
+
+        cancelSearch();
+        // Let the input clear before rendering the full list, without waiting for the typing debounce.
+        startTransition(() => setDebouncedSearchValue(''));
+    };
+
     const isSelectedReportUnreported = !!(isUnreported ?? selectedReportID === CONST.REPORT.UNREPORTED_REPORT_ID);
     const isOwner = resolvedReportOwnerAccountID === currentUserPersonalDetails.accountID || isSelectedReportUnreported;
     const isAdmin = isPolicyAdmin(reportPolicy);
@@ -511,7 +526,7 @@ function IOURequestEditReportCommon({
                 value: searchValue,
                 label: translate('common.search'),
                 headerMessage,
-                onChangeText: setSearchValue,
+                onChangeText: handleSearchChange,
                 // Auto-focus is opt-in (anchored pop-over only) and skipped on touch surfaces to avoid popping the keyboard.
                 disableAutoFocus: !(shouldAutoFocusSearchInput && canFocusInputOnScreenFocus()),
                 ref: (ref: BaseTextInputRef | null) => inputCallbackRef(isTextInputRef(ref) ? ref : null),

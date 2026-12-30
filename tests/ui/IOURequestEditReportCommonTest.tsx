@@ -1,8 +1,10 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
+import {navigationRef} from '@libs/Navigation/Navigation';
 
 import IOURequestEditReportCommon from '@pages/iou/request/step/IOURequestEditReportCommon';
 import useReportPickerActions from '@pages/iou/request/step/IOURequestStepReport/hooks/useReportPickerActions';
@@ -155,6 +157,62 @@ describe('IOURequestEditReportCommon', () => {
             });
             jest.clearAllMocks();
             return waitForBatchedUpdatesWithAct();
+        });
+
+        it('restores reports without waiting for the debounce and cancels pending filtering on clear', async () => {
+            // Given enough reports to show the search field, filter out every destination.
+            const reports: Record<string, Report> = {};
+            for (let index = 0; index < CONST.STANDARD_LIST_ITEM_LIMIT; index++) {
+                const reportID = String(index + 2);
+                reports[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] = {
+                    reportID,
+                    reportName: `Destination ${reportID}`,
+                    ownerAccountID: FAKE_ACCOUNT_ID,
+                    policyID: FAKE_POLICY_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                };
+            }
+            await act(async () => {
+                await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, reports);
+            });
+            const currentRoute = jest.spyOn(navigationRef, 'getCurrentRoute').mockReturnValue(undefined);
+            try {
+                renderIOURequestEditReportCommon({selectedReportID: FAKE_REPORT_ID, selectedPolicyID: FAKE_POLICY_ID, isEditing: true});
+                await waitForBatchedUpdatesWithAct();
+                // Lodash measures elapsed time on the host clock, which does not advance with Jest's timers.
+                jest.useRealTimers();
+                const input = screen.getByTestId('selection-list-text-input');
+                fireEvent.changeText(input, 'missing');
+                expect(screen.getByText('Expense Report')).toBeTruthy();
+                await screen.findByText(translateLocal('common.noResultsFound'), {includeHiddenElements: true});
+                expect(screen.queryByText('Expense Report')).toBeNull();
+
+                // When clearing a completed search, restore the list without waiting for another debounce.
+                fireEvent.changeText(input, '');
+                expect(screen.getByTestId('selection-list-text-input').props.value).toBe('');
+                expect(screen.getByText('Expense Report')).toBeTruthy();
+
+                // Then a pending search must not hide the reports after it is cleared.
+                fireEvent.changeText(input, 'another missing report');
+                expect(screen.getByText('Expense Report')).toBeTruthy();
+                fireEvent.changeText(input, '');
+                await act(async () => {
+                    await new Promise<void>((resolve) => {
+                        setTimeout(resolve, CONST.TIMING.USE_DEBOUNCED_STATE_DELAY);
+                    });
+                });
+                expect(screen.getByText('Expense Report')).toBeTruthy();
+
+                // A new query must still filter the restored list.
+                fireEvent.changeText(input, 'Destination 2');
+                await waitFor(() => expect(screen.queryAllByText('Expense Report')).toHaveLength(0));
+                expect(screen.getByText('Destination 2')).toBeTruthy();
+            } finally {
+                currentRoute.mockRestore();
+                jest.useFakeTimers();
+            }
         });
 
         it('should not show DotIndicator when the report has brickRoadIndicator', async () => {
