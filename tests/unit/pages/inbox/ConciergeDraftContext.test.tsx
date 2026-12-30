@@ -698,13 +698,18 @@ describe('ConciergeDraftContext', () => {
             }
 
             expect(result.current.state.isDraftPendingCompletion).toBe(true);
-            expect(getFirstMessageText(result.current.state.draftReportAction)).not.toBe(finalText);
+            const streamedText = getFirstMessageText(result.current.state.draftReportAction) ?? '';
+            expect(streamedText).not.toBe(finalText);
 
             act(() => {
                 result.current.actions.revealDraftFromReportAction(createReportAction(finalRenderedHTML));
             });
 
-            // Then the saved reply replaces the draft at once in the same action
+            // Then the saved reply keeps the text already on screen and reveals the rest in the same action
+            expect(getFirstMessageText(result.current.state.draftReportAction)?.length).toBeGreaterThanOrEqual(streamedText.length);
+            act(() => {
+                jest.advanceTimersByTime(15_100);
+            });
             expect(getFirstMessageText(result.current.state.draftReportAction)).toBe(finalText);
             expect(getReportActionHtml(result.current.state.draftReportAction)).toBe(finalRenderedHTML);
             expect(result.current.state.draftReportAction?.reportActionID).toBe(REPORT_ACTION_ID);

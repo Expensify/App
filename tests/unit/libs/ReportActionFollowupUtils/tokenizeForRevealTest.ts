@@ -2,6 +2,7 @@
 import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage, findRevealStageByText} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 
 import {isTag} from 'domhandler';
+import {Str} from 'expensify-common';
 import {parseDocument} from 'htmlparser2';
 
 /** Tag names of the chart element's direct element children, as a renderer walking the tree would see them. */
@@ -53,7 +54,7 @@ describe('tokenizeForReveal', () => {
         const stages = getAllStages(html);
 
         // Then each emoji shows up in one stage, so no stage holds a broken character
-        expect(stages).toEqual(['', '<p>H</p>', '<p>Hi</p>', '<p>Hi </p>', '<p>Hi 👋</p>', '<p>Hi 👋👨‍👩‍👧</p>']);
+        expect(stages.map((stage) => Str.htmlDecode(stage))).toEqual(['', '<p>H</p>', '<p>Hi</p>', '<p>Hi </p>', '<p>Hi 👋</p>', '<p>Hi 👋👨‍👩‍👧</p>']);
     });
 
     it('preserves the <strong> wrapper while revealing words inside it (formatting applies as text grows)', () => {
