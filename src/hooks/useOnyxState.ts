@@ -74,7 +74,7 @@ function createSnapshotStateView(state: OnyxStateView, snapshotKey: SnapshotKey)
     ) as OnyxStateView;
 }
 
-function useSearchSnapshotKey(shouldUseLiveData: boolean): SnapshotKey | undefined {
+function useSearchSnapshotKey(shouldUseLiveData = false): SnapshotKey | undefined {
     const isOnSearch = useIsOnSearch();
     if (!isOnSearch || shouldUseLiveData) {
         return undefined;
@@ -102,3 +102,4 @@ const useOnyxState = <TReturnValue>(selector: UseOnyxStateSelector<TReturnValue>
 };
 
 export default useOnyxState;
+export {useSearchSnapshotKey};

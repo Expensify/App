@@ -616,6 +616,18 @@ function getPayMoneyRequestParams({
     };
 }
 
+/** Clear the waiting flag on cancellation and restore its previous value if the request fails. */
+function buildWaitingOnBankAccountUpdate(reportID: string, value: boolean | null): OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS> {
+    return {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`,
+        value: {
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            expensify_waitingOnEmployeeBankAccount: value,
+        },
+    };
+}
+
 /**
  * Cancels a P2P "send money" wallet payment that is waiting for the receiver to set up their wallet. The
  * sender (payer) can do this while the payment is held; it returns the held funds. These reports have no
@@ -651,14 +663,7 @@ function cancelSendMoneyPayment(
                 lastMessageHtml: getReportActionHtml(optimisticIOUCancelAction),
             },
         },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`,
-            value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-                expensify_waitingOnEmployeeBankAccount: null,
-            },
-        },
+        buildWaitingOnBankAccountUpdate(iouReport.reportID, null),
     ];
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
@@ -692,14 +697,7 @@ function cancelSendMoneyPayment(
                 statusNum: iouReport.statusNum,
             },
         },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`,
-            value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-                expensify_waitingOnEmployeeBankAccount: waitingOnEmployeeBankAccount ?? null,
-            },
-        },
+        buildWaitingOnBankAccountUpdate(iouReport.reportID, waitingOnEmployeeBankAccount ?? null),
     ];
 
     API.write(
@@ -844,14 +842,7 @@ function cancelPayment(
                 },
             },
         },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}`,
-            value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-                expensify_waitingOnEmployeeBankAccount: null,
-            },
-        },
+        buildWaitingOnBankAccountUpdate(expenseReport.reportID, null),
     ];
 
     if (chatReportToUpdate) {
@@ -915,14 +906,7 @@ function cancelPayment(
                 },
             },
         },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.reportID}`,
-            value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
-                expensify_waitingOnEmployeeBankAccount: waitingOnEmployeeBankAccount ?? null,
-            },
-        },
+        buildWaitingOnBankAccountUpdate(expenseReport.reportID, waitingOnEmployeeBankAccount ?? null),
     ];
 
     if (expenseReport.parentReportID && expenseReport.parentReportActionID) {
@@ -1214,7 +1198,6 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
     }
     API.write(apiCommand, {...payMoneyRequestParams, wiseQuoteID}, mergeAdditionalPayOnyxData(requestOnyxData, additionalOnyxData));
     notifyNewAction(!full ? (Navigation.getTopmostReportId() ?? iouReport?.reportID) : iouReport?.reportID, undefined, true);
-    return payMoneyRequestParams.optimisticHoldReportID;
 }
 
 type PayViaABAFunctionParams = {

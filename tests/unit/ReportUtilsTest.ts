@@ -333,7 +333,7 @@ import type {Icon, OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommo
 import type {ACHAccount, PolicyReportField} from '@src/types/onyx/Policy';
 import type {Participant, Participants, ReportCollectionDataSet} from '@src/types/onyx/Report';
 import type {ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
-import type {SearchReport} from '@src/types/onyx/SearchResults';
+import type {SearchReport, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {ReceiptErrors, TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
 import type CollectionDataSet from '@src/types/utils/CollectionDataSet';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
@@ -35718,11 +35718,16 @@ describe('ReportUtils', () => {
             const approved = makeApprovedReport();
             const waitingSnapshotReport: SearchReport = {...makeApprovedReport(), isWaitingOnBankAccount: true};
 
-            // When an admin checks whether the reports can be merged.
-            const result = canMergeReports([approved, waitingSnapshotReport], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
+            // When Search supplies the snapshot but a live merge sees only the cached report after cancellation.
+            const reports = [approved, waitingSnapshotReport];
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${waitingSnapshotReport.reportID}`] = waitingSnapshotReport;
+            const searchResult = canMergeReports(reports, USER_ID, undefined, undefined, undefined, undefined, adminPolicy, searchData);
+            const liveResult = canMergeReports(reports, USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
 
-            // Then the snapshot flag blocks the merge.
-            expect(result).toBe(false);
+            // Then only Search honors the snapshot flag. Live merges use the cleared name value pair.
+            expect(searchResult).toBe(false);
+            expect(liveResult).toBe(true);
         });
 
         it('rejects two reimbursed reports for an admin', () => {

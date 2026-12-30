@@ -58,7 +58,7 @@ import type {AllConnectionName, ConnectionName} from '@src/types/onyx/Policy';
 import type {NotificationPreference, OutstandingReportsByPolicyID, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
 import type {Message, OldDotReportAction, ReportActions} from '@src/types/onyx/ReportAction';
 import type {PendingChatMember} from '@src/types/onyx/ReportMetadata';
-import type {SearchReport} from '@src/types/onyx/SearchResults';
+import type {SearchReport, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {Comment, TransactionChanges, WaypointCollection} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type {EmptyObject} from '@src/types/utils/EmptyObject';
@@ -1417,7 +1417,8 @@ function getPolicyName(params: GetPolicyNameParams): string {
 
     // A caller that explicitly passes `policy` (e.g. a draft workspace's policy from getReportOption) can resolve a name
     // even for a user with no persisted policies, so don't bail in that case.
-    if ((!report?.policyName && !parentReport?.policyName && isEmptyObject(policy) && isEmptyObject(policies) && isEmptyObject(allPolicies)) || isEmptyObject(report)) {
+    // Check `policiesArray` because `isEmptyObject(allPolicies)` lists every policy key, which is too slow when sorting calls this for each comparison.
+    if ((!report?.policyName && !parentReport?.policyName && isEmptyObject(policy) && isEmptyObject(policies) && policiesArray.length === 0) || isEmptyObject(report)) {
         return noPolicyFound;
     }
     const finalPolicy = (() => {
@@ -11137,7 +11138,7 @@ function buildOptimisticMoneyRequestEntities({
 /**
  * Check if the report is empty, meaning it has no visible messages (i.e. only a "created" report action).
  *
- * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useDerivedIsEmptyReport`), i.e.
+ * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useIsReportEmpty`), i.e.
  *                             `reportAttributes?.[reportID]?.isEmpty`.
  */
 function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined, derivedIsEmptyReport: boolean | undefined): boolean {
@@ -16600,8 +16601,7 @@ function doReportsHaveMatchingReportFieldValues(selectedReports: Array<OnyxEntry
  * merges are rejected below, so every report that reaches the policy check shares the first report's `policyID`.
  */
 function canMergeReports(
-    // Search passes its snapshot reports, which carry the waiting on bank account flag on the report itself.
-    selectedReports: Array<OnyxEntry<Report | SearchReport>>,
+    selectedReports: Array<OnyxEntry<Report>>,
     currentUserAccountID: number | undefined,
     rules: OnyxCollection<Rule>,
     // Every selected report shares an owner, because cross-account merges are rejected below.
@@ -16610,6 +16610,7 @@ function canMergeReports(
     reportManagerLogin: string | undefined,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     policy: OnyxEntry<Policy>,
+    searchData?: SearchResultDataType,
 ): boolean {
     // Need at least 2 reports and a valid caller identity.
     if (selectedReports.length < 2 || !currentUserAccountID) {
@@ -16618,7 +16619,7 @@ function canMergeReports(
 
     const firstSelectedReport = selectedReports.at(0);
 
-    const validator = (report: OnyxEntry<Report | SearchReport>): boolean => {
+    const validator = (report: OnyxEntry<Report>): boolean => {
         if (!report || !isExpenseReport(report)) {
             return false;
         }
@@ -16654,9 +16655,9 @@ function canMergeReports(
         const isReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]);
         const hasWriteAccess = canUserPerformWriteAction(report, isReportArchived);
         const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
-        const snapshotReport: SearchReport = report;
+        const snapshotReport = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`];
         const isWaitingOnBankAccount =
-            isReportWaitingOnBankAccount(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]) || !!snapshotReport.isWaitingOnBankAccount;
+            isReportWaitingOnBankAccount(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]) || !!snapshotReport?.isWaitingOnBankAccount;
         const isReportEligibleForMerge = isMoneyRequestReportEligibleForMerge(
             report,
             isAdmin,

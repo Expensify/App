@@ -430,6 +430,9 @@ type SearchReport = Report & {
 
     /** Whether a payment of the report waits for the payee to add a bank account. Search results send it on the report, not in its name value pairs. */
     isWaitingOnBankAccount?: boolean;
+
+    /** Approval changes made on the report, each listed once in the order it first happened. Only returned when the Approval change column is shown or sorted by. It is null when the report has none. */
+    approvalChange?: Array<ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE>> | null;
 };
 
 /** SearchResultDataType */

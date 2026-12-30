@@ -287,9 +287,9 @@ Onyx.connectWithoutView({
     },
 });
 
-/** @deprecated Use sortedReportActionsData from ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS instead. Will be removed once all flows are migrated. */
+/** @deprecated Use the sorted actions from useSortedReportActionsData instead. Will be removed once all flows are migrated. */
 const deprecatedAllSortedReportActions: Record<string, ReportAction[]> = {};
-/** @deprecated Use sortedReportActionsData from ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS instead. Will be removed once all flows are migrated. */
+/** @deprecated Use the transaction thread IDs from useSortedReportActionsData instead. Will be removed once all flows are migrated. */
 const deprecatedCachedOneTransactionThreadReportIDs: Record<string, string | undefined> = {};
 
 /** The values a report's preview cache entries are built from */
@@ -1214,6 +1214,8 @@ type WelcomeMessageParams = {
 
     /** Names for the rooms the room or workspace description mentions by reportID, so the text doesn't show them as #Hidden. The HTML doesn't need it. */
     reportIDToName?: ReportIDToNameMap;
+    /** Resolves the names of users mentioned in a workspace description. Not passed to room welcome messages. */
+    accountIDToName?: Record<string, string>;
 };
 
 function getWelcomeMessage(params: WelcomeMessageParams): WelcomeMessage {
@@ -1234,6 +1236,7 @@ function getWelcomeMessage(params: WelcomeMessageParams): WelcomeMessage {
         currentUserAccountID,
         formatPhoneNumber,
         reportIDToName,
+        accountIDToName,
     } = params;
 
     const welcomeMessage: WelcomeMessage = {};
@@ -1248,7 +1251,7 @@ function getWelcomeMessage(params: WelcomeMessageParams): WelcomeMessage {
     if (isPolicyExpenseChat(report)) {
         if (policy?.description) {
             welcomeMessage.messageHtml = policy.description;
-            welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml, {reportIDToName});
+            welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml, {reportIDToName, accountIDToName});
         } else if (isTrackIntentUser && report?.ownerAccountID === currentUserAccountID) {
             welcomeMessage.messageHtml = translate('reportActionsView.beginningOfChatHistoryPolicyExpenseChatTrack');
             welcomeMessage.messageText = Parser.htmlToText(welcomeMessage.messageHtml);
@@ -1395,6 +1398,8 @@ type GetReportAlternateTextParams = {
 
     /** The transaction of `lastAction`, see `getLastMessageTextForReport`. */
     lastActionTransaction?: OnyxEntry<Transaction>;
+
+    /** Resolves the names of users mentioned in a workspace description, see `getWelcomeMessage`. */
     accountIDToName?: Record<string, string>;
 
     /** Whether `report` was paid and the payment waits for the payee to add a bank account, read from its name value pairs */
@@ -1909,6 +1914,7 @@ function getReportAlternateText({
                         currentUserAccountID,
                         formatPhoneNumber,
                         reportIDToName: getDescriptionsReportIDToName(),
+                        accountIDToName,
                     }).messageText ?? translate('report.noActivityYet'),
                 );
             }
@@ -1929,6 +1935,7 @@ function getReportAlternateText({
                     isReportArchived,
                     formatPhoneNumber,
                     reportIDToName: getDescriptionsReportIDToName(),
+                    accountIDToName,
                 }).messageText || translate('report.noActivityYet'),
             );
         }

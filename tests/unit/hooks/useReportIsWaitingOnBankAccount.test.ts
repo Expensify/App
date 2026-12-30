@@ -1,6 +1,6 @@
 import {renderHook} from '@testing-library/react-native';
 
-import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
+import {SearchQueryContext, SearchShouldUseLiveDataContext} from '@components/Search/SearchContextDefinitions';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 
 import useReportIsWaitingOnBankAccount from '@hooks/useReportIsWaitingOnBankAccount';
@@ -93,6 +93,21 @@ describe('useReportIsWaitingOnBankAccount', () => {
         const {result} = renderHook(() => useReportIsWaitingOnBankAccount(REPORT_ID));
 
         // Then the snapshot flag is not used
+        expect(result.current).toBe(false);
+    });
+
+    it('ignores a stale report flag when Search switches to live data after a cancellation', async () => {
+        // Given a cached report that still has the old flag after the live name value pair was cleared.
+        await Onyx.set(REPORT_KEY, WAITING_SEARCH_REPORT);
+        await setNameValuePairs({});
+        function LiveSearchScreen({children}: ChildrenProps) {
+            return React.createElement(SearchScreen, null, React.createElement(SearchShouldUseLiveDataContext.Provider, {value: true}, children));
+        }
+
+        // When a Search screen asks for the live payment state.
+        const {result} = renderHook(() => useReportIsWaitingOnBankAccount(REPORT_ID), {wrapper: LiveSearchScreen});
+
+        // Then the cached report flag cannot restore the canceled payment.
         expect(result.current).toBe(false);
     });
 

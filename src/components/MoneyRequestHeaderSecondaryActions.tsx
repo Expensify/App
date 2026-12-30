@@ -624,7 +624,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             sentryLabel: shouldShowEditSplitOnDeleteAction ? CONST.SENTRY_LABEL.MORE_MENU.SPLIT : CONST.SENTRY_LABEL.MORE_MENU.DELETE,
             onSelected: () => {
                 if (shouldShowEditSplitOnDeleteAction && transaction?.transactionID) {
-                    deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, true);
+                    deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash);
                     return;
                 }
 
@@ -660,7 +660,6 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                             chatIOUReport,
                             transactions: duplicateTransactions,
                             violations: duplicateTransactionViolations,
-                            isSingleTransactionView: true,
                             isChatReportArchived: isParentReportArchived,
                             isChatIOUReportArchived,
                             isArchivedIOUReport,
@@ -672,7 +671,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                         });
                     } else {
                         if (shouldOpenSplitExpenseEditFlowOnDelete([transaction.transactionID])) {
-                            deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash, true);
+                            deleteTransactions([transaction.transactionID], duplicateTransactions, duplicateTransactionViolations, currentSearchHash);
                             return;
                         }
                         const deleteExpense = (writeBarrier?: WriteReadyBarrier) =>
@@ -681,7 +680,6 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                                 duplicateTransactions,
                                 duplicateTransactionViolations,
                                 isReportInSearch ? currentSearchHash : undefined,
-                                true,
                                 undefined,
                                 writeBarrier,
                             );

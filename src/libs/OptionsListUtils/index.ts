@@ -310,6 +310,7 @@ function getAlternateText(
                 oneTransactionThreadReportID,
             );
             const splitOrTrackTransactionID = isSplitBillAction(lastAction) || isTrackExpenseAction(lastAction) ? getOriginalMessage(lastAction)?.IOUTransactionID : undefined;
+            const linkedReportID = getIOUReportIDFromReportActionPreview(lastAction);
             return getReportAlternateText({
                 report,
                 lastAction,
@@ -324,8 +325,8 @@ function getAlternateText(
                 // The Search path has no separate report NVP source here. The archived flag and private_isArchived
                 // both derive from the same NVP, so the option's archived flag is the equivalent input.
                 privateIsArchived: !!isReportArchived,
-                // Option lists don't load name value pairs, so their preview never adds the waiting on bank account note.
-                isWaitingOnBankAccount: false,
+                isWaitingOnBankAccount: !!reportAttributesDerived?.[report.reportID]?.isWaitingOnBankAccount,
+                isIOUReportWaitingOnBankAccount: !!linkedReportID && !!reportAttributesDerived?.[linkedReportID]?.isWaitingOnBankAccount,
                 conciergeReportID,
                 reportAttributesDerived,
                 visibleReportActionsData,
@@ -1383,8 +1384,8 @@ function createFilteredOptionList(
         // Money-request previews format amounts with this function; the provider memoizes it on the
         // currency list and locale, so a new reference signals the formatting inputs changed.
         options.convertToDisplayString,
-        // The RAM_ONLY_SORTED_REPORT_ACTIONS derived value produces a new object on every recompute,
-        // so its reference signals that the underlying report actions changed.
+        // useSortedReportActionsData keeps these references until a report's sorted actions change,
+        // so a new reference signals that the underlying report actions changed.
         sortedActions,
         transactionThreadIDs,
         lastActions,

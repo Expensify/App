@@ -611,4 +611,45 @@ describe('getReportPreviewSenderID', () => {
 
         expect(result).toBe(OWNER_ACCOUNT_ID);
     });
+
+    it('finds the IOU action of each expense without scanning every action once per expense', () => {
+        // Given a report with many expenses from one sender, where each expense has its own IOU action
+        const expenseCount = 100;
+        const actionTypeReads = {count: 0};
+        const transactions = Array.from({length: expenseCount}, (_, index) => makeTransaction(100, 'user1@test.com', {transactionID: `${index}`}));
+        const iouActions = Array.from({length: expenseCount}, (_, index) => {
+            const iouAction = makeIOUAction(CONST.IOU.REPORT_ACTION_TYPE.CREATE, {
+                actorAccountID: 10,
+                originalMessage: {
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    IOUTransactionID: `${index}`,
+                    amount: 100,
+                    currency: 'USD',
+                },
+            });
+
+            // And actions that count how often their type is read, which happens each time an action is checked against an expense
+            Object.defineProperty(iouAction, 'actionName', {
+                get: () => {
+                    actionTypeReads.count++;
+                    return CONST.REPORT.ACTIONS.TYPE.IOU;
+                },
+            });
+            return iouAction;
+        });
+
+        // When the preview looks for the sender of the report
+        const result = getReportPreviewSenderID({
+            ...baseParams,
+            iouReport: makeIOUReport(),
+            action: makeAction({childMoneyRequestCount: expenseCount}),
+            iouActions,
+            transactions,
+        });
+
+        // Then it still finds the single sender, and the actions are read a few times each instead of once per expense,
+        // because reports can hold hundreds of expenses and the preview renders in chats and in the list of chats
+        expect(result).toBe(OWNER_ACCOUNT_ID);
+        expect(actionTypeReads.count).toBeLessThan(expenseCount * 10);
+    });
 });
