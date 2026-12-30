@@ -6507,7 +6507,7 @@ function getCorporateUpgradeOnyxFields(policy: OnyxEntry<Policy>) {
 
 type CorporateUpgradeOnyxKey = typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION;
 
-// The policy type flips to Control immediately. Leaving the stored type as pay-per-use mounts the savings icon and keeps the pay-per-use body until the server responds.
+// Keeps the subscription type in step with the optimistic Control upgrade, so nothing renders a Control plan with a pay-per-use subscription.
 function getPayPerUseToAnnualSubscriptionUpdates(currentType: SubscriptionType | undefined) {
     if (currentType !== CONST.SUBSCRIPTION.TYPE.PAY_PER_USE) {
         return null;
