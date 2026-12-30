@@ -7,7 +7,7 @@ import Log from '@libs/Log';
 import Pusher from '@libs/Pusher';
 import type {ConciergeDraftEvent, ConciergeDraftEventsEvent} from '@libs/Pusher/types';
 import stripFollowupListFromHtml from '@libs/ReportActionFollowupUtils/stripFollowupListFromHtml';
-import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
+import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage, findRevealStageByText} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 import type {RevealStages} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 import {getReportActionHtml} from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
@@ -154,16 +154,9 @@ function getRevealStageForCurrentDraft(runtime: PusherDraftPacingRuntime, event:
         return 0;
     }
 
+    // Markup from another renderer, or with characters serialized into entities, doesn't match a stage exactly, so resume after the text already on screen.
     const stage = findRevealStage(tokens, currentHTML);
-    if (stage !== -1) {
-        return stage;
-    }
-
-    // A finished reveal shows the server's HTML, and serializing it into stages turns some characters, like ’, into entities.
-    const serializedStage = findRevealStage(tokens, tokenizeForReveal(currentHTML).at(-1) ?? '');
-
-    // When the HTML on screen came from another renderer, show the whole reply at once so it does not start over.
-    return serializedStage === -1 ? tokens.length - 1 : serializedStage;
+    return stage === -1 ? findRevealStageByText(tokens, currentHTML) : stage;
 }
 
 /** Returns the event to reveal, using the server's HTML of a draft update when it has one, so the draft matches the saved reply. */
