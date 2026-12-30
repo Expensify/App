@@ -209,7 +209,7 @@ The buckets below make more sense once you know how the two masking treatments d
 - Randomizes amount fields like `amount` and `total`, and replaces report action `text` and `html` with `***`.
 - Leaves everything else exactly as it was.
 
-That last point matters. If a secret is stored under a field name it doesn't know about, it gets exported in cleartext. `MAPBOX_ACCESS_TOKEN` is the example: its secret lives in a field called `token`, which isn't in `keysToMask`, so it has to be removed instead.
+That last point matters. If a secret is stored under a field name it doesn't know about, it gets exported in cleartext. `maskFragileData` also only runs when masking is on. `MAPBOX_ACCESS_TOKEN` is the example: its secret lives in a field called `token`, which is in `keysToMask`, but it has to be removed instead to stay out of an unmasked export.
 
 **An export rule masks everything you don't ask to keep.** A rule lists an `allowList` of fields to keep and a `maskList` of fields to replace with a random string of the same length. Fields in neither list still get handled: objects are walked, numbers are randomized, dates become today's date, strings are masked, and anything else becomes `***`. Forgetting about a field means it gets masked rather than exported.
 

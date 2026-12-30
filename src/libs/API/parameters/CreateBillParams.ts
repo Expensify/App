@@ -1,3 +1,5 @@
+import type {FileObject} from '@src/types/utils/Attachment';
+
 type CreateBillParams = {
     /** Optimistic ID of the bill, which the server keeps */
     reportID: string;
@@ -20,6 +22,9 @@ type CreateBillParams = {
 
     /** Invoice date, in the yyyy-MM-dd format */
     date: string;
+
+    /** Optional PDF invoice attached to the bill */
+    file?: FileObject;
 };
 
 export default CreateBillParams;

@@ -13,6 +13,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import Button from './Button';
+import HeaderTitle from './HeaderTitle';
 import ImageSVG from './ImageSVG';
 import Lottie from './Lottie';
 import LottieAnimations from './LottieAnimations';
@@ -78,7 +79,12 @@ function RequireTwoFactorAuthenticationModal({onCancel = () => {}, description, 
                 </View>
                 <View style={[styles.mt5, styles.mh5]}>
                     <View style={[styles.gap2, styles.mb10]}>
-                        <Text style={[styles.textHeadlineH1]}>{translate('twoFactorAuth.pleaseEnableTwoFactorAuth')}</Text>
+                        <HeaderTitle.Text
+                            style={styles.textHeadlineH1}
+                            numberOfLines={0}
+                        >
+                            {translate('twoFactorAuth.pleaseEnableTwoFactorAuth')}
+                        </HeaderTitle.Text>
                         <Text style={styles.textSupporting}>{description}</Text>
                     </View>
                     <Button

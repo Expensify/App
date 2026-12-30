@@ -165,7 +165,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
-    const {singleExpenseReportView, isSingleExpenseTableViewEnabled, shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
+    const {singleExpenseReportView, shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const {transactions: reportTransactions, violations} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
     // While offline, keep pending-delete transactions so a queued-for-delete expense still counts as a real transaction until the delete syncs.
@@ -300,6 +300,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 conciergeChat,
                 rules,
                 isChatIOUReportArchived: isChatReportArchived,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
         }
     };
@@ -442,7 +443,6 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const secondaryActions = moneyRequestReport
         ? getSecondaryReportActions({
               areStrictPolicyRulesEnabled,
-              isSingleExpenseTableViewEnabled,
               currentUserLogin: currentUserLogin ?? '',
               currentUserAccountID: accountID,
               submitterLogin,
@@ -623,6 +623,8 @@ function MoneyReportHeaderSecondaryActions(props: MoneyReportHeaderSecondaryActi
             // RHPReportScreen remounts this tree on setParams arrow-nav without firing a transition,
             // so we must not wait for one — see https://github.com/Expensify/App/issues/88931.
             waitForUpcomingTransition={false}
+            // A preloaded Inbox tab freezes right after its first render, so a deferred menu would mount during the tap that opens it.
+            shouldMountInPreloadedTab
         >
             <MoneyReportHeaderSecondaryActionsInner {...props} />
         </NavigationDeferredMount>
