@@ -11,11 +11,13 @@ import type {OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import type AddUtilsToWindow from './types';
+
 /**
  * This is used to inject development/debugging utilities into the window object on web.
  * We do this only on non-production builds - these should not be used in any application code.
  */
-export default function addUtilsToWindow() {
+const addUtilsToWindow: AddUtilsToWindow = () => {
     if (!window) {
         return;
     }
@@ -171,4 +173,6 @@ export default function addUtilsToWindow() {
             },
         });
     });
-}
+};
+
+export default addUtilsToWindow;
