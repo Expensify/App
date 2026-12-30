@@ -815,9 +815,8 @@ const ViolationsUtils = {
         }
 
         // Only show SmartScan failed when scan failed AND the user hasn't filled required fields yet
-        // Note: amount === 0 is a placeholder value for scanning transactions, not a user-entered value
-        const hasUserStartedFixingSmartscan =
-            (!TransactionUtils.isAmountMissing(updatedTransaction) && updatedTransaction.amount !== 0) || !TransactionUtils.isMerchantMissing(updatedTransaction);
+        // A modified amount or an explicitly entered zero is not an unset scan placeholder.
+        const hasUserStartedFixingSmartscan = !TransactionUtils.isFailedScanAmountPlaceholder(updatedTransaction) || !TransactionUtils.isMerchantMissing(updatedTransaction);
         const shouldShowSmartScanFailedError =
             isScanRequest &&
             updatedTransaction.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED &&

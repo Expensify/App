@@ -7106,6 +7106,74 @@ describe('buildOptimisticTransaction receipt state', () => {
     });
 });
 
+describe('failed scan eligibility', () => {
+    const report = {...createRandomReport(1), type: CONST.REPORT.TYPE.EXPENSE} as Report;
+    const buildFailedScan = (changes: Partial<Transaction> = {}) =>
+        generateTransaction({
+            amount: 0,
+            modifiedAmount: undefined,
+            merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+            created: '2026-12-01',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+            receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED, source: 'receipt.jpg'},
+            ...changes,
+        });
+
+    it.each<Partial<Transaction>>([{amount: -1000}, {modifiedAmount: -1000}, {modifiedAmount: 0}, {isAmountSet: true}])('allows an entered amount without a merchant: %j', (changes) => {
+        // Given a failed scan whose amount is known, even though its merchant is still missing
+        const transaction = buildFailedScan(changes);
+
+        // When checking submission and approval eligibility against the server's failed receipt state
+        const isSubmittable = TransactionUtils.isTransactionSubmittable(transaction, report, undefined, undefined, undefined, undefined, undefined);
+
+        // Then missing merchant remains a warning rather than making the value unsettled
+        expect(isSubmittable).toBe(true);
+        expect(TransactionUtils.hasSmartScanFailedWithMissingFields([transaction], report)).toBe(false);
+        expect(TransactionUtils.hasOnlyUnsettledExpenses([transaction], report)).toBe(false);
+        expect(TransactionUtils.isExpenseValueUnsettled(transaction, report)).toBe(false);
+        expect(TransactionUtils.hasMissingSmartscanFields(transaction, report)).toBe(true);
+    });
+
+    it.each(['', 'Known merchant'])('keeps an unknown amount blocked with merchant %j', (merchant) => {
+        // Given a failed scan whose amount has not been entered, regardless of merchant completeness
+        const transaction = buildFailedScan({merchant});
+
+        // When checking whether there is anything ready to approve
+        const onlyUnsettled = TransactionUtils.hasOnlyUnsettledExpenses([transaction], report);
+
+        // Then entering only the merchant cannot restore Approve
+        expect(onlyUnsettled).toBe(true);
+        expect(TransactionUtils.hasSmartScanFailedWithMissingFields([transaction], report)).toBe(true);
+    });
+
+    it('preserves missing-date blocking and mixed-report approval', () => {
+        // Given an amount-corrected scan with no date and another with a complete date
+        const missingDate = buildFailedScan({amount: -1000, created: ''});
+        const ready = buildFailedScan({amount: -1000});
+
+        // When checking single-expense and mixed reports
+        const single = TransactionUtils.hasOnlyUnsettledExpenses([missingDate], report);
+        const mixed = TransactionUtils.hasOnlyUnsettledExpenses([missingDate, ready], report);
+
+        // Then a missing date still blocks that expense, without blocking the ready expense
+        expect(single).toBe(true);
+        expect(mixed).toBe(false);
+        expect(TransactionUtils.hasOnlyUnsettledExpenses([], report)).toBe(false);
+    });
+
+    it('preserves payment movement for an explicitly confirmed zero', () => {
+        // Given a confirmed-zero failed scan with no merchant, which the existing payment rule moves
+        const transaction = buildFailedScan({modifiedAmount: 0});
+
+        // When distinguishing eligibility from payment splitting
+        const shouldMove = TransactionUtils.isScanFailedTransactionMovedOnPayment(transaction, report);
+
+        // Then relaxing eligibility does not silently change the backend-aligned movement rule
+        expect(shouldMove).toBe(true);
+        expect(TransactionUtils.hasOnlyUnsettledExpenses([transaction], report)).toBe(false);
+    });
+});
+
 describe('isTransactionSubmittable', () => {
     it('returns true for a transaction that is on hold', () => {
         const transaction = generateTransaction({comment: {hold: 'holdID'}});

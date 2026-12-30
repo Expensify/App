@@ -203,6 +203,48 @@ describe('TodosUtils', () => {
     });
 
     describe('createTodosReportsAndTransactions', () => {
+        it.each([false, true])('keeps an amount-corrected failed scan in its to-do bucket after Search changes its type (submitted: %s)', (submitted) => {
+            // Given a report with a known amount and no merchant, returned as manual by OpenReport
+            const report = createMockReport(
+                'failed_scan',
+                submitted
+                    ? {
+                          stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                          statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                          ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                          managerID: CURRENT_USER_ACCOUNT_ID,
+                      }
+                    : {},
+            );
+            const transaction = createMockTransaction('scan', report.reportID, {
+                amount: -1000,
+                modifiedAmount: undefined,
+                merchant: '',
+                iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED, source: 'receipt.jpg'},
+            });
+            const params = {
+                ...baseParams,
+                allReports: toReportsCollection([report]),
+                allPolicies: toPoliciesCollection([createMockPolicy(POLICY_ID)]),
+                allTransactions: toTransactionsCollection([transaction]),
+            };
+            const bucket = submitted ? 'reportsToApprove' : 'reportsToSubmit';
+            const searchKey = submitted ? CONST.SEARCH.SEARCH_KEYS.APPROVE : CONST.SEARCH.SEARCH_KEYS.SUBMIT;
+
+            // When Search returns scan without changing the amount, merchant, or failed receipt state
+            const before = createTodosReportsAndTransactions(params);
+            const afterParams = {...params, allTransactions: toTransactionsCollection([{...transaction, iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN}])};
+            const after = createTodosReportsAndTransactions(afterParams);
+
+            // Then list membership and count inputs remain stable, including a cold search classification
+            expect(before[bucket].map((item) => item.reportID)).toEqual([report.reportID]);
+            expect(after[bucket].map((item) => item.reportID)).toEqual([report.reportID]);
+            expect(getTodoReportsForSearchKey(searchKey, afterParams).reports.map((item) => item.reportID)).toEqual([report.reportID]);
+            const withoutAmount = {...afterParams, allTransactions: toTransactionsCollection([{...transaction, amount: 0, iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN}])};
+            expect(createTodosReportsAndTransactions(withoutAmount)[bucket]).toEqual([]);
+        });
+
         it('returns empty buckets when there are no reports', () => {
             const result = createTodosReportsAndTransactions({
                 ...baseParams,

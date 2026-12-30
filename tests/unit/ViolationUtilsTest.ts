@@ -2193,6 +2193,42 @@ describe('getViolationsOnyxData', () => {
             );
         });
 
+        it.each<Partial<Transaction>>([{amount: -1000}, {amount: 0, modifiedAmount: -1000}, {amount: 0, modifiedAmount: 0}, {amount: 0, isAmountSet: true}])(
+            'does not retain a failed-scan violation for an entered amount with no merchant: %j',
+            (amountFields) => {
+                // Given the server's failed receipt state with an entered amount but no merchant
+                const updatedTransaction = createMock<Transaction>({
+                    ...transaction,
+                    modifiedAmount: undefined,
+                    ...amountFields,
+                    merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+                    modifiedMerchant: undefined,
+                    created: '2026-12-01',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                });
+
+                // When another edit recomputes violations, with or without a previous scan-failure warning
+                for (const existingViolations of [transactionViolations, [...transactionViolations, {name: CONST.VIOLATIONS.SMARTSCAN_FAILED, type: CONST.VIOLATION_TYPES.WARNING}]]) {
+                    const result = ViolationsUtils.getViolationsOnyxData({
+                        isVendorMatchingBetaEnabled: false,
+                        ownerLogin: undefined,
+                        updatedTransaction,
+                        transactionViolations: existingViolations,
+                        policy,
+                        policyTagList: policyTags,
+                        policyCategories,
+                        hasDependentTags: false,
+                        isInvoiceTransaction: false,
+                        iouReport: {reportID: '1234', type: CONST.REPORT.TYPE.EXPENSE},
+                    });
+
+                    // Then missing merchant cannot reintroduce or retain the blocking scan-failure warning
+                    expect(result.value).not.toContainEqual(expect.objectContaining({name: CONST.VIOLATIONS.SMARTSCAN_FAILED}));
+                }
+            },
+        );
+
         it('should not add smartscanFailed when scan failed but required fields are filled', () => {
             const transactionWithEnteredDetails = {
                 ...transaction,

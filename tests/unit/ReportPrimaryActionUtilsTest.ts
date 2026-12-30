@@ -1013,7 +1013,7 @@ describe('getPrimaryAction', () => {
         ).toBe('');
     });
 
-    it('should not return approve for report being processed when its only expense failed SmartScan with missing fields', async () => {
+    it('allows primary Approve after correcting only the amount of a failed scan', async () => {
         // Given a submitted expense report whose only expense failed SmartScan and has no amount
         const report = createMock<Report>({
             reportID: REPORT_ID,
@@ -1054,6 +1054,25 @@ describe('getPrimaryAction', () => {
                 isChatReportArchived: false,
             }),
         ).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
+        // When only the amount is corrected and the server still returns a failed scan
+        for (const amountFields of [{amount: -1000}, {amount: 0, modifiedAmount: -1000}]) {
+            // Then a missing merchant does not remove the header's Approve action
+            expect(
+                getReportPrimaryAction({
+                    rules: undefined,
+                    currentUserLogin: CURRENT_USER_EMAIL,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    report,
+                    ownerLogin: '',
+                    chatReport,
+                    reportTransactions: [{...transaction, ...amountFields, merchant: ''}],
+                    violations: {},
+                    bankAccountList: {},
+                    policy,
+                    isChatReportArchived: false,
+                }),
+            ).toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
+        }
     });
 
     it('should return true from isApproveAction for DEW policy report without pending approval', async () => {
@@ -2652,7 +2671,8 @@ describe('getPrimaryAction', () => {
         ).toBe('');
     });
 
-    it('should not return SUBMIT when smartscan failed with missing fields before violation is written', async () => {
+    it('allows primary Submit after correcting only the amount of a failed scan', async () => {
+        // Given a draft whose failed scan initially has no amount
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
@@ -2672,8 +2692,10 @@ describe('getPrimaryAction', () => {
             iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
             receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
             merchant: '',
+            created: '2026-12-01',
         });
 
+        // When determining whether there is a submittable expense
         expect(
             getReportPrimaryAction({
                 rules: undefined,
@@ -2689,6 +2711,24 @@ describe('getPrimaryAction', () => {
                 isChatReportArchived: false,
             }),
         ).toBe('');
+        // Then entering only the amount restores Submit without requiring a different receipt state
+        for (const amountFields of [{amount: -1000}, {amount: 0, modifiedAmount: -1000}]) {
+            expect(
+                getReportPrimaryAction({
+                    rules: undefined,
+                    currentUserLogin: CURRENT_USER_EMAIL,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    report,
+                    ownerLogin: '',
+                    chatReport,
+                    reportTransactions: [{...transaction, ...amountFields}],
+                    violations: {},
+                    bankAccountList: {},
+                    policy,
+                    isChatReportArchived: false,
+                }),
+            ).toBe(CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
+        }
     });
 
     it('should return SUBMIT for a multi-expense draft when at least one expense is valid and another has a smartscan failed violation', async () => {
