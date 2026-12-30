@@ -1,7 +1,6 @@
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
 import CacheAPI from '@libs/CacheAPI';
 import checkForUpdates from '@libs/checkForUpdates';
-import DateUtils from '@libs/DateUtils';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
 import {blockAndClearUserMedia, unblockUserMedia} from '@libs/UserMediaCache';
 import Visibility from '@libs/Visibility';
@@ -9,6 +8,7 @@ import Visibility from '@libs/Visibility';
 import {INSIGHTS_ROOT_REDIRECTS} from '@navigation/linkingConfig/OldRoutes';
 
 import updateApp from '@userActions/AppUpdate/updateApp';
+import {setCurrentDate} from '@userActions/CurrentDate';
 
 import Config from '@src/CONFIG';
 import CONST from '@src/CONST';
@@ -16,6 +16,8 @@ import CONST from '@src/CONST';
 import type {AppRegistry as WebAppRegistry} from 'react-native-web';
 
 import {setWasmUrl} from '@lottiefiles/dotlottie-react';
+import {format} from 'date-fns';
+import throttle from 'lodash/throttle';
 import {AppRegistry} from 'react-native';
 
 import type PlatformSpecificUpdater from './types';
@@ -99,6 +101,26 @@ async function registerServiceWorker(): Promise<void> {
     await navigator.serviceWorker.register('/service-worker.js', {updateViaCache: 'none'});
 }
 
+const THREE_HOURS = 1000 * 60 * 60 * 3;
+
+/**
+ * A throttled version of a function that updates the current date in Onyx store
+ */
+const updateCurrentDate = throttle(() => {
+    const currentDate = format(new Date(), CONST.DATE.FNS_FORMAT_STRING);
+    setCurrentDate(currentDate);
+}, THREE_HOURS);
+
+/**
+ * Initialises the event listeners that trigger the current date update
+ */
+function startCurrentDateUpdater() {
+    const trackedEvents = ['mousemove', 'touchstart', 'keydown', 'scroll'];
+    for (const eventName of trackedEvents) {
+        document.addEventListener(eventName, updateCurrentDate);
+    }
+}
+
 export default function () {
     const rootTag = document.getElementById('root');
     if (!rootTag) {
@@ -138,7 +160,7 @@ export default function () {
     }
 
     // Start current date updater
-    DateUtils.startCurrentDateUpdater();
+    startCurrentDateUpdater();
 
     // Service worker is only emitted in production builds (InjectManifest is skipped in dev).
     if (Config.IS_IN_PRODUCTION && 'serviceWorker' in navigator) {

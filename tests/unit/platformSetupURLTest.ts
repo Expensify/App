@@ -5,6 +5,7 @@ import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie'
 import Visibility from '@libs/Visibility';
 
 import updateApp from '@userActions/AppUpdate/updateApp';
+import {setCurrentDate} from '@userActions/CurrentDate';
 
 import CONST from '@src/CONST';
 
@@ -18,9 +19,9 @@ import pkg from '../../package.json';
 jest.mock('@lottiefiles/dotlottie-react', () => ({setWasmUrl: jest.fn()}));
 jest.mock('@libs/CacheAPI', () => ({__esModule: true, default: {init: jest.fn()}}));
 jest.mock('@libs/checkForUpdates', () => ({__esModule: true, default: jest.fn()}));
-jest.mock('@libs/DateUtils', () => ({__esModule: true, default: {startCurrentDateUpdater: jest.fn()}}));
 jest.mock('@libs/Visibility', () => ({__esModule: true, default: {isVisible: jest.fn()}}));
 jest.mock('@userActions/AppUpdate/updateApp', () => ({__esModule: true, default: jest.fn()}));
+jest.mock('@userActions/CurrentDate', () => ({setCurrentDate: jest.fn()}));
 jest.mock('@libs/ExperienceCookie', () => ({isSharedProductHost: jest.fn(() => false), readExperienceCookie: jest.fn(() => undefined)}));
 
 let mockIsInProduction = false;
@@ -135,6 +136,24 @@ describe('dotlottie WASM binary', () => {
         expect(setWasmUrl).toHaveBeenCalledTimes(1);
         expect(setWasmUrl).toHaveBeenCalledWith(CONST.DOTLOTTIE_WASM_URL);
         expect(jest.mocked(setWasmUrl).mock.invocationCallOrder.at(0)).toBeLessThan(runApplication.mock.invocationCallOrder.at(0) ?? 0);
+    });
+});
+
+describe('current date', () => {
+    it('is saved on the first user activity, then skipped while the throttle lasts', () => {
+        // Given a started web app, which can stay open past midnight
+        jest.spyOn(AppRegistry, 'runApplication').mockImplementation(() => {});
+        platformSetup();
+        expect(setCurrentDate).not.toHaveBeenCalled();
+
+        // When the user is active in different ways, one right after another
+        document.dispatchEvent(new Event('mousemove'));
+        document.dispatchEvent(new Event('keydown'));
+
+        // Then the date is saved once, because every activity shares one throttle and frequent events must not write to Onyx each time
+        expect(setCurrentDate).toHaveBeenCalledTimes(1);
+        expect(setCurrentDate).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+        jest.restoreAllMocks();
     });
 });
 

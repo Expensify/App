@@ -20,6 +20,7 @@ import * as ExperienceCookie from '@libs/ExperienceCookie';
 import {compute} from '@libs/Formula';
 import type {FormulaContext} from '@libs/Formula';
 import getBase62ReportID from '@libs/getBase62ReportID';
+import type * as WebGetCurrentOrigin from '@libs/getCurrentOrigin';
 import {translate} from '@libs/Localize';
 import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -400,6 +401,9 @@ function isClosedReportActionMessageArray(message: ClosedReportActionMessage): m
 
 // Be sure to include the mocked permissions library or else the beta tests won't work
 jest.mock('@libs/Permissions');
+
+// Only a web page has an origin, and the getRouteFromLink tests for the shared product host compare links with it.
+jest.mock('@libs/getCurrentOrigin', () => jest.requireActual<typeof WebGetCurrentOrigin>('@libs/getCurrentOrigin/index.web'));
 
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn());
 

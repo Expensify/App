@@ -1,5 +1,6 @@
 import {useInitialURLState} from '@components/InitialURLContextProvider';
 
+import getCurrentUrl from '@libs/Navigation/currentUrl';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
@@ -22,7 +23,7 @@ export default function useAbsentPageSpan() {
         let currentUrl = '';
 
         if (Platform.OS === 'web') {
-            currentUrl = window.location.href;
+            currentUrl = getCurrentUrl();
             isDeeplink = currentUrl === initialURL;
         } else {
             isDeeplink = !!initialURL;

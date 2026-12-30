@@ -6,6 +6,7 @@ import buildOldDotURL from '@libs/buildOldDotURL';
 import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
 import {getCachedEnvironment} from '@libs/Environment/getEnvironment';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
+import getCurrentOrigin from '@libs/getCurrentOrigin';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Growl from '@libs/Growl';
 import isAppPathOnSharedProductHost from '@libs/isAppPathOnSharedProductHost';
@@ -86,7 +87,7 @@ function isAppURLOnSharedProductHost({pathname, search}: URL): boolean {
  * Whether the shared product host this page is served from is also the Expensify Classic host. In environments where Classic has its own host, the shared product host only serves New Expensify.
  */
 function isOldDotOnSharedProductHost(): boolean {
-    return isSharedProductHost() && Url.isURLOnOrigin(getOldDotURLFromEnvironment(getCachedEnvironment()), window.location.origin);
+    return isSharedProductHost() && Url.isURLOnOrigin(getOldDotURLFromEnvironment(getCachedEnvironment()), getCurrentOrigin());
 }
 
 /**
@@ -96,7 +97,7 @@ function canOpenOldDotLinkWithoutToken(url: string): boolean {
     if (!isOldDotOnSharedProductHost()) {
         return true;
     }
-    return !isAppURLOnSharedProductHost(new URL(url, window.location.origin));
+    return !isAppURLOnSharedProductHost(new URL(url, getCurrentOrigin()));
 }
 
 function showOpenOldDotLinkError() {
@@ -197,7 +198,7 @@ const NEW_EXPENSIFY_ORIGINS = [CONST.NEW_EXPENSIFY_URL, CONST.STAGING_NEW_EXPENS
  * Other paths on that origin are Expensify Classic pages, so they open like any other Expensify Classic link.
  */
 function isSharedProductHostAppLink(href: string): boolean {
-    return isSharedProductHost() && Url.isURLOnOrigin(href, window.location.origin) && isAppURLOnSharedProductHost(new URL(href));
+    return isSharedProductHost() && Url.isURLOnOrigin(href, getCurrentOrigin()) && isAppURLOnSharedProductHost(new URL(href));
 }
 
 function getInternalNewExpensifyPath(href: string) {

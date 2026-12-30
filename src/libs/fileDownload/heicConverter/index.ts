@@ -1,4 +1,5 @@
-import {canvasFallback, hasHeicOrHeifExtension} from '@libs/fileDownload/FileUtils';
+import canvasFallback from '@libs/fileDownload/canvasFallback';
+import {hasHeicOrHeifExtension} from '@libs/fileDownload/FileUtils';
 
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';

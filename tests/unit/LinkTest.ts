@@ -4,6 +4,7 @@ import * as API from '@libs/API';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import {getOldDotEnvironmentURL} from '@libs/Environment/Environment';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
+import type * as WebGetCurrentOrigin from '@libs/getCurrentOrigin';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Growl from '@libs/Growl';
 import {openPendingNativeShare} from '@libs/Navigation/helpers/pendingNativeShare';
@@ -46,6 +47,8 @@ jest.mock('@libs/ExperienceCookie', () => ({
     isSharedProductHost: jest.fn(() => false),
     readExperienceCookie: jest.fn(() => undefined),
 }));
+// Only a web page has an origin, and links to it are what the shared product host tests compare.
+jest.mock('@libs/getCurrentOrigin', () => jest.requireActual<typeof WebGetCurrentOrigin>('@libs/getCurrentOrigin/index.web'));
 jest.mock('@libs/Growl', () => ({__esModule: true, default: {error: jest.fn()}}));
 let mockIsOffline = false;
 jest.mock('@libs/NetworkState', () => ({

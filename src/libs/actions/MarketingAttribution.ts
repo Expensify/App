@@ -1,3 +1,4 @@
+import getCurrentUrl from '@libs/Navigation/currentUrl';
 import {getSearchParamFromUrl} from '@libs/Url';
 
 import CONST from '@src/CONST';
@@ -19,13 +20,14 @@ const MARKETING_PARAM_KEYS: Array<keyof MarketingAttribution> = ['utm_source', '
  * This only finds values on web, where ad traffic lands. It has no side effects, and returns undefined when the URL carries none of the params.
  */
 function captureMarketingAttributionFromURL(): MarketingAttribution | undefined {
-    if (typeof window === 'undefined' || !window.location) {
+    const landingURL = getCurrentUrl();
+    if (!landingURL) {
         return undefined;
     }
 
     const captured: MarketingAttribution = {};
     for (const key of MARKETING_PARAM_KEYS) {
-        const value = getSearchParamFromUrl(window.location.href, key);
+        const value = getSearchParamFromUrl(landingURL, key);
         if (value) {
             captured[key] = value;
         }
