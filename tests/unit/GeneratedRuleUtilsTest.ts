@@ -1,6 +1,8 @@
+import type {CategoryFlagLimits} from '@libs/FlagForReviewRulesUtils';
 import {doesDraftKeepGeneratedCategories, getGeneratedRuleDraft, isCategoryEligibleForGeneratedRule} from '@libs/GeneratedRuleUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyCategories, PolicyCategory} from '@src/types/onyx';
 
 const MEALS = 'Meals &amp; Entertainment';
@@ -69,14 +71,22 @@ describe('GeneratedRuleUtils', () => {
 
     describe('isCategoryEligibleForGeneratedRule', () => {
         it('accepts a category for a new flag for review rule only when the category has no amount limit', () => {
-            // Given a category with an amount limit and a category with the disabled limit value
-            const limitedCategory = buildCategory(FEES, {maxExpenseAmount: 5000});
-            const unlimitedCategory = buildCategory(FEES, {maxExpenseAmount: CONST.DISABLED_MAX_EXPENSE_VALUE});
+            // Given a saved flag for Fees and a legacy amount left on Meals
+            const ruleID = '1';
+            const ruleKey = `${ONYXKEYS.COLLECTION.RULE}${ruleID}`;
+            const categoryFlagLimits: CategoryFlagLimits = {
+                byName: {[FEES]: ruleKey},
+                byRuleKey: {[ruleKey]: {amount: 5000, currency: CONST.CURRENCY.USD, expenseLimitType: CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE, ruleID}},
+            };
+            const mealsWithLegacyAmount = buildCategory(MEALS, {maxExpenseAmount: 5000});
 
             // When the app checks each category for a new flag for review rule
-            // Then only the category without a limit is eligible, because a category holds one flag amount
-            expect(isCategoryEligibleForGeneratedRule(limitedCategory, CONST.GENERATED_RULE.RULE_TYPE.FLAG_FOR_REVIEW)).toBe(false);
-            expect(isCategoryEligibleForGeneratedRule(unlimitedCategory, CONST.GENERATED_RULE.RULE_TYPE.FLAG_FOR_REVIEW)).toBe(true);
+            const canUseFees = isCategoryEligibleForGeneratedRule(policyCategories[FEES], CONST.GENERATED_RULE.RULE_TYPE.FLAG_FOR_REVIEW, categoryFlagLimits);
+            const canUseMeals = isCategoryEligibleForGeneratedRule(mealsWithLegacyAmount, CONST.GENERATED_RULE.RULE_TYPE.FLAG_FOR_REVIEW, categoryFlagLimits);
+
+            // Then only the rule blocks a new flag, since legacy amounts can remain after a rule is deleted
+            expect(canUseFees).toBe(false);
+            expect(canUseMeals).toBe(true);
         });
 
         it('accepts any category for an expense default', () => {

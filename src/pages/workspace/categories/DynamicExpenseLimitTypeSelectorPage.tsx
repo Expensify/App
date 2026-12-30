@@ -40,9 +40,7 @@ function DynamicExpenseLimitTypeSelectorPage({
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FLAG_AMOUNTS_OVER_FORM_DRAFT);
     const [category] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {selector: (categories) => categories?.[categoryName]});
     const {categoryFlagLimits} = useFlagLimitsForCategory(policyID, category);
-    const [policyCurrency = CONST.CURRENCY.USD] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: (policy) => policy?.outputCurrency});
-
-    const limit = getCategoryFlagLimit(category, categoryFlagLimits, policyCurrency);
+    const limit = getCategoryFlagLimit(category, categoryFlagLimits);
     const currentExpenseLimitType = formDraft?.expenseLimitType ?? limit?.expenseLimitType ?? CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE;
 
     const expenseLimitTypes = Object.values(CONST.POLICY.EXPENSE_LIMIT_TYPES).map((value) => ({

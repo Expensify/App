@@ -5,11 +5,12 @@ import CONST from '@src/CONST';
 import type {PolicyCategories, PolicyCategory} from '@src/types/onyx';
 import type {GeneratedRuleType, GeneratedRuleValues} from '@src/types/onyx/GeneratedRule';
 
-import type {CategoryFlagLimits} from '@selectors/Rule';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import type {CategoryFlagLimits} from './FlagForReviewRulesUtils';
+
 import {getDecodedCategoryName} from './CategoryUtils';
-import {hasFlagForReviewRuleForLegacyWrite} from './FlagForReviewRulesUtils';
+import {getCategoryFlagLimit} from './FlagForReviewRulesUtils';
 import {categoryHasAnyRequireFieldsRule} from './RequireFieldsRulesUtils';
 
 const GENERATED_RULE_TYPES = new Set<string>(Object.values(CONST.GENERATED_RULE.RULE_TYPE));
@@ -67,7 +68,7 @@ function isCategoryEligibleForGeneratedRule(category: PolicyCategory, generatedR
         case CONST.GENERATED_RULE.RULE_TYPE.REQUIRE_FIELDS:
             return !categoryHasAnyRequireFieldsRule(category);
         case CONST.GENERATED_RULE.RULE_TYPE.FLAG_FOR_REVIEW:
-            return !hasFlagForReviewRuleForLegacyWrite(category, categoryFlagLimits);
+            return !getCategoryFlagLimit(category, categoryFlagLimits);
         default:
             return true;
     }

@@ -48,7 +48,7 @@ function renderFlagForReviewTab() {
     );
 }
 
-describe('RulesFlagForReviewTab after a reload', () => {
+describe('RulesFlagForReviewTab with incomplete workspace data', () => {
     let mockFetchRules: MockFetchRules;
 
     beforeEach(() => {
@@ -67,14 +67,21 @@ describe('RulesFlagForReviewTab after a reload', () => {
         {scenario: 'shows the empty list offline with a confirmed empty snapshot', cachedPolicyID: policy.id, isOffline: true, hasUncachedCategory: false, expectedTitle: emptyStateTitle},
         {scenario: 'blocks offline if only another workspace has a snapshot', cachedPolicyID: 'otherPolicy', isOffline: true, hasUncachedCategory: false, expectedTitle: offlineTitle},
         {scenario: 'blocks offline if a flag refers to a missing category', cachedPolicyID: policy.id, isOffline: true, hasUncachedCategory: true, expectedTitle: offlineTitle},
+        {scenario: 'blocks offline if the category fetch was interrupted', isOffline: true, hasUncachedCategory: true, didInterruptCategoryFetch: true, expectedTitle: offlineTitle},
         {scenario: 'shows the retry state when the fresh fetch fails online', cachedPolicyID: policy.id, isOffline: false, hasUncachedCategory: false, expectedTitle: fetchErrorTitle},
-    ])('$scenario', async ({cachedPolicyID, isOffline, hasUncachedCategory, expectedTitle}) => {
-        // Given a prior empty snapshot and no session fetch status after a reload.
+    ])('$scenario', async ({cachedPolicyID, isOffline, hasUncachedCategory, didInterruptCategoryFetch, expectedTitle}) => {
+        // Given a prior empty snapshot after a reload or a rules fetch that finished before categories loaded.
         await act(async () => {
             await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: isOffline});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, areCategoriesEnabled: true});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`, {Meals: {name: 'Meals', enabled: true}});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT}1`, cachedPolicyID);
+            if (cachedPolicyID) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT}1`, cachedPolicyID);
+            }
+            if (didInterruptCategoryFetch) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policy.id}`, CONST.RULES.FETCH_STATUS.LOADED);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE}${policy.id}`, {isLoading: true});
+            }
             if (hasUncachedCategory) {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, buildCategoryFlagRule(policy.id, 'Travel'));
             }

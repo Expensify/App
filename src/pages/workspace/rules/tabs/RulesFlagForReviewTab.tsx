@@ -6,7 +6,6 @@ import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/Tabl
 import WorkspaceFlagForReviewTable from '@components/Tables/WorkspaceFlagForReviewTable';
 import TextLink from '@components/TextLink';
 
-import useCategoryFlagLimits from '@hooks/useCategoryFlagLimits';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
@@ -14,6 +13,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
+import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -27,6 +27,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
+import {createFlagForReviewRulesSelector} from '@selectors/Rule';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -48,19 +49,20 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     const styles = useThemeStyles();
     // Its own illustration, so Flag for review doesn't repeat the sorting machine that Field requirements uses.
     const icons = useMemoizedLazyExpensifyIcons(['EmptyStateSpyPigeon']);
-    const policy = usePolicy(policyID);
     const StyleUtils = useStyleUtils();
     const {convertToDisplayString} = useCurrencyListActions();
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const [hasCachedFlagSnapshot] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT, {
         selector: (snapshots) => Object.values(snapshots ?? {}).includes(policyID),
     });
-    const {categoryFlagLimits, areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useCategoryFlagLimits(policyID);
+    const policy = usePolicy(policyID);
+    const {areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useRulesPrefetch(policyID);
+    const [flagRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createFlagForReviewRulesSelector(policyID)});
 
     const flagForReviewTableData = getFlagForReviewTableData({
-        policy,
+        policyID,
         policyCategories,
-        categoryFlagLimits,
+        flagRules,
         translate,
         convertToDisplayString,
         isOffline,
@@ -68,12 +70,12 @@ function RulesFlagForReviewTab({policyID, canWriteRules, selectedKeys, onSelecti
     });
 
     // A lazy-loaded workspace can have only the categories already used on an expense.
-    const needsCategories = !!policy?.areCategoriesEnabled && Object.keys(categoryFlagLimits.byName).some((categoryName) => !policyCategories?.[categoryName]);
+    const needsCategories = !!policy?.areCategoriesEnabled && Object.values(flagRules ?? {}).some(({categoryName}) => !!categoryName && !Object.hasOwn(policyCategories ?? {}, categoryName));
     const {isLoadingCompletePolicyCategories, hasFailedToLoadPolicyCategories, retryLoadPolicyCategories} = useLoadPolicyCategories(needsCategories ? policyID : undefined);
-    const isLoading = areRulesLoading || isLoadingCompletePolicyCategories;
+    const isLoading = areRulesLoading || (!isOffline && isLoadingCompletePolicyCategories);
     // A reload clears the fetch status, but an offline list can still use the saved snapshot.
-    const areRulesAvailable = haveRulesLoaded || (isOffline && hasCachedFlagSnapshot && !needsCategories);
-    if (!flagForReviewTableData.length && (isLoading || !areRulesAvailable || hasFailedToLoadPolicyCategories)) {
+    const canShowEmptyState = isOffline ? !needsCategories && (haveRulesLoaded || hasCachedFlagSnapshot) : haveRulesLoaded;
+    if (!flagForReviewTableData.length && (isLoading || !canShowEmptyState || hasFailedToLoadPolicyCategories)) {
         return (
             <>
                 {headerComponent}
