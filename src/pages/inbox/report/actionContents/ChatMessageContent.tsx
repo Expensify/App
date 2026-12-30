@@ -1,11 +1,13 @@
 import Button from '@components/Button';
 import MentionReportContext from '@components/HTMLEngineProvider/HTMLRenderers/MentionReportRenderer/MentionReportContext';
+import FlightBookingMessage from '@components/ReportActionItem/FlightBookingCard/FlightBookingMessage';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getFlightBookingCardData} from '@libs/FlightBookingCardUtils';
 import {parseFollowupsFromHtml} from '@libs/ReportActionFollowupUtils';
 import {
     getModerationFlagState,
@@ -79,6 +81,15 @@ function ChatMessageContent({
         !!(messageHtml && parseFollowupsFromHtml(messageHtml)?.length) ||
         hasPendingFollowupListSkeleton;
 
+    const reportActionItemMessage = (
+        <ReportActionItemMessage
+            reportID={reportID}
+            action={action}
+            displayAsGroup={displayAsGroup}
+            isHidden={isHidden}
+        />
+    );
+
     return (
         <MentionReportContext.Provider value={mentionReportContextValue}>
             {isEditingInline ? (
@@ -91,12 +102,17 @@ function ChatMessageContent({
                 />
             ) : (
                 <View style={displayAsGroup && hasBeenFlagged ? styles.blockquote : {}}>
-                    <ReportActionItemMessage
-                        reportID={reportID}
-                        action={action}
-                        displayAsGroup={displayAsGroup}
-                        isHidden={isHidden}
-                    />
+                    {getFlightBookingCardData(action) === undefined ? (
+                        reportActionItemMessage
+                    ) : (
+                        <FlightBookingMessage
+                            action={action}
+                            reportID={reportID}
+                            originalReportID={originalReportID}
+                        >
+                            {reportActionItemMessage}
+                        </FlightBookingMessage>
+                    )}
                     {hasBeenFlagged && (
                         <Button
                             size={CONST.BUTTON_SIZE.SMALL}
