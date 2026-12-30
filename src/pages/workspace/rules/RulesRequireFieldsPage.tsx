@@ -384,7 +384,6 @@ function RulesRequireFieldsPage(props: RulesRequireFieldsPageProps) {
     return (
         <RulesRequireFieldsPageContent
             key={props.route.params.policyID}
-            // eslint-disable-next-line react/jsx-props-no-spreading
             {...props}
         />
     );

@@ -100,7 +100,7 @@ function hasHelpWantedLabel(labels: Array<string | {name?: string}>): boolean {
 async function hasMergedAppPullRequest(login: string): Promise<boolean> {
     const {data} = await GithubUtils.octokit.search.issuesAndPullRequests({
         q: `repo:${CONST.GITHUB_OWNER}/${CONST.APP_REPO} is:pr is:merged author:${login}`,
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub's REST API parameter name
+        // eslint-disable-next-line hosted/naming-convention -- GitHub's REST API parameter name
         per_page: 1,
     });
 
@@ -137,7 +137,7 @@ async function hideCommentFromNewContributor(payload: IssueCommentCreatedEvent) 
 
     try {
         // The event payload can be stale, so read the issue again before hiding anything
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub's REST API parameter name
+        // eslint-disable-next-line hosted/naming-convention -- GitHub's REST API parameter name
         const {data: currentIssue} = await GithubUtils.octokit.issues.get({...context.repo, issue_number: issue.number});
         if (hasHelpWantedLabel(currentIssue.labels) || currentIssue.assignees?.some((assignee) => assignee.login === author)) {
             console.log('Issue now has "Help Wanted" or the commenter is assigned, leaving the comment visible.', author);
@@ -387,7 +387,7 @@ async function run() {
                 console.log('ProposalPolice™ withdrawing duplicated proposal...');
                 await GithubUtils.octokit.issues.updateComment({
                     ...context.repo,
-                    /* eslint-disable @typescript-eslint/naming-convention */
+                    /* eslint-disable hosted/naming-convention */
                     comment_id: commentID,
                     body: DUPLICATE_CHECK_WITHDRAW_MESSAGE,
                 });
@@ -468,7 +468,7 @@ async function run() {
         console.log('ProposalPolice™ editing issue comment...', commentID);
         await GithubUtils.octokit.issues.updateComment({
             ...context.repo,
-            /* eslint-disable @typescript-eslint/naming-convention */
+            /* eslint-disable hosted/naming-convention */
             comment_id: commentID,
             body: `${buildSubstantiveEditMessage(formattedDate)}\n\n${editedProposalBody}`,
         });

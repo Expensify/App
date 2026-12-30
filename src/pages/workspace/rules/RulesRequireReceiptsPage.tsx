@@ -274,7 +274,6 @@ function RulesRequireReceiptsPage(props: RulesRequireReceiptsPageProps) {
     return (
         <RulesRequireReceiptsPageContent
             key={props.route.params.policyID}
-            // eslint-disable-next-line react/jsx-props-no-spreading
             {...props}
         />
     );

@@ -166,7 +166,6 @@ function RulesProhibitedDefaultPage(props: ProhibitedExpensesProps) {
     return (
         <RulesProhibitedDefaultPageContent
             key={props.route.params.policyID}
-            // eslint-disable-next-line react/jsx-props-no-spreading
             {...props}
         />
     );

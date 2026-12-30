@@ -55,6 +55,9 @@ type AmountFormInlineProps = AmountFormBaseProps & {
     /** Accessibility label for the trailing dropdown */
     currencyButtonAccessibilityLabel?: string;
 
+    /** Whether the picker opened by the trailing button is visible, so focus moving to it does not report a blur */
+    isCurrencyPickerVisible?: boolean;
+
     onCurrencyButtonPress?: () => void;
 };
 
