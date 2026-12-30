@@ -4,6 +4,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import useActivePolicy from '@hooks/useActivePolicy';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useFetchMissingMoneyRequestParents from '@hooks/useFetchMissingMoneyRequestParents';
 import useHasActiveAdminPolicies from '@hooks/useHasActiveAdminPolicies';
 import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
 import useLastWorkspaceNumber from '@hooks/useLastWorkspaceNumber';
@@ -32,7 +33,7 @@ import {registerPusherReinitializeHandler} from '@libs/requestPusherReinitialize
 import type {PusherReinitializeHandlerParams} from '@libs/requestPusherReinitialize';
 import {Scheduler} from '@libs/Scheduler';
 import * as SessionUtils from '@libs/SessionUtils';
-import {endSpan, getSpan, startSpan} from '@libs/telemetry/activeSpans';
+import {cancelSpan, endSpan, getSpan, startSpan} from '@libs/telemetry/activeSpans';
 import {markReportsTabPreloadDispatched} from '@libs/telemetry/reportsTabPreloadTime';
 import {getSearchParamFromUrl} from '@libs/Url';
 
@@ -139,6 +140,7 @@ function AuthScreensInitHandler() {
 
     useReconcileHighContrastIntent();
     useRequestsKeptOnSAMLSignOut();
+    useFetchMissingMoneyRequestParents();
 
     const topmostReportID = useRootNavigationState(Navigation.getFocusedReportId);
     // Not `Navigation.isNavigationReady()`: that resolves on the container's first render, before this navigator exists.
@@ -258,6 +260,8 @@ function AuthScreensInitHandler() {
                 // Don't want to call `openReport` again when logging out and then logging in
                 setIsAuthenticatedAtStartup(true);
             }
+            // The startup network span runs from app launch to the first OpenApp, so after a sign-in it would measure how long the user took to sign in
+            cancelSpan(CONST.TELEMETRY.SPAN_APP_STARTUP_NETWORK_REQUEST);
             App.openApp();
         } else if (
             guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow === false &&

@@ -1,3 +1,4 @@
+import CARTESIAN_CANVAS_CONTEXTS from '@components/Charts/CARTESIAN_CANVAS_CONTEXTS';
 import ChartFontsLoaderProvider from '@components/Charts/context/ChartFontsLoaderProvider';
 import {COLOR_KEY, LABEL_KEY, VALUE_KEY} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/constants';
 import {useVictoryChartContext, VictoryChartContext} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/context/VictoryChartContext';
@@ -24,7 +25,7 @@ type VictoryChartPolarProps = {
 };
 
 // victory-native renders the canvas with its own React renderer, so the app's contexts only reach the pie if they are listed here
-const POLAR_CANVAS_CONTEXTS = [VictoryChartContext];
+const POLAR_CANVAS_CONTEXTS = [...CARTESIAN_CANVAS_CONTEXTS, VictoryChartContext];
 
 /**
  * Renders the PolarChart with data drawn from context.

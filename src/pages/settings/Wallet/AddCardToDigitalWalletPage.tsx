@@ -149,7 +149,9 @@ function AddCardToDigitalWalletPage({
                 isLoading={requestStatus === 'submitting'}
                 title={translate('addCardToDigitalWallet.verifyTitle')}
                 descriptionPrimary={translate('addCardToDigitalWallet.enterSecurityCode', primaryLogin ?? '')}
-                sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.EXPENSIFY_CARD.APPROVE_DIGITAL_WALLET_VALIDATE_CODE_REASON, reasonCardID: card.cardID})}
+                sendValidateCode={() =>
+                    requestValidateCodeAction({email: primaryLogin, reasonCode: CONST.EXPENSIFY_CARD.APPROVE_DIGITAL_WALLET_VALIDATE_CODE_REASON, reasonCardID: card.cardID})
+                }
                 validateCodeReasonCode={CONST.EXPENSIFY_CARD.APPROVE_DIGITAL_WALLET_VALIDATE_CODE_REASON}
                 validateError={latestError}
                 clearError={() => clearCardListErrors(card.cardID)}

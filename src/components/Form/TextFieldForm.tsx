@@ -1,13 +1,16 @@
 /**
  * A form with one text input and a Save button, for pages that edit a single text value (a name, a code, a description).
- * It decides once what every such page should do: focus the input, trim the value, check its length,
+ * It decides once what every such page should do: focus the input, let it grow with long text, turn line breaks into spaces, trim the value, check its length,
  * and call the API only when the value changed, so pressing Save on an untouched field just closes the page.
  */
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import TextInput from '@components/TextInput';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
 import type {OnyxFormKey} from '@src/ONYXKEYS';
@@ -56,11 +59,12 @@ type TextFieldFormPropsWidened = Omit<TextFieldFormProps<OnyxFormKey>, 'inputID'
 function TextFieldFormImpl({formID, inputID, label, defaultValue = '', characterLimit, validate, onSave, onClose}: TextFieldFormPropsWidened) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     const getValue = (values: FormOnyxValues<OnyxFormKey>) => {
         const value = (values as Record<string, unknown>)[inputID];
-        return typeof value === 'string' ? value.trim() : '';
+        // The input grows over several lines, but the value is one line, so a pasted line break becomes a space
+        return typeof value === 'string' ? StringUtils.lineBreaksToSpaces(value).trim() : '';
     };
 
     const validateForm = (values: FormOnyxValues<OnyxFormKey>) => {
@@ -89,21 +93,32 @@ function TextFieldFormImpl({formID, inputID, label, defaultValue = '', character
             formID={formID}
             validate={validateForm}
             onSubmit={submit}
+            shouldConstrainWebContentHeight
+            submitFlexEnabled={false}
             submitButtonText={translate('common.save')}
             style={[styles.flexGrow1, styles.ph5]}
             enabledWhenOffline
             shouldHideFixErrorsAlert
             addBottomSafeAreaPadding
         >
-            <InputWrapper
-                ref={inputCallbackRef}
-                InputComponent={TextInput}
-                inputID={inputID}
-                defaultValue={defaultValue}
-                label={label}
-                accessibilityLabel={label}
-                role={CONST.ROLE.PRESENTATION}
-            />
+            <AutoGrowHeightInputContainer
+                shouldKeepMinimumHeight
+                style={styles.mb4}
+            >
+                {(maxAutoGrowHeight) => (
+                    <InputWrapper
+                        ref={inputCallbackRef}
+                        InputComponent={TextInput}
+                        inputID={inputID}
+                        defaultValue={defaultValue}
+                        label={label}
+                        accessibilityLabel={label}
+                        role={CONST.ROLE.PRESENTATION}
+                        maxAutoGrowHeight={maxAutoGrowHeight}
+                        autoGrowSingleLine
+                    />
+                )}
+            </AutoGrowHeightInputContainer>
         </FormProvider>
     );
 }

@@ -2,12 +2,11 @@
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import useNetwork from '@hooks/useNetwork';
-import useOnyx from '@hooks/useOnyx';
+import useSpendDataSignature from '@hooks/useSpendDataSignature';
 
 import {getInsightsBiggestChanges, getInsightsDetails} from '@libs/actions/Insights';
 import {search} from '@libs/actions/Search';
 
-import ONYXKEYS from '@src/ONYXKEYS';
 import type {InsightsBiggestChangesGroupBy} from '@src/types/onyx';
 
 import {useIsFocused} from '@react-navigation/native';
@@ -33,7 +32,7 @@ function useRequestInsightsDetails(
 ): {requestDetails: () => void; requestTopExpenses: () => void; requestBiggestChanges: () => void} {
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
-    const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
+    const spendDataSignature = useSpendDataSignature();
 
     const requestDetails = () => {
         if (isOffline || !query) {
@@ -65,13 +64,16 @@ function useRequestInsightsDetails(
 
     // An expense edit moves the spend signature and can change the panel's numbers and expenses, so they're fetched again.
     // A change made while an expense is open on top waits until the user is back on the panel.
-    const refreshKey = [query?.hash, topExpensesQueryJSON?.hash, isOffline, spendDataSignature?.expenses ?? 0].join('|');
+    const refreshKey = [query?.hash, topExpensesQueryJSON?.hash, isOffline, spendDataSignature.expenses].join('|');
     const biggestChangesGroupBy = biggestChangesRequest?.groupBy;
     const lastRefreshKeyRef = useRef<string | undefined>(undefined);
     const lastBiggestChangesGroupByRef = useRef<InsightsBiggestChangesGroupBy | undefined>(undefined);
+    const wasFocusedRef = useRef(false);
 
     const onRequestInputsChange = useEffectEvent(() => {
-        if (shouldRequestOnEveryReturn || refreshKey !== lastRefreshKeyRef.current) {
+        const isReturn = !wasFocusedRef.current;
+        wasFocusedRef.current = true;
+        if ((shouldRequestOnEveryReturn && isReturn) || refreshKey !== lastRefreshKeyRef.current) {
             // A full request covers the grouping too, so a grouping that changed with it isn't fetched again
             lastRefreshKeyRef.current = refreshKey;
             lastBiggestChangesGroupByRef.current = biggestChangesGroupBy;
@@ -85,6 +87,7 @@ function useRequestInsightsDetails(
     });
     useEffect(() => {
         if (!isFocused) {
+            wasFocusedRef.current = false;
             return;
         }
         onRequestInputsChange();

@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
 
@@ -36,7 +36,7 @@ jest.mock('@components/PopoverMenu', () => {
 describe('ThreeDotsMenu modal subscription', () => {
     beforeAll(() => {
         // The same starting value the app gives the key at launch, so every write below lands on a key that already has a value
-        Onyx.init({keys: ONYXKEYS, initialKeyStates: {[ONYXKEYS.MODAL]: {isVisible: false, willAlertModalBecomeVisible: false}}});
+        Onyx.init({keys: ONYXKEYS, initialKeyStates: {[ONYXKEYS.RAM_ONLY_MODAL]: {isVisible: false, willAlertModalBecomeVisible: false}}});
         return waitForBatchedUpdates();
     });
 
@@ -66,8 +66,17 @@ describe('ThreeDotsMenu modal subscription', () => {
             </Profiler>,
         );
         await waitForBatchedUpdatesWithAct();
+
+        // Opening the menu schedules a delayed position check that can render it once more. Fake timers finish that check here,
+        // so on a slow CI runner it can't land after the mock is cleared and count as a render caused by a modal.
+        jest.useFakeTimers();
         fireEvent.press(screen.getByTestId('three-dots-menu'));
         expect(await screen.findByTestId('popover-open')).toBeOnTheScreen();
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(CONST.TIMING.RESIZE_DEBOUNCE_TIME);
+        });
+        jest.useRealTimers();
+
         onRender.mockClear();
         return onRender;
     }

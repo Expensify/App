@@ -2,6 +2,7 @@ import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 
 import useAncestors from '@hooks/useAncestors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useGuideAccountIDs, {guideAccountIDsSelector} from '@hooks/useGuideAccountIDs';
 import useHasOutstandingChildTask from '@hooks/useHasOutstandingChildTask';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -24,7 +25,6 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {delegateEmailSelector} from '@selectors/Account';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -51,21 +51,16 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
     const taskDeleteBackTo = Navigation.getTopmostSearchReportRouteParams()?.backTo;
     const hasOutstandingChildTask = useHasOutstandingChildTask(report);
     const [reportActionsForOriginalReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`);
+    const delegateAccountID = useDelegateAccountID();
     const isReportArchived = useReportIsArchived(report.reportID);
     const ancestors = useAncestors(report);
     const showDeleteModal = useReportDetailsDeleteModal(report.reportID, caseID, parentReportAction);
 
     const deleteTransaction = async () => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
-        const [reportNameValuePairs, session, conciergeReportID, account] = await Onyx.multiGet([
-            ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
-            ONYXKEYS.SESSION,
-            ONYXKEYS.CONCIERGE_REPORT_ID,
-            ONYXKEYS.ACCOUNT,
-        ]);
+        const [reportNameValuePairs, session, conciergeReportID] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.SESSION, ONYXKEYS.CONCIERGE_REPORT_ID]);
         const guideAccountIDs = guideAccountIDsSelector(getAllPersonalDetails());
         const isAnonymousUser = isAnonymousUserUtil(session);
-        const delegateEmail = delegateEmailSelector(account);
         deleteTask(
             report,
             parentReport,
@@ -74,7 +69,7 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
             hasOutstandingChildTask,
             parentReportAction,
             conciergeReportID,
-            delegateEmail,
+            delegateAccountID,
             reportActionsForOriginalReportID,
             {
                 ancestors,

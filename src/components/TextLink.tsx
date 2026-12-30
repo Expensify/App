@@ -30,7 +30,7 @@ type PressProps = {
     href?: undefined;
 
     /** Overwrites the default link behavior with a custom callback */
-    onPress: (event: GestureResponderEvent | KeyboardEvent) => void;
+    onPress: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
 };
 
 type TextLinkProps = (LinkProps | PressProps) &

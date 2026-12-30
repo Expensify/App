@@ -24,6 +24,7 @@ jest.mock('@hooks/useAutoFocusInput', () => jest.fn(() => ({inputCallbackRef: je
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({})));
 jest.mock('@components/Form/InputWrapper', () => () => null);
 jest.mock('@components/TextInput', () => () => null);
+jest.mock('@components/AutoGrowHeightInputContainer', () => () => null);
 jest.mock('@components/Form/FormProvider', () => {
     function MockFormProvider({onSubmit, validate}: CapturedForm) {
         capturedForm = {onSubmit, validate};
@@ -90,6 +91,18 @@ describe('TextFieldForm', () => {
 
         // Then the new name is saved without the spaces, and the page closes
         expect(onSave).toHaveBeenCalledWith('GST');
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves a pasted line break as a space', () => {
+        // Given a field that holds "VAT"; the input grows over several lines, so a pasted value can bring line breaks
+        renderForm();
+
+        // When the admin pastes a name split over two lines and presses Save
+        capturedForm?.onSubmit({[INPUT_IDS.NAME]: 'Sales\ntax'});
+
+        // Then the name is saved on one line, as main's auto-grow change did for this page
+        expect(onSave).toHaveBeenCalledWith('Sales tax');
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 

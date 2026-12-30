@@ -4,7 +4,7 @@
  */
 import {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth';
 
-import {runCloudflareAuthProbe} from '@userActions/CloudflareProbe';
+import {runCloudflareAuthProbe} from '@userActions/CloudflareProbe.web';
 import {
     CF_SIGN_IN_ABANDONED,
     redirectToCloudflareSignIn,
@@ -46,6 +46,8 @@ jest.mock('@userActions/CloudflareSessionStorage', () => ({
     readCloudflareSession: jest.fn(),
 }));
 
+// Mocked through the bare path the code under test imports. Jest resolves it to the `.native` file, so mocking
+// the `.web` path would leave it with the unmocked native module
 jest.mock('@userActions/CloudflareSession', () => ({
     __esModule: true,
     CF_SIGN_IN_ABANDONED: 'Cloudflare sign-in was abandoned',
@@ -56,6 +58,8 @@ jest.mock('@userActions/CloudflareSession', () => ({
     redirectToCloudflareSignIn: jest.fn(),
 }));
 
+// Mocked through the bare path the probe imports. Jest resolves it to the `.native` file, so mocking
+// the `.web` path would leave the probe with the unmocked native module
 jest.mock('@libs/CloudflareAccess/fetchWithQAAuth', () => ({
     __esModule: true,
     // Forwarding wrapper instead of the mock itself: the factory runs while the hoisted import chain is still

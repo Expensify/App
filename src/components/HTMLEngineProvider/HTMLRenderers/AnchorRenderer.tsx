@@ -59,7 +59,8 @@ function AnchorRenderer({tnode, style, key}: AnchorRendererProps) {
     const isDeleted = HTMLEngineUtils.isDeletedNode(tnode);
     const isChildOfTaskTitle = HTMLEngineUtils.isChildOfTaskTitle(tnode);
     const linkColumnIndex = useContext(TableLinkColumnContext);
-    const anchorPressOverride = useContext(AnchorPressOverrideContext);
+    const getAnchorPressOverride = useContext(AnchorPressOverrideContext);
+    const anchorPressOverride = getAnchorPressOverride?.(attrHref);
 
     const textDecorationLineStyle = isDeleted ? styles.lineThrough : {};
 
