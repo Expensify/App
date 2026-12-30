@@ -130,7 +130,7 @@ function DynamicWorkspaceSettlementAccountPage({route}: WorkspaceSettlementAccou
     const handleSelectAccount = (value: number) => {
         if (!programKey) {
             Log.alert('[WorkspaceSettlementAccountPage] handleSelectAccount called without a detected card program key');
-            return;
+            return false;
         }
         // Only Travel Billing sets this root pending field, its error must survive for its rollback
         const isTravelSettlementAccountPending = !!cardSettings?.pendingFields?.paymentBankAccountID;
@@ -180,6 +180,8 @@ function DynamicWorkspaceSettlementAccountPage({route}: WorkspaceSettlementAccou
                     }}
                 />
                 <SettlementAccountSelector
+                    key={`${policyID}_${defaultFundID}_${programKey}`}
+                    shouldRequireConfirmation
                     listOptions={listOptions}
                     onSelectAccount={handleSelectAccount}
                     customHeaderContent={getCustomListHeaderContent()}

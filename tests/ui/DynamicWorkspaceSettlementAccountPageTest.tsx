@@ -78,7 +78,7 @@ jest.mock('@libs/actions/PolicyConnections', () => ({
 // List virtualization is below SettlementAccountSelector. The actual row icon, header and selection callback still execute.
 jest.mock('@components/SelectionList', () => {
     const RN = jest.requireActual<typeof ReactNative>('react-native');
-    return ({data, onSelectRow, customListHeaderContent, initiallyFocusedItemKey}: SelectionListProps<BankAccountListItem>) => (
+    return ({data, onSelectRow, customListHeaderContent, initiallyFocusedItemKey, confirmButtonOptions}: SelectionListProps<BankAccountListItem>) => (
         <RN.View testID={`settlement-focused-${initiallyFocusedItemKey}`}>
             {customListHeaderContent}
             {data.map((item) => (
@@ -95,6 +95,15 @@ jest.mock('@components/SelectionList', () => {
                     <RN.Text>{item.alternateText}</RN.Text>
                 </RN.Pressable>
             ))}
+            {confirmButtonOptions?.showButton && (
+                <RN.Pressable
+                    testID="settlement-save"
+                    disabled={confirmButtonOptions.isDisabled}
+                    onPress={() => confirmButtonOptions.onConfirm?.()}
+                >
+                    <RN.Text>Save</RN.Text>
+                </RN.Pressable>
+            )}
         </RN.View>
     );
 });
@@ -183,11 +192,13 @@ describe('DynamicWorkspaceSettlementAccountPage', () => {
         fireEvent.press(screen.getByTestId('settlement-account-22'));
         fireEvent.press(screen.getByTestId('settlement-account-33'));
 
-        // Then accountData.bankAccountID and methodID fallback both retain their exact action arguments.
-        expect(updateSettlementAccount).toHaveBeenCalledTimes(2);
-        expect(updateSettlementAccount).toHaveBeenNthCalledWith(1, 'example.com', fundID, policyID, programKey, 22, 11, false);
-        expect(updateSettlementAccount).toHaveBeenNthCalledWith(2, 'example.com', fundID, policyID, programKey, 33, 11, false);
-        expect(Navigation.goBack).toHaveBeenCalledTimes(2);
+        // Then only Save persists the latest choice, using the original account as the rollback value.
+        expect(updateSettlementAccount).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        fireEvent.press(screen.getByTestId('settlement-save'));
+        expect(updateSettlementAccount).toHaveBeenCalledTimes(1);
+        expect(updateSettlementAccount).toHaveBeenCalledWith('example.com', fundID, policyID, programKey, 33, 11, false);
+        expect(Navigation.goBack).toHaveBeenCalledTimes(1);
     });
 
     it.each(['Unknown Credit Union', 'BankOfAmerica', ''])('renders the selected fallback for institution "%s" without eligible accounts', async (bankName) => {
@@ -209,9 +220,10 @@ describe('DynamicWorkspaceSettlementAccountPage', () => {
         expect(page.UNSAFE_getAllByType(Icon).some((node) => node.props.src === expectedIcon)).toBe(true);
         fireEvent.press(row);
 
-        // Then the real selector delivers the selected ID rather than a display name or list index.
-        expect(updateSettlementAccount).toHaveBeenCalledTimes(1);
-        expect(updateSettlementAccount).toHaveBeenNthCalledWith(1, 'example.com', fundID, policyID, programKey, 11, 11, false);
+        // Then an unchanged selection cannot issue a redundant settlement-account write.
+        expect(screen.getByTestId('settlement-save')).toBeDisabled();
+        fireEvent.press(screen.getByTestId('settlement-save'));
+        expect(updateSettlementAccount).not.toHaveBeenCalled();
     });
 
     it.each([

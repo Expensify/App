@@ -1,6 +1,7 @@
 /**
  * Popover limit-type picker for inline editing an Expensify card from the workspace cards table.
  */
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useEnvironment from '@hooks/useEnvironment';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -79,7 +80,7 @@ function useWorkspaceExpensifyCardLimitTypePickerPopover({card, policy}: Pick<Wo
         itemHeight: variables.optionRowHeight,
         windowHeight,
         isInLandscapeMode,
-        hasButton: false,
+        hasButton: true,
         // One extra line keeps the wrapping Smart Limit subtitle from being clipped.
         // With approvals off that description is HTML and wraps once more, and a short menu opens scrolled to the selected type.
         extraHeight: variables.lineHeightNormal * (areApprovalsConfigured ? 1 : 2),
@@ -87,6 +88,33 @@ function useWorkspaceExpensifyCardLimitTypePickerPopover({card, policy}: Pick<Wo
     const popoverHeight = listHeight + styles.pt4.paddingTop + styles.pb4.paddingBottom;
 
     return {popoverHeight};
+}
+
+type LimitTypeSelectionProps = {
+    items: LimitTypeListItem[];
+    onSelected?: (limitType: CardLimitType) => void;
+    onClose: () => void;
+};
+
+function LimitTypeSelection({items, onSelected, onClose}: LimitTypeSelectionProps) {
+    const styles = useThemeStyles();
+    const draft = useAccountingSelectionDraft(items, (item) => {
+        onSelected?.(item.value);
+        onClose();
+    });
+    return (
+        <SelectionList
+            data={draft.data}
+            ListItem={SingleSelectListItem}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
+            shouldStopPropagation
+            initiallyFocusedItemKey={items.find((item) => item.isSelected)?.keyForList}
+            shouldScrollToFocusedIndexOnMount={false}
+            alternateNumberOfSupportedLines={2}
+            style={{contentContainerStyle: [styles.pb0]}}
+        />
+    );
 }
 
 function WorkspaceExpensifyCardLimitTypePickerModal({
@@ -168,11 +196,6 @@ function WorkspaceExpensifyCardLimitTypePickerModal({
             : []),
     ];
 
-    const selectLimitType = (item: LimitTypeListItem) => {
-        onSelected?.(item.value);
-        onClose();
-    };
-
     return (
         <PopoverWithMeasuredContent
             anchorRef={anchorRef}
@@ -193,18 +216,13 @@ function WorkspaceExpensifyCardLimitTypePickerModal({
             enableEdgeToEdgeBottomSafeAreaPadding
         >
             <View style={[StyleUtils.getHeight(resolvedHeight), styles.flexColumn, styles.pv4]}>
-                <SelectionList
-                    data={availableLimitTypeItems}
-                    ListItem={SingleSelectListItem}
-                    onSelectRow={selectLimitType}
-                    shouldSingleExecuteRowSelect
-                    shouldStopPropagation
-                    initiallyFocusedItemKey={availableLimitTypeItems.find((item) => item.isSelected)?.keyForList}
-                    // At most four rows, so stay at the top. Scrolling to the selected row is the jump when the height estimate is still short.
-                    shouldScrollToFocusedIndexOnMount={false}
-                    alternateNumberOfSupportedLines={2}
-                    style={{contentContainerStyle: [styles.pb0]}}
-                />
+                {isVisible && (
+                    <LimitTypeSelection
+                        items={availableLimitTypeItems}
+                        onSelected={onSelected}
+                        onClose={onClose}
+                    />
+                )}
             </View>
         </PopoverWithMeasuredContent>
     );
