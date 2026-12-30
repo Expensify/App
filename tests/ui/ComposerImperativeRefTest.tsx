@@ -109,7 +109,19 @@ jest.mock('@hooks/useOnyx', () => {
 // The real selector runs on this list, so the ArrowUp test can check which users the composer resolves
 jest.mock('@hooks/usePersonalDetails', () => ({
     ...jest.requireActual<typeof UsePersonalDetailsModule>('@hooks/usePersonalDetails'),
-    useAllPersonalDetails: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => [selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList],
+    // Reads the list like the mocked useOnyx reads its keys, so a test can change the list and see which components render again
+    useAllPersonalDetails: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => {
+        const personalDetailsList = jest.requireActual<typeof React>('react').useSyncExternalStore(
+            (listener: () => void) => {
+                mockOnyxListeners.add(listener);
+                return () => {
+                    mockOnyxListeners.delete(listener);
+                };
+            },
+            () => mockPersonalDetailsList,
+        );
+        return [selector ? selector(personalDetailsList) : personalDetailsList];
+    },
     // Mention names resolve against the live list, so the composer's name map reads this one
     useAllPersonalDetailsWithoutSnapshots: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => [
         selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList,
@@ -212,6 +224,14 @@ jest.mock('@userActions/Modal', () => ({areAllModalsHidden: () => true}));
 /** Changes what the mocked useOnyx returns for a key, and renders again every component that reads it. */
 function setMockOnyxValue(key: string, value: unknown) {
     mockOnyxValues.set(key, value);
+    for (const listener of mockOnyxListeners) {
+        listener();
+    }
+}
+
+/** Changes the list the mocked useAllPersonalDetails returns, and renders again every component that reads it. */
+function setMockPersonalDetailsList(personalDetailsList: PersonalDetailsList | undefined) {
+    mockPersonalDetailsList = personalDetailsList;
     for (const listener of mockOnyxListeners) {
         listener();
     }
@@ -721,39 +741,57 @@ describe('Composer imperative refs', () => {
         expect(jest.mocked(useMarkdownStyle).mock.calls.length).toBe(composerRenderCount);
     });
 
+    it('does not render the web composer again when personal details change', () => {
+        // Given a web composer that has rendered
+        webMarkdownInput();
+        render(<WebComposer checkComposerVisibility={() => true} />, {createNodeMock: () => mockMarkdownInput});
+        const composerRenderCount = jest.mocked(useMarkdownStyle).mock.calls.length;
+
+        // When someone's personal details change, which happens whenever any user in the account updates a profile
+        const aliceAccountID = 2;
+        act(() => setMockPersonalDetailsList({[aliceAccountID]: {accountID: aliceAccountID, login: 'alice@example.com', displayName: 'Alice'}}));
+
+        // Then the composer does not render again, because only a paste reads the personal details, and the paste handling renders as its own child
+        expect(jest.mocked(useMarkdownStyle).mock.calls.length).toBe(composerRenderCount);
+    });
+
     it('names a room mention pasted into the web composer from the reports at the time of the paste', async () => {
         // Given a focused web composer, and a room that only reaches Onyx after the composer rendered.
         // jsdom has no range geometry, which the paste reads to scroll the caret into view.
         const rangeGeometryDescriptor = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
         Object.defineProperty(Range.prototype, 'getBoundingClientRect', {configurable: true, value: () => createMock<DOMRect>({left: 0, top: 0})});
-        const input = webMarkdownInput();
-        input.focus();
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(document.createRange());
-        selection?.getRangeAt(0).selectNodeContents(input);
-        render(<WebComposer checkComposerVisibility={() => true} />, {createNodeMock: () => mockMarkdownInput});
-        act(() => setMockOnyxValue(ONYXKEYS.COLLECTION.REPORT, {[`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1', reportName: '#general'}}));
-        const event = new Event('paste', {bubbles: true, cancelable: true});
-        Object.defineProperty(event, 'clipboardData', {
-            value: {files: [], types: ['text/html'], getData: (type: string) => (type === 'text/html' ? 'Hey <mention-report reportID="1"/> team' : '')},
-        });
+        try {
+            const input = webMarkdownInput();
+            input.focus();
+            const selection = window.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(document.createRange());
+            selection?.getRangeAt(0).selectNodeContents(input);
+            render(<WebComposer checkComposerVisibility={() => true} />, {createNodeMock: () => mockMarkdownInput});
+            act(() => setMockOnyxValue(ONYXKEYS.COLLECTION.REPORT, {[`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1', reportName: '#general'}}));
+            const event = new Event('paste', {bubbles: true, cancelable: true});
+            Object.defineProperty(event, 'clipboardData', {
+                value: {files: [], types: ['text/html'], getData: (type: string) => (type === 'text/html' ? 'Hey <mention-report reportID="1"/> team' : '')},
+            });
 
-        // When copied HTML that mentions that room is pasted into the composer
-        act(() => input.dispatchEvent(event));
-        await act(
-            () =>
-                new Promise<void>((resolve) => {
-                    requestAnimationFrame(() => resolve());
-                }),
-        );
+            // When copied HTML that mentions that room is pasted into the composer
+            act(() => input.dispatchEvent(event));
+            await act(
+                () =>
+                    new Promise<void>((resolve) => {
+                        requestAnimationFrame(() => resolve());
+                    }),
+            );
 
-        // Then the mention lands as the room name, because a missing room would paste as #Hidden
-        expect(input.textContent).toBe('Hey #general team');
-        if (rangeGeometryDescriptor) {
-            Object.defineProperty(Range.prototype, 'getBoundingClientRect', rangeGeometryDescriptor);
-        } else {
-            Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+            // Then the mention lands as the room name, because a missing room would paste as #Hidden
+            expect(input.textContent).toBe('Hey #general team');
+        } finally {
+            // Restore the range geometry even when the check fails, so later tests see jsdom's own Range
+            if (rangeGeometryDescriptor) {
+                Object.defineProperty(Range.prototype, 'getBoundingClientRect', rangeGeometryDescriptor);
+            } else {
+                Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+            }
         }
     });
 
