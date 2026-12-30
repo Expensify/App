@@ -718,9 +718,47 @@ describe('useMarkAsRead', () => {
     });
 
     it.each([
-        {markedUnread: false, expectedReads: 1},
-        {markedUnread: true, expectedReads: 0},
-    ])('respects a manual unread choice on refocus after draft load (markedUnread=$markedUnread)', async ({markedUnread, expectedReads}) => {
+        {comment: false, newer: false, expectedReads: 1},
+        {comment: true, newer: false, expectedReads: 0},
+        {comment: false, newer: true, expectedReads: 0},
+    ])('reads a tall draft only when the expense is the only action (comment=$comment, newer=$newer)', async ({comment, newer, expectedReads}) => {
+        // Given a cached expense opens before its height pushes the list past the scroll threshold
+        const created: OnyxTypes.ReportAction = {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, reportActionID: '7', created: '2023-01-01 11:00:00.000'};
+        const reply: OnyxTypes.ReportAction = {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, reportActionID: '8', actorAccountID: 2, created: '2023-01-01 12:00:00.000'};
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
+        await Onyx.set(actionsKey, {[created.reportActionID]: created});
+        const {rerender, unmount} = renderHook(
+            ({pending, atEnd}: {pending: boolean; atEnd: boolean}) =>
+                useMarkAsRead({
+                    reportID: REPORT_ID,
+                    report: {...REPORT, lastReadTime: undefined},
+                    transactionThreadReport: undefined,
+                    sortedVisibleReportActions: !pending && comment ? [reply, created] : [created],
+                    isScrolledToEnd: atEnd,
+                    hasNewerActions: !pending && newer,
+                    shouldDeferDraftRead: pending,
+                    hasReportLoadFinished: !pending,
+                }),
+            {initialProps: {pending: true, atEnd: true}},
+        );
+        rerender({pending: true, atEnd: false});
+        expect(readNewestAction).not.toHaveBeenCalled();
+
+        // When both requests finish without another scroll event
+        rerender({pending: false, atEnd: false});
+
+        // Then a tall form alone cannot keep the draft unread, but unseen comments must stay unread
+        expect(readNewestAction).toHaveBeenCalledTimes(expectedReads);
+        unmount();
+        await Onyx.set(actionsKey, null);
+    });
+
+    it.each([
+        {markedUnread: false, atEnd: true, expectedReads: 1},
+        {markedUnread: true, atEnd: true, expectedReads: 0},
+        {markedUnread: false, atEnd: false, expectedReads: 1},
+        {markedUnread: true, atEnd: false, expectedReads: 0},
+    ])('respects a manual unread choice on refocus after draft load (markedUnread=$markedUnread, atEnd=$atEnd)', async ({markedUnread, atEnd, expectedReads}) => {
         // Given a single expense draft with cached actions and no prior read time
         const report: OnyxTypes.Report = {
             ...REPORT,
@@ -739,7 +777,7 @@ describe('useMarkAsRead', () => {
                     report,
                     transactionThreadReport: undefined,
                     sortedVisibleReportActions: [created],
-                    isScrolledToEnd: true,
+                    isScrolledToEnd: pending || atEnd,
                     hasNewerActions: false,
                     shouldDeferDraftRead: pending,
                     hasReportLoadFinished: !pending,

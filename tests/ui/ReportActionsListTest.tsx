@@ -1308,6 +1308,7 @@ describe('ReportActionsList (body)', () => {
             );
             const view = render(renderList());
             expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true, hasNewerActions: false}));
+            expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
 
             // When the parent load fails, the thread may already have finished
             isLoadingThread = firstLoad !== 'thread';
@@ -1335,6 +1336,7 @@ describe('ReportActionsList (body)', () => {
             mockUseIsReportLoadPending.mockReturnValue(false);
             view.rerender(renderList());
             expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false, hasNewerActions: false}));
+            expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false}));
 
             // A later refresh must not defer reads again
             isLoadingThread = true;

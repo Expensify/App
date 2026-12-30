@@ -3,7 +3,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {isCurrentActionUnread, isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {isCreatedAction, isCurrentActionUnread, isReportPreviewAction} from '@libs/ReportActionsUtils';
 import {getReportLastVisibleActionCreated, getReportNotificationPreference, isArchivedNonExpenseReport, isUnread} from '@libs/ReportUtils';
 import {getLHNUnreadState} from '@libs/SidebarUtils';
 import Visibility from '@libs/Visibility';
@@ -191,6 +191,10 @@ function useMarkAsRead({
     const didMarkReportAsReadInitially = useRef(false);
 
     const lastAction = sortedVisibleReportActions.at(0);
+    const isFirstDraftRead = openedCachedDraft && hasReportLoadFinished && isReportActionsLoaded && !report?.lastReadTime;
+    // On short screens the expense form alone can put the list past the scroll threshold.
+    // Only finish the deferred read there if both loads left no comment to scroll to.
+    const canReadDraftWithoutScrolling = isFirstDraftRead && !oldestUnreadReportActionID && sortedVisibleReportActions.length === 1 && isCreatedAction(lastAction);
     const isReportUnreadValue = isUnread(report, transactionThreadReport, isReportArchived, derivedIsEmptyReport) || (!!lastAction && isCurrentActionUnread(report, lastAction));
 
     const [instanceID] = useState(() => {
@@ -324,7 +328,8 @@ function useMarkAsRead({
             return;
         }
         const isFromNotification = route?.params?.referrer === CONST.REFERRER.NOTIFICATION;
-        const shouldReadOnReportChange = ((isVisible && Visibility.hasFocus()) || isFromNotification) && !hasUnloadedNewerActions && isScrolledToEnd;
+        const canReadCurrentPage = isScrolledToEnd || (readActionSkippedRef.current && canReadDraftWithoutScrolling);
+        const shouldReadOnReportChange = ((isVisible && Visibility.hasFocus()) || isFromNotification) && !hasUnloadedNewerActions && canReadCurrentPage;
 
         if (shouldReadOnReportChange) {
             readActionSkippedRef.current = false;
@@ -381,7 +386,7 @@ function useMarkAsRead({
         }
 
         // A first draft has no timestamp to compare below. Only retry its deferred read on refocus.
-        if (openedCachedDraft && readActionSkippedRef.current && hasReportLoadFinished && isReportActionsLoaded && !report?.lastReadTime) {
+        if (isFirstDraftRead && readActionSkippedRef.current) {
             handleReportChangeMarkAsRead();
             return;
         }
@@ -437,7 +442,7 @@ function useMarkAsRead({
     // The last newer page can land without changing anything on screen, for example when it only has messages that are already
     // shown, and then nothing else would finish a read skipped while newer pages were loading.
     const completeSkippedReadOnceNewestLoaded = useEffectEvent(() => {
-        if (!isScrolledToEnd || !isVisible || !isFocused || isHiddenFromUser) {
+        if ((!isScrolledToEnd && !canReadDraftWithoutScrolling) || !isVisible || !isFocused || isHiddenFromUser) {
             return;
         }
         completeSkippedMarkAsRead();

@@ -1,4 +1,4 @@
-import {canReportActionTriggerUnreadMarker, isReportActionFromCurrentUser, wasMessageReceivedWhileOffline} from '@libs/ReportActionsUtils';
+import {canReportActionTriggerUnreadMarker, isCreatedAction, isReportActionFromCurrentUser, wasMessageReceivedWhileOffline} from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
 
 import {getUnreadMarkerReportAction} from '@pages/inbox/report/shouldDisplayNewMarkerOnReportAction';
@@ -38,6 +38,9 @@ type UseUnreadMarkerParams = {
 
     /** Whether report actions have loaded at least once; once true, the pagination anchor is ignored in favor of the scan */
     hasOnceLoadedReportActions: boolean;
+
+    /** The cached expense appeared before its initial comment history was available. */
+    shouldDeferDraftRead?: boolean;
 };
 
 type UseUnreadMarkerResult = {
@@ -59,6 +62,7 @@ function useUnreadMarker({
     oldestUnreadReportActionID,
     isScrolledOverThreshold,
     hasOnceLoadedReportActions,
+    shouldDeferDraftRead = false,
 }: UseUnreadMarkerParams): UseUnreadMarkerResult {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const isAnonymousUser = useIsAnonymousUser();
@@ -111,7 +115,14 @@ function useUnreadMarker({
         actions[action.reportActionID] = action;
         return actions;
     }, {});
-    const prevSortedVisibleReportActionsObjects = usePrevious(sortedVisibleReportActionsObjects);
+    // The expense alone isn't the initial history. Otherwise the first batch of comments looks like
+    // live replies and a focused window advances the marker past them.
+    const isWaitingForDraftHistory = shouldDeferDraftRead && sortedVisibleReportActions.length === 1 && isCreatedAction(sortedVisibleReportActions.at(0));
+    const previousActions = usePrevious(isWaitingForDraftHistory ? undefined : sortedVisibleReportActionsObjects);
+    const prevSortedVisibleReportActionsObjects = previousActions ?? sortedVisibleReportActionsObjects;
+    if (!previousActions && reportLastReadTime > unreadMarkerTime) {
+        setUnreadMarkerTime(reportLastReadTime);
+    }
     const [prevUnreadMarkerReportActionID, setPrevUnreadMarkerReportActionID] = useState<string | null>(null);
 
     let earliestReceivedOfflineMessageIndex: number | undefined;
