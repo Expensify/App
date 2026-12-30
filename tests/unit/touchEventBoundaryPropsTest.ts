@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention, no-underscore-dangle -- Sentry's touch boundary keeps its internals in underscore-prefixed fields */
+/* eslint-disable hosted/naming-convention, no-underscore-dangle -- Sentry's touch boundary keeps its internals in underscore-prefixed fields */
 import touchEventBoundaryProps from '@libs/telemetry/touchEventBoundaryProps';
 
 import CONST from '@src/CONST';

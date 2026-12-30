@@ -61,6 +61,7 @@ const SENTRY_LABEL = {
     },
     CREATE_BILL: {
         ATTACH_PDF_BUTTON: 'CreateBill-AttachPDFButton',
+        DISMISS_PDF_ERROR: 'CreateBill-DismissPDFError',
     },
     PAY_MENU: {
         OPTION: {
@@ -2781,6 +2782,7 @@ const SENTRY_LABEL = {
                 IMPORT_TASKS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Tasks',
                 IMPORT_COST_TYPES_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-CostTypes',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingSageIntacct-InviteEmployeesSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingSageIntacct-CanCreateVendorsSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingSageIntacct-SyncReimbursedReportsSwitch',
                 EXPORT_ROW: {
                     PREFERRED_EXPORTER: 'WorkspaceAccountingSageIntacct-ExportRow-PreferredExporter',
@@ -3634,6 +3636,7 @@ const SENTRY_LABEL = {
     },
     ADD_AGENT_PAGE: {
         AVATAR: 'AddAgentPage-Avatar',
+        CREATE_AGENT: 'AddAgentPage-CreateAgent',
         INSTRUCTIONS: 'AddAgentPage-Instructions',
     },
     EDIT_AGENT_PAGE: {
@@ -3649,6 +3652,7 @@ const SENTRY_LABEL = {
     },
     EDIT_AGENT_PROMPT_PAGE: {
         INSTRUCTIONS: 'EditAgentPromptPage-Instructions',
+        SAVE: 'EditAgentPromptPage-Save',
     },
     SETTINGS_PROFILE: {
         AVATAR: 'SettingsProfile-Avatar',
@@ -4219,6 +4223,9 @@ const SENTRY_LABEL = {
         GO_TO_CONCIERGE: 'ExportDownloadStatusModal-GoToConcierge',
         DOWNLOAD_FILE: 'ExportDownloadStatusModal-DownloadFile',
         CLOSE: 'ExportDownloadStatusModal-Close',
+    },
+    SKIPPED_ABA_REPORTS_MESSAGES: {
+        VIEW_REPORTS: 'SkippedABAReportsMessages-ViewReports',
     },
     CHECKBOX_WITH_LABEL: {
         CHECKBOX: 'CheckboxWithLabel-Checkbox',

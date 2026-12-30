@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {renderHook} from '@testing-library/react-native';
 
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
@@ -2429,17 +2429,19 @@ describe('PolicyUtils', () => {
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}2`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}18441278`, {
-                currentBalance: 0,
                 domainName: 'expensify-policy8fe6324c4897.exfy',
-                earnedCashback: 0,
                 isLoading: false,
-                isMonthlySettlementAllowed: false,
-                marqetaBusinessToken: 18441278,
-                paymentBankAccountAddressName: 'Alberta Bobbeth Charleson',
-                paymentBankAccountID: 3288123,
-                paymentBankAccountNumber: 'XXXXXXXXXXXX1111',
                 preferredPolicy: '2',
-                remainingLimit: 0,
+                [CONST.COUNTRY.US]: {
+                    currentBalance: 0,
+                    earnedCashback: 0,
+                    isMonthlySettlementAllowed: false,
+                    marqetaBusinessToken: 18441278,
+                    paymentBankAccountAddressName: 'Alberta Bobbeth Charleson',
+                    paymentBankAccountID: 3288123,
+                    paymentBankAccountNumber: 'XXXXXXXXXXXX1111',
+                    remainingLimit: 0,
+                },
             });
             const {result} = renderHook(() => useDefaultFundID(policy.id));
 
@@ -5270,6 +5272,30 @@ describe('PolicyUtils', () => {
                 const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'HKD', true, bankAccountList);
 
                 // Then the change is allowed, because HKD differs from the EUR account currency
+                expect(isBlocked).toBe(false);
+            });
+
+            it('should allow a change when the policy ACH state is absent but the reimbursement account is open', () => {
+                // Given a NOK Direct workspace whose achAccount lacks a state, an open reimbursement account, and a linked non-US Corpay EUR account in the list
+                const policy = createMock<Policy>({
+                    id: '1',
+                    outputCurrency: 'NOK',
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                    achAccount: {bankAccountID: 123, bankCurrency: 'EUR'},
+                });
+                const bankAccountList = createMock<BankAccountList>({
+                    '123': {
+                        methodID: 123,
+                        bankCurrency: 'EUR',
+                        bankCountry: 'DE',
+                        accountData: {state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY}},
+                    },
+                });
+
+                // When the admin picks HKD with the beta on and the reimbursement account state passed in
+                const isBlocked = isCurrencyChangeBlockedByDirectReimbursement(policy, 'HKD', true, bankAccountList, CONST.BANK_ACCOUNT.STATE.OPEN);
+
+                // Then the change is allowed, because the effective ACH state is open
                 expect(isBlocked).toBe(false);
             });
 
