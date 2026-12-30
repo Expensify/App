@@ -5,6 +5,7 @@ import useChangeTransactionsReportReports from '@hooks/useChangeTransactionsRepo
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
@@ -100,6 +101,7 @@ function useReportSelectionActions({
     handleGoBack,
     shouldWriteAfterTransition = true,
 }: UseReportSelectionActionsParams): UseReportSelectionActionsResult {
+    const {translate} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
@@ -207,6 +209,7 @@ function useReportSelectionActions({
                     const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};
                     const reportsForCall = report?.reportID ? {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report, ...reports} : reports;
                     changeTransactionsReport({
+                        translate,
                         isVendorMatchingBetaEnabled,
                         transactionIDs: targetTransactionIDs,
                         isASAPSubmitBetaEnabled,
@@ -261,6 +264,7 @@ function useReportSelectionActions({
             callback: () => {
                 const policyTagList = personalPolicyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${personalPolicyID}`] : {};
                 changeTransactionsReport({
+                    translate,
                     isVendorMatchingBetaEnabled,
                     transactionIDs: targetTransactionIDs,
                     isASAPSubmitBetaEnabled,

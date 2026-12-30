@@ -525,6 +525,7 @@ type AddAttachmentWithCommentParams = {
 };
 
 type MergeReportsProps = {
+    translate: LocalizedTranslate;
     destinationReportID: string;
     sourceReportIDs: string[];
     isASAPSubmitBetaEnabled: boolean;
@@ -9186,6 +9187,7 @@ function navigateToTrainingModal(isChangePolicyTrainingModalDismissed: boolean) 
 }
 
 function buildOptimisticChangePolicyData({
+    translate,
     report,
     parentReport,
     policy,
@@ -9569,6 +9571,7 @@ function buildOptimisticChangePolicyData({
         distanceRateUpdatedReportActionID,
         transactionIDToReportActionAndThreadData,
     } = buildDistanceRatePolicyChangeData({
+        translate,
         report,
         policy,
         transactions: activeReportTransactions,
@@ -10080,6 +10083,7 @@ function setViewingPublicRoomReportID(reportID: string) {
 }
 
 function mergeReports({
+    translate,
     destinationReportID,
     sourceReportIDs,
     hash,
@@ -10119,6 +10123,7 @@ function mergeReports({
     }
 
     const changeTransactionsReportOnyxData = getChangeTransactionsReportOnyxData({
+        translate,
         isVendorMatchingBetaEnabled,
         transactionIDs: transactionIDsToMove,
         isASAPSubmitBetaEnabled,

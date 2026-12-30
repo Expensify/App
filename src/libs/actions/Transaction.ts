@@ -1,3 +1,4 @@
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
@@ -19,7 +20,6 @@ import type {CommuterExclusionCustomUnitUpdate} from '@libs/DistanceRequestUtils
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import getTransactionFromTransactionListItem from '@libs/getTransactionFromTransactionListItem';
 import {toLocaleDigit} from '@libs/LocaleDigitUtils';
-import {translateLocal} from '@libs/Localize';
 import Log from '@libs/Log';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
@@ -904,6 +904,7 @@ function setTransactionReport(transactionID: string, transaction: Partial<Transa
 }
 
 type ChangeTransactionsReportProps = {
+    translate: LocalizedTranslate;
     transactionIDs: string[];
     isASAPSubmitBetaEnabled: boolean;
     accountID: number;
@@ -938,6 +939,7 @@ type ChangeTransactionsReportProps = {
 };
 
 function getChangeTransactionsReportOnyxData({
+    translate,
     transactionIDs,
     isASAPSubmitBetaEnabled,
     accountID,
@@ -1471,8 +1473,7 @@ function getChangeTransactionsReportOnyxData({
                             unit,
                             rate,
                             updatedCurrency,
-                            // eslint-disable-next-line @typescript-eslint/no-deprecated
-                            translateLocal,
+                            translate,
                             (digit) => toLocaleDigit(IntlStore.getCurrentLocale(), digit),
                             getCurrencySymbol,
                             isManualDistanceRequest(transaction),

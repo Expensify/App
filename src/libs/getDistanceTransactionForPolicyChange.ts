@@ -1,3 +1,5 @@
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 /** Reprices distance expenses for flows that change their workspace, without using rates from unrelated policies. */
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
@@ -11,7 +13,6 @@ import type {CommuterExclusionCustomUnitUpdate} from './DistanceRequestUtils';
 
 import DistanceRequestUtils from './DistanceRequestUtils';
 import {toLocaleDigit} from './LocaleDigitUtils';
-import {translateLocal} from './Localize';
 import {roundToTwoDecimalPlaces} from './NumberUtils';
 import {isTaxTrackingEnabled} from './PolicyUtils/tax';
 import {
@@ -28,6 +29,7 @@ import {
 } from './TransactionUtils';
 
 type DistancePolicyChangeParams = {
+    translate: LocalizedTranslate;
     transaction: Transaction;
     policy: Policy;
     sourcePolicy: OnyxEntry<Policy>;
@@ -44,7 +46,17 @@ function getUnchangedResult(transaction: Transaction) {
     return {updatedTransaction: transaction, isFallback: false, isRepriced: false, repricedTransaction: undefined, commuterExclusionUpdate};
 }
 
-function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolicy, policies, rules, getCurrencyDecimals, getCurrencySymbol, isExpenseReport}: DistancePolicyChangeParams) {
+function getDistanceTransactionForPolicyChange({
+    translate,
+    transaction,
+    policy,
+    sourcePolicy,
+    policies,
+    rules,
+    getCurrencyDecimals,
+    getCurrencySymbol,
+    isExpenseReport,
+}: DistancePolicyChangeParams) {
     if (!isDistanceRequest(transaction)) {
         return getUnchangedResult(transaction);
     }
@@ -144,8 +156,7 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
             unit,
             rate,
             updatedCurrency,
-            // eslint-disable-next-line @typescript-eslint/no-deprecated -- Action utilities lack React locale context.
-            translateLocal,
+            translate,
             (digit) => toLocaleDigit(IntlStore.getCurrentLocale(), digit),
             getCurrencySymbol,
             isManualDistanceRequest(transaction),

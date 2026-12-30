@@ -178,6 +178,7 @@ function KYCWall({
             } else if (paymentMethod === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT || policy) {
                 if (iouReport && isIOUReport(iouReport)) {
                     const iouExpenseData = {
+                        translate,
                         transactionViolations: reportTransactionViolations,
                         reportActions: iouReportActions,
                         getCurrencySymbol,

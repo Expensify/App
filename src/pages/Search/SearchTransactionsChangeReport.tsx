@@ -11,6 +11,7 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useHasPerDiemTransactions from '@hooks/useHasPerDiemTransactions';
 import useHydrateReportsFromSnapshot from '@hooks/useHydrateReportsFromSnapshot';
 import useLoadSearchCardData from '@hooks/useLoadSearchCardData';
+import useLocalize from '@hooks/useLocalize';
 import useMergeReportsSuggestion from '@hooks/useMergeReportsSuggestion';
 import useNetwork from '@hooks/useNetwork';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
@@ -58,6 +59,7 @@ type TransactionGroupListItem = ListItem & {
 const moveToReportOnyxKeys = [ONYXKEYS.COLLECTION.POLICY_CATEGORIES, ONYXKEYS.COLLECTION.POLICY_TAGS, ONYXKEYS.COLLECTION.RULE, ONYXKEYS.NVP_INTRO_SELECTED] as const;
 
 function SearchTransactionsChangeReport() {
+    const {translate} = useLocalize();
     const {selectedTransactions, areAllMatchingItemsSelected, excludedTransactions} = useSearchSelectionContext();
     const delegateAccountID = useDelegateAccountID();
     const {clearSelectedTransactions} = useSearchSelectionActions();
@@ -185,6 +187,7 @@ function SearchTransactionsChangeReport() {
         };
         setNavigationActionToMicrotaskQueue(() => {
             changeTransactionsReport({
+                translate,
                 isVendorMatchingBetaEnabled,
                 transactionIDs: selectedTransactionsKeys,
                 isASAPSubmitBetaEnabled,
@@ -301,6 +304,7 @@ function SearchTransactionsChangeReport() {
               }
             : reports;
         return {
+            translate,
             isVendorMatchingBetaEnabled,
             transactionIDs: selectedTransactionsKeys,
             isASAPSubmitBetaEnabled,
@@ -403,6 +407,7 @@ function SearchTransactionsChangeReport() {
         const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         const policyTagList = personalPolicyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${personalPolicyID}`] : {};
         changeTransactionsReport({
+            translate,
             isVendorMatchingBetaEnabled,
             transactionIDs: selectedTransactionsKeys,
             isASAPSubmitBetaEnabled,

@@ -176,6 +176,7 @@ function DynamicIOURequestStepUpgrade({
 
             // Move ALL selected transactions to the new report
             changeTransactionsReport({
+                translate,
                 isVendorMatchingBetaEnabled,
                 transactionIDs: selectedTransactionsKeys,
                 isASAPSubmitBetaEnabled,

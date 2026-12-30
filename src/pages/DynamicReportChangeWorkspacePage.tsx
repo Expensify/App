@@ -170,6 +170,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         Navigation.goBack(navigateBackFromChangeWorkspacePath);
         const filteredReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
         const expenseData = {
+            translate,
             sourcePolicy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
             policies,
             policyCategories: policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],

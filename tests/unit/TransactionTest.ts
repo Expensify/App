@@ -109,6 +109,7 @@ const FAKE_SELF_DM_REPORT_ID = '4';
 type LegacyChangeTransactionsReportProps = Omit<
     Parameters<typeof changeTransactionsReportAction>[0],
     | 'transactions'
+    | 'translate'
     | 'allTransactionViolation'
     | 'personalPolicyOutputCurrency'
     | 'selfDMReportActions'
@@ -119,6 +120,7 @@ type LegacyChangeTransactionsReportProps = Omit<
     | 'personalDetailsByLogins'
 > & {
     allTransactions: OnyxCollection<Transaction>;
+    translate?: Parameters<typeof changeTransactionsReportAction>[0]['translate'];
     transactionViolations?: OnyxCollection<TransactionViolation[]>;
     personalPolicyOutputCurrency?: string;
     personalDetailsByLogins?: PersonalDetailsByLogin;
@@ -135,6 +137,7 @@ function changeTransactionsReport({
 }: LegacyChangeTransactionsReportProps) {
     const transactions = transactionIDs.map((id) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`]).filter((transaction): transaction is Transaction => !!transaction);
     changeTransactionsReportAction({
+        translate: TestHelper.translateLocal,
         transactionIDs,
         transactions,
         allTransactionViolation: transactionViolations,
@@ -2247,7 +2250,10 @@ describe('Transaction', () => {
             };
 
             // When the expense moves to a report on that workspace
+            const translate: typeof TestHelper.translateLocal = (path, ...parameters) => TestHelper.translateLocal(path, ...parameters);
+            const merchantSpy = jest.spyOn(DistanceRequestUtils, 'getDistanceMerchant');
             changeTransactionsReport({
+                translate,
                 isVendorMatchingBetaEnabled: false,
                 transactionIDs: [transaction.transactionID],
                 isASAPSubmitBetaEnabled: false,
@@ -2269,6 +2275,8 @@ describe('Transaction', () => {
             const updatedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
             expect(updatedTransaction?.comment?.customUnit?.customUnitRateID).toBe(validRateID);
             expect(updatedTransaction?.comment?.customUnit?.defaultP2PRate).toBeUndefined();
+            expect(merchantSpy.mock.calls[0]?.[5]).toBe(translate);
+            merchantSpy.mockRestore();
 
             // And the request does not send the locally picked rate, because the backend selects the rate itself
             const [, parameters] = TestHelper.getRequiredWriteCall(mockAPIWrite.mock.calls, 0);

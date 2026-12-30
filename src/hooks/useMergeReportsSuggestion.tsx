@@ -274,6 +274,7 @@ function useMergeReportsSuggestion() {
 
             return () => {
                 mergeReports({
+                    translate,
                     destinationReportID: destinationReport.reportID,
                     sourceReportIDs: [sourceReport.reportID],
                     isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
