@@ -7446,6 +7446,8 @@ function resolveActionableMentionWhisper(
     isReportArchived: boolean | undefined,
     currentUserAccountID: number,
     parentReport?: OnyxEntry<Report>,
+    /** The report that `report.parentReportID` points to, used when `parentReport` is the report itself */
+    ancestorReport?: OnyxEntry<Report>,
 ) {
     const reportID = report?.reportID;
     if (!reportAction || !reportID) {
@@ -7494,9 +7496,8 @@ function resolveActionableMentionWhisper(
     // fall back to the report's parentReportID to find the actual ancestor (IOU/expense/invoice report).
     const isParentReportDifferent = !!parentReport?.reportID && parentReport.reportID !== reportID;
     let parentInviteData = isInviteResolution && isParentReportDifferent ? buildParticipantsInviteData(parentReport, inviteeAccountIDs) : undefined;
-    if (!parentInviteData && isInviteResolution && report?.parentReportID && report.parentReportID !== reportID) {
-        const ancestorReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`];
-        if (ancestorReport && (isMoneyRequestReport(ancestorReport) || isInvoiceReport(ancestorReport))) {
+    if (!parentInviteData && isInviteResolution && report?.parentReportID && report.parentReportID !== reportID && ancestorReport?.reportID === report.parentReportID) {
+        if (isMoneyRequestReport(ancestorReport) || isInvoiceReport(ancestorReport)) {
             parentInviteData = buildParticipantsInviteData(ancestorReport, inviteeAccountIDs);
         }
     }
