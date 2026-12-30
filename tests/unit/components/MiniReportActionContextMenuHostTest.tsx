@@ -10,13 +10,21 @@ import {PortalHost, PortalProvider, usePortal} from '@gorhom/portal';
 import React, {useMemo} from 'react';
 import {View} from 'react-native';
 
-// The menu keeps the message it first rendered for in state, like a focused button keeps its DOM focus, so a test can tell a new menu from a reused one
+// The menu keeps the message it first rendered for in state, like a focused button keeps its DOM focus, so a test can tell a new menu from a reused one.
+// Pressing it keeps it open, as opening its emoji picker does.
 jest.mock('@pages/inbox/report/ContextMenu/BaseReportActionContextMenu', () => {
     const {Text: MockText} = jest.requireActual<typeof ReactNative>('react-native');
     const {useState: mockUseState} = jest.requireActual<typeof React>('react');
-    return ({reportActionID}: {reportActionID: string}) => {
+    return ({reportActionID, onShouldKeepOpenChange}: {reportActionID: string; onShouldKeepOpenChange?: (shouldKeepOpen: boolean) => void}) => {
         const [firstReportActionID] = mockUseState(reportActionID);
-        return <MockText testID={`menu-first-rendered-for-${firstReportActionID}`}>menu</MockText>;
+        return (
+            <MockText
+                testID={`menu-first-rendered-for-${firstReportActionID}`}
+                onPress={() => onShouldKeepOpenChange?.(true)}
+            >
+                menu
+            </MockText>
+        );
     };
 });
 
@@ -44,6 +52,7 @@ const hostElement = document.createElement('div');
 type ChatListProps = {
     hasHost: boolean;
     isMenuShown?: boolean;
+    isMenuVisible?: boolean;
     onHoverChange?: (isHovered: boolean) => void;
     onSecondaryInteraction?: (event: MouseEvent) => void;
     hoveredReportActionID?: string;
@@ -58,7 +67,7 @@ function ChatList(props: ChatListProps) {
     );
 }
 
-function ChatListContent({hasHost, isMenuShown = true, onHoverChange, onSecondaryInteraction, hoveredReportActionID = '1'}: ChatListProps) {
+function ChatListContent({hasHost, isMenuShown = true, isMenuVisible = true, onHoverChange, onSecondaryInteraction, hoveredReportActionID = '1'}: ChatListProps) {
     const {addPortal, removePortal} = usePortal(HOST_NAME);
     const hostState = useMemo(() => ({hostElement, portal: {addPortal, removePortal}}), [addPortal, removePortal]);
     const row = (
@@ -74,7 +83,7 @@ function ChatListContent({hasHost, isMenuShown = true, onHoverChange, onSecondar
                             originalReportID="1"
                             reportActionID={reportActionID}
                             anchor={anchor}
-                            isVisible
+                            isVisible={isMenuVisible}
                             onHoverChange={onHoverChange}
                             onSecondaryInteraction={onSecondaryInteraction}
                         />
@@ -244,5 +253,40 @@ describe('MiniReportActionContextMenu host', () => {
         expect(cancelAnimationFrameSpy).toHaveBeenLastCalledWith(lastFrameID);
         requestAnimationFrameSpy.mockRestore();
         cancelAnimationFrameSpy.mockRestore();
+    });
+
+    it('does not follow the row while the menu shows nothing', () => {
+        // Given a row whose full context menu is open while the pointer is elsewhere, so the row keeps its mini menu mounted for the full menu's callbacks but shows nothing
+        const requestAnimationFrameSpy = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+
+        // When the menu renders hidden
+        render(
+            <ChatList
+                hasHost
+                isMenuVisible={false}
+            />,
+        );
+
+        // Then it schedules no frame, so the hidden menu measures its row and host on no frame
+        expect(requestAnimationFrameSpy).not.toHaveBeenCalled();
+        requestAnimationFrameSpy.mockRestore();
+    });
+
+    it('follows the row while the menu stays open without hover', () => {
+        // Given a menu that shows nothing because the pointer left the row
+        const requestAnimationFrameSpy = jest.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+        render(
+            <ChatList
+                hasHost
+                isMenuVisible={false}
+            />,
+        );
+
+        // When the menu keeps itself open, as it does while its emoji picker is open
+        fireEvent.press(screen.getByText('menu'));
+
+        // Then it follows the row again, so the open menu stays on its row while the list scrolls
+        expect(requestAnimationFrameSpy).toHaveBeenCalled();
+        requestAnimationFrameSpy.mockRestore();
     });
 });

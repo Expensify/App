@@ -127,6 +127,9 @@ type BaseReportActionContextMenuProps = {
     disabledActions?: ContextMenuAction[];
     setIsEmojiPickerActive?: (state: boolean) => void;
 
+    /** Called when the menu starts or stops staying open without `isVisible`, for example while its emoji picker is open */
+    onShouldKeepOpenChange?: (shouldKeepOpen: boolean) => void;
+
     /** Whether to add bottom safe area padding for edge-to-edge modal content */
     enableEdgeToEdgeBottomSafeAreaPadding?: boolean;
 };
@@ -146,6 +149,7 @@ function BaseReportActionContextMenu({
     checkIfContextMenuActive,
     disabledActions = [],
     setIsEmojiPickerActive,
+    onShouldKeepOpenChange,
     enableEdgeToEdgeBottomSafeAreaPadding = false,
 }: BaseReportActionContextMenuProps) {
     const {transitionActionSheetState} = ActionSheetAwareScrollView.useActionSheetAwareScrollViewActions();
@@ -176,7 +180,11 @@ function BaseReportActionContextMenu({
     const {convertToDisplayString, convertToDisplayStringWithoutCurrency} = useCurrencyListActions();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
-    const [shouldKeepOpen, setShouldKeepOpen] = useState(false);
+    const [shouldKeepOpen, setShouldKeepOpenState] = useState(false);
+    const setShouldKeepOpen = (value: boolean) => {
+        setShouldKeepOpenState(value);
+        onShouldKeepOpenChange?.(value);
+    };
     const wrapperStyle = StyleUtils.getReportActionContextMenuStyles(isMini, shouldUseNarrowLayout);
     const {isOffline} = useNetwork();
     const {openSidePanel} = useSidePanelActions();

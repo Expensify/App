@@ -27,17 +27,23 @@ type AnchoredBoxProps = {
     /** The element this box renders into, which the anchor is measured against */
     hostElement: MeasurableElement;
 
+    /** Whether the box follows the anchor. Pass false while the content shows nothing, so a hidden box measures nothing. */
+    shouldFollowAnchor: boolean;
+
     /** The content placed over the anchor */
     children: ReactNode;
 };
 
-function AnchoredBox({anchor, hostElement, children}: AnchoredBoxProps) {
+function AnchoredBox({anchor, hostElement, shouldFollowAnchor, children}: AnchoredBoxProps) {
     const styles = useThemeStyles();
     const [box, setBox] = useState<Box>();
 
-    // A layout effect places the box before the first paint. It then follows the anchor every frame, which covers scrolling,
-    // resizing and other elements moving the anchor. A frame in which nothing moved keeps the state, so it renders nothing.
+    // A layout effect places the box before the first paint, also when it starts following again. It then follows the anchor every frame,
+    // which covers scrolling, resizing and other elements moving the anchor. A frame in which nothing moved keeps the state, so it renders nothing.
     useLayoutEffect(() => {
+        if (!shouldFollowAnchor) {
+            return;
+        }
         let frameID = 0;
         const followAnchor = () => {
             const anchorRect = anchor.current?.getBoundingClientRect();
@@ -54,7 +60,7 @@ function AnchoredBox({anchor, hostElement, children}: AnchoredBoxProps) {
         };
         followAnchor();
         return () => cancelAnimationFrame(frameID);
-    }, [anchor, hostElement]);
+    }, [anchor, hostElement, shouldFollowAnchor]);
 
     return <View style={[styles.pAbsolute, styles.pointerEventsBoxNone, box]}>{children}</View>;
 }

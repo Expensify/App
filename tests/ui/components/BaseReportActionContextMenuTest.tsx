@@ -121,6 +121,18 @@ jest.mock('@userActions/Session', () => ({
     callIfAuthenticated: (fn: () => void) => fn,
 }));
 
+type MockMiniQuickEmojiReactionsProps = {
+    onPressOpenPicker: () => void;
+    onEmojiPickerClosed: () => void;
+};
+
+const mockMiniQuickEmojiReactionsProps: MockMiniQuickEmojiReactionsProps[] = [];
+
+jest.mock('@components/Reactions/MiniQuickEmojiReactions', () => (props: MockMiniQuickEmojiReactionsProps) => {
+    mockMiniQuickEmojiReactionsProps.push(props);
+    return null;
+});
+
 const mockShowDeleteModal = jest.fn<void, unknown[]>();
 jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({
     hideContextMenu: jest.fn((_: boolean, onHideCallback?: () => void) => onHideCallback?.()),
@@ -797,5 +809,57 @@ describe('BaseReportActionContextMenu mark as unread action', () => {
                 currentUserAccountID,
             }),
         );
+    });
+});
+
+describe('BaseReportActionContextMenu mini menu', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockContextMenuItemProps.length = 0;
+        mockPaginatedReportActions.reportActions = [];
+        mockMiniQuickEmojiReactionsProps.length = 0;
+    });
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
+    });
+
+    it('reports when it stays open without hover for its emoji picker', async () => {
+        // Given a hovered mini menu on a comment, whose floating box on web follows its row only while the menu shows something
+        await seedOnyxData({isOnHold: false});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${originalReportID}`, {
+            [reportActionID]: {
+                reportActionID,
+                actorAccountID: currentUserAccountID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                message: [{type: 'COMMENT', html: 'Hello world', text: 'Hello world'}],
+                created: '2025-03-05 16:34:27',
+            },
+        });
+        await waitForBatchedUpdates();
+        const onShouldKeepOpenChange = jest.fn();
+        render(
+            <BaseReportActionContextMenu
+                isMini
+                isVisible
+                reportID={originalReportID}
+                originalReportID={originalReportID}
+                reportActionID={reportActionID}
+                onShouldKeepOpenChange={onShouldKeepOpenChange}
+            />,
+        );
+        await waitFor(() => expect(mockMiniQuickEmojiReactionsProps.at(-1)).toBeDefined());
+
+        // When the user opens its emoji picker, which keeps the mini menu shown after the pointer leaves the row
+        act(() => mockMiniQuickEmojiReactionsProps.at(-1)?.onPressOpenPicker());
+
+        // Then the menu reports that it stays open
+        expect(onShouldKeepOpenChange).toHaveBeenLastCalledWith(true);
+
+        // When the emoji picker closes
+        act(() => mockMiniQuickEmojiReactionsProps.at(-1)?.onEmojiPickerClosed());
+
+        // Then the menu reports that it no longer stays open, so the box can stop following the row
+        expect(onShouldKeepOpenChange).toHaveBeenLastCalledWith(false);
     });
 });

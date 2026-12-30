@@ -20,7 +20,7 @@ import CONST from '@src/CONST';
 import type {ComponentRef, MouseEvent} from 'react';
 import type {KeyDownEvent} from 'react-native';
 
-import React, {useContext, useEffect, useId, useLayoutEffect, useRef} from 'react';
+import React, {useContext, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {FocusGuardPosition} from './getFocusTargetFromGuard.web';
@@ -36,6 +36,7 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onS
     const host = useContext(MiniReportActionContextMenuHostStateContext);
     const menuRef = useRef<ComponentRef<typeof View>>(null);
     const rowGuardRef = useRef<HTMLElement | null>(null);
+    const [isKeptOpen, setIsKeptOpen] = useState(false);
 
     // The menu can unmount under the pointer without a mouseleave, for example when its row starts editing
     const onHoverChangeRef = useRef(onHoverChange);
@@ -81,6 +82,7 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onS
             <BaseReportActionContextMenu
                 isMini
                 {...rest}
+                onShouldKeepOpenChange={setIsKeptOpen}
             />
         </View>
     );
@@ -128,6 +130,7 @@ function MiniReportActionContextMenu({displayAsGroup = false, onHoverChange, onS
                 <AnchoredBox
                     anchor={rest.anchor}
                     hostElement={hostElement}
+                    shouldFollowAnchor={!!rest.isVisible || isKeptOpen}
                 >
                     <FocusGuard
                         onFocus={(from) => moveFocusFromGuard('menuStart', from)}
