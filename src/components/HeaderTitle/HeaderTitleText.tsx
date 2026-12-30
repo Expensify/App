@@ -1,3 +1,4 @@
+import {useDialogLabelData} from '@components/DialogLabelContext';
 import Text from '@components/Text';
 import TextWithTooltip from '@components/TextWithTooltip';
 
@@ -23,10 +24,12 @@ type HeaderTitleTextProps = {
 
 function HeaderTitleText({children, style, numberOfLines = 2, shouldShowTooltip = false}: HeaderTitleTextProps) {
     const styles = useThemeStyles();
+    const {titleID} = useDialogLabelData();
 
     if (!shouldShowTooltip) {
         return (
             <Text
+                nativeID={titleID}
                 numberOfLines={numberOfLines}
                 style={[styles.headerText, styles.textLarge, styles.lineHeightXLarge, style]}
                 accessibilityRole={CONST.ROLE.HEADER}
@@ -40,6 +43,7 @@ function HeaderTitleText({children, style, numberOfLines = 2, shouldShowTooltip 
     return (
         <TextWithTooltip
             key={children}
+            nativeID={titleID}
             shouldShowTooltip
             isSelectable
             text={children}

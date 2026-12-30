@@ -10,9 +10,11 @@ import pl from '@src/languages/pl';
 import ptBR from '@src/languages/pt-BR';
 import zhHans from '@src/languages/zh-hans';
 
-import ts from '@typescript/typescript6';
 import {readFileSync} from 'fs';
 import path from 'path';
+import * as ts from 'tsrs/ast';
+
+import {TsrsApi} from '../../scripts/utils/TSCompilerUtils';
 
 const locales = [
     ['en', en],
@@ -30,35 +32,47 @@ const locales = [
 const descriptionKeys = new Set(['removeCardDescription', 'unassignCardDescription', 'unassignCardsDescription']);
 
 describe('card warning translations', () => {
-    it.each(locales)('keeps every %s warning as one complete interpolated sentence', (locale, translations) => {
+    let api: TsrsApi;
+    beforeAll(() => {
+        api = new TsrsApi();
+    });
+    afterAll(async () => {
+        await api.close();
+    });
+
+    it.each(locales)('keeps every %s warning as one complete interpolated sentence', async (locale, translations) => {
         // Given the same TypeScript parser used by the translation generator
         const filePath = path.resolve(__dirname, '../../src/languages', `${locale}.ts`);
-        const sourceFile = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true);
+        const parsed = await api.createSourceFile(filePath, readFileSync(filePath, 'utf8'));
         const warnings: ts.PropertyAssignment[] = [];
         const visit = (node: ts.Node) => {
             if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && descriptionKeys.has(node.name.text)) {
                 warnings.push(node);
             }
-            ts.forEachChild(node, visit);
+            node.forEachChild(visit);
         };
 
         // When extracting the warning functions
-        visit(sourceFile);
+        try {
+            visit(parsed.sourceFile);
 
-        // Then each warning is one template expression, not fragments that could be translated independently
-        expect(warnings).toHaveLength(descriptionKeys.size);
-        for (const warning of warnings) {
-            expect(ts.isArrowFunction(warning.initializer)).toBe(true);
-            if (!ts.isArrowFunction(warning.initializer)) {
-                throw new Error('Expected a warning function');
+            // Then each warning is one template expression, not fragments that could be translated independently
+            expect(warnings).toHaveLength(descriptionKeys.size);
+            for (const warning of warnings) {
+                expect(ts.isArrowFunction(warning.initializer)).toBe(true);
+                if (!ts.isArrowFunction(warning.initializer)) {
+                    throw new Error('Expected a warning function');
+                }
+                const body = warning.initializer.body;
+                expect(ts.isTemplateExpression(body)).toBe(true);
+                if (!ts.isTemplateExpression(body)) {
+                    throw new Error('Expected a complete warning template');
+                }
+                expect(body.templateSpans).toHaveLength(1);
+                expect(body.templateSpans.at(0)?.expression.getText()).toBe('transactionsUrl');
             }
-            const body = warning.initializer.body;
-            expect(ts.isTemplateExpression(body)).toBe(true);
-            if (!ts.isTemplateExpression(body)) {
-                throw new Error('Expected a complete warning template');
-            }
-            expect(body.templateSpans).toHaveLength(1);
-            expect(body.templateSpans.at(0)?.expression.getText(sourceFile)).toBe('transactionsUrl');
+        } finally {
+            await parsed.dispose();
         }
 
         // And every rendered warning has exactly one valid anchor containing the URL and localized label

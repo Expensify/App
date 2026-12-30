@@ -25,6 +25,7 @@ const OTHER_APPROVER_EMAIL = 'approver@mail.com';
 const SUBMITTER_ACCOUNT_ID = 2;
 const POLICY_ID = 'policy123';
 const AWAITING_REPORT_ID = 'awaiting';
+const HELD_REPORT_ID = 'held';
 
 // The workspace has approvals on. Its approver decides whether the workflow alone lists "Needs approval" for the user.
 const createPolicy = (approver: string): Policy => ({
@@ -82,7 +83,28 @@ async function renderRowsOffSearch() {
     return {
         getRenderCount: () => renderCount,
         getReportsItemKeys: () => hook.result.current.find((section) => section.id === FLAT_NAV.SECTION.REPORTS)?.items.map((item) => item.key),
+        getExpensesItemKeys: () => hook.result.current.find((section) => section.id === FLAT_NAV.SECTION.EXPENSES)?.items.map((item) => item.key),
     };
+}
+
+// A held expense on a report the current user submitted, which is what lists Held.
+async function seedOwnHeldExpense(rememberedExpensesSearchKey: SearchKey) {
+    await Onyx.set(ONYXKEYS.SESSION, {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID});
+    await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${HELD_REPORT_ID}`, {
+        ...createRandomReport(2),
+        reportID: HELD_REPORT_ID,
+        type: CONST.REPORT.TYPE.EXPENSE,
+        ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+    });
+    await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}heldTransaction`, {
+        ...createRandomTransaction(2),
+        transactionID: 'heldTransaction',
+        reportID: HELD_REPORT_ID,
+        comment: {hold: 'holdReportActionID'},
+    });
+    await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.EXPENSES]: rememberedExpensesSearchKey});
+    await waitForBatchedUpdates();
 }
 
 async function writeUnrelatedReports(count: number) {
@@ -162,6 +184,28 @@ describe('useFlatNavSectionRows', () => {
 
         // Then Reports no longer lists Needs approval, so its row falls back to all reports
         expect(getReportsItemKeys()).not.toContain(SEARCH_KEYS.APPROVE);
+    });
+
+    it('should list Held off Search for a user who last had it open in Expenses', async () => {
+        // Given a user with a held expense who last had Held open in Expenses
+        await seedOwnHeldExpense(SEARCH_KEYS.HELD);
+
+        // When the rows mount while another tab is on screen, as they do after a reload
+        const {getExpensesItemKeys} = await renderRowsOffSearch();
+
+        // Then Expenses lists Held, so its row opens it instead of falling back to all expenses
+        expect(getExpensesItemKeys()).toContain(SEARCH_KEYS.HELD);
+    });
+
+    it('should not watch for Held off Search while Expenses remembers another search', async () => {
+        // Given a user with a held expense who last had all expenses open in Expenses
+        await seedOwnHeldExpense(SEARCH_KEYS.EXPENSES);
+
+        // When the rows mount while another tab is on screen
+        const {getExpensesItemKeys} = await renderRowsOffSearch();
+
+        // Then Held is not listed, since no row depends on it and watching every transaction write would cost renders
+        expect(getExpensesItemKeys()).not.toContain(SEARCH_KEYS.HELD);
     });
 
     it('should not re-render on a draft transaction write while Reports remembers Needs approval', async () => {

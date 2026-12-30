@@ -7,16 +7,17 @@ import Parser from '@libs/Parser';
 
 import type {Element} from 'domhandler';
 
+import {isTag, isText} from 'domhandler';
 import {DomUtils, parseDocument} from 'htmlparser2';
 
 import resolveComposerPaste from './resolveComposerPaste';
 
 function areDescendantsStyleOnly(element: Element): boolean {
     for (const child of element.children) {
-        if (DomUtils.isText(child)) {
+        if (isText(child)) {
             continue;
         }
-        if (!DomUtils.isTag(child) || (child.name !== 'span' && child.name !== 'br')) {
+        if (!isTag(child) || (child.name !== 'span' && child.name !== 'br')) {
             return false;
         }
         if (child.name === 'span' && !areDescendantsStyleOnly(child)) {
@@ -36,8 +37,8 @@ function isEditorMarkdownWrapper(html: string, plainText: string): boolean {
     }
 
     const parsed = parseDocument(html);
-    const root = parsed.children.find((child) => DomUtils.isTag(child));
-    if (!root || !DomUtils.isTag(root) || root.name !== 'p' || root.attribs.dir !== 'ltr' || parsed.children.some((child) => DomUtils.isTag(child) && child !== root)) {
+    const root = parsed.children.find((child) => isTag(child));
+    if (!root || !isTag(root) || root.name !== 'p' || root.attribs.dir !== 'ltr' || parsed.children.some((child) => isTag(child) && child !== root)) {
         return false;
     }
     if (!areDescendantsStyleOnly(root)) {

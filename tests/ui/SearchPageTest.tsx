@@ -2859,5 +2859,28 @@ describe('SearchPageNarrow', () => {
             // Then Search requests the bill results
             expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({queryJSON: expect.objectContaining({type: CONST.SEARCH.DATA_TYPES.BILL})}));
         });
+
+        it('renders without crashing when the query includes more than one type', async () => {
+            // Given a wide Search page opened with a query that has more than one type, where the parser returns an array
+            const multiTypeQuery = 'type:expense,invoice';
+            mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: false, isSmallScreenWidth: false}));
+            mockSearchQueryParam.mockReturnValue(multiTypeQuery);
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, []);
+            });
+
+            // When the Search page renders
+            renderPage(multiTypeQuery);
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then Search stays mounted and sends the query to Auth so Auth can return the invalid search error
+            expect(mockSearch).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    queryJSON: expect.objectContaining({type: [CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.INVOICE]}),
+                }),
+            );
+        });
     });
 });

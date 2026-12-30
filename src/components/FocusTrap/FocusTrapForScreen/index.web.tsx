@@ -10,7 +10,6 @@ import mergeRefs from '@libs/mergeRefs';
 import {isSidebarScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import sharedTrapStack from '@libs/sharedTrapStack';
 
-import CONST from '@src/CONST';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {Ref} from 'react';
@@ -84,7 +83,6 @@ function FocusTrapForScreen({children, focusTrapSettings}: FocusTrapProps) {
                 // meant for the dnd-kit KeyboardSensor. Ignore them so the trap stays active.
                 escapeDeactivates: () => !isCancellingDndKeyboardDrag(),
                 fallbackFocus: document.body,
-                delayInitialFocus: CONST.ANIMATED_TRANSITION,
                 initialFocus: false,
                 setReturnFocus: false,
                 ...(focusTrapSettings?.focusTrapOptions ?? {}),

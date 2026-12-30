@@ -95,7 +95,7 @@ import type {
     TransactionViolation,
     TransactionViolations,
 } from '@src/types/onyx';
-import type {OriginalMessageIOU, OriginalMessageModifiedExpense} from '@src/types/onyx/OriginalMessage';
+import type {OriginalMessageModifiedExpense} from '@src/types/onyx/OriginalMessage';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
@@ -773,9 +773,19 @@ function abandonReviewDuplicateTransactions() {
 function clearError(transactionID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
         errors: null,
-        errorFields: {route: null, waypoints: null, routes: null, reject: null},
+        errorFields: {route: null, waypoints: null, routes: null, reject: null, scan: null},
         // Dropping a reject error also drops the pin that kept the expense listed on the report it was rejected from
         rejectFailedFromReportID: null,
+    });
+}
+
+/**
+ * Dismiss only the skipped-scan warning, leaving any other error in place. A failed receipt replacement keeps both a
+ * SmartScan warning and its own Try again / Save, so dismissing the warning must not drop the replacement's recovery UI.
+ */
+function clearScanError(transactionID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+        errorFields: {scan: null},
     });
 }
 
@@ -1227,7 +1237,7 @@ function getChangeTransactionsReportOnyxData({
         const isUnreporting = reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
         const optimisticMoneyRequestReportActionID = rand64();
 
-        const originalMessage = getOriginalMessage(oldIOUAction) as OriginalMessageIOU;
+        const originalMessage = getOriginalMessage(oldIOUAction);
         const actionType = isUnreporting ? CONST.IOU.REPORT_ACTION_TYPE.TRACK : CONST.IOU.REPORT_ACTION_TYPE.CREATE;
         const newIOUAction = {
             ...oldIOUAction,
@@ -2517,6 +2527,7 @@ export {
     getRoute,
     updateWaypoints,
     clearError,
+    clearScanError,
     clearErrorWithOriginalTransactionError,
     markAsCash,
     dismissDuplicateTransactionViolation,

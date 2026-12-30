@@ -968,7 +968,7 @@ describe('actions/Transaction', () => {
                 await moveFirstTransactionToDestination();
 
                 // Then the moved expense is gone from the carousel, so the arrows only page through the expenses still in the report
-                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
                 expect(carouselTransactionIDs).toEqual(transactionIDs.slice(1));
             });
 
@@ -985,7 +985,7 @@ describe('actions/Transaction', () => {
 
                 // Then the failure leaves the carousel alone, because by the time it lands the screen that owned the list
                 // may already have cleared it, and writing it back would leave an orphaned list that nothing clears
-                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
                 expect(carouselTransactionIDs).toEqual(transactionIDs.slice(1));
             });
 
@@ -1030,7 +1030,7 @@ describe('actions/Transaction', () => {
                 await moveFirstTransactionToDestination();
 
                 // Then the search carousel keeps every expense, since the moved one still matches the search
-                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+                const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
                 expect(carouselTransactionIDs).toEqual(transactionIDs);
             });
         });
@@ -1932,6 +1932,7 @@ describe('actions/Transaction', () => {
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
                     allReportsList: allReports,
                     reportDrafts: {},
                     allReportActionsList: undefined,
@@ -2125,6 +2126,7 @@ describe('actions/Transaction', () => {
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
                     allReportsList: allReports,
                     reportDrafts: {},
                     allReportActionsList: undefined,
@@ -2332,6 +2334,7 @@ describe('actions/Transaction', () => {
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
                     allReportsList: allReports,
                     reportDrafts: {},
                     allReportActionsList: undefined,
@@ -2586,6 +2589,7 @@ describe('actions/Transaction', () => {
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
                     allReportsList: allReports,
                     reportDrafts: {},
                     allReportActionsList: allReportActions,

@@ -11,6 +11,7 @@ import RemovePersonalAndWorkspaceCardListDerivedValue from './migrations/RemoveP
 import RemoveReportAttributesDerivedValue from './migrations/RemoveReportAttributesDerivedValue';
 import RemoveReportTransactionsAndViolationsDerivedValue from './migrations/RemoveReportTransactionsAndViolationsDerivedValue';
 import RemoveSpendDataSignatureDerivedValue from './migrations/RemoveSpendDataSignatureDerivedValue';
+import RemoveStoredTransactionThreadNavigation from './migrations/RemoveStoredTransactionThreadNavigation';
 import RemoveVisibleReportActionsDerivedValue from './migrations/RemoveVisibleReportActionsDerivedValue';
 import RenameLegacySageIntacctExportDate from './migrations/RenameLegacySageIntacctExportDate';
 import ReplaceShouldUseStagingServerWithActiveServer from './migrations/ReplaceShouldUseStagingServerWithActiveServer';
@@ -44,6 +45,7 @@ export default function () {
             RemoveOneOnOneChatReportIDsDerivedValue,
             RemovePersonalAndWorkspaceCardListDerivedValue,
             RemoveSpendDataSignatureDerivedValue,
+            RemoveStoredTransactionThreadNavigation,
         ];
 
         // Reduce all promises down to a single promise. All promises run in a linear fashion, waiting for the
