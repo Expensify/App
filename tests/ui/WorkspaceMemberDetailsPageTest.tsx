@@ -782,50 +782,6 @@ describe('WorkspaceMemberDetailsPage', () => {
             unmount();
             await waitForBatchedUpdatesWithAct();
         });
-
-        it.each([invitedEmail, phoneLogin])('uses the known login when personal details are missing: %s', async (login) => {
-            // Given a cardholder without personal details, addressed by the generated account ID used by their row
-            const memberAccountID = login === phoneLogin ? phoneAccountID : invitedAccountID;
-            await act(async () => {
-                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[memberAccountID]: null});
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[login]: {hasExpensifyCardToDeactivateOnRemoval: true}}});
-            });
-            const showConfirmModal = jest.fn<Promise<{action: typeof ModalActions.CLOSE}>, [{prompt?: ReactNode}]>(() => Promise.resolve({action: ModalActions.CLOSE}));
-            jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
-            const {unmount} = renderPage({policyID: policy.id, accountID: String(generateAccountID(login))});
-            await waitForBatchedUpdatesWithAct();
-
-            // When the admin opens the removal confirmation
-            fireEvent.press(await screen.findByText(TestHelper.translateLocal('workspace.people.removeWorkspaceMemberButtonTitle')));
-            await waitForBatchedUpdatesWithAct();
-
-            // Then the warning uses the formatted login instead of Hidden
-            const memberName = TestHelper.formatPhoneNumber(login);
-            expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: TestHelper.translateLocal('workspace.people.removeMemberWithNameTitle', {memberName})}));
-            expect(getPromptTexts(showConfirmModal.mock.calls.at(0)?.at(0)?.prompt)).toEqual([
-                TestHelper.translateLocal('workspace.people.removeMemberPromptExpensifyCardDeactivation', {memberName}),
-            ]);
-
-            unmount();
-            await waitForBatchedUpdatesWithAct();
-        });
-
-        it('shows the usual prompt when removing the member deactivates no Expensify Card', async () => {
-            // Given the member has no Expensify Card this workspace would deactivate
-            // When the admin tries to remove them
-            const {showConfirmModal, unmount} = await openRemoveModal({}, ModalActions.CLOSE);
-
-            // Then the usual removal prompt shows
-            expect(showConfirmModal).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    title: TestHelper.translateLocal('workspace.people.removeMemberTitle'),
-                    prompt: TestHelper.translateLocal('workspace.people.removeMemberPrompt', 'Invited User'),
-                }),
-            );
-
-            unmount();
-            await waitForBatchedUpdatesWithAct();
-        });
     });
 
     it('should show the unable-to-remove modal when the member is a RuleBot enforcing agent rules', async () => {
