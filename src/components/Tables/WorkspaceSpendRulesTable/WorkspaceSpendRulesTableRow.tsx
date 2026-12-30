@@ -163,7 +163,7 @@ function WorkspaceSpendRulesTableRow({item, rowIndex, shouldUseNarrowTableLayout
                             <Icon
                                 src={Expensicons.ArrowRight}
                                 fill={theme.icon}
-                                additionalStyles={[styles.justifyContentCenter, styles.alignItemsCenter, (!hovered || item.disabled) && styles.opacitySemiTransparent]}
+                                additionalStyles={[styles.justifyContentCenter, styles.alignItemsCenter, (!hovered || item.disabled || item.isDefault) && styles.opacitySemiTransparent]}
                                 width={variables.iconSizeNormal}
                                 height={variables.iconSizeNormal}
                             />
