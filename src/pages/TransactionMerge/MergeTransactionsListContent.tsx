@@ -28,7 +28,7 @@ import type {MergeTransaction, Policy, Report} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import type {MergeTransactionListItemType} from './MergeTransactionItem';
@@ -103,13 +103,20 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     });
     const targetReportTransactions = useReportTransactions(targetTransactionReport?.reportID);
 
+    const hasRequestedServerListRef = useRef(false);
+
     useEffect(() => {
-        // The server can't confirm the preview once the user is offline, so replace it with the offline list, which can have more expenses
-        const shouldReplacePreview = isPreview && isOffline;
+        // The server can't confirm the preview once the user is offline, so replace it with the offline list, which can have more expenses.
+        // A preview this page didn't request is left from before a page reload, which also cancelled its request, so ask the server again.
+        const shouldReplacePreview = isPreview && (isOffline || !hasRequestedServerListRef.current);
 
         // If the eligible transactions are already loaded, don't fetch them again
         if ((Array.isArray(mergeTransaction?.eligibleTransactions) && !shouldReplacePreview) || !targetTransaction) {
             return;
+        }
+
+        if (!isOffline) {
+            hasRequestedServerListRef.current = true;
         }
 
         getTransactionsForMerging({
@@ -251,12 +258,15 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         ]);
     };
 
+    // The server can still leave out an expense from the preview or add more, so wait for its list before moving on
+    const isWaitingForServerList = isPreview && !isOffline;
+
     const confirmButtonOptions = {
         showButton: true,
         text: translate('common.continue'),
         style: styles.justifyContentCenter,
-        // The server can still leave out an expense from the preview, so wait for its list before moving on
-        isDisabled: !hasSelectedTransaction || (isPreview && !isOffline),
+        isDisabled: !hasSelectedTransaction || isWaitingForServerList,
+        isLoading: isWaitingForServerList,
         onConfirm: handleConfirm,
     };
 
@@ -289,6 +299,13 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
             confirmButtonOptions={confirmButtonOptions}
             customLoadingPlaceholder={<MergeExpensesSkeleton fixedNumItems={3} />}
             shouldShowLoadingPlaceholder={!eligibleTransactions}
+            listFooterContent={
+                isWaitingForServerList ? (
+                    <View style={[styles.mhn4, styles.ph1]}>
+                        <MergeExpensesSkeleton fixedNumItems={1} />
+                    </View>
+                ) : undefined
+            }
             textInputOptions={textInputOptions}
             shouldShowTextInput={shouldShowTextInput}
             style={{
