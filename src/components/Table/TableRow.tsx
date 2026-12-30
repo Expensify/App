@@ -31,7 +31,7 @@ import {View} from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import {rendersColumnHeader} from './buildTableListData';
-import {TABLE_ROW_DATA_SET} from './columnResize/columnWidthExpressions';
+import {TABLE_ROW_DATA_SET, TABLE_ROW_INACTIVE_DATA_KEY, TABLE_ROW_INDEX_DATA_KEY} from './columnResize/columnWidthExpressions';
 import getGridTemplateColumns from './getGridTemplateColumns';
 import {assignCellColumnIndexes, getCellAccessibilityProps, getRowAccessibilityProps, shouldUseTableSemantics} from './tableAccessibility';
 import TableCheckbox from './TableCheckbox';
@@ -161,8 +161,8 @@ export default function TableRow({
         ...TABLE_ROW_DATA_SET,
         ...(shouldAllowTextSelection ? COPYABLE_ROW_DATA_SET : {}),
         // Read by useTableKeyboardNavigation. A disabled row or a group header can still take DOM focus, so it is marked to be passed over.
-        tableRowIndex: rowIndex,
-        ...(isDisabled || !interactive ? {tableRowInactive: true} : {}),
+        [TABLE_ROW_INDEX_DATA_KEY]: rowIndex,
+        ...(isDisabled || !interactive ? {[TABLE_ROW_INACTIVE_DATA_KEY]: true} : {}),
     };
     const isFirstRow = rowIndex === 0;
     // A footer that continues the rows owns the rounded bottom corners instead of the last row.

@@ -6,6 +6,12 @@
  * The focused element is what tells where the user is, except while the list scrolls to a row. Moving between rows renders nothing.
  */
 import {getDataVisibleIndices, getListIndex} from '@components/Table/buildTableListData';
+import {
+    TABLE_ROW_INACTIVE_DATA_ATTRIBUTE,
+    TABLE_ROW_INACTIVE_DATA_KEY,
+    TABLE_ROW_INDEX_DATA_ATTRIBUTE,
+    TABLE_ROW_INDEX_DATA_KEY,
+} from '@components/Table/columnResize/columnWidthExpressions';
 import isRowSelectable from '@components/Table/isRowSelectable';
 import {useTableContext} from '@components/Table/TableContext';
 import type {TableData} from '@components/Table/types';
@@ -34,10 +40,10 @@ const SELECT_ALL = 'a';
 
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 
-const ROW_SELECTOR = '[data-table-row-index]';
+const ROW_SELECTOR = `[${TABLE_ROW_INDEX_DATA_ATTRIBUTE}]`;
 
 /** A rendered row the user can act on. Disabled rows and the headers of groups are left out */
-const ACTIVE_ROW_SELECTOR = `${ROW_SELECTOR}:not([data-table-row-inactive]):not([aria-hidden="true"])`;
+const ACTIVE_ROW_SELECTOR = `${ROW_SELECTOR}:not([${TABLE_ROW_INACTIVE_DATA_ATTRIBUTE}]):not([aria-hidden="true"])`;
 
 /** Controls other than text fields that use the arrows or select all themselves */
 const OWN_KEYS_SELECTOR = 'select, [contenteditable]:not([contenteditable="false"])';
@@ -69,12 +75,12 @@ const activeTables = new Map<RefObject<unknown>, RefObject<PendingMove | null>>(
 /** The index of the row that is the element or holds it. Read each time, since the list reuses a row's element for other records while it scrolls. */
 function getRowIndex(container: HTMLElement, element: Element | null): number | undefined {
     const row = container.contains(element) ? element?.closest<HTMLElement>(ROW_SELECTOR) : undefined;
-    return row ? Number(row.dataset.tableRowIndex) : undefined;
+    return row ? Number(row.dataset[TABLE_ROW_INDEX_DATA_KEY]) : undefined;
 }
 
 function getRenderedRow(container: HTMLElement, index: number) {
     // The list can keep a hidden copy of a row.
-    return container.querySelector<HTMLElement>(`[data-table-row-index="${index}"]:not([aria-hidden="true"])`);
+    return container.querySelector<HTMLElement>(`[${TABLE_ROW_INDEX_DATA_ATTRIBUTE}="${index}"]:not([aria-hidden="true"])`);
 }
 
 /** The place of the row a move goes to. The last known one comes first, as rows can share a key. */
@@ -109,11 +115,13 @@ function useTableKeyboardNavigation() {
 
     /** The next row the user can act on, going past either end. A rendered row knows whether it is one. For the others the data has to tell. */
     const getNextIndex = (container: HTMLElement, rows: typeof processedData, startIndex: number, step: Step) => {
-        const renderedRows = new Map([...container.querySelectorAll<HTMLElement>(`${ROW_SELECTOR}:not([aria-hidden="true"])`)].map((row) => [Number(row.dataset.tableRowIndex), row]));
+        const renderedRows = new Map(
+            [...container.querySelectorAll<HTMLElement>(`${ROW_SELECTOR}:not([aria-hidden="true"])`)].map((row) => [Number(row.dataset[TABLE_ROW_INDEX_DATA_KEY]), row]),
+        );
         for (let distance = 1; distance <= rows.length; distance++) {
             const index = (startIndex + step * distance + rows.length) % rows.length;
             const row = renderedRows.get(index);
-            if (row ? !row.dataset.tableRowInactive : !rows.at(index)?.disabled) {
+            if (row ? !row.dataset[TABLE_ROW_INACTIVE_DATA_KEY] : !rows.at(index)?.disabled) {
                 return index;
             }
         }
@@ -166,7 +174,7 @@ function useTableKeyboardNavigation() {
                 row = null;
                 break;
             }
-            const nextIndex = step && row?.dataset.tableRowInactive ? getNextIndex(container, rows, move.index, step) : undefined;
+            const nextIndex = step && row?.dataset[TABLE_ROW_INACTIVE_DATA_KEY] ? getNextIndex(container, rows, move.index, step) : undefined;
             const nextRow = nextIndex === undefined ? undefined : rows.at(nextIndex);
             if (nextIndex !== undefined && nextRow) {
                 move.key = nextRow.keyForList;
@@ -177,7 +185,7 @@ function useTableKeyboardNavigation() {
 
         pendingMoveRef.current = null;
         // A range can end at a row that doesn't open, as long as it can be selected.
-        if (!row || (row.dataset.tableRowInactive && (step || !isRowSelectable(latestRef.current.rows.at(move.index))))) {
+        if (!row || (row.dataset[TABLE_ROW_INACTIVE_DATA_KEY] && (step || !isRowSelectable(latestRef.current.rows.at(move.index))))) {
             return;
         }
         // Counts as tabbing to the row, or the app would hide the focus ring and not return the focus to the row when the user comes back to the page.
@@ -297,7 +305,7 @@ function useTableKeyboardNavigation() {
         const canMove =
             !!pendingMoveRef.current ||
             !!container.querySelector(ACTIVE_ROW_SELECTOR) ||
-            [...container.querySelectorAll<HTMLElement>(ROW_SELECTOR)].every((row) => processedData.at(Number(row.dataset.tableRowIndex))?.disabled);
+            [...container.querySelectorAll<HTMLElement>(ROW_SELECTOR)].every((row) => processedData.at(Number(row.dataset[TABLE_ROW_INDEX_DATA_KEY]))?.disabled);
         const nextIndex = canMove ? getNextIndex(container, processedData, startIndex ?? getStartIndexOnScreen(), step) : undefined;
         // With no row to go to, the arrow keys scroll the page as usual.
         if (nextIndex === undefined) {
