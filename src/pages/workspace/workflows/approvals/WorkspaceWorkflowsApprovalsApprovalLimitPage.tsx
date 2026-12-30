@@ -17,6 +17,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -62,6 +63,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     const styles = useThemeStyles();
     const theme = useTheme();
     const {inputCallbackRef} = useAutoFocusInput();
+    const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const {translate, formatPhoneNumber} = useLocalize();
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
@@ -166,6 +168,22 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
         setHasSubmitted(false);
     };
 
+    const saveFooter = (
+        <FixedFooter
+            style={shouldFooterBeInsideList && styles.pt5}
+            addBottomSafeAreaPadding
+        >
+            <Button
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_LIMIT_SAVE}
+                size={CONST.BUTTON_SIZE.LARGE}
+                variant={CONST.BUTTON_VARIANT.SUCCESS}
+                onPress={saveCondition}
+            >
+                <Button.Text>{translate('common.save')}</Button.Text>
+            </Button>
+        </FixedFooter>
+    );
+
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
@@ -239,18 +257,10 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
                                 )}
                             </View>
                         )}
+                        {shouldFooterBeInsideList && saveFooter}
                     </ScrollView>
 
-                    <FixedFooter addBottomSafeAreaPadding>
-                        <Button
-                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_LIMIT_SAVE}
-                            size={CONST.BUTTON_SIZE.LARGE}
-                            variant={CONST.BUTTON_VARIANT.SUCCESS}
-                            onPress={saveCondition}
-                        >
-                            <Button.Text>{translate('common.save')}</Button.Text>
-                        </Button>
-                    </FixedFooter>
+                    {!shouldFooterBeInsideList && saveFooter}
                 </FullPageNotFoundView>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
