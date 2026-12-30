@@ -1,52 +1,67 @@
 ---
 title: Error XERO96 - Non-reimbursable expenses have a zero amount
 description: Resolve the error "Xero doesn't accept non-reimbursable expenses with a zero amount" by updating the amount of each listed expense and exporting the report again.
-keywords: [XERO96, XERO96 export error, Xero zero amount expense, UnitAmount must not be equal to zero, non-reimbursable expense zero amount, Xero bank transaction export failed, workspace admin]
-internalScope: Audience is workspace admins and approvers using the Xero integration in New Expensify. Covers resolving the XERO96 export error caused by non-reimbursable expenses with a zero amount. Does not cover Xero export mapping configuration, or reports that were partly exported to Xero before this check existed.
-contentType: task
-platform: [web, mobile]
+keywords: XERO96, Xero zero amount, non-reimbursable expense zero amount, UnitAmount must not be equal to zero, Expensify Xero export error, Workspace Admin
+internalScope: Audience is Workspace Admins using the Xero integration in New Expensify. Covers resolving the XERO96 export error related to non-reimbursable expenses with a zero amount. Does not cover authentication or chart of accounts configuration issues.
 ---
 
 # Error XERO96 - Non-reimbursable expenses have a zero amount
 
-## What the XERO96 export error means
+If you see the error:
 
-If a report shows this error:
+XERO96 Export Error: Xero doesn't accept non-reimbursable expenses with a zero amount: [merchant names]. Please update their amounts and try exporting again.
 
-> XERO96 Export Error: Xero doesn't accept non-reimbursable expenses with a zero amount: [merchant names]. Please update their amounts and try exporting again.
+This means one or more non-reimbursable expenses on the report have an amount of 0.00. The error lists these expenses by merchant.
 
-One or more non-reimbursable expenses on the report have an amount of 0.00, so the report wasn't exported. Nothing was sent to Xero, including the bill for any reimbursable expenses on the same report.
+Xero does not accept bank transactions with a zero amount.
 
-## Why the XERO96 export error happens
+---
 
-Non-reimbursable expenses export to Xero as bank transactions, and Xero rejects any bank transaction line with a zero amount. Expensify checks for these expenses before it sends anything, so the report isn't left partly exported in Xero.
+## Why the XERO96 Export Error Happens in Xero
 
-An expense usually has a zero amount because:
+The XERO96 error typically occurs when:
 
-- It was created with a merchant but no amount, and a receipt was attached. SmartScan doesn't overwrite details that were entered before the scan finished, so the amount stays 0.00.
+- A non-reimbursable expense on the report has an amount of 0.00.
+- The expense was created with a merchant but no amount, and a receipt was attached afterwards. SmartScan does not overwrite details that were already entered, so the amount stays 0.00.
 - An amount of 0.00 was entered by mistake.
 
-## How to update zero-amount expenses to fix the XERO96 export error
+Non-reimbursable expenses export to Xero as bank transactions. Expensify checks their amounts before exporting, so nothing is sent to Xero, including the bill for any reimbursable expenses on the same report.
 
-The error lists the merchant of each expense with a zero amount.
+This is an expense amount issue, not a connection issue.
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Spend > Reports**.
-2. Open the report that failed to export.
-3. If the report is approved, select **More**, then select **Unapprove**.
-4. Select an expense listed in the error, then select **Amount**.
-5. Enter the correct amount, using the attached receipt if there is one, then select **Save**.
-6. Repeat steps 4 and 5 for each expense listed in the error.
-7. Select **Approve**.
-8. If **Auto-sync** is disabled, select **Export to Xero**.
+---
 
-With **Auto-sync** enabled, the report exports to Xero automatically after it's approved.
+# How to Fix the XERO96 Export Error
+
+Follow the steps below to update the amounts and retry the export.
+
+---
+
+## Update the Amount of Each Expense
+
+1. Open the report that failed to export.
+2. If the report is approved, click **More**, then click **Unapprove**.
+3. Open each expense listed in the error.
+4. Click **Amount**, enter the correct amount using the attached receipt if there is one, then click **Save**.
+5. Click **Approve**.
+
+---
+
+## Retry the Export
+
+1. Open the report.
+2. Retry exporting to Xero.
+
+If every expense has an amount, the export should complete successfully. If **Auto-sync** is enabled, the report exports automatically after it's approved.
+
+---
 
 # FAQ
 
-## Does exporting the report again create duplicates in Xero?
+## Will Exporting the Report Again Create Duplicates in Xero?
 
-No. The XERO96 export error stops the export before anything is sent to Xero, so exporting the report again doesn't create duplicate bills or bank transactions.
+No. The XERO96 error stops the export before anything is sent to Xero, so exporting the report again does not create duplicate bills or bank transactions.
 
-## Why can't I edit the amount of an expense listed in the XERO96 export error?
+## Does This Error Affect Reimbursable Expenses?
 
-Approved reports are locked until they're unapproved, and company card expenses have a fixed amount that can't be changed. [Learn how to edit expenses in approved or paid reports](/articles/new-expensify/reports-and-expenses/Managing-Expenses-in-a-Report#how-to-edit-expenses-in-approved-or-paid-reports).
+Only non-reimbursable expenses with a zero amount cause this error. However, the whole report is held back, so reimbursable expenses on the same report are not exported until the amounts are updated.
