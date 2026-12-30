@@ -20,7 +20,7 @@ import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import {getAllSnapshots, getCurrentUserPersonalDetails} from './index';
+import {getAllSnapshots} from './index';
 
 // The Spend footer's selections restrict nothing — they pick which figures the footer prints — so the query is judged
 // as if they were not there, and a new expense still lands on the list, which matters most offline.
@@ -32,7 +32,7 @@ const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
 type GetSearchOnyxUpdateParams = {
     transaction: OnyxTypes.Transaction;
     participant?: Participant;
-    currentUserPersonalDetails?: CurrentUserPersonalDetails;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     iouReport?: OnyxEntry<OnyxTypes.Report>;
     iouAction?: OnyxEntry<OnyxTypes.ReportAction>;
     policy?: OnyxEntry<OnyxTypes.Policy>;
@@ -183,18 +183,15 @@ function getSearchOnyxUpdate({
     isFromOneTransactionReport,
     isInvoice,
     previousMoneyRequestAction,
-    currentUserPersonalDetails: passedCurrentUserPersonalDetails,
+    currentUserPersonalDetails,
     writtenSnapshotPolicyKeys,
 }: GetSearchOnyxUpdateParams):
     | {optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>>; successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>}
     | undefined {
     const toAccountID = participant?.accountID;
-    // Callers that already have the current user's details (e.g. read from the CurrentUserPersonalDetails context) pass them in.
-    // The rest fall back to the Onyx subscription until they are migrated.
-    const currentUserPersonalDetails = passedCurrentUserPersonalDetails ?? getCurrentUserPersonalDetails();
-    const fromAccountID = currentUserPersonalDetails?.accountID;
+    const fromAccountID = currentUserPersonalDetails.accountID;
 
-    if (toAccountID === undefined || fromAccountID === undefined) {
+    if (toAccountID === undefined) {
         return;
     }
 
@@ -208,9 +205,9 @@ function getSearchOnyxUpdate({
         },
         [fromAccountID]: {
             accountID: fromAccountID,
-            avatar: currentUserPersonalDetails?.avatar,
-            displayName: currentUserPersonalDetails?.displayName,
-            login: currentUserPersonalDetails?.login,
+            avatar: currentUserPersonalDetails.avatar,
+            displayName: currentUserPersonalDetails.displayName,
+            login: currentUserPersonalDetails.login,
         },
     };
     const hasGenuineModifiedMerchant = !!transaction.modifiedMerchant && !isInvalidMerchantValue(transaction.modifiedMerchant);

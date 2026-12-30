@@ -463,6 +463,7 @@ describe('actions/IOU', () => {
             participants: overrides.participants ?? [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
+            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
             existingSplitChatReportID: overrides.existingSplitChatReportID,
             transactionParams: {
                 ...baseTransactionParams,

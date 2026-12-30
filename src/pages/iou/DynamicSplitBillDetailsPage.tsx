@@ -9,6 +9,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
@@ -103,6 +104,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const [personalDetails] = useAllPersonalDetails();
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`);
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const reportAttributesDerived = useReportAttributes();
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [policyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${report?.policyID}`);
@@ -190,6 +192,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             updatedTransaction: draftTransaction,
             unmodifiedTransaction: transaction,
             sessionAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
+            currentUserPersonalDetails,
             isASAPSubmitBetaEnabled,
             quickAction,
             transactionViolations,

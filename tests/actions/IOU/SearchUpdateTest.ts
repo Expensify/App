@@ -656,6 +656,7 @@ describe('actions/IOU', () => {
 
             // When the expense creation builds its optimistic data, including while offline
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction,
                 participant: {accountID: 42, login: 'test@test.com'},
                 transactionThreadReportID: undefined,
@@ -681,6 +682,7 @@ describe('actions/IOU', () => {
 
             // When the expense creation builds its optimistic data
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1), merchant: 'Unique', modifiedMerchant: undefined},
                 participant: {accountID: 42, login: 'test@test.com'},
                 transactionThreadReportID: undefined,
@@ -698,25 +700,9 @@ describe('actions/IOU', () => {
 
         it('returns undefined when the participant has no accountID', () => {
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1)},
                 participant: {},
-                iouReport: undefined,
-                iouAction: undefined,
-                policy: undefined,
-                transactionThreadReportID: undefined,
-                isFromOneTransactionReport: false,
-                isInvoice: false,
-            });
-            expect(result).toBeUndefined();
-        });
-
-        it('returns undefined when there is no current user account', async () => {
-            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {});
-            await Onyx.set(ONYXKEYS.SESSION, {});
-            await waitForBatchedUpdates();
-            const result = getSearchOnyxUpdate({
-                transaction: {...createRandomTransaction(1)},
-                participant: {accountID: 42, login: 'test@test.com'},
                 iouReport: undefined,
                 iouAction: undefined,
                 policy: undefined,
@@ -747,6 +733,7 @@ describe('actions/IOU', () => {
             };
 
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1)},
                 participant: {accountID: 42, login: 'test@test.com'},
                 iouReport,
@@ -812,6 +799,7 @@ describe('actions/IOU', () => {
             // suite-wide default afterwards so this override cannot leak into the following tests.
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1), reimbursable: true},
                 participant: {accountID: 42, login: 'test@test.com'},
                 iouReport,
@@ -851,6 +839,7 @@ describe('actions/IOU', () => {
             };
 
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction,
                 participant: {accountID: 42, login: 'test@test.com'},
                 iouReport,
@@ -914,6 +903,7 @@ describe('actions/IOU', () => {
             const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
             const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${unapprovedCashHash}` as const;
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction,
                 participant: {accountID: 42, login: 'test@test.com'},
                 iouReport,
@@ -972,6 +962,7 @@ describe('actions/IOU', () => {
 
             // When the optimistic snapshot update is built for it
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction,
                 participant: {accountID: 42, login: 'test@test.com'},
                 iouReport,
@@ -1057,6 +1048,7 @@ describe('actions/IOU', () => {
             };
 
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction,
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: undefined,
@@ -1083,6 +1075,7 @@ describe('actions/IOU', () => {
             const transaction = {...createRandomTransaction(1), reportID: CONST.REPORT.UNREPORTED_REPORT_ID};
 
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction,
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: undefined,
@@ -1139,6 +1132,7 @@ describe('actions/IOU', () => {
             await waitForBatchedUpdates();
 
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...transaction, reportID: CONST.REPORT.UNREPORTED_REPORT_ID},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: undefined,
@@ -1177,6 +1171,7 @@ describe('actions/IOU', () => {
             // When a new expense matches both searches
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(cannedQueryJSON);
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1), amount: -5000, reportID: CONST.REPORT.UNREPORTED_REPORT_ID},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transactionThreadReportID: undefined,
@@ -1218,6 +1213,7 @@ describe('actions/IOU', () => {
             };
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1), amount: -5000, reportID: iouReport.reportID},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport,
@@ -1250,6 +1246,7 @@ describe('actions/IOU', () => {
             // When an expense in EUR is created, since its amount can't be summed with a USD total
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1), amount: -5000, currency: CONST.CURRENCY.EUR, reportID: CONST.REPORT.UNREPORTED_REPORT_ID},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transactionThreadReportID: undefined,
@@ -1282,6 +1279,7 @@ describe('actions/IOU', () => {
             // When an expense created in EUR but edited to USD is added, since its displayed amount is the modified USD amount
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {
                     ...createRandomTransaction(1),
                     amount: -1000,
@@ -1317,6 +1315,7 @@ describe('actions/IOU', () => {
 
             // When the user creates an expense from a chat
             const result = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1), reportID: CONST.REPORT.UNREPORTED_REPORT_ID},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: undefined,
@@ -1396,6 +1395,7 @@ describe('actions/IOU', () => {
             for (const tx of transactions) {
                 jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(expensesQueryJSON);
                 const unbatched = getSearchOnyxUpdate({
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                     transaction: tx,
                     participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                     iouReport: report,
@@ -1420,6 +1420,7 @@ describe('actions/IOU', () => {
             for (const tx of transactions) {
                 jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(expensesQueryJSON);
                 const batched = getSearchOnyxUpdate({
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                     transaction: tx,
                     participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                     iouReport: report,
@@ -1459,6 +1460,7 @@ describe('actions/IOU', () => {
             const otherPolicy = {...freshPolicy, id: 'policy-batch-2'};
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(expensesQueryJSON);
             const otherUpdate = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(4), reportID: report.reportID},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: {...report, policyID: otherPolicy.id},
@@ -1506,6 +1508,7 @@ describe('actions/IOU', () => {
             // Expense #1 does NOT match merchant:Coffee, so only allSnapKey receives policy
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(allQueryJSON);
             const firstResult = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1), transactionID: 'tx-flight', reportID: report.reportID, merchant: 'Delta Air', modifiedMerchant: undefined},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: report,
@@ -1519,6 +1522,7 @@ describe('actions/IOU', () => {
             // Expense #2 matches merchant:Coffee for the FIRST time, so coffeeSnapKey MUST still receive policy while allSnapKey omits it
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(allQueryJSON);
             const secondResult = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(2), transactionID: 'tx-coffee', reportID: report.reportID, merchant: 'Blue Bottle Coffee', modifiedMerchant: undefined},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: report,
@@ -1585,6 +1589,7 @@ describe('actions/IOU', () => {
             // Expense #1 writes policy to BOTH parent grouped snapshot and per-member child snapshot
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
             const res1 = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(1), transactionID: 'tx-g1', reportID: report.reportID, amount: -2500, currency: CONST.CURRENCY.USD},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: report,
@@ -1598,6 +1603,7 @@ describe('actions/IOU', () => {
             // Expense #2 omits policy on BOTH parent and child snapshots, while still passing full policy for group totals
             jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
             const res2 = getSearchOnyxUpdate({
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 transaction: {...createRandomTransaction(2), transactionID: 'tx-g2', reportID: report.reportID, amount: -3500, currency: CONST.CURRENCY.USD},
                 participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 iouReport: report,

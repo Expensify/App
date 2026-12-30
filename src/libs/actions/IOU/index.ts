@@ -1,7 +1,6 @@
-import {getAllPersonalDetails as getAllPersonalDetailsFromStore, getPersonalDetail} from '@libs/PersonalDetailsStore';
+import {getAllPersonalDetails as getAllPersonalDetailsFromStore} from '@libs/PersonalDetailsStore';
 import {isMoneyRequestAction} from '@libs/ReportActionsUtils';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
@@ -58,14 +57,6 @@ Onyx.connect({
     key: ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
     callback: (value) => {
         allReportNameValuePairs = value;
-    },
-});
-
-let deprecatedUserAccountID = -1;
-Onyx.connect({
-    key: ONYXKEYS.SESSION,
-    callback: (value) => {
-        deprecatedUserAccountID = value?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     },
 });
 
@@ -128,10 +119,6 @@ function getAllTransactionDrafts(): NonNullable<OnyxCollection<OnyxTypes.Transac
     return deprecatedAllTransactionDrafts;
 }
 
-function getCurrentUserPersonalDetails(): OnyxEntry<OnyxTypes.PersonalDetails> {
-    return getPersonalDetail(deprecatedUserAccountID);
-}
-
 function getRecentAttendees(): OnyxEntry<Attendee[]> {
     return recentAttendees;
 }
@@ -155,7 +142,6 @@ export {
     getAllReportActionsFromIOU,
     getAllReportNameValuePairs,
     getAllTransactionDrafts,
-    getCurrentUserPersonalDetails,
     getRecentAttendees,
     getAllSnapshots,
     getIOUAndChatReportForIOUAction,
