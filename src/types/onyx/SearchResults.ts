@@ -430,6 +430,9 @@ type SearchReport = Report & {
 
     /** The report's value for each report field column shown, falling back to the field's initial value. Null when the report doesn't have the field */
     reportFieldValues?: Record<ReportFieldTextKey, string | null>;
+
+    /** Approval changes made on the report, each listed once in the order it first happened. Only returned when the Approval change column is shown or sorted by. It is null when the report has none. */
+    approvalChange?: Array<ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE>> | null;
 };
 
 /** SearchResultDataType */

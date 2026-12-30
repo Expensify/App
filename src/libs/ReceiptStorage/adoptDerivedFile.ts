@@ -3,6 +3,7 @@
  * can clear before a queued upload reads it, and into the receipts folder the picked file is already in.
  */
 import Log from '@libs/Log';
+import revokeBlobURL from '@libs/revokeBlobURL';
 import {getPickerCaptureSource, logReceiptAdoptFailed} from '@libs/telemetry/ReceiptObservability';
 import type {ReceiptDerivingStep} from '@libs/telemetry/ReceiptObservability';
 
@@ -12,8 +13,14 @@ import ReceiptStorage from '.';
 import {isInDurableFolder} from './durableFolder';
 
 async function adoptDerivedFile(input: FileObject, output: FileObject, step: ReceiptDerivingStep): Promise<FileObject> {
-    // Only follow files the picker already kept. Web files and drops stay where they are.
-    if (!output.uri || output.uri === input.uri || !isInDurableFolder(input.uri)) {
+    if (!output.uri || output.uri === input.uri) {
+        return output;
+    }
+
+    // Only follow files the picker already kept. Web files and drops stay where they are, but on web the picked
+    // file's blob URL is no longer read once the converted or resized copy replaces it, so release it.
+    if (!isInDurableFolder(input.uri)) {
+        revokeBlobURL(input.uri);
         return output;
     }
 

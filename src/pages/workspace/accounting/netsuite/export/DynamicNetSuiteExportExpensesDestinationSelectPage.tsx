@@ -2,6 +2,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
@@ -28,7 +29,7 @@ import type SCREENS from '@src/SCREENS';
 import type {ValueOf} from 'type-fest';
 
 import {useRoute} from '@react-navigation/native';
-import React from 'react';
+import React, {useRef} from 'react';
 
 type MenuListItem = ListItem & {
     value: ValueOf<typeof CONST.NETSUITE_EXPORT_DESTINATION>;
@@ -38,6 +39,7 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {showConfirmModal} = useConfirmModal();
+    const isConfirmingOrSaved = useRef(false);
     const policyID = policy?.id;
     const netSuiteConnection = policy?.connections?.netsuite;
     const config = netSuiteConnection?.options.config;
@@ -95,11 +97,15 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
     };
 
     const selectDestination = async (row: MenuListItem) => {
-        if (row.value === currentDestination || !policyID) {
+        if (isConfirmingOrSaved.current) {
+            return;
+        }
+        if (!policyID) {
             goBack();
             return;
         }
 
+        isConfirmingOrSaved.current = true;
         if (!isReimbursable && row.value === CONST.NETSUITE_EXPORT_DESTINATION.EXPENSE_REPORT && policy?.areCompanyCardsEnabled) {
             const {action} = await showConfirmModal({
                 title: translate('common.areYouSure'),
@@ -107,31 +113,38 @@ function DynamicNetSuiteExportExpensesDestinationSelectPage({policy}: WithPolicy
                 confirmText: translate('common.confirm'),
                 cancelText: translate('common.cancel'),
             });
-            if (action === ModalActions.CONFIRM) {
-                applyDestination(row.value);
+            if (action !== ModalActions.CONFIRM) {
+                isConfirmingOrSaved.current = false;
+                return;
             }
-            return;
         }
-
         applyDestination(row.value);
     };
+
+    const pendingAction = settingsPendingAction([currentSettingName], config?.pendingFields);
+    const errors = getLatestErrorField(config, currentSettingName);
+
+    const draft = useAccountingSelectionDraft(data, (row) => {
+        selectDestination(row);
+        // This page owns the submission guard because confirmation finishes asynchronously.
+        return false;
+    });
 
     return (
         <SelectionScreen
             displayName="DynamicNetSuiteExportExpensesDestinationSelectPage"
             title="workspace.accounting.exportAs"
-            data={data}
-            onSelectRow={(selection) => {
-                selectDestination(selection);
-            }}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             onBackButtonPress={goBack}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
-            pendingAction={settingsPendingAction([currentSettingName], config?.pendingFields)}
-            errors={getLatestErrorField(config, currentSettingName)}
+            pendingAction={pendingAction}
+            errors={errors}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={() => clearNetSuiteErrorField(policyID, currentSettingName)}
             alternateNumberOfSupportedLines={3}

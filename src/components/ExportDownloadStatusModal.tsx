@@ -31,6 +31,7 @@ import {View} from 'react-native';
 
 import ActivityIndicator from './ActivityIndicator';
 import Button from './Button';
+import HeaderTitle from './HeaderTitle';
 import Modal from './Modal';
 import RenderHTML from './RenderHTML';
 import Text from './Text';
@@ -152,7 +153,12 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
             return (
                 <>
                     <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.mb2]}>
-                        <Text style={[styles.exportDownloadTitle, styles.flexShrink1]}>{translate('exportDownload.preparingTitle')}</Text>
+                        <HeaderTitle.Text
+                            style={styles.flexShrink1}
+                            numberOfLines={0}
+                        >
+                            {translate('exportDownload.preparingTitle')}
+                        </HeaderTitle.Text>
                         <ActivityIndicator size="small" />
                     </View>
                     <Text style={styles.mb5}>{translate('exportDownload.preparingBody')}</Text>
@@ -170,7 +176,12 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
         if (isConcierge) {
             return (
                 <>
-                    <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.conciergeTitle')}</Text>
+                    <HeaderTitle.Text
+                        style={styles.mb2}
+                        numberOfLines={0}
+                    >
+                        {translate('exportDownload.conciergeTitle')}
+                    </HeaderTitle.Text>
                     <Text style={styles.mb5}>{translate('exportDownload.conciergeBody')}</Text>
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.GO_TO_CONCIERGE}
@@ -194,7 +205,12 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
         if (isEmptyReceipts) {
             return (
                 <>
-                    <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.noReceiptsTitle')}</Text>
+                    <HeaderTitle.Text
+                        style={styles.mb2}
+                        numberOfLines={0}
+                    >
+                        {translate('exportDownload.noReceiptsTitle')}
+                    </HeaderTitle.Text>
                     <Text style={styles.mb5}>{translate('exportDownload.noReceiptsBody')}</Text>
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.CLOSE}
@@ -236,7 +252,12 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
 
             return (
                 <>
-                    <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.readyTitle')}</Text>
+                    <HeaderTitle.Text
+                        style={styles.mb2}
+                        numberOfLines={0}
+                    >
+                        {translate('exportDownload.readyTitle')}
+                    </HeaderTitle.Text>
                     {isTruncated && <Text style={styles.mb2}>{translate('exportDownload.truncatedBody')}</Text>}
                     {getSkippedABAReportsMessages(displayedExport?.skippedReportIDs, translate).map((message) => (
                         <Text
@@ -281,7 +302,12 @@ function ExportDownloadStatusModal({exportID, isVisible, onClose, failedBody}: E
             const resolvedFailedBody = failedBody ?? getDefaultFailedBody();
             return (
                 <>
-                    <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('exportDownload.failedTitle')}</Text>
+                    <HeaderTitle.Text
+                        style={styles.mb2}
+                        numberOfLines={0}
+                    >
+                        {translate('exportDownload.failedTitle')}
+                    </HeaderTitle.Text>
                     {!!resolvedFailedBody && <Text style={styles.mb5}>{resolvedFailedBody}</Text>}
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.EXPORT_DOWNLOAD_STATUS_MODAL.CLOSE}
