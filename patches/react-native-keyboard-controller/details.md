@@ -32,8 +32,8 @@
     KeyboardAvoidingView's "padding" behavior sets paddingBottom and "translate-with-padding" sets paddingTop and transform. Reanimated keeps the last value of a style that is no longer returned, so changing the behavior while the keyboard was open applied both. Expanding the composer to full size then left it one keyboard height too high. The patch makes each behavior reset the styles of the other one.
     ```
   
-- Upstream PR/issue: -
-- E/App issue: -
+- Upstream PR/issue: Not filed yet, because the change is still being tested in the App. Remove this patch once an upstream fix is released.
+- E/App issue: https://github.com/Expensify/App/issues/111215
 - PR introducing patch: https://github.com/Expensify/App/pull/111105
 
 ### [react-native-keyboard-controller+1.24.0+004+skip-unchanged-styles.patch](react-native-keyboard-controller+1.24.0+004+skip-unchanged-styles.patch)
@@ -44,6 +44,6 @@
     KeyboardAvoidingView's style depends on the keyboard's progress, so it was committed on every frame while the keyboard moved. On iOS, "translate-with-padding" changes only when the keyboard starts and stops, so those commits repeated the same values and took about 20% of the main thread's time while the keyboard moved. The patch reads the progress only for the behaviors that follow it.
     ```
   
-- Upstream PR/issue: -
-- E/App issue: -
+- Upstream PR/issue: Not filed yet, because the change is still being tested in the App. Remove this patch once an upstream fix is released.
+- E/App issue: https://github.com/Expensify/App/issues/111215
 - PR introducing patch: https://github.com/Expensify/App/pull/111105
