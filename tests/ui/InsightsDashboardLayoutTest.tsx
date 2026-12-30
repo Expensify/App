@@ -12,8 +12,9 @@ import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import * as insightsActions from '@libs/actions/Insights';
 import * as insightsDashboardSpans from '@libs/telemetry/insightsDashboardSpans';
 
+import type {InsightsChartWidgetProps} from '@pages/Insights/charts/InsightsChartWidget';
 import * as chartWidgetModule from '@pages/Insights/charts/InsightsChartWidget';
-import type {InsightsFilterControlsProps} from '@pages/Insights/controls/insightsControls';
+import type {InsightsPageControlsProps} from '@pages/Insights/controls/InsightsPageControls';
 import InsightsDashboard from '@pages/Insights/InsightsDashboard';
 import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
 import buildInsightsJsonQuery from '@pages/Insights/insightsQueries';
@@ -30,7 +31,7 @@ import type {OnyxKey} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {PortalProvider} from '@gorhom/portal';
-import React from 'react';
+import React, {useLayoutEffect, useState} from 'react';
 
 import createMock from '../utils/createMock';
 
@@ -43,7 +44,10 @@ jest.mock('@components/ScrollView', () => jest.requireActual<{ScrollView: React.
 let mockShouldUseFlatNavigationBar = false;
 let mockShouldUseChipControls = false;
 let mockTopBarLabel: string | undefined;
-let mockPageControlsProps: InsightsFilterControlsProps | undefined;
+let mockPageControlsProps: InsightsPageControlsProps | undefined;
+const mockExportDisabledStates: Array<boolean | undefined> = [];
+const mockRenderChart = jest.fn<void, [props: InsightsChartWidgetProps, isPending: boolean]>();
+const mockMountChart = jest.fn<void, [graphKey: string]>();
 jest.mock('@components/Navigation/FlatNavigationBar/useShouldUseFlatNavigationBar', () => ({__esModule: true, default: () => mockShouldUseFlatNavigationBar}));
 jest.mock('@components/Navigation/TopBar', () => ({breadcrumbLabel}: {breadcrumbLabel: string}) => {
     mockTopBarLabel = breadcrumbLabel;
@@ -70,9 +74,27 @@ jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof NativeNavigation>('@react-navigation/native'),
     useIsFocused: () => true,
 }));
-jest.mock('@pages/Insights/charts/InsightsChartWidget', () => ({__esModule: true, default: () => <MockText>Chart</MockText>}));
-jest.mock('@pages/Insights/controls/InsightsPageControls', () => (props: InsightsFilterControlsProps) => {
+jest.mock('@pages/Insights/charts/InsightsChartWidget', () => {
+    const {Children, isValidElement, useEffect} = jest.requireActual<typeof React>('react');
+    function MockPendingPlot() {
+        return null;
+    }
+    function MockChartWidget(props: InsightsChartWidgetProps) {
+        const {graphKey} = props.chart;
+        mockRenderChart(
+            props,
+            Children.toArray(props.children).some((child) => isValidElement(child) && child.type === MockPendingPlot),
+        );
+        useEffect(() => {
+            mockMountChart(graphKey);
+        }, [graphKey]);
+        return <MockText>Chart</MockText>;
+    }
+    return {__esModule: true, default: Object.assign(MockChartWidget, {Controls: () => null, PendingPlot: MockPendingPlot})};
+});
+jest.mock('@pages/Insights/controls/InsightsPageControls', () => (props: InsightsPageControlsProps) => {
     mockPageControlsProps = props;
+    mockExportDisabledStates.push(props.isExportDisabled);
     return <MockText>Page controls</MockText>;
 });
 jest.mock('@pages/Insights/controls/InsightsFlatNavControls', () => () => <MockText>Flat nav controls</MockText>);
@@ -385,6 +407,119 @@ describe('Insights Spend headline cache', () => {
 
         // Then the current total remains without a comparison against those rows
         expect(getHeadline()?.headlineSummary).toEqual({current: levelTwoSummary.current});
+    });
+});
+
+describe('Insights dashboard chart build', () => {
+    const expenseGroup = `${CONST.SEARCH.GROUP_PREFIX}january` as const;
+    const cachedSnapshot = createMock<SearchResults>({data: {[expenseGroup]: {total: 20000, count: 3}}});
+
+    function mockChartSnapshot(snapshot: SearchResults) {
+        mockOnyxValues = (key) => (key === ONYXKEYS.COLLECTION.POLICY ? {} : undefined);
+        jest.spyOn(useMultipleSnapshotsModule, 'default').mockImplementation((hashes) => Object.fromEntries(hashes.map((hash) => [hash, snapshot])));
+    }
+
+    beforeEach(() => {
+        mockRenderChart.mockClear();
+        mockMountChart.mockClear();
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        mockOnyxValues = () => undefined;
+        mockPageControlsProps = undefined;
+    });
+
+    it('renders a newly opened dashboard with pending charts first, and builds them in a later render', () => {
+        // Given an open Spend dashboard whose charts are built
+        mockLayout(false, false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        mockChartSnapshot(cachedSnapshot);
+        const {rerender} = render(getDashboard());
+        const getPendingStates = (dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>) =>
+            mockRenderChart.mock.calls.filter(([props]) => props.isHeadline && props.dashboardID === dashboardID).map(([, isPending]) => isPending);
+        expect(getPendingStates(CONST.INSIGHTS.DASHBOARD.SPEND)).toEqual([true, false]);
+
+        // When the user switches to Efficiency
+        rerender(getDashboard(CONST.INSIGHTS.DASHBOARD.EFFICIENCY));
+
+        // Then its charts wait for a second render, so the tab changes before they are built
+        expect(getPendingStates(CONST.INSIGHTS.DASHBOARD.EFFICIENCY)).toEqual([true, false]);
+    });
+
+    it('defers the charts again when the user goes back to a dashboard before the other one builds its charts', () => {
+        // Given an open Spend dashboard whose charts are built, in a wrapper that goes back to Spend as soon as Efficiency shows.
+        // Its layout effect runs before React starts the deferred render, like a second tap that comes before Efficiency's charts are built.
+        mockLayout(false, false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        mockChartSnapshot(cachedSnapshot);
+        function QuickSwitchDashboard({dashboardID}: {dashboardID: ValueOf<typeof CONST.INSIGHTS.DASHBOARD>}) {
+            const [hasGoneBack, setHasGoneBack] = useState(false);
+            useLayoutEffect(() => {
+                if (dashboardID !== CONST.INSIGHTS.DASHBOARD.EFFICIENCY) {
+                    return;
+                }
+                setHasGoneBack(true);
+            }, [dashboardID]);
+            return getDashboard(hasGoneBack ? CONST.INSIGHTS.DASHBOARD.SPEND : dashboardID);
+        }
+        const {rerender} = render(<QuickSwitchDashboard dashboardID={CONST.INSIGHTS.DASHBOARD.SPEND} />);
+        mockRenderChart.mockClear();
+
+        // When the user switches to Efficiency and straight back to Spend
+        rerender(<QuickSwitchDashboard dashboardID={CONST.INSIGHTS.DASHBOARD.EFFICIENCY} />);
+
+        // Then Spend's charts wait for a second render, because its cards were removed and building them all at once would hold up the tab
+        const headlineRenders = mockRenderChart.mock.calls.filter(([props]) => props.isHeadline).map(([props, isPending]) => [props.dashboardID, isPending]);
+        expect(headlineRenders).toEqual([
+            [CONST.INSIGHTS.DASHBOARD.EFFICIENCY, true],
+            [CONST.INSIGHTS.DASHBOARD.SPEND, true],
+            [CONST.INSIGHTS.DASHBOARD.SPEND, false],
+        ]);
+    });
+
+    it('shows a chart with no cached expenses right away', () => {
+        // Given a cached result with no expenses
+        mockLayout(false, false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        const emptySnapshot = createMock<SearchResults>({data: {}});
+        mockChartSnapshot(emptySnapshot);
+
+        // When the dashboard opens
+        render(getDashboard());
+
+        // Then its card has no pending plot on the first render, so the user sees the empty state instead of a blank plot
+        expect(mockRenderChart.mock.calls.find(([props]) => props.isHeadline)).toEqual([expect.objectContaining({snapshot: emptySnapshot}), false]);
+    });
+
+    it('keeps the same cards when their charts are built', () => {
+        // Given cached expenses, so every card first shows without its chart
+        mockLayout(false, false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        mockChartSnapshot(cachedSnapshot);
+
+        // When the dashboard opens and then builds its charts
+        render(getDashboard());
+        expect(new Set(mockRenderChart.mock.calls.map(([, isPending]) => isPending))).toEqual(new Set([true, false]));
+
+        // Then each card mounted once, because a new card would close a menu the user opened in it and replay its fade
+        const mountedCharts = mockMountChart.mock.calls.map(([graphKey]) => graphKey);
+        expect(mountedCharts.length).toBeGreaterThan(0);
+        expect(new Set(mountedCharts).size).toBe(mountedCharts.length);
+    });
+
+    it('keeps the export disabled until the charts are built', () => {
+        // Given a Spend dashboard with everything loaded, so only the deferred build can hold the export back
+        mockLayout(false, false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        mockExportDisabledStates.length = 0;
+
+        // When the user opens it
+        render(getDashboard());
+
+        // Then the export starts disabled and is enabled after the build, because pending charts would export as blank plots
+        expect(mockExportDisabledStates.at(0)).toBe(true);
+        expect(mockExportDisabledStates.at(-1)).toBe(false);
     });
 });
 

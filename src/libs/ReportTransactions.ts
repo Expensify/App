@@ -2,12 +2,15 @@
  * Holds the Onyx-backed transactions of each report. This file never imports ReportUtils, so modules whose graph reaches
  * ReportUtils (like PolicyUtils/approvals) can use it without an import cycle.
  */
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction} from '@src/types/onyx';
+import type {Report, Transaction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+
+import {isIOUReport} from './ReportTypeAndStatus';
 
 let deprecatedReportsTransactions: Record<string, Transaction[]> = {};
 Onyx.connect({
@@ -62,4 +65,12 @@ function getAllSortedTransactions(iouReportID?: string): Array<OnyxEntry<Transac
     });
 }
 
-export {getReportTransactions, getAllSortedTransactions};
+function doesReportContainRequestsFromMultipleUsers(iouReport: OnyxEntry<Report>, shouldExcludeDeletedTransactions = false): boolean {
+    const transactions = getReportTransactions(iouReport?.reportID).filter(
+        (transaction) => !shouldExcludeDeletedTransactions || transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+    );
+
+    return isIOUReport(iouReport) && transactions.some((transaction) => (Number(transaction?.modifiedAmount) || transaction?.amount) <= 0);
+}
+
+export {getReportTransactions, getAllSortedTransactions, doesReportContainRequestsFromMultipleUsers};

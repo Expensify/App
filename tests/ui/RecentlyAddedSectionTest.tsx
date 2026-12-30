@@ -19,6 +19,8 @@ import type {Report, Transaction} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import type * as MockReanimatedModalModule from '../utils/mockReanimatedModal';
+
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -26,7 +28,14 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     getActiveRoute: jest.fn(() => ''),
     getActiveRouteWithoutParams: jest.fn(() => ''),
     isNavigationReady: jest.fn(() => Promise.resolve()),
+    isTopmostRouteModalScreen: jest.fn(() => false),
 }));
+
+// The menu runs its action after the modal hides, which the real modal never does in Jest
+jest.mock('@components/Modal/ReanimatedModal', () => {
+    const {default: MockReanimatedModal} = jest.requireActual<typeof MockReanimatedModalModule>('../utils/mockReanimatedModal');
+    return MockReanimatedModal;
+});
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 
@@ -554,10 +563,7 @@ describe('RecentlyAddedSection', () => {
             setWideLayout();
             const parentReportID = 'report_single_table';
             await act(async () => {
-                await Onyx.multiSet({
-                    [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
-                    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
-                });
+                await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.EXPENSE, transactionCount: 1});
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {
                     a1: {reportActionID: 'a1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, childReportID: 'thread_for_t1', originalMessage: {IOUTransactionID: 't1'}},
@@ -589,10 +595,7 @@ describe('RecentlyAddedSection', () => {
             const parentReportID = 'report_multi_table';
             const threadReportID = 'thread_for_t1';
             await act(async () => {
-                await Onyx.multiSet({
-                    [ONYXKEYS.BETAS]: [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW],
-                    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
-                });
+                await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {reportID: parentReportID, type: CONST.REPORT.TYPE.EXPENSE, transactionCount: 2});
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {
                     a1: {reportActionID: 'a1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, childReportID: threadReportID, originalMessage: {IOUTransactionID: 't1'}},
@@ -628,7 +631,7 @@ describe('RecentlyAddedSection', () => {
 
             const seededIDs = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
@@ -637,7 +640,7 @@ describe('RecentlyAddedSection', () => {
             });
             const seededDescriptors = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
@@ -669,7 +672,7 @@ describe('RecentlyAddedSection', () => {
 
             const seededIDs = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
@@ -678,7 +681,7 @@ describe('RecentlyAddedSection', () => {
             });
             const seededDescriptors = await new Promise((resolve) => {
                 const connection = Onyx.connect({
-                    key: ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
+                    key: ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS,
                     callback: (value) => {
                         connection.unsubscribe();
                         resolve(value);
