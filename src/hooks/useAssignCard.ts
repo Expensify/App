@@ -1,3 +1,5 @@
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+
 import {importPlaidAccounts} from '@libs/actions/Plaid';
 import {getCompanyCardFeed, getCompanyFeeds, getDefaultCardName, getPlaidCountryForFeed, getPlaidInstitutionId, isCSVUploadFeed, isCustomFeed, isSelectedFeedExpired} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -115,6 +117,7 @@ type UseInitialAssignCardStepProps = {
 
 function useInitialAssignCardStep({policyID, selectedFeed}: UseInitialAssignCardStepProps) {
     const {isOffline} = useNetwork();
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
 
     const policy = usePolicy(policyID);
     const {currencyList} = useCurrencyListState();
@@ -154,8 +157,8 @@ function useInitialAssignCardStep({policyID, selectedFeed}: UseInitialAssignCard
             cardToAssign.startDate = '';
         }
 
-        // Refetch plaid card list.
-        if (!isFeedExpired && plaidAccessToken && !hasImportedPlaidAccounts.current) {
+        // Refetch plaid card list. The server refuses this for Limited copilots because it updates the feed settings, so they assign from the stored list.
+        if (!isDelegateAccessRestricted && !isFeedExpired && plaidAccessToken && !hasImportedPlaidAccounts.current) {
             const country = feedData?.country ?? '';
             importPlaidAccounts('', selectedFeed, '', country, getDomainNameForPolicy(policyID), '', plaidAccessToken);
             hasImportedPlaidAccounts.current = true;
