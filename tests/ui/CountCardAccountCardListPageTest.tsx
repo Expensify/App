@@ -43,7 +43,6 @@ jest.mock('@components/Text', () => () => null);
 jest.mock('@components/MenuItem/presets/MenuItemField', () => jest.fn(() => null));
 jest.mock('@pages/workspace/withPolicyConnections', () => (WrappedComponent: React.ComponentType<{policy: Policy}>) => (props: Record<string, unknown>) => (
     <WrappedComponent
-        // eslint-disable-next-line react/jsx-props-no-spreading -- The mock forwards the route the test renders the page with
         {...props}
         policy={mockPolicy}
     />
