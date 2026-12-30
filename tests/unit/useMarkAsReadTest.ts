@@ -982,6 +982,30 @@ describe('useMarkAsRead', () => {
             expect(readNewestAction).not.toHaveBeenCalled();
         });
 
+        it('does not finish the held read after the same comment was marked as unread again in another tab', () => {
+            // Given an unread report opened from stored data, with its end out of view
+            const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true});
+            rerender({shouldWaitForFirstLoad: true, isScrolledToEnd: false});
+
+            // And the first load finished while the user was in another window
+            mockHasFocus = false;
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false});
+
+            // When the report is read there and the same comment is marked as unread again, which ends at the same read time
+            mockIsUnread = false;
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false, report: {...REPORT, lastReadTime: '2023-01-02 09:00:00.000'}});
+            mockIsUnread = true;
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false});
+
+            // And the user comes back
+            mockHasFocus = true;
+            act(() => mockTriggerAppFocus?.());
+            rerender({shouldWaitForFirstLoad: false, isScrolledToEnd: false});
+
+            // Then the report stays unread, because that is what the user chose
+            expect(readNewestAction).not.toHaveBeenCalled();
+        });
+
         it('does not finish the held read when the report was read later on another device', () => {
             // Given an unread report opened from stored data, with its end out of view
             const {rerender} = renderBeforeFirstLoad({shouldWaitForFirstLoad: true});
