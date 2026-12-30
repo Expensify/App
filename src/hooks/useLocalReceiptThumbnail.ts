@@ -91,8 +91,10 @@ function useLocalReceiptThumbnail(sourceUri: string | undefined, isLocalFile: bo
                 if (uri) {
                     thumbnailCache.set(sourceUri, uri);
                 }
+                // A job is skipped when another row already made the thumbnail. The render may not read the cache again, so keep it in state.
+                const thumbnail = uri ?? thumbnailCache.get(sourceUri);
                 startTransition(() => {
-                    setAsyncResult({source: sourceUri, uri: uri ?? undefined, done: true});
+                    setAsyncResult({source: sourceUri, uri: thumbnail, done: true});
                 });
             })
             .catch(() => {
