@@ -17,6 +17,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import type {ReportAction} from '@src/types/onyx';
 
+import flightBookingCardSamples from '../data/FlightBookingCardSamples';
 import {translateLocal} from '../utils/TestHelper';
 
 function buildFlight(overrides: Record<string, unknown> = {}) {
@@ -234,6 +235,15 @@ describe('FlightBookingCardUtils', () => {
             expect(parseFlightBookingCard(checkout)).toEqual(checkout);
         });
 
+        it('accepts a payment card without a name', () => {
+            // Given a checkout whose card has no nickname at the travel provider
+            const checkout = buildCheckout({card: {network: 'MasterCard', lastFour: '4444', isCompanyCard: false}});
+
+            // When it is parsed
+            // Then it is still a card, since the network and last four are enough to name the card
+            expect(parseFlightBookingCard(checkout)).toEqual(checkout);
+        });
+
         it('accepts a zero total and empty rule text', () => {
             // Given a fare with a zero total and rules the airline did not state
             const results = buildResults({itineraries: [{option: 1, flights: [buildFlight()], stops: 0, duration: 'PT2H', fares: [buildFare({total: 0, refund: '', change: ''})]}]});
@@ -241,6 +251,15 @@ describe('FlightBookingCardUtils', () => {
             // When it is parsed
             // Then it is still a card, since both values are valid
             expect(parseFlightBookingCard(results)).toBeDefined();
+        });
+    });
+
+    describe('Auth sample cards', () => {
+        it.each(Object.entries(flightBookingCardSamples))('accepts the %s card Auth sends', (_, sample) => {
+            // Given a card exactly as Auth's own tests build it
+            // When it is parsed
+            // Then every field is accepted and kept, so real cards always show
+            expect(parseFlightBookingCard(sample)).toEqual(sample);
         });
     });
 

@@ -265,6 +265,15 @@ describe('FlightBookingMessage', () => {
         expect(screen.queryByText('Taxes')).not.toBeOnTheScreen();
     });
 
+    it('names a payment card without a nickname by its network', async () => {
+        // Given a checkout paid with a card that has no nickname
+        renderMessage(buildAction({...checkoutCard, card: {network: 'MasterCard', lastFour: '4444', isCompanyCard: false}}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the card still shows and names the card by its network and last four
+        expect(screen.getByText('MasterCard ending in 4444')).toBeOnTheScreen();
+    });
+
     it('sends exactly one yes when Book is pressed twice', async () => {
         // Given a checkout card on the newest message
         renderMessage(buildAction(checkoutCard));
