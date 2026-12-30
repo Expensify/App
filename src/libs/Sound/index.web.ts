@@ -3,80 +3,133 @@ import Log from '@libs/Log';
 import type {AudioPlayer} from 'expo-audio';
 import type {ValueOf} from 'type-fest';
 
-import {clearPreloadedSource, createAudioPlayer} from 'expo-audio';
+import {clearPreloadedSource, createAudioPlayer, getPreloadedSources} from 'expo-audio';
 
 import {getIsMuted, SOUNDS, withMinimalExecutionTime} from './BaseSound';
 
-// One loaded player per sound. Chromium doesn't load the first audio of a page while its tab is hidden, so it has to be ready before the user leaves the tab.
-const readyPlayers = new Map<ValueOf<typeof SOUNDS>, AudioPlayer>();
+type SoundFile = ValueOf<typeof SOUNDS>;
 
-function getSoundPath(soundFile: ValueOf<typeof SOUNDS>) {
+/**
+ * One loaded player per sound, used again for every play. Chromium doesn't load the first audio of a page while its tab is hidden, so it has to be ready before the user leaves the tab.
+ * Safari on iPhones only plays a sound outside a tap, like the one for a received message, when the same audio element was already played during a tap.
+ */
+const players = new Map<SoundFile, AudioPlayer>();
+
+// Sounds whose player hasn't been played during a tap yet
+const lockedSounds = new Set<SoundFile>();
+
+function getSoundPath(soundFile: SoundFile) {
     return `/sounds/${soundFile}.mp3`;
 }
 
-function createPlayer(soundFile: ValueOf<typeof SOUNDS>) {
-    // Our Content-Security-Policy doesn't let audio elements load a file by its path. With downloadFirst they get a downloaded copy instead, which is shared by all players of the sound.
-    return createAudioPlayer(getSoundPath(soundFile), {downloadFirst: true});
+function loadPlayer(soundFile: SoundFile) {
+    // Our Content-Security-Policy doesn't let audio elements load a file by its path. With downloadFirst they get a downloaded copy instead.
+    const player = createAudioPlayer(getSoundPath(soundFile), {downloadFirst: true});
+    players.set(soundFile, player);
+    lockedSounds.add(soundFile);
+    return player;
+}
+
+function isAudibleVideoPlaying() {
+    return Array.from(document.querySelectorAll('video')).some((video) => !video.paused && !video.muted);
 }
 
 /**
  * By default iPhones treat an audio element as music, so it stops the user's own music and ignores the silent switch.
- * The transient type marks our sounds as short notification sounds. It applies to the whole page, so it's not set while a video is playing.
+ * The transient type marks our sounds as short notification sounds. It applies to the whole page, so it's not set while the user is listening to a video.
  */
 function markAsNotificationSound() {
-    if (!navigator.audioSession) {
-        return;
-    }
-    const isVideoPlaying = Array.from(document.querySelectorAll('video')).some((video) => !video.paused);
-    if (isVideoPlaying) {
+    if (!navigator.audioSession || isAudibleVideoPlaying()) {
         return;
     }
     navigator.audioSession.type = 'transient';
 }
 
 function resetAudioSessionType() {
-    if (!navigator.audioSession) {
+    if (!navigator.audioSession || !isAudibleVideoPlaying()) {
         return;
     }
     navigator.audioSession.type = 'auto';
 }
 
-function playSound(soundFile: ValueOf<typeof SOUNDS>) {
+/** Plays every player for a moment without sound during a click, so that Safari lets them play later without one. */
+function unlockPlayers() {
+    // Only Safari has an audio session. Other browsers let every sound play after the first click, so they don't need this.
+    if (!navigator.audioSession || lockedSounds.size === 0) {
+        return;
+    }
+
+    // It's typed as a promise because it is one on native, but on web it returns the list right away. Waiting for a promise here could end the click.
+    const downloadedSounds: unknown = getPreloadedSources();
+    if (!Array.isArray(downloadedSounds)) {
+        return;
+    }
+
+    // Without this the first click could already stop the user's own music
+    markAsNotificationSound();
+    for (const soundFile of lockedSounds) {
+        const player = players.get(soundFile);
+
+        // The player gets a new audio element when its download finishes, so unlocking it earlier has no effect.
+        if (!player || player.playing || !downloadedSounds.includes(getSoundPath(soundFile))) {
+            continue;
+        }
+
+        player.muted = true;
+        player.play();
+        player.pause();
+        player.muted = false;
+        lockedSounds.delete(soundFile);
+    }
+}
+
+function playSound(soundFile: SoundFile) {
     if (getIsMuted()) {
         return;
     }
 
-    const player = readyPlayers.get(soundFile) ?? createPlayer(soundFile);
-    readyPlayers.delete(soundFile);
-
+    const player = players.get(soundFile) ?? loadPlayer(soundFile);
     const subscription = player.addListener('playbackStatusUpdate', (status) => {
+        // A sound played during its download only starts when the download finishes, and the user may have muted sounds in the meantime
+        if (status.playing && getIsMuted()) {
+            subscription.remove();
+            player.pause();
+            player.seekTo(0);
+            return;
+        }
+
         if (!status.didJustFinish && !status.error) {
             return;
         }
 
         subscription.remove();
-        player.remove();
+        if (!status.error || players.get(soundFile) !== player) {
+            return;
+        }
 
         // Browsers refuse to play sounds until the user interacts with the page, so an error here is expected. It can also mean the file is broken, so the next player downloads it again.
-        if (status.error) {
-            Log.info('[sound] Play error:', false, {message: status.error});
-            clearPreloadedSource(getSoundPath(soundFile));
-        }
-
-        if (!readyPlayers.has(soundFile)) {
-            readyPlayers.set(soundFile, createPlayer(soundFile));
-        }
+        Log.info('[sound] Play error:', false, {message: status.error});
+        player.remove();
+        clearPreloadedSource(getSoundPath(soundFile));
+        loadPlayer(soundFile);
     });
+
     markAsNotificationSound();
+    if (player.playing) {
+        player.seekTo(0);
+    }
     player.play();
 }
 
 for (const soundFile of Object.values(SOUNDS)) {
-    readyPlayers.set(soundFile, createPlayer(soundFile));
+    loadPlayer(soundFile);
 }
 
-// Videos should still be heard when the silent switch is on. Our own sounds don't end up here because their audio elements are not in the document.
+document.addEventListener('click', unlockPlayers, {capture: true});
+
+// Videos should still be heard when the silent switch is on. They often start muted, so this also has to run when the user turns their sound on.
 document.addEventListener('play', resetAudioSessionType, {capture: true});
+document.addEventListener('volumechange', resetAudioSessionType, {capture: true});
 
 export {SOUNDS};
 export default withMinimalExecutionTime(playSound, 300);
