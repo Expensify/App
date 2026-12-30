@@ -9116,6 +9116,28 @@ describe('ReportUtils', () => {
             expect(canAdminEdit).toBe(false);
         });
 
+        it('should let the cardholder edit a field of an unreported managed card expense whose action another member added', async () => {
+            // Given an unreported managed card expense on the viewer's card, with an action that another member added
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98108, true);
+            const cardTransaction = {...transaction, cardID: 123};
+            const cardList = {123: createRandomExpensifyCard(123)};
+
+            // When checking whether the viewer can change the description of the expense
+            const canCardholderEdit = canEditFieldOfMoneyRequest({
+                rules: undefined,
+                reportAction: trackExpenseAction,
+                fieldToEdit: CONST.EDIT_REQUEST_FIELD.DESCRIPTION,
+                transaction: cardTransaction,
+                report: selfDMReport,
+                policy: workspace,
+                reportNameValuePairs: undefined,
+                cardList,
+            });
+
+            // Then editing is offered, because the field check passes the card list on and the viewer is the cardholder
+            expect(canCardholderEdit).toBe(true);
+        });
+
         it('should let a card admin move an unreported managed card expense of another member to a report', async () => {
             // Given an unreported managed card expense with a track action in another member's self DM, and a viewer who is an admin of the card's workspace
             const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98102, true);
