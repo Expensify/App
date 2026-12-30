@@ -91,6 +91,7 @@ function WorkspaceMemberTravelSettingPage({policy, route}: WorkspaceMemberTravel
                         shouldUpdateFocusedIndex
                         alternateNumberOfSupportedLines={2}
                         disableKeyboardShortcuts
+                        addBottomSafeAreaPadding
                     />
                 </View>
             </ScreenWrapper>

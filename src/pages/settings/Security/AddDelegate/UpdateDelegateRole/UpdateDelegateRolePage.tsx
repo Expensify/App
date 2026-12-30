@@ -85,7 +85,7 @@ function UpdateDelegateRolePageContent({route}: UpdateDelegateRolePageProps) {
 
     return (
         <ScreenWrapper
-            includeSafeAreaPaddingBottom={false}
+            enableEdgeToEdgeBottomSafeAreaPadding
             testID="UpdateDelegateRolePage"
         >
             <DelegateNoAccessWrapper accessDeniedVariants={[CONST.DELEGATE.DENIED_ACCESS_VARIANTS.DELEGATE]}>
@@ -99,6 +99,7 @@ function UpdateDelegateRolePageContent({route}: UpdateDelegateRolePageProps) {
                     confirmButtonOptions={draft.confirmButtonOptions}
                     data={draft.data}
                     ListItem={SingleSelectListItem}
+                    addBottomSafeAreaPadding
                 />
             </DelegateNoAccessWrapper>
         </ScreenWrapper>

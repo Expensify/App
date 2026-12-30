@@ -63,6 +63,7 @@ function useWorkspaceMemberRolePickerPopover({policy, selectedRole, allowedRoles
 
     const availableRoleItems = getAssignableWorkspaceMemberRoleItems(translate, selectedRole, policy, currentUserLogin, allowedRoles);
     // Padding sits outside the list, matching Spend tag / GroupBy, so it is not clipped into a scrollbar.
+    // The popover adds the top padding, the gap above Save, the Save button and the footer's bottom padding.
     const listHeight = styles.getSelectionListPopoverHeight({
         itemCount: availableRoleItems.length || 1,
         itemHeight: variables.optionRowHeight,
@@ -71,7 +72,7 @@ function useWorkspaceMemberRolePickerPopover({policy, selectedRole, allowedRoles
         hasButton: true,
     }).height;
     const popoverHeight = Math.min(
-        listHeight + variables.componentSizeLarge + styles.pb5.paddingBottom + styles.pt4.paddingTop + styles.pb4.paddingBottom,
+        styles.pt4.paddingTop + listHeight + styles.mt4.marginTop + variables.componentSizeLarge + styles.pb5.paddingBottom,
         styles.getPopoverMaxHeight(windowHeight, isInLandscapeMode).maxHeight,
     );
 
@@ -95,7 +96,7 @@ function RoleSelection({items, onSelected, onClose}: RoleSelectionProps) {
             data={draft.data}
             ListItem={SingleSelectListItem}
             onSelectRow={draft.selectRow}
-            confirmButtonOptions={draft.confirmButtonOptions}
+            confirmButtonOptions={{...draft.confirmButtonOptions, style: styles.mt4}}
             initiallyFocusedItemKey={items.find((item) => item.isSelected)?.keyForList}
             style={{contentContainerStyle: [styles.pb0]}}
         />
@@ -141,7 +142,7 @@ function WorkspaceMemberRolePickerModal({
             shouldDisplayBelowModals
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <View style={[StyleUtils.getHeight(resolvedHeight), styles.flexColumn, styles.pv4]}>
+            <View style={[StyleUtils.getHeight(resolvedHeight), styles.flexColumn, styles.pt4]}>
                 {isVisible && (
                     <RoleSelection
                         items={availableRoleItems}
