@@ -909,9 +909,13 @@ describe('ReportActionsUtils', () => {
             expect(result).toBeUndefined();
         });
 
-        it.each([CONST.REPORT.TYPE.IOU, CONST.REPORT.TYPE.EXPENSE])('should return undefined for a %s report shown in the single-expense table view', (type) => {
+        it.each([
+            {type: CONST.REPORT.TYPE.IOU, transactionCount: undefined},
+            {type: CONST.REPORT.TYPE.EXPENSE, transactionCount: undefined},
+            {type: CONST.REPORT.TYPE.BILL, transactionCount: 1},
+        ])('should return undefined for a $type report shown in the single-expense table view', ({type, transactionCount}) => {
             // Given a report with one expense, which the user shows as a table
-            const report = {...mockedReports[IOUReportID], type};
+            const report = {...mockedReports[IOUReportID], type, transactionCount};
 
             // When we look for the thread the report shows inside itself
             const result = getOneTransactionThreadReportID(report, mockedReports[mockChatReportID], [linkedCreateAction], false, [IOUTransactionID], true);

@@ -2842,21 +2842,12 @@ function getTransactionThreadReportIDFromAction(reportAction: ReportAction<'IOU'
 }
 
 /**
- * Whether the single-expense table view can show a report that holds one expense, given that expense's IOU action. It
- * matches canUseSingleExpenseTableView, which needs the report's transactions: invoices and sent-money reports keep the
- * expense inline. Moving a sent-money report to a workspace turns it into an expense report but keeps its pay action,
- * so only an IOU report counts as one.
- */
-function canOneTransactionReportUseTableView(report: OnyxEntry<Pick<Report, 'type'>>, oneTransactionReportAction: ReportAction<'IOU'>): boolean {
-    return report?.type !== CONST.REPORT.TYPE.INVOICE && !(report?.type === CONST.REPORT.TYPE.IOU && isSentMoneyReportAction(oneTransactionReportAction));
-}
-
-/**
  * Gets the reportID for the transaction thread associated with a report by iterating over the reportActions and identifying the IOU report actions.
  * Returns a reportID if there is exactly one transaction thread for the report, and undefined otherwise.
  *
  * Pass `shouldUseSingleExpenseTableView` where the thread counts as part of its report (its LHN row, unread state and
- * parent link). The table view shows that expense as a row and its thread as a page of its own, so it returns undefined then.
+ * parent link). The table view shows that expense as a row and its thread as a page of its own, so it returns undefined
+ * then for the reports canUseSingleExpenseTableView accepts, which needs the transactions this function doesn't have.
  */
 function getOneTransactionThreadReportID(
     report: Parameters<typeof getOneTransactionThreadReportAction>[0],
@@ -2866,8 +2857,16 @@ function getOneTransactionThreadReportID(
     reportTransactionIDs?: string[],
     shouldUseSingleExpenseTableView = false,
 ): string | undefined {
+    // The table view shows the only expense of an expense report or a bill as a row, whatever the actions are, so skip scanning them
+    if (shouldUseSingleExpenseTableView && (report?.type === CONST.REPORT.TYPE.EXPENSE || report?.type === CONST.REPORT.TYPE.BILL)) {
+        return undefined;
+    }
+
     const oneTransactionReportAction = getOneTransactionThreadReportAction(report, chatReport, reportActions, isOffline, reportTransactionIDs);
-    if (oneTransactionReportAction && shouldUseSingleExpenseTableView && canOneTransactionReportUseTableView(report, oneTransactionReportAction)) {
+
+    // Invoices keep the expense inline, and so do IOU reports of sent money. Moving a sent-money report to a workspace
+    // turns it into an expense report but keeps its pay action, so only an IOU report counts as one.
+    if (oneTransactionReportAction && shouldUseSingleExpenseTableView && report?.type === CONST.REPORT.TYPE.IOU && !isSentMoneyReportAction(oneTransactionReportAction)) {
         return undefined;
     }
     return getTransactionThreadReportIDFromAction(oneTransactionReportAction);
