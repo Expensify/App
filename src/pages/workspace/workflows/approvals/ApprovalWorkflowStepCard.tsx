@@ -220,7 +220,7 @@ function ApprovalWorkflowStepCard({approvalWorkflow, stepIndex, isAdvancedMode, 
                     isError
                     shouldShowRedDotIndicator
                     shouldRenderMessageAsHTML
-                    style={[styles.alignItemsStart, styles.mt0, styles.mb0]}
+                    style={[styles.mt0, styles.mb0]}
                 />
             )}
             {children}
