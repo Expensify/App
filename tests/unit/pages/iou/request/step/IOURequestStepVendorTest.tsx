@@ -102,6 +102,7 @@ jest.mock('@hooks/usePolicyForTransaction', () => ({
 jest.mock('@libs/PolicyUtils', () => ({
     canCreatePolicyVendor: () => !!mockState.canCreateVendor,
     findVendorByName: () => undefined,
+    getVendorCreationIntegrationName: () => 'QuickBooks Online',
     hasVendorFeature: () => true,
     getVendorEmptyState: () => ({title: '', subtitle: ''}),
     sortVendors: (vendors: Array<{name: string}>) => [...vendors].sort((a, b) => a.name.localeCompare(b.name)),

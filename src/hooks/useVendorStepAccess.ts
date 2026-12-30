@@ -1,8 +1,6 @@
-import {canCreatePolicyVendor, hasVendorFeature} from '@libs/PolicyUtils';
+import {canCreatePolicyVendor, getVendorCreationIntegrationName, hasVendorFeature} from '@libs/PolicyUtils';
 import {isSelfDM} from '@libs/ReportUtils';
 import {isExpenseUnreported} from '@libs/TransactionUtils';
-
-import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
 
 import CONST from '@src/CONST';
 import type {IOUAction, IOUType} from '@src/CONST';
@@ -40,7 +38,7 @@ function useVendorStepAccess({action, iouType, reportActionID, report, parentRep
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
     const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
-    const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
+    const integrationName = getVendorCreationIntegrationName(policy, translate);
 
     // Vendor is scoped to non-reimbursable workspace expenses. Block reimbursable, invoice, or self-DM tracked expenses.
     const isReimbursable = !!transaction?.reimbursable;

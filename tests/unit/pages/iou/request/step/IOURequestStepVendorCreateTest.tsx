@@ -78,6 +78,7 @@ jest.mock('@hooks/usePolicyForTransaction', () => ({
 }));
 jest.mock('@libs/PolicyUtils', () => ({
     canCreatePolicyVendor: () => mockState.canCreateVendor,
+    getVendorCreationIntegrationName: () => 'QuickBooks Online',
     hasVendorFeature: () => true,
 }));
 jest.mock('@libs/actions/Policy/Vendor', () => ({
