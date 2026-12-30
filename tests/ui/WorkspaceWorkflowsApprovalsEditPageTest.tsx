@@ -69,12 +69,13 @@ jest.mock('@hooks/useResponsiveLayout', () => {
 });
 
 // The members list renders in place of its measured container, which never lays out under Jest
-jest.mock(
-    '@components/AnchoredSelectionListPopover',
-    () =>
-        ({isVisible, children}: {isVisible: boolean; children: React.ReactNode}) =>
-            isVisible ? children : null,
-);
+let mockCloseMembersList: (() => void) | undefined;
+// Turned on by a test that looks at the list while it animates out, when the container still shows it
+let mockShouldKeepMembersListOnClose = false;
+jest.mock('@components/AnchoredSelectionListPopover', () => ({isVisible, onClose, children}: {isVisible: boolean; onClose: () => void; children: React.ReactNode}) => {
+    mockCloseMembersList = onClose;
+    return isVisible || mockShouldKeepMembersListOnClose ? children : null;
+});
 
 jest.mock('@hooks/useConfirmModal', () => ({
     __esModule: true,
@@ -935,6 +936,45 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         // Then Alice joins the workflow
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email).sort()).toEqual([ALICE_EMAIL, BOB_EMAIL]);
         closeSpy.mockRestore();
+    });
+
+    it('keeps showing what the admin picked while the members list closes', async () => {
+        // Given Bob's workflow open in the editor, with a members list that stays on screen as it animates out, and its close held
+        mockShouldKeepMembersListOnClose = true;
+        let finishClosing: (() => void | Promise<void>) | undefined;
+        const closeSpy = jest.spyOn(ModalActions, 'close').mockImplementation((onModalCloseCallback) => {
+            finishClosing = onModalCloseCallback;
+            mockCloseMembersList?.();
+        });
+        renderEditPage({...mockRoute, params: {policyID: POLICY_ID, firstApproverEmail: CAROL_EMAIL}});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: new RegExp(`^${translateLocal('workflowsApprovalPanel.workflowAppliesTo')}`)}), {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the admin swaps Bob for Alice and applies
+        fireEvent.press(screen.getAllByText(ALICE_EMAIL).at(0) ?? screen.getByText(ALICE_EMAIL));
+        fireEvent.press(screen.getAllByText(BOB_EMAIL).at(-1) ?? screen.getByText(BOB_EMAIL));
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByText(translateLocal('common.apply')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the closing list still shows that choice, since the workflow only changes once the list is gone
+        // Some of the nodes under a row's label carry no checked state
+        const checkedStates = (email: string) =>
+            new Set(
+                screen
+                    .getAllByLabelText(email)
+                    .map((row) => (row.props.accessibilityState as {checked?: boolean} | undefined)?.checked)
+                    .filter((checked) => checked !== undefined),
+            );
+        expect(checkedStates(ALICE_EMAIL)).toEqual(new Set([true]));
+        expect(checkedStates(BOB_EMAIL)).toEqual(new Set([false]));
+
+        await act(async () => {
+            await finishClosing?.();
+        });
+        closeSpy.mockRestore();
+        mockShouldKeepMembersListOnClose = false;
     });
 
     it('announces circular-reference errors without reading HTML formatting aloud', async () => {

@@ -67,15 +67,18 @@ function ApprovalWorkflowMembersDropdown({approvalWorkflow, policy, isVisible, o
 
     const selectedEmails = new Set(approvalWorkflow.members.map((member) => member.email));
 
-    // The list stays mounted while closed, so picks dismissed without Apply are dropped each time it opens or closes
+    // The list stays mounted while closed, so picks dismissed without Apply are dropped when it next opens. Dropping them as it
+    // closes would show the old selection while it animates out, since Apply saves only once the list is gone.
     const [pickedEmails, setPickedEmails] = useState<Set<string>>();
     // People picked from a search who aren't members yet, kept on the list once the search changes
     const [pickedInvitees, setPickedInvitees] = useState<MemberListItem[]>([]);
     const [wasVisible, setWasVisible] = useState(isVisible);
     if (wasVisible !== isVisible) {
         setWasVisible(isVisible);
-        setPickedEmails(undefined);
-        setPickedInvitees([]);
+        if (isVisible) {
+            setPickedEmails(undefined);
+            setPickedInvitees([]);
+        }
     }
 
     const {
