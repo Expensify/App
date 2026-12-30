@@ -73,6 +73,8 @@ Choose how frequently expenses are submitted:
 
 If **Submissions** is disabled, expenses remain in the **Unreported** state until a member manually adds them to a report, and reports must be submitted manually. Use this configuration if you do not want expenses to be automatically added to reports.
 
+**Note:** Workspaces that Expensify creates when you choose **Track expenses for my business** or **Organize my personal spending** during onboarding start with **Workflows** disabled. **Submissions** is already enabled with the frequency set to **Manually**, so expenses are added to a report for you. Select **Mark as done** to finish the report, or **Submit** if someone else is set up to approve it. You'll see these settings after you enable **Workflows**.
+
 ---
 
 ## How Payments work
@@ -92,6 +94,24 @@ Who can pay reports depends on whether a business bank account is connected:
 [Learn how to add a business bank account](/articles/new-expensify/wallet-and-payments/Connect-a-Business-Bank-Account).
 
 [Learn how to pay expenses](/articles/new-expensify/wallet-and-payments/Pay-Expenses).
+
+---
+
+## How to collect bank account details for reimbursement outside Expensify
+
+If you reimburse members through payroll or another payment system, enable **Collect bank account details** to gather their bank details in New Expensify. Collection-only accounts cannot be used for direct reimbursement through Expensify. Enabling collection does not send a payment.
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Workflows > Payments**.
+2. Enable **Collect bank account details**.
+3. Select **Business bank account countries**.
+4. Choose the countries where your business has bank accounts and can reimburse members locally.
+5. Select **Save**.
+
+These countries determine when members can provide local transfer details, where supported. Members provide international wire details if a workspace collecting their details cannot reimburse locally in their bank's country. This can happen even when you select the country here, if another collecting workspace does not include it. This setting does not expand Expensify's direct-reimbursement coverage or restrict which member countries can provide details. Countries associated with connected withdrawal accounts stay selected and cannot be removed.
+
+Members provide their own bank details; you do not enter their details on this page. Learn how members [provide bank details for reimbursement outside Expensify](/articles/new-expensify/wallet-and-payments/Connect-a-Personal-Bank-Account).
+
+You can configure collection and business bank account countries here without switching to Expensify Classic. The existing bank-detail export process is unchanged.
 
 ---
 

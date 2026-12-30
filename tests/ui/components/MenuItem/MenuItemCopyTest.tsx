@@ -69,11 +69,11 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
 jest.mock('@libs/getPlatform', () => jest.fn());
 
 jest.mock('@hooks/useCopyableTextRowPress', () => {
-    const actual = jest.requireActual<typeof CopyableTextRowPress>('../../../../src/hooks/useCopyableTextRowPress/index.ts');
+    const actual = jest.requireActual<typeof CopyableTextRowPress>('../../../../src/hooks/useCopyableTextRowPress/index.web.ts');
     return {...actual, __esModule: true, default: jest.fn(actual.default)};
 });
 
-const actualUseCopyableTextRowPress = jest.requireActual<typeof CopyableTextRowPress>('../../../../src/hooks/useCopyableTextRowPress/index.ts').default;
+const actualUseCopyableTextRowPress = jest.requireActual<typeof CopyableTextRowPress>('../../../../src/hooks/useCopyableTextRowPress/index.web.ts').default;
 const mockedUseCopyableTextRowPress = jest.mocked(useCopyableTextRowPress);
 const mockedGetPlatform = jest.mocked(getPlatform);
 const mockedHasHoverSupport = jest.mocked(hasHoverSupport);

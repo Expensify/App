@@ -11,11 +11,12 @@ import {openReportFromDeepLink} from './libs/actions/Link';
 import * as Report from './libs/actions/Report';
 import {hasAuthToken, isAnonymousUser} from './libs/actions/Session';
 import Log from './libs/Log';
+import isNativeAuthCallbackURL from './libs/Navigation/linkingConfig/isNativeAuthCallbackURL';
 import {getReportIDFromLink} from './libs/ReportUtils';
 import {endSpan} from './libs/telemetry/activeSpans';
 import {hasSecureLinkKey} from './libs/Url';
 import ONYXKEYS from './ONYXKEYS';
-import {guidedSetupAndTourStatusWithStoredFlagSelector} from './selectors/Onboarding';
+import {guidedSetupAndTourStatusSelector} from './selectors/Onboarding';
 import {isEmptyObject} from './types/utils/EmptyObject';
 
 type DeepLinkHandlerProps = {
@@ -42,8 +43,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    // The stored flag is passed on, so openReport keeps its own fallback when the NVP has no flag instead of skipping the guided setup
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     // Only Concierge's personal detail is needed to create the Concierge chat when a deep link points to a missing report.
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     // Read through a ref so a Concierge personal detail update (e.g. OpenApp loading it) does not re-run deep link handling.
@@ -86,10 +86,12 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                 timeoutId = setTimeout(() => resolve(null), CONST.TIMING.GET_INITIAL_URL_TIMEOUT);
             }),
         ])
-            .then((url) => {
+            .then((initialUrl) => {
                 if (cancelled) {
                     return;
                 }
+                // The auth session owns these URLs, and their query parameters must stay out of diagnostics.
+                const url = initialUrl && isNativeAuthCallbackURL(initialUrl) ? null : initialUrl;
 
                 // Use hasAuthToken() for the latest auth state at call time, since the isAuthenticated
                 // closure value may be stale on cold start (useOnyx reports 'loaded' before storage completes).
@@ -124,7 +126,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                         conciergeReportID,
                         introSelected,
                         guidedSetupAndTourStatus?.isSelfTourViewed,
-                        guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
+                        guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
                         session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                         reportNameValuePairsRef.current,
                         conciergePersonalDetailsRef.current,
@@ -149,6 +151,9 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
 
         // Open chat report from a deep link (only mobile native)
         linkingChangeListener.current = Linking.addEventListener('url', (state) => {
+            if (isNativeAuthCallbackURL(state.url)) {
+                return;
+            }
             if (conciergeReportID === undefined) {
                 Log.info('[Deep link] conciergeReportID is undefined when processing URL change', false, {url: state.url});
             }
@@ -172,7 +177,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                 conciergeReportID,
                 introSelected,
                 guidedSetupAndTourStatus?.isSelfTourViewed,
-                guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
+                guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
                 session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
                 reportNameValuePairsRef.current,
                 conciergePersonalDetailsRef.current,
@@ -230,7 +235,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
             hasReportActions: false,
             currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             isSelfTourViewed: guidedSetupAndTourStatus?.isSelfTourViewed,
-            hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
+            hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
         });
     }, [
         isLoadingApp,
@@ -240,7 +245,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
         conciergeChat,
         session?.accountID,
         guidedSetupAndTourStatus?.isSelfTourViewed,
-        guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
+        guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
     ]);
 
     return null;

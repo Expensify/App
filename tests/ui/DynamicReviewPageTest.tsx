@@ -8,7 +8,10 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useNetwork from '@hooks/useNetwork';
 
+import {openReport} from '@libs/actions/Report';
 import {getDuplicateTransactionDetails} from '@libs/actions/Transaction';
+import {CAROUSEL_SOURCE, getActiveTransactionIDs, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
@@ -21,10 +24,12 @@ import type {Report, Transaction} from '@src/types/onyx';
 
 import type {PressableProps, ViewProps} from 'react-native';
 
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, StackActions} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomTransaction from '../utils/collections/transaction';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -55,12 +60,18 @@ type MockDuplicateTransactionsListProps = {
     transactions: Transaction[];
     selectedTransactionID?: string;
     onSelectTransaction: (transactionID: string) => void;
+    onPreviewPressed: (reportID: string, transactionID: string | undefined) => Promise<void>;
 };
 
-// The tests only check which row is selected and which buttons show, so each row is a plain pressable
+jest.mock('@libs/actions/Report', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Report'),
+    openReport: jest.fn(),
+}));
+
+// The tests only check which row is selected or opened and which buttons show, so each row is a plain pressable that opens the expense on a long press
 jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
     const RN = jest.requireActual<{View: React.ComponentType<ViewProps>; Pressable: React.ComponentType<PressableProps>}>('react-native');
-    return ({transactions, selectedTransactionID, onSelectTransaction}: MockDuplicateTransactionsListProps) => (
+    return ({transactions, selectedTransactionID, onSelectTransaction, onPreviewPressed}: MockDuplicateTransactionsListProps) => (
         <RN.View testID="duplicate-transactions-list">
             {transactions.map((transaction) => (
                 <RN.Pressable
@@ -68,6 +79,7 @@ jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
                     testID={`duplicate-row-${transaction.transactionID}`}
                     accessibilityState={{selected: transaction.transactionID === selectedTransactionID}}
                     onPress={() => onSelectTransaction(transaction.transactionID)}
+                    onLongPress={() => onPreviewPressed('threadOfPressedExpense', transaction.transactionID)}
                 />
             ))}
         </RN.View>
@@ -75,6 +87,10 @@ jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
 });
 
 const Stack = createPlatformStackNavigator<Record<string, {reportID: string}>>();
+
+function EmptyScreen() {
+    return null;
+}
 
 TestHelper.setupGlobalFetchMock();
 
@@ -120,6 +136,10 @@ const renderPage = async () => {
                             component={DynamicReviewPage}
                             initialParams={{reportID: THREAD_REPORT_ID}}
                         />
+                        <Stack.Screen
+                            name={SCREENS.RIGHT_MODAL.SEARCH_REPORT}
+                            component={EmptyScreen}
+                        />
                     </Stack.Navigator>
                 </NavigationContainer>
             </CurrentUserPersonalDetailsContext.Provider>
@@ -159,9 +179,14 @@ describe('Reviewing duplicates that load late', () => {
         Onyx.init({keys: ONYXKEYS});
     });
 
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
     beforeEach(async () => {
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
         jest.mocked(getDuplicateTransactionDetails).mockClear();
+        jest.mocked(openReport).mockClear();
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
@@ -374,5 +399,80 @@ describe('Reviewing duplicates that load late', () => {
         // Then Keep selected is disabled and the page says to keep the card expense, since keeping the cash one would delete the card expense
         expect(screen.getByText(keepSelectedLabel())).toBeDisabled();
         expect(screen.getByText(keepCardMessage())).toBeOnTheScreen();
+    });
+
+    it('opens the thread when only a stub without a parent report is in Onyx', async () => {
+        // Given the thread is only a stub, as when an admin opens the review without having opened the expense
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the review opens
+        await renderPage();
+
+        // Then the thread is fetched, so its parent report and expense can load
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: THREAD_REPORT_ID}));
+    });
+
+    it('does not show the not found view while only the thread stub is in Onyx', async () => {
+        // Given the thread is only a stub, so its parent report and expense are not known yet
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the review opens and the fetch of the thread is still pending
+        await renderPage();
+
+        // Then the page waits for the fetch and does not tell the admin that the page is not here
+        expect(screen.queryByTestId('FullPageNotFoundView')).not.toBeOnTheScreen();
+    });
+
+    it('does not open the thread when it is already loaded with its parent report', async () => {
+        // Given the thread is loaded with its parent report (the default setup)
+
+        // When the review opens
+        await renderPage();
+
+        // Then no extra fetch is sent
+        expect(openReport).not.toHaveBeenCalled();
+    });
+
+    it('hands the previous expense list back after an expense opened from the review is closed', async () => {
+        // Given an expense opened from Home "Recently added", so the arrows step through that list
+        const transaction = createRandomTransaction(1);
+        const homeCarousel = {
+            ids: [transaction.transactionID, DRAFT_TRANSACTION_ID],
+            source: CAROUSEL_SOURCE.homeRecentlyAdded,
+            snapshotHash: 123,
+            descriptors: {[transaction.transactionID]: {reportID: 'reportOfRecentExpense', transaction}},
+        };
+        const {ids, ...options} = homeCarousel;
+        await setActiveTransactionIDs(ids, options);
+        jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue('');
+        jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(SCREENS.RIGHT_MODAL.SEARCH_REPORT)));
+        await finishLoadingOtherDuplicate(OPEN_REPORT_STATE);
+        await renderPage();
+
+        // When a duplicate is opened from the review
+        fireEvent(screen.getByTestId(`duplicate-row-${OTHER_TRANSACTION_ID}`), 'longPress');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the arrows step through the duplicates, because that is the list the user is looking at
+        expect(getActiveTransactionIDs()).toEqual({
+            ids: [DRAFT_TRANSACTION_ID, OTHER_TRANSACTION_ID],
+            source: CAROUSEL_SOURCE.duplicateReview(DRAFT_TRANSACTION_ID),
+            snapshotHash: null,
+            descriptors: null,
+        });
+
+        // When the user goes back to the review
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the whole Home list is active again, so the first expense gets its arrows back and Home can still refresh or release the list
+        expect(getActiveTransactionIDs()).toEqual(homeCarousel);
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(ids);
     });
 });

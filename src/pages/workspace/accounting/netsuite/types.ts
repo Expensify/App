@@ -65,11 +65,6 @@ type AccordionItem = {
     shouldAnimateSection: SharedValue<boolean>;
 };
 
-type ExpenseRouteParams = {
-    expenseType: ValueOf<typeof CONST.NETSUITE_EXPENSE_TYPE>;
-    policyID: string;
-};
-
 type CustomFieldSubPageWithPolicy = SubPageProps & {
     /** Current policy in the form steps */
     policy: Policy | undefined;
@@ -112,7 +107,6 @@ export type {
     MenuItemToRender,
     DividerLineItem,
     ToggleItem,
-    ExpenseRouteParams,
     CustomFieldSubPageWithPolicy,
     CustomListSelectorType,
     ExtendedMenuItemWithSubscribedSettings,

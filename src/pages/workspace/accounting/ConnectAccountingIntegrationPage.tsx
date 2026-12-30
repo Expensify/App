@@ -125,7 +125,7 @@ function ConnectAccountingIntegrationPage({route, policy}: ConnectAccountingInte
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             // Connections lists integrations whether or not the accounting feature is on, so only the write access check applies
-            policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             shouldBeBlocked={!config}
         >

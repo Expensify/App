@@ -4,6 +4,7 @@
  */
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isControlPolicy} from '@libs/PolicyUtils';
 import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {
@@ -26,6 +27,8 @@ import type Rule from '@src/types/onyx/Rule';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {hasLoadedPolicyMembersSelector} from '@selectors/Policy';
+
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
@@ -39,10 +42,11 @@ type ApprovalWorkflowsParams = {
     currentUserLogin: string;
     rules: Record<string, ApprovalWorkflowRule>;
     shouldUseRules: boolean;
+    hasLoadedMembers: boolean;
 };
 
-function getApprovalWorkflows({policy, personalDetails, localeCompare, currentUserLogin, rules, shouldUseRules}: ApprovalWorkflowsParams) {
-    const params = {policy, personalDetails, localeCompare, currentUserLogin, rules};
+function getApprovalWorkflows({policy, personalDetails, localeCompare, currentUserLogin, rules, shouldUseRules, hasLoadedMembers}: ApprovalWorkflowsParams) {
+    const params = {policy, personalDetails, localeCompare, currentUserLogin, rules, hasLoadedMembers};
     return shouldUseRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params);
 }
 
@@ -101,6 +105,9 @@ function useApprovalWorkflows(policy: OnyxEntry<Policy>): UseApprovalWorkflowsRe
     const shouldUseRules = useShouldUseApprovalWorkflowRules();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {rulesCollection, approvalWorkflowRules} = usePolicyApprovalWorkflowRules(policyID);
+    const [hasLoadedMembers = false] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_MEMBERS_LOADING_STATE}${getNonEmptyStringOnyxID(policyID)}`, {
+        selector: hasLoadedPolicyMembersSelector,
+    });
 
     const personalDetails = usePersonalDetailsByLogins(getApprovalWorkflowLogins(policy, approvalWorkflowRules));
     const {
@@ -114,6 +121,7 @@ function useApprovalWorkflows(policy: OnyxEntry<Policy>): UseApprovalWorkflowsRe
         currentUserLogin,
         rules: approvalWorkflowRules,
         shouldUseRules,
+        hasLoadedMembers,
     });
 
     // Rules saves mark the rules, not the employees, so the workflows show the rules' pending state and errors

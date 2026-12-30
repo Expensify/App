@@ -18,6 +18,9 @@ type Domain = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** Validation code for the domain */
     validateCode?: string;
 
+    /** Email of the domain's technical contact, who receives the bills created for the domain. Auth sends it only to admins of a paid policy, and only for validated domains. */
+    technicalContactEmail?: string;
+
     isValidationPending?: boolean;
     hasValidationSucceeded?: boolean;
 
@@ -46,11 +49,11 @@ type Domain = OnyxCommon.OnyxValueWithOfflineFeedback<{
     samlRequiredError?: OnyxCommon.Errors;
 
     /** ID of the default security group for the domain */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     domain_defaultSecurityGroupID: string;
 
     /** Pending domain adminship requests, keyed by requester accountID. Requesters see only their own entry. */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     domain_adminRequesters?: Record<string, 'read' | null>;
 }> &
     PrefixedRecord<typeof CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX, number> &

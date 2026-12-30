@@ -31,7 +31,7 @@ function useSearchBulkEditSelection(): {policyID: string | undefined; ownerAccou
     const ownerAccountID = getSearchBulkEditExpenseOwnerAccountID(selectedTransactionIDs, currentUserAccountID, mergedTransactions, mergedReports);
 
     return {
-        policyID: getSearchBulkEditPolicyID(selectedTransactionIDs, activePolicyID, mergedTransactions, mergedReports),
+        policyID: draftTransaction?.bulkEditPolicyID ?? getSearchBulkEditPolicyID(selectedTransactionIDs, activePolicyID, mergedTransactions, mergedReports),
         ownerAccountID,
         isEverySelectedExpenseOwn: ownerAccountID === currentUserAccountID,
     };

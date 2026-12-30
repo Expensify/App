@@ -32,7 +32,7 @@ import getAllMatchingQueryParams from '@libs/getAllMatchingQueryParams';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
-import {navigateToCreatedReportInReports} from '@libs/Navigation/helpers/getCreateReportRoute';
+import {getCreatedReportDestination, navigateToCreatedReportInReports} from '@libs/Navigation/helpers/getCreateReportRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
@@ -120,6 +120,9 @@ function DynamicIOURequestStepUpgrade({
     const hasViolations = hasViolationsReportUtils(undefined, transactionViolations, session?.accountID ?? CONST.DEFAULT_NUMBER_ID, session?.email ?? '');
     const ownerAccountID = selectedReport?.ownerAccountID ?? currentUserPersonalDetails.accountID;
 
+    // The lookup gives back partial details, without an accountID when the owner's details are not loaded. createNewReport types its
+    // owner as full personal details, so an honest type needs createNewReport and the optimistic report it builds retyped first.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const ownerPersonalDetails = getPersonalDetailsForAccountID(ownerAccountID, personalDetails) as PersonalDetails;
 
     const feature = Object.values(CONST.UPGRADE_FEATURE_INTRO_MAPPING)
@@ -251,11 +254,13 @@ function DynamicIOURequestStepUpgrade({
             }
             case CONST.UPGRADE_PATHS.REPORTS:
                 if (action === CONST.IOU.ACTION.CREATE && policyID) {
-                    const {reportID: newReportID} = createReportForCurrentUser(policyID);
+                    // The report is opened from a reports search below, so that search's results get it too.
+                    const createdReportDestination = getCreatedReportDestination(currentUserPersonalDetails.accountID);
+                    const {reportID: newReportID} = createReportForCurrentUser(policyID, {additionalSnapshotHashes: createdReportDestination.additionalSnapshotHashes});
                     Navigation.goBack();
                     // Wait until the upgrade RHP is closed before opening the created report from Reports.
                     Navigation.setNavigationActionToMicrotaskQueue(() => {
-                        navigateToCreatedReportInReports(newReportID);
+                        navigateToCreatedReportInReports(newReportID, createdReportDestination);
                     });
                 } else {
                     Navigation.goBack();

@@ -67,6 +67,11 @@ function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined) {
             updatedFilterFormValues.columns = [];
         }
 
+        // Excluded violation types only leave rows out of the violation grouping, so they go with it
+        if (updatedFilterFormValues.groupBy !== CONST.SEARCH.GROUP_BY.VIOLATION) {
+            updatedFilterFormValues.excludedViolations = undefined;
+        }
+
         return updatedFilterFormValues;
     }
 

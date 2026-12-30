@@ -1,3 +1,5 @@
+import {ListItemOptionRoleContext} from '@components/SelectionList/ListItemContext';
+
 import type useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import type useSingleExecution from '@hooks/useSingleExecution';
 
@@ -15,6 +17,7 @@ type ListItemRendererProps<TItem extends ListItem> = Omit<ListItemProps<TItem>, 
     normalizedIndex?: number;
     shouldIgnoreFocus?: boolean;
     shouldSingleExecuteRowSelect?: boolean;
+    shouldUseOptionRole: boolean;
     selectRow: (item: TItem, indexToFocus?: number) => void;
     setFocusedIndex: ReturnType<typeof useArrowKeyFocusManager>[1];
     singleExecution: ReturnType<typeof useSingleExecution>['singleExecution'];
@@ -45,9 +48,11 @@ function ListItemRenderer<TItem extends ListItem>({
     isFirstItem,
     isLastItem,
     shouldPreventEnterKeySubmit = true,
+    shouldUseOptionRole,
 }: ListItemRendererProps<TItem>) {
+    // The provider wraps each row rather than the whole list, so a list rendered in the header or footer, such as a field's dropdown, keeps its own row roles
     return (
-        <>
+        <ListItemOptionRoleContext.Provider value={shouldUseOptionRole}>
             <ListItem
                 item={item}
                 isFocused={isFocused}
@@ -84,7 +89,7 @@ function ListItemRenderer<TItem extends ListItem>({
                 isLastItem={isLastItem}
             />
             {item.footerContent && item.footerContent}
-        </>
+        </ListItemOptionRoleContext.Provider>
     );
 }
 

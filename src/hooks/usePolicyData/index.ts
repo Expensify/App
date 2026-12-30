@@ -1,11 +1,9 @@
-import {useAllReportsTransactionsAndViolations} from '@components/OnyxListItemProvider';
-
+import useAllReportsTransactionsAndViolations from '@hooks/useAllReportsTransactionsAndViolations';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report} from '@src/types/onyx';
-import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {Policy, Report, ReportTransactionsAndViolationsByReportID} from '@src/types/onyx';
 import type {OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommon';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -44,7 +42,7 @@ function usePolicyData(policyID?: string): PolicyData {
     const transactionsAndViolations =
         !reports || !allReportsTransactionsAndViolations
             ? {}
-            : Object.keys(reports).reduce<ReportTransactionsAndViolationsDerivedValue>((acc, reportID) => {
+            : Object.keys(reports).reduce<ReportTransactionsAndViolationsByReportID>((acc, reportID) => {
                   if (allReportsTransactionsAndViolations[reportID]) {
                       acc[reportID] = allReportsTransactionsAndViolations[reportID];
                   }

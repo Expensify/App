@@ -15,7 +15,7 @@ jest.mock('@libs/DeviceCapabilities', () => ({
 }));
 
 // The Hoverable module resolves to its native variant in Jest, which ignores hover, so use the web implementation.
-jest.mock('@components/Hoverable', () => jest.requireActual<{default: unknown}>('@components/Hoverable/ActiveHoverable').default);
+jest.mock('@components/Hoverable', () => jest.requireActual<{default: unknown}>('@components/Hoverable/ActiveHoverable.web').default);
 
 // The real bounds observer measures DOM nodes, which the test renderer does not have.
 jest.mock('@react-ng/bounds-observer', () => ({
@@ -40,7 +40,7 @@ jest.mock('@components/Tooltip/GenericTooltip', () => {
 });
 
 // Jest resolves the Tooltip folder to its native variant, which renders only the children, so load the web file directly.
-const {default: Tooltip} = jest.requireActual<{default: React.ComponentType<TooltipProps>}>('../../src/components/Tooltip/BaseTooltip/index.tsx');
+const {default: Tooltip} = jest.requireActual<{default: React.ComponentType<TooltipProps>}>('../../src/components/Tooltip/BaseTooltip/index.web.tsx');
 
 type HostTargetProps = HTMLAttributes<HTMLElement> & {
     testID: string;

@@ -72,10 +72,12 @@ You must map **Unique ID** yourself on every import. Unlike the other field mapp
 
 ## What happens after you import company card transactions from a spreadsheet file
 
-- Each unique **Card Number** or **Card Name** appears as an entry in a list so cards can be assigned to workspace members.
-- After a card is assigned, transactions import into the assigned member’s account automatically as expenses.
+- Each unique card number or card name appears as an entry in a list so cards can be assigned to workspace members.
+- After a card is assigned, its transactions import automatically into the member’s account as expenses. This may take some time as the file is processed.
 - The cardholder can edit, categorize, and submit these expenses on a report.
-- A workspace admin can upload additional files to update the assigned cards with new transactions.
+- A workspace admin can upload additional files to add transactions to assigned cards.
+
+If expenses are still missing after processing, follow [Find a Missing Receipt or Expense](/articles/new-expensify/reports-and-expenses/Find-a-Missing-Receipt-or-Expense).
 
 ---
 

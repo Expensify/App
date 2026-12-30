@@ -5,6 +5,9 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 
 import BaseReportActionContextMenu from '@pages/inbox/report/ContextMenu/BaseReportActionContextMenu';
+import {handleHoldEducationalModal, hideContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
+
+import * as ReportActions from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -123,7 +126,7 @@ jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({
     hideContextMenu: jest.fn((_: boolean, onHideCallback?: () => void) => onHideCallback?.()),
     showContextMenu: jest.fn(),
     showDeleteModal: (...args: unknown[]) => mockShowDeleteModal(...args),
-    handleHoldEducationalModal: jest.fn((performHold: () => void) => performHold()),
+    handleHoldEducationalModal: jest.fn((performHold: () => void) => Promise.resolve(performHold)),
 }));
 
 // Defaults to the real implementation so the hold flow still navigates; the unhold test swaps it for a spy.
@@ -473,6 +476,40 @@ describe('BaseReportActionContextMenu hold/unhold action', () => {
         expect(mockNavigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_HOLD_REASON.getRoute(transactionID, childReportID), mockGetActiveRoute()));
     });
 
+    it('holds only after the context menu has finished hiding', async () => {
+        // Given a holdable expense and a context menu that has not finished hiding yet
+        await seedOnyxData({isOnHold: false});
+        let onHidden: (() => void) | undefined;
+        jest.mocked(hideContextMenu).mockImplementationOnce((_, onHideCallback) => {
+            onHidden = onHideCallback;
+        });
+
+        render(
+            <BaseReportActionContextMenu
+                reportID={originalReportID}
+                originalReportID={originalReportID}
+                reportActionID={reportActionID}
+                isVisible
+            />,
+        );
+
+        // When the user presses Hold
+        const onPress = await getContextMenuItemOnPress(CONST.SENTRY_LABEL.CONTEXT_MENU.HOLD);
+        await act(async () => {
+            onPress({});
+        });
+
+        // Then the hold explanation check, which reads Onyx, has already run while the menu is still hiding
+        expect(handleHoldEducationalModal).toHaveBeenCalledTimes(1);
+        expect(mockChangeMoneyRequestHoldStatus).not.toHaveBeenCalled();
+
+        // And the hold runs once the menu has hidden
+        await act(async () => {
+            onHidden?.();
+        });
+        expect(mockChangeMoneyRequestHoldStatus).toHaveBeenCalledTimes(1);
+    });
+
     it('calls changeMoneyRequestHoldStatus with the money request policy when pressing the unhold action', async () => {
         // Given an on-hold expense whose money request report belongs to policyID
         await seedOnyxData({isOnHold: true});
@@ -679,5 +716,86 @@ describe('BaseReportActionContextMenu money request action resolution', () => {
         await renderMenuAndPressDelete();
 
         expectDeleteTargetedTheIOUAction();
+    });
+});
+
+describe('BaseReportActionContextMenu mark as unread action', () => {
+    const expenseReportID = '600';
+    const expenseChatReportID = '700';
+    const oneTransactionThreadReportID = '800';
+    const expenseActionID = 'expenseAction';
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockContextMenuItemProps.length = 0;
+        mockPaginatedReportActions.reportActions = [];
+        await Onyx.clear();
+    });
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS, evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS]});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('marks the expense report unread with the report and its one-transaction thread', async () => {
+        // Given an expense report with a single expense, whose thread report is stored
+        const markCommentAsUnreadSpy = jest.spyOn(ReportActions, 'markCommentAsUnread').mockImplementation(() => {});
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserLogin});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseChatReportID}`, {reportID: expenseChatReportID, type: CONST.REPORT.TYPE.CHAT});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, {
+            reportID: expenseReportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            chatReportID: expenseChatReportID,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionThreadReportID}`, {
+            reportID: oneTransactionThreadReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: expenseReportID,
+            parentReportActionID: expenseActionID,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReportID}`, {
+            [expenseActionID]: {
+                reportActionID: expenseActionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 2,
+                childReportID: oneTransactionThreadReportID,
+                created: '2026-10-25 09:30:00.000',
+                message: [{type: 'COMMENT', html: '$10.00 expense', text: '$10.00 expense'}],
+                originalMessage: {
+                    IOUTransactionID: transactionID,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                },
+            },
+        });
+        await waitForBatchedUpdates();
+
+        render(
+            <BaseReportActionContextMenu
+                reportID={expenseReportID}
+                originalReportID={expenseReportID}
+                reportActionID={expenseActionID}
+                isVisible
+            />,
+        );
+
+        // When Mark as unread is pressed on the expense
+        const onPress = await getContextMenuItemOnPress(CONST.SENTRY_LABEL.CONTEXT_MENU.MARK_AS_UNREAD);
+        await act(async () => {
+            onPress({});
+        });
+
+        // Then the expense report is marked unread together with its one-transaction thread, so both read cursors move
+        expect(markCommentAsUnreadSpy).toHaveBeenCalledTimes(1);
+        expect(markCommentAsUnreadSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                reportID: expenseReportID,
+                report: expect.objectContaining({reportID: expenseReportID}),
+                oneTransactionThreadReport: expect.objectContaining({reportID: oneTransactionThreadReportID}),
+                currentUserAccountID,
+            }),
+        );
     });
 });

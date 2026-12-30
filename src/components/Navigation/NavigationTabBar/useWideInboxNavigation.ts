@@ -1,3 +1,4 @@
+import {guideAccountIDsSelector} from '@hooks/useGuideAccountIDs';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsOwnWorkspaceChatRef from '@hooks/useIsOwnWorkspaceChatRef';
 import useOnyx from '@hooks/useOnyx';
@@ -9,6 +10,7 @@ import shouldOpenOnAdminRoom from '@libs/Navigation/helpers/shouldOpenOnAdminRoo
 import {getTabNavigatorStateKey, isReportsTabPreloaded} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import Navigation, {startOpenReportSpan} from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
+import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
 import {isDeletedAction} from '@libs/ReportActionsUtils';
 import {findLastAccessedReport} from '@libs/ReportUtils';
 import {getSpan} from '@libs/telemetry/activeSpans';
@@ -109,14 +111,10 @@ function useWideInboxNavigation(isInboxSelected: boolean) {
     // Revealing a stale preloaded report sends its OpenReport and then redirects. A read at the tap avoids useFindLastAccessedReport scanning on every report write.
     const openLastAccessedReportInPreloadedTab = async (staleReportID: string, tabNavigatorStateKey: string) => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the tab bar never renders inside a Search scope, so no snapshot redirect applies here
-        const [reportNameValuePairs, guideAccountIDs, reports] = await Onyx.multiGet([
-            ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
-            ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS,
-            ONYXKEYS.COLLECTION.REPORT,
-        ]);
+        const [reportNameValuePairs, reports] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.COLLECTION.REPORT]);
         const lastAccessedReportID = findLastAccessedReport(
             !isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
-            guideAccountIDs,
+            guideAccountIDsSelector(getAllPersonalDetails()),
             isAnonymousUser,
             shouldOpenOnAdminRoom(),
             staleReportID,

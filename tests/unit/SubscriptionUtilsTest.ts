@@ -1470,6 +1470,25 @@ describe('SubscriptionUtils', () => {
             expect(shouldShowTrialEndedUI(ownerAccountID, lastDayFreeTrialEnded, undefined, {}, undefined, undefined, undefined)).toBeFalsy();
         });
 
+        it.each([
+            {state: 'archived', change: {archivedDate: '2026-12-14 00:06:54'}},
+            {state: 'pending delete', change: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        ])('should return false if all the owned paid policies are $state', ({change}) => {
+            // Given a user whose only owned paid workspace was archived or is being deleted
+            const updatedPolicies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: {
+                    ...policies[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`],
+                    ...change,
+                },
+            };
+
+            // When checking whether to show the trial ended UI
+            const shouldShow = shouldShowTrialEndedUI(ownerAccountID, lastDayFreeTrialEnded, undefined, updatedPolicies, undefined, undefined, undefined);
+
+            // Then the trial ended UI is not shown, since there is no workspace left to keep using
+            expect(shouldShow).toBeFalsy();
+        });
+
         it('should return false if the user is grandfathered free', () => {
             expect(shouldShowTrialEndedUI(ownerAccountID, lastDayFreeTrialEnded, undefined, policies, true, undefined, undefined)).toBeFalsy();
         });

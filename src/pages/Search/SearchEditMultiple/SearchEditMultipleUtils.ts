@@ -11,6 +11,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyTagLists, Report, ReportActions, SearchResults, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 /**
  * Returns the longest common dependent tag prefix for the provided transactions.
@@ -68,6 +69,51 @@ function getTransactionEditContext(
     return {transaction, report, reportAction, reportActions, transactionPolicy};
 }
 
+type TransactionEditContext = NonNullable<ReturnType<typeof getTransactionEditContext>> & {
+    /** Whether the expense is still being created, so no report can lock its fields yet */
+    isDraft?: boolean;
+
+    /** Whether an expense that is still being created may get a negative amount, as decided by its confirmation page */
+    isNegativeAmountAllowed?: boolean;
+};
+
+/** Stands in for the report an expense will be created on, which doesn't exist until the expense does */
+const DRAFT_DESTINATION_REPORT_ID = 'bulkEditDraftDestinationReport';
+
+/**
+ * An expense that is still being created gets a report shaped like the one it will be created on, so the field rules
+ * are the ones for an expense on that kind of report and workspace. Without one, as for a tracked expense, it counts
+ * as unreported. It keeps the confirmation page's workspace either way, since that page shows Billable and
+ * Reimbursable from it.
+ */
+function getDraftTransactionEditContext(
+    transaction: Transaction,
+    policy: OnyxEntry<Policy>,
+    reportType: ValueOf<typeof CONST.REPORT.TYPE> | undefined,
+    isNegativeAmountAllowed = false,
+): TransactionEditContext {
+    if (!reportType) {
+        return {
+            transaction: {...transaction, reportID: CONST.REPORT.UNREPORTED_REPORT_ID},
+            report: undefined,
+            reportAction: undefined,
+            reportActions: {},
+            transactionPolicy: policy,
+            isDraft: true,
+            isNegativeAmountAllowed,
+        };
+    }
+    return {
+        transaction: {...transaction, reportID: DRAFT_DESTINATION_REPORT_ID},
+        report: {reportID: DRAFT_DESTINATION_REPORT_ID, type: reportType, policyID: policy?.id},
+        reportAction: undefined,
+        reportActions: {},
+        transactionPolicy: policy,
+        isDraft: true,
+        isNegativeAmountAllowed,
+    };
+}
+
 /**
  * Distance and per-diem transactions have a system-derived merchant that cannot be user-edited
  * regardless of whether the transaction is reported or unreported.
@@ -94,14 +140,18 @@ function areAllTransactionsExpenseCompatible(selectedTransactionContexts: Array<
  * the bulk-edit workspace policy because they have no report to resolve a per-transaction policy from.
  */
 function isBulkEditTaxTrackingEnabled(
-    selectedTransactionContexts: Array<{transaction: Transaction; transactionPolicy: OnyxEntry<Policy>}>,
+    selectedTransactionContexts: Array<Pick<TransactionEditContext, 'transaction' | 'transactionPolicy'> & Partial<Pick<TransactionEditContext, 'report' | 'isDraft'>>>,
     bulkEditPolicy: OnyxEntry<Policy>,
     hasPerDiemOrTimeTransaction: boolean,
 ): boolean {
     if (hasPerDiemOrTimeTransaction) {
         return false;
     }
-    return selectedTransactionContexts.every(({transaction, transactionPolicy}) => {
+    return selectedTransactionContexts.every(({transaction, transactionPolicy, report, isDraft}) => {
+        // The confirmation page offers tax only on a workspace chat or a tracked expense, even when the workspace it holds tracks tax
+        if (isDraft && (isIOUReport(report) || isInvoiceReport(report))) {
+            return false;
+        }
         if (!transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
             return !!bulkEditPolicy?.tax?.trackingEnabled;
         }
@@ -190,14 +240,17 @@ function getBulkEditMoneyRequestReport(report: OnyxEntry<Report>, reports: OnyxC
  * An unreported expense always does; a reported one follows its report and workspace.
  */
 function isBulkEditNegativeAmountAllowed(
-    selectedTransactionContexts: Array<{transaction: Transaction; report: OnyxEntry<Report>}>,
+    selectedTransactionContexts: Array<Pick<TransactionEditContext, 'transaction' | 'report' | 'isDraft' | 'isNegativeAmountAllowed'>>,
     reports: OnyxCollection<Report>,
     policies: OnyxCollection<Policy>,
 ): boolean {
     if (selectedTransactionContexts.length === 0) {
         return false;
     }
-    return selectedTransactionContexts.every(({transaction, report}) => {
+    return selectedTransactionContexts.every(({transaction, report, isDraft, isNegativeAmountAllowed}) => {
+        if (isDraft) {
+            return !!isNegativeAmountAllowed;
+        }
         if (!transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
             return true;
         }
@@ -291,6 +344,7 @@ function getBulkEditTagChange({selectedTagName, currentTag, tagListIndex, transa
 export {
     getCommonDependentTag,
     getTransactionEditContext,
+    getDraftTransactionEditContext,
     hasCustomUnitMerchantInSelection,
     areAllTransactionsExpenseCompatible,
     isBulkEditTaxTrackingEnabled,
@@ -304,3 +358,4 @@ export {
     withSnapshotReportActions,
     withSnapshotReports,
 };
+export type {TransactionEditContext};

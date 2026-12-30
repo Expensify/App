@@ -12,8 +12,8 @@ import PopoverWithMeasuredContentBase from './PopoverWithMeasuredContentBase';
 
 /**
  * Logic for PopoverWithMeasuredContent is in PopoverWithMeasuredContentBase.
- * This component is a perf optimization, it return BOTTOM_DOCKED early, for small screens avoiding Popover measurement logic calculations.
- * It defers rendering of PopoverWithMeasuredContentBase to idle time to avoid blocking more priority UI updates with measurements.
+ * This component is a perf optimization, it returns BOTTOM_DOCKED early, for small screens avoiding Popover measurement logic calculations.
+ * It renders PopoverWithMeasuredContentBase in a transition when it first mounts, so a popover that starts open doesn't block more urgent UI updates.
  */
 function PopoverWithMeasuredContent({shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode, ...props}: PopoverWithMeasuredContentProps) {
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth

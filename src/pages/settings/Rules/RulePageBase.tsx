@@ -9,6 +9,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
+import {useIsAppLoadPending} from '@hooks/useInFlightRequests';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
@@ -21,7 +22,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import Parser from '@libs/Parser';
 import {formatTaxRateName, getAllTaxRatesNamesAndValues, getCleanedTagName, getTagLists} from '@libs/PolicyUtils';
-import {getEnabledTags} from '@libs/TagsOptionsListUtils';
+import {getRuleTagRows} from '@libs/TagUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
@@ -40,9 +41,9 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type RulePageBaseProps = {
     titleKey: TranslationPaths;
@@ -87,9 +88,7 @@ const getErrorMessage = (translate: LocalizedTranslate, form?: ExpenseRuleForm) 
 };
 
 function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate} = useLocalize();
-    const [expenseRules = getEmptyArray<ExpenseRule>()] = useOnyx(ONYXKEYS.NVP_EXPENSE_RULES);
     const [form] = useOnyx(ONYXKEYS.FORMS.EXPENSE_RULE_FORM);
     // Cannot use useRef because react compiler fails
     const [isSaving, setIsSaving] = useState(false);
@@ -97,6 +96,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
     const [shouldUpdateMatchingTransactions, setShouldUpdateMatchingTransactions] = useState(false);
     const {isLoading, startWithLoading} = usePressLoading({isLoading: isSaving});
     const styles = useThemeStyles();
+    const isAppLoadPending = useIsAppLoadPending();
 
     useEffect(() => () => clearDraftRule(), []);
 
@@ -136,8 +136,9 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
             return;
         }
 
-        startWithLoading(() => {
+        startWithLoading(async () => {
             setIsSaving(true);
+            const expenseRules = (await Onyx.get(ONYXKEYS.NVP_EXPENSE_RULES)) ?? getEmptyArray<ExpenseRule>();
 
             const newRule = extractRuleFromForm(form, selectedTaxRate);
             saveExpenseRule(expenseRules, newRule, hash, getKeyForRule, shouldUpdateMatchingTransactions);
@@ -146,13 +147,18 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
         });
     };
 
+    const navigateToMerchantToMatch = async () => {
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        callIfAuthenticated(() => navigateTo(EXPENSE_RULE_INPUT_IDS.MERCHANT, hash), session)();
+    };
+
     const hasMerchantToMatchError = shouldShowError && !form?.merchantToMatch;
-    const tagsToShow = policyTags.filter(({orderWeight, tags}) => !!formTags.at(orderWeight) || getEnabledTags(tags, form?.tag ?? '', orderWeight).length > 0);
+    const tagsToShow = getRuleTagRows(policyTags, form?.tag ?? '', translate);
 
     return (
         <RuleNotFoundPageWrapper
             hash={hash}
-            shouldPreventShow={isSaving}
+            shouldPreventShow={isSaving || isAppLoadPending}
         >
             <ScreenWrapper
                 testID={testID}
@@ -163,7 +169,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
                 <ScrollView contentContainerStyle={[styles.flexGrow1]}>
                     <Text style={[styles.textHeadlineH2, styles.reportHorizontalRule, styles.mt4, styles.mb2]}>{translate('expenseRulesPage.addRule.expenseContains')}</Text>
                     <MenuItem.Root
-                        onPress={callIfAuthenticated(() => navigateTo(EXPENSE_RULE_INPUT_IDS.MERCHANT, hash), session)}
+                        onPress={navigateToMerchantToMatch}
                         sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.MERCHANT_TO_MATCH}
                     >
                         <MenuItemField.Row
@@ -260,6 +266,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
                     isAlertVisible={shouldShowError && !!errorMessage}
                     message={errorMessage}
                     onSubmit={handleSubmit}
+                    isDisabled={isAppLoadPending}
                     isLoading={isLoading}
                     shouldShowLoadingImmediatelyOnPress={false}
                     enabledWhenOffline

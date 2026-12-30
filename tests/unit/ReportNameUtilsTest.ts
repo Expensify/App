@@ -211,6 +211,38 @@ describe('ReportNameUtils', () => {
             );
             expect(name).toBe('Ragnar, floki@vikings.net, Lagertha, (833) 240-3627');
         });
+
+        test('should name an unnamed group chat from the personal details it is given', () => {
+            // Given an unnamed group chat whose members are only in the passed personal details, like on a cold start
+            // where the report attributes compute runs before the module-level personal details have loaded
+            const erikAccountID = 101;
+            const olafAccountID = 102;
+            const snapshotOnlyPersonalDetails: PersonalDetailsList = {
+                [currentUserAccountID]: participantsPersonalDetails[currentUserAccountID],
+                [erikAccountID]: {accountID: erikAccountID, displayName: 'Erik Larsen', firstName: 'Erik', login: 'erik@vikings.net'},
+                [olafAccountID]: {accountID: olafAccountID, displayName: 'Olaf Hansen', firstName: 'Olaf', login: 'olaf@vikings.net'},
+            };
+            const report: Report = {
+                ...createRegularChat(110323, [currentUserAccountID, erikAccountID, olafAccountID]),
+                chatType: CONST.REPORT.CHAT_TYPE.GROUP,
+                reportName: undefined,
+            };
+
+            // When the name is computed with those personal details
+            const name = computeReportName(
+                report,
+                emptyCollections.reports,
+                emptyCollections.policies,
+                undefined,
+                undefined,
+                snapshotOnlyPersonalDetails,
+                emptyCollections.reportActions,
+                currentUserAccountID,
+            );
+
+            // Then the members' names come from them, so the group isn't cached as Hidden
+            expect(name).toBe('Erik, Lagertha, Olaf');
+        });
     });
 
     describe('computeReportName - support tickets', () => {
@@ -311,7 +343,7 @@ describe('ReportNameUtils', () => {
             id: 'billPolicy',
             name: 'Receiver Policy',
             fieldList: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 text_title: {
                     defaultValue: '{report:type} {report:startdate}',
                     deletable: false,
@@ -623,6 +655,58 @@ describe('ReportNameUtils', () => {
 
             // Then the room keeps its name instead of showing as #Hidden
             expect(name).toBe('see #mentioned-room');
+        });
+
+        test('names a thread after the linked invoice submission', () => {
+            // Given a vendor replies to an invoice sent through email intake
+            const thread = createWorkspaceThread(50);
+            const parentID = String(thread.parentReportID);
+            const actionID = String(thread.parentReportActionID);
+            const action = createMock<ReportAction>({
+                reportActionID: actionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED,
+                originalMessage: {to: 'receiver@example.com'},
+            });
+
+            // When the thread title is derived with the invoice link and no cross-company personal details
+            const name = computeReportName(
+                thread,
+                {[`${ONYXKEYS.COLLECTION.REPORT}${parentID}`]: {reportID: parentID, type: CONST.REPORT.TYPE.INVOICE}},
+                undefined,
+                undefined,
+                {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentID}`]: {billID: 9878}},
+                undefined,
+                {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentID}`]: {[actionID]: action}},
+            );
+
+            // Then the title identifies the same receiver as the invoice conversation
+            expect(name).toBe('sent this invoice to receiver@example.com');
+        });
+
+        test('names a thread after a bill submission created in Classic', () => {
+            // Given a reply in thread on a bill created in Classic, whose submission is a plain SUBMITTED action
+            const thread = createWorkspaceThread(50);
+            const parentID = String(thread.parentReportID);
+            const actionID = String(thread.parentReportActionID);
+            const action = createMock<ReportAction>({
+                reportActionID: actionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+                originalMessage: {to: 'receiver@example.com'},
+            });
+
+            // When the thread title is derived
+            const name = computeReportName(
+                thread,
+                {[`${ONYXKEYS.COLLECTION.REPORT}${parentID}`]: {reportID: parentID, type: CONST.REPORT.TYPE.BILL}},
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentID}`]: {[actionID]: action}},
+            );
+
+            // Then the title is the bill message rather than "submitted"
+            expect(name).toBe('sent this bill to receiver@example.com');
         });
 
         test('Submitted parent action', () => {
@@ -1155,7 +1239,7 @@ describe('ReportNameUtils', () => {
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT,
                 {accountID: 1, email: 'member@test.com', name: 'Member One', newValue: true, oldValue: false},
-                getUpdatedMemberWorkArrangementMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedMemberWorkArrangementMessage(t, formatPhoneNumber, action),
             ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION,
@@ -1171,7 +1255,7 @@ describe('ReportNameUtils', () => {
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION,
                 {accountID: 1, email: 'member@test.com', name: 'Member One', officeID: 'OFFICE2', officeName: 'New Jersey Office', oldOfficeID: '', oldOfficeName: ''},
-                getUpdatedEmployeeOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedEmployeeOfficeLocationMessage(t, formatPhoneNumber, action),
             ],
         ] as const)('%s parent action', (actionName, originalMessage, getMessage) => {
             // Given a thread on a work arrangement or office location change log, whose stored text is Auth's English message
@@ -1487,16 +1571,20 @@ describe('ReportNameUtils', () => {
                 'changed the "Advertising" category attendees to required (previously not required)',
             ],
             [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME, {oldName: 'Advertising', newName: 'Marketing'}, 'renamed the category "Advertising" to "Marketing"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME, {oldName: 6000, newName: 0}, 'renamed the category "6000" to "0"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME, {oldName: {}, newName: 'Marketing'}, 'Existing category rename message'],
         ])('%s parent action renders the same message as the system message in the chat', (actionName, originalMessage, expected) => {
+            // Given a thread whose parent is a category audit action, including historical malformed names
             const thread: Report = createWorkspaceThread(161);
             const parentAction = createMock<ReportAction>({
                 actionName,
                 reportActionID: String(thread.parentReportActionID),
-                message: [],
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category rename message'}],
                 created: '',
                 lastModified: '',
                 actorAccountID: 1,
                 person: [],
+                // @ts-expect-error - Historical category names can violate the declared string type.
                 originalMessage,
             });
 
@@ -1506,6 +1594,7 @@ describe('ReportNameUtils', () => {
                 },
             };
 
+            // When computing the thread title from its parent action
             const name = computeReportName(
                 thread,
                 emptyCollections.reports,
@@ -1516,6 +1605,7 @@ describe('ReportNameUtils', () => {
                 reportActionsCollection,
                 currentUserAccountID,
             );
+            // Then the title uses the same normalization or fallback as the audit message
             expect(name).toBe(expected);
         });
 
@@ -2528,7 +2618,7 @@ describe('ReportNameUtils', () => {
                 ...createRandomPolicy(201, CONST.POLICY.TYPE.TEAM),
                 id: '201',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: {
                         defaultValue: '{report:type} {report:startdate}',
                         deletable: false,
@@ -2585,7 +2675,7 @@ describe('ReportNameUtils', () => {
                 ...createRandomPolicy(202, CONST.POLICY.TYPE.TEAM),
                 id: '202',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: {
                         defaultValue: '{report:type} {report:startdate}',
                         deletable: false,
@@ -2647,7 +2737,7 @@ describe('ReportNameUtils', () => {
                 id: '203',
                 name: '',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: {
                         defaultValue: '{report:type} {report:startdate}',
                         deletable: false,

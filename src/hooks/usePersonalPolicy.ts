@@ -7,13 +7,13 @@ import useOnyx from './useOnyx';
 
 type PolicySelector = Pick<Policy, 'id' | 'type' | 'autoReporting' | 'outputCurrency'>;
 
-const policySelector = (policy: OnyxEntry<Policy>): PolicySelector =>
-    (policy && {
+const policySelector = (policy: OnyxEntry<Policy>): PolicySelector | undefined =>
+    policy && {
         id: policy.id,
         type: policy.type,
         autoReporting: policy.autoReporting,
         outputCurrency: policy.outputCurrency,
-    }) as PolicySelector;
+    };
 
 function usePersonalPolicy() {
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);

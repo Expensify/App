@@ -25,4 +25,8 @@ function useChartFontManager(): SkTypefaceFontProvider | null {
     return useChartFontsContext().fontManager;
 }
 
-export {ChartFontsContext, useChartFontManager, useChartTypefaces};
+function useChartFallbackTypefaces(): ChartFontsValue['fallbackTypefaces'] {
+    return useChartFontsContext().fallbackTypefaces;
+}
+
+export {ChartFontsContext, useChartFallbackTypefaces, useChartFontManager, useChartTypefaces};

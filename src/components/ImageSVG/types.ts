@@ -25,7 +25,7 @@ type ImageSVGProps = {
     preserveAspectRatio?: string;
 
     /** Whether the image should be hidden from screen readers */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     'aria-hidden'?: boolean;
 
     testID?: string;
