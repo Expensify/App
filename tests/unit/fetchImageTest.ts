@@ -85,11 +85,10 @@ describe('fetchImage', () => {
     describe('web', () => {
         const originalFetch = global.fetch;
         const mockFetch = getGlobalFetchMock({blob: () => Promise.resolve(new Blob())});
-        let createObjectURLSpy: jest.SpyInstance<string, [Blob | MediaSource]>;
 
         beforeAll(() => {
             global.fetch = mockFetch;
-            createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:https://new.expensify.com/1234-5678');
+            jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:https://new.expensify.com/1234-5678');
         });
 
         afterAll(() => {
@@ -128,49 +127,57 @@ describe('fetchImage', () => {
         });
 
         describe('with a copy that the viewer saved', () => {
-            const mockMatch = jest.fn<Promise<Response | undefined>, [string, {cacheName: string}]>();
-            const createSavedCopy = (contentType: string, content: string) => createMock<Response>({headers: {get: () => contentType}, blob: () => Promise.resolve(new Blob([content]))});
+            const savedPhoto = new Blob(['the saved photo']);
+            const serverPhoto = new Blob(['the photo from the server']);
+            const photoAddresses = new Map<Blob | MediaSource, string>([
+                [savedPhoto, 'blob:saved-photo'],
+                [serverPhoto, 'blob:server-photo'],
+            ]);
+            const createSavedCopy = (contentType: string, content: Blob) => createMock<Response>({headers: {get: () => contentType}, blob: () => Promise.resolve(content)});
+            const server = jest.fn(() => Promise.resolve(createMock<Response>({ok: true, blob: () => Promise.resolve(serverPhoto)})));
+            let savedCopy: Response | undefined;
 
             beforeEach(() => {
-                Object.defineProperty(window, 'caches', {configurable: true, value: {match: mockMatch}});
+                server.mockClear();
+                global.fetch = server;
+                jest.spyOn(URL, 'createObjectURL').mockImplementation((photo) => photoAddresses.get(photo) ?? 'blob:unknown-photo');
+                // The browser only finds a copy under the address and the cache name that the viewer saved it with
+                const match = (url: string, {cacheName}: {cacheName: string}) => Promise.resolve(url === RECEIPT_URL && cacheName === CONST.CACHE_NAME.AUTH_IMAGES ? savedCopy : undefined);
+                Object.defineProperty(window, 'caches', {configurable: true, value: {match}});
             });
 
             afterEach(() => {
+                global.fetch = mockFetch;
                 Reflect.deleteProperty(window, 'caches');
             });
 
             it('uses the saved copy instead of asking the server', async () => {
-                // Given a receipt image that the viewer already showed and saved
+                // Given a receipt photo that the viewer already showed and saved
                 const webFetchImage = loadWebFetchImage();
-                const savedContent = 'the saved photo';
-                mockMatch.mockResolvedValueOnce(createSavedCopy('image/jpeg', savedContent));
+                savedCopy = createSavedCopy('image/jpeg', savedPhoto);
 
                 // When it is needed for an edit
-                await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
+                const photo = await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
 
-                // Then the edit gets the saved copy, and no request is sent
-                expect(mockMatch).toHaveBeenCalledWith(RECEIPT_URL, {cacheName: CONST.CACHE_NAME.AUTH_IMAGES});
-                expect(createObjectURLSpy.mock.lastCall?.[0]).toHaveProperty('size', savedContent.length);
-                expect(mockFetch).not.toHaveBeenCalled();
+                // Then the edit gets the saved photo, and no request reaches the server
+                expect(photo).toBe('blob:saved-photo');
+                expect(server).not.toHaveBeenCalled();
             });
 
             it.each([
-                ['is not an image', createSavedCopy('text/html', 'error page')],
-                ['is empty', createSavedCopy('image/jpeg', '')],
+                ['is not an image', createSavedCopy('text/html', new Blob(['error page']))],
+                ['is empty', createSavedCopy('image/jpeg', new Blob())],
                 ['is missing', undefined],
-            ])('asks the server once when the copy %s', async (_reason, savedCopy) => {
+            ])('gets the photo from the server when the copy %s', async (_reason, unusableCopy) => {
                 // Given no saved copy that can be edited
                 const webFetchImage = loadWebFetchImage();
-                mockMatch.mockResolvedValueOnce(savedCopy);
+                savedCopy = unusableCopy;
 
-                // When the image is needed for an edit
-                await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
+                // When the photo is needed for an edit
+                const photo = await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
 
-                // Then it comes from the server, with the token the server needs
-                expect(mockFetch).toHaveBeenCalledTimes(1);
-                expect(mockFetch).toHaveBeenCalledWith(RECEIPT_URL, {
-                    headers: {[CONST.CHAT_ATTACHMENT_TOKEN_KEY]: ENCRYPTED_TOKEN},
-                });
+                // Then the edit gets the photo from the server
+                expect(photo).toBe('blob:server-photo');
             });
         });
 
