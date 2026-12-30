@@ -102,6 +102,19 @@ describe('SearchAutocompleteUtils', () => {
             ]);
         });
 
+        it('highlights type:bill only when the newDotBillPay beta is enabled', () => {
+            // Given a bill search query
+            const input = 'type:bill';
+
+            // When it is parsed without and with the newDotBillPay beta
+            const withoutBeta = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues, false, false);
+            const withBeta = parseForLiveMarkdown(input, currentUserName, mockSubstitutionMap, mockKnownValues, false, true);
+
+            // Then type:bill is highlighted only for users with the beta
+            expect(withoutBeta).toEqual([]);
+            expect(withBeta).toEqual([{start: 5, type: 'mention-user', length: 4}]);
+        });
+
         it('should highlight valid filters with correct values', () => {
             const input = 'type:expense from:john@example.com currency:USD';
 
@@ -308,6 +321,17 @@ describe('SearchAutocompleteUtils', () => {
             expect(result).toEqual([
                 {start: 18, type: 'mention-user', length: 7}, // withdrawal-status:pending
             ]);
+        });
+
+        it('should highlight APPROVAL_CHANGE filter only with a known approval change', () => {
+            // Given an approval change filter with a known value and one with an unknown value
+            // When each is parsed for highlighting
+            const validResult = parseForLiveMarkdown('approval-change:bypass', currentUserName, mockSubstitutionMap, mockKnownValues);
+            const invalidResult = parseForLiveMarkdown('approval-change:invalid', currentUserName, mockSubstitutionMap, mockKnownValues);
+
+            // Then only the known value is highlighted, so a typo shows as plain text
+            expect(validResult).toEqual([{start: 16, type: 'mention-user', length: 6}]);
+            expect(invalidResult).toEqual([]);
         });
 
         it('should highlight APPROVAL_TYPE filter only with a known approval type', () => {

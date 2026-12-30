@@ -12,6 +12,7 @@ import type {
     SearchGroupBy,
     SearchTextFilterKeys,
     SearchPaidStatus,
+    SearchApprovalChange,
     SearchApprovalType,
     SearchView,
     SearchWithdrawalStatus,
@@ -157,6 +158,8 @@ const FILTER_KEYS = {
 
     PAID_STATUS_NOT: 'paidStatusNot',
     PAID_STATUS: 'paidStatus',
+    APPROVAL_CHANGE_NOT: 'approvalChangeNot',
+    APPROVAL_CHANGE: 'approvalChange',
     APPROVAL_TYPE_NOT: 'approvalTypeNot',
     APPROVAL_TYPE: 'approvalType',
 
@@ -579,6 +582,8 @@ const ALLOWED_TYPE_FILTERS: Record<string, Set<string>> = {
         FILTER_KEYS.WITHDRAWAL_STATUS_NOT,
         FILTER_KEYS.PAID_STATUS,
         FILTER_KEYS.PAID_STATUS_NOT,
+        FILTER_KEYS.APPROVAL_CHANGE,
+        FILTER_KEYS.APPROVAL_CHANGE_NOT,
         FILTER_KEYS.APPROVAL_TYPE,
         FILTER_KEYS.APPROVAL_TYPE_NOT,
         FILTER_KEYS.DECLINED,
@@ -1111,6 +1116,9 @@ type SearchAdvancedFiltersForm = Form<
 
         [FILTER_KEYS.PAID_STATUS]: SearchPaidStatus;
         [FILTER_KEYS.PAID_STATUS_NOT]: SearchPaidStatus;
+
+        [FILTER_KEYS.APPROVAL_CHANGE]: SearchApprovalChange;
+        [FILTER_KEYS.APPROVAL_CHANGE_NOT]: SearchApprovalChange;
 
         [FILTER_KEYS.APPROVAL_TYPE]: SearchApprovalType;
         [FILTER_KEYS.APPROVAL_TYPE_NOT]: SearchApprovalType;

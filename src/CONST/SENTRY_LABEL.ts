@@ -59,6 +59,9 @@ const SENTRY_LABEL = {
             MARK_AS_PAID: 'BillPaymentButton-PaymentMenu-MarkAsPaid',
         },
     },
+    CREATE_BILL: {
+        ATTACH_PDF_BUTTON: 'CreateBill-AttachPDFButton',
+    },
     PAY_MENU: {
         OPTION: {
             PERSONAL: 'PayMenu-Option-Personal',
@@ -559,6 +562,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuTab-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuTab-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuTab-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuTab-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuTab-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuTab-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuTab-TopCategories',
@@ -642,6 +646,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-Filter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-Filter-WithdrawalStatus',
             PAID_STATUS: 'Search-Filter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-Filter-ApprovalChange',
             APPROVAL_TYPE: 'Search-Filter-ApprovalType',
             AMOUNT: 'Search-Filter-Amount',
             CONVERTED_AMOUNT: 'Search-Filter-ConvertedAmount',
@@ -708,6 +713,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-AdvancedFilter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-AdvancedFilter-WithdrawalStatus',
             PAID_STATUS: 'Search-AdvancedFilter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-AdvancedFilter-ApprovalChange',
             APPROVAL_TYPE: 'Search-AdvancedFilter-ApprovalType',
             AMOUNT: 'Search-AdvancedFilter-Amount',
             CONVERTED_AMOUNT: 'Search-AdvancedFilter-ConvertedAmount',
@@ -774,6 +780,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-FilterPopupApply-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-FilterPopupApply-WithdrawalStatus',
             PAID_STATUS: 'Search-FilterPopupApply-PaidStatus',
+            APPROVAL_CHANGE: 'Search-FilterPopupApply-ApprovalChange',
             APPROVAL_TYPE: 'Search-FilterPopupApply-ApprovalType',
             AMOUNT: 'Search-FilterPopupApply-Amount',
             CONVERTED_AMOUNT: 'Search-FilterPopupApply-ConvertedAmount',
@@ -847,6 +854,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuItem-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuItem-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuItem-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuItem-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuItem-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuItem-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuItem-TopCategories',
@@ -2157,7 +2165,6 @@ const SENTRY_LABEL = {
             },
             FLAG_AMOUNTS_OVER_TYPE: 'WorkspaceCategories-FlagAmountsOverType',
             SETTINGS_APPROVER: 'WorkspaceCategories-SettingsApprover',
-            SETTINGS_APPROVER_BACK: 'WorkspaceCategories-SettingsApproverBack',
             SETTINGS_CREATE_RULE: 'WorkspaceCategories-SettingsCreateRule',
             SETTINGS_DELETE: 'WorkspaceCategories-SettingsDelete',
             SETTINGS_DESCRIPTION_HINT: 'WorkspaceCategories-SettingsDescriptionHint',
@@ -2165,7 +2172,6 @@ const SENTRY_LABEL = {
             SETTINGS_NAME: 'WorkspaceCategories-SettingsName',
             SETTINGS_PAYROLL_CODE: 'WorkspaceCategories-SettingsPayrollCode',
             SETTINGS_VISIBLE_TO: 'WorkspaceCategories-SettingsVisibleTo',
-            SETTINGS_VISIBLE_TO_BACK: 'WorkspaceCategories-SettingsVisibleToBack',
             VISIBLE_TO_SAVE: 'WorkspaceCategories-VisibleToSave',
             SETTINGS_RULE_ROW: {
                 FLAG_FOR_REVIEW: 'WorkspaceCategories-SettingsRuleRow-FlagForReview',
@@ -3462,7 +3468,6 @@ const SENTRY_LABEL = {
         LINKEDIN: 'Socials-Link-LinkedIn',
     },
     CONFIRM_CONTENT: {
-        DISMISS_BUTTON: 'ConfirmContent-DismissButton',
         CONFIRM_BUTTON: 'ConfirmContent-ConfirmButton',
         CANCEL_BUTTON: 'ConfirmContent-CancelButton',
     },
@@ -3628,6 +3633,7 @@ const SENTRY_LABEL = {
     },
     ADD_AGENT_PAGE: {
         AVATAR: 'AddAgentPage-Avatar',
+        CREATE_AGENT: 'AddAgentPage-CreateAgent',
         INSTRUCTIONS: 'AddAgentPage-Instructions',
     },
     EDIT_AGENT_PAGE: {
@@ -3643,6 +3649,7 @@ const SENTRY_LABEL = {
     },
     EDIT_AGENT_PROMPT_PAGE: {
         INSTRUCTIONS: 'EditAgentPromptPage-Instructions',
+        SAVE: 'EditAgentPromptPage-Save',
     },
     SETTINGS_PROFILE: {
         AVATAR: 'SettingsProfile-Avatar',
@@ -4162,10 +4169,6 @@ const SENTRY_LABEL = {
                 VERIFY_DOMAIN: 'DomainList-ThreeDotMenuItem-VerifyDomain',
             },
         },
-    },
-    FEATURE_TRAINING: {
-        CLOSE_BUTTON: 'FeatureTraining-CloseButton',
-        BACK_BUTTON: 'FeatureTraining-BackButton',
     },
     TOOLTIP: {
         OVERLAY: 'Tooltip-Overlay',

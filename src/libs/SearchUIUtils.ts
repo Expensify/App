@@ -132,7 +132,7 @@ import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
 import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
-import {isBillReport} from './BillUtils';
+import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
@@ -359,6 +359,8 @@ type GetReportSectionsParams = {
     queryJSON?: SearchQueryJSON;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
     accountIDToName?: Record<string, string>;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
 };
 
 type GetTransactionSectionsParams = {
@@ -783,6 +785,8 @@ type GetSectionsParams = {
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
     accountIDToName?: Record<string, string>;
 };
 
@@ -1015,6 +1019,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
             // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
             [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: true,
             [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
@@ -2574,8 +2579,10 @@ function getActions(
         allActions.push(CONST.SEARCH.ACTION_TYPES.APPROVE);
     }
 
-    // Resolving the submit-to route scans the workspace approval rules, so skip it when Submit can't apply.
-    const isSubmittedToOwner = canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
+    // Finding who the report submits to scans the workspace approval rules. Whether the owner submits to themselves only
+    // changes the Submit check when the workspace prevents self approval, so skip the scan otherwise.
+    const isSubmittedToOwner =
+        canSubmit && !!policy?.preventSelfApproval && isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined);
 
     // We check submit eligibility separately from approve: on Submit workspaces the popover picks
     // the manager, so don't block Submit when the default submit-to route is the owner.
@@ -3202,6 +3209,7 @@ function getReportSections({
     onyxPersonalDetailsList,
     convertToDisplayString,
     accountIDToName,
+    isBillPayBetaEnabled = false,
 }: GetReportSectionsParams): [TransactionGroupListItemType[], number, boolean] {
     const {
         transactionKeys,
@@ -3241,6 +3249,7 @@ function getReportSections({
         if (
             isReportEntry(key) &&
             !data[key].isHiddenForBillReceiver &&
+            !shouldHideBillReport(data[key].type, isBillPayBetaEnabled) &&
             (data[key].type === CONST.REPORT.TYPE.IOU ||
                 data[key].type === CONST.REPORT.TYPE.EXPENSE ||
                 data[key].type === CONST.REPORT.TYPE.INVOICE ||
@@ -3303,6 +3312,8 @@ function getReportSections({
 
                 const formattedStatus = getReportStatusTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
                 const formattedPaidStatus = getReportStatusTooltipTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
+                const {approvalChange} = data[key];
+                const formattedApprovalChange = approvalChange?.map((change) => translate(`search.filters.approvalChange.${change}`)).join(', ') ?? '';
                 const {approvalType} = data[key];
                 const formattedApprovalType = approvalType ? translate(`search.filters.approvalType.${approvalType}`) : '';
                 const policy = getPolicyFromKey(data, reportItem);
@@ -3356,6 +3367,7 @@ function getReportSections({
                     formattedTo,
                     formattedStatus,
                     formattedPaidStatus,
+                    formattedApprovalChange,
                     formattedApprovalType,
                     transactions,
                     shouldShowStatusAsPending,
@@ -4500,6 +4512,7 @@ function getSections({
     optimisticTransactionID,
     reportAttributes,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
@@ -4532,6 +4545,7 @@ function getSections({
             onyxPersonalDetailsList,
             convertToDisplayString,
             accountIDToName,
+            isBillPayBetaEnabled,
         });
     }
 
@@ -5125,6 +5139,15 @@ function getSortedReportData(
         });
     }
 
+    if (sortBy === CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE) {
+        return data.sort((a, b) => {
+            // Sort by the untranslated values to match the backend.
+            const aValue = a.approvalChange?.join(',') ?? '';
+            const bValue = b.approvalChange?.join(',') ?? '';
+            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+        });
+    }
+
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE) {
         return data.sort((a, b) => {
             // Ranked by the stored value to match the backend, with reports that have no approvals first.
@@ -5474,6 +5497,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.held';
         case CONST.SEARCH.TABLE_COLUMNS.DECLINED:
             return 'search.filters.rejected';
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE:
+            return 'search.filters.approvalChange.label';
         case CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE:
             return 'search.filters.approvalType.label';
         case CONST.SEARCH.TABLE_COLUMNS.MCC:
@@ -5629,6 +5654,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
@@ -5667,6 +5693,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
@@ -6073,6 +6100,16 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                     emptyState: {
                         title: 'search.searchResults.emptyMissingReceiptResults.title',
                         subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingCodingResults.title',
+                        subtitle: 'search.searchResults.emptyMissingCodingResults.subtitle',
                         shouldMatchFilterValues: true,
                     },
                 });
@@ -7103,6 +7140,13 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.PAID_STATUS,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.PAID_STATUS,
     },
+    [CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE]: {
+        labelKey: 'search.filters.approvalChange.label',
+        icon: 'Workflows',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.APPROVAL_CHANGE,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.APPROVAL_CHANGE,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.APPROVAL_CHANGE,
+    },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE]: {
         labelKey: 'search.filters.approvalType.label',
         icon: 'UserCheck',
@@ -7430,6 +7474,10 @@ function getDisplayValue(
 
     if (key === FILTER_KEYS.PAID_STATUS) {
         return getPaidStatusDisplayText(form[key], translate);
+    }
+
+    if (key === FILTER_KEYS.APPROVAL_CHANGE || key === FILTER_KEYS.APPROVAL_CHANGE_NOT) {
+        return getSelectedOptionsDisplayText(form[key], getApprovalChangeOptions(translate));
     }
 
     if (key === FILTER_KEYS.APPROVAL_TYPE || key === FILTER_KEYS.APPROVAL_TYPE_NOT) {
@@ -7845,6 +7893,10 @@ function getMultiSelectFilterOptions(
         return getPaidStatusOptions(translate);
     }
 
+    if (filterKey === FILTER_KEYS.APPROVAL_CHANGE) {
+        return getApprovalChangeOptions(translate);
+    }
+
     if (filterKey === FILTER_KEYS.APPROVAL_TYPE) {
         return getApprovalTypeOptions(translate);
     }
@@ -7880,6 +7932,10 @@ function getPaidStatusOptions(translate: LocaleContextProps['translate']) {
 
 function getPaidStatusDisplayText(value: SearchPaidStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
     return getSelectedOptionsDisplayText(value, getPaidStatusOptions(translate));
+}
+
+function getApprovalChangeOptions(translate: LocaleContextProps['translate']) {
+    return Object.values(CONST.SEARCH.APPROVAL_CHANGE).map((value) => ({text: translate(`search.filters.approvalChange.${value}`), value}));
 }
 
 function getApprovalTypeOptions(translate: LocaleContextProps['translate']) {

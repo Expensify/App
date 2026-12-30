@@ -422,6 +422,11 @@ const getExpenseReportHeaders = (profileIcon?: IconAsset): SearchColumnConfig[] 
         isColumnSortable: true,
     },
     {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE,
+        translationKey: 'search.filters.approvalChange.label',
+        isColumnSortable: true,
+    },
+    {
         columnName: CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE,
         translationKey: 'search.filters.approvalType.label',
         isColumnSortable: true,

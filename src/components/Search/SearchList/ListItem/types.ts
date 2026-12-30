@@ -282,6 +282,9 @@ type TransactionReportGroupListItemType = TransactionGroupListItemType & {groupe
         /** Final and formatted "paid status" value (Marked as paid / Withdrawing / Confirmed) used for displaying and sorting */
         formattedPaidStatus?: string;
 
+        /** Translated "approval change" values used for displaying */
+        formattedApprovalChange?: string;
+
         /** Translated "approval type" value used for displaying */
         formattedApprovalType?: string;
 

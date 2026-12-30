@@ -52,6 +52,8 @@ const translations = {
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
+        attachPDF: 'Attach PDF',
+        replacePDF: 'Replace PDF',
         createFailed: 'We couldn’t create this bill. Please try again.',
     },
     bulkActionBar: {
@@ -10322,6 +10324,10 @@ const translations = {
                 one: 'Are you sure you want to delete this rate?',
                 other: 'Are you sure you want to delete these rates?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Deleting this rate will turn off auto-update for government rates. Are you sure?',
+                other: 'Deleting these rates will turn off auto-update for government rates. Are you sure?',
+            }),
             amountPerUnit: (unit: string) => `Amount per ${unit}`,
             startDate: 'Start date',
             endDate: 'End date',
@@ -11608,6 +11614,7 @@ const translations = {
                 findSuggestion: 'Find a rule',
                 emptySuggestionsTitle: 'No suggestions available',
                 emptySuggestionsSubtitle: 'Try writing your own rule.',
+                noMatchingSuggestions: `<muted-text-label>We couldn't find a matching rule. <a>Create your own</a>.</muted-text-label>`,
                 gotIt: 'Got it',
             },
         },
@@ -12532,6 +12539,7 @@ const translations = {
             monthEndClose: 'Month end close',
             exceptions: 'Exceptions',
             missingReceipt: 'Missing receipt',
+            missingCoding: 'Missing coding',
             audit: 'Audit',
             outOfPolicy: 'Out of policy',
             export: 'Awaiting export',
@@ -12617,6 +12625,10 @@ const translations = {
             emptyMissingReceiptResults: {
                 title: 'No missing receipts',
                 subtitle: 'Every draft and outstanding card expense has a receipt.',
+            },
+            emptyMissingCodingResults: {
+                title: 'No missing coding',
+                subtitle: 'Every unreported, draft and outstanding expense has a category.',
             },
             emptyOutOfPolicyResults: {
                 title: 'No out of policy expenses',
@@ -12859,6 +12871,13 @@ const translations = {
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Other',
             },
+            approvalChange: {
+                label: 'Approval change',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Bypass',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Add',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Reassign',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'None',
+            },
             approvalType: {
                 label: 'Approval type',
                 [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: 'Independent',
@@ -12989,6 +13008,7 @@ const translations = {
             description: 'Select the report to keep. All expenses will be moved into it and the other reports will be deleted.',
             exportedWarning: 'One or more selected reports have already been exported to an accounting integration. Merging them may cause duplicate data if they are exported again.',
             reportFieldsMismatch: '<strong>These reports have different report field values.</strong> To merge them, make the report fields match on each report first.',
+            tooManyReports: `You can merge up to ${CONST.REPORT.MAX_REPORTS_TO_MERGE} reports at a time. Please select fewer reports.`,
             listPage: {
                 noEligibleReportsFound: 'No eligible reports found',
                 noEligibleReportsFoundSubtitle: "You don't have any reports that can be merged.",

@@ -219,6 +219,7 @@ function filterOutRangesWithCorrectValue(
     currentType: string,
     hasExplicitType: boolean,
     shouldReturnTripRooms: boolean,
+    isBillPayBetaEnabled: boolean,
 ) {
     'worklet';
 
@@ -229,6 +230,7 @@ function filterOutRangesWithCorrectValue(
     const withdrawalTypeList = Object.values(CONST.SEARCH.WITHDRAWAL_TYPE) as string[];
     const withdrawalStatusList = Object.values(CONST.SEARCH.SETTLEMENT_STATUS) as string[];
     const paidStatusList = Object.values(CONST.SEARCH.PAID_STATUS) as string[];
+    const approvalChangeList = Object.values(CONST.SEARCH.APPROVAL_CHANGE) as string[];
     const approvalTypeList = Object.values(CONST.SEARCH.APPROVAL_TYPE) as string[];
     const statusList = userFriendlyStatusList;
     const groupByList = userFriendlyGroupByList;
@@ -279,7 +281,7 @@ function filterOutRangesWithCorrectValue(
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL:
             return footerTotalList.includes(range.value);
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE:
-            return typeList.includes(range.value);
+            return typeList.includes(range.value) && (isBillPayBetaEnabled || range.value !== CONST.SEARCH.DATA_TYPES.BILL);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE:
             return expenseTypeList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE:
@@ -298,6 +300,8 @@ function filterOutRangesWithCorrectValue(
             return withdrawalStatusList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS:
             return paidStatusList.includes(range.value);
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE:
+            return approvalChangeList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE:
             return approvalTypeList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS:
@@ -376,7 +380,14 @@ function filterOutRangesWithCorrectValue(
  * Parses input string using the autocomplete parser and returns array of markdown ranges that can be used by RNMarkdownTextInput.
  * It is a simpler version of search parser that can be run on UI thread.
  */
-function parseForLiveMarkdown(input: string, currentUserName: string, map: SubstitutionMap, knownValues: KnownFilterValues, isTravelApprovalBetaEnabled = false): MarkdownRange[] {
+function parseForLiveMarkdown(
+    input: string,
+    currentUserName: string,
+    map: SubstitutionMap,
+    knownValues: KnownFilterValues,
+    isTravelApprovalBetaEnabled = false,
+    isBillPayBetaEnabled = false,
+): MarkdownRange[] {
     'worklet';
 
     const parsedAutocomplete: unknown = parse(input);
@@ -391,7 +402,7 @@ function parseForLiveMarkdown(input: string, currentUserName: string, map: Subst
     const shouldReturnTripRooms = currentType === CONST.SEARCH.DATA_TYPES.TRIP && isTravelApprovalBetaEnabled;
 
     return ranges
-        .filter((range) => filterOutRangesWithCorrectValue(range, map, knownValues, currentType, !!typeRange, shouldReturnTripRooms))
+        .filter((range) => filterOutRangesWithCorrectValue(range, map, knownValues, currentType, !!typeRange, shouldReturnTripRooms, isBillPayBetaEnabled))
         .map((range) => {
             const isCurrentUserMention = knownValues.userLogins.has(range.value) || range.value === currentUserName || range.value === CONST.SEARCH.ME;
             const type = isCurrentUserMention ? 'mention-here' : 'mention-user';
