@@ -141,4 +141,4 @@ function verifyPages(cases: ReadonlyArray<readonly [string, unknown]>) {
         expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
     });
 }
-export {odooActions, buildPolicy, getScreen, open, select, save, verifyPages};
+export {odooActions, verifyPages};
