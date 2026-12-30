@@ -173,9 +173,9 @@ describe('ImportSpreadsheet', () => {
                 columns: Object.fromEntries([CONST.CSV_IMPORT_COLUMNS.NAME, CONST.CSV_IMPORT_COLUMNS.GL_CODE].map((role, index) => [index, role])),
             };
             const categories = buildCategoriesFromSpreadsheet(mappedSpreadsheet, {
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Category GL codes use the backend field name.
+                // eslint-disable-next-line hosted/naming-convention -- Category GL codes use the backend field name.
                 Travel: {name: 'Travel', enabled: true, 'GL Code': '501'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Category GL codes use the backend field name.
+                // eslint-disable-next-line hosted/naming-convention -- Category GL codes use the backend field name.
                 Meals: {name: 'Meals', enabled: true, 'GL Code': '502'},
             });
             expect(categories?.map((category) => category['GL Code'])).toEqual(['', '']);

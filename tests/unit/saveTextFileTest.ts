@@ -84,7 +84,7 @@ describe('saveTextFile', () => {
         mockShareOpen.mockResolvedValueOnce({success: true, message: ''});
         mockUnlink.mockResolvedValueOnce(undefined);
 
-        await saveTextFileNative(options);
+        await saveTextFileNative({...options, shouldShare: true});
 
         expect(mockWriteFile).toHaveBeenCalledWith('/cache/onyx-state.txt', options.content, 'utf8');
         expect(mockShareOpen).toHaveBeenCalledWith({
@@ -94,13 +94,44 @@ describe('saveTextFile', () => {
         expect(mockUnlink).toHaveBeenCalledWith('/cache/onyx-state.txt');
     });
 
+    it('saves the native file through the Save to Files screen by default', async () => {
+        // Given a file that should be saved rather than sent to another app
+        mockWriteFile.mockResolvedValueOnce(0);
+        mockShareOpen.mockResolvedValueOnce({success: true, message: ''});
+        mockUnlink.mockResolvedValueOnce(undefined);
+
+        // When saving it without asking to share
+        await saveTextFileNative(options);
+
+        // Then iOS opens the Save to Files screen instead of the share sheet, and the temporary file is removed
+        expect(mockShareOpen).toHaveBeenCalledWith({
+            url: 'file:///cache/onyx-state.txt',
+            saveToFiles: true,
+        });
+        expect(mockUnlink).toHaveBeenCalledWith('/cache/onyx-state.txt');
+    });
+
+    it('treats closing the Save to Files screen as a cancel, not a failed save', async () => {
+        // Given the user closes the Save to Files screen, which react-native-share reports as a rejection
+        mockWriteFile.mockResolvedValueOnce(0);
+        mockShareOpen.mockRejectedValueOnce(Object.assign(new Error('PICKER_WAS_CANCELLED'), {code: 'CANCELLED'}));
+        mockUnlink.mockResolvedValueOnce(undefined);
+
+        // When saving it without asking to share
+        const save = saveTextFileNative(options);
+
+        // Then the save finishes without an error, so the caller doesn't tell the user something went wrong, and the temporary file is removed
+        await expect(save).resolves.toBeUndefined();
+        expect(mockUnlink).toHaveBeenCalledWith('/cache/onyx-state.txt');
+    });
+
     it('removes the native temporary file and propagates a share failure', async () => {
         const error = new Error('Share failed');
         mockWriteFile.mockResolvedValueOnce(0);
         mockShareOpen.mockRejectedValueOnce(error);
         mockUnlink.mockResolvedValueOnce(undefined);
 
-        await expect(saveTextFileNative(options)).rejects.toBe(error);
+        await expect(saveTextFileNative({...options, shouldShare: true})).rejects.toBe(error);
 
         expect(mockUnlink).toHaveBeenCalledWith('/cache/onyx-state.txt');
     });
