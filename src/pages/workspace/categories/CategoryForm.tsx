@@ -1,6 +1,5 @@
 import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
-import type {FormProviderProps} from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import TextInput from '@components/TextInput';
@@ -32,11 +31,14 @@ type CategoryFormProps = {
     /** Whether to add bottom safe area padding to the form. Should be false when the parent wrapper already handles it. */
     addBottomSafeAreaPadding?: boolean;
 
-    /** Reports each edit so the page can detect unsaved changes */
-    onValueChange?: FormProviderProps['onValueChange'];
+    /** Receives the name as the user types it, for a page that asks before discarding it */
+    onNameChange?: (name: string) => void;
+
+    /** Pass false while a prompt covers the form, so iOS can't refocus the input and raise the keyboard over it */
+    isNameEditable?: boolean;
 };
 
-function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, addBottomSafeAreaPadding = true, onValueChange}: CategoryFormProps) {
+function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, addBottomSafeAreaPadding = true, onNameChange, isNameEditable = true}: CategoryFormProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput(true);
@@ -71,7 +73,6 @@ function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, a
             submitFlexEnabled={false}
             formID={ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FORM}
             onSubmit={(values) => submit(normalizeNameValues(values))}
-            onValueChange={onValueChange}
             submitButtonText={translate('common.save')}
             validate={(values) => (validateEdit ?? validate)(normalizeNameValues(values))}
             style={[styles.mh5, styles.flex1]}
@@ -88,6 +89,8 @@ function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, a
                         label={translate('common.name')}
                         accessibilityLabel={translate('common.name')}
                         inputID={INPUT_IDS.CATEGORY_NAME}
+                        onChangeText={onNameChange}
+                        editable={isNameEditable}
                         role={CONST.ROLE.PRESENTATION}
                         maxAutoGrowHeight={maxAutoGrowHeight}
                         autoGrowSingleLine

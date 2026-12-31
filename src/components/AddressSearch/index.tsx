@@ -128,6 +128,7 @@ function AddressSearch({
     value,
     locationBias,
     caretHidden,
+    readOnly,
     forwardedFSClass,
     ref,
 }: AddressSearchProps) {
@@ -482,6 +483,7 @@ function AddressSearch({
                             spellCheck: false,
                             selectTextOnFocus: true,
                             caretHidden,
+                            readOnly,
                         }}
                         styles={{
                             textInputContainer: [styles.flexColumn],

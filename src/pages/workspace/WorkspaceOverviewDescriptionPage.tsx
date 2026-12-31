@@ -41,8 +41,10 @@ function WorkspaceOverviewDescriptionPage({policy}: Props) {
     const reportIDToName = useReportIDToNameMap();
     const [description, setDescription] = useState(() => Parser.htmlToMarkdown(policy?.description ?? translate('workspace.common.defaultDescription'), {reportIDToName}));
     const [initialDescription] = useState(description);
+    const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false);
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => description.trim() !== initialDescription.trim(),
+        onVisibilityChange: setIsDiscardModalVisible,
         shouldCloseRHPOnDiscard: true,
     });
 
@@ -112,6 +114,7 @@ function WorkspaceOverviewDescriptionPage({policy}: Props) {
                                 accessibilityLabel={translate('workspace.editor.descriptionInputLabel')}
                                 maxAutoGrowHeight={maxAutoGrowHeight}
                                 value={description}
+                                editable={!isDiscardModalVisible}
                                 spellCheck={false}
                                 autoFocus
                                 onChangeText={setDescription}
