@@ -5,10 +5,14 @@ import {useListItemHovered} from '@components/SelectionList/ListItemContext';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useTravelApprovalNow from '@hooks/useTravelApprovalNow';
+
+import {getTripDeadlineText, hasOutstandingBooking} from '@libs/TravelApprovalUtils';
 
 import variables from '@styles/variables';
 
@@ -51,6 +55,9 @@ function TripListItemRow({item, columns, showTooltip, isActionLoading = false, o
     const {isLargeScreenWidth} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'Flag']);
     const isHovered = useListItemHovered();
+    const {translate} = useLocalize();
+    const now = useTravelApprovalNow(hasOutstandingBooking(item.tripData));
+    const deadlineText = getTripDeadlineText(translate, item.tripData, now);
 
     const startDate = (
         <DateCell
@@ -82,7 +89,7 @@ function TripListItemRow({item, columns, showTooltip, isActionLoading = false, o
             isLargeScreenWidth={isLargeScreenWidth}
         />
     ) : null;
-    const deadline = item.deadlineText ? (
+    const deadline = deadlineText ? (
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
             <Icon
                 src={expensifyIcons.Flag}
@@ -90,7 +97,7 @@ function TripListItemRow({item, columns, showTooltip, isActionLoading = false, o
                 height={variables.iconSizeExtraSmall}
                 fill={theme.icon}
             />
-            <Text style={styles.textLabel}>{item.deadlineText}</Text>
+            <Text style={styles.textLabel}>{deadlineText}</Text>
         </View>
     ) : null;
     const total = (

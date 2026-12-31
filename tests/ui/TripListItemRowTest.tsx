@@ -134,16 +134,38 @@ describe('TripListItemRow', () => {
         expect(screen.getByText('Review')).toBeOnTheScreen();
     });
 
-    it('shows the deadline under a trip waiting on approval', async () => {
-        // Given a wide layout and a trip whose next booking is approved or canceled on its own at a deadline
+    it('shows the deadline under a trip waiting on approval, and drops it once the deadline passes while the list stays open', async () => {
+        // Given a wide layout, a fixed clock, and a trip whose booking is canceled on its own in 90 seconds unless approved
+        jest.useFakeTimers({now: new Date('2026-12-31T10:00:00Z')});
         mockLayout(true);
+        const tripData: TripListItemType['tripData'] = {
+            tripID: 'trip',
+            bookingApprovalState: {
+                flight: {
+                    status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING,
+                    approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD,
+                    approvalID: 'approval-flight',
+                    approverAccountIDs: [630],
+                    deadline: {iso8601: '2026-12-31T10:01:30Z', zoneId: 'UTC'},
+                },
+            },
+        };
 
         // When the row renders it
-        renderRow(jest.fn(), {...tripItem, status: CONST.SEARCH.TRIP_STATUS.OUTSTANDING, deadlineText: 'Auto-approves in 23 hours. Free cancellation until then.'});
+        renderRow(jest.fn(), {...tripItem, status: CONST.SEARCH.TRIP_STATUS.OUTSTANDING, tripData});
         await waitForBatchedUpdatesWithAct();
 
         // Then the deadline shows under the row, so the approver sees how long they have before opening the trip
-        expect(screen.getByText('Auto-approves in 23 hours. Free cancellation until then.')).toBeOnTheScreen();
+        expect(screen.getByText(/Auto-cancels in .* if not approved\./)).toBeOnTheScreen();
+
+        // When two minutes pass with no new data, as when the list stays open offline
+        await act(async () => {
+            jest.advanceTimersByTime(2 * 60 * 1000);
+        });
+
+        // Then the line goes away instead of still counting down to a deadline that already passed
+        expect(screen.queryByText(/Auto-cancels in/)).not.toBeOnTheScreen();
+        jest.useRealTimers();
     });
 
     it('shows a canceled trip with its own badge', async () => {

@@ -118,6 +118,7 @@ import type {ValueOf} from 'type-fest';
 
 /* eslint-disable max-lines */
 // TODO: Remove this disable once SearchUIUtils is refactored (see dedicated refactor issue)
+import {tripBookingApprovalSelector} from '@selectors/ReportNameValuePairs';
 import {savedSearchesPresenceSelector, shouldShowSavedSearchesSection} from '@selectors/SavedSearches';
 import {addDays, format, getYear, parse, subDays} from 'date-fns';
 import {Str} from 'expensify-common';
@@ -301,7 +302,7 @@ import {
 } from './TransactionUtils';
 import getFormattedPostedDate from './TransactionUtils/getFormattedPostedDate';
 import shouldShowTransactionPostedYear from './TransactionUtils/shouldShowTransactionPostedYear';
-import {canApproveAnyBooking, getTripApproverAccountID, getTripDeadlineText} from './TravelApprovalUtils';
+import {canApproveAnyBooking, getTripApproverAccountID} from './TravelApprovalUtils';
 import {isInvalidMerchantValue} from './ValidationUtils';
 
 type ColumnSortMapping<T> = Partial<Record<SearchSortBy, Extract<keyof T, string> | null>>;
@@ -2734,7 +2735,7 @@ function getTripSections(
                 approver,
                 formattedApprover: approver ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: approver, translate, formatPhoneNumber}) : '',
                 action: canApproveAnyBooking(tripData, currentAccountID) ? CONST.SEARCH.ACTION_TYPES.REVIEW : CONST.SEARCH.ACTION_TYPES.VIEW,
-                deadlineText: getTripDeadlineText(translate, tripData),
+                tripData: tripBookingApprovalSelector(data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]),
                 keyForList: trip.reportID,
             };
         });
