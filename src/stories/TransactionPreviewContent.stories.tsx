@@ -24,7 +24,6 @@ import {transactionR14932} from '../../__mocks__/reportData/transactions';
 import {violationsR14932} from '../../__mocks__/reportData/violations';
 
 // The preview cards read the submitter and approver from Onyx
-// eslint-disable-next-line rulesdir/prefer-actions-set-data -- stories seed Onyx directly
 Onyx.update([buildPersonalDetailsUpdate(personalDetails)]);
 
 const veryLongString = 'W'.repeat(1000);
@@ -72,7 +71,7 @@ const generateArgTypes = (mapping: Record<string, unknown>): InputType => ({
     mapping,
 });
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 const transactionsMap = {
     'No Merchant': modifiedTransaction({}),
     Food: modifiedTransaction({category: 'Food', tag: 'Yum', merchant: 'Burgers'}),
@@ -97,7 +96,7 @@ const iouReportMap = {
     IOU: iouReportWithModifiedType(CONST.REPORT.TYPE.IOU),
     'Normal report': iouReportR14932,
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 /**
  * We use the Component Story Format for writing stories. Follow the docs here:

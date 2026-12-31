@@ -18,7 +18,7 @@ import type PlaidBankAccount from '@src/types/onyx/PlaidBankAccount';
 
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {add as dateAdd} from 'date-fns';
 import {sub as dateSubtract} from 'date-fns/sub';
 
@@ -1685,6 +1685,7 @@ const CONST = {
     BETAS: {
         ALL: 'all',
         ASAP_SUBMIT: 'asapSubmit',
+        SINGLE_EXPENSE_TABLE_VIEW: 'singleExpenseTableView',
         DEFAULT_ROOMS: 'defaultRooms',
         PREVENT_SPOTNANA_TRAVEL: 'preventSpotnanaTravel',
         TRAVEL_MEMBER_ACCESS: 'travelMemberAccess',
@@ -1732,6 +1733,7 @@ const CONST = {
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        AGENT_SCRIPTS: 'agentScripts',
         TABLE_EDIT_MODE: 'tableEditMode',
         TAG_VISIBILITY: 'tagVisibility',
         VIOLATIONS_FIXER: 'violationsFixer',
@@ -2346,6 +2348,7 @@ const CONST = {
             PENDING_CARD: 'pendingCard',
             ALL_HELD: 'allHeld',
             HELD_CORPORATE_CARD_ON_STATEMENT: 'heldCorporateCardOnStatement',
+            PENDING_CORPORATE_CARD_ON_STATEMENT: 'pendingCorporateCardOnStatement',
         },
         TRANSACTION_PRIMARY_ACTIONS: {
             REMOVE_HOLD: 'removeHold',
@@ -2537,6 +2540,7 @@ const CONST = {
                 TASK_REOPENED: 'TASKREOPENED',
                 TRAVEL_NUDGE: 'TRAVELNUDGE',
                 TRAVEL_UPDATE: 'TRAVEL_TRIP_ROOM_UPDATE',
+                TRAVEL_BOOKING_DECISION: 'TRAVEL_BOOKING_DECISION',
                 TRIP_PREVIEW: 'TRIPPREVIEW',
                 UNAPPROVED: 'UNAPPROVED',
                 UNHOLD: 'UNHOLD',
@@ -4395,6 +4399,7 @@ const CONST = {
         AUTO_SYNC: 'autoSync',
         AUTO_SYNC_ENABLED: 'enabled',
         IMPORT_EMPLOYEES: 'importEmployees',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         APPROVAL_MODE: 'approvalMode',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',
@@ -5266,6 +5271,7 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         TRAVEL_BILLING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
         ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_CREATE_VENDOR: 'autoCreateVendor',
         AUTO_SYNC: 'autoSync',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         BILL_PAYMENT_ACCOUNT_ID: 'billPaymentAccountID',
@@ -9216,6 +9222,7 @@ const CONST = {
             EXPORT_TO_ACCOUNTING: 'exportToAccounting',
             PAID: 'paid',
             UNDELETE: 'undelete',
+            REVIEW: 'review',
         },
         HAS_VALUES: {
             RECEIPT: 'receipt',
@@ -9402,6 +9409,11 @@ const CONST = {
                 },
                 EXPORTED: {
                     column: this.TABLE_COLUMNS.EXPORTED,
+                    search: true,
+                    reportView: false,
+                },
+                EXPORT_FAILED: {
+                    column: this.TABLE_COLUMNS.EXPORT_FAILED,
                     search: true,
                     reportView: false,
                 },
@@ -9604,6 +9616,7 @@ const CONST = {
                     PAID: this.TABLE_COLUMNS.PAID,
                     PAID_BY: this.TABLE_COLUMNS.PAID_BY,
                     EXPORTED: this.TABLE_COLUMNS.EXPORTED,
+                    EXPORT_FAILED: this.TABLE_COLUMNS.EXPORT_FAILED,
                     STATUS: this.TABLE_COLUMNS.STATUS,
                     PAID_STATUS: this.TABLE_COLUMNS.PAID_STATUS,
                     DECLINED: this.TABLE_COLUMNS.DECLINED,
@@ -9634,6 +9647,7 @@ const CONST = {
                     STATUS: this.TABLE_COLUMNS.STATUS,
                     TRIP_NAME: this.TABLE_COLUMNS.TRIP_NAME,
                     TRAVELER: this.TABLE_COLUMNS.TRAVELER,
+                    APPROVER: this.TABLE_COLUMNS.APPROVER,
                     TOTAL: this.TABLE_COLUMNS.TOTAL,
                     ACTION: this.TABLE_COLUMNS.ACTION,
                 },
@@ -9769,6 +9783,7 @@ const CONST = {
                     this.TABLE_COLUMNS.STATUS,
                     this.TABLE_COLUMNS.TRIP_NAME,
                     this.TABLE_COLUMNS.TRAVELER,
+                    this.TABLE_COLUMNS.APPROVER,
                     this.TABLE_COLUMNS.TOTAL,
                     this.TABLE_COLUMNS.ACTION,
                 ],
@@ -9854,8 +9869,7 @@ const CONST = {
             REJECTED: 'rejected',
         },
         get TRIP_FILTER_STATUSES() {
-            // Approval statuses only show as badges, so the Status filter keeps to where the trip is in time
-            return [this.TRIP_STATUS.UPCOMING, this.TRIP_STATUS.DONE, this.TRIP_STATUS.CANCELED] as const;
+            return [this.TRIP_STATUS.UPCOMING, this.TRIP_STATUS.OUTSTANDING, this.TRIP_STATUS.REJECTED, this.TRIP_STATUS.DONE, this.TRIP_STATUS.CANCELED] as const;
         },
         TABLE_COLUMN_ALIGNMENT: {
             START: 'start',
@@ -9883,6 +9897,7 @@ const CONST = {
             PAID_BY: 'paidBy',
             POSTED: 'posted',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'exportFailed',
             MERCHANT: 'merchant',
             VENDOR: 'vendor',
             DESCRIPTION: 'description',
@@ -9961,6 +9976,7 @@ const CONST = {
             END_DATE: 'endDate',
             TRIP_NAME: 'tripName',
             TRAVELER: 'traveler',
+            APPROVER: 'approver',
         },
         EXPORT_CURRENCY_COLUMNS: {
             CURRENCY: 'currency',
@@ -10235,6 +10251,7 @@ const CONST = {
                 [this.TABLE_COLUMNS.APPROVED]: 'approved',
                 [this.TABLE_COLUMNS.POSTED]: 'posted',
                 [this.TABLE_COLUMNS.EXPORTED]: 'exported',
+                [this.TABLE_COLUMNS.EXPORT_FAILED]: 'export-failed',
                 [this.TABLE_COLUMNS.MERCHANT]: 'merchant',
                 [this.TABLE_COLUMNS.VENDOR]: 'vendor',
                 [this.TABLE_COLUMNS.DESCRIPTION]: 'description',
@@ -11018,6 +11035,9 @@ const CONST = {
         // How many approvers the members import reads for each member
         MAX_APPROVERS: 10,
 
+        // Enough characters to fill the two preview lines on a large tablet, even with the narrowest letters
+        COLUMN_PREVIEW_MAX_LENGTH: 1000,
+
         // What an approver's approval type column holds in the members import and export. Over limit approvers only get the
         // reports over their limit, and an empty approval type means Always.
         APPROVER_APPROVAL_TYPE: {
@@ -11055,6 +11075,7 @@ const CONST = {
         HAS_POLICY_ADMIN_CARD_FEED_ERRORS: 'hasPolicyAdminCardFeedErrors',
         HAS_DOMAIN_ERRORS: 'hasDomainErrors',
         HAS_PENDING_DOMAIN_ADMIN_REQUESTS: 'hasPendingDomainAdminRequests',
+        HAS_PENDING_DOMAIN_ACCOUNT_MERGE_REQUESTS: 'hasPendingDomainAccountMergeRequests',
         HAS_LOCKED_BANK_ACCOUNT: 'hasLockedBankAccount',
         HAS_DEVICE_MANAGEMENT_ERROR: 'hasDeviceManagementError',
         HAS_MERGE_HR_SETUP_NEEDED: 'hasMergeHRSetupNeeded',
@@ -11307,6 +11328,12 @@ const CONST = {
                 SOFT: 'SOFT_APPROVAL',
                 PASSIVE: 'PASSIVE_APPROVAL',
                 PRE: 'PRE_APPROVAL',
+            },
+            DECISION: {
+                APPROVED: 'approved',
+                REJECTED: 'rejected',
+                AUTO_APPROVED: 'autoApproved',
+                CANCELED: 'canceled',
             },
             DEADLINE_REFRESH_INTERVAL_MS: 60 * 1000,
         },

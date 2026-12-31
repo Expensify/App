@@ -65,7 +65,7 @@ type PolicyRulesModifiedFields = {
     billable?: boolean;
     reimbursable?: boolean;
     tax?: {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
     vendor?: {

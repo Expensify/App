@@ -113,7 +113,6 @@ describe('MentionReportRenderer', () => {
         // When many reports that no mention points to change, which used to wake every mention
         for (let index = 0; index < UNRELATED_UPDATES; index++) {
             // Each write gets its own act so it notifies subscribers separately, like separate server pushes. Promise.all would batch them into one update and hide the extra renders.
-            // eslint-disable-next-line no-await-in-loop
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${900 + index}`, getRoom(String(900 + index), `#other-${index}`));
             });
