@@ -6343,9 +6343,6 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 createEntities: 'エンティティを自動作成',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `従業員のベンダーレコードが ${integrationName} にまだ存在しない場合に自動的に作成し、請求書をエクスポートする際に顧客も自動作成します。`,
-                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName} ベンダーを作成`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `ワークスペース管理者が Expensify から新しい ${integrationName} の取引先を作成できるようにします。すぐに同期されます。`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Expensify ACH を使用してレポートが支払われるたびに、対応する支払伝票が下記の ${integrationName} アカウントに作成されます。`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 請求書支払口座`,
@@ -6778,6 +6775,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 inviteEmployeesWithApproversDescription:
                     'NetSuite の従業員レコードをインポートして、このワークスペースに従業員を招待します。NetSuite が承認者を設定するため、承認ワークフローは NetSuite で管理されます。',
                 autoCreateEntities: '従業員/取引先を自動作成',
+                autoCreateEntitiesDescription: '従業員のベンダーレコードが NetSuite にまだ存在しない場合、自動的に作成します。',
                 enableCategories: '新しくインポートされたカテゴリを有効にする',
                 customFormID: 'カスタムフォームID',
                 customFormIDDescription:
@@ -8898,6 +8896,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             defaultAccount: 'デフォルトのアカウント',
             autoSync: '自動同期',
             autoSyncDescription: 'NetSuite と Expensify を毎日自動で同期。確定したレポートをリアルタイムでエクスポート',
+            createVendors: (integrationName: string) => `${integrationName} ベンダーを作成`,
+            createVendorsDescription: (integrationName: string) => `ワークスペース管理者が Expensify から新しい ${integrationName} の取引先を作成できるようにします。すぐに同期されます。`,
             reimbursedReports: '精算済みレポートを同期',
             cardReconciliation: 'カード照合',
             reconciliationAccount: '照合勘定',
