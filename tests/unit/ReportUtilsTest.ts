@@ -211,6 +211,7 @@ import {
     hasEmptyReportsForPolicy,
     hasExpensifyGuidesEmails,
     hasExportError,
+    hasOnlyNonReimbursableTransactions,
     hasOutstandingChildRequest,
     hasReceiptError,
     hasReportBeenForwardedSinceLastSubmit,
@@ -36447,6 +36448,70 @@ describe('support tickets', () => {
         // When task availability is checked
         // Then task creation is unavailable
         expect(canCreateTaskInReport(openSupportTicket)).toBe(false);
+    });
+});
+
+describe('hasOnlyNonReimbursableTransactions', () => {
+    const buildTransaction = (transactionID: number, reimbursable: boolean | undefined): Transaction => ({
+        ...createRandomTransaction(transactionID),
+        reimbursable,
+    });
+
+    it('returns false for an empty list', () => {
+        // Given no transactions, which callers pass for a report whose expenses are not loaded
+        // When checking whether the report has only non-reimbursable expenses
+        const result = hasOnlyNonReimbursableTransactions([]);
+
+        // Then it is false, so an empty report is never treated as card-only
+        expect(result).toBe(false);
+    });
+
+    it('returns true when every passed transaction is non-reimbursable', () => {
+        // Given two non-reimbursable expenses
+        const transactions = [buildTransaction(1, false), buildTransaction(2, false)];
+
+        // When checking the passed list
+        const result = hasOnlyNonReimbursableTransactions(transactions);
+
+        // Then it is true
+        expect(result).toBe(true);
+    });
+
+    it('returns false when one passed transaction is reimbursable', () => {
+        // Given a non-reimbursable expense next to a reimbursable one
+        const transactions = [buildTransaction(1, false), buildTransaction(2, true)];
+
+        // When checking the passed list
+        const result = hasOnlyNonReimbursableTransactions(transactions);
+
+        // Then it is false, because something on the report is owed
+        expect(result).toBe(false);
+    });
+
+    it('treats a transaction without a reimbursable flag as reimbursable', () => {
+        // Given a non-reimbursable expense and one with no reimbursable flag, which getReimbursable reads as reimbursable
+        const transactions = [buildTransaction(1, false), buildTransaction(2, undefined)];
+
+        // When checking the passed list
+        const result = hasOnlyNonReimbursableTransactions(transactions);
+
+        // Then it is false
+        expect(result).toBe(false);
+    });
+
+    it('only looks at the passed transactions, not the ones stored in Onyx', async () => {
+        // Given a report whose stored expense is reimbursable, while the caller passes a non-reimbursable one
+        const reportID = '9101';
+        const storedTransaction = {...buildTransaction(3, true), reportID};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${storedTransaction.transactionID}`, storedTransaction);
+        await waitForBatchedUpdates();
+
+        // When checking the passed list
+        const result = hasOnlyNonReimbursableTransactions([{...buildTransaction(4, false), reportID}]);
+
+        // Then the answer comes from the passed list alone, since the function no longer falls back to Onyx
+        expect(result).toBe(true);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${storedTransaction.transactionID}`, null);
     });
 });
 

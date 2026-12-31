@@ -2884,7 +2884,6 @@ function canAddTransaction(
         isInstantSubmitEnabled(policy) &&
         isSubmitAndClose(policy) &&
         // TODO: https://github.com/Expensify/App/issues/66418
-        // eslint-disable-next-line @typescript-eslint/no-deprecated
         (hasOnlyNonReimbursableTransactions(getReportTransactions(moneyRequestReport?.reportID)) ||
             (!isMovingTransaction && !isOpenExpenseReport(moneyRequestReport) && getReimbursementChoice(policy) === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO))
     ) {

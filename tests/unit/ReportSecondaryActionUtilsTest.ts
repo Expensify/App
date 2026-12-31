@@ -8036,6 +8036,51 @@ describe('getSecondaryTransactionThreadActions', () => {
             hasOnlyNonReimbursableTransactionsSpy.mockRestore();
         });
 
+        describe('on a Submit & Close workspace with instant submit', () => {
+            const submitAndClosePolicy = createMock<Policy>({
+                ...adminPolicy,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            });
+            const openReport = createMock<Report>({
+                ...submittedReport,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+
+            const checkSplit = (reimbursable: boolean) =>
+                isSplitAction({
+                    report: openReport,
+                    reportTransactions: [createMock<Transaction>({...submittedTransaction, reimbursable})],
+                    originalTransaction: createMock<Transaction>({}),
+                    currentUserLogin: EMPLOYEE_EMAIL,
+                    currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                    rules: {},
+                    reportOwnerLogin: EMPLOYEE_EMAIL,
+                    reportManagerLogin: MANAGER_EMAIL,
+                    policy: submitAndClosePolicy,
+                });
+
+            it('hides the split for a non-reimbursable expense', () => {
+                // Given an open report on a Submit & Close workspace with instant submit, where a non-reimbursable expense can't be split
+                // When the split action is checked for a non-reimbursable expense
+                const result = checkSplit(false);
+
+                // Then the split is hidden, based on the expense being split rather than on the report's other expenses
+                expect(result).toBe(false);
+            });
+
+            it('allows the split for a reimbursable expense', () => {
+                // Given the same open report and workspace
+                // When the split action is checked for a reimbursable expense
+                const result = checkSplit(true);
+
+                // Then the split is allowed, because the non-reimbursable rule doesn't apply to it
+                expect(result).toBe(true);
+            });
+        });
+
         describe('reportActions threading', () => {
             // A submitter who is not an admin can split only while the report awaits its first approver, which the forward check decides
             const memberPolicy = createMock<Policy>({
@@ -8232,6 +8277,63 @@ describe('getSecondaryTransactionThreadActions', () => {
             expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(true);
         });
 
+        describe('on a Submit & Close workspace with instant submit', () => {
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            const policy = createMock<Policy>({
+                role: CONST.POLICY.ROLE.ADMIN,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            });
+
+            const getActionsFor = (reimbursable: boolean) =>
+                getSecondaryReportActions({
+                    currentUserLogin: EMPLOYEE_EMAIL,
+                    currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                    submitterLogin: '',
+                    managerLogin: undefined,
+                    report,
+                    chatReport: undefined,
+                    reportTransactions: [createMock<Transaction>({transactionID: 'TRANSACTION_ID', reportID: REPORT_ID, amount: 100, currency: 'USD', reimbursable})],
+                    originalTransaction: createMock<Transaction>({}),
+                    violations: {},
+                    bankAccountList: {},
+                    policy,
+                    rules: undefined,
+                    policyApprovalRules: undefined,
+                    cardList: undefined,
+                });
+
+            it("hides Merge when the report's only expense is non-reimbursable", () => {
+                // Given a report eligible for merge whose only expense is non-reimbursable
+                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+
+                // When the secondary actions are resolved
+                const result = getActionsFor(false);
+
+                // Then Merge is hidden, based on the report transactions passed in
+                expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(false);
+                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+            });
+
+            it("shows Merge when the report's only expense is reimbursable", () => {
+                // Given the same report and workspace, with a reimbursable expense
+                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+
+                // When the secondary actions are resolved
+                const result = getActionsFor(true);
+
+                // Then Merge is shown, because the non-reimbursable rule doesn't apply
+                expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(true);
+                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+            });
+        });
+
         it('does not loop over the expenses for the non-reimbursable check outside Submit & Close workspaces', () => {
             // Given a report on a workspace without Submit & Close, where the check for reports with only non-reimbursable expenses never applies.
             // The expense has an error, so the split check returns before its own non-reimbursable check and only the merge check is measured.
@@ -8290,6 +8392,60 @@ describe('getSecondaryTransactionThreadActions', () => {
             expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
             hasOnlyNonReimbursableTransactionsSpy.mockRestore();
             isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+        });
+
+        describe('on a Submit & Close workspace with instant submit', () => {
+            const selectedTransaction = createMock<Transaction>({transactionID: '1', reportID: '1', amount: 100, reimbursable: true});
+            const otherTransaction = createMock<Transaction>({transactionID: '2', reportID: '1', amount: 200, reimbursable: false});
+            const reports = [createMock<Report>({reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'})];
+            const policies = createMock<Policy[]>([
+                {
+                    id: 'policy1',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                    autoReporting: true,
+                    autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                },
+            ]);
+
+            it("blocks the merge when the report's expenses in the passed map are all non-reimbursable", () => {
+                // Given a report whose expenses, as passed in the map, are all non-reimbursable
+                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+                const transactionsByReportID = new Map([['1', [{...selectedTransaction, reimbursable: false}, otherTransaction]]]);
+
+                // When the merge action is checked for the selection
+                const result = isMergeActionForSelectedTransactions([{...selectedTransaction, reimbursable: false}], reports, policies, undefined, undefined, transactionsByReportID);
+
+                // Then the merge is hidden
+                expect(result).toBe(false);
+                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+            });
+
+            it('allows the merge when the passed map holds a reimbursable expense for the report', () => {
+                // Given a report whose expenses in the map include a reimbursable one, next to a non-reimbursable expense that isn't selected
+                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+                const transactionsByReportID = new Map([['1', [selectedTransaction, otherTransaction]]]);
+
+                // When the merge action is checked for the selection
+                const result = isMergeActionForSelectedTransactions([selectedTransaction], reports, policies, undefined, undefined, transactionsByReportID);
+
+                // Then the merge is allowed, because the report has something reimbursable
+                expect(result).toBe(true);
+                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+            });
+
+            it('looks at every expense on the report, not just the selected ones', () => {
+                // Given a selected non-reimbursable expense on a report that also holds an unselected reimbursable expense
+                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+                const transactionsByReportID = new Map([['1', [otherTransaction, selectedTransaction]]]);
+
+                // When the merge action is checked for the non-reimbursable selection
+                const result = isMergeActionForSelectedTransactions([{...otherTransaction, reportID: '1'}], reports, policies, undefined, undefined, transactionsByReportID);
+
+                // Then the merge is allowed, because the rule only blocks reports where every expense is non-reimbursable
+                expect(result).toBe(true);
+                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+            });
         });
 
         it('should return false when there are more than 2 transactions', () => {
