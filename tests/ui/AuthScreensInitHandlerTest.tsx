@@ -11,7 +11,9 @@ import AuthScreensInitHandler from '@libs/Navigation/AppNavigator/AuthScreensIni
 import getCurrentUrl from '@libs/Navigation/currentUrl';
 import OnboardingGuard from '@libs/Navigation/guards/OnboardingGuard';
 import Navigation from '@libs/Navigation/Navigation';
+import navigationRef from '@libs/Navigation/navigationRef';
 import Pusher from '@libs/Pusher';
+import {Scheduler} from '@libs/Scheduler';
 import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtils';
 import {cancelSpan} from '@libs/telemetry/activeSpans';
 
@@ -23,6 +25,7 @@ import {canDecideOnboarding, isWaitingForRequiredOpenApp, resetAppDataSync} from
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
@@ -573,5 +576,122 @@ describe('AuthScreensInitHandler', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(activeClientManagerInit).toHaveBeenCalled();
+    });
+
+    describe('tab preloads', () => {
+        const firstTabNavigator = {
+            key: 'first-tab-navigator',
+            name: NAVIGATORS.TAB_NAVIGATOR,
+            state: {
+                key: 'tab-1',
+                index: 0,
+                routes: [
+                    {key: 'home-1', name: SCREENS.HOME},
+                    {key: 'reports-1', name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.INBOX}]}},
+                    {key: 'search-1', name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.SEARCH.ROOT}]}},
+                ],
+            },
+        };
+
+        function buildPushedTabNavigator(focusedTabName: string, focusedScreenName: string) {
+            const routes = [NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, NAVIGATORS.WORKSPACE_NAVIGATOR].map((name) => ({
+                key: `${name}-2`,
+                name,
+                ...(name === focusedTabName ? {state: {index: 0, routes: [{name: focusedScreenName}]}} : {}),
+            }));
+            return {key: 'pushed-tab-navigator', name: NAVIGATORS.TAB_NAVIGATOR, state: {key: 'tab-2', index: routes.findIndex(({name}) => name === focusedTabName), routes}};
+        }
+
+        async function getPreloadedTabs(pushedTabNavigator: ReturnType<typeof buildPushedTabNavigator>) {
+            const routes = [firstTabNavigator, pushedTabNavigator];
+            const rootState = {key: 'root', index: 1, routeNames: [NAVIGATORS.TAB_NAVIGATOR], routes, stale: false as const, type: 'stack'};
+            const dispatch = jest.spyOn(navigationRef, 'dispatch').mockImplementation(() => {});
+            jest.spyOn(navigationRef, 'isReady').mockReturnValue(true);
+            jest.spyOn(navigationRef, 'getRootState').mockReturnValue(rootState);
+            jest.spyOn(Scheduler, 'scheduleWhenIdle').mockImplementation((callback) => {
+                callback();
+                return {cancel: jest.fn()};
+            });
+            await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
+
+            renderAuthScreensInitHandler();
+            await waitForBatchedUpdatesWithAct();
+
+            return dispatch.mock.calls.flatMap(([action]) => (typeof action === 'object' && action.type === CONST.NAVIGATION.ACTION_TYPE.PRELOAD ? [[action.target, action.payload]] : []));
+        }
+
+        it('preloads no tab while a report covers the tab bar of a pushed tab navigator', async () => {
+            // Given a report opened from Home, which pushed a second tab navigator with the report over its tab bar
+            const pushedTabNavigator = buildPushedTabNavigator(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, SCREENS.REPORT);
+
+            // When the app is loaded and idle
+            const preloadedTabs = await getPreloadedTabs(pushedTabNavigator);
+
+            // Then nothing is preloaded, because going back removes that navigator and the work would be wasted
+            expect(preloadedTabs).toEqual([]);
+        });
+
+        it.each([
+            // The page comes with its own tab navigator, which covers the one the preloads were scheduled for.
+            ["a workspace's members page", [firstTabNavigator], [firstTabNavigator, buildPushedTabNavigator(NAVIGATORS.WORKSPACE_NAVIGATOR, SCREENS.WORKSPACE.MEMBERS)]],
+            // The expense opens over the same pushed tab navigator, so only what is on top of it changes.
+            [
+                'an expense',
+                [firstTabNavigator, buildPushedTabNavigator(NAVIGATORS.WORKSPACE_NAVIGATOR, SCREENS.WORKSPACE.INITIAL)],
+                [
+                    firstTabNavigator,
+                    buildPushedTabNavigator(NAVIGATORS.WORKSPACE_NAVIGATOR, SCREENS.WORKSPACE.INITIAL),
+                    {key: 'expense', name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR, state: undefined},
+                ],
+            ],
+        ])('preloads no tab when %s is opened right before the idle preloads run', async (_page, routesBefore, routesAfter) => {
+            // Given the app on a tab navigator whose tab bar shows, with the Inbox and Spend preloads waiting for the app to be idle
+            const buildRootState = (routes: typeof routesAfter | typeof routesBefore) => ({
+                key: 'root',
+                index: routes.length - 1,
+                routeNames: [NAVIGATORS.TAB_NAVIGATOR, NAVIGATORS.RIGHT_MODAL_NAVIGATOR],
+                routes,
+                stale: false as const,
+                type: 'stack',
+            });
+            const idleCallbacks: Array<() => void> = [];
+            const dispatch = jest.spyOn(navigationRef, 'dispatch').mockImplementation(() => {});
+            jest.spyOn(navigationRef, 'isReady').mockReturnValue(true);
+            const getRootState = jest.spyOn(navigationRef, 'getRootState').mockReturnValue(buildRootState(routesBefore));
+            jest.spyOn(Scheduler, 'scheduleWhenIdle').mockImplementation((callback) => {
+                idleCallbacks.push(callback);
+                return {cancel: jest.fn()};
+            });
+            await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
+            renderAuthScreensInitHandler();
+            await waitForBatchedUpdatesWithAct();
+            expect(idleCallbacks.length).toBeGreaterThanOrEqual(2);
+
+            // When the page opens and the waiting preloads run before the handler learns about it
+            getRootState.mockReturnValue(buildRootState(routesAfter));
+            for (const runIdleCallback of idleCallbacks) {
+                runIdleCallback();
+            }
+
+            // Then they do nothing, because the page covers the tab bar and the user can't reach those tabs
+            expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PRELOAD}));
+        });
+
+        it("preloads Inbox and Spend in a pushed tab navigator that shows a workspace's main page", async () => {
+            // Given a workspace opened from Home, whose main page shows the tab bar of the second tab navigator
+            const pushedTabNavigator = buildPushedTabNavigator(NAVIGATORS.WORKSPACE_NAVIGATOR, SCREENS.WORKSPACE.INITIAL);
+
+            // When the app is loaded and idle
+            const preloadedTabs = await getPreloadedTabs(pushedTabNavigator);
+
+            // Then both are preloaded there, because the user can open them from that tab bar right away
+            expect(preloadedTabs).toHaveLength(2);
+            expect(preloadedTabs).toEqual(
+                expect.arrayContaining([
+                    ['tab-2', expect.objectContaining({name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR})],
+                    ['tab-2', expect.objectContaining({name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR})],
+                ]),
+            );
+        });
     });
 });
