@@ -1269,10 +1269,6 @@ describe('IOURequestStepConfirmationPageTest', () => {
                             type: CONST.REPORT.TYPE.CHAT,
                             participants: {[ACCOUNT_ID]: {}, [PARTICIPANT_ACCOUNT_ID]: {}},
                         });
-                        await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-                            reportIDs: {[ReportUtils.getParticipantsChatKey([PARTICIPANT_ACCOUNT_ID, ACCOUNT_ID])]: dmReportID},
-                            accountID: ACCOUNT_ID,
-                        });
                     }
                     await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
                         transactionID,
