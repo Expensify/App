@@ -2,6 +2,7 @@ import type {ReportActionsReadinessSignals} from '@hooks/useReportActionsListMod
 
 import {computeReportActionsSkeletonState} from '@pages/inbox/report/ReportActionsListContext';
 
+import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
 const report: OnyxTypes.Report = {
@@ -42,6 +43,7 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         isLoadingInitialReportActions: false,
         isLoadingApp: false,
         reportActionsLength: 0,
+        hasOnlyCachedComment: false,
         oldestReportActionID: undefined,
         hasOlderActions: false,
         hasNewerActions: false,
@@ -56,6 +58,29 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
 }
 
 describe('computeReportActionsSkeletonState', () => {
+    it('keeps the cached DM preview available offline, after failure and on subsequent opens', () => {
+        // Given a read DM with only its inbox preview cached
+        const signals = createReadinessSignals({
+            report: {...readReport, type: CONST.REPORT.TYPE.CHAT},
+            reportActionsLength: 1,
+            hasOnlyCachedComment: true,
+            isMissingReportActions: false,
+            isReportLoadPending: true,
+        });
+
+        // When the initial request cannot load history or the user already has a usable list
+        const offline = computeReportActionsSkeletonState({...signals, isOffline: true});
+        const failed = computeReportActionsSkeletonState({...signals, isReportLoadPending: false});
+        const reopened = computeReportActionsSkeletonState({...signals, hasOnceLoadedReportActions: true});
+        const reconnected = computeReportActionsSkeletonState(signals, true);
+
+        // Then the message remains visible even without the welcome action
+        expect(offline.shouldShowLoadingSkeleton).toBe(false);
+        expect(failed.shouldShowLoadingSkeleton).toBe(false);
+        expect(reopened.shouldShowLoadingSkeleton).toBe(false);
+        expect(reconnected.shouldShowLoadingSkeleton).toBe(false);
+    });
+
     it('keeps a displayed unread action visible while its report refreshes', () => {
         // Given a cached unread action has already been displayed before reconnecting.
         const signals = createReadinessSignals({

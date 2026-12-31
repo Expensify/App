@@ -1255,6 +1255,45 @@ describe('ReportActionsList (body)', () => {
     });
 
     describe('Skeleton Loading States', () => {
+        it('shows the welcome action and cached message together on the first online open of a read DM', () => {
+            // Given only the inbox preview is cached and OpenReport has not been queued yet
+            const chat = {...mockReport, type: CONST.REPORT.TYPE.CHAT, lastReadTime: '2023-01-03'};
+            const preview = mockReportActions.filter((action) => action.actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT);
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: preview});
+            mockUseOnyx.mockImplementation((key, options) => {
+                if (key === `${ONYXKEYS.COLLECTION.REPORT}${chat.reportID}`) {
+                    return [chat, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${chat.reportID}`) {
+                    return [undefined, {status: 'loaded'}];
+                }
+                return getMockOnyxValue(key, options);
+            });
+
+            // When the chat opens and its first request starts
+            const renderList = () => (
+                <ReportActionsSkeletonGuard reportID={chat.reportID}>
+                    <ReportActionsListContent reportID={chat.reportID} />
+                </ReportActionsSkeletonGuard>
+            );
+            const view = render(renderList());
+            expect(screen.getByTestId('ReportActionsSkeletonView')).toBeTruthy();
+            mockUseIsReportLoadPending.mockReturnValue(true);
+            view.rerender(renderList());
+
+            // Then the preview never mounts on its own while the welcome action is missing
+            expect(getCapturedVisibleActions()).toBeUndefined();
+
+            // When the history arrives, the welcome action can render alongside the message
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: mockReportActions});
+            view.rerender(renderList());
+
+            // Then both rows are available on the first render of the list
+            expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
+            expect(getCapturedVisibleActions()).toEqual(expect.arrayContaining(mockReportActions));
+        });
+
         it('keeps cached offline actions visible while queued app and report loads resume', () => {
             // Given cached actions are visible before the report has loaded during this app session.
             let isOffline = true;
