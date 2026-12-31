@@ -4,6 +4,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import type {PDFDocumentProxy} from '@components/PDFThumbnail';
+import PDF_DOCUMENT_OPTIONS from '@components/PDFThumbnail/pdfDocumentOptions';
 import type * as LocalPDFReceiptPreviewModule from '@components/ReportActionItem/LocalPDFReceiptPreview/index';
 
 import usePDFCanvasLimits from '@hooks/usePDFCanvasLimits';
@@ -14,6 +15,7 @@ import React from 'react';
 
 type DocumentProps = {
     children?: React.ReactNode;
+    options?: typeof PDF_DOCUMENT_OPTIONS;
     onLoadError: () => void;
     onPassword?: () => void;
     onLoadSuccess?: (pdf: PDFDocumentProxy) => void;
@@ -199,6 +201,17 @@ describe('LocalPDFReceiptPreview (web)', () => {
 
         // Then the old file's load is not reported to the parent
         expect(onLoadSuccess).not.toHaveBeenCalled();
+    });
+
+    it('opens the PDF with the shared options, so the browser decodes the photos inside it', () => {
+        // Given the options every web PDF component shares, which let the browser decode photos
+        expect(PDF_DOCUMENT_OPTIONS.isImageDecoderSupported).toBe(true);
+
+        // When the preview renders
+        render(<LocalPDFReceiptPreview sourceURL={PDF_URI} />);
+
+        // Then react-pdf gets that same object instead of a copy that can miss an option
+        expect(latestDocumentProps?.options).toBe(PDF_DOCUMENT_OPTIONS);
     });
 
     it('lets the parent handle password-protected PDFs', () => {
