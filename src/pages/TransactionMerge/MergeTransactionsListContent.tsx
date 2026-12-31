@@ -10,12 +10,13 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMergeTransactions from '@hooks/useMergeTransactions';
 import useNetwork from '@hooks/useNetwork';
+import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getTransactionsForMerging, setupMergeTransactionData, setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
+import {getTransactionsForMerging, selectTransactionToMerge, setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
 import {fillMissingReceiptSource} from '@libs/MergeTransactionUtils';
 import {getReportOrDraftReport, getTransactionReportName, isIOUReport} from '@libs/ReportUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
@@ -27,7 +28,7 @@ import type {MergeTransaction, Policy, Report} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import type {MergeTransactionListItemType} from './MergeTransactionItem';
@@ -64,6 +65,9 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
 
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const currentUserLogin = session?.email;
+    const currentUserAccountID = session?.accountID;
+    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
     const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const policiesSelector = (policies: OnyxCollection<Policy>): OnyxCollection<Policy> =>
@@ -93,15 +97,26 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
 
     const eligibleTransactions = mergeTransaction?.eligibleTransactions;
+    const isPreview = !!mergeTransaction?.isEligibleTransactionsPreview;
     const {targetTransaction, sourceTransaction, targetTransactionReport, sourceTransactionReport, targetTransactionPolicy, sourceTransactionPolicy} = useMergeTransactions({
         mergeTransaction,
     });
     const targetReportTransactions = useReportTransactions(targetTransactionReport?.reportID);
 
+    const hasRequestedServerListRef = useRef(false);
+
     useEffect(() => {
+        // The server can't confirm the preview once the user is offline, so replace it with the offline list, which can have more expenses.
+        // A preview this page didn't request is left from before a page reload, which also cancelled its request, so ask the server again.
+        const shouldReplacePreview = isPreview && (isOffline || !hasRequestedServerListRef.current);
+
         // If the eligible transactions are already loaded, don't fetch them again
-        if (Array.isArray(mergeTransaction?.eligibleTransactions) || !targetTransaction) {
+        if ((Array.isArray(mergeTransaction?.eligibleTransactions) && !shouldReplacePreview) || !targetTransaction) {
             return;
+        }
+
+        if (!isOffline) {
+            hasRequestedServerListRef.current = true;
         }
 
         getTransactionsForMerging({
@@ -112,6 +127,9 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
             policy: targetTransactionPolicy,
             report: targetTransactionReport,
             currentUserLogin,
+            currentUserAccountID,
+            cardList,
+            nonPersonalAndWorkspaceCards,
             rules,
             personalDetails,
             allPolicies,
@@ -120,10 +138,14 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     }, [
         transactions,
         isOffline,
+        isPreview,
         mergeTransaction?.eligibleTransactions,
         targetTransactionPolicy,
         targetTransactionReport,
         currentUserLogin,
+        currentUserAccountID,
+        cardList,
+        nonPersonalAndWorkspaceCards,
         targetTransaction,
         targetReportTransactions,
         rules,
@@ -131,6 +153,9 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         allPolicies,
         allReports,
     ]);
+
+    // Continuing with a card or split expense swaps the two IDs, so after going back the picked expense is stored as the target
+    const selectedTransactionID = mergeTransaction?.sourceTransactionID === transactionID ? mergeTransaction?.targetTransactionID : mergeTransaction?.sourceTransactionID;
 
     const data = !eligibleTransactions
         ? []
@@ -145,9 +170,13 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
               .map((eligibleTransaction): MergeTransactionListItemType => ({
                   transaction: fillMissingReceiptSource(eligibleTransaction),
                   keyForList: eligibleTransaction.transactionID,
-                  isSelected: eligibleTransaction.transactionID === mergeTransaction?.sourceTransactionID,
+                  isSelected: eligibleTransaction.transactionID === selectedTransactionID,
               }))
-              .sort((a, b) => localeCompare(getCreated(b.transaction), getCreated(a.transaction)));
+              // Expenses from the same day are ordered by ID, so rows don't move when the server's list replaces the local one
+              .sort((a, b) => localeCompare(getCreated(b.transaction), getCreated(a.transaction)) || localeCompare(b.keyForList, a.keyForList));
+
+    // The server's list can leave out an expense that was picked from the local one, so only a listed expense counts as selected
+    const hasSelectedTransaction = data.some((item) => item.isSelected);
 
     const shouldShowTextInput = data.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
 
@@ -181,12 +210,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     };
 
     const handleSelectRow = (item: MergeTransactionListItemType) => {
-        // Clear the merge transaction data when select a new source transaction to merge
-        setupMergeTransactionData(transactionID, {
-            targetTransactionID: transactionID,
-            sourceTransactionID: item.transaction.transactionID,
-            eligibleTransactions: mergeTransaction?.eligibleTransactions,
-        });
+        selectTransactionToMerge(transactionID, item.transaction.transactionID, mergeTransaction);
     };
 
     const transactionDisplayName = targetTransaction
@@ -233,11 +257,15 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         ]);
     };
 
+    // The server can still leave out an expense from the preview or add more, so wait for its list before moving on
+    const isWaitingForServerList = isPreview && !isOffline;
+
     const confirmButtonOptions = {
         showButton: true,
         text: translate('common.continue'),
         style: styles.justifyContentCenter,
-        isDisabled: !mergeTransaction?.sourceTransactionID,
+        isDisabled: !hasSelectedTransaction || isWaitingForServerList,
+        isLoading: isWaitingForServerList,
         onConfirm: handleConfirm,
     };
 
@@ -270,6 +298,13 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
             confirmButtonOptions={confirmButtonOptions}
             customLoadingPlaceholder={<MergeExpensesSkeleton fixedNumItems={3} />}
             shouldShowLoadingPlaceholder={!eligibleTransactions}
+            listFooterContent={
+                isWaitingForServerList ? (
+                    <View style={[styles.mhn4, styles.ph1]}>
+                        <MergeExpensesSkeleton fixedNumItems={1} />
+                    </View>
+                ) : undefined
+            }
             textInputOptions={textInputOptions}
             shouldShowTextInput={shouldShowTextInput}
             style={{
