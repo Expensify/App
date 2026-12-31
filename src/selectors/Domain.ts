@@ -270,6 +270,8 @@ const accountMergeRequestPendingActionSelector = (pendingAction: OnyxEntry<Domai
 
 const accountMergeRequestDenySuccessSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestDenySuccess ?? {};
 
+const accountMergeRequestApproveSuccessSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestApproveSuccess ?? {};
+
 /**
  * Narrows one domain's merge-requests-to-review entry to its reviewable request IDs, so a denial-error check re-renders only when a request appears or is resolved.
  */
@@ -457,6 +459,7 @@ export {
     pendingAdminRequesterAccountIDsSelector,
     adminshipRequesterPendingActionSelector,
     accountMergeRequestPendingActionSelector,
+    accountMergeRequestApproveSuccessSelector,
     accountMergeRequestDenySuccessSelector,
     reviewableMergeRequestIDsSelector,
     reviewableMergeRequestIDsByDomainSelector,

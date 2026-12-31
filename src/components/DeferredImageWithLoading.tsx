@@ -6,6 +6,7 @@ import {View} from 'react-native';
 import type {ImageWithSizeLoadingProps} from './ImageWithLoading';
 
 import ImageWithLoading from './ImageWithLoading';
+import RHPTransitionEndedContext from './RHPTransitionEndedContext';
 import ScreenWrapperStatusContext from './ScreenWrapper/ScreenWrapperStatusContext';
 
 /**
@@ -18,7 +19,9 @@ function DeferredImageWithLoading({containerStyles, onLayout, ...rest}: ImageWit
     const screenStatus = useContext(ScreenWrapperStatusContext);
     const didScreenTransitionEnd = screenStatus?.didScreenTransitionEnd ?? true;
 
-    if (!didScreenTransitionEnd) {
+    const didRHPTransitionEnd = useContext(RHPTransitionEndedContext);
+
+    if (!didScreenTransitionEnd && !didRHPTransitionEnd) {
         return (
             <View
                 style={[styles.w100, styles.h100, containerStyles]}

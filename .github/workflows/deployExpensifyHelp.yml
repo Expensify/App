@@ -63,11 +63,12 @@ jobs:
               ;;
             push)
               # A push can contain several commits, so compare against the tip before the push.
-              git fetch --depth=1 --no-tags origin "$BEFORE_SHA"
+              # See "Fast fetch" in .github/workflows/README.md for the setting
+              git -c core.alternateRefsCommand=true fetch --depth=1 --no-tags origin "$BEFORE_SHA"
               BASE_SHA=$(git rev-parse --verify FETCH_HEAD)
               ;;
             workflow_dispatch)
-              git fetch --depth=1 --no-tags origin refs/heads/main
+              git -c core.alternateRefsCommand=true fetch --depth=1 --no-tags origin refs/heads/main
               BASE_SHA=$(git rev-parse --verify FETCH_HEAD)
               ;;
           esac

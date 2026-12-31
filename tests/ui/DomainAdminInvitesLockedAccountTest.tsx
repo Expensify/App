@@ -143,7 +143,7 @@ describe('Domain admin invitations for locked accounts', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
             email: '+@example.com',
             [ADMIN_PERMISSION_KEY]: ADMIN_ACCOUNT_ID,
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- The server sends this Onyx key in snake_case.
+            // eslint-disable-next-line hosted/naming-convention -- The server sends this Onyx key in snake_case.
             domain_adminRequesters: {[REQUESTER_ACCOUNT_ID]: 'read'},
         });
         await waitForBatchedUpdatesWithAct();

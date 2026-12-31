@@ -23,14 +23,6 @@ Onyx.connect({
     },
 });
 
-let deprecatedAllTransactionDrafts: NonNullable<OnyxCollection<OnyxTypes.Transaction>> = {};
-Onyx.connect({
-    key: ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
-    callback: (value) => {
-        deprecatedAllTransactionDrafts = value ?? {};
-    },
-});
-
 // TODO: https://github.com/Expensify/App/issues/66512
 let allTransactionViolations: NonNullable<OnyxCollection<OnyxTypes.TransactionViolations>> = {};
 Onyx.connect({
@@ -124,10 +116,6 @@ function getAllReportNameValuePairs(): OnyxCollection<OnyxTypes.ReportNameValueP
     return allReportNameValuePairs;
 }
 
-function getAllTransactionDrafts(): NonNullable<OnyxCollection<OnyxTypes.Transaction>> {
-    return deprecatedAllTransactionDrafts;
-}
-
 function getCurrentUserPersonalDetails(): OnyxEntry<OnyxTypes.PersonalDetails> {
     return getPersonalDetail(deprecatedUserAccountID);
 }
@@ -154,7 +142,6 @@ export {
     getAllReports,
     getAllReportActionsFromIOU,
     getAllReportNameValuePairs,
-    getAllTransactionDrafts,
     getCurrentUserPersonalDetails,
     getRecentAttendees,
     getAllSnapshots,

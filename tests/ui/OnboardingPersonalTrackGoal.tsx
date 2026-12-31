@@ -267,7 +267,7 @@ describe('OnboardingPersonalTrackGoal Page', () => {
         // Then both the restored input and the active background remain visible
         await waitFor(() => {
             expect(screen.getByDisplayValue(customGoal)).toBeOnTheScreen();
-            expect(screen.getByLabelText(translateGoal(CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE))).toHaveStyle({backgroundColor: theme.current.border});
+            expect(screen.getByLabelText(translateGoal(CONST.ONBOARDING_PERSONAL_TRACK_GOALS.SOMETHING_ELSE))).toHaveStyle({backgroundColor: theme.current.hoverComponentBG});
         });
 
         unmount();
