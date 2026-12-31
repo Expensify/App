@@ -1,10 +1,10 @@
 import BaseWidgetItem from '@components/BaseWidgetItem';
 import WidgetContainer from '@components/WidgetContainer';
 
-import useBillTaskCounts from '@hooks/useBillTaskCounts';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTodoCounts from '@hooks/useTodoCounts';
@@ -51,7 +51,8 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isFocused = useIsFocused();
     const {counts: reportCounts, reportIDs: todoReportIDs} = useTodoCounts(isFocused, true);
-    const {billsToApprove: billApproveCount, billsToPay: billPayCount} = useBillTaskCounts();
+    const {isBetaEnabled} = usePermissions();
+    const isBillPayEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
     const [onboarding] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
@@ -69,6 +70,8 @@ function ForYouSection({isInitialLoad, isConciergeMenuVisible, setIsConciergeMen
     const approveCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE];
     const payCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.PAY];
     const exportCount = reportCounts[CONST.SEARCH.SEARCH_KEYS.EXPORT];
+    const billApproveCount = isBillPayEnabled ? reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE] : 0;
+    const billPayCount = isBillPayEnabled ? reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY] : 0;
 
     // Opens the row's first report and hands the rest to the report screen, which pages through them and moves on
     // to the next one after each action, so the user can finish the row without leaving Home.

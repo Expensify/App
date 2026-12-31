@@ -14,14 +14,13 @@ import ForYouSection from '@pages/home/ForYouSection';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {AnyRequest, Domain, Policy, TransactionViolations} from '@src/types/onyx';
+import type {AnyRequest, Domain, TransactionViolations} from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
-import createRandomPolicy from '../utils/collections/policies';
 import getOnyxValue from '../utils/getOnyxValue';
 import {createMockReport} from '../utils/ReportTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -160,6 +159,8 @@ type TodoFixture = {
     reportsToApprove: TodoReport[];
     reportsToPay: TodoReport[];
     reportsToExport: TodoReport[];
+    billsToApprove?: TodoReport[];
+    billsToPay?: TodoReport[];
 };
 
 const BASE_TODOS: TodoFixture = {
@@ -212,22 +213,24 @@ async function seedDomainAdmin(domainAccountID: number, requesterAccountIDs: num
 // Drive the component by controlling the mocked hook's return value from the report-bucket fixtures.
 function setTodoCounts(todos: TodoFixture) {
     const reportIDs = (reports: TodoReport[]) => reports.map((report) => report.reportID);
+    const billsToApprove = todos.billsToApprove ?? [];
+    const billsToPay = todos.billsToPay ?? [];
     mockUseTodoCounts.mockReturnValue({
         counts: {
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: todos.reportsToSubmit.length,
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: todos.reportsToApprove.length,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: todos.reportsToPay.length,
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: todos.reportsToExport.length,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 0,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 0,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: billsToApprove.length,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: billsToPay.length,
         },
         reportIDs: {
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: reportIDs(todos.reportsToSubmit),
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportIDs(todos.reportsToApprove),
             [CONST.SEARCH.SEARCH_KEYS.PAY]: reportIDs(todos.reportsToPay),
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportIDs(todos.reportsToExport),
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: [],
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: [],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: reportIDs(billsToApprove),
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: reportIDs(billsToPay),
         },
     });
 }
@@ -1188,61 +1191,15 @@ describe('ForYouSection', () => {
     });
 
     describe('bill tasks', () => {
-        const BILL_POLICY_ID = 'billPolicy';
-
-        // Seeds a bill that waits for the current user's approval and an approved bill on a policy the current user can pay from.
-        async function seedBills() {
-            const policy: Policy = {
-                ...createRandomPolicy(1),
-                id: BILL_POLICY_ID,
-                type: CONST.POLICY.TYPE.CORPORATE,
-                role: CONST.POLICY.ROLE.ADMIN,
-                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
-                preventSelfApproval: false,
-                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
-            };
-            await act(async () => {
-                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${BILL_POLICY_ID}`, policy);
-                await Onyx.set(
-                    `${ONYXKEYS.COLLECTION.REPORT}bill1`,
-                    createMockReport({
-                        reportID: 'bill1',
-                        type: CONST.REPORT.TYPE.BILL,
-                        ownerAccountID: ACCOUNT_ID + 2,
-                        policyID: BILL_POLICY_ID,
-                        managerID: ACCOUNT_ID,
-                        total: -100,
-                        stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
-                        statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
-                    }),
-                );
-                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}billTx1`, {
-                    transactionID: 'billTx1',
-                    reportID: 'bill1',
-                    amount: -100,
-                    currency: CONST.CURRENCY.USD,
-                    created: '2026-10-01',
-                    merchant: 'Vendor',
-                });
-                await Onyx.set(
-                    `${ONYXKEYS.COLLECTION.REPORT}bill2`,
-                    createMockReport({
-                        reportID: 'bill2',
-                        type: CONST.REPORT.TYPE.BILL,
-                        policyID: BILL_POLICY_ID,
-                        managerID: ACCOUNT_ID + 1,
-                        total: -200,
-                        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
-                        statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-                    }),
-                );
-            });
-            await waitForBatchedUpdatesWithAct();
-        }
+        const BILL_TODOS: TodoFixture = {
+            ...BASE_TODOS,
+            billsToApprove: [{reportID: 'bill1'}],
+            billsToPay: [{reportID: 'bill2'}],
+        };
 
         it('shows a task for the bills that wait for approval and for payment', async () => {
-            // Given one bill that waits for the user's approval and one approved bill the user can pay
-            await seedBills();
+            // Given one bill that waits for the user's approval and one bill ready for the user to pay
+            setTodoCounts(BILL_TODOS);
 
             // When Home renders the For You tasks
             renderForYouSection();
@@ -1256,7 +1213,7 @@ describe('ForYouSection', () => {
         it('hides the bill tasks from users without the newDotBillPay beta', async () => {
             // Given bills that wait for the user, but no newDotBillPay beta
             mockEnabledBetas = [];
-            await seedBills();
+            setTodoCounts(BILL_TODOS);
 
             // When Home renders the For You tasks
             renderForYouSection();
@@ -1269,7 +1226,7 @@ describe('ForYouSection', () => {
 
         it('opens Spend > Bills > Needs approval from the approve task', async () => {
             // Given a bill that waits for the user's approval
-            await seedBills();
+            setTodoCounts(BILL_TODOS);
             renderForYouSection();
             await waitForBatchedUpdatesWithAct();
 
@@ -1286,8 +1243,8 @@ describe('ForYouSection', () => {
         });
 
         it('opens Spend > Bills > Ready to pay from the pay task', async () => {
-            // Given one bill that waits for approval and one approved bill that the user can pay
-            await seedBills();
+            // Given one bill that waits for approval and one bill ready for the user to pay
+            setTodoCounts(BILL_TODOS);
             renderForYouSection();
             await waitForBatchedUpdatesWithAct();
 
