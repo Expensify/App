@@ -69,7 +69,6 @@ jest.mock('@components/Search/SearchList/BaseSearchList', () => {
         const {getOnFocus} = useSearchListFocus(props);
         useEffect(() => {
             mockMountList();
-            // eslint-disable-next-line no-param-reassign -- FlashList fills this ref too
             ref.current = mockListMethods;
             onLayout?.(mockLayoutEvent);
             // eslint-disable-next-line react-hooks/exhaustive-deps -- only for the first layout
