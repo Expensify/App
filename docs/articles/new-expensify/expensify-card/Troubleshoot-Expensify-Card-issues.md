@@ -106,12 +106,13 @@ To check for bank account issues, navigate to **Workspaces > [Workspace Name] > 
 
 ## How does a Workspace Admin refresh the workspace’s Expensify Card limit?
 
-The workspace limit refreshes automatically after the workspace's regular Expensify Card settlement. To refresh it earlier:
+The workspace limit refreshes automatically after the workspace's regular Expensify Card settlement. If your workspace uses monthly settlement, you can settle all or part of the balance early:
 
-1. Go to **Workspaces > [Workspace Name] > Expensify Card**
-2. Click **Settle balance**.
-3. In the confirmation window, click **Settle balance** again to confirm the early settlement.
-4. Once the settlement clears, the workspace limit will be refreshed.
+1. Select **Workspaces > [workspace name] > Expensify Card**.
+2. Select **Settle balance**.
+3. Choose **Settle current balance** to settle the full balance, or **Settle partial balance** and enter an amount in the **Amount** field.
+4. Select **Settle balance**. For a partial settlement, review the amount, which is rounded up to match whole transactions, then select **Confirm**.
+5. Once the settlement clears, the settled amount is added back to the workspace's remaining limit.
 
 </div>
 
