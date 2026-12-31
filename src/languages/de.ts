@@ -7795,7 +7795,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             settleBalanceAlreadyQueuedError: 'Für diesen Workspace ist bereits eine Abrechnung in der Warteschlange.',
             settlementFrequencyPartialWarningTitle: 'Aktuellen Saldo ausgleichen?',
             settlementFrequencyPartialWarningPrompt:
-                'Wenn Sie Ihre Auszahlungsfrequenz ändern, wird Ihr aktueller Saldo am Geschäftstag vollständig ausgezahlt. Bereits geplante Teil-Auszahlungen werden ignoriert.',
+                'Wenn Sie Ihre Auszahlungsfrequenz ändern, wird Ihr aktueller Saldo am nächsten Geschäftstag vollständig ausgezahlt. Alle geplanten Teilzahlungen werden verworfen.',
             settlePartialBalanceAmountHint: 'Teilbeträge werden auf den nächstgelegenen Betrag aufgerundet, der einer ganzen Anzahl abgeglichener Transaktionen entspricht.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Der Teilbetrag muss größer als ${zeroAmount} sein`,
             settlePartialBalanceAmountAboveBalance: 'Der Teilbetrag darf das aktuelle Guthaben nicht überschreiten',

@@ -205,7 +205,7 @@ describe('WorkspaceSettlementFrequencyPage', () => {
         // Then the warning explains that the full balance is settled instead, because daily settlement has no partial amount
         expect(getShowConfirmModalOption('title')).toBe('Settle current balance?');
         expect(getShowConfirmModalOption('prompt')).toBe(
-            'Changing your settlement frequency will settle your current balance in full in the business day. Any queued partial settlements will be disregarded.',
+            'Changing your settlement frequency will settle your current balance in full in the next business day. Any queued partial settlements will be disregarded.',
         );
         expect(getShowConfirmModalOption('confirmText')).toBe('Settle balance');
 

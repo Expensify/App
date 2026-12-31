@@ -7799,7 +7799,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             settleBalanceAlreadyQueuedError: 'Un règlement est déjà en attente pour cet espace de travail.',
             settlementFrequencyPartialWarningTitle: 'Régler le solde actuel ?',
             settlementFrequencyPartialWarningPrompt:
-                'La modification de votre fréquence de règlement soldera intégralement votre solde actuel au cours du jour ouvrable. Tout règlement partiel en file d’attente sera ignoré.',
+                'La modification de votre fréquence de règlement réglera votre solde actuel en totalité le jour ouvrable suivant. Tout règlement partiel en file d’attente sera ignoré.',
             settlePartialBalanceAmountHint: 'Le montant partiel sera arrondi à la hausse jusqu’au montant le plus proche correspondant à un nombre entier de transactions réglées.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Le montant partiel doit être supérieur à ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'Le montant partiel ne peut pas dépasser le solde actuel',

@@ -7726,7 +7726,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             settleBalanceAlreadyQueuedError: 'Er staat al een vereffening in de wachtrij voor deze werkruimte.',
             settlementFrequencyPartialWarningTitle: 'Huidig saldo vereffenen?',
             settlementFrequencyPartialWarningPrompt:
-                'Als je je aflossingsfrequentie wijzigt, wordt je huidige saldo volledig vereffend op de eerstvolgende werkdag. Eventuele geplande gedeeltelijke aflossingen worden genegeerd.',
+                'Als je je afwikkelfrequentie wijzigt, wordt je huidige saldo de volgende werkdag volledig verrekend. Eventuele ingeplande gedeeltelijke afwikkelingen worden genegeerd.',
             settlePartialBalanceAmountHint: 'Een gedeeltelijk bedrag wordt naar boven afgerond op het dichtstbijzijnde bedrag dat overeenkomt met een geheel aantal vereffende transacties.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Gedeeltelijk bedrag moet groter zijn dan ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'Gedeeltelijk bedrag mag het huidige saldo niet overschrijden',

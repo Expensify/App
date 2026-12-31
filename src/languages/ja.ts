@@ -7632,7 +7632,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             settleBalanceFailedSettlementError: '前回の精算が失敗しているため、一部残高のみを精算することはできません。',
             settleBalanceAlreadyQueuedError: 'このワークスペースではすでに精算がキューに登録されています。',
             settlementFrequencyPartialWarningTitle: '現在の残高を清算しますか？',
-            settlementFrequencyPartialWarningPrompt: '精算頻度を変更すると、現在の残高はその営業日に全額精算されます。キューに入っている部分精算はすべて無視されます。',
+            settlementFrequencyPartialWarningPrompt: '精算頻度を変更すると、現在の残高は翌営業日に全額精算されます。保留中の一部精算は無視されます。',
             settlePartialBalanceAmountHint: '一部金額は、精算済み取引の件数が整数になるよう、最も近い金額へ切り上げられます。',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `一部金額は${zeroAmount}より大きい必要があります`,
             settlePartialBalanceAmountAboveBalance: '一部金額は現在の残高を超えることはできません',

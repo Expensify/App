@@ -7440,7 +7440,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             settleBalanceFailedSettlementError: '上一笔结算失败时，您无法结清部分余额。',
             settleBalanceAlreadyQueuedError: '此工作区已排队等待结算。',
             settlementFrequencyPartialWarningTitle: '结清当前余额？',
-            settlementFrequencyPartialWarningPrompt: '更改结算频率会在下一个工作日全额结清您当前的余额。任何已排队的部分结算都将被忽略。',
+            settlementFrequencyPartialWarningPrompt: '更改结算频率后，您当前的全部余额将于下一个工作日结清。任何已排队的部分结算都将被忽略。',
             settlePartialBalanceAmountHint: '部分金额将向上取整为最接近且对应已结清交易整数数量的金额。',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `部分金额必须大于 ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: '部分金额不能超过当前余额',

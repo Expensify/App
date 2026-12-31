@@ -7725,7 +7725,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             settleBalanceAlreadyQueuedError: 'Una liquidazione è già in coda per questo spazio di lavoro.',
             settlementFrequencyPartialWarningTitle: 'Saldare il saldo attuale?',
             settlementFrequencyPartialWarningPrompt:
-                'Cambiare la frequenza di regolamento salderà per intero il saldo attuale nel giorno lavorativo. Tutti i regolamenti parziali in coda verranno ignorati.',
+                'La modifica della frequenza di regolamento salderà l’intero saldo attuale nel giorno lavorativo successivo. Eventuali regolamenti parziali in coda verranno ignorati.',
             settlePartialBalanceAmountHint: 'L’importo parziale verrà arrotondato per eccesso all’importo più vicino che corrisponde a un numero intero di transazioni contabilizzate.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `L'importo parziale deve essere maggiore di ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: "L'importo parziale non può superare il saldo attuale",

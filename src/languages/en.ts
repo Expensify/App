@@ -8661,7 +8661,7 @@ const translations = {
             settleBalanceAlreadyQueuedError: 'A settlement is already queued for this workspace.',
             settlementFrequencyPartialWarningTitle: 'Settle current balance?',
             settlementFrequencyPartialWarningPrompt:
-                'Changing your settlement frequency will settle your current balance in full in the business day. Any queued partial settlements will be disregarded.',
+                'Changing your settlement frequency will settle your current balance in full in the next business day. Any queued partial settlements will be disregarded.',
             cardLimit: 'Card limit',
             remaining: 'Remaining',
             remainingLimit: 'Remaining limit',

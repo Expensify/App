@@ -7811,7 +7811,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             settleBalanceAlreadyQueuedError: 'Rozliczenie jest już w kolejce dla tego obszaru roboczego.',
             settlementFrequencyPartialWarningTitle: 'Uregulować bieżące saldo?',
             settlementFrequencyPartialWarningPrompt:
-                'Zmiana częstotliwości rozliczania spowoduje rozliczenie całego twojego bieżącego salda w najbliższy dzień roboczy. Wszelkie oczekujące częściowe rozliczenia zostaną pominięte.',
+                'Zmiana częstotliwości rozliczeń spowoduje całkowite rozliczenie twojego bieżącego salda w następnym dniu roboczym. Wszystkie zaplanowane częściowe rozliczenia zostaną zignorowane.',
             settlePartialBalanceAmountHint: 'Kwota częściowa zostanie zaokrąglona w górę do najbliższej kwoty odpowiadającej całkowitej liczbie rozliczonych transakcji.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Częściowa kwota musi być większa niż ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'Kwota częściowa nie może przekraczać bieżącego salda',

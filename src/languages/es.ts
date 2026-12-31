@@ -7705,7 +7705,7 @@ ${amount} para ${merchant} - ${date}`,
             settleBalanceAlreadyQueuedError: 'Ya hay una liquidación en cola para este espacio de trabajo.',
             settlementFrequencyPartialWarningTitle: '¿Liquidar el saldo actual?',
             settlementFrequencyPartialWarningPrompt:
-                'Cambiar tu frecuencia de liquidación liquidará tu saldo actual por completo en el día hábil. Cualquier liquidación parcial en cola se descartará.',
+                'Cambiar tu frecuencia de liquidación liquidará tu saldo actual por completo el siguiente día hábil. Cualquier liquidación parcial en cola se descartará.',
             settlePartialBalanceAmountHint: 'El importe parcial se redondeará hacia arriba al importe más cercano que coincida con un número entero de transacciones liquidadas.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `El importe parcial debe ser mayor que ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'El importe parcial no puede superar el saldo actual',

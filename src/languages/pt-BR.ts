@@ -7731,7 +7731,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             settleBalanceAlreadyQueuedError: 'Um acerto já está na fila para este workspace.',
             settlementFrequencyPartialWarningTitle: 'Quitar saldo atual?',
             settlementFrequencyPartialWarningPrompt:
-                'Alterar sua frequência de liquidação vai liquidar seu saldo atual integralmente no próximo dia útil. Quaisquer liquidações parciais na fila serão desconsideradas.',
+                'Alterar sua frequência de liquidação vai liquidar o seu saldo atual integralmente no próximo dia útil. Qualquer liquidação parcial em fila será desconsiderada.',
             settlePartialBalanceAmountHint: 'O valor parcial será arredondado para cima até o valor mais próximo que corresponda a um número inteiro de transações liquidadas.',
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `O valor parcial deve ser maior que ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'O valor parcial não pode exceder o saldo atual',
