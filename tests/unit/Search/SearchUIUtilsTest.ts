@@ -4966,10 +4966,11 @@ describe('SearchUIUtils', () => {
             const cardNameByCardID = new Map(sections.map((section) => [section.cardID, section.formattedCardName]));
 
             // Then a loaded card shows its title from the card list, as its card details page does,
-            // an unloaded card falls back to the cardholder name, a card with no title also uses the
-            // cardholder name, and the travel card does not use its cardTitle
+            // an unloaded card falls back to the Search-sent title in cardName, a card with no title
+            // (Search sends the bank name as cardName) falls back to the cardholder name, and the
+            // travel card does not use its cardTitle
             expect(cardNameByCardID.get(loadedCardID)).toBe('Virtual - AW • 8782');
-            expect(cardNameByCardID.get(unloadedCardID)).toBe("Alexandra Woodward's card • 2324");
+            expect(cardNameByCardID.get(unloadedCardID)).toBe('Virtual - BK • 2324');
             expect(cardNameByCardID.get(untitledCardID)).toBe("Alexandra Woodward's card • 6877");
             expect(cardNameByCardID.get(travelCardID)).not.toContain('Trips');
         });

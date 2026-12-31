@@ -394,6 +394,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
             policyCategories,
             policyTags,
             fallbackPolicyID: policyForMovingExpensesID,
+            nonPersonalAndWorkspaceCards,
         },
     ]);
 

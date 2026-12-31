@@ -135,7 +135,7 @@ import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOpti
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
+import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getCompanyCardDescription, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
 import {isViolationEntry} from './CollectionUtils';
@@ -315,6 +315,8 @@ type SortSectionsOptions = {
     policyCategories?: PolicyCategoriesLookup;
     policyTags?: PolicyTagsLookup;
     fallbackPolicyID?: string;
+    /** Card list used to resolve the displayed card name when sorting by the Card column. */
+    nonPersonalAndWorkspaceCards?: OnyxEntry<OnyxTypes.CardList>;
 };
 type GroupBySection = {
     sectionIndex: number;
@@ -4009,6 +4011,13 @@ function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour
     return `${formattedCardName} ${CONST.DOT_SEPARATOR} ${lastFour}`;
 }
 
+/**
+ * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
+ */
+function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
+    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
+}
+
 function getSearchFeedLabelWithLiveNickname(
     label: SearchTransaction['feedLabel'],
     bank: string | undefined,
@@ -4064,8 +4073,13 @@ function getCardSections(
             } else {
                 // Personal-card renames live in the per-viewer NVP. For company cards, cardTitle is the authoritative
                 // source; the per-viewer NVP is a legacy fallback for cards not yet reached by the backfill or absent
-                // from the viewer's card lists.
-                formattedCardName = isPersonal ? customCardNames?.[cardGroup.cardID] : (card?.nameValuePairs?.cardTitle ?? customCardNames?.[cardGroup.cardID]);
+                // from the viewer's card lists. For Expensify Cards absent from the viewer's card list, Search sends
+                // the card's title in cardName — use it as a fallback when cardTitle and the custom name are both absent.
+                formattedCardName = isPersonal
+                    ? customCardNames?.[cardGroup.cardID]
+                    : (card?.nameValuePairs?.cardTitle ??
+                      (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK ? getSearchExpensifyCardTitle(cardGroup.cardName) : undefined) ??
+                      customCardNames?.[cardGroup.cardID]);
                 if (formattedCardName === undefined) {
                     const cached = cardDescriptionByCardID.get(cardGroup.cardID);
                     if (cached !== undefined) {
@@ -4987,11 +5001,9 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.CARD) {
-        return data.sort((a, b) => {
-            const aValue = a.cardName === CONST.EXPENSE.TYPE.CASH_CARD_NAME ? '' : (a.cardName ?? '');
-            const bValue = b.cardName === CONST.EXPENSE.TYPE.CASH_CARD_NAME ? '' : (b.cardName ?? '');
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) =>
+            getCompanyCardDescription(translate, transaction.cardName, transaction.cardID, options?.nonPersonalAndWorkspaceCards, transaction.feedCountry),
+        );
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.STATUS) {
