@@ -29,7 +29,15 @@ function buildSections(keys: string[]): SearchTypeMenuSection[] {
 describe('useSearchMenuBadgeCounts', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockUseTodoCounts.mockReturnValue({counts: TODO_COUNTS, reportIDs: {}} as unknown as ReturnType<typeof useTodoCounts>);
+        mockUseTodoCounts.mockReturnValue({
+            counts: TODO_COUNTS,
+            reportIDs: {
+                [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: [],
+                [CONST.SEARCH.SEARCH_KEYS.APPROVE]: [],
+                [CONST.SEARCH.SEARCH_KEYS.PAY]: [],
+                [CONST.SEARCH.SEARCH_KEYS.EXPORT]: [],
+            },
+        });
         mockUseApproveTripsCount.mockImplementation((isNeedsApprovalVisible) => (isNeedsApprovalVisible ? 3 : 0));
     });
 

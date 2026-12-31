@@ -15,7 +15,6 @@ import navigateToCannedSpendSearch, {getCannedSpendSearchRoute} from '@libs/Sear
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 import {getItemBadgeText, getLastSearchQuery, getSearchTypeMenuItemSentryLabel, getSectionBadgeText, SEARCH_TYPE_MENU_ICON_NAMES} from '@libs/SearchUIUtils';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchFilters} from '@src/types/onyx';
 
