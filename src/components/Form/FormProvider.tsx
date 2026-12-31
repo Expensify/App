@@ -526,7 +526,12 @@ function FormProvider({
                     if (Visibility.isVisible() && Visibility.hasFocus()) {
                         const relatedTarget = event && 'relatedTarget' in event.nativeEvent && event?.nativeEvent?.relatedTarget;
                         const relatedTargetId = relatedTarget && 'id' in relatedTarget && typeof relatedTarget.id === 'string' && relatedTarget.id;
-                        // Tabbing between text fields has no pending click to disrupt. Let focus move before validating.
+                        // We delay the validation in order to prevent Checkbox loss of focus when
+                        // the user is focusing a TextInput and proceeds to toggle a CheckBox in
+                        // web and mobile web platforms.
+                        // Tabbing between text fields has no pending click to disrupt, so we can validate as soon as focus moves.
+                        // Only inputs with shouldSetTouchedOnBlurOnly can skip the delay because other inputs use the same
+                        // delay in onPress and onPressOut to mark them as touched after validation.
                         const validationDelay = inputProps.shouldSetTouchedOnBlurOnly && relatedTarget && isTabbingToInput(relatedTarget) ? 0 : VALIDATE_DELAY;
 
                         setTimeout(() => {
