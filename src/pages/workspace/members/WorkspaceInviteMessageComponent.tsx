@@ -7,13 +7,11 @@ import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWith
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
-import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
-import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useBeforeRemove from '@hooks/useBeforeRemove';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
@@ -59,7 +57,6 @@ import {
 } from '@libs/PolicyUtils';
 import {getAllPolicyExpenseChatReportActions} from '@libs/ReportUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
-import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import {getSearchParamFromPath} from '@libs/Url';
 
 import variables from '@styles/variables';
@@ -145,7 +142,6 @@ function WorkspaceInviteMessageComponent({
     });
 
     const [welcomeNote, setWelcomeNote] = useState<string>();
-    const {inputCallbackRef, inputRef} = useAutoFocusInput();
 
     const [invitedEmailsToAccountIDsDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`);
     const [workspaceInviteMessageDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MESSAGE_DRAFT}${policyID}`);
@@ -426,6 +422,10 @@ function WorkspaceInviteMessageComponent({
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID="WorkspaceInviteMessageComponent"
                 shouldEnableMaxHeight
+                // Android scrolls to the line being typed only as far as the bottom of this page, so the page can't continue behind the keyboard or the offline indicator
+                shouldKeyboardOffsetBottomSafeAreaPadding={false}
+                shouldMobileOfflineIndicatorStickToBottom={false}
+                disableOfflineIndicatorSafeAreaPadding
             >
                 {shouldShowBackButton && (
                     <HeaderWithBackButtonAndTitle
@@ -547,15 +547,6 @@ function WorkspaceInviteMessageComponent({
                             value={welcomeNote}
                             onChangeText={(text: string) => {
                                 setWelcomeNote(text);
-                            }}
-                            ref={(element: AnimatedTextInputRef | null) => {
-                                if (!element) {
-                                    return;
-                                }
-                                if (!inputRef.current) {
-                                    updateMultilineInputRange(element);
-                                }
-                                inputCallbackRef(element);
                             }}
                             shouldSaveDraft
                         />

@@ -3,6 +3,7 @@ import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/
 import ComposeProviders from '@components/ComposeProviders';
 import type * as FormProviderModule from '@components/Form/FormProvider';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
+import type {KeyboardAvoidingViewProps} from '@components/KeyboardAvoidingView/types';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {SelectionListProps} from '@components/SelectionList/types';
@@ -25,6 +26,7 @@ import type * as NativeNavigation from '@react-navigation/native';
 import type ReactNative from 'react-native';
 
 import React from 'react';
+import {TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -49,6 +51,15 @@ jest.mock('@libs/actions/Report', () => ({
     ...jest.requireActual<typeof ReportActionsModule>('@libs/actions/Report'),
     addPolicyReport: jest.fn<ReturnType<typeof addPolicyReport>, Parameters<typeof addPolicyReport>>(),
 }));
+
+let mockKeyboardAvoidingViewProps: KeyboardAvoidingViewProps | undefined;
+jest.mock('@components/KeyboardAvoidingView', () => {
+    const RN = jest.requireActual<typeof ReactNative>('react-native');
+    return ({children, ...props}: KeyboardAvoidingViewProps) => {
+        mockKeyboardAvoidingViewProps = props;
+        return <RN.View>{children}</RN.View>;
+    };
+});
 
 let mockRoomForm: FormProviderModule.FormProviderProps<typeof ONYXKEYS.FORMS.NEW_ROOM_FORM> | undefined;
 const mockRoomPickers = new Map<string, ValuePickerProps>();
@@ -331,5 +342,35 @@ describe('WorkspaceNewRoomPage option state and submit', () => {
         // Then the real report builder receives the locked policy and default posting capability.
         expect(addPolicyReport).toHaveBeenCalledTimes(1);
         expect(jest.mocked(addPolicyReport).mock.calls.at(0)?.[0]).toEqual(expect.objectContaining({policyID: memberPolicy.id, writeCapability: CONST.REPORT.WRITE_CAPABILITIES.ALL}));
+    });
+
+    it.each([
+        ['Start chat', undefined],
+        ['the workspace Rooms page', memberPolicy.id],
+    ])('ends the form at the top of the keyboard when opened from %s', async (_entryPoint, policyID) => {
+        // Given the page is open
+        renderNewRoomPage(policyID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bottom safe area isn't taken off the space left for the keyboard. Android scrolls to the line being typed
+        // only as far as the bottom of the form, so a form that continues behind the keyboard hides that line
+        expect(mockKeyboardAvoidingViewProps?.shouldOffsetBottomSafeAreaPadding).toBe(false);
+    });
+
+    it('opens from the workspace Rooms page without focusing the room name', async () => {
+        // Given the focus method shared by every text input in tests
+        const focus = jest.spyOn(TextInput.prototype, 'focus');
+
+        // When the page opens and its opening animation ends
+        renderNewRoomPage(memberPolicy.id);
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, CONST.SCREEN_TRANSITION_END_TIMEOUT + 100);
+            });
+        });
+
+        // Then nothing takes focus, because the keyboard would hide the Create room button before the user has seen the other fields
+        expect(focus).not.toHaveBeenCalled();
     });
 });
