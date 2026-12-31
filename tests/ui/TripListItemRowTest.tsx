@@ -57,13 +57,14 @@ const tripItem: TripListItemType = {
     action: CONST.SEARCH.ACTION_TYPES.VIEW,
 };
 
-const renderRow = (onOpenTripPress = jest.fn(), item: TripListItemType = tripItem) =>
+const renderRow = (onOpenTripPress = jest.fn(), item: TripListItemType = tripItem, isActionLoading = false) =>
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <TripListItemRow
                 item={item}
                 columns={[...CONST.SEARCH.TYPE_DEFAULT_COLUMNS.TRIP]}
                 showTooltip={false}
+                isActionLoading={isActionLoading}
                 onOpenTripPress={onOpenTripPress}
             />
         </ComposeProviders>,
@@ -118,6 +119,19 @@ describe('TripListItemRow', () => {
         expect(screen.getByText('Outstanding')).toBeOnTheScreen();
         fireEvent.press(screen.getByText('Review'));
         expect(onOpenTripPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps Review with its spinner while the decision on the last booking is in flight', async () => {
+        // Given a wide layout and a trip whose last booking the user just decided, so the search's copy already says View
+        mockLayout(true);
+
+        // When the row renders while that decision is still on its way to the server
+        renderRow(jest.fn(), {...tripItem, status: CONST.SEARCH.TRIP_STATUS.OUTSTANDING, action: CONST.SEARCH.ACTION_TYPES.VIEW}, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it keeps showing the Review button spinning, instead of a plain View that hides the pending decision
+        expect(screen.queryByText('View')).not.toBeOnTheScreen();
+        expect(screen.getByText('Review')).toBeOnTheScreen();
     });
 
     it('shows the deadline under a trip waiting on approval', async () => {

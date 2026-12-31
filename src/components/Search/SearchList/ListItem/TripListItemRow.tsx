@@ -153,7 +153,8 @@ function TripListItemRow({item, columns, showTooltip, isActionLoading = false, o
                 dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
             >
                 <ActionCell
-                    action={item.action}
+                    // Deciding the last booking turns Review into View right away, and View has no spinner
+                    action={isActionLoading ? CONST.SEARCH.ACTION_TYPES.REVIEW : item.action}
                     isLoading={isActionLoading}
                     onButtonPress={onOpenTripPress}
                 />
