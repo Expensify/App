@@ -1930,6 +1930,7 @@ describe('ReportActionsUtils', () => {
             expect(fragments.at(-1)).toEqual({
                 text: `NetSuite ignored this field because it isn't on your transaction form: Billable. To include it in future exports, show it on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the value, add it in NetSuite now.`,
                 url: '',
+                isHtml: true,
             });
         });
 
@@ -1953,6 +1954,7 @@ describe('ReportActionsUtils', () => {
             expect(fragments.at(-1)).toEqual({
                 text: `NetSuite ignored this field because it isn't on your transaction form: custbody_qa_project. To include it in future exports, show it on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the value, add it in NetSuite now.`, // cspell:ignore custbody
                 url: '',
+                isHtml: true,
             });
         });
 
@@ -1977,6 +1979,7 @@ describe('ReportActionsUtils', () => {
             expect(fragments.at(-1)).toEqual({
                 text: `NetSuite ignored these fields because they aren't on your transaction form: Billable, Location. To include them in future exports, show them on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the values, add them in NetSuite now.`,
                 url: '',
+                isHtml: true,
             });
         });
 
@@ -2001,6 +2004,7 @@ describe('ReportActionsUtils', () => {
             expect(fragments.at(-1)).toEqual({
                 text: `NetSuite ignored these fields because they aren't on your transaction form: ${rawHeader}. To include them in future exports, show them on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the values, add them in NetSuite now.`,
                 url: '',
+                isHtml: true,
             });
         });
 
@@ -2044,6 +2048,28 @@ describe('ReportActionsUtils', () => {
             // Then only the pending fragment is returned; the dropped-fields note is suppressed
             expect(fragments).toEqual([{text: `started exporting this report to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite}...`, url: ''}]);
         });
+
+        it('preserves the preferred-form hyperlink in the dropped-fields HTML output', () => {
+            // Given a NetSuite export where a field was silently dropped
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, []);
+            Object.assign(action, {
+                originalMessage: {
+                    label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+                    lastModified: '2026-05-15 10:00:00.000',
+                    nonReimbursableUrls: [],
+                    reimbursableUrls: [],
+                    droppedFields: 'Unknown field name isBillable. The field does not exist on this record instance.',
+                },
+            });
+
+            // When the HTML is built
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action);
+
+            // Then the preferred-form anchor tag is rendered as a real link, not escaped as literal text
+            expect(html).toContain(`<a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a>`);
+            expect(html).not.toContain('&lt;a href');
+        });
+
         it('renders View bill link for a bill report exported with a reimbursable URL', () => {
             // Given a bill report exported to QuickBooks Online with a single bill URL
             const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;

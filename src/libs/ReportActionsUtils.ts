@@ -3846,7 +3846,12 @@ function getExportIntegrationMessageHTML(
     report?: OnyxEntry<Report>,
 ): string {
     const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod, report);
-    const htmlFragments = fragments.map(({text, url}) => (url ? `<a href="${Str.htmlEncode(url)}">${Str.htmlEncode(text)}</a>` : Str.htmlEncode(text)));
+    const htmlFragments = fragments.map(({text, url, isHtml}) => {
+        if (url) {
+            return `<a href="${Str.htmlEncode(url)}">${Str.htmlEncode(text)}</a>`;
+        }
+        return isHtml ? text : Str.htmlEncode(text);
+    });
     return htmlFragments.join(' ');
 }
 
@@ -3856,7 +3861,7 @@ function getExportIntegrationActionFragments(
     integrationName?: string,
     shouldOmitTrailingPeriod = false,
     report?: OnyxEntry<Report>,
-): Array<{text: string; url: string}> {
+): Array<{text: string; url: string; isHtml?: boolean}> {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
         throw Error(`received wrong action type. actionName: ${reportAction?.actionName}`);
     }
@@ -4026,6 +4031,7 @@ function getExportIntegrationActionFragments(
         result.push({
             text: translate('report.actions.type.exportedToIntegration.droppedFields', {count, fields: names}),
             url: '',
+            isHtml: true,
         });
     }
 
