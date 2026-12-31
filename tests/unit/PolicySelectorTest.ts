@@ -1,5 +1,6 @@
 /* eslint-disable hosted/naming-convention */
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/PolicyDraft';
+import {isArchivedPolicy} from '@libs/PolicyUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -16,6 +17,7 @@ import {
     isAdminForPolicyByIDSelector,
     lastWorkspaceNumberSelector,
     policyNameSelector,
+    reportPreviewPolicySelector,
     workspaceListDataSelector,
 } from '@src/selectors/Policy';
 import type {Policy} from '@src/types/onyx';
@@ -25,6 +27,17 @@ import {translateLocal} from 'tests/utils/TestHelper';
 import createMock from '../utils/createMock';
 
 const buildPolicy = (policy: Partial<Policy>): Policy => createMock<Policy>(policy);
+
+it('keeps a workspace with a pending bulk archive read-only in report previews', () => {
+    // Given a workspace awaiting the bulk archive result
+    const policy = buildPolicy({isPendingBulkArchive: true});
+
+    // When a report preview selects its policy
+    const previewPolicy = reportPreviewPolicySelector(policy);
+
+    // Then the preview treats the workspace as archived before the date arrives
+    expect(isArchivedPolicy(previewPolicy)).toBe(true);
+});
 
 describe('lastWorkspaceNumberSelector', () => {
     const email = 'jdoe@expensify.com';
@@ -554,6 +567,19 @@ describe('workspaceListDataSelector', () => {
         expect(workspaceListDataSelector({[`${P}p1`]: policy}, userLogin).workspaceListPolicies).toHaveLength(1);
     });
 
+    it('stops marking an archived workspace as pending once its archive date arrives', () => {
+        // Given a workspace that has an archive date but has not received the worker's cleanup yet
+        const policy = makePolicy({isPendingBulkArchive: true, archivedDate: '2026-12-21 04:17:27'});
+
+        // When the archived workspace list is built
+        const {
+            workspaceListPolicies: [row],
+        } = workspaceListDataSelector({[`${P}p1`]: policy}, userLogin, true);
+
+        // Then the archived row can be used without waiting for a second update
+        expect(row).toMatchObject({isArchived: true, isPendingBulkArchive: false});
+    });
+
     it('excludes a policy whose id has not been merged in yet', () => {
         // A `policy_` record is merged field-by-field, so a freshly joined workspace can pass shouldShowPolicy
         // before its `id` arrives. Such a row has no key, no avatar seed and nothing to navigate to.
@@ -606,6 +632,7 @@ describe('workspaceListDataSelector', () => {
             'pendingAction',
             'errors',
             'isPendingDelete',
+            'isPendingBulkArchive',
             'isArchived',
             'isJoinRequestPending',
             'nonMemberDetails',

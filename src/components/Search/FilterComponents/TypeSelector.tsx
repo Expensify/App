@@ -43,6 +43,7 @@ function typeOptionsPoliciesSelector(policies: OnyxCollection<Policy>): OnyxColl
             errors: policy.errors,
             areInvoicesEnabled: policy.areInvoicesEnabled,
             archivedDate: policy.archivedDate,
+            isPendingBulkArchive: policy.isPendingBulkArchive,
             isJoinRequestPending: policy.isJoinRequestPending,
             owner: policy.owner,
         } as Policy;

@@ -7,9 +7,10 @@ import {exportedToPoliciesSelector} from '@hooks/useExportedToFilterOptions';
 import {policiesSelector, policyCategoriesSelector} from '@hooks/useFilterFormValues';
 import useOnyx from '@hooks/useOnyx';
 
-import {getAllTaxRates} from '@libs/PolicyUtils';
+import {canSendInvoice, getAllTaxRates} from '@libs/PolicyUtils';
 import {buildFilterFormValuesFromQuery, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyCategories, PolicyReportField} from '@src/types/onyx';
 
@@ -158,6 +159,19 @@ describe('useFilterFormValues selectors', () => {
     describe('typeOptionsPoliciesSelector', () => {
         it('returns undefined input as-is', () => {
             expect(typeOptionsPoliciesSelector(undefined)).toBeUndefined();
+        });
+
+        it('excludes pending bulk archives from invoice eligibility', () => {
+            // Given that the user's only workspace supports invoicing but has a bulk archive pending
+            const owner = 'owner@example.com';
+            const policy = createMock<Policy>({id: '1', name: 'Invoicing', owner, type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true});
+
+            // When Search projects the workspace for the Type filter
+            const projectedPolicies = typeOptionsPoliciesSelector({[POLICY_KEY]: {...policy, isPendingBulkArchive: true}});
+
+            // Then the pending archive still counts as archived for the invoice option
+            expect(canSendInvoice(typeOptionsPoliciesSelector({[POLICY_KEY]: policy}), owner)).toBe(true);
+            expect(canSendInvoice(projectedPolicies, owner)).toBe(false);
         });
 
         it('extracts only fields needed for getTypeOptions', () => {

@@ -57,6 +57,7 @@ const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
         travelSettings: policy.travelSettings,
         areInvoicesEnabled: policy.areInvoicesEnabled,
         archivedDate: policy.archivedDate,
+        isPendingBulkArchive: policy.isPendingBulkArchive,
     };
 
 // The draft IDs are only used by an empty state button, which needs a focused screen. An unfocused consumer ignores draft

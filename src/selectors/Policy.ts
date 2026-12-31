@@ -120,7 +120,10 @@ type WorkspaceListPolicy = Pick<Policy, 'id' | 'name' | 'type' | 'ownerAccountID
     /** Whether the policy is optimistically pending deletion */
     isPendingDelete: boolean;
 
-    /** Whether the policy has been archived */
+    /** A bulk archive is only pending until the archive date arrives. */
+    isPendingBulkArchive: boolean;
+
+    /** Whether the workspace belongs in the Archived list, including pending bulk archives */
     isArchived: boolean;
 
     /** Whether the current user has a pending request to join the policy */
@@ -202,6 +205,7 @@ const workspaceListDataSelector = (policies: OnyxCollection<Policy>, currentUser
             pendingAction: policy.pendingAction,
             errors: policy.errors,
             isPendingDelete,
+            isPendingBulkArchive: !!policy.isPendingBulkArchive && !policy.archivedDate,
             isArchived,
             isJoinRequestPending,
             nonMemberDetails,
@@ -481,6 +485,7 @@ type ReportPreviewPolicy = Pick<
     | 'outputCurrency'
     | 'pendingAction'
     | 'archivedDate'
+    | 'isPendingBulkArchive'
     | 'approvalMode'
     | 'approver'
     | 'employeeList'
@@ -523,6 +528,7 @@ const reportPreviewPolicySelector = (policy: OnyxEntry<Policy>): ReportPreviewPo
         outputCurrency: policy.outputCurrency,
         pendingAction: policy.pendingAction,
         archivedDate: policy.archivedDate,
+        isPendingBulkArchive: policy.isPendingBulkArchive,
         approvalMode: policy.approvalMode,
         approver: policy.approver,
         employeeList: policy.employeeList,

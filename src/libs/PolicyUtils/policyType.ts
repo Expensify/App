@@ -9,11 +9,10 @@ import type {PolicyFeatureName} from '@src/types/onyx/Policy';
 import type {OnyxEntry} from 'react-native-onyx';
 
 /**
- * Whether the policy has been archived. archivedDate is the single source of truth
- * for the archived state; restoring the policy removes it.
+ * Treat a pending bulk archive as archived until the server reports its result.
  */
 function isArchivedPolicy(policy: OnyxInputOrEntry<Policy>): boolean {
-    return !!policy?.archivedDate;
+    return !!(policy?.archivedDate || policy?.isPendingBulkArchive);
 }
 
 /**
