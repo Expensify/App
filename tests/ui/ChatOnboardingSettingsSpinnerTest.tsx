@@ -695,7 +695,7 @@ describe('Chat, onboarding and settings buttons spinner', () => {
         jest.spyOn(Log, 'warn').mockImplementation(() => {});
         // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This only spies on the request; the rule counts API references across independent tests.
         const requestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
-        mockWork.mockRejectedValueOnce(new Error('completion failed'));
+        mockWork.mockImplementationOnce(() => Promise.reject(new Error('completion failed')));
         await openPage(workEmailSkip);
         fireEvent.changeText(screen.getByLabelText(translate('common.workEmail')), 'person@work-company.com');
         await waitForBatchedUpdatesWithAct();
