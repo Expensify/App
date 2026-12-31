@@ -6701,9 +6701,6 @@ const translations = {
                 createEntities: 'Auto-create entities',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatically create employees' vendor records in ${integrationName} if they don't exist already, and auto-create customers when exporting invoices.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Create ${integrationName} vendors`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Any time a report is paid using Expensify ACH, the corresponding bill payment will be created in the ${integrationName} account below.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} bill payment account`,
@@ -7159,6 +7156,7 @@ const translations = {
                 inviteEmployeesWithApproversDescription:
                     'Import NetSuite employee records and invite employees to this workspace. NetSuite sets their approvers, so your approval workflows are managed in NetSuite.',
                 autoCreateEntities: 'Auto-create employees/vendors',
+                autoCreateEntitiesDescription: "Automatically create employees' vendor records in NetSuite if they don't exist already.",
                 enableCategories: 'Enable newly imported categories',
                 customFormID: 'Custom form ID',
                 customFormIDDescription:
@@ -10010,6 +10008,9 @@ const translations = {
             defaultAccount: 'Default account',
             autoSync: 'Auto-sync',
             autoSyncDescription: 'Sync NetSuite and Expensify automatically, every day. Export finalized report in realtime',
+            createVendors: (integrationName: string) => `Create ${integrationName} vendors`,
+            createVendorsDescription: (integrationName: string) =>
+                `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
             reimbursedReports: 'Sync reimbursed reports',
             cardReconciliation: 'Card reconciliation',
             reconciliationAccount: 'Reconciliation account',
