@@ -1657,6 +1657,7 @@ describe('split expense', () => {
             updatedTransaction: splitTransaction,
             unmodifiedTransaction: undefined,
             sessionAccountID: RORY_ACCOUNT_ID,
+            currentUserPersonalDetails,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
             transactionViolations: {},
