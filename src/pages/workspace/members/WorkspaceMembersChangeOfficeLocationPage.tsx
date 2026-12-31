@@ -62,17 +62,18 @@ function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMemb
         isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS) && canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS) && hasOfficeLocations(policy);
     const officeLocations = getAssignableOfficeLocations(policy, translate, localeCompare);
 
-    const selectedMembers = (selectedAccountIDs ?? []).map((accountID) => ({
-        accountID,
-        officeID: getMemberOfficeLocation(officeLocations, policy?.employeeList?.[personalDetails?.[accountID]?.login ?? '']?.officeID)?.officeID,
-    }));
+    const selectedMembers = (selectedAccountIDs ?? []).map((accountID) => {
+        const employee = policy?.employeeList?.[personalDetails?.[accountID]?.login ?? ''];
+        return {accountID, isInWorkspace: !!employee, officeID: getMemberOfficeLocation(officeLocations, employee?.officeID)?.officeID};
+    });
 
     // The office the selected members share starts out selected, and none does while their offices differ
     const selectedMembersOfficeIDs = new Set(selectedMembers.map((member) => member.officeID));
     const officeID = chosenOfficeID ?? (selectedMembersOfficeIDs.size === 1 ? [...selectedMembersOfficeIDs].at(0) : undefined);
 
-    // Members already in the chosen office are left out, so a member following the primary office keeps following it
-    const accountIDsToUpdate = selectedMembers.filter((member) => member.officeID !== officeID).map((member) => member.accountID);
+    // Members already in the chosen office are left out, so a member following the primary office keeps following it.
+    // Another admin can remove a selected member while this page is open, and then there is nothing to save for them.
+    const accountIDsToUpdate = selectedMembers.filter((member) => member.isInWorkspace && member.officeID !== officeID).map((member) => member.accountID);
 
     const navigateBackToMembers = () => {
         Navigation.goBack(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID));

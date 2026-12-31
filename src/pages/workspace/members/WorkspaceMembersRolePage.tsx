@@ -89,6 +89,10 @@ function WorkspaceMembersRolePage({policy, route}: WorkspaceMembersRolePageProps
     );
 
     const saveAndGoBack = () => {
+        // The list still handles Ctrl+Enter while the button shows the spinner
+        if (isSaving) {
+            return;
+        }
         if (!selectedRole) {
             setRejectedSaveCount((count) => count + 1);
             return;

@@ -18,6 +18,7 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy, PolicyCategories} from '@src/types/onyx';
 
+import type * as ReactNavigation from '@react-navigation/native';
 import type React from 'react';
 import type {PropsWithChildren} from 'react';
 
@@ -69,6 +70,7 @@ jest.mock('@libs/Growl', () => ({__esModule: true, default: {success: jest.fn()}
 jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn(), isNavigationReady: jest.fn(() => Promise.resolve())}));
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => ({__esModule: true, default: jest.fn(({children}: PropsWithChildren) => children)}));
 jest.mock('@pages/workspace/withPolicyAndFullscreenLoading', () => (Component: React.ComponentType) => Component);
+jest.mock('@react-navigation/native', () => ({...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'), useIsFocused: () => true}));
 
 type PageProps = React.ComponentProps<typeof WorkspaceMemberCategoryVisibilityPage> & {policy: Policy};
 

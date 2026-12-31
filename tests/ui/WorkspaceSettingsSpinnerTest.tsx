@@ -27,6 +27,7 @@ import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {MergeATSApprovalNavigatorParamList, MergeATSFiltersNavigatorParamList, PolicyCopySettingsNavigatorParamList, SettingsNavigatorParamList} from '@libs/Navigation/types';
 
+import QuickBooksDesktopSetupFlowSyncPage from '@pages/workspace/accounting/qbd/QuickBooksDesktopSetupFlowSyncPage';
 import QuickBooksDesktopSetupPage from '@pages/workspace/accounting/qbd/QuickBooksDesktopSetupPage';
 import CopyPolicySettingsConfirmPage from '@pages/workspace/copyPolicySettings/CopyPolicySettingsConfirmPage';
 import MergeHRGroupsPage from '@pages/workspace/hr/merge/MergeHRGroupsPage';
@@ -98,7 +99,7 @@ jest.mock('@libs/actions/Policy/Policy', () => ({
 }));
 jest.mock('@libs/actions/Policy/CopyPolicySettings', () => ({
     ...jest.requireActual<typeof CopyActions>('@libs/actions/Policy/CopyPolicySettings'),
-    copyPolicySettings: () => mockAction() as unknown,
+    copyPolicySettings: (...args: unknown[]) => mockAction(...args) as unknown,
 }));
 jest.mock('@libs/actions/TaxRate', () => ({
     ...jest.requireActual<typeof TaxRateActions>('@libs/actions/TaxRate'),
@@ -126,15 +127,17 @@ TestHelper.setupGlobalFetchMock();
 type TestStackParamList = SettingsNavigatorParamList &
     PolicyCopySettingsNavigatorParamList &
     MergeATSApprovalNavigatorParamList &
-    MergeATSFiltersNavigatorParamList & {Home: undefined; Workspace: undefined};
+    MergeATSFiltersNavigatorParamList & {Home: undefined; Workspace: undefined; QuickBooksSync: {policyID: string}};
 
 const Stack = createPlatformStackNavigator<TestStackParamList>();
 
-// These two type their route so that no stack in a test can accept them, although they read the same params as the app gives them
+// These three type their route so that no stack in a test can accept them, although they read the same params as the app gives them
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the route type differs, see above
 const TaxValueScreen = ValuePage as unknown as ComponentType;
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the route type differs, see above
 const WorkArrangementScreen = WorkArrangementPage as unknown as ComponentType;
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the route type differs, see above
+const QuickBooksSyncScreen = QuickBooksDesktopSetupFlowSyncPage as unknown as ComponentType;
 
 const policy = createMock<Policy>({
     ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
@@ -277,6 +280,11 @@ const SAVE_CASES: SpinnerCase[] = [
         },
     },
 ];
+const QUICKBOOKS_CASE: SpinnerCase = {
+    name: 'QuickBooks Desktop setup',
+    screenName: SCREENS.WORKSPACE.ACCOUNTING.QUICKBOOKS_DESKTOP_SETUP_REQUIRED_DEVICE_MODAL,
+    buttonText: () => translate('common.done'),
+};
 const COPY_CASE: SpinnerCase = {
     name: 'Copy settings',
     screenName: SCREENS.POLICY_COPY_SETTINGS.CONFIRM,
@@ -372,6 +380,10 @@ const openPage = async ({screenName, params, policyData, onyxData, makeChange}: 
                     <Stack.Screen
                         name={SCREENS.WORKSPACE.ACCOUNTING.QUICKBOOKS_DESKTOP_SETUP_REQUIRED_DEVICE_MODAL}
                         component={QuickBooksDesktopSetupPage}
+                    />
+                    <Stack.Screen
+                        name="QuickBooksSync"
+                        component={QuickBooksSyncScreen}
                     />
                 </Stack.Navigator>
             </NavigationContainer>
@@ -671,6 +683,24 @@ describe('Workspace settings buttons spinner', () => {
         expect(dismissModalSpy).not.toHaveBeenCalled();
     });
 
+    it('Copy settings keeps a change to the target workspace that arrives before the copy has started', async () => {
+        // Given the last step of the copy
+        jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        await openPage(COPY_CASE);
+
+        // When another admin renames the target workspace after the press and before the copy starts
+        stopTimers();
+        pressButton(COPY_CASE);
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${TARGET_POLICY_ID}`, {name: 'Renamed workspace'});
+        });
+        await restartTimers();
+
+        // Then the copy starts from the renamed workspace, because it replaces the whole workspace and would bring the old name back
+        expect(mockAction).toHaveBeenCalledTimes(1);
+        expect(mockAction).toHaveBeenCalledWith(expect.anything(), [expect.objectContaining({name: 'Renamed workspace'})], ...Array<unknown>(5).fill(expect.anything()));
+    });
+
     it('Copy settings closes the panel after the copy', async () => {
         // Given the last step of the copy
         const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
@@ -707,16 +737,11 @@ describe('Workspace settings buttons spinner', () => {
     it('QuickBooks Desktop setup shows the spinner before it opens the sync, and is ready again when the user comes back', async () => {
         // Given the setup page with its link loaded
         const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push('Workspace')));
-        const spinnerCase: SpinnerCase = {
-            name: 'QuickBooks Desktop setup',
-            screenName: SCREENS.WORKSPACE.ACCOUNTING.QUICKBOOKS_DESKTOP_SETUP_REQUIRED_DEVICE_MODAL,
-            buttonText: () => translate('common.done'),
-        };
-        await openPage(spinnerCase);
+        await openPage(QUICKBOOKS_CASE);
 
         // When the user presses Done, with the timers stopped so that the sync page can't open yet
         stopTimers();
-        pressButton(spinnerCase);
+        pressButton(QUICKBOOKS_CASE);
 
         // Then the spinner is up first, because opening the page draws all connections
         expect(isSpinning()).toBe(true);
@@ -729,6 +754,100 @@ describe('Workspace settings buttons spinner', () => {
         await waitForBatchedUpdatesWithAct();
         expect(isSpinning()).toBe(false);
     });
+
+    it('QuickBooks Desktop setup still starts the sync when the user leaves before it has started, and keeps them where they went', async () => {
+        // Given the setup page, with the app's own sync page behind the route that Done opens
+        const syncRoute = ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_DESKTOP_TRIGGER_FIRST_SYNC.getRoute(POLICY_ID);
+        jest.spyOn(Navigation, 'navigate').mockImplementation((route) =>
+            navigationRef.dispatch(route === syncRoute ? StackActions.push('QuickBooksSync', {policyID: POLICY_ID}) : StackActions.push('Home')),
+        );
+        await openPage(QUICKBOOKS_CASE);
+
+        // When the user presses Done and goes back before the sync has started, which can happen on a busy device
+        stopTimers();
+        pressButton(QUICKBOOKS_CASE);
+        act(() => navigationRef.goBack());
+        await restartTimers();
+
+        // Then the sync they asked for has started, and no other page opens over the one they went back to
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${POLICY_ID}`)).toMatchObject({connectionName: CONST.POLICY.CONNECTIONS.NAME.QBD});
+        expect(navigationRef.getCurrentRoute()?.name).toBe('Workspace');
+    });
+
+    it('Role of the selected members keeps Concierge open when the user opens it before the save has started, and closes once they come back', async () => {
+        // Given a new role for the selected members, and a Concierge chat for the feedback link to open on top of the page
+        jest.spyOn(Navigation, 'isNavigationReady').mockResolvedValue(undefined);
+        jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push('Home')));
+        const spinnerCase = findCase('Role of the selected members');
+        await openPage({...spinnerCase, onyxData: {...spinnerCase.onyxData, [ONYXKEYS.CONCIERGE_REPORT_ID]: '950'}});
+
+        // When the user saves and presses the feedback link before the save has started, which can happen on a busy device
+        stopTimers();
+        pressButton(spinnerCase);
+        fireEvent.press(screen.getByText(translate('workspace.common.roleSelectorFeedbackLink')), {preventDefault: jest.fn()});
+        await flushPromises();
+        expect(mockAction).not.toHaveBeenCalled();
+        await restartTimers();
+
+        // Then the role is saved and Concierge stays open, although the page underneath has no members selected anymore
+        expect(mockAction).toHaveBeenCalledTimes(1);
+        expect(goBackSpy).not.toHaveBeenCalled();
+        expect(navigationRef.getCurrentRoute()?.name).toBe('Home');
+
+        // When the user goes back from Concierge
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the role page closes too, because the save is done and it has nothing left to act on
+        expect(goBackSpy).toHaveBeenCalledTimes(1);
+        expect(goBackSpy).toHaveBeenCalledWith(ROUTES.WORKSPACE_MEMBERS.getRoute(POLICY_ID));
+        expect(navigationRef.getCurrentRoute()?.name).toBe('Workspace');
+    });
+
+    it.each(['Office of the selected members', 'Work arrangement of the selected members'])(
+        '%s keeps the screen open that the user opened on top before the save has started',
+        async (name) => {
+            // Given a change for the selected members
+            jest.spyOn(Navigation, 'isNavigationReady').mockResolvedValue(undefined);
+            const spinnerCase = findCase(name);
+            await openPage(spinnerCase);
+
+            // When the user confirms and another screen opens on top before the save has started
+            stopTimers();
+            pressButton(spinnerCase);
+            act(() => navigationRef.dispatch(StackActions.push('Home')));
+            await restartTimers();
+
+            // Then the change is saved, and the screen on top stays open although the save cleared the selection of the page underneath
+            expect(mockAction).toHaveBeenCalledTimes(1);
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_BULK_EDIT)).toBeUndefined();
+            expect(goBackSpy).not.toHaveBeenCalled();
+            expect(navigationRef.getCurrentRoute()?.name).toBe('Home');
+        },
+    );
+
+    it.each(['Office of the selected members', 'Work arrangement of the selected members'])(
+        '%s closes right away without a spinner when the selected member was removed from the workspace',
+        async (name) => {
+            // Given a change for a selected member whom another admin removes while the page is open
+            const spinnerCase = findCase(name);
+            await openPage(spinnerCase);
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[MEMBER_EMAIL]: null}});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user confirms, with the timers stopped so that a spinner would stay
+            stopTimers();
+            pressButton(spinnerCase);
+
+            // Then the page closes at once, because there is nobody left to save the change for
+            expect(isSpinning()).toBe(false);
+            expect(goBackSpy).toHaveBeenCalledTimes(1);
+            await restartTimers();
+            expect(mockAction).not.toHaveBeenCalled();
+        },
+    );
 
     it.each(['Office of the selected members', 'Work arrangement of the selected members'])(
         '%s clears the selected members when the user leaves before the save has started',
@@ -806,6 +925,28 @@ describe('Workspace settings buttons spinner', () => {
             expect(mockAction).not.toHaveBeenCalled();
             await restartTimers();
             expect(mockAction).toHaveBeenCalledTimes(1);
+        });
+
+        it('ignores the shortcut for another role while the first one waits to be saved', async () => {
+            // Given a member whose agent rules only allow the admin role, and that role picked
+            const spinnerCase = {
+                ...findCase(name),
+                policyData: {ruleBotAccountID: MEMBER_ACCOUNT_ID, rules: {agentRules: {rule1: {ruleID: 'rule1', prompt: 'Flag alcohol', created: '2026-12-31 00:00:00'}}}},
+                makeChange: pressText(translate('workspace.common.roleName', CONST.POLICY.ROLE.ADMIN)),
+            };
+            await openPage(spinnerCase);
+
+            // When the user saves, and confirms a role that the agent can't have before the save has started
+            stopTimers();
+            pressButton(spinnerCase);
+            fireEvent.press(screen.getByText(translate('workspace.common.roleName', CONST.POLICY.ROLE.AUDITOR)));
+            pressCtrlEnter();
+            expect(mockAction).not.toHaveBeenCalled();
+            await restartTimers();
+
+            // Then the first role is saved and no warning opens over the page that is closing
+            expect(mockAction).toHaveBeenCalledTimes(1);
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
         });
     });
 });

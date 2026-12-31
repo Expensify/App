@@ -62,20 +62,22 @@ function WorkspaceMembersChangeWorkArrangementPage({policy, route}: WorkspaceMem
         canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS) &&
         policy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE;
 
-    const selectedMembers = (selectedAccountIDs ?? []).map((accountID) => ({
-        accountID,
-        isOffice: getEffectiveWorkArrangement(
-            policy?.employeeList?.[personalDetails?.[accountID]?.login ?? '']?.hasOfficeWorkArrangement,
-            policy?.commuterExclusions?.isOfficeWorkArrangement,
-        ),
-    }));
+    const selectedMembers = (selectedAccountIDs ?? []).map((accountID) => {
+        const employee = policy?.employeeList?.[personalDetails?.[accountID]?.login ?? ''];
+        return {
+            accountID,
+            isInWorkspace: !!employee,
+            isOffice: getEffectiveWorkArrangement(employee?.hasOfficeWorkArrangement, policy?.commuterExclusions?.isOfficeWorkArrangement),
+        };
+    });
 
     // The arrangement the selected members share starts out selected, and none does while their arrangements differ
     const selectedMembersIsOffice = new Set(selectedMembers.map((member) => member.isOffice));
     const isOffice = chosenIsOffice ?? (selectedMembersIsOffice.size === 1 ? [...selectedMembersIsOffice].at(0) : undefined);
 
-    // Members already on the chosen arrangement are left out, so a member following the workspace default keeps following it
-    const accountIDsToUpdate = selectedMembers.filter((member) => member.isOffice !== isOffice).map((member) => member.accountID);
+    // Members already on the chosen arrangement are left out, so a member following the workspace default keeps following it.
+    // Another admin can remove a selected member while this page is open, and then there is nothing to save for them.
+    const accountIDsToUpdate = selectedMembers.filter((member) => member.isInWorkspace && member.isOffice !== isOffice).map((member) => member.accountID);
 
     const navigateBackToMembers = () => {
         Navigation.goBack(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID));

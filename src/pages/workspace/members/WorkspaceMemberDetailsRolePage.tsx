@@ -60,6 +60,10 @@ function WorkspaceMemberDetailsRolePage({policy, route}: WorkspaceMemberDetailsR
     });
 
     const saveRole = () => {
+        // The list still handles Ctrl+Enter while the button shows the spinner
+        if (isSaving) {
+            return;
+        }
         if (!selectedRole || selectedRole === member?.role) {
             return;
         }
