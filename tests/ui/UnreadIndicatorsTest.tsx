@@ -19,7 +19,7 @@ import type {RecentWaypoint, ReportAction, ReportActions} from '@src/types/onyx'
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {addSeconds, format, subMinutes, subSeconds} from 'date-fns';
 import {toZonedTime} from 'date-fns-tz';
 import React from 'react';
@@ -882,6 +882,7 @@ describe('Unread Indicators', () => {
         // When the user track an expense on the self DM
         const participant = {login: USER_A_EMAIL, accountID: USER_A_ACCOUNT_ID};
         trackExpense({
+            existingTransactionDraft: undefined,
             personalDetailsByLogins: {},
             isDraftChatReport: false,
             conciergeChat: undefined,
