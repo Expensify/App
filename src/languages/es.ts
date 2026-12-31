@@ -2065,6 +2065,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allTransactionsPendingMarkAsDoneDescription: 'No puedes marcar este informe como listo porque todas las transacciones están pendientes. Pueden tardar unos días en procesarse.',
             allExpensesOnHoldDescription: 'No puedes enviar este informe porque todos los gastos están retenidos. Elimina la retención para enviarlo.',
             allExpensesOnHoldMarkAsDoneDescription: 'No puedes marcar este informe como listo porque todos los gastos están retenidos. Elimina la retención para continuar.',
+            pendingStatementCardExpensesDescription: 'Espera a que se contabilicen las transacciones pendientes de la tarjeta y vuelve a enviar el informe.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Espera a que se contabilicen las transacciones pendientes de la tarjeta y luego marca el informe como listo.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Pide a un administrador del espacio de trabajo que arregle la conexión de la tarjeta para que las transacciones pendientes puedan actualizarse antes de marcar el informe como listo.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Arregla la conexión de la tarjeta en <a href="${companyCardsRoute}">Tarjetas de empresa</a> para que las transacciones pendientes puedan actualizarse antes de marcar el informe como listo.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Pide a un administrador del espacio de trabajo que arregle la conexión de la tarjeta para que las transacciones pendientes puedan actualizarse antes de volver a enviar el informe.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Arregla la conexión de la tarjeta en <a href="${companyCardsRoute}">Tarjetas de empresa</a> para que las transacciones pendientes puedan actualizarse antes de volver a enviar el informe.`,
             heldCorporateCardExpensesDescription:
                 'No puedes enviar este informe porque sus gastos retenidos de tarjetas de empresa no se pueden sacar de este estado de cuenta de la tarjeta. Elimina la retención para enviarlo.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3934,6 +3944,7 @@ ${amount} para ${merchant} - ${date}`,
         companyPays: 'Paga la empresa',
         employeePays: 'Paga el empleado',
         errorMessage: 'La preferencia de comisiones por conversión de moneda no pudo ser cambiada. Por favor, inténtelo de nuevo o contacte al soporte.',
+        employeePaysDisabledDescription: 'El espacio de trabajo debe pagar comisiones de conversión cuando la cuenta bancaria utiliza una moneda diferente.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmar',
@@ -5816,6 +5827,14 @@ ${amount} para ${merchant} - ${date}`,
                 'Eres miembro de un espacio de trabajo con viajes habilitados, pero no es tu espacio de trabajo predeterminado. Para reservar, habilita los viajes en tu espacio de trabajo predeterminado o cambia tu espacio de trabajo predeterminado a uno que tenga los viajes habilitados.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `aprobó ${bookingTitle}` : `aprobó una reserva`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `rechazó ${bookingTitle}` : `rechazó una reserva`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Se aprobó ${bookingTitle}` : `Se aprobó una reserva`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Se rechazó ${bookingTitle}` : `Se rechazó una reserva`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Se aprobó ${bookingTitle} automáticamente` : `Se aprobó automáticamente una reserva`),
+                canceled: (bookingTitle?: string) => (bookingTitle ? `Se canceló ${bookingTitle} porque no se aprobó a tiempo` : `Se canceló una reserva porque no se aprobó a tiempo`),
+            },
             status: {outstanding: 'Pendiente', approved: 'Aprobado', rejected: 'Rechazado', canceled: 'Cancelado'},
             deadline: {
                 softApproval: (time: string) => `Se aprueba automáticamente en ${time}. Cancelación gratuita hasta entonces.`,
@@ -6399,9 +6418,6 @@ ${amount} para ${merchant} - ${date}`,
                 createEntities: 'Crear entidades automáticamente',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Crear automáticamente los registros de proveedor de los empleados en ${integrationName} si aún no existen, y crear automáticamente clientes al exportar facturas.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Crear proveedores de ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Permite que los administradores del espacio de trabajo creen nuevos proveedores de ${integrationName} desde Expensify. Los sincronizaremos de inmediato.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Cada vez que se pague un informe utilizando Expensify ACH, se creará el correspondiente pago de la factura en la cuenta de ${integrationName} indicadas a continuación.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Cuenta de pago de las facturas de ${integrationName}`,
@@ -6852,6 +6868,7 @@ ${amount} para ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Importar registros de empleados de NetSuite e invitar a empleados a este espacio de trabajo. NetSuite establece sus aprobadores, así que los flujos de trabajo de aprobación se gestionan en NetSuite.',
                 autoCreateEntities: 'Crear automáticamente empleados/proveedores',
+                autoCreateEntitiesDescription: 'Crear automáticamente los registros de proveedor de los empleados en NetSuite si aún no existen.',
                 enableCategories: 'Activar categorías recién importadas',
                 customFormID: 'ID de formulario personalizado',
                 customFormIDDescription:
@@ -8894,6 +8911,9 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             defaultAccount: 'Cuenta predeterminada',
             autoSync: 'Autosincronización',
             autoSyncDescription: 'Sincroniza NetSuite y Expensify automáticamente, todos los días. Exporta el informe finalizado en tiempo real',
+            createVendors: (integrationName: string) => `Crear proveedores de ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Permite que los administradores del espacio de trabajo creen nuevos proveedores de ${integrationName} desde Expensify. Los sincronizaremos de inmediato.`,
             reimbursedReports: 'Sincronizar informes reembolsados',
             cardReconciliation: 'Conciliación de tarjetas',
             reconciliationAccount: 'Cuenta de conciliación',
@@ -10403,6 +10423,7 @@ ${reportName}`,
                 fallbackBanner: 'Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Aplicar a gastos existentes no enviados',
             },
             tabs: {
                 general: 'General',
@@ -10931,6 +10952,8 @@ ${reportName}`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Los gastos por cuenta propia se exportarán cuando se paguen',
                 },
             },
+            autoCreateVendor: 'Crear proveedores automáticamente',
+            autoCreateVendorDescription: 'Crear automáticamente los registros de proveedor de los empleados en Zoho Books si aún no existen.',
             syncReimbursedReports: 'Sincronizar informes reembolsados',
             syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH, se generará un pago de factura en esta cuenta.',
             billPaymentAccount: {
@@ -14578,6 +14601,7 @@ ${reportName}`,
         members: {
             title: 'Miembros',
             accountMergeRequestDenied: 'Fusión de cuenta denegada.',
+            accountMergeRequestApproved: 'Fusión de cuenta aprobada.',
             findMember: 'Buscar miembro',
             addMember: 'Añadir miembro',
             emptyMembers: {

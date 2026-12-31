@@ -35,6 +35,8 @@ import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import getHadTabNavigation from '@libs/hadTabNavigation';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {getSearchKeyForDataType} from '@libs/SearchKeyUtils';
+import {buildCannedSearchQuery, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import suppressFocusRing from '@libs/suppressFocusRing';
 import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
@@ -45,6 +47,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/CreateBillForm';
 
 import type {ComponentRef} from 'react';
@@ -78,6 +81,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const receiverDescription = receiverEmail !== receiverTitle ? receiverEmail : undefined;
     const [currency, setCurrency] = useState<string>(CONST.CURRENCY.USD);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
+    const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false);
     const [defaultDate] = useState(() => format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
     const [amount, setAmount] = useState('');
     const [vendorEmail, setVendorEmail] = useState('');
@@ -101,6 +105,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
 
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => hasUnsavedChanges,
+        onVisibilityChange: setIsDiscardModalVisible,
         shouldCloseRHPOnDiscard: true,
     });
 
@@ -151,9 +156,15 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
             file: attachment,
         });
 
-        // Opening the bill report would switch to Inbox, so a bill created from Spend only closes the form and keeps the user on Spend.
+        // Opening the bill report would switch to Inbox, so a bill created from Spend keeps the user on Spend.
         if (isSearchTopmostFullScreenRoute()) {
-            Navigation.dismissModal();
+            if (getCurrentSearchQueryJSON()?.type === CONST.SEARCH.DATA_TYPES.BILL) {
+                Navigation.dismissModal();
+                return;
+            }
+            const query = buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL});
+            const searchKey = getSearchKeyForDataType(CONST.SEARCH.DATA_TYPES.BILL);
+            Navigation.revealRouteBeforeDismissingModal(ROUTES.SEARCH_ROOT.getRoute({query, searchKey}));
             return;
         }
         Navigation.dismissModalWithReport({reportID});
@@ -220,6 +231,8 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                     currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
                                     isCurrencyPickerVisible={isCurrencyPickerVisible}
                                     onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
+                                    // Lock the text inputs while the discard prompt is open so iOS cannot refocus them after a canceled back swipe.
+                                    readOnly={isDiscardModalVisible}
                                     ref={inputCallbackRef}
                                 />
                             </View>
@@ -292,6 +305,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         role={CONST.ROLE.PRESENTATION}
                         inputMode={CONST.INPUT_MODE.EMAIL}
                         autoCapitalize="none"
+                        editable={!isDiscardModalVisible}
                     />
                     <InputWrapper
                         InputComponent={TextInput}
@@ -301,6 +315,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         label={translate('common.merchant')}
                         accessibilityLabel={translate('common.merchant')}
                         role={CONST.ROLE.PRESENTATION}
+                        editable={!isDiscardModalVisible}
                     />
                     <InputWrapper
                         InputComponent={DatePicker}
