@@ -10775,6 +10775,7 @@ const CONST = {
         PROVISIONING: {
             ERROR_PERMISSION_DENIED: 'permissionDenied',
             ERROR_ADDITIONAL_VERIFICATION_REQUIRED: 'additionalVerificationRequired',
+            ERROR_TRAVEL_ADMIN_REQUIRED: 'travelAdminRequired',
         },
         ENABLE_FLOW: {
             PAGE_NAME: {
