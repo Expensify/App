@@ -62,6 +62,7 @@ function BaseModal({
     type,
     popoverAnchorPosition = {},
     innerContainerStyle = {},
+    containerAnimatedStyle,
     outerStyle,
     onModalShow = () => {},
     onModalWillShow,
@@ -438,6 +439,7 @@ function BaseModal({
                                 modalPaddingStyles,
                                 !isVisible && styles.pointerEventsNone,
                                 sidePanelAnimatedStyle,
+                                containerAnimatedStyle,
                                 isBottomDockedModalInLandscapeMode &&
                                     shouldLimitHeightIfBottomDockedInLandscapeMode && {maxHeight: windowHeight * CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO_LANDSCAPE_MODE},
                             ]}
