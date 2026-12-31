@@ -44,6 +44,12 @@ import {View} from 'react-native';
 
 type WhatsAppDeliveryMode = 'none' | 'optional' | 'required';
 
+// Passed as LabelComponent because CheckboxWithLabel adds an extra left margin to a plain label
+function SendCodeViaWhatsAppLabel() {
+    const {translate} = useLocalize();
+    return <Text>{translate('contacts.sendCodeViaWhatsApp')}</Text>;
+}
+
 function DynamicNewContactMethodPage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -213,7 +219,7 @@ function DynamicNewContactMethodPage() {
                                     accessibilityLabel={translate('contacts.sendCodeViaWhatsApp')}
                                     value={sendViaWhatsApp}
                                     onInputChange={(checked) => setSendViaWhatsApp(!!checked)}
-                                    label={translate('contacts.sendCodeViaWhatsApp')}
+                                    LabelComponent={SendCodeViaWhatsAppLabel}
                                 />
                                 <Text style={[styles.textLabelSupporting, styles.mt2]}>{translate('contacts.whatsAppDisclosure')}</Text>
                             </View>
