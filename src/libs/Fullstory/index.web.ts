@@ -34,6 +34,12 @@ const FS: Fullstory = {
     onReady: async () =>
         new Promise((resolve) => {
             if (!isInitialized()) {
+                // fs.js runs a worker feasibility probe that loads fs-worker.<hash>.js in a blob: worker and gives up after 5 s.
+                // If the script is still loading then, the probe removes its error handler and terminates the worker, so the aborted
+                // importScripts reaches window.onerror and Sentry reports it as an App error (APP-4QK, https://github.com/Expensify/App/issues/110430).
+                // Recording doesn't use this worker. The option isn't in the SDK's init options, so recheck it when FullStory changes fs.js.
+                // eslint-disable-next-line no-underscore-dangle -- fs.js reads the option from this exact global name.
+                window._fs_use_webworker = false;
                 init({orgId: 'o-1WN56P-na1'}, resolve);
 
                 // FS init function might have a race condition with the head snippet. If the head snipped is loaded first,
@@ -141,9 +147,9 @@ const FS: Fullstory = {
             properties: userVars,
             schema: {
                 properties: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys.
+                    // eslint-disable-next-line hosted/naming-convention -- FullStory schema uses external snake_case keys.
                     nps_response_date: 'date',
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys.
+                    // eslint-disable-next-line hosted/naming-convention -- FullStory schema uses external snake_case keys.
                     nudged_date: 'date',
                 },
             },

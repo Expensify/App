@@ -6,7 +6,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardList, WorkspaceCardsList} from '@src/types/onyx';
 
-/* eslint-disable @typescript-eslint/naming-convention -- card lists are keyed by numeric card IDs such as '1' */
+/* eslint-disable hosted/naming-convention -- card lists are keyed by numeric card IDs such as '1' */
 import Onyx from 'react-native-onyx';
 
 import {createRandomCompanyCard, createRandomExpensifyCard} from '../utils/collections/card';
