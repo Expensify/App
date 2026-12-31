@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- Route paths are literal URL keys. */
+/* eslint-disable hosted/naming-convention -- Route paths are literal URL keys. */
 const INSIGHTS_ROOT_REDIRECTS: Partial<Record<string, string>> = {
     '/insights': '/insights/spend',
     '/insights/': '/insights/spend',
@@ -219,6 +219,8 @@ const oldRoutes: Record<string, string> = {
     '/*/*/category/new/*/*': '/r/$4/category/add-category?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/category/*/*/*': '/r/$4/category?action=$1&iouType=$2&transactionID=$3&reportID=$4&reportActionID=$5',
     '/*/*/category/*/*': '/r/$4/category?action=$1&iouType=$2&transactionID=$3&reportID=$4',
+    '/*/*/vendor/*/*/*': '/r/$4/vendor?action=$1&iouType=$2&transactionID=$3&reportID=$4&reportActionID=$5',
+    '/*/*/vendor/*/*': '/r/$4/vendor?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/report/*/edit*': '/r/$3/expense-report-edit?action=$1&iouType=$2&reportID=$3',
     '/*/*/report/*/*/*': '/r/$4/expense-report?action=$1&iouType=$2&transactionID=$3&reportID=$4&reportActionID=$5',
     '/*/*/report/*/*': '/r/$4/expense-report?action=$1&iouType=$2&transactionID=$3&reportID=$4',
@@ -253,7 +255,7 @@ const oldRoutes: Record<string, string> = {
     '/*/*/scan/*/*': '/r/$4/expense-scan?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/waypoint/*/*/*': '/r/$4/expense-distance/expense-waypoint?action=$1&iouType=$2&transactionID=$3&reportID=$4&pageIndex=$5',
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 export default oldRoutes;
 export {INSIGHTS_ROOT_REDIRECTS};

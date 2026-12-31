@@ -41,7 +41,7 @@ function GoogleSignIn({isDesktopFlow = false, onPointerDown}: GoogleSignInProps)
         const google = window.google;
         if (google) {
             google.accounts.id.initialize({
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 client_id: CONFIG.GOOGLE_SIGN_IN.WEB_CLIENT_ID,
                 callback: (response) => signIn(response, preferredLocale, marketingAttribution),
             });

@@ -469,6 +469,45 @@ describe('EmojiTest', () => {
             expect(processedTextArray).toEqual([]);
         });
 
+        it('should not build a regex for text without emojis', () => {
+            // Given text without emojis, which is what most comments and table cells hold, and a count of every regex built
+            const text = 'Simple text example with several words without emojis.';
+            const regExpSpy = jest.spyOn(globalThis, 'RegExp');
+
+            try {
+                // When the text is split
+                const processedTextArray = EmojiUtils.splitTextWithEmojis(text);
+
+                // Then nothing is split out, and no regex is built, because the check for emojis can use the shared one
+                expect(processedTextArray).toEqual([]);
+                expect(regExpSpy).not.toHaveBeenCalled();
+            } finally {
+                regExpSpy.mockRestore();
+            }
+        });
+
+        it('should build only the regex that walks the emojis in text with emojis', () => {
+            // Given text with an emoji, and a count of every regex built
+            const text = 'Hello 🙂 world';
+            const regExpSpy = jest.spyOn(globalThis, 'RegExp');
+
+            try {
+                // When the text is split
+                const processedTextArray = EmojiUtils.splitTextWithEmojis(text);
+
+                // Then the text is split around the emoji, and only one regex is built. Walking the matches needs its own
+                // global regex, because exec keeps its position in the regex between calls.
+                expect(processedTextArray).toEqual([
+                    {text: 'Hello ', isEmoji: false},
+                    {text: '🙂', isEmoji: true},
+                    {text: ' world', isEmoji: false},
+                ]);
+                expect(regExpSpy).toHaveBeenCalledTimes(1);
+            } finally {
+                regExpSpy.mockRestore();
+            }
+        });
+
         it('should split the text with emojis into array', () => {
             const textWithOnlyEmojis = '🙂🙂🙂';
             const textWithEmojis = 'Hello world 🙂🙂🙂 ! 🚀🚀 test2 👍👍🏿 test';

@@ -3,6 +3,7 @@ import {EditableCell, usePopoverEditState} from '@components/EditableCell';
 import TagPickerModal from '@components/TagPicker/TagPickerModal';
 import TextWithTooltip from '@components/TextWithTooltip';
 
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -31,6 +32,7 @@ type TagGLCodeCellProps = TransactionDataCellProps &
  * the cell stays read-only when no tag on the workspace has a GL code.
  */
 function TagGLCodeCell({canEdit: canEditTag, onSave, shouldShowTooltip, transactionItem, policyID, policy: policyProp, policyTagLists}: TagGLCodeCellProps) {
+    const {translate} = useLocalize();
     const styles = useThemeStyles();
     const [tagsLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}${policyID}`);
 
@@ -53,6 +55,7 @@ function TagGLCodeCell({canEdit: canEditTag, onSave, shouldShowTooltip, transact
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('common.tagGLCode')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             anchorRef={anchorRef}

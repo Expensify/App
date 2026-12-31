@@ -97,7 +97,7 @@ function OneTransactionThreadRedirectHandler() {
 
     // The prev/next arrows only exist in a thread's header, so redirecting out of a thread that is part of a sibling
     // set (Home "Recently added", "Review N flagged expenses", the duplicate review list) would dead-end mid-review.
-    const [isSteppingThroughExpenses] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, {selector: selectIsSteppingThroughExpenses});
+    const [isSteppingThroughExpenses] = useOnyx(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, {selector: selectIsSteppingThroughExpenses});
 
     // A message deep link points at an action inside the thread, so dropping the thread route would drop its anchor.
     const hasLinkedReportAction = !!route.params?.reportActionID;

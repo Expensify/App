@@ -358,7 +358,9 @@ function callSAMLSignOut(params: LogOutParams, authToken: string): Promise<void 
     const isWeb = getPlatform() === CONST.PLATFORM.WEB;
     const queryString = isWeb ? `referer=ecash&authToken=${authToken}` : `appversion=${pkg.version}&referer=ecash&authToken=${authToken}`;
     const expectedURL = isWeb ? CONFIG.EXPENSIFY.NEW_EXPENSIFY_URL : CONST.SAML_REDIRECT_URL;
-    return openAuthSessionAsync(`${CONFIG.EXPENSIFY.SAML_URL}/logout?${queryString}`, expectedURL)
+
+    // On Android this opens the page in the app's task, so it closes when the user goes back to the app instead of staying open on its own
+    return openAuthSessionAsync(`${CONFIG.EXPENSIFY.SAML_URL}/logout?${queryString}`, expectedURL, {createTask: false})
         .catch((error) => {
             Log.hmmm('SAML sign out failed', {error});
         })
@@ -1118,7 +1120,7 @@ function beginGoogleSignIn(token: string | null, preferredLocale: Locale | undef
     });
 }
 
-// eslint-disable-next-line @typescript-eslint/naming-convention -- Standard PKCE parameter name
+// eslint-disable-next-line hosted/naming-convention -- Standard PKCE parameter name
 type TemporaryLoginProof = {authToken: string} | {samlCode: string; code_verifier: string};
 
 /** Exchanges temporary sign-in credentials without storing them for offline replay. */
@@ -1174,7 +1176,7 @@ function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: stri
 
 /** Redeems the native SAML callback code using the PKCE verifier kept by the app that started sign-in. */
 function signInWithSAMLCode(samlCode: string, codeVerifier: string, currentAuthToken: string | undefined, exitTo: string | undefined, login: string | undefined) {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Standard PKCE parameter name
+    // eslint-disable-next-line hosted/naming-convention -- Standard PKCE parameter name
     return signInWithTemporaryLogin({samlCode, code_verifier: codeVerifier}, currentAuthToken, true, exitTo, login);
 }
 
@@ -1511,9 +1513,9 @@ function authenticatePusher(socketID: string, channelName: string, callback?: Ch
     Log.info('[PusherAuthorizer] Attempting to authorize Pusher', false, {channelName});
 
     const params: AuthenticatePusherParams = {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         socket_id: socketID,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         channel_name: channelName,
         shouldRetry: false,
         forceNetworkRequest: true,
@@ -1544,7 +1546,7 @@ function authenticatePusher(socketID: string, channelName: string, callback?: Ch
             } else {
                 return {
                     auth: response.auth,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     shared_secret: response.shared_secret,
                 };
             }
