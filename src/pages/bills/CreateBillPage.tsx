@@ -262,7 +262,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         role={CONST.ROLE.PRESENTATION}
                         inputMode={CONST.INPUT_MODE.EMAIL}
                         autoCapitalize="none"
-                        readOnly={isDiscardModalVisible}
+                        editable={!isDiscardModalVisible}
                     />
                     <InputWrapper
                         InputComponent={TextInput}
@@ -272,7 +272,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         label={translate('common.merchant')}
                         accessibilityLabel={translate('common.merchant')}
                         role={CONST.ROLE.PRESENTATION}
-                        readOnly={isDiscardModalVisible}
+                        editable={!isDiscardModalVisible}
                     />
                     <InputWrapper
                         InputComponent={DatePicker}

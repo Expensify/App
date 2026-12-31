@@ -618,8 +618,8 @@ describe('CreateBillPage', () => {
         const merchantInput = screen.getByLabelText('Merchant');
 
         expect(amountInput).toHaveProp('readOnly', false);
-        expect(vendorEmailInput).toHaveProp('readOnly', false);
-        expect(merchantInput).toHaveProp('readOnly', false);
+        expect(vendorEmailInput).toHaveProp('editable', true);
+        expect(merchantInput).toHaveProp('editable', true);
 
         fireEvent.changeText(amountInput, '25');
         await waitForBatchedUpdatesWithAct();
@@ -631,11 +631,11 @@ describe('CreateBillPage', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then all text inputs set readOnly to true so iOS cannot refocus them over the modal
+        // Then all text inputs lock so iOS cannot refocus them over the modal
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
         expect(screen.getByLabelText('Amount')).toHaveProp('readOnly', true);
-        expect(screen.getByLabelText('Vendor email')).toHaveProp('readOnly', true);
-        expect(screen.getByLabelText('Merchant')).toHaveProp('readOnly', true);
+        expect(screen.getByLabelText('Vendor email')).toHaveProp('editable', false);
+        expect(screen.getByLabelText('Merchant')).toHaveProp('editable', false);
 
         // When the policy admin cancels the discard changes modal
         await act(async () => {
@@ -645,8 +645,8 @@ describe('CreateBillPage', () => {
 
         // Then all text inputs unlock so the policy admin can edit them again
         expect(screen.getByLabelText('Amount')).toHaveProp('readOnly', false);
-        expect(screen.getByLabelText('Vendor email')).toHaveProp('readOnly', false);
-        expect(screen.getByLabelText('Merchant')).toHaveProp('readOnly', false);
+        expect(screen.getByLabelText('Vendor email')).toHaveProp('editable', true);
+        expect(screen.getByLabelText('Merchant')).toHaveProp('editable', true);
     });
 
     it.each([
