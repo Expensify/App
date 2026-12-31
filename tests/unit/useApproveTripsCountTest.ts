@@ -1,4 +1,6 @@
-import {approveTripsCountSelector} from '@hooks/useApproveTripsCount';
+import {renderHook} from '@testing-library/react-native';
+
+import useApproveTripsCount, {approveTripsCountSelector} from '@hooks/useApproveTripsCount';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -6,6 +8,10 @@ import type {ReportNameValuePairs} from '@src/types/onyx';
 import type {BookingApproval} from '@src/types/onyx/ReportNameValuePairs';
 
 import type {OnyxCollection} from 'react-native-onyx';
+
+import Onyx from 'react-native-onyx';
+
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const APPROVER_ACCOUNT_ID = 10;
 const OTHER_APPROVER_ACCOUNT_ID = 20;
@@ -32,5 +38,43 @@ describe('approveTripsCountSelector', () => {
         // Then each trip counts once however many of its bookings wait, and only trips still waiting on this user count
         expect(approveTripsCountSelector(allReportNameValuePairs, APPROVER_ACCOUNT_ID)).toBe(2);
         expect(approveTripsCountSelector(undefined, APPROVER_ACCOUNT_ID)).toBe(0);
+    });
+});
+
+describe('useApproveTripsCount', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: APPROVER_ACCOUNT_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`, {tripData: buildTripData(CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, [APPROVER_ACCOUNT_ID])});
+        await waitForBatchedUpdates();
+    });
+
+    it('counts the trips waiting on the signed-in user, and updates when one is decided', async () => {
+        // Given a trip room whose booking waits on the signed-in user, and a menu that shows Needs approval
+        const {result} = renderHook(() => useApproveTripsCount(true));
+        await waitForBatchedUpdates();
+
+        // Then the badge counts it
+        expect(result.current).toBe(1);
+
+        // When the user approves the booking
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}1`, {tripData: {bookingApprovalState: {flight: {status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED}}}});
+        await waitForBatchedUpdates();
+
+        // Then the badge drops, since nothing waits on them anymore
+        expect(result.current).toBe(0);
+    });
+
+    it('counts nothing while Needs approval is hidden', async () => {
+        // Given the same trip waiting on the user, but a menu without Needs approval
+        const {result} = renderHook(() => useApproveTripsCount(false));
+        await waitForBatchedUpdates();
+
+        // Then there is no count to show
+        expect(result.current).toBe(0);
     });
 });
