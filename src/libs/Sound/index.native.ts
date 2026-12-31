@@ -29,6 +29,9 @@ const SOUND_ASSETS = {
 // - interruptionMode: 'mixWithOthers' — don't interrupt other audio (e.g. music)
 const audioModeConfigured = setAudioModeAsync({playsInSilentMode: false, shouldPlayInBackground: false, interruptionMode: 'mixWithOthers'});
 
+// Our longest sound lasts less than 2 seconds.
+const PLAYER_RELEASE_TIMEOUT = 5000;
+
 const playSound = async (soundFile: ValueOf<typeof SOUNDS>) => {
     if (getIsMuted()) {
         return;
@@ -57,7 +60,7 @@ const playSound = async (soundFile: ValueOf<typeof SOUNDS>) => {
         }
 
         subscription.remove();
-        player.remove();
+        player.release();
     });
 
     // play() throws when AVAudioSession cannot be activated, e.g. during a phone call.
@@ -65,9 +68,17 @@ const playSound = async (soundFile: ValueOf<typeof SOUNDS>) => {
         player.play();
     } catch (error) {
         subscription.remove();
-        player.remove();
+        player.release();
         Log.hmmm('[sound] Play error:', {message: error instanceof Error ? error.message : String(error)});
+        return;
     }
+
+    // On Android, play() does nothing while the ringer is on silent or vibrate, so the player never reports that it finished.
+    // Releasing a player twice is safe.
+    setTimeout(() => {
+        subscription.remove();
+        player.release();
+    }, PLAYER_RELEASE_TIMEOUT);
 };
 
 function clearSoundAssetsCache() {}
