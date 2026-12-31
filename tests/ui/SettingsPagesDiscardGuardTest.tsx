@@ -180,6 +180,17 @@ describe('Discard guard on single page Settings forms', () => {
         expect(getInput()).toHaveProp('editable', true);
     });
 
+    it.each([DESCRIPTION, CATEGORY] as const)('closes the whole panel when the user discards %s after clicking outside', async (name) => {
+        // Given a form open in the right hand panel
+        await renderPage(name);
+
+        // When the page sets up its discard prompt
+        const options = jest.mocked(useDiscardChangesConfirmation).mock.lastCall?.[0];
+
+        // Then it asks to close the whole panel on Discard, since closing only this page would leave the panel open after a click outside it
+        expect(options?.shouldCloseRHPOnDiscard).toBe(true);
+    });
+
     it.each([DESCRIPTION, CATEGORY] as const)('focuses the %s input again when the user picks Cancel', async (name) => {
         // Given a form whose prompt is open, which moved the focus away from the input
         await renderPage(name);
