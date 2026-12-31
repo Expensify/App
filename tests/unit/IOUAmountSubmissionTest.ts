@@ -12,6 +12,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
+import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import {convertToDisplayString, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -446,7 +447,7 @@ describe('AmountSubmission', () => {
             // Given a saved expense whose expense report has an RNVP entry marking its title as a formula
             const parentReportID = 'expense-report-1';
             const parentReportNameValuePairs = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 expensify_text_title: createMock<NonNullable<ReportNameValuePairs['expensify_text_title']>>({type: CONST.REPORT_FIELD_TYPES.FORMULA, defaultValue: '{report:total}'}),
             };
 
@@ -501,6 +502,27 @@ describe('AmountSubmission', () => {
             );
 
             expect(mockTrackExpense).toHaveBeenCalledTimes(1);
+        });
+
+        it('tracks the skip-confirm expense with the draft at the optimistic transaction ID', () => {
+            // Given transaction drafts that include one at the optimistic transaction ID
+            const optimisticTransactionDraft = {...createRandomTransaction(1), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const otherDraft = {...createRandomTransaction(2), transactionID: 'other-draft'};
+
+            // When a tracked expense that skips confirmation is submitted
+            submitAmount(
+                buildBaseArgs({
+                    iouType: CONST.IOU.TYPE.TRACK,
+                    shouldSkipConfirmation: true,
+                    transactionDrafts: {
+                        [otherDraft.transactionID]: otherDraft,
+                        [CONST.IOU.OPTIMISTIC_TRANSACTION_ID]: optimisticTransactionDraft,
+                    },
+                }),
+            );
+
+            // Then the expense is tracked with that draft, which it is built from
+            expect(mockTrackExpense).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
         });
 
         it('calls requestMoney on non-edit + skip-confirm + SUBMIT', () => {

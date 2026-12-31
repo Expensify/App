@@ -3178,6 +3178,58 @@ describe('actions/Duplicate', () => {
             planDistanceRequestSpy.mockRestore();
         });
 
+        it('plans a self DM duplicate with the given optimistic transaction draft', async () => {
+            // Given an expense to duplicate without a workspace and the draft at the optimistic transaction ID
+            const planTrackExpenseSpy = jest.spyOn(require('@libs/actions/IOU/TrackExpense'), 'planTrackExpense');
+            const optimisticTransactionDraft: Transaction = {...createRandomTransaction(9), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const mockDistanceTransaction = {
+                ...mockTransaction,
+                amount: mockTransaction.amount * -1,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                comment: {type: 'customUnit' as const, customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+            };
+
+            // When it is duplicated
+            duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transaction: mockDistanceTransaction,
+                optimisticChatReportID: mockOptimisticChatReportID,
+                optimisticIOUReportID: mockOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled: mockIsASAPSubmitBetaEnabled,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                customUnitPolicyID: '',
+                targetPolicy: undefined,
+                targetPolicyCategories: fakePolicyCategories,
+                targetReport: policyExpenseChat,
+                existingTransactionDraft: undefined,
+                optimisticTransactionDraft,
+                personalDetails: mockPersonalDetails,
+                recentWaypoints,
+                targetPolicyTags,
+                policyTagList: targetPolicyTags ?? {},
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+                policyDraft: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the tracked expense is planned with that draft
+            expect(planTrackExpenseSpy).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
+            planTrackExpenseSpy.mockRestore();
+        });
+
         it('should not corrupt modifiedCreated or leak top-level Transaction fields when duplicating a distance expense', async () => {
             const transactionID = 'distance-shim-shape';
             const mockDistanceTransaction = {
@@ -4280,6 +4332,58 @@ describe('actions/Duplicate', () => {
             }
         });
 
+        it('should not highlight any copy in the new report', async () => {
+            // Given a report with two cash expenses, a distance expense and a per diem, since each type is planned by its own function and all but the first copy land on a report that already holds one
+            const distanceTx = createCashTransaction('dist1', {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                    },
+                },
+            });
+            const perDiemTx = createCashTransaction('pd1', {
+                iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        customUnitID: 'unit1',
+                        customUnitRateID: 'rate1',
+                        subRates: [{id: 'sub1', quantity: 1, name: 'Full Day', rate: 100}],
+                        attributes: {dates: {start: '2024-01-01', end: '2024-01-02'}},
+                    },
+                },
+            });
+            const transactions = [createCashTransaction('tx1'), createCashTransaction('tx2'), distanceTx, perDiemTx];
+            const targetPolicy: Policy = {
+                ...mockPolicy,
+                type: CONST.POLICY.TYPE.TEAM,
+                role: CONST.POLICY.ROLE.ADMIN,
+                autoReporting: false,
+                harvesting: {enabled: false},
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+            // The new report only accepts expenses from its submitter, so the user has to be signed in
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${targetPolicy.id}`, targetPolicy);
+            await waitForBatchedUpdates();
+
+            // When the report is duplicated
+            duplicateReport(getDefaultParams(transactions, {targetPolicy}));
+            await waitForBatchedUpdates();
+
+            // Then all four copies land on the same new report
+            const copyReportID = String(writeSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY))?.[1].iouReportID);
+            const allTransactions = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION);
+            expect(Object.values(allTransactions ?? {}).filter((transaction) => transaction?.reportID === copyReportID)).toHaveLength(4);
+
+            // And none is flagged as new, because the report showed no rows when the user duplicated it
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${copyReportID}`))?.pendingNewTransactionIDs).toBeUndefined();
+        });
+
         it('should target the same chat report for all expense calls', async () => {
             const tx1 = createCashTransaction('tx1');
             const tx2 = createCashTransaction('tx2');
@@ -4889,6 +4993,58 @@ describe('actions/Duplicate', () => {
             // Then the distance request is planned with that draft
             expect(planDistanceRequestSpy).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
             planDistanceRequestSpy.mockRestore();
+        });
+
+        it('plans self DM duplicates with the draft at the optimistic transaction ID', async () => {
+            // Given an expense to bulk duplicate without a workspace and a saved draft at the optimistic transaction ID
+            const planTrackExpenseSpy = jest.spyOn(require('@libs/actions/IOU/TrackExpense'), 'planTrackExpense');
+            const optimisticTransactionDraft: Transaction = {...createRandomTransaction(9), transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const distanceTransaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID: 'bulk_distance_1',
+                amount: -500,
+                currency: 'USD',
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
+                comment: {type: 'customUnit', customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE}},
+            };
+
+            // When it is duplicated
+            bulkDuplicateExpenses({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transactionIDs: ['bulk_distance_1'],
+                allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}bulk_distance_1`]: distanceTransaction},
+                sourcePolicyIDMap: {},
+                targetPolicy: undefined,
+                targetPolicyCategories: fakePolicyCategories,
+                targetPolicyTags: {},
+                targetReport: policyExpenseChat,
+                policyTagList: {},
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                isASAPSubmitBetaEnabled: false,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                transactionDrafts: {[CONST.IOU.OPTIMISTIC_TRANSACTION_ID]: optimisticTransactionDraft},
+                recentWaypoints: [],
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+                policyDraft: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the tracked expense is planned with that draft
+            expect(planTrackExpenseSpy).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
+            planTrackExpenseSpy.mockRestore();
         });
 
         it('should create a single IOU report for multiple bulk-duplicated expenses', async () => {

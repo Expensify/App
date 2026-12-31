@@ -528,17 +528,20 @@ function useReconcileSelectionWithData({
                 // Copying `isEntireGroupSelected` would leave delete thinking the group is still fully covered
                 // after a new child lands in it (the create path bumps `count` without touching the selection).
                 if (reportKey) {
+                    // Each report owns its expenses, so checking it only needs its own rows. Other groups can
+                    // share expenses or keep selected rows off the current page.
+                    const selectionForCoverage: SelectedTransactions = isExpenseReportType ? {} : newTransactionList;
                     for (const transactionItem of transactionGroup.transactions) {
                         const listKey = transactionItem.keyForList ?? transactionItem.transactionID;
                         const selectedEntry = newTransactionList[listKey];
                         if (!selectedEntry) {
                             continue;
                         }
-                        newTransactionList[listKey] = {...selectedEntry, groupKey: selectedEntry.groupKey ?? reportKey};
+                        selectionForCoverage[listKey] = {...selectedEntry, groupKey: selectedEntry.groupKey ?? reportKey};
                     }
 
                     const stampedSelection = stampGroupCoverageFlags({
-                        selectedTransactions: newTransactionList,
+                        selectedTransactions: selectionForCoverage,
                         groupKey: reportKey,
                         groupCount,
                         loadedRows: transactionGroup.transactions,

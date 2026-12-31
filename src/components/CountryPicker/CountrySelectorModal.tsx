@@ -59,12 +59,14 @@ function CountrySelectorModal({isVisible, currentCountry, onCountrySelected, onC
             onClose={onClose}
             onModalHide={onClose}
             onBackdropPress={onBackdropPress}
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         >
             <ScreenWrapper
                 style={[styles.pb0]}
                 includePaddingTop={false}
                 includeSafeAreaPaddingBottom={false}
                 testID="CountrySelectorModal"
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
             >
                 <HeaderWithBackButton
                     title={label}
