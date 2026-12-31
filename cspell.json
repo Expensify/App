@@ -87,6 +87,7 @@
         "CARDFROZEN",
         "CARDUNFROZEN",
         "CARDDEACTIVATED",
+        "CARDLIMITAMOUNTCHANGED",
         "CAROOT",
         "cbrt",
         "CCDQCAMM",
