@@ -99,6 +99,10 @@ jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
 const mockPaginatedReportActions: {reportActions: ReportAction[]} = {reportActions: []};
 jest.mock('@hooks/usePaginatedReportActions', () => () => ({reportActions: mockPaginatedReportActions.reportActions}));
 jest.mock('@hooks/useReportIsArchived', () => () => false);
+
+// Held in a container so a test can show single-expense reports as a table.
+const mockSingleExpenseReportView = {shouldUseSingleExpenseTableView: false};
+jest.mock('@hooks/useSingleExpenseReportView', () => () => ({shouldUseSingleExpenseTableView: mockSingleExpenseReportView.shouldUseSingleExpenseTableView}));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: true, isSmallScreenWidth: false}));
 jest.mock(
     '@hooks/useStyleUtils',
@@ -729,6 +733,7 @@ describe('BaseReportActionContextMenu mark as unread action', () => {
         jest.clearAllMocks();
         mockContextMenuItemProps.length = 0;
         mockPaginatedReportActions.reportActions = [];
+        mockSingleExpenseReportView.shouldUseSingleExpenseTableView = false;
         await Onyx.clear();
     });
 
@@ -740,8 +745,12 @@ describe('BaseReportActionContextMenu mark as unread action', () => {
         jest.restoreAllMocks();
     });
 
-    it('marks the expense report unread with the report and its one-transaction thread', async () => {
-        // Given an expense report with a single expense, whose thread report is stored
+    it.each([
+        {view: 'expense', shouldUseSingleExpenseTableView: false, expectedThreadReport: expect.objectContaining({reportID: oneTransactionThreadReportID})},
+        {view: 'table', shouldUseSingleExpenseTableView: true, expectedThreadReport: undefined},
+    ])('marks the expense report unread with the thread it shows inline in the $view view', async ({shouldUseSingleExpenseTableView, expectedThreadReport}) => {
+        // Given an expense report with a single expense, whose thread report is stored, in the view the user picked
+        mockSingleExpenseReportView.shouldUseSingleExpenseTableView = shouldUseSingleExpenseTableView;
         const markCommentAsUnreadSpy = jest.spyOn(ReportActions, 'markCommentAsUnread').mockImplementation(() => {});
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserLogin});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseChatReportID}`, {reportID: expenseChatReportID, type: CONST.REPORT.TYPE.CHAT});
@@ -787,13 +796,14 @@ describe('BaseReportActionContextMenu mark as unread action', () => {
             onPress({});
         });
 
-        // Then the expense report is marked unread together with its one-transaction thread, so both read cursors move
+        // Then the expense view marks the report unread together with the thread it shows inline, so both read cursors
+        // move. The table view opens the thread as a page of its own, so only the report is marked unread.
         expect(markCommentAsUnreadSpy).toHaveBeenCalledTimes(1);
         expect(markCommentAsUnreadSpy).toHaveBeenCalledWith(
             expect.objectContaining({
                 reportID: expenseReportID,
                 report: expect.objectContaining({reportID: expenseReportID}),
-                oneTransactionThreadReport: expect.objectContaining({reportID: oneTransactionThreadReportID}),
+                oneTransactionThreadReport: expectedThreadReport,
                 currentUserAccountID,
             }),
         );

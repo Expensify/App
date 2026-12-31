@@ -799,7 +799,7 @@ describe('ReportActionsUtils', () => {
             it('should produce the same reportID as getOneTransactionThreadReportID for the same inputs', () => {
                 // getOneTransactionThreadReportID is defined in terms of this helper, so callers that already hold the
                 // action can derive the ID from it instead of re-running the O(n) scan over the report actions.
-                const args: Parameters<typeof getOneTransactionThreadReportID> = [
+                const args: Parameters<typeof ReportActionsUtils.getOneTransactionThreadReportAction> = [
                     mockedReports[IOUReportID],
                     mockedReports[mockChatReportID],
                     [linkedActionWithChildReportID],
@@ -907,6 +907,35 @@ describe('ReportActionsUtils', () => {
 
             // Then the bill doesn't merge with one expense, so it never shows a single expense of a bill with several
             expect(result).toBeUndefined();
+        });
+
+        it.each([
+            {type: CONST.REPORT.TYPE.IOU, transactionCount: undefined},
+            {type: CONST.REPORT.TYPE.EXPENSE, transactionCount: undefined},
+            {type: CONST.REPORT.TYPE.BILL, transactionCount: 1},
+        ])('should return undefined for a $type report shown in the single-expense table view', ({type, transactionCount}) => {
+            // Given a report with one expense, which the user shows as a table
+            const report = {...mockedReports[IOUReportID], type, transactionCount};
+
+            // When we look for the thread the report shows inside itself
+            const result = getOneTransactionThreadReportID(report, mockedReports[mockChatReportID], [linkedCreateAction], false, [IOUTransactionID], true);
+
+            // Then there is none, since the table opens the expense's thread as a page of its own
+            expect(result).toBeUndefined();
+        });
+
+        it.each([
+            ['an invoice', {type: CONST.REPORT.TYPE.INVOICE}, linkedCreateAction],
+            ['a sent-money IOU report', {type: CONST.REPORT.TYPE.IOU}, linkedPayActionWithIOUDetails],
+        ])('should return the childReportID for %s even in the single-expense table view', (_, reportFields, action) => {
+            // Given a report the table view can't show, so it keeps its expense inline
+            const report = {...mockedReports[IOUReportID], ...reportFields};
+
+            // When we look for the thread the report shows inside itself
+            const result = getOneTransactionThreadReportID(report, mockedReports[mockChatReportID], [action], false, [IOUTransactionID], true);
+
+            // Then it is still the expense's thread
+            expect(result).toEqual(action.childReportID);
         });
 
         it('should return CONST.FAKE_REPORT_ID when action exists but childReportID is undefined', () => {

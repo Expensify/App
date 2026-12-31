@@ -329,6 +329,7 @@ describe('reportAttributes compute — policy change code flow', () => {
             undefined, // betas
             undefined, // betaConfiguration
             undefined, // betaOverrides
+            undefined, // singleExpenseReportView
         ];
         return args;
     };
@@ -1337,6 +1338,67 @@ describe('reportAttributes compute — policy change code flow', () => {
 
             // Then generateReportAttributes receives isOffline explicitly, so it no longer falls back to the deprecated module-level network subscription
             expect(generateReportAttributes).toHaveBeenCalledWith(expect.objectContaining({isOffline: expectedIsOffline}));
+        });
+    });
+
+    describe('singleExpenseReportView', () => {
+        const SINGLE_EXPENSE_REPORT_VIEW_INDEX = 20;
+        const expenseReport = createMock<Report>({reportID: 'expense1', policyID: 'policy1', type: CONST.REPORT.TYPE.EXPENSE, chatReportID: undefined, participants: {}});
+        const viewReports: OnyxCollection<Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}expense1`]: expenseReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}r1`]: report1,
+        };
+
+        it.each([
+            [CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, true],
+            [CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, false],
+            [undefined, false],
+        ])('forwards shouldUseSingleExpenseTableView to generateReportAttributes when the saved view is %s', (singleExpenseReportView, shouldUseSingleExpenseTableView) => {
+            // Given the view the user saved for single-expense reports
+            const {generateReportAttributes} = jest.requireMock<{generateReportAttributes: jest.Mock}>('@libs/ReportUtils');
+            generateReportAttributes.mockClear();
+            const args = buildArgs(policies, viewReports);
+            args[SINGLE_EXPENSE_REPORT_VIEW_INDEX] = singleExpenseReportView;
+
+            // When the report attributes are computed
+            config.compute(args, {
+                currentValue: undefined,
+                sourceValues: {[ONYXKEYS.COLLECTION.POLICY]: policies},
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.POLICY]),
+            });
+
+            // Then only the table view stops treating the expense's thread as part of its report
+            expect(generateReportAttributes).toHaveBeenCalledWith(expect.objectContaining({shouldUseSingleExpenseTableView}));
+        });
+
+        it('rechecks only the reports that can hold one expense when the saved view changes, keeping their names', () => {
+            // Given attributes already computed for an expense report and a chat
+            const {generateReportAttributes} = jest.requireMock<{generateReportAttributes: jest.Mock<unknown, [{report: Report}]>}>('@libs/ReportUtils');
+            const computeReportNameMock = jest.requireMock<{default: jest.Mock}>('@libs/computeReportName').default;
+            const existingValue: ReportAttributesDerivedValue = {
+                reports: {
+                    expense1: {reportName: 'Old Expense', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}},
+                    r1: {reportName: 'Old Chat', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}},
+                },
+                locale: null,
+            };
+            generateReportAttributes.mockClear();
+            computeReportNameMock.mockClear();
+            const args = buildArgs(policies, viewReports);
+            args[SINGLE_EXPENSE_REPORT_VIEW_INDEX] = CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE;
+
+            // When the user switches single-expense reports to the table view
+            const result = config.compute(args, {
+                currentValue: existingValue,
+                sourceValues: undefined,
+                triggeredKeys: new Set<OnyxKey>([ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]),
+            });
+
+            // Then only the expense report is rechecked, since the view decides whether its expense's thread is part of it, and its name is reused
+            expect(generateReportAttributes.mock.calls.map(([params]) => params.report.reportID)).toEqual(['expense1']);
+            expect(computeReportNameMock).not.toHaveBeenCalled();
+            expect(result?.reports.expense1?.reportName).toBe('Old Expense');
+            expect(result?.reports.r1?.reportName).toBe('Old Chat');
         });
     });
 

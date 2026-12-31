@@ -201,12 +201,14 @@ describe('ReportAttributesCache', () => {
                 undefined,
                 undefined,
                 undefined,
+                undefined,
             ],
             {},
         );
         const reportAttributesComputedValue = computeReportAttributes(
             [
                 reports,
+                undefined,
                 undefined,
                 undefined,
                 undefined,
@@ -362,6 +364,7 @@ describe('ReportAttributesCache', () => {
                 undefined,
                 undefined,
                 undefined,
+                undefined,
             ],
             personalDetailsSource,
         );
@@ -376,6 +379,7 @@ describe('ReportAttributesCache', () => {
                 undefined,
                 undefined,
                 changedPersonalDetails,
+                undefined,
                 undefined,
                 undefined,
                 undefined,

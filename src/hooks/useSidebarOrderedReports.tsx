@@ -28,6 +28,7 @@ import usePermissions from './usePermissions';
 import usePrevious from './usePrevious';
 import useReportAttributes from './useReportAttributes';
 import useResponsiveLayout from './useResponsiveLayout';
+import useSingleExpenseReportView from './useSingleExpenseReportView';
 import useStableArrayReference from './useStableArrayReference';
 
 type SidebarOrderedReportsContextProviderProps = {
@@ -146,6 +147,7 @@ function SidebarOrderedReportsContextProvider({
     const {isBetaEnabled} = usePermissions();
     const isDefaultRoomsBetaEnabled = isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS);
     const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
     // useOnyx only gives us a new reference when the guide set actually differs, so comparing references
     // below is enough to detect late guide hydration.
     const guideAccountIDs = useGuideAccountIDs();
@@ -194,6 +196,7 @@ function SidebarOrderedReportsContextProvider({
 
     const prevIsDefaultRoomsBetaEnabled = usePrevious(isDefaultRoomsBetaEnabled);
     const prevIsBillPayBetaEnabled = usePrevious(isBillPayBetaEnabled);
+    const prevShouldUseSingleExpenseTableView = usePrevious(shouldUseSingleExpenseTableView);
     const prevPriorityMode = usePrevious(priorityMode);
     const prevIsOffline = usePrevious(isOffline);
     const prevConciergeReportID = usePrevious(conciergeReportID);
@@ -211,6 +214,7 @@ function SidebarOrderedReportsContextProvider({
         if (
             isDefaultRoomsBetaEnabled !== prevIsDefaultRoomsBetaEnabled ||
             isBillPayBetaEnabled !== prevIsBillPayBetaEnabled ||
+            shouldUseSingleExpenseTableView !== prevShouldUseSingleExpenseTableView ||
             priorityMode !== prevPriorityMode ||
             isOffline !== prevIsOffline ||
             conciergeReportID !== prevConciergeReportID ||
@@ -329,9 +333,11 @@ function SidebarOrderedReportsContextProvider({
         lhnReportAttributes,
         isDefaultRoomsBetaEnabled,
         isBillPayBetaEnabled,
+        shouldUseSingleExpenseTableView,
         priorityMode,
         prevIsDefaultRoomsBetaEnabled,
         prevIsBillPayBetaEnabled,
+        prevShouldUseSingleExpenseTableView,
         prevPriorityMode,
         isOffline,
         prevIsOffline,
@@ -390,6 +396,7 @@ function SidebarOrderedReportsContextProvider({
                 conciergeReportID,
                 guideAccountIDs,
                 session,
+                shouldUseSingleExpenseTableView,
             });
         } else {
             Log.info('[useSidebarOrderedReports] building reportsToDisplay from scratch');
@@ -411,6 +418,7 @@ function SidebarOrderedReportsContextProvider({
                 conciergeReportID,
                 guideAccountIDs,
                 session,
+                shouldUseSingleExpenseTableView,
             });
         }
 
@@ -424,6 +432,7 @@ function SidebarOrderedReportsContextProvider({
         priorityMode,
         isDefaultRoomsBetaEnabled,
         isBillPayBetaEnabled,
+        shouldUseSingleExpenseTableView,
         transactionViolations,
         reportNameValuePairs,
         lhnReportAttributes,

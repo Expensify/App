@@ -39,7 +39,9 @@ type ReportAttributes = {
     actionTargetReportActionID?: string;
     reportErrors: Errors;
     /**
-     * The reportID of the one-transaction thread report, if applicable.
+     * The reportID of the one-transaction thread report, if applicable. It's unset for a report the single-expense table
+     * view shows when the user picked that view, since the thread is then a page of its own rather than part of the report.
+     * Invoices and sent-money reports keep it.
      */
     oneTransactionThreadReportID?: string;
 

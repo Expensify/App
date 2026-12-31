@@ -154,6 +154,24 @@ describe('UnreadIndicatorUpdaterTest', () => {
             expect(unreadReportIDs).toContain(EXPENSE_REPORT_ID);
         });
 
+        it('stops counting the thread message once the user shows single-expense reports as a table', () => {
+            // Given an expense report counted because of a newer message in its only transaction thread
+            const reports = getReports({lastReadTime: OLDER_MESSAGE_TIME, lastVisibleActionCreated: NEWER_MESSAGE_TIME});
+            const reportActions = getReportActions();
+            expect(scan(reports, reportActions)).toContain(EXPENSE_REPORT_ID);
+
+            // When the same actions are scanned after the user switched single-expense reports to the table view
+            const unreadReportIDs = UnreadIndicatorUpdater.getUnreadReportIDsForUnreadIndicator(reports, undefined, undefined, {
+                reportActions,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserLogin: TEST_USER_LOGIN,
+                shouldUseSingleExpenseTableView: true,
+            });
+
+            // Then the report is read, since the table opens the thread as a page of its own that is read separately
+            expect(unreadReportIDs).not.toContain(EXPENSE_REPORT_ID);
+        });
+
         it('counts a report read after its last message when the user was mentioned later', () => {
             // Given a chat read after its last visible message, but with a mention that came after the read
             const reports = getReports(

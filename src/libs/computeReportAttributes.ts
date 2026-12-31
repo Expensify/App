@@ -44,7 +44,7 @@ import {getIsOffline} from './NetworkState';
 import Permissions from './Permissions';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {isPolicyFieldListEmpty} from './PolicyUtils';
-import {getLinkedTransactionID, getOriginalMessage, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
+import {canHaveOneTransactionThread, getLinkedTransactionID, getOriginalMessage, isDeletedAction, isReportPreviewAction} from './ReportActionsUtils';
 import {isActionOfType} from './ReportActionTypeGuards';
 import {isThread} from './ReportTypeAndStatus';
 import {
@@ -363,6 +363,7 @@ const REPORT_ATTRIBUTES_DEPENDENCIES = [
     ONYXKEYS.BETAS,
     ONYXKEYS.BETA_CONFIGURATION,
     ONYXKEYS.BETA_OVERRIDES,
+    ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW,
 ] as const;
 
 type ReportAttributesDependencies = typeof REPORT_ATTRIBUTES_DEPENDENCIES;
@@ -432,6 +433,7 @@ function computeReportAttributes(
         betas,
         betaConfiguration,
         betaOverrides,
+        singleExpenseReportView,
     ]: ReportAttributesDependencyValues,
     {currentValue, sourceValues, triggeredKeys}: ReportAttributesComputeContext,
 ): ReportAttributesDerivedValue {
@@ -486,6 +488,7 @@ function computeReportAttributes(
         hasKeyTriggeredCompute(ONYXKEYS.BETA_CONFIGURATION, triggeredKeys) ||
         hasKeyTriggeredCompute(ONYXKEYS.BETA_OVERRIDES, triggeredKeys);
     const isTravelApprovalEnabled = Permissions.isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL, betas, betaConfiguration, betaOverrides, getCachedEnvironment());
+    const shouldUseSingleExpenseTableView = singleExpenseReportView === CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE;
 
     // Use a full scan when there are no cached attributes to update.
     const shouldUseIncrementalUpdates = !!currentValue?.reports && Object.keys(currentValue.reports).length > 0 && !needsFullRecompute;
@@ -545,6 +548,16 @@ function computeReportAttributes(
                         isBillPayThreadReferencingAccountIDs(report, reports, reportActions, displayNameChanges))
                 ) {
                     reportKeysToRecompute.set(reportKey, true);
+                }
+            }
+        }
+
+        // The single-expense view decides whether a report with one expense shows that expense's thread inside itself
+        // (oneTransactionThreadReportID), so recheck those reports. Their names don't depend on it.
+        if (hasKeyTriggeredCompute(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, triggeredKeys)) {
+            for (const reportKey of Object.keys(reports)) {
+                if (!reportKeysToRecompute.has(reportKey) && canHaveOneTransactionThread(reports[reportKey]?.type)) {
+                    reportKeysToRecompute.set(reportKey, false);
                 }
             }
         }
@@ -808,6 +821,7 @@ function computeReportAttributes(
             reportsTransactions,
             allReportNameValuePairs: reportNameValuePairs,
             isTravelApprovalEnabled,
+            shouldUseSingleExpenseTableView,
         });
 
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
