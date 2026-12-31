@@ -37,10 +37,26 @@ function ImportTransactionsSpreadsheetPage({route}: ImportTransactionsSpreadshee
     const hasImportedSpreadsheet = !!previouslySavedLayout;
 
     const uploadStatement = async (file: FileObject) => {
-        const [importedSpreadsheet, session, cardList] = await Onyx.multiGet([ONYXKEYS.IMPORTED_SPREADSHEET, ONYXKEYS.SESSION, ONYXKEYS.CARD_LIST]);
+        const [importedSpreadsheet, session, cardList, customCardNames] = await Onyx.multiGet([
+            ONYXKEYS.IMPORTED_SPREADSHEET,
+            ONYXKEYS.SESSION,
+            ONYXKEYS.CARD_LIST,
+            ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES,
+        ]);
         const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
-        // Re-uploading to an existing card skips the settings step, so keep the configuration the card was imported with
-        const existingCardSettings = existingCardID ? getExistingCardImportSettings(cardByIdSelector(String(existingCardID))(cardList), previouslySavedLayout) : undefined;
+        // Re-uploading to an existing card skips the settings step, so keep the configuration the card was imported with.
+        // Merge the user-defined custom name from the import NVP onto the card as cardTitle so getExistingCardImportSettings
+        // reads a single authoritative field.
+        const existingCardSettings = (() => {
+            if (!existingCardID) {
+                return undefined;
+            }
+            const card = cardByIdSelector(String(existingCardID))(cardList);
+            const customName = customCardNames?.[String(existingCardID)];
+            const cardTitle = customName ?? card?.nameValuePairs?.cardTitle;
+            const cardWithTitle = cardTitle ? {...card, nameValuePairs: {...card?.nameValuePairs, cardTitle}} : card;
+            return getExistingCardImportSettings(cardWithTitle, previouslySavedLayout);
+        })();
         const settings = {...importedSpreadsheet?.importTransactionSettings, ...existingCardSettings};
         const importFinalModal = await uploadOFXStatement(file, settings, accountID, existingCardID);
         const didShowImportFinalModal = await showImportSpreadsheetConfirmModal(importFinalModal, {shouldHandleNavigationBack: false});
