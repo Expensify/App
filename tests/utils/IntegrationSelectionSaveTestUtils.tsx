@@ -2,6 +2,7 @@ import {act, render} from '@testing-library/react-native';
 
 import SelectionScreen from '@components/SelectionScreen';
 
+import * as countActions from '@libs/actions/connections/Count';
 import * as odooActions from '@libs/actions/connections/Odoo';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -33,7 +34,22 @@ jest.mock('@libs/PolicyUtils', () => ({
         {email: 'owner@example.com', role: 'admin'},
         {email: 'second@example.com', role: 'admin'},
     ],
+    getCountVendors: () => [
+        {id: '1', name: 'First'},
+        {id: '2', name: 'Second'},
+    ],
     sortVendors: (vendors: unknown[]) => vendors,
+}));
+jest.mock('@libs/actions/connections/Count', () => ({
+    clearCountErrorField: jest.fn(),
+    updateCountExporter: jest.fn(),
+    updateCountExportDate: jest.fn(),
+    updateCountDefaultVendor: jest.fn(),
+    updateCountCreditCardAccount: jest.fn(),
+    updateCountAccountingMethod: jest.fn(),
+    updateCountBillPaymentAccount: jest.fn(),
+    updateCountSettlementsAccount: jest.fn(),
+    updateCountTravelBillingSettlementsAccount: jest.fn(),
 }));
 jest.mock('@libs/actions/connections/Odoo', () => ({
     clearOdooErrorField: jest.fn(),
@@ -53,6 +69,26 @@ function buildPolicy() {
         id: '1',
         owner: 'owner@example.com',
         connections: {
+            count: {
+                config: {
+                    autoSync: {enabled: true},
+                    export: {creditCardAccountID: '1', defaultVendorID: '1'},
+                    sync: {
+                        billPaymentAccountID: '1',
+                        settlementsBankAccountID: '1',
+                        travelInvoicingSettlementsBankAccountID: '1',
+                        syncExpensifyCardSettlements: true,
+                        syncTravelInvoicingSettlements: true,
+                    },
+                },
+                data: {
+                    workspace: {currency: CONST.CURRENCY.USD},
+                    accounts: [
+                        {id: '1', name: 'First bank', subType: CONST.COUNT_ACCOUNT_SUB_TYPE.CASH_AND_BANK, isActive: true, isPhysicalAccount: true, isPostable: true},
+                        {id: '2', name: 'Second bank', subType: CONST.COUNT_ACCOUNT_SUB_TYPE.CASH_AND_BANK, isActive: true, isPhysicalAccount: true, isPostable: true},
+                    ],
+                },
+            },
             odoo: {
                 config: {
                     subsidiaryID: '1',
@@ -96,8 +132,13 @@ function getScreen() {
     return props;
 }
 function open(path: string, policy = buildPolicy()) {
-    const Page = require<{default: ComponentType<{policy: Policy}>}>(`@pages/workspace/accounting/${path}`).default;
-    return render(<Page policy={policy} />);
+    const Page = require<{default: ComponentType<{policy: Policy; route: {params: {feed: string}}}>}>(`@pages/workspace/accounting/${path}`).default;
+    return render(
+        <Page
+            policy={policy}
+            route={{params: {feed: 'routeFeed'}}}
+        />,
+    );
 }
 function select(index: number) {
     act(() => getScreen().onSelectRow(getScreen().data[index]));
@@ -141,4 +182,4 @@ function verifyPages(cases: ReadonlyArray<readonly [string, unknown]>) {
         expect(getScreen().confirmButtonOptions?.isDisabled).toBe(true);
     });
 }
-export {odooActions, verifyPages};
+export {countActions, odooActions, verifyPages};

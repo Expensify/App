@@ -6,6 +6,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -98,7 +99,8 @@ function SettlementStreamAccountPage({
     const canClearAccount = isCampfire && accountSetting && selectedAccountID && !stream?.enabled;
     const firstValue = filteredData.at(0)?.value;
     const isSelectionPinnedToTop = firstValue !== undefined && pinnedValues.includes(firstValue);
-    const data = canClearAccount ? withClearRow(filteredData, {value: '', text: translate('common.none'), keyForList: ''}, isSelectionPinnedToTop) : filteredData;
+    const clearOption: AccountListItem = {value: '', text: translate('common.none'), keyForList: ''};
+    const data = canClearAccount ? withClearRow(filteredData, clearOption, isSelectionPinnedToTop) : filteredData;
 
     const accountType = isBankAccountSetting ? 'bankAccount' : 'cardAccount';
     const title = `workspace.${connectionName}.settlementStream.${accountType}.label` as const;
@@ -134,6 +136,9 @@ function SettlementStreamAccountPage({
         Navigation.goBack(backPath);
     };
 
+    const allOptions = canClearAccount ? [clearOption, ...accountOptions] : accountOptions;
+    const draft = useAccountingSelectionDraft(data, setStreamAccount, allOptions);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -142,12 +147,12 @@ function SettlementStreamAccountPage({
             shouldBeBlocked={!isStreamAvailable || !accountSetting}
             displayName={isCampfire ? 'CampfireSettlementStreamAccountPage' : 'DualEntrySettlementStreamAccountPage'}
             headerTitleAlreadyTranslated={streamCurrency ? translate(title, streamCurrency) : ''}
-            data={data}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={setStreamAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={selectedAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={connectionName}
