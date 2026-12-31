@@ -871,6 +871,48 @@ describe('SubscriptionUtils', () => {
             });
         });
 
+        it('should return CARD_EXPIRE_SOON only when the billing card expires in the current month', () => {
+            const getCardStatus = (cardMonth: number, cardYear: number) => {
+                const fundList: FundList = {
+                    defaultCard: {
+                        isDefault: true,
+                        accountData: {
+                            cardYear,
+                            cardMonth,
+                            additionalData: {
+                                isBillingCard: true,
+                            },
+                        },
+                    },
+                };
+
+                return getSubscriptionStatus(undefined, false, undefined, undefined, fundList, undefined, 0, undefined, undefined);
+            };
+
+            jest.useFakeTimers();
+            try {
+                // Given December 2026, only 12/26 expires at the end of the month; 11/26 already expired and 01/27 is next year
+                jest.setSystemTime(new Date(2026, 11, 15));
+                expect(getCardStatus(11, 2026)).toBeUndefined();
+                expect(getCardStatus(12, 2026)).toEqual({status: PAYMENT_STATUS.CARD_EXPIRE_SOON});
+                expect(getCardStatus(1, 2027)).toBeUndefined();
+
+                // Given January 2027, 12/26 already expired across the year boundary
+                jest.setSystemTime(new Date(2027, 0, 15));
+                expect(getCardStatus(12, 2026)).toBeUndefined();
+                expect(getCardStatus(1, 2027)).toEqual({status: PAYMENT_STATUS.CARD_EXPIRE_SOON});
+                expect(getCardStatus(2, 2027)).toBeUndefined();
+
+                // Given June 2027, 05/27 already expired and 07/27 is next month
+                jest.setSystemTime(new Date(2027, 5, 15));
+                expect(getCardStatus(5, 2027)).toBeUndefined();
+                expect(getCardStatus(6, 2027)).toEqual({status: PAYMENT_STATUS.CARD_EXPIRE_SOON});
+                expect(getCardStatus(7, 2027)).toBeUndefined();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
         it('should return RETRY_BILLING_SUCCESS status', async () => {
             await Onyx.multiSet({
                 [ONYXKEYS.FUND_LIST]: {},

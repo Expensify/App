@@ -284,7 +284,7 @@ describe('ValidationUtils', () => {
         });
 
         test('Should accept a card until the end of the month it expires in', () => {
-            // Given a moment in the middle of the month, the last evening of the month, and the first moment of the next month
+            // Given times around the change of month and year, because a card stays valid through the last day of its expiry month
             jest.setSystemTime(new Date(2026, 11, 23, 10));
             expect(isValidExpirationDate('11/26')).toBe(false);
             expect(isValidExpirationDate('12/26')).toBe(true);
