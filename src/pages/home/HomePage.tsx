@@ -167,6 +167,8 @@ function HomePage() {
                     shouldShowOfflineIndicatorInWideScreen
                     testID="HomePage"
                     enableEdgeToEdgeBottomSafeAreaPadding={false}
+                    // In phone landscape the header scrolls with the content, so the scroll view can reveal the input on its own
+                    shouldExtendBehindKeyboard={false}
                     {...tabRootScreenWrapperProps}
                 >
                     {!shouldScrollMainHeader && topBar}

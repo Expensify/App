@@ -4,6 +4,7 @@ import type {AnimatedMarkdownTextInputRef} from '@components/RNMarkdownTextInput
 import RNMarkdownTextInput from '@components/RNMarkdownTextInput';
 
 import useHtmlPaste from '@hooks/useHtmlPaste';
+import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useIsScrollBarVisible from '@hooks/useIsScrollBarVisible';
 import useMarkdownStyle from '@hooks/useMarkdownStyle';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -19,6 +20,7 @@ import isEnterWhileComposition from '@libs/KeyboardShortcut/isEnterWhileComposit
 import {toTextStyle} from '@libs/WebOnlyStyleUtils';
 
 import CONST from '@src/CONST';
+import KeyboardUtils from '@src/utils/keyboard';
 
 import type {MarkdownStyle} from '@expensify/react-native-live-markdown';
 import type {ComponentRef} from 'react';
@@ -26,7 +28,7 @@ import type {TextInput, TextInputKeyPressEvent, TextInputSelectionChangeEvent} f
 
 import {useIsFocused} from '@react-navigation/native';
 import lodashDebounce from 'lodash/debounce';
-import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {DeviceEventEmitter, StyleSheet} from 'react-native';
 
 type WebMarkdownInput = HTMLDivElement & Pick<ComponentRef<typeof TextInput>, 'clear' | 'isFocused'> & {value?: string};
@@ -73,6 +75,12 @@ function Composer({
     const addAuthTokenToImageURL = useCallback((url: string) => addEncryptedAuthTokenToURL(url, encryptedAuthToken), [encryptedAuthToken]);
     const markdownStyle = useMarkdownStyle(textContainsOnlyEmojis, !isGroupPolicyReport ? excludeReportMentionStyle : excludeNoStyles);
     const StyleUtils = useStyleUtils();
+    const isInLandscapeMode = useIsInLandscapeMode();
+    // Checked instead of focus, because an input focused with a hardware keyboard has the whole screen free
+    const isKeyboardVisible = useSyncExternalStore(KeyboardUtils.subscribeKeyboardVisibilityChange, KeyboardUtils.isKeyboardVisible);
+    // A phone in landscape has little room above the keyboard, so the draft scrolls after two lines, as on native.
+    // Without the keyboard there is room for the expand button.
+    const landscapeMaxLines = isKeyboardVisible ? CONST.COMPOSER.MAX_LINES_LANDSCAPE_MODE : CONST.COMPOSER.MAX_LINES_LANDSCAPE_MODE_WITHOUT_KEYBOARD;
     const textInputRef = useRef<WebMarkdownInput | null>(null);
     const [selection, setSelection] = useState<
         | {
@@ -356,12 +364,25 @@ function Composer({
             StyleUtils.getComposeTextAreaPadding(isComposerFullSize, textContainsOnlyEmojis),
             isMobileSafari() || isSafari() ? styles.rtlTextRenderForSafari : {},
             scrollStyleMemo,
-            StyleUtils.getComposerMaxHeightStyle(maxLines, isComposerFullSize),
+            isInLandscapeMode
+                ? StyleUtils.getComposerMaxHeightStyle(landscapeMaxLines, isComposerFullSize, CONST.COMPOSER.TEXT_AREA_VERTICAL_PADDING * 2)
+                : StyleUtils.getComposerMaxHeightStyle(maxLines, isComposerFullSize),
             isComposerFullSize ? toTextStyle({height: '100%', maxHeight: 'none'}) : undefined,
             textContainsOnlyEmojis ? styles.onlyEmojisTextLineHeight : {},
         ],
 
-        [style, styles.rtlTextRenderForSafari, styles.onlyEmojisTextLineHeight, scrollStyleMemo, StyleUtils, maxLines, isComposerFullSize, textContainsOnlyEmojis],
+        [
+            style,
+            styles.rtlTextRenderForSafari,
+            styles.onlyEmojisTextLineHeight,
+            scrollStyleMemo,
+            StyleUtils,
+            isInLandscapeMode,
+            landscapeMaxLines,
+            maxLines,
+            isComposerFullSize,
+            textContainsOnlyEmojis,
+        ],
     );
 
     return (

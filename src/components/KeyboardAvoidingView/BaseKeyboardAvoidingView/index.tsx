@@ -1,5 +1,7 @@
 import type {KeyboardAvoidingViewProps} from '@components/KeyboardAvoidingView/types';
 
+import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
+
 import {isMobileSafariOnIos26} from '@libs/Browser';
 
 import KeyboardUtil from '@src/utils/keyboard';
@@ -17,6 +19,7 @@ const BUBBLE_DOMAIN_HEIGHT_SAFARI_26 = 15;
 function BaseKeyboardAvoidingView(props: KeyboardAvoidingViewProps) {
     const {behavior, contentContainerStyle, enabled, keyboardVerticalOffset, style, ...rest} = props;
     const sharedValue = useSharedValue(0);
+    const isInLandscapeMode = useIsInLandscapeMode();
 
     const animatedStyle = useAnimatedStyle(() => {
         return {paddingBottom: sharedValue.get() * BUBBLE_DOMAIN_HEIGHT_SAFARI_26};
@@ -55,7 +58,8 @@ function BaseKeyboardAvoidingView(props: KeyboardAvoidingViewProps) {
     return (
         <Animated.View
             {...rest}
-            style={[style, isMobileSafariIos26 && animatedStyle]}
+            // In phone landscape Safari keeps its address bar at the top, so nothing floats above the keyboard
+            style={[style, isMobileSafariIos26 && !isInLandscapeMode && animatedStyle]}
         />
     );
 }

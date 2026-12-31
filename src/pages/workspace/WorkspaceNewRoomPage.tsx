@@ -270,6 +270,8 @@ function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomP
                       keyboardVerticalOffset: headerAreaHeight + variables.tabSelectorButtonHeight + variables.tabSelectorButtonPadding,
                       // Disable the focus trap of this page to activate the parent focus trap in `NewChatSelectorPage`.
                       focusTrapSettings: {active: false},
+                      // The parent screen in `NewChatSelectorPage` already extends behind the keyboard and reveals the input
+                      shouldExtendBehindKeyboard: false,
                   })}
             testID="WorkspaceNewRoomPage"
         >
