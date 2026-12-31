@@ -28,6 +28,7 @@ import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction'
 
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
 
+import * as SearchUpdate from '@userActions/IOU/SearchUpdate';
 import {
     commitDistanceRequest,
     completeSplitBill,
@@ -476,7 +477,7 @@ describe('split expense', () => {
                         ].map(([email, accountID]) => ({login: email, accountID: Number(accountID)})),
                         currentUserLogin: RORY_EMAIL,
                         currentUserAccountID: RORY_ACCOUNT_ID,
-                        currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                        currentUserPersonalDetails,
                         amount,
                         comment,
                         currency: CONST.CURRENCY.USD,
@@ -814,7 +815,7 @@ describe('split expense', () => {
             participants: [{reportID: workspaceReportID}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: '',
             amount: 100,
             currency: CONST.CURRENCY.USD,
@@ -859,6 +860,45 @@ describe('split expense', () => {
         });
     });
 
+    it("should pass the current user's details to the search snapshot update when splitting a bill", async () => {
+        // Given current user details with a display name and avatar that differ from the ones stored in Onyx
+        const splitterPersonalDetails: CurrentUserPersonalDetails = {...currentUserPersonalDetails, displayName: 'Rory Splitter', avatar: 'https://example.com/rory-splitter.png'};
+        const getSearchOnyxUpdateSpy = jest.spyOn(SearchUpdate, 'getSearchOnyxUpdate');
+
+        // When the user splits a bill with another user
+        splitBill({
+            existingTransactionDraft: undefined,
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
+            currentUserLogin: RORY_EMAIL,
+            currentUserAccountID: RORY_ACCOUNT_ID,
+            currentUserPersonalDetails: splitterPersonalDetails,
+            comment: '',
+            amount: 100,
+            currency: CONST.CURRENCY.USD,
+            merchant: 'test',
+            created: '',
+            isASAPSubmitBetaEnabled: false,
+            transactionViolations: {},
+            quickAction: undefined,
+            policyRecentlyUsedCurrencies: [],
+            policyRecentlyUsedTags: undefined,
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            formatPhoneNumber,
+            participantsPolicyTags: {},
+            rules: undefined,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the search snapshot update gets the passed details rather than falling back to the ones stored in Onyx
+        expect(getSearchOnyxUpdateSpy).toHaveBeenCalledWith(expect.objectContaining({currentUserPersonalDetails: splitterPersonalDetails}));
+        getSearchOnyxUpdateSpy.mockRestore();
+    });
+
     it('correctly sets quickAction', async () => {
         // Given a expense chat with no expenses
         const workspaceReportID = '1';
@@ -872,7 +912,7 @@ describe('split expense', () => {
             participants: [{reportID: workspaceReportID}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: '',
             amount: 100,
             currency: CONST.CURRENCY.USD,
@@ -904,7 +944,7 @@ describe('split expense', () => {
             participants: [{reportID: workspaceReportID}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: '',
             amount: 100,
             currency: CONST.CURRENCY.USD,
@@ -943,7 +983,7 @@ describe('split expense', () => {
             participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: '',
             amount: 100,
             currency: CONST.CURRENCY.EUR,
@@ -987,7 +1027,7 @@ describe('split expense', () => {
             participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: '',
             amount: 100,
             currency: CONST.CURRENCY.USD,
@@ -1017,7 +1057,7 @@ describe('split expense', () => {
             participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: '',
             amount: 200,
             currency: CONST.CURRENCY.USD,
@@ -1098,7 +1138,7 @@ describe('split expense', () => {
             participants: [{reportID: workspaceReportID}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             existingSplitChatReportID: workspaceReportID,
             ...draftTransaction,
             comment: '',
@@ -1146,7 +1186,7 @@ describe('split expense', () => {
             participants: [{reportID: workspaceReportID}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             existingSplitChatReportID: workspaceReportID,
             amount: transactionAmount,
             currency: CONST.CURRENCY.USD,
@@ -1209,7 +1249,7 @@ describe('split expense', () => {
             participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: '',
             amount: 100,
             currency: CONST.CURRENCY.USD,
@@ -1392,7 +1432,7 @@ describe('split expense', () => {
             updatedTransaction: updatedSplitTransaction,
             unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
             transactionViolations: {},
@@ -1432,7 +1472,7 @@ describe('split expense', () => {
             updatedTransaction: splitTransaction ? {...splitTransaction, amount: 100, modifiedAmount: 100, modifiedCurrency: CONST.CURRENCY.USD, isMerchantSet: true} : undefined,
             unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
             transactionViolations: {},
@@ -1490,7 +1530,7 @@ describe('split expense', () => {
                 : undefined,
             unmodifiedTransaction,
             sessionAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
             transactionViolations: {},
@@ -1553,7 +1593,7 @@ describe('split expense', () => {
             updatedTransaction: splitTransaction,
             unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransaction.transactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
             transactionViolations: {},
@@ -1772,7 +1812,7 @@ describe('split expense', () => {
             participants: [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: '',
             amount: 300,
             currency: CONST.CURRENCY.USD,
@@ -1842,7 +1882,7 @@ describe('split expense', () => {
             ],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: 'multi-participant split',
             amount: 600,
             currency: CONST.CURRENCY.USD,
@@ -1997,7 +2037,7 @@ describe('split expense', () => {
             updatedTransaction: updatedSplitTransaction,
             unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransaction?.transactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
             transactionViolations: {},
@@ -14871,7 +14911,7 @@ describe('resolveOptimisticSplitChatReportID', () => {
             participants,
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             comment: '',
             amount: 100,
             currency: CONST.CURRENCY.USD,
@@ -14929,7 +14969,7 @@ describe('splitBillAndOpenReport', () => {
             participants: [{reportID: workspaceReportID}],
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
-            currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+            currentUserPersonalDetails,
             existingSplitChatReportID: workspaceReportID,
             ...draftTransaction,
             comment: '',

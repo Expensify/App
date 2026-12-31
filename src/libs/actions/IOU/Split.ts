@@ -223,7 +223,7 @@ type CreateSplitsAndOnyxDataParams = {
     currentUserLogin: string;
     currentUserAccountID: number;
 
-    /** The current user, used for their entry in the optimistic Search snapshot. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/66508 */
+    /** The current user, used for their entry in the optimistic Search snapshot. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/66519 */
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
 
     existingSplitChatReportID?: string;
@@ -296,6 +296,8 @@ type CompleteSplitBillActionParams = {
     /** The stored split transaction before the user's edits, used to roll it back if the request fails */
     unmodifiedTransaction: OnyxEntry<OnyxTypes.Transaction>;
     sessionAccountID: number;
+
+    /** The current user, used for their entry in the optimistic Search snapshot */
     currentUserPersonalDetails: CurrentUserPersonalDetails;
     isASAPSubmitBetaEnabled: boolean;
     quickAction: OnyxEntry<OnyxTypes.QuickAction>;
@@ -318,6 +320,8 @@ type SplitBillActionsParams = {
     participants: Participant[];
     currentUserLogin: string;
     currentUserAccountID: number;
+
+    /** The current user, used for their entry in the optimistic Search snapshot */
     currentUserPersonalDetails: CurrentUserPersonalDetails;
     amount: number;
     comment: string;
