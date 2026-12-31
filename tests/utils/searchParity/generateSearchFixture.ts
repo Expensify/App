@@ -1,5 +1,5 @@
 // cspell:disable -- names and queries deliberately use diacritics, non-Latin scripts and misspelled forms
-/* eslint-disable @typescript-eslint/naming-convention -- logins and IDs are object keys throughout this file */
+/* eslint-disable hosted/naming-convention -- logins and IDs are object keys throughout this file */
 import type {PrivateIsArchivedMap} from '@hooks/usePrivateIsArchivedMap';
 
 import CONST from '@src/CONST';

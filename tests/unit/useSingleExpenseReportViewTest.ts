@@ -1,67 +1,67 @@
-/** Coverage for reading the saved single-expense report view. */
+/** Regression coverage for the beta gate on a previously saved report view. */
 import {renderHook} from '@testing-library/react-native';
-
-import {BetasContext} from '@components/OnyxListItemProvider';
 
 import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
-import type {Beta} from '@src/types/onyx';
-
-import type {ReactNode} from 'react';
-
-import React from 'react';
-
 let mockStoredView: string | undefined;
+let mockBetaEnabled = false;
+let mockBetaEnabledOrUnknown: boolean | undefined = false;
 
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: () => [mockStoredView],
 }));
 
-/** Renders the hook as the app does, under the provider that holds the account's betas */
-function renderWithBetas(betas: Beta[] | undefined) {
-    return renderHook(useSingleExpenseReportView, {wrapper: ({children}: {children: ReactNode}) => React.createElement(BetasContext.Provider, {value: betas}, children)});
-}
+jest.mock('@hooks/usePermissions', () => ({
+    __esModule: true,
+    default: () => ({isBetaEnabled: () => mockBetaEnabled, isBetaEnabledOrUnknown: () => mockBetaEnabledOrUnknown}),
+}));
 
 describe('useSingleExpenseReportView', () => {
     beforeEach(() => {
         mockStoredView = undefined;
+        mockBetaEnabled = false;
+        mockBetaEnabledOrUnknown = false;
     });
 
-    it('uses the table view once the user saves it', () => {
-        // Given the user chose the table view for single-expense reports
+    it('waits for beta access even when a preference is stored', () => {
+        // Given a stored preference but unknown beta access
         mockStoredView = 'table';
+        mockBetaEnabledOrUnknown = undefined;
 
         // When the effective view is read
-        const {result} = renderWithBetas([]);
+        const {result} = renderHook(useSingleExpenseReportView);
 
-        // Then single-expense reports show the table
-        expect(result.current.singleExpenseReportView).toBe('table');
+        // Then navigation must still wait for the rollout gate
+        expect(result.current.isLoading).toBe(true);
+    });
+
+    it('ignores a saved table preference after the beta is disabled', () => {
+        // Given a table preference selected while the beta was enabled
+        mockStoredView = 'table';
+        mockBetaEnabled = true;
+        const {result, rerender} = renderHook(useSingleExpenseReportView);
         expect(result.current.shouldUseSingleExpenseTableView).toBe(true);
+
+        // When access to the beta is removed without clearing the preference
+        mockBetaEnabled = false;
+        rerender({});
+
+        // Then the saved value cannot affect rendering or expose the menu toggle
+        expect(result.current.singleExpenseReportView).toBe('table');
+        expect(result.current.shouldUseSingleExpenseTableView).toBe(false);
+        expect(result.current.isSingleExpenseTableViewEnabled).toBe(false);
     });
 
     it.each([undefined, 'expense', 'unknown'])('defaults to expense view for the stored value %s', (storedView) => {
-        // Given no table preference
+        // Given beta access without a table preference
+        mockBetaEnabled = true;
         mockStoredView = storedView;
 
         // When the effective view is read
-        const {result} = renderWithBetas([]);
+        const {result} = renderHook(useSingleExpenseReportView);
 
         // Then expense view remains the default
         expect(result.current.shouldUseSingleExpenseTableView).toBe(false);
-    });
-
-    it.each([
-        {betas: undefined, isLoading: true},
-        {betas: [], isLoading: false},
-    ])('reports loading=$isLoading when the betas are $betas', ({betas, isLoading}) => {
-        // Given the account data, which brings the saved view along with the betas, has or hasn't arrived. It hasn't
-        // on a fresh sign-in or right after switching to a copilot account.
-
-        // When the effective view is read
-        const {result} = renderWithBetas(betas);
-
-        // Then screens wait until it arrives, since the user may have chosen the table view
-        expect(result.current.isLoading).toBe(isLoading);
     });
 });

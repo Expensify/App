@@ -102,6 +102,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {useRoute} from '@react-navigation/native';
+import {personalAndWorkspaceCardListSelector} from '@selectors/Card';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {transactionThreadReportIDSelector} from '@selectors/ReportAction';
 import {Str} from 'expensify-common';
@@ -475,14 +476,28 @@ function MoneyRequestReceiptView({
 
         const personalDetailsByLogins = getPersonalDetailsByLogin();
         try {
-            const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-            await retryReceiptUpload({...receiptRetryContext, personalDetailsByLogins, conciergeChat}, () =>
-                clearReceiptUploadError({
-                    transactionID: transaction?.transactionID,
-                    reportID: parentReportAction?.reportID ?? report?.reportID,
-                    reportActionID: parentReportAction?.reportActionID,
-                    reportIDWithCreationError: report?.reportID,
-                }),
+            const [conciergeChat, personalCards, workspaceCards] = await Onyx.multiGet([
+                `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+                ONYXKEYS.CARD_LIST,
+                ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
+            ]);
+            await retryReceiptUpload(
+                {
+                    ...receiptRetryContext,
+                    policyParams: {
+                        ...receiptRetryContext.policyParams,
+                        cardList: personalAndWorkspaceCardListSelector(personalCards, workspaceCards),
+                    },
+                    personalDetailsByLogins,
+                    conciergeChat,
+                },
+                () =>
+                    clearReceiptUploadError({
+                        transactionID: transaction?.transactionID,
+                        reportID: parentReportAction?.reportID ?? report?.reportID,
+                        reportActionID: parentReportAction?.reportActionID,
+                        reportIDWithCreationError: report?.reportID,
+                    }),
             );
         } catch (error: unknown) {
             Log.alert('[ReceiptRetry] Retry failed unexpectedly', {error});

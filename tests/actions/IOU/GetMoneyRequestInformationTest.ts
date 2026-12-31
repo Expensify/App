@@ -1,16 +1,25 @@
 import {getMoneyRequestInformation} from '@libs/actions/IOU/MoneyRequestBuilder';
 import type {NewTransactionFlagScope} from '@libs/actions/IOU/PendingNewTransactions';
+import {getTrackExpenseInformation} from '@libs/actions/IOU/TrackExpense';
 import {isRecord} from '@libs/ObjectUtils';
+import type * as SearchQueryUtils from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyTagLists, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {Card, Policy, PolicyTagLists, Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../../utils/collections/policies';
+import createMock from '../../utils/createMock';
 import {formatPhoneNumber, getCurrencyDecimalsLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
+
+jest.mock('@libs/SearchQueryUtils', () => ({
+    ...jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils'),
+    getCurrentSearchQueryJSON: jest.fn(),
+}));
 
 jest.mock('@src/libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
@@ -97,6 +106,43 @@ describe('getMoneyRequestInformation', () => {
     beforeEach(async () => {
         await Onyx.clear();
         await waitForBatchedUpdates();
+    });
+
+    it.each(['request', 'track'] as const)('uses caller cards for %s Search updates instead of a global card subscription', async (kind) => {
+        // Given a creation caller has a newer cardholder than the globally cached list.
+        const cardID = 999;
+        await Onyx.set(ONYXKEYS.CARD_LIST, {[cardID]: {cardID, accountID: 400}});
+        await waitForBatchedUpdates();
+        const query = buildSearchQueryJSON('type:expense from:300');
+        if (!query) {
+            throw new Error('Expected a valid cardholder query');
+        }
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(query);
+
+        // When a creation builder receives the combined cards from its caller.
+        const params = {
+            ...baseParams,
+            currentUserPersonalDetails: {accountID: PAYEE_ACCOUNT_ID, login: 'payee@example.com'},
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            existingTransaction: {transactionID: 'card-expense', reportID: 'source-report', amount: -1000, currency: 'USD', created: '2024-01-01', merchant: 'Card expense', cardID},
+            policyParams: {cardList: {[cardID]: createMock<Card>({cardID, accountID: 300})}},
+        };
+        const result =
+            kind === 'request'
+                ? getMoneyRequestInformation(params)
+                : getTrackExpenseInformation({
+                      ...params,
+                      transactionParams: {...params.transactionParams, comment: '', receipt: undefined},
+                      conciergeChat: undefined,
+                      introSelected: undefined,
+                      isSelfTourViewed: false,
+                      isDraftChatReport: false,
+                      currentUserLocalCurrency: undefined,
+                      existingTransactionDraft: undefined,
+                  });
+
+        // Then the holder's Search receives the expense without depending on a global subscription.
+        expect(result.onyxData.optimisticData?.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`)).toBe(true);
     });
 
     describe('optimistic recently used tags', () => {

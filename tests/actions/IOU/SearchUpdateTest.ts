@@ -20,6 +20,7 @@ import type {SearchMemberGroup, SearchResultDataType} from '@src/types/onyx/Sear
 
 import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import {personalAndWorkspaceCardListSelector} from '@selectors/Card';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import Onyx from 'react-native-onyx';
 
@@ -188,9 +189,9 @@ describe('actions/IOU', () => {
     it.each([
         {cards: createMock<CardList>({[CARD_ID]: {cardID: CARD_ID, accountID: 200, bank: CONST.EXPENSIFY_CARD.BANK}}), expectedOwner: 200},
         {cards: {}, expectedOwner: 400},
-        {cards: undefined, expectedOwner: 300},
-    ])('uses explicit cards before the subscription, with owner $expectedOwner', async ({cards, expectedOwner}) => {
-        // Given the subscription has a different holder, while the caller may have newer cards or an explicitly empty list.
+        {cards: undefined, expectedOwner: 400},
+    ])('uses caller cards without a global subscription, with owner $expectedOwner', async ({cards, expectedOwner}) => {
+        // Given global cards have a different holder, while the caller may have newer cards or an explicitly empty list.
         await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: {cardID: CARD_ID, accountID: 300, bank: CONST.EXPENSIFY_CARD.BANK}});
         await waitForBatchedUpdates();
         const query = buildSearchQueryJSON(`type:expense from:${expectedOwner}`);
@@ -217,16 +218,17 @@ describe('actions/IOU', () => {
             transactionThreadReportID: undefined,
         });
 
-        // Then provided data is authoritative; only callers without cards use the established subscription fallback.
+        // Then only provided cards determine the holder, with the existing actor fallback when no card is supplied.
         expect(result?.optimisticData.some((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${query.hash}`)).toBe(true);
     });
 
-    it('uses workspace-only cardholders without an explicit card list after the derived-key migration', async () => {
+    it('uses workspace-only cardholders from the caller combined card list', async () => {
         // Given the card exists only on a workspace feed, and its holder differs from the actor and report owner
         await Onyx.set(ONYXKEYS.CARD_LIST, {});
-        await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}5678_feed`, {
+        const workspaceCards = {
             [CARD_ID]: createMock<CardList[string]>({cardID: CARD_ID, accountID: 200, bank: CONST.EXPENSIFY_CARD.BANK}),
-        });
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}5678_feed`, workspaceCards);
         await waitForBatchedUpdates();
         const query = buildSearchQueryJSON('type:expense from:200');
         if (!query) {
@@ -235,8 +237,9 @@ describe('actions/IOU', () => {
         jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(query);
         jest.mocked(buildCannedSearchQuery).mockReturnValue('');
 
-        // When a non-React expense action relies on the subscription fallback
+        // When a non-React expense action receives the same combined cards as its UI caller.
         const result = getSearchOnyxUpdate({
+            cardList: personalAndWorkspaceCardListSelector({}, {[`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}5678_feed`]: workspaceCards}),
             transaction: {...createRandomTransaction(1), cardID: CARD_ID},
             participant: {accountID: RORY_ACCOUNT_ID},
             currentUserPersonalDetails: createMock({accountID: RORY_ACCOUNT_ID}),
@@ -380,6 +383,66 @@ describe('actions/IOU', () => {
             // Then the exclusion still requires a recognized remaining status, while unknown positive values are ignored.
             expect(matchesExclusion).toBe(false);
             expect(matchesUnknownStatus).toBe(true);
+        });
+
+        it.each([
+            ['date:2026-12-31', true],
+            ['date:2026-12-30', false],
+            ['date>=2026-12-31', true],
+            ['date>2026-12-31', false],
+            ['date<=2026-12-31', true],
+            ['date<2026-12-31', false],
+            ['date:2026-12-30,2026-12-31', true],
+            ['date!=2026-12-30,2026-12-31', false],
+            ['date>=2026-12-31 date<2027-01-01', true],
+            ['date>=2026-12-31 date<2026-12-31', false],
+            ['to:300,400', true],
+            ['to!=300,400', false],
+            ['to:300 to!=400 date:2026-12-31', true],
+            ['to:300 to:400', false],
+        ])('checks report date and recipient clauses without using expense data: %s', (filters, expected) => {
+            // Given a report created at the UTC day boundary and an expense with a different date.
+            const report = {
+                ...createRandomReport(2),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                created: '2026-12-31 00:30:00',
+                managerID: 300,
+            };
+            const transaction = {...createRandomTransaction(1), created: '2026-12-30'};
+            const query = buildSearchQueryJSON(`type:expense-report ${filters}`);
+            if (!query) {
+                throw new Error('Expected a valid report query');
+            }
+
+            // When the report is added to an offline Search snapshot.
+            const shouldUpdate = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID, transaction);
+
+            // Then all clauses match the report itself, including exclusion and repeated filters.
+            expect(shouldUpdate).toBe(expected);
+        });
+
+        it.each(['date!=2026-12-30', 'to!=400'])('does not admit incomplete reports through a negative %s filter', (filter) => {
+            // Given a report whose date and recipient have not loaded yet.
+            const report = {
+                ...createRandomReport(2),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                created: undefined,
+                managerID: undefined,
+            };
+            const query = buildSearchQueryJSON(`type:expense-report ${filter}`);
+            if (!query) {
+                throw new Error('Expected a valid report query');
+            }
+
+            // When checking a negative filter without the report field.
+            const shouldUpdate = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID);
+
+            // Then unknown data is not mistaken for a matching report.
+            expect(shouldUpdate).toBe(false);
         });
 
         describe.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.INVOICE])('%s workspace filters', (type) => {
@@ -662,6 +725,7 @@ describe('actions/IOU', () => {
             });
             const iouReport: Report = {
                 ...createRandomReport(2, undefined),
+                managerID: 20671314,
                 type: CONST.REPORT.TYPE.EXPENSE,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
@@ -1734,6 +1798,7 @@ describe('actions/IOU', () => {
                 // When the update is built from the admin's session rather than the expense owner's session
                 const result = getSearchOnyxUpdate({
                     transaction: {...createRandomTransaction(1), reportID: report.reportID, cardID},
+                    cardList: createMock<CardList>({[card.cardID]: card}),
                     participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                     iouReport: report,
                     iouAction: actorAccountID === undefined ? undefined : createMock<ReportAction>({actorAccountID}),
@@ -1782,6 +1847,7 @@ describe('actions/IOU', () => {
                     // When the admin moves the expense while the grouped search is cached
                     const result = getSearchOnyxUpdate({
                         transaction,
+                        cardList: createMock<CardList>({[card.cardID]: card}),
                         participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                         iouReport: report,
                         iouAction: actorAccountID === undefined ? undefined : createMock<ReportAction>({actorAccountID}),

@@ -2251,6 +2251,15 @@ const translations = {
             allTransactionsPendingMarkAsDoneDescription: "You can't mark this report as done because all transactions are pending. They may take a few days to post.",
             allExpensesOnHoldDescription: "You can't submit this report because all expenses are on hold. Remove the hold to submit.",
             allExpensesOnHoldMarkAsDoneDescription: "You can't mark this report as done because all expenses are on hold. Remove the hold to continue.",
+            pendingStatementCardExpensesDescription: 'Wait for pending card transactions to post, then submit the report again.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Wait for pending card transactions to post, then mark the report as done.',
+            pendingStatementCardExpensesAskAdminDescription: 'Ask a workspace admin to fix the card connection so pending transactions can update before you resubmit.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Ask a workspace admin to fix the card connection so pending transactions can update before you mark the report as done.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Fix the card connection in <a href="${companyCardsRoute}">Company cards</a> so pending transactions can update before you resubmit.`,
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Fix the card connection in <a href="${companyCardsRoute}">Company cards</a> so pending transactions can update before you mark the report as done.`,
             heldCorporateCardExpensesDescription: "You can't submit this report because its held company card expenses can't be moved off this card statement. Remove the hold to submit.",
             heldCorporateCardExpensesMarkAsDoneDescription:
                 "You can't mark this report as done because its held company card expenses can't be moved off this card statement. Remove the hold to continue.",
@@ -4107,7 +4116,7 @@ const translations = {
             lastSaturdayOfMonth: 'Last Saturday',
             lastSundayOfMonth: 'Last Sunday',
             ordinals: {
-                /* eslint-disable @typescript-eslint/naming-convention */
+                /* eslint-disable hosted/naming-convention */
                 '1': 'First',
                 '2': 'Second',
                 '3': 'Third',
@@ -4118,7 +4127,7 @@ const translations = {
                 '8': 'Eighth',
                 '9': 'Ninth',
                 '10': 'Tenth',
-                /* eslint-enable @typescript-eslint/naming-convention */
+                /* eslint-enable hosted/naming-convention */
             },
         },
         approverInMultipleWorkflows: 'This member already belongs to another approval workflow. Any updates here will reflect there too.',
@@ -4143,6 +4152,7 @@ const translations = {
         subtitle: 'When reimbursing in a different currency, conversion fees may apply. Select who will pay the fees below. This only applies to cross-border conversions.',
         companyPays: 'Company pays',
         employeePays: 'Employee pays',
+        employeePaysDisabledDescription: 'The workspace must pay conversion fees while the bank account uses a different currency.',
         errorMessage: "Currency conversion fee preference couldn't be changed. Please try again or contact support.",
     },
     workflowsCreateApprovalsPage: {
@@ -5929,6 +5939,15 @@ const translations = {
         bookADemo: 'Book a demo',
         toLearnMore: ' to learn more.',
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `approved ${bookingTitle}` : `approved a booking`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `rejected ${bookingTitle}` : `rejected a booking`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} was approved` : `A booking was approved`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} was rejected` : `A booking was rejected`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} was approved automatically` : `A booking was approved automatically`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} was canceled because it wasn't approved in time` : `A booking was canceled because it wasn't approved in time`,
+            },
             status: {
                 outstanding: 'Outstanding',
                 approved: 'Approved',
@@ -6701,9 +6720,6 @@ const translations = {
                 createEntities: 'Auto-create entities',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatically create employees' vendor records in ${integrationName} if they don't exist already, and auto-create customers when exporting invoices.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Create ${integrationName} vendors`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Any time a report is paid using Expensify ACH, the corresponding bill payment will be created in the ${integrationName} account below.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} bill payment account`,
@@ -7159,6 +7175,7 @@ const translations = {
                 inviteEmployeesWithApproversDescription:
                     'Import NetSuite employee records and invite employees to this workspace. NetSuite sets their approvers, so your approval workflows are managed in NetSuite.',
                 autoCreateEntities: 'Auto-create employees/vendors',
+                autoCreateEntitiesDescription: "Automatically create employees' vendor records in NetSuite if they don't exist already.",
                 enableCategories: 'Enable newly imported categories',
                 customFormID: 'Custom form ID',
                 customFormIDDescription:
@@ -8252,6 +8269,8 @@ const translations = {
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
                 },
             },
+            autoCreateVendor: 'Auto-create vendors',
+            autoCreateVendorDescription: "Automatically create employees' vendor records in Zoho Books if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
             billPaymentAccount: {
@@ -10010,6 +10029,8 @@ const translations = {
             defaultAccount: 'Default account',
             autoSync: 'Auto-sync',
             autoSyncDescription: 'Sync NetSuite and Expensify automatically, every day. Export finalized report in realtime',
+            createVendors: (integrationName: string) => `Create ${integrationName} vendors`,
+            createVendorsDescription: (integrationName: string) => `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
             reimbursedReports: 'Sync reimbursed reports',
             cardReconciliation: 'Card reconciliation',
             reconciliationAccount: 'Reconciliation account',
@@ -11601,6 +11622,7 @@ const translations = {
                 disclaimer: 'AI agents can make mistakes.',
                 createRule: 'Create rule',
                 saveAnyway: 'Save anyway',
+                applyToExistingUnsubmittedExpenses: 'Apply to existing unsubmitted expenses',
                 checkingRule: 'Checking your rule...',
                 standardRuleExplanation: 'A standard rule can do this without an agent, and you can review it before you save it.',
                 useStandardRule: 'Use standard rule',
@@ -11679,7 +11701,7 @@ const translations = {
         restrictedDescription: 'People in your workspace can find this room',
         privateDescription: 'People invited to this room can find it',
         publicDescription: 'Anyone can find this room',
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         public_announceDescription: 'Anyone can find this room',
         createRoom: 'Create room',
         roomAlreadyExistsError: 'A room with this name already exists',
@@ -11699,7 +11721,7 @@ const translations = {
             restricted: 'Workspace', // the translation for "restricted" visibility is actually workspace. This is so we can display restricted visibility rooms as "workspace" without having to change what's stored.
             private: 'Private',
             public: 'Public',
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             public_announce: 'Public Announce',
         },
     },
@@ -14917,6 +14939,7 @@ const translations = {
         members: {
             title: 'Members',
             accountMergeRequestDenied: 'Account merge denied.',
+            accountMergeRequestApproved: 'Account merge approved.',
             findMember: 'Find member',
             addMember: 'Add member',
             emptyMembers: {

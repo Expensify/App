@@ -35,7 +35,7 @@ import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {IntroSelected, PersonalDetailsList, Policy, Report, SearchResults} from '@src/types/onyx';
+import type {Card, IntroSelected, PersonalDetailsList, Policy, Report, SearchResults} from '@src/types/onyx';
 import type {Accountant} from '@src/types/onyx/IOU';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
@@ -207,6 +207,7 @@ describe('actions/IOU/TrackExpense', () => {
             mockFetch?.pause?.();
 
             trackExpense({
+                existingTransactionDraft: distanceTransaction,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -394,6 +395,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When the user submits the transaction to the selfDM report
             trackExpense({
+                existingTransactionDraft: fakeTransaction,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -502,6 +504,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When the user confirms the category for the tracked expense
             trackExpense({
+                existingTransactionDraft: transactionDraft,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -610,6 +613,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Create a tracked expense
             trackExpense({
+                existingTransactionDraft: transaction,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -661,6 +665,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Share the tracked expense with an accountant
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -762,6 +767,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Create a tracked expense
             trackExpense({
+                existingTransactionDraft: transaction,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -813,6 +819,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Share the tracked expense with an accountant
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -917,6 +924,7 @@ describe('actions/IOU/TrackExpense', () => {
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             trackExpense({
+                existingTransactionDraft: transaction,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -967,6 +975,7 @@ describe('actions/IOU/TrackExpense', () => {
             mockFetch?.pause?.();
 
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1065,6 +1074,7 @@ describe('actions/IOU/TrackExpense', () => {
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             trackExpense({
+                existingTransactionDraft: transaction,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1116,6 +1126,7 @@ describe('actions/IOU/TrackExpense', () => {
             mockFetch?.pause?.();
 
             trackExpense({
+                existingTransactionDraft: undefined,
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1241,6 +1252,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Create the tracked expense first
             trackExpense({
+                existingTransactionDraft: transaction,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1292,6 +1304,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When sharing the tracked expense with the accountant, passing the explicit reportActionsList
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1372,6 +1385,7 @@ describe('actions/IOU/TrackExpense', () => {
             transactionOverrides: Partial<Parameters<typeof trackExpense>[0]['transactionParams']> = {},
         ): Parameters<typeof trackExpense>[0] {
             return {
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1658,6 +1672,25 @@ describe('actions/IOU/TrackExpense', () => {
             expect(threadReportActions?.[failedThreadCreatedActionID]?.errors).toBeFalsy();
         });
 
+        it('does not serialize caller cards into receipt retry data', () => {
+            // Given a scan caller supplies cards only to update Search optimistically.
+            const cardID = 999;
+            const selfDMReport = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM), reportID: 'selfDM-card-retry'};
+            const params = getDefaultTrackExpenseParams(selfDMReport, {amount: 0, merchant: '', receipt: {source: 'file:///receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_READY}});
+
+            // When the scan's failure data is prepared before sending a request.
+            const plan = planTrackExpense({
+                ...params,
+                existingTransaction: createMock<Transaction>({iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN}),
+                policyParams: {cardList: {[cardID]: createMock<Card>({cardID, accountID: 300})}},
+            });
+
+            // Then retry parameters exist, but do not retain unrelated card data.
+            const failureData = JSON.stringify(plan?.write.onyxData.failureData);
+            expect(failureData).toContain('retryParams');
+            expect(failureData).not.toContain('cardList');
+        });
+
         it('keeps one whisper after a receipt retry, because the retry reuses the whisper ID the failure saved', async () => {
             // Given a scan tracked in the self-DM whose request fails, which deletes the whisper locally
             const selfDMReport: Report = {
@@ -1852,6 +1885,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When the expense is categorized and submitted to workspace
             trackExpense({
+                existingTransactionDraft: draftTransaction,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1951,6 +1985,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When trackExpense is called on policy expense chat
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2328,6 +2363,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isSelfTourViewed: true
             const result = getTrackExpenseInformation({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2380,6 +2416,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isSelfTourViewed: false
             const result = getTrackExpenseInformation({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2434,6 +2471,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isSelfTourViewed: true
             const resultWithTourViewed = getTrackExpenseInformation({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2476,6 +2514,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isSelfTourViewed: false
             const resultWithoutTourViewed = getTrackExpenseInformation({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2551,6 +2590,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isDraftChatReport: true
             const result = getTrackExpenseInformation({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2602,6 +2642,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // When getTrackExpenseInformation is called with isDraftChatReport: false
             const result = getTrackExpenseInformation({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2894,6 +2935,7 @@ describe('actions/IOU/TrackExpense', () => {
 
             // Create a tracked expense
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3279,6 +3321,7 @@ describe('actions/IOU/TrackExpense', () => {
             const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,

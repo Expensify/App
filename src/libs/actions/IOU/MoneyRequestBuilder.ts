@@ -556,7 +556,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         previousIOUReportState,
         currentUserPersonalDetails,
     } = moneyRequestParams;
-    const {policy, policyCategories, policyTagList} = policyParams;
+    const {policy, policyCategories, policyTagList, cardList} = policyParams;
     const {
         chat,
         iou,
@@ -1209,6 +1209,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
     }
     const searchUpdate = getSearchOnyxUpdate({
         transaction,
+        cardList,
         participant,
         iouReport: isEditingExistingSplit ? snapshotReport : iouReport,
         iouAction,
@@ -1880,6 +1881,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         personalDetailsByLogins,
         policyParams: {
             policy,
+            cardList: policyParams.cardList,
             policyCategories,
             policyTagList,
         },

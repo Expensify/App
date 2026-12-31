@@ -13,7 +13,7 @@ import {requestMoney, trackExpense} from '@userActions/IOU/TrackExpense';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {CardList, Policy, Report, Transaction} from '@src/types/onyx';
 import type {ReceiptError} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
@@ -138,6 +138,22 @@ describe('buildRetryPayload', () => {
 
         // Then the original transaction ID is kept, because that's what lets the server recognize a re-send it already processed
         expect(payload?.optimisticTransactionID).toBe(TRANSACTION_ID);
+    });
+
+    it.each(['request', 'track'] as const)('keeps the card list and existing card ID in a %s receipt retry', (flow) => {
+        // Given a retry by someone other than the cardholder, Search must not use the retrying actor as From.
+        const cardID = 999;
+        const context = flow === 'request' ? buildContext(buildFailedTransaction()) : buildTrackExpenseContext();
+        context.transaction = buildFailedTransaction({...context.transaction, cardID});
+        const cardList = createMock<CardList>({[cardID]: {cardID, accountID: OTHER_ACCOUNT_ID, bank: CONST.EXPENSIFY_CARD.BANK}});
+        context.policyParams = {...context.policyParams, cardList};
+
+        // When either retry builder reconstructs the creation call.
+        const payload = flow === 'request' ? buildRetryPayload(context, receiptFile) : buildTrackExpenseRetryPayload(context, receiptFile);
+
+        // Then both inputs needed to resolve the cardholder survive the retry without being read globally.
+        expect(payload?.policyParams?.cardList).toBe(cardList);
+        expect(payload?.existingTransaction?.cardID).toBe(cardID);
     });
 
     it('sends the receipt file itself, so a web retry still uploads the image', () => {

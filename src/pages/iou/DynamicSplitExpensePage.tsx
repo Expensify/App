@@ -24,6 +24,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
@@ -143,6 +144,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
     const currentReport = report ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
     const personalPolicy = usePersonalPolicy();
+    const cardList = usePersonalAndWorkspaceCardList();
     const effectivePolicy = useSplitEffectivePolicy(currentReport, draftTransaction, transaction);
     const {policyForMovingExpenses, shouldSelectPolicy} = usePolicyForMovingExpenses();
 
@@ -429,6 +431,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ]);
         updateSplitTransactionsFromSplitExpensesFlow({
+            cardList,
             translate,
             isVendorMatchingBetaEnabled,
             getCurrencyDecimals,

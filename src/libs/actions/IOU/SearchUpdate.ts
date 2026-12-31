@@ -1,8 +1,9 @@
 import type {SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
 
+import DateUtils from '@libs/DateUtils';
 import {getTransactionDisplayAmount, isExpenseReport, isOptimisticPersonalDetail} from '@libs/ReportUtils';
 import {buildSpecificGroupQuery} from '@libs/SearchGroupQueryUtils';
-import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON, getQueryHashes, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON, getDateFilterRange, getQueryHashes, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
 import {expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import {getAmount, getCurrency, getMerchant, getReimbursable, getTransactionFromAccountID} from '@libs/TransactionUtils';
@@ -18,25 +19,11 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {SearchMemberGroup, SearchResultDataType} from '@src/types/onyx/SearchResults';
 
-import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
-import {personalAndWorkspaceCardListSelector} from '@selectors/Card';
 import Onyx from 'react-native-onyx';
 
 import {getAllReportActionsFromIOU, getAllReports, getAllSnapshots, getAllTransactions, getCurrentUserPersonalDetails} from './index';
-
-let allCards: OnyxEntry<OnyxTypes.CardList>;
-// Expense actions run outside React and need the same cardholder identity as the Search rows they update.
-Onyx.connectWithoutView({
-    key: ONYXKEYS.CARD_LIST,
-    callback: (cards) => (allCards = cards),
-});
-let allWorkspaceCards: OnyxCollection<OnyxTypes.WorkspaceCardsList>;
-// Non-React expense actions also need workspace-only cardholders after the derived card list was removed.
-Onyx.connectWithoutView({
-    key: ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
-    callback: (cards) => (allWorkspaceCards = cards),
-});
 
 // The Spend footer's selections restrict nothing — they pick which figures the footer prints — so the query is judged
 // as if they were not there, and a new expense still lands on the list, which matters most offline.
@@ -136,6 +123,32 @@ function shouldOptimisticallyUpdateSearch(
         return false;
     }
 
+    const isReportSearch = currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    if (isReportSearch) {
+        const toFilters = currentSearchQueryJSON.flatFilters.filter(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TO);
+        if (
+            toFilters.length > 0 &&
+            (iouReport?.managerID === undefined ||
+                !matchesSearchFilterClauses(toFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === String(iouReport.managerID)))
+        ) {
+            return false;
+        }
+
+        // Reports use their creation date, not an expense date. Reuse Search's date boundaries for presets and comparisons.
+        const dateFilters = currentSearchQueryJSON.flatFilters.filter(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE);
+        const created = iouReport?.created ? DateUtils.formatMachineDateWithUTCTimeZone(iouReport.created) : undefined;
+        if (
+            dateFilters.length > 0 &&
+            (!created ||
+                !matchesSearchFilterClauses(dateFilters, (value, operator) => {
+                    const {start, end} = getDateFilterRange({...currentSearchQueryJSON, flatFilters: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, filters: [{value, operator}]}]});
+                    return !!created && !!(start || end) && (!start || created >= start) && (!end || created <= end);
+                }))
+        ) {
+            return false;
+        }
+    }
+
     // `status` and `policyID` are regular filters now, but they used to be root keys. They are already accounted for by the
     // status/policyID checks above, so they don't count as restrictive flat filters when deciding whether to optimistically update.
     const flatFilters = currentSearchQueryJSON.flatFilters.filter(
@@ -143,7 +156,8 @@ function shouldOptimisticallyUpdateSearch(
             !FOOTER_FILTER_KEYS.has(filter.key) &&
             filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT &&
             filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS &&
-            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID,
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID &&
+            (!isReportSearch || (filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE && filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.TO)),
     );
     const hasNoFlatFilters = flatFilters.length === 0;
 
@@ -247,9 +261,7 @@ function getSearchOnyxUpdate({
         return;
     }
 
-    // Moves already have the cards; do not wait for this lazily loaded module's initial subscription delivery.
-    const searchCardList = isInvoice ? cardList : (cardList ?? personalAndWorkspaceCardListSelector(allCards, allWorkspaceCards));
-    const transactionFromAccountID = isInvoice ? fromAccountID : (getTransactionFromAccountID(transaction, iouAction, iouReport, searchCardList) ?? fromAccountID);
+    const transactionFromAccountID = isInvoice ? fromAccountID : (getTransactionFromAccountID(transaction, iouAction, iouReport, cardList) ?? fromAccountID);
     const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
     const previousTransaction = getAllTransactions()[transactionKey];
     const previousReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${previousTransaction?.reportID}`];
@@ -370,7 +382,7 @@ function getSearchOnyxUpdate({
             const previousAction = previousMoneyRequestAction
                 ? getAllReportActionsFromIOU()?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${previousMoneyRequestAction.reportID}`]?.[previousMoneyRequestAction.reportActionID]
                 : undefined;
-            const previousFromAccountID = getTransactionFromAccountID(previousTransaction, previousAction, previousReport, searchCardList);
+            const previousFromAccountID = getTransactionFromAccountID(previousTransaction, previousAction, previousReport, cardList);
             alreadyInSnapshot =
                 !!previousTransaction &&
                 previousTransaction.reportID !== transaction.reportID &&

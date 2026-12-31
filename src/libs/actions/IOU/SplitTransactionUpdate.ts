@@ -92,6 +92,7 @@ import {getUpdateMoneyRequestParams} from './UpdateMoneyRequest';
 
 /** The splits to save and everything they are built from. The split-expenses flow takes only this and decides how the write runs itself. */
 type UpdateSplitTransactionsData = {
+    cardList?: OnyxEntry<OnyxTypes.CardList>;
     translate: LocaleContextProps['translate'];
     allTransactionsList: OnyxCollection<OnyxTypes.Transaction>;
 
@@ -353,6 +354,7 @@ function getSplitReportSnapshotUpdate(report: OnyxTypes.Report) {
 }
 
 function updateSplitTransactions({
+    cardList,
     translate,
     allTransactionsList,
     reportTransactionsAndViolations,
@@ -930,6 +932,7 @@ function updateSplitTransactions({
             },
             policyParams: {
                 policy,
+                cardList,
                 policyCategories,
             },
             transactionParams: {
