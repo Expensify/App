@@ -1265,8 +1265,7 @@ function getQueryHashes(query: SearchQueryJSON) {
     orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY}:${query.sortBy}`;
     orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER}:${query.sortOrder}`;
     // A report field column is named after its field, so a comma in its name must not read as two columns. A single column is parsed as a string.
-    const columns = query.columns && [query.columns].flat();
-    orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS}:${columns?.map((column) => sanitizeSearchValue(column)).join(',')}`;
+    orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS}:${query.columns && [query.columns].flat().map(sanitizeSearchValue).join(',')}`;
 
     if (query.limit !== undefined) {
         orderedQuery += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT}:${query.limit}`;
@@ -3126,7 +3125,6 @@ function buildUserReadableQueryString({
     ] as const) {
         const columnList = [columnsValue ?? []].flat();
         if (columnList.length > 0) {
-            // A report field column is named after its field, so a comma or quote in its name must not change how the query is parsed
             title += ` ${getUserFriendlyKey(key)}:${columnList.map((column) => sanitizeFilterValue(getUserFriendlyValue(column))).join(',')}`;
         }
     }
