@@ -418,8 +418,8 @@ function getOnyxTargetTransactionData({
     const targetTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}` as const;
 
     const optimisticReceipt = {
-        // Clear the old count so it does not describe the newly chosen receipt.
-        receipt: mergeTransaction.receipt ? {pageCount: null, ...mergeTransaction.receipt} : null,
+        // Clear the old count and device photo so they do not describe the newly chosen receipt.
+        receipt: mergeTransaction.receipt ? {pageCount: null, localSource: null, ...mergeTransaction.receipt} : null,
     };
     onyxData.optimisticData?.push({onyxMethod: Onyx.METHOD.MERGE, key: targetTransactionKey, value: optimisticReceipt});
     // The builder's failure data only reverts what the builder wrote, so the writes added here need their own.
