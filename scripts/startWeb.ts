@@ -3,7 +3,7 @@ import {$} from 'bun';
 import concurrently from 'concurrently';
 
 // The Worker is a separately installed package that the App does not depend on, so it can only be reached by path.
-// eslint-disable-next-line import/no-relative-packages
+// eslint-disable-next-line hosted/no-relative-packages
 import {API_PROXY_PORT} from '../web/cloudflare-worker/src/developmentAPIProxy';
 import checkWebServer from './utils/checkWebServer';
 import getWebCommands from './utils/getWebCommands';

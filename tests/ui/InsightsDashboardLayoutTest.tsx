@@ -9,9 +9,11 @@ import * as useMultipleSnapshotsModule from '@hooks/useMultipleSnapshots';
 import * as useNetworkModule from '@hooks/useNetwork';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 
+import Accessibility from '@libs/Accessibility';
 import * as insightsActions from '@libs/actions/Insights';
 import * as insightsDashboardSpans from '@libs/telemetry/insightsDashboardSpans';
 
+import * as useShownAIInsightsModule from '@pages/Insights/ai/useShownAIInsights';
 import type {InsightsChartWidgetProps} from '@pages/Insights/charts/InsightsChartWidget';
 import * as chartWidgetModule from '@pages/Insights/charts/InsightsChartWidget';
 import type {InsightsPageControlsProps} from '@pages/Insights/controls/InsightsPageControls';
@@ -23,21 +25,41 @@ import * as useInsightsFiltersModule from '@pages/Insights/useInsightsFilters';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {InsightsDashboard as InsightsDashboardRecord, SearchResults} from '@src/types/onyx';
+import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, SearchResults} from '@src/types/onyx';
 
 import type * as NativeNavigation from '@react-navigation/native';
-import type {ScrollViewProps, View as NativeView} from 'react-native';
+import type {ScrollViewProps, View as NativeView, ViewProps} from 'react-native';
 import type {OnyxKey} from 'react-native-onyx';
+import type {AnimatedProps} from 'react-native-reanimated';
+import type * as Reanimated from 'react-native-reanimated';
 import type {ValueOf} from 'type-fest';
 
 import {PortalProvider} from '@gorhom/portal';
 import React, {useLayoutEffect, useState} from 'react';
+import {View as MockView} from 'react-native';
 
 import createMock from '../utils/createMock';
 
 // The mocked useOnyx hook returns these values through each read's selector, like the real hook does.
 // The dashboard reads its policy eligibility from a selector, so a value returned as it is would leave that read empty.
 let mockOnyxValues: (key: OnyxKey) => unknown = () => undefined;
+const mockLayoutTransitions: Array<AnimatedProps<ViewProps>['layout']> = [];
+
+jest.mock('react-native-reanimated', () => {
+    const reanimated = jest.requireActual<typeof Reanimated>('react-native-reanimated/mock');
+    return {
+        ...reanimated,
+        default: {
+            ...reanimated.default,
+            View: (props: ViewProps & Pick<AnimatedProps<ViewProps>, 'layout'>) => {
+                if ('layout' in props) {
+                    mockLayoutTransitions.push(props.layout);
+                }
+                return <MockView {...props} />;
+            },
+        },
+    };
+});
 
 jest.mock('@components/ScreenWrapper', () => jest.requireActual<{View: typeof NativeView}>('react-native').View);
 jest.mock('@components/ScrollView', () => jest.requireActual<{ScrollView: React.ComponentType<ScrollViewProps>}>('react-native').ScrollView);
@@ -101,6 +123,7 @@ jest.mock('@pages/Insights/controls/InsightsFlatNavControls', () => () => <MockT
 jest.mock('@pages/Insights/controls/InsightsMobileControls', () => () => <MockText>Mobile controls</MockText>);
 jest.mock('@pages/Insights/useShouldUseInsightsChipControls', () => ({__esModule: true, default: () => mockShouldUseChipControls}));
 jest.mock('@pages/Insights/InsightsTabSelector', () => () => <MockText>Dashboard tabs</MockText>);
+jest.mock('@pages/Insights/ai/InsightsAICardRow', () => () => <MockText>AI row</MockText>);
 jest.mock('@pages/Insights/states/InsightsEmptyState', () => () => <MockText>No chart data</MockText>);
 jest.mock('@pages/Insights/states/InsightsUpsellState', () => () => <MockText>Upgrade</MockText>);
 jest.mock('@pages/Insights/useInsightsFilters', () => ({__esModule: true, default: () => ({filters: {policyIDs: [], date: {preset: 'this-month'}}})}));
@@ -215,6 +238,85 @@ describe('Insights dashboard scroll position', () => {
 
         // Then the scroll position is not reset
         expect(scrollTo).not.toHaveBeenCalled();
+    });
+});
+
+describe('Insights dashboard row transitions', () => {
+    let insights: AIInsight[] | undefined;
+
+    beforeEach(() => {
+        insights = undefined;
+        mockLayout(false, false);
+        jest.spyOn(Accessibility, 'useReducedMotion').mockReturnValue(false);
+        jest.spyOn(dashboardState, 'getDashboardState').mockReturnValue(dashboardState.INSIGHTS_DASHBOARD_STATE.READY);
+        jest.spyOn(dashboardState, 'shouldShowAIRow').mockReturnValue(true);
+        jest.spyOn(useShownAIInsightsModule, 'default').mockImplementation(() => createMock<ReturnType<typeof useShownAIInsightsModule.default>>({insights}));
+        mockLayoutTransitions.length = 0;
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('does not animate row height when switching dashboards with different AI content', () => {
+        // Given a dashboard with a loading AI row
+        const {rerender} = render(getDashboard());
+        expect(screen.getByText('AI row')).toBeOnTheScreen();
+        mockLayoutTransitions.length = 0;
+
+        // When another dashboard has no AI cards to show
+        insights = [];
+        rerender(getDashboard(CONST.INSIGHTS.DASHBOARD.EFFICIENCY));
+
+        // Then neither the tab switch nor the deferred chart render stretches the row
+        expect(screen.queryByText('AI row')).toBeNull();
+        expect(mockLayoutTransitions.length).toBeGreaterThan(0);
+        expect(mockLayoutTransitions.every((transition) => transition === undefined)).toBe(true);
+    });
+
+    it('does not animate row height when filters change with the AI content', () => {
+        // Given a dashboard with a loading AI row for the current filters
+        let filters = DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND];
+        jest.spyOn(useInsightsFiltersModule, 'default').mockImplementation(() => createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters}));
+        const {rerender} = render(getDashboard());
+        mockLayoutTransitions.length = 0;
+
+        // When a new workspace selection has no AI cards
+        filters = {...filters, policyIDs: ['1']};
+        insights = [];
+        rerender(getDashboard());
+
+        // Then a new load does not animate the surrounding chart layout
+        expect(mockLayoutTransitions.length).toBeGreaterThan(0);
+        expect(mockLayoutTransitions.every((transition) => transition === undefined)).toBe(true);
+    });
+
+    it.each([false, true])('animates AI-row updates within the same load only when reduced motion is disabled (reduced motion: %s)', (isReducedMotionEnabled) => {
+        // Given a dashboard waiting for AI content without changing tabs or filters
+        jest.spyOn(Accessibility, 'useReducedMotion').mockReturnValue(isReducedMotionEnabled);
+        const {rerender} = render(getDashboard());
+        mockLayoutTransitions.length = 0;
+
+        // When the AI response arrives with no cards and the row disappears
+        insights = [];
+        rerender(getDashboard());
+
+        // Then the charts move into place only if the user allows motion
+        expect(screen.queryByText('AI row')).toBeNull();
+        expect(mockLayoutTransitions.length).toBeGreaterThan(0);
+        expect(mockLayoutTransitions.some((transition) => transition !== undefined)).toBe(!isReducedMotionEnabled);
+    });
+
+    it('does not animate unchanged AI content when the layout resizes', () => {
+        // Given a dashboard whose AI row has not changed
+        const {rerender} = render(getDashboard());
+        mockLayoutTransitions.length = 0;
+
+        // When the dashboard switches to its narrow layout
+        mockLayout(false);
+        rerender(getDashboard());
+
+        // Then resizing does not animate the same cards
+        expect(mockLayoutTransitions.length).toBeGreaterThan(0);
+        expect(mockLayoutTransitions.every((transition) => transition === undefined)).toBe(true);
     });
 });
 

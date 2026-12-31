@@ -41,9 +41,9 @@ function seedDomain(requesterAccountIDs: number[]) {
         accountID: domainAccountID,
         email: 'admin@test.com',
         validated: true,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         domain_defaultSecurityGroupID: '',
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         domain_adminRequesters: requesterAccountIDs.reduce<NonNullable<Domain['domain_adminRequesters']>>((acc, accountID) => {
             acc[accountID] = 'read';
 

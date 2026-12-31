@@ -375,6 +375,7 @@ function useParticipantSubmission({
 
         const isPolicyExpenseChat = effectiveParticipants?.some((participant) => participant.isPolicyExpenseChat);
         if (iouType === CONST.IOU.TYPE.SPLIT && !isPolicyExpenseChat && splitTransaction?.amount && splitTransaction?.currency) {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Participant.accountID is optional, and filtering missing IDs requires changing split share key handling together
             const participantAccountIDs = effectiveParticipants?.map((participant) => participant.accountID) as number[];
             setSplitShares(splitTransaction, splitTransaction.amount, splitTransaction.currency, participantAccountIDs, userDetails.accountID, getCurrencyDecimals);
         }
