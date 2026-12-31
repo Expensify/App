@@ -3,10 +3,10 @@ import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useLocalize from '@hooks/useLocalize';
@@ -16,8 +16,10 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateWorkspaceDescription} from '@libs/actions/Policy/Policy';
 import {addErrorMessage} from '@libs/ErrorUtils';
+import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
+import shouldForceKeyboardIfAlreadyFocused from '@libs/shouldForceKeyboardIfAlreadyFocused';
 import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 
 import CONST from '@src/CONST';
@@ -38,12 +40,16 @@ function WorkspaceOverviewDescriptionPage({policy}: Props) {
     const {translate} = useLocalize();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const isInputInitializedRef = useRef(false);
+    const inputRef = useRef<AnimatedTextInputRef | null>(null);
     const reportIDToName = useReportIDToNameMap();
     const [description, setDescription] = useState(() => Parser.htmlToMarkdown(policy?.description ?? translate('workspace.common.defaultDescription'), {reportIDToName}));
     const [initialDescription] = useState(description);
     const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false);
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => description.trim() !== initialDescription.trim(),
+        onCancel: () => {
+            focusComposerWithDelay(() => inputRef.current)(true, undefined, shouldForceKeyboardIfAlreadyFocused());
+        },
         onVisibilityChange: setIsDiscardModalVisible,
         shouldCloseRHPOnDiscard: true,
     });
@@ -121,7 +127,8 @@ function WorkspaceOverviewDescriptionPage({policy}: Props) {
                                 autoGrowHeight
                                 shouldSubmitForm
                                 type="markdown"
-                                ref={(el: BaseTextInputRef | null): void => {
+                                ref={(el: AnimatedTextInputRef | null): void => {
+                                    inputRef.current = el;
                                     if (!isInputInitializedRef.current) {
                                         updateMultilineInputRange(el);
                                     }

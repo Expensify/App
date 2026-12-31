@@ -10,6 +10,7 @@ import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation'
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import shouldForceKeyboardIfAlreadyFocused from '@libs/shouldForceKeyboardIfAlreadyFocused';
 
 import DynamicCreateCategoryPage from '@pages/workspace/categories/DynamicCreateCategoryPage';
 import type {WithPolicyProps} from '@pages/workspace/withPolicy';
@@ -28,6 +29,15 @@ import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+const mockFocusInput = jest.fn<void, [input: unknown, ...focusArgs: unknown[]]>();
+jest.mock('@libs/focusComposerWithDelay', () => ({
+    __esModule: true,
+    default:
+        (getInput: () => unknown) =>
+        (...args: unknown[]) =>
+            mockFocusInput(getInput(), ...args),
+}));
 
 const mockSuppressDiscardPrompt = jest.fn();
 jest.mock('@hooks/useDiscardChangesConfirmation', () => jest.fn(() => ({suppressDiscardPrompt: mockSuppressDiscardPrompt})));
@@ -168,5 +178,22 @@ describe('Discard guard on single page Settings forms', () => {
 
         // Then they can keep typing
         expect(getInput()).toHaveProp('editable', true);
+    });
+
+    it.each([DESCRIPTION, CATEGORY] as const)('focuses the %s input again when the user picks Cancel', async (name) => {
+        // Given a form whose prompt is open, which moved the focus away from the input
+        await renderPage(name);
+        await setPromptVisible(true);
+        expect(mockFocusInput).not.toHaveBeenCalled();
+
+        // When the user picks Cancel
+        await setPromptVisible(false);
+        act(() => jest.mocked(useDiscardChangesConfirmation).mock.lastCall?.[0].onCancel?.());
+
+        // Then the page focuses its mounted input after the prompt closes, so the user can keep typing without clicking it again
+        expect(mockFocusInput).toHaveBeenCalledTimes(1);
+        const [input, ...focusArgs] = mockFocusInput.mock.lastCall ?? [];
+        expect(input).toHaveProperty('focus');
+        expect(focusArgs).toEqual([true, undefined, shouldForceKeyboardIfAlreadyFocused()]);
     });
 });
