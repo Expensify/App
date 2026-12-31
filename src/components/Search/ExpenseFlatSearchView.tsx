@@ -89,8 +89,6 @@ function ExpenseFlatSearchView({
         selectedTransactions,
         listRef,
         hasItemsBeingRemoved,
-        lastPaymentMethod,
-        personalPolicyID,
         userBillingGracePeriodEnds,
         ownerBillingGracePeriodEnd,
         handleUndelete,
@@ -138,8 +136,6 @@ function ExpenseFlatSearchView({
                     item={item}
                     columns={columns}
                     isDisabled={isDisabled}
-                    lastPaymentMethod={lastPaymentMethod}
-                    personalPolicyID={personalPolicyID}
                     userBillingGracePeriodEnds={userBillingGracePeriodEnds}
                     ownerBillingGracePeriodEnd={ownerBillingGracePeriodEnd}
                     nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}

@@ -42,8 +42,9 @@ registerMiddlewares();
 
 jest.mock('@libs/actions/Search', () => ({
     search: jest.fn(),
-    handleActionButtonPress: jest.fn(),
 }));
+
+jest.mock('@components/Search/SearchList/ListItem/handleActionButtonPress', () => ({__esModule: true, default: jest.fn()}));
 
 jest.mock('@libs/SearchKeyUtils', () => ({
     ...jest.requireActual<typeof SearchKeyUtils>('@libs/SearchKeyUtils'),

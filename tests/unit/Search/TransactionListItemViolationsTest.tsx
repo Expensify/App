@@ -52,9 +52,7 @@ jest.mock('@hooks/usePaymentContext', () => {
     return mockUsePaymentContext;
 });
 
-jest.mock('@libs/actions/Search', () => ({
-    handleActionButtonPress: jest.fn(),
-}));
+jest.mock('@components/Search/SearchList/ListItem/handleActionButtonPress', () => ({__esModule: true, default: jest.fn()}));
 
 // Render only the violations the row hands to its layout, so the test checks the data source and not the row UI
 jest.mock('@components/Search/SearchList/ListItem/TransactionListItem/TransactionListItemNarrow', () => {

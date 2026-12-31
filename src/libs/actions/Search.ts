@@ -1,23 +1,11 @@
 import type {FormOnyxValues} from '@components/Form/types';
-import type {ContinueActionParams, PaymentMethod, PaymentMethodType} from '@components/KYCWall/types';
+import type {PaymentMethod, PaymentMethodType} from '@components/KYCWall/types';
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
-import type {PopoverMenuItem} from '@components/PopoverMenu';
-import type {TransactionListItemType, TransactionReportGroupListItemType} from '@components/Search/SearchList/ListItem/types';
-import type {
-    BankAccountMenuItem,
-    BulkPaySelectionData,
-    PaymentData,
-    SearchFooterTotal,
-    SearchQueryJSON,
-    SearchQueryString,
-    SelectedReports,
-    SelectedTransactions,
-} from '@components/Search/types';
+import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
+import type {PaymentData, SearchFooterTotal, SearchQueryJSON, SearchQueryString, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
-import type {ConfirmSubmitReportViolationsOnProceed} from '@hooks/useConfirmSubmitViolations';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
-import type {ReportSubmitToPopoverOpenOptions} from '@hooks/useReportSubmitToPopover';
 
 import {getExportLabelForConnection} from '@libs/AccountingUtils';
 import {makeRequestWithSideEffects, read, waitForWrites, write} from '@libs/API';
@@ -38,35 +26,28 @@ import type {
 } from '@libs/API/parameters';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
-import {shouldConfirmWiseQuoteBeforePaying} from '@libs/BankAccountUtils';
-import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import {getMicroSecondOnyxErrorWithTranslationKey, getSearchErrorMessage} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import {getExportFileName} from '@libs/fileDownload/FileUtils';
 import getTransactionFromTransactionListItem from '@libs/getTransactionFromTransactionListItem';
 import HttpUtils from '@libs/HttpUtils';
-import isTransactionGroupListItemType from '@libs/isTransactionGroupListItemType';
 import Log from '@libs/Log';
 import {markSearchSnapshotStale, releaseSearchSnapshot} from '@libs/Middleware/DiscardStaleSearchSnapshot';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
-import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import {navigationRef} from '@libs/Navigation/Navigation';
 import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {isSupportAuthToken} from '@libs/Network/NetworkStore';
 import {getIsOffline} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
-import {canPayOffline, getActivePaymentType, selectPartiallySetupBankAccount} from '@libs/PaymentUtils';
 import {getLoginsFromOnyxUpdates} from '@libs/PersonalDetailsUtils';
-import {canAccessPolicyBankAccount} from '@libs/PolicyPaymentUtils';
 import {
     getAccountIDForSubmitManagerEmail,
     getSubmitReportManagerAccountID,
-    getValidConnectedIntegration,
     hasDynamicExternalWorkflow,
     isAdminOfCardEnabledPolicy,
     isDelayedSubmissionEnabled,
     isSubmitAndClose,
-    isSubmitPolicy,
 } from '@libs/PolicyUtils';
 import type {OptimisticExportIntegrationAction} from '@libs/ReportUtils';
 import {
@@ -75,9 +56,6 @@ import {
     buildOptimisticSubmittedReportAction,
     generateReportID,
     getParsedComment,
-    getReportOrDraftReport,
-    hasHeldExpenses,
-    hasViolations as hasViolationsReportUtils,
     isArchivedReport,
     isExpenseReport,
     isIOUReport as isIOUReportUtil,
@@ -94,10 +72,7 @@ import {
     normalizeDatePresetsInQuery,
     serializeQueryJSONForBackend,
 } from '@libs/SearchQueryUtils';
-import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
-import {getSubmitBlockReason} from '@libs/TransactionUtils';
-import type {SubmitBlockReason} from '@libs/TransactionUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -106,14 +81,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {
-    BankAccountList,
-    BillingGraceEndPeriod,
     ExportTemplate,
     InsightsExclusionsSearchKey,
     InsightsSearchKey,
     InsightsSortOrderSearchKey,
     InsightsViolationStageSearchKey,
-    IntroSelected,
     LastPaymentMethod,
     LastPaymentMethodType,
     OnyxInputOrEntry,
@@ -129,18 +101,16 @@ import type {
     SearchTagFilterItem,
     SearchUserFiltersState,
     Transaction,
-    TransactionViolations,
 } from '@src/types/onyx';
 import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion';
-import type {SearchResultDataType, SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type Nullable from '@src/types/utils/Nullable';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import isEmpty from 'lodash/isEmpty';
 import Onyx from 'react-native-onyx';
 
@@ -149,9 +119,7 @@ import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 
 import {buildBulkActionOnyxData} from './BulkAction';
 import {markExportInitiatedLocally} from './Export';
-import {payMoneyRequest} from './IOU/PayMoneyRequest';
 import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
-import {approveMoneyRequest} from './IOU/ReportWorkflow';
 import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
 import {saveLastSearchParams} from './ReportNavigation';
@@ -174,13 +142,6 @@ type TransactionPreviewData = {
 
 function shouldUseBackendDateSortFallback(sortBy: SearchQueryJSON['sortBy']): boolean {
     return sortBy === CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_USER_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.SUBMITTER_PAYROLL_ID || sortBy === CONST.SEARCH.TABLE_COLUMNS.ORDER_DEAL_NUMBERS;
-}
-
-function getChatReportForSearchPay(chatReport: OnyxEntry<Report>, snapshotReport: Report, searchData?: SearchResultDataType): OnyxEntry<Report> {
-    const chatReportID = snapshotReport.chatReportID ?? snapshotReport.parentReportID;
-    const snapshotChatReport = chatReportID ? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] : undefined;
-
-    return chatReport ?? snapshotChatReport ?? (chatReportID ? getReportOrDraftReport({reportID: chatReportID}) : undefined);
 }
 
 /**
@@ -285,284 +246,6 @@ function resolveSearchPayPaymentMethod(
         payPolicy: workspacePolicy,
         methodID: workspacePolicy?.achAccount?.bankAccountID,
     };
-}
-
-type HandleActionButtonPressParams = {
-    hash: number;
-    item: TransactionListItemType | TransactionReportGroupListItemType;
-    goToItem: () => void;
-    policyID: string | undefined;
-    snapshotReport: Report;
-    snapshotPolicy: Policy;
-    submitterLogin: string | undefined;
-    policy: OnyxEntry<Policy>;
-    lastPaymentMethod: OnyxEntry<LastPaymentMethod>;
-    userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
-    currentSearchKey?: SearchKey;
-    isDelegateAccessRestricted?: boolean;
-    onDelegateAccessRestricted?: () => void;
-    isAccountLocked?: boolean;
-    onAccountLocked?: () => void;
-    personalPolicyID: string | undefined;
-    ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    amountOwed: OnyxEntry<number>;
-    onUndelete?: () => void | Promise<void>;
-    onSubmitBlock?: (submitBlockReason: SubmitBlockReason, transactions: Transaction[]) => void;
-    /** The report's transactions with live Onyx entries over the Search snapshot ones, so the SUBMIT block check sees current holds. Defaults to the item's transactions. */
-    mergedReportTransactions?: Transaction[];
-    /** Confirms any unacknowledged report violations before proceeding with the SUBMIT action. */
-    confirmSubmitReportViolations: (onProceed: ConfirmSubmitReportViolationsOnProceed) => void | Promise<void>;
-    /** Requires approval callers to confirm report violations before proceeding. */
-    confirmApproveReportViolations: (onProceed: () => void) => void;
-    openReportSubmitToPopover?: (options?: ReportSubmitToPopoverOpenOptions) => void;
-    currentUserAccountID: number;
-    currentUserLogin?: string;
-    introSelected?: OnyxEntry<IntroSelected>;
-    isASAPSubmitBetaEnabled: boolean;
-    isWiseReimbursementsBetaEnabled: boolean;
-    isSelfTourViewed?: boolean;
-    activePolicy?: OnyxEntry<Policy>;
-    chatReport?: OnyxEntry<Report>;
-    chatReportPolicy?: OnyxEntry<Policy>;
-    searchData?: SearchResultDataType;
-    chatReportActions: OnyxEntry<ReportActions>;
-    delegateAccountID: number | undefined;
-    isTrackIntentUser: boolean | undefined;
-    allViolations: OnyxCollection<TransactionViolations>;
-    rules: OnyxCollection<Rule>;
-    personalDetailsByLogins: PersonalDetailsByLogin;
-    conciergeChat: OnyxEntry<Report>;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-    bankAccountList: OnyxEntry<BankAccountList>;
-};
-
-function doesSearchActionUsePressTimeInputs(action: SearchTransactionAction | undefined) {
-    return action === CONST.SEARCH.ACTION_TYPES.PAY || action === CONST.SEARCH.ACTION_TYPES.APPROVE || action === CONST.SEARCH.ACTION_TYPES.SUBMIT;
-}
-
-function handleActionButtonPress({
-    hash,
-    item,
-    goToItem,
-    policyID,
-    snapshotReport,
-    snapshotPolicy,
-    submitterLogin,
-    policy,
-    lastPaymentMethod,
-    userBillingGracePeriodEnds,
-    currentSearchKey,
-    isDelegateAccessRestricted,
-    onDelegateAccessRestricted,
-    isAccountLocked,
-    onAccountLocked,
-    personalPolicyID,
-    ownerBillingGracePeriodEnd,
-    amountOwed,
-    onUndelete,
-    onSubmitBlock,
-    mergedReportTransactions,
-    confirmSubmitReportViolations,
-    confirmApproveReportViolations,
-    currentUserAccountID,
-    openReportSubmitToPopover,
-    currentUserLogin,
-    introSelected,
-    isASAPSubmitBetaEnabled,
-    isWiseReimbursementsBetaEnabled,
-    isSelfTourViewed,
-    activePolicy,
-    chatReport,
-    chatReportPolicy,
-    searchData,
-    chatReportActions,
-    delegateAccountID,
-    isTrackIntentUser,
-    allViolations,
-    rules,
-    personalDetailsByLogins,
-    conciergeChat,
-    getCurrencyDecimals,
-    bankAccountList,
-}: HandleActionButtonPressParams) {
-    // The transactionIDList is needed to handle actions taken on `status:""` where transactions on single expense reports can be approved/paid.
-    // We need the transactionID to display the loading indicator for that list item's action.
-    const allReportTransactions = (isTransactionGroupListItemType(item) ? item.transactions : [item]) as Transaction[];
-    const hasHeldExpense = hasHeldExpenses(allReportTransactions);
-
-    if (hasHeldExpense && item.action !== CONST.SEARCH.ACTION_TYPES.SUBMIT && item.action !== CONST.SEARCH.ACTION_TYPES.UNDELETE) {
-        goToItem();
-        return;
-    }
-
-    switch (item.action) {
-        case CONST.SEARCH.ACTION_TYPES.PAY:
-            if (isDelegateAccessRestricted) {
-                onDelegateAccessRestricted?.();
-                return;
-            }
-            if (snapshotReport.policyID && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
-                Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(snapshotReport.policyID));
-                return;
-            }
-            getPayActionCallback({
-                hash,
-                item,
-                goToItem,
-                policyID,
-                snapshotReport,
-                snapshotPolicy,
-                lastPaymentMethod,
-                currentSearchKey,
-                personalPolicyID,
-                currentUserAccountID,
-                currentUserLogin,
-                introSelected,
-                isASAPSubmitBetaEnabled,
-                isWiseReimbursementsBetaEnabled,
-                isSelfTourViewed,
-                activePolicy,
-                chatReport,
-                chatReportPolicy,
-                userBillingGracePeriodEnds,
-                ownerBillingGracePeriodEnd,
-                amountOwed,
-                policy,
-                searchData,
-                chatReportActions,
-                delegateAccountID,
-                isTrackIntentUser,
-                conciergeChat,
-                getCurrencyDecimals,
-                rules,
-                personalDetailsByLogins,
-                bankAccountList,
-                iouReportTransactions: allReportTransactions,
-            });
-            return;
-        case CONST.SEARCH.ACTION_TYPES.APPROVE:
-            if (isDelegateAccessRestricted) {
-                onDelegateAccessRestricted?.();
-                return;
-            }
-            if (isAccountLocked) {
-                onAccountLocked?.();
-                return;
-            }
-            if (snapshotReport.policyID && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
-                Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(snapshotReport.policyID));
-                return;
-            }
-            confirmApproveReportViolations(() =>
-                getApproveActionCallback({
-                    hash,
-                    item,
-                    snapshotReport,
-                    snapshotPolicy,
-                    policy,
-                    currentSearchKey,
-                    currentUserAccountID,
-                    currentUserLogin,
-                    isASAPSubmitBetaEnabled,
-                    userBillingGracePeriodEnds,
-                    ownerBillingGracePeriodEnd,
-                    amountOwed,
-                    delegateAccountID,
-                    isTrackIntentUser,
-                    ownerLogin: submitterLogin,
-                    allViolations,
-                    rules,
-                    getCurrencyDecimals,
-                    iouReportTransactions: allReportTransactions,
-                    personalDetailsByLogins,
-                    isChatReportArchived: isArchivedReport(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.chatReportID}`]),
-                }),
-            );
-            return;
-        case CONST.SEARCH.ACTION_TYPES.SUBMIT: {
-            if (snapshotReport.policyID && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
-                Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(snapshotReport.policyID));
-                return;
-            }
-            const reportTransactions = mergedReportTransactions ?? allReportTransactions;
-            const submitBlockReason = getSubmitBlockReason(
-                reportTransactions,
-                isCardStatementReportSelector(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.reportID}`]),
-            );
-            if (submitBlockReason) {
-                onSubmitBlock?.(submitBlockReason, reportTransactions);
-                return;
-            }
-            const policyForSubmit = policy ?? snapshotPolicy;
-            if (isSubmitPolicy(policyForSubmit) && openReportSubmitToPopover) {
-                confirmSubmitReportViolations((shouldResolveViolations) => {
-                    openReportSubmitToPopover({
-                        shouldResolveAcknowledgedViolations: shouldResolveViolations,
-                        onSubmitWithManagerEmail: (managerEmail, managerAccountID, shouldResolveAcknowledgedViolations) => {
-                            submitMoneyRequestOnSearch({
-                                hash,
-                                reportList: [snapshotReport],
-                                policy: [policyForSubmit],
-                                submitterLogin,
-                                getCurrencyDecimals,
-                                rules,
-                                personalDetailsByLogins,
-                                currentSearchKey,
-                                managerEmail,
-                                managerAccountID,
-                                currentUserAccountID,
-                                delegateAccountID,
-                                shouldResolveAcknowledgedViolations,
-                            });
-                        },
-                    });
-                });
-                return;
-            }
-            confirmSubmitReportViolations((shouldResolveAcknowledgedViolations) => {
-                submitMoneyRequestOnSearch({
-                    hash,
-                    reportList: [snapshotReport],
-                    policy: [policyForSubmit],
-                    submitterLogin,
-                    getCurrencyDecimals,
-                    rules,
-                    personalDetailsByLogins,
-                    currentSearchKey,
-                    currentUserAccountID,
-                    delegateAccountID,
-                    shouldResolveAcknowledgedViolations,
-                });
-            });
-            return;
-        }
-        case CONST.SEARCH.ACTION_TYPES.EXPORT_TO_ACCOUNTING: {
-            if (!item) {
-                return;
-            }
-
-            const exportPolicy = snapshotPolicy ?? {};
-            const connectedIntegration = getValidConnectedIntegration(exportPolicy);
-
-            if (!connectedIntegration) {
-                Log.info('[SearchExport] Dropping export to accounting: policy has no valid connected integration', false, {reportID: item?.reportID, policyID});
-                return;
-            }
-
-            if (!item?.reportID) {
-                Log.info('[SearchExport] Dropping export to accounting: item has no reportID');
-                return;
-            }
-
-            exportToIntegrationOnSearch(hash, [item.reportID], connectedIntegration, exportPolicy, currentSearchKey);
-            return;
-        }
-        case CONST.SEARCH.ACTION_TYPES.UNDELETE:
-            onUndelete?.();
-            return;
-        default:
-            goToItem();
-    }
 }
 
 function getLastPolicyBankAccountID(
@@ -700,231 +383,6 @@ function getSearchUnapproveOnyxData(hash: number, reportID: string, snapshotRepo
             },
         ],
     };
-}
-
-type GetPayActionCallbackParams = {
-    hash: number;
-    item: TransactionListItemType | TransactionReportGroupListItemType;
-    goToItem: () => void;
-    policyID: string | undefined;
-    snapshotReport: Report;
-    snapshotPolicy: Policy;
-    lastPaymentMethod: OnyxEntry<LastPaymentMethod>;
-    currentSearchKey: SearchKey | undefined;
-    personalPolicyID: string | undefined;
-    currentUserAccountID?: number;
-    currentUserLogin?: string;
-    introSelected?: OnyxEntry<IntroSelected>;
-    isASAPSubmitBetaEnabled: boolean;
-    isWiseReimbursementsBetaEnabled: boolean;
-    isSelfTourViewed?: boolean;
-    activePolicy?: OnyxEntry<Policy>;
-    chatReport?: OnyxEntry<Report>;
-    chatReportPolicy?: OnyxEntry<Policy>;
-    userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
-    ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    amountOwed: OnyxEntry<number>;
-    policy: OnyxEntry<Policy>;
-    searchData?: SearchResultDataType;
-    chatReportActions: OnyxEntry<ReportActions>;
-    delegateAccountID: number | undefined;
-    isTrackIntentUser: boolean | undefined;
-    conciergeChat: OnyxEntry<Report>;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-    rules: OnyxCollection<Rule>;
-    personalDetailsByLogins: PersonalDetailsByLogin;
-    bankAccountList: OnyxEntry<BankAccountList>;
-    iouReportTransactions: Transaction[];
-};
-
-function getPayActionCallback({
-    hash,
-    item,
-    goToItem,
-    policyID,
-    snapshotReport,
-    snapshotPolicy,
-    lastPaymentMethod,
-    currentSearchKey,
-    personalPolicyID,
-    currentUserAccountID,
-    currentUserLogin,
-    introSelected,
-    isASAPSubmitBetaEnabled,
-    isWiseReimbursementsBetaEnabled,
-    isSelfTourViewed,
-    activePolicy,
-    chatReport,
-    chatReportPolicy,
-    userBillingGracePeriodEnds,
-    ownerBillingGracePeriodEnd,
-    amountOwed,
-    policy,
-    searchData,
-    chatReportActions,
-    delegateAccountID,
-    isTrackIntentUser,
-    conciergeChat,
-    getCurrencyDecimals,
-    rules,
-    bankAccountList,
-    iouReportTransactions,
-    personalDetailsByLogins,
-}: GetPayActionCallbackParams) {
-    if (!item.reportID) {
-        Log.info('[SearchPay] Dropping row pay: item has no reportID');
-        return;
-    }
-    const lastPolicyPaymentMethod = getLastPolicyPaymentMethod(policyID, personalPolicyID, lastPaymentMethod, getReportType(snapshotReport));
-
-    if (!lastPolicyPaymentMethod || !isStandardIOUPaymentType(lastPolicyPaymentMethod)) {
-        goToItem();
-        return;
-    }
-
-    const paymentPolicy = snapshotPolicy ?? policy;
-
-    if (lastPolicyPaymentMethod !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {
-        // One-tap pay here always funds the payment from the workspace bank account, so it's only valid for someone the
-        // account is actually shared with. Anyone else has to pay from an account of their own, so open the report and let
-        // them pick it instead of silently paying with (and reporting) the workspace one.
-        if (!canAccessPolicyBankAccount(paymentPolicy, bankAccountList)) {
-            goToItem();
-            return;
-        }
-    }
-
-    const chatReportForPayment = getChatReportForSearchPay(chatReport, snapshotReport, searchData);
-    if (!chatReportForPayment) {
-        goToItem();
-        return;
-    }
-
-    const chatReportPolicyForPayment = chatReportPolicy ?? getPolicyFromSearchSnapshot(chatReportForPayment.policyID, searchData, undefined);
-    const methodID = lastPolicyPaymentMethod === CONST.IOU.PAYMENT_TYPE.VBBA ? paymentPolicy?.achAccount?.bankAccountID : undefined;
-
-    // One-tap pay can't show the Wise quote, so the report opens and the admin pays from there
-    if (
-        shouldConfirmWiseQuoteBeforePaying({
-            paymentType: lastPolicyPaymentMethod,
-            methodID,
-            bankAccountList,
-            isWiseReimbursementsBetaEnabled,
-            iouReport: snapshotReport,
-            policy: paymentPolicy,
-        })
-    ) {
-        goToItem();
-        return;
-    }
-
-    payMoneyRequest({
-        bankAccountList,
-        paymentType: lastPolicyPaymentMethod,
-        chatReport: chatReportForPayment,
-        isChatIOUReportArchived: isArchivedReport(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReportForPayment.reportID}`]),
-        iouReport: snapshotReport,
-        iouReportTransactions,
-        introSelected,
-        currentUserAccountID: currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
-        currentUserLogin: currentUserLogin ?? '',
-        activePolicy,
-        policy: paymentPolicy,
-        chatReportPolicy: chatReportPolicyForPayment,
-        isASAPSubmitBetaEnabled,
-        isSelfTourViewed,
-        userBillingGracePeriodEnds,
-        amountOwed,
-        ownerBillingGracePeriodEnd,
-        methodID,
-        isWiseReimbursementsBetaEnabled,
-        additionalOnyxData: getSearchPayOnyxData(hash, item.reportID, currentSearchKey),
-        chatReportActions,
-        delegateAccountID,
-        isTrackIntentUser,
-        conciergeChat,
-        getCurrencyDecimals,
-        rules,
-        personalDetailsByLogins,
-    });
-}
-
-type GetApproveActionCallbackParams = {
-    hash: number;
-    item: TransactionListItemType | TransactionReportGroupListItemType;
-    snapshotReport: Report;
-    snapshotPolicy: Policy;
-    policy: OnyxEntry<Policy>;
-    currentSearchKey: SearchKey | undefined;
-    currentUserAccountID: number;
-    currentUserLogin?: string;
-    isASAPSubmitBetaEnabled: boolean;
-    userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
-    ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    amountOwed: OnyxEntry<number>;
-    delegateAccountID: number | undefined;
-    isTrackIntentUser: boolean | undefined;
-    ownerLogin: string | undefined;
-    allViolations: OnyxCollection<TransactionViolations>;
-    rules: OnyxCollection<Rule>;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-    iouReportTransactions: Transaction[];
-    personalDetailsByLogins: PersonalDetailsByLogin;
-    isChatReportArchived: boolean;
-};
-
-function getApproveActionCallback({
-    hash,
-    item,
-    snapshotReport,
-    snapshotPolicy,
-    policy,
-    currentSearchKey,
-    currentUserAccountID,
-    currentUserLogin,
-    isASAPSubmitBetaEnabled,
-    userBillingGracePeriodEnds,
-    ownerBillingGracePeriodEnd,
-    amountOwed,
-    delegateAccountID,
-    isTrackIntentUser,
-    ownerLogin,
-    allViolations,
-    rules,
-    getCurrencyDecimals,
-    iouReportTransactions,
-    personalDetailsByLogins,
-    isChatReportArchived,
-}: GetApproveActionCallbackParams) {
-    if (!item.reportID) {
-        return;
-    }
-
-    const reportPolicy = policy ?? snapshotPolicy;
-    const hasViolations = hasViolationsReportUtils(item.reportID, allViolations, currentUserAccountID, currentUserLogin ?? '');
-
-    approveMoneyRequest({
-        expenseReport: snapshotReport,
-        expenseReportTransactions: iouReportTransactions,
-        expenseReportPolicy: reportPolicy,
-        rules,
-        currentUserAccountIDParam: currentUserAccountID,
-        currentUserEmailParam: currentUserLogin ?? '',
-        hasViolations,
-        isASAPSubmitBetaEnabled,
-        userBillingGracePeriodEnds,
-        amountOwed,
-        ownerBillingGracePeriodEnd,
-        ownerLogin,
-        delegateAccountID,
-        full: true,
-        additionalOnyxData: getSearchApproveOnyxData(hash, item.reportID, currentSearchKey),
-        isTrackIntentUser,
-        getCurrencyDecimals,
-        allTransactionViolations: allViolations,
-        personalDetailsByLogins,
-        isChatReportArchived,
-    });
 }
 
 function getOnyxLoadingData(
@@ -3073,155 +2531,6 @@ function getPayOption(
 }
 
 /**
- * Checks if current menu item is a valid bulk pay option
- */
-function isValidBulkPayOption(item: PopoverMenuItem) {
-    if (!item.key) {
-        return false;
-    }
-    return Object.values(CONST.PAYMENT_METHODS).some((paymentMethod) => paymentMethod === item.key) || isStandardIOUPaymentType(item.key);
-}
-
-/**
- * Handles the click event when user selects bulk pay action.
- * When triggering KYC for VBBA with a specific bank account selected, call setPendingPaymentAdditionalData
- * so that onSuccessfulKYC can pass the selected account methodID to confirmPayment.
- */
-function handleBulkPayItemSelected(params: {
-    item: PopoverMenuItem;
-    triggerKYCFlow: (params: ContinueActionParams) => void;
-    isAccountLocked: boolean;
-    showLockedAccountModal: () => void;
-    policy: OnyxEntry<Policy>;
-    businessBankAccountOptions: BankAccountMenuItem[] | undefined;
-    bankAccountList: OnyxEntry<BankAccountList>;
-    activeAdminPolicies: Policy[];
-    isUserValidated: boolean | undefined;
-    isDelegateAccessRestricted: boolean;
-    userBillingGracePeriodEnds: OnyxCollection<BillingGraceEndPeriod>;
-    showDelegateNoAccessModal: () => void;
-    amountOwed: OnyxEntry<number>;
-    ownerBillingGracePeriodEnd: OnyxEntry<number>;
-    confirmPayment?: (paymentType: PaymentMethodType | undefined, additionalData?: BulkPaySelectionData) => void;
-    setPendingPaymentAdditionalData?: (data: BulkPaySelectionData | undefined) => void;
-    currentUserAccountID: number;
-    isOffline: boolean;
-    showOfflineModal: () => void;
-    areAllMatchingItemsSelected: boolean;
-    verifyAccountAndResume: (retry?: () => void) => void;
-    isBankPayBlockedForSelection?: boolean;
-}) {
-    const {
-        item,
-        triggerKYCFlow,
-        isAccountLocked,
-        showLockedAccountModal,
-        policy,
-        businessBankAccountOptions,
-        bankAccountList,
-        activeAdminPolicies,
-        isUserValidated,
-        isDelegateAccessRestricted,
-        userBillingGracePeriodEnds,
-        showDelegateNoAccessModal,
-        confirmPayment,
-        amountOwed,
-        ownerBillingGracePeriodEnd,
-        setPendingPaymentAdditionalData,
-        currentUserAccountID,
-        isOffline,
-        showOfflineModal,
-        areAllMatchingItemsSelected,
-        verifyAccountAndResume,
-        isBankPayBlockedForSelection,
-    } = params;
-    const {paymentType, policyFromPaymentMethod, policyFromContext, shouldSelectPaymentMethod} = getActivePaymentType(item.key, activeAdminPolicies, businessBankAccountOptions, policy?.id);
-    // Early return if item is not a valid payment method and not a policy-based payment option
-    if (!isValidBulkPayOption(item) && !policyFromPaymentMethod) {
-        Log.info('[BulkPay] Dropping bulk pay: selected item is not a valid payment option', false, {itemKey: item.key});
-        return;
-    }
-
-    // Check the menu key, not paymentType, because getActivePaymentType maps workspace and invoice keys to ELSEWHERE.
-    if (isOffline && !canPayOffline(item.key, areAllMatchingItemsSelected)) {
-        Log.info('[BulkPay] Blocking bulk pay: offline');
-        deferModalPresentationAfterPopoverDismiss(showOfflineModal);
-        return;
-    }
-
-    if (isDelegateAccessRestricted) {
-        Log.info('[BulkPay] Blocking bulk pay: delegate access is restricted');
-        deferModalPresentationAfterPopoverDismiss(showDelegateNoAccessModal);
-        return;
-    }
-
-    if (isAccountLocked) {
-        Log.info('[BulkPay] Blocking bulk pay: account is locked');
-        deferModalPresentationAfterPopoverDismiss(showLockedAccountModal);
-        return;
-    }
-
-    if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
-        Log.info('[BulkPay] Blocking bulk pay: billable actions are restricted', false, {policyID: policy.id});
-        Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy?.id));
-        return;
-    }
-
-    // A bank payment of this selection pays none of it, so explain why instead of asking for account validation or bank setup it would never use
-    if (isBankPayBlockedForSelection && item.key !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {
-        Log.info('[BulkPay] Skipping account validation and bank setup: nothing is owed on the selected reports');
-        confirmPayment?.(paymentType, item?.additionalData);
-        return;
-    }
-
-    if (!isUserValidated && item.key !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {
-        Log.info('[BulkPay] Blocking bulk pay: user is not validated, redirecting to account verification');
-        // Store the pending bulk pay so it resumes after the user validates, instead of being dropped on the way to the magic-code screen.
-        verifyAccountAndResume(() => handleBulkPayItemSelected({...params, isUserValidated: true}));
-        return;
-    }
-
-    // The pay menu can offer any open business bank account the admin has access to, not only the one linked to
-    // the policy, so when a specific open account is selected we pay with it directly instead of gating on the
-    // KYC wall, which only accepts the policy-linked account and would bounce the user to the bank account setup.
-    const selectedBankAccountID = (item?.additionalData as BulkPaySelectionData | undefined)?.bankAccountID;
-    const selectedBankAccountData = selectedBankAccountID ? bankAccountList?.[selectedBankAccountID]?.accountData : undefined;
-
-    if (
-        item.key === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT &&
-        selectPartiallySetupBankAccount({accountData: selectedBankAccountData, methodID: selectedBankAccountID, policy: policyFromPaymentMethod ?? policyFromContext})
-    ) {
-        return;
-    }
-
-    const isPayingWithSelectedOpenBusinessBankAccount =
-        item.key === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT &&
-        selectedBankAccountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS &&
-        selectedBankAccountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN;
-
-    if ((!!policyFromPaymentMethod || shouldSelectPaymentMethod) && item.key !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE && !isPayingWithSelectedOpenBusinessBankAccount) {
-        Log.info('[BulkPay] Routing bulk pay through the KYC wall', false, {
-            itemKey: item.key,
-            policyID: (policyFromPaymentMethod ?? policyFromContext)?.id,
-            selectedBankAccountID,
-            selectedBankAccountState: selectedBankAccountData?.state,
-        });
-        setPendingPaymentAdditionalData?.(item?.additionalData as BulkPaySelectionData | undefined);
-        triggerKYCFlow({
-            event: undefined,
-            iouPaymentType: paymentType,
-            paymentMethod: item.key,
-            policy: policyFromPaymentMethod ?? policyFromContext,
-            personalBankAccountOnSuccessFallbackRoute: paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY || paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? ROUTES.ENABLE_PAYMENTS : undefined,
-        });
-
-        return;
-    }
-
-    confirmPayment?.(paymentType as PaymentMethodType, item?.additionalData as BulkPaySelectionData | undefined);
-}
-
-/**
  * Return true if selected reports/transactions have the same USD currency.
  */
 function isCurrencySupportWalletBulkPay(selectedReports: SelectedReports[], selectedTransactions: SelectedTransactions) {
@@ -3371,8 +2680,6 @@ export {
     getChatReportWithFallback,
     getSearchApproveOnyxData,
     getSearchUnapproveOnyxData,
-    handleActionButtonPress,
-    doesSearchActionUsePressTimeInputs,
     submitMoneyRequestOnSearch,
     openSearchPage as openSearch,
     openBulkChangeApproverPage,
@@ -3380,7 +2687,6 @@ export {
     getLastPolicyBankAccountID,
     exportToIntegrationOnSearch,
     getPayOption,
-    handleBulkPayItemSelected,
     isCurrencySupportWalletBulkPay,
     getExportTemplates,
     getReportType,

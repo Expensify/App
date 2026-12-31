@@ -1,5 +1,3 @@
-import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
-import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import {
     ReportSubmitToPopoverAnchor,
     SEARCH_REPORT_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT,
@@ -8,6 +6,7 @@ import {
 } from '@components/ReportSubmitToPopoverAnchor';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
+import handleActionButtonPressUtil from '@components/Search/SearchList/ListItem/handleActionButtonPress';
 import type {SearchListItem, TransactionListItemProps, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import useLiveRowCapabilities from '@components/Search/SearchList/ListItem/useLiveRowCapabilities';
 
@@ -19,14 +18,13 @@ import useDistanceRateOriginalPolicy from '@hooks/useDistanceRateOriginalPolicy'
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useReportPaymentContext} from '@hooks/usePaymentContext';
+import usePaymentContext from '@hooks/usePaymentContext';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchActionPress from '@hooks/useSearchActionPress';
 
-import {handleActionButtonPress as handleActionButtonPressUtil} from '@libs/actions/Search';
 import {syncMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getDistanceRateCustomUnitRate, isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
@@ -97,8 +95,6 @@ function TransactionListItemInner({
     columns,
     isLoading,
     nonPersonalAndWorkspaceCards,
-    lastPaymentMethod,
-    personalPolicyID,
     isLastItem,
     isFirstItem,
     userBillingGracePeriodEnds,
@@ -115,7 +111,7 @@ function TransactionListItemInner({
     const {currentSearchResults} = useSearchResultsContext();
     const snapshotData = currentSearchResults?.data;
     // The expense's report may not be in the snapshot yet (e.g. created offline), so this falls back to {}, which is not a full Report.
-    // handleActionButtonPressUtil and its submit and pay helpers take a full Report, so the honest type needs those helpers retyped first.
+    // handleActionButtonPressUtil and its submit helper take a full Report, so the honest type needs that helper retyped first.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotReport = (currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionItem.reportID}`] ?? {}) as Report;
 
@@ -155,7 +151,6 @@ function TransactionListItemInner({
     // Fall back to the search snapshot when the violations aren't in live Onyx yet (e.g. the expense was never opened),
     // otherwise the row hides violations the Search API already returned
     const transactionViolationsForRow = liveTransactionViolations ?? snapshotData?.[transactionViolationsKey];
-    const allViolations: OnyxCollection<TransactionViolations> = {[transactionViolationsKey]: transactionViolationsForRow};
     const currentUserDetails = useCurrentUserPersonalDetails();
     const chatReportID = snapshotReport?.chatReportID ?? snapshotReport?.parentReportID;
     const [parentChatReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(chatReportID)}`);
@@ -163,10 +158,7 @@ function TransactionListItemInner({
     // matching the grouped-report path in ReportListItemHeader so the Pay flow can still resolve the chat report.
     const snapshotChatReport = chatReportID ? snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] : undefined;
     const chatReport = parentChatReport ?? snapshotChatReport;
-    const [chatReportActions] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(chatReport?.reportID ?? chatReportID)}`);
-    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateAccountID} = useReportPaymentContext({
-        chatReportPolicyID: chatReport?.policyID,
-    });
+    const {currentUserAccountID, delegateAccountID} = usePaymentContext();
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
@@ -231,10 +223,6 @@ function TransactionListItemInner({
         violationsCollection: filteredViolationsCollection,
     });
 
-    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
-    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
-    const {isAccountLocked} = useLockedAccountState();
-    const {showLockedAccountModal} = useLockedAccountActions();
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {showConfirmModal} = useConfirmModal();
@@ -248,8 +236,6 @@ function TransactionListItemInner({
             return;
         }
         handleActionButtonPressUtil({
-            isASAPSubmitBetaEnabled,
-            isWiseReimbursementsBetaEnabled,
             getCurrencyDecimals,
             hash: currentSearchHash,
             item: liveTransactionItem,
@@ -259,31 +245,16 @@ function TransactionListItemInner({
             snapshotPolicy,
             submitterLogin,
             policy: parentPolicy,
-            lastPaymentMethod,
             userBillingGracePeriodEnds,
             currentSearchKey,
-            isDelegateAccessRestricted,
-            onDelegateAccessRestricted: showDelegateNoAccessModal,
-            isAccountLocked,
-            onAccountLocked: showLockedAccountModal,
-            personalPolicyID,
             ownerBillingGracePeriodEnd,
             onUndelete: () => onUndelete?.(transactionItem),
             openReportSubmitToPopover,
             onSubmitBlock: (submitBlockReason, reportTransactions) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, reportTransactions),
             confirmSubmitReportViolations,
-            // Transaction rows cannot approve reports; do not initialize a report approval hook for each row.
-            confirmApproveReportViolations: () => undefined,
             currentUserAccountID,
-            currentUserLogin,
-            activePolicy,
-            chatReport,
-            chatReportPolicy,
             searchData: currentSearchResults?.data,
-            chatReportActions,
             delegateAccountID,
-            isTrackIntentUser,
-            allViolations,
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             ...pressTimeInputs,

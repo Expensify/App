@@ -1,11 +1,12 @@
 import {render} from '@testing-library/react-native';
 
 import type {PopoverMenuItem} from '@components/PopoverMenu';
+import handleBulkPayItemSelected from '@components/Search/handleBulkPayItemSelected';
 import {getSharedGroupUnion} from '@components/Search/hooks/useSharedGroupUnion';
 import SearchBulkActionsButton from '@components/Search/SearchBulkActionsButton';
 import type {SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
 
-import {getFooterConvertedAmounts, handleBulkPayItemSelected} from '@libs/actions/Search';
+import {getFooterConvertedAmounts} from '@libs/actions/Search';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 
@@ -88,8 +89,8 @@ jest.mock('@hooks/useOnyx', () => ({
 jest.mock('@libs/actions/Search', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'),
     getFooterConvertedAmounts: jest.fn(),
-    handleBulkPayItemSelected: jest.fn(),
 }));
+jest.mock('@components/Search/handleBulkPayItemSelected', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/usePolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/useSortedActiveAdminPolicies', () => ({__esModule: true, default: () => []}));
 jest.mock('@hooks/useSearchBulkActions', () => ({

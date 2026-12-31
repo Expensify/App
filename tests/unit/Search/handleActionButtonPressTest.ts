@@ -1,18 +1,15 @@
 import type {PopoverMenuItem} from '@components/PopoverMenu';
+import handleBulkPayItemSelected from '@components/Search/handleBulkPayItemSelected';
+import handleActionButtonPress from '@components/Search/SearchList/ListItem/handleActionButtonPress';
 import type {TransactionReportGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 
-import * as ReportWorkflow from '@libs/actions/IOU/ReportWorkflow';
-import {handleActionButtonPress, handleBulkPayItemSelected} from '@libs/actions/Search';
+import * as SearchActions from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
-// eslint-disable-next-line no-restricted-imports -- namespace import needed to spy on hasViolations in the approve-action test
-import * as ReportUtils from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {LastPaymentMethod, Policy, Report, SearchResults, TransactionViolations} from '@src/types/onyx';
-
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {Policy, Report, SearchResults} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -307,6 +304,7 @@ mockSnapshotData[policyKey] = createMock<Policy>({
     owner: 'apb@apb.com',
     ownerAccountID: mockReportItemWithHold.ownerAccountID,
     outputCurrency: 'USD',
+    connections: {[CONST.POLICY.CONNECTIONS.NAME.QBO]: {lastSync: {isConnected: true, isSuccessful: true}}},
 });
 mockSnapshotData[reportKey] = createMock<Report>({
     reportID: mockReportItemWithHold.reportID,
@@ -323,190 +321,68 @@ const mockSnapshotForItem = {
     data: mockSnapshotData,
 } satisfies SearchResults;
 
-const mockLastPaymentMethod: OnyxEntry<LastPaymentMethod> = {
-    expense: 'Elsewhere',
-    lastUsed: 'Elsewhere',
-};
-
 describe('handleActionButtonPress', () => {
     const searchHash = 1;
     beforeAll(() => {
         Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${searchHash}`, mockSnapshotForItem);
-        Onyx.merge(ONYXKEYS.NVP_LAST_PAYMENT_METHOD, mockLastPaymentMethod);
     });
 
     const snapshotReport = mockSnapshotForItem.data[reportKey];
     const snapshotPolicy = mockSnapshotForItem.data[policyKey];
 
-    test('Should navigate to the report when the report has one transaction on hold and action is approve', () => {
-        // Given a report with a held transaction, whose approve action is handled by ApproveActionCell instead
-        const approveMoneyRequestMock = jest.spyOn(ReportWorkflow, 'approveMoneyRequest').mockImplementation(jest.fn());
+    const baseParams = {
+        getCurrencyDecimals: getCurrencyDecimalsLocal,
+        hash: searchHash,
+        policyID: snapshotReport.policyID,
+        snapshotReport,
+        snapshotPolicy,
+        submitterLogin: undefined,
+        ownerBillingGracePeriodEnd: undefined,
+        amountOwed: undefined,
+        userBillingGracePeriodEnds: undefined,
+        policy: snapshotPolicy,
+        currentUserAccountID: 1206,
+        delegateAccountID: undefined,
+        rules: undefined,
+        personalDetailsByLogins: {},
+    };
+
+    test('Should open the report instead of exporting it when one of its expenses is on hold', () => {
+        // Given a report ready to export, with one expense on hold
+        const exportToIntegrationMock = jest.spyOn(SearchActions, 'exportToIntegrationOnSearch').mockImplementation(jest.fn());
         const goToItem = jest.fn();
 
-        // When the action button is pressed
+        // When Export is pressed on its row
         handleActionButtonPress({
-            isWiseReimbursementsBetaEnabled: false,
-            isASAPSubmitBetaEnabled: false,
-            conciergeChat: undefined,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            hash: searchHash,
-            item: mockReportItemWithHold,
+            ...baseParams,
+            item: {...mockReportItemWithHold, action: CONST.SEARCH.ACTION_TYPES.EXPORT_TO_ACCOUNTING},
             goToItem,
-            policyID: snapshotReport.policyID,
-            snapshotReport,
-            snapshotPolicy,
-            submitterLogin: undefined,
-            lastPaymentMethod: mockLastPaymentMethod,
-            personalPolicyID: undefined,
-            userBillingGracePeriodEnds: undefined,
-            ownerBillingGracePeriodEnd: undefined,
-            amountOwed: undefined,
-            policy: snapshotPolicy,
-            chatReportActions: undefined,
-            currentUserAccountID: 1206,
-            delegateAccountID: undefined,
-            isTrackIntentUser: false,
-            allViolations: undefined,
-            rules: undefined,
-            bankAccountList: undefined,
             confirmSubmitReportViolations: jest.fn(),
-            confirmApproveReportViolations: (onProceed) => onProceed(),
-            personalDetailsByLogins: {},
         });
 
-        // Then the report opens instead of approving held expenses without a prompt
-        expect(goToItem).toHaveBeenCalled();
-        expect(approveMoneyRequestMock).not.toHaveBeenCalled();
-        approveMoneyRequestMock.mockRestore();
+        // Then the report opens, because the row can't show which expense is on hold
+        expect(goToItem).toHaveBeenCalledTimes(1);
+        expect(exportToIntegrationMock).not.toHaveBeenCalled();
+        exportToIntegrationMock.mockRestore();
     });
 
-    test('Should not navigate to item when the hold is removed', () => {
-        const goToItem = jest.fn(() => {});
+    test('Should export the report from the row once the hold is removed', () => {
+        // Given the same report with no expense on hold
+        const exportToIntegrationMock = jest.spyOn(SearchActions, 'exportToIntegrationOnSearch').mockImplementation(jest.fn());
+        const goToItem = jest.fn();
+
+        // When Export is pressed on its row
         handleActionButtonPress({
-            isWiseReimbursementsBetaEnabled: false,
-            isASAPSubmitBetaEnabled: false,
-            conciergeChat: undefined,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            hash: searchHash,
-            item: updatedMockReportItem,
+            ...baseParams,
+            item: {...updatedMockReportItem, action: CONST.SEARCH.ACTION_TYPES.EXPORT_TO_ACCOUNTING},
             goToItem,
-            policyID: snapshotReport.policyID,
-            snapshotReport,
-            snapshotPolicy,
-            submitterLogin: undefined,
-            lastPaymentMethod: mockLastPaymentMethod,
-            personalPolicyID: undefined,
-            ownerBillingGracePeriodEnd: undefined,
-            amountOwed: undefined,
-            userBillingGracePeriodEnds: undefined,
-            policy: snapshotPolicy,
-            chatReportActions: undefined,
-            currentUserAccountID: 1206,
-            delegateAccountID: undefined,
-            isTrackIntentUser: false,
-            allViolations: undefined,
-            rules: undefined,
-            bankAccountList: undefined,
             confirmSubmitReportViolations: jest.fn(),
-            confirmApproveReportViolations: (onProceed) => onProceed(),
-            personalDetailsByLogins: {},
-        });
-        expect(goToItem).toHaveBeenCalledTimes(0);
-    });
-
-    test('Should compute hasViolations from the passed allViolations param (not the global Onyx collection) and forward it to approveMoneyRequest', () => {
-        // Given: a report item with no held expenses so the approve action reaches getApproveActionCallback,
-        // and a violations collection passed explicitly through the params.
-        const allViolations: OnyxCollection<TransactionViolations> = {
-            [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1049531721038862176`]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}],
-        };
-
-        const hasViolationsMock = jest.spyOn(ReportUtils, 'hasViolations').mockReturnValue(true);
-        const approveMoneyRequestMock = jest.spyOn(ReportWorkflow, 'approveMoneyRequest').mockImplementation(jest.fn());
-
-        // When: the approve action button is pressed
-        handleActionButtonPress({
-            isWiseReimbursementsBetaEnabled: false,
-            isASAPSubmitBetaEnabled: false,
-            hash: searchHash,
-            item: updatedMockReportItem,
-            goToItem: jest.fn(),
-            policyID: snapshotReport.policyID,
-            snapshotReport,
-            snapshotPolicy,
-            submitterLogin: undefined,
-            lastPaymentMethod: mockLastPaymentMethod,
-            personalPolicyID: undefined,
-            ownerBillingGracePeriodEnd: undefined,
-            amountOwed: undefined,
-            userBillingGracePeriodEnds: undefined,
-            policy: snapshotPolicy,
-            chatReportActions: undefined,
-            currentUserAccountID: 1206,
-            delegateAccountID: undefined,
-            isTrackIntentUser: false,
-            allViolations,
-            rules: undefined,
-            personalDetailsByLogins: {},
-            conciergeChat: undefined,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            bankAccountList: undefined,
-            confirmSubmitReportViolations: jest.fn(),
-            confirmApproveReportViolations: (onProceed) => onProceed(),
         });
 
-        // Then: hasViolations is evaluated against the passed collection, proving the deprecated global getter is no longer used,
-        // and the resulting value is forwarded to approveMoneyRequest along with the same collection, so it doesn't read violations from Onyx itself.
-        expect(hasViolationsMock).toHaveBeenCalledWith(updatedMockReportItem.reportID, allViolations, 1206, '');
-        expect(approveMoneyRequestMock).toHaveBeenCalledWith(expect.objectContaining({hasViolations: true, allTransactionViolations: allViolations}));
-
-        hasViolationsMock.mockRestore();
-        approveMoneyRequestMock.mockRestore();
-    });
-
-    test('Should show the locked account modal and not approve when the account is locked', () => {
-        // Given a report item that would otherwise be approved, and a locked account
-        const approveMoneyRequestMock = jest.spyOn(ReportWorkflow, 'approveMoneyRequest').mockImplementation(jest.fn());
-        const onAccountLocked = jest.fn();
-
-        // When the approve action button is pressed
-        handleActionButtonPress({
-            isWiseReimbursementsBetaEnabled: false,
-            isASAPSubmitBetaEnabled: false,
-            hash: searchHash,
-            item: updatedMockReportItem,
-            goToItem: jest.fn(),
-            snapshotReport,
-            snapshotPolicy,
-            submitterLogin: undefined,
-            lastPaymentMethod: mockLastPaymentMethod,
-            personalPolicyID: undefined,
-            ownerBillingGracePeriodEnd: undefined,
-            amountOwed: undefined,
-            userBillingGracePeriodEnds: undefined,
-            policy: snapshotPolicy,
-            chatReportActions: undefined,
-            currentUserAccountID: 1206,
-            delegateAccountID: undefined,
-            isTrackIntentUser: false,
-            allViolations: undefined,
-            rules: undefined,
-            personalDetailsByLogins: {},
-            conciergeChat: undefined,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            bankAccountList: undefined,
-            confirmSubmitReportViolations: jest.fn(),
-            isAccountLocked: true,
-            confirmApproveReportViolations: jest.fn(),
-            onAccountLocked,
-            policyID: snapshotReport.policyID,
-        });
-
-        // Then the locked account modal is shown instead of sending an approval the server will reject with a generic error
-        expect(onAccountLocked).toHaveBeenCalledTimes(1);
-        expect(approveMoneyRequestMock).not.toHaveBeenCalled();
-
-        approveMoneyRequestMock.mockRestore();
+        // Then the export starts without leaving Search, because nothing is left to decide in the report
+        expect(goToItem).not.toHaveBeenCalled();
+        expect(exportToIntegrationMock).toHaveBeenCalledWith(searchHash, [updatedMockReportItem.reportID], CONST.POLICY.CONNECTIONS.NAME.QBO, snapshotPolicy, undefined);
+        exportToIntegrationMock.mockRestore();
     });
 
     test('Should submit when the Search snapshot still shows a hold that was removed', () => {
@@ -521,35 +397,12 @@ describe('handleActionButtonPress', () => {
 
         // When Submit is pressed with the report's current transactions
         handleActionButtonPress({
-            isWiseReimbursementsBetaEnabled: false,
-            isASAPSubmitBetaEnabled: false,
-            hash: searchHash,
+            ...baseParams,
             item: submitItem,
             goToItem: jest.fn(),
-            policyID: snapshotReport.policyID,
-            snapshotReport,
-            snapshotPolicy,
-            submitterLogin: undefined,
-            lastPaymentMethod: mockLastPaymentMethod,
-            personalPolicyID: undefined,
-            ownerBillingGracePeriodEnd: undefined,
-            amountOwed: undefined,
-            userBillingGracePeriodEnds: undefined,
-            policy: snapshotPolicy,
-            chatReportActions: undefined,
-            currentUserAccountID: 1206,
-            delegateAccountID: undefined,
-            isTrackIntentUser: false,
-            allViolations: undefined,
-            rules: undefined,
-            personalDetailsByLogins: {},
-            conciergeChat: undefined,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            bankAccountList: undefined,
             onSubmitBlock,
             mergedReportTransactions: [{...heldTransaction, comment: {comment: ''}}],
             confirmSubmitReportViolations,
-            confirmApproveReportViolations: jest.fn(),
         });
 
         // Then the submit goes ahead, since the block check reads the current hold status instead of the stale snapshot

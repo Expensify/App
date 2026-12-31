@@ -157,6 +157,7 @@ const renderReportListItemHeader = (reportItem: TransactionReportGroupListItemTy
                 {renderExpenseReportRow ? (
                     <ExpenseReportListItem
                         item={createMock<ExpenseReportListItemType>(reportItem)}
+                        columns={[CONST.SEARCH.TABLE_COLUMNS.ACTION]}
                         onSelectRow={jest.fn()}
                         showTooltip={false}
                     />
@@ -214,13 +215,14 @@ describe('ReportListItemHeader', () => {
     });
 
     it.each([false, true])('passes snapshot-only expenses and violations to approval (expense report row: %s)', async (renderExpenseReportRow) => {
-        // Given an unopened report whose expenses and warnings exist only in Search results
-        const reportItem = createReportListItem(CONST.REPORT.TYPE.EXPENSE);
+        // Given an unopened report waiting for approval, whose expenses and warnings exist only in Search results
+        jest.spyOn(ResponsiveLayoutModule, 'default').mockReturnValue(createMock<ReturnType<typeof ResponsiveLayoutModule.default>>({isLargeScreenWidth: true}));
+        const reportItem = createReportListItem(CONST.REPORT.TYPE.EXPENSE, 'john', 'jane', {action: CONST.SEARCH.ACTION_TYPES.APPROVE});
         const transaction = createMock<Transaction>({transactionID: 'snapshot-only', reportID: reportItem.reportID, merchant: 'Merchant', amount: 100, currency: 'USD'});
         const violations: TransactionViolations = [{name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.WARNING}];
         const key = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}` as const;
 
-        // When the report header renders without any corresponding live transaction or violation record
+        // When the row and its Approve button render without any corresponding live transaction or violation record
         renderReportListItemHeader(
             reportItem,
             {

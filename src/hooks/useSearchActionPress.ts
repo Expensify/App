@@ -1,19 +1,15 @@
 import {useSearchSubmitPopoverGuard} from '@components/ReportSubmitToPopoverAnchor';
 
-import {doesSearchActionUsePressTimeInputs} from '@libs/actions/Search';
-
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchTransactionAction} from '@src/types/onyx/SearchResults';
 
-import type {SearchActionInputs} from './usePaymentContext';
+import type {OnyxEntry} from 'react-native-onyx';
 
-import usePaymentContext from './usePaymentContext';
+import Onyx from 'react-native-onyx';
 
-const EMPTY_SEARCH_ACTION_INPUTS: SearchActionInputs = {
-    conciergeChat: undefined,
-    introSelected: undefined,
-    isSelfTourViewed: false,
-    amountOwed: undefined,
-    bankAccountList: undefined,
+type SearchActionInputs = {
+    amountOwed: OnyxEntry<number>;
 };
 
 /**
@@ -22,15 +18,14 @@ const EMPTY_SEARCH_ACTION_INPUTS: SearchActionInputs = {
  */
 function useSearchActionPress() {
     const {interceptSearchSubmitPress} = useSearchSubmitPopoverGuard();
-    const {readSearchActionInputs} = usePaymentContext();
 
     return async (action: SearchTransactionAction | undefined): Promise<SearchActionInputs | undefined> => {
         if (interceptSearchSubmitPress(action)) {
             return undefined;
         }
-        return doesSearchActionUsePressTimeInputs(action) ? readSearchActionInputs() : EMPTY_SEARCH_ACTION_INPUTS;
+        // Only Submit checks the amount owed, so the other actions skip the read
+        return {amountOwed: action === CONST.SEARCH.ACTION_TYPES.SUBMIT ? await Onyx.get(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED) : undefined};
     };
 }
 
 export default useSearchActionPress;
-export {EMPTY_SEARCH_ACTION_INPUTS};
