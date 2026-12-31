@@ -2,8 +2,6 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {SyntheticEvent} from 'react';
-
 import React, {useState} from 'react';
 
 type PDFFirstPagePreviewProps = {
@@ -41,18 +39,25 @@ function PDFFirstPagePreview({uri}: PDFFirstPagePreviewProps) {
 
     // PDFPreviewer starts a page that fills the viewer at the top. It centers a shorter page only when the PDF has no
     // other pages, and the page count is not known yet, so the picture of a shorter page could stand in the wrong place.
-    const showPageThatFillsViewer = ({currentTarget: page}: SyntheticEvent<HTMLImageElement>) => {
-        const viewerHeight = page.parentElement?.clientHeight ?? 0;
-        setIsPagePositionKnown(page.offsetHeight + PAGE_BORDERS >= viewerHeight);
+    // The page gets its height when the picture has loaded, and both heights can change when the window is resized.
+    const showPageWhileItFillsViewer = (page: HTMLImageElement | null) => {
+        const viewer = page?.parentElement;
+        if (!page || !viewer) {
+            return undefined;
+        }
+        const observer = new ResizeObserver(() => setIsPagePositionKnown(page.offsetHeight + PAGE_BORDERS >= viewer.clientHeight));
+        observer.observe(page);
+        observer.observe(viewer);
+        return () => observer.disconnect();
     };
 
     return (
         <div style={containerStyle}>
             <img
+                ref={showPageWhileItFillsViewer}
                 src={uri}
                 alt=""
                 style={isPagePositionKnown ? pageStyle : hiddenPageStyle}
-                onLoad={showPageThatFillsViewer}
             />
         </div>
     );
