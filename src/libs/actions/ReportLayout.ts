@@ -97,6 +97,7 @@ function getReportLayoutGroupBy(storedValue: string | null | undefined): ReportL
     if (!storedValue) {
         return CONST.REPORT_LAYOUT.GROUP_BY.CATEGORY;
     }
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- storedValue comes from Onyx as string | null | undefined; keeping the cast preserves non-empty stored values and leaves only empty or missing values to fall back to category.
     return storedValue as ReportLayoutGroupBy;
 }
 
