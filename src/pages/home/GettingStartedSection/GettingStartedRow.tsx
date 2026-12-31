@@ -110,6 +110,8 @@ function GettingStartedRow({item}: GettingStartedRowProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
 
     const sentryLabels = SENTRY_LABELS[item.key];
+    const doneText = translate('homePage.gettingStartedSection.done');
+    const beginText = translate('homePage.gettingStartedSection.begin');
 
     const navigateToItem = () => {
         if (item.onPress) {
@@ -126,7 +128,7 @@ function GettingStartedRow({item}: GettingStartedRowProps) {
     return (
         <PressableWithoutFeedback
             onPress={navigateToItem}
-            accessibilityLabel={item.label}
+            accessibilityLabel={[item.label, item.subText, item.isComplete ? doneText : ''].filter(Boolean).join(', ')}
             sentryLabel={sentryLabels.row}
         >
             {({hovered}) => (
@@ -145,7 +147,7 @@ function GettingStartedRow({item}: GettingStartedRowProps) {
                     </View>
                     {item.isComplete ? (
                         <Badge
-                            text={translate('homePage.gettingStartedSection.done')}
+                            text={doneText}
                             icon={icons.Checkmark}
                             badgeStyles={[styles.widgetItemButton, styles.justifyContentCenter]}
                         />
@@ -156,8 +158,9 @@ function GettingStartedRow({item}: GettingStartedRowProps) {
                             variant="success"
                             onPress={navigateToItem}
                             style={styles.widgetItemButton}
+                            accessibilityLabel={`${beginText}, ${item.label}`}
                         >
-                            <Button.Text>{translate('homePage.gettingStartedSection.begin')}</Button.Text>
+                            <Button.Text>{beginText}</Button.Text>
                         </Button>
                     )}
                 </View>

@@ -74,6 +74,8 @@ const MarkSearchResultsReadyContext = createContext(() => {});
 
 const IsCoveredByPreviousResultsContext = createContext(false);
 
+const AreResultsActiveContext = createContext(true);
+
 /** Returns the callback that tells the enclosing `SearchResultsSwap` that the mounted results have laid out. */
 function useMarkSearchResultsReady() {
     return useContext(MarkSearchResultsReadyContext);
@@ -82,6 +84,15 @@ function useMarkSearchResultsReady() {
 /** Whether the results render hidden under the results of the previous search, which stay on screen until these lay out. */
 function useIsCoveredByPreviousSearchResults() {
     return useContext(IsCoveredByPreviousResultsContext);
+}
+
+/**
+ * Whether the results are the ones the user is on. While one search replaces another, neither the previous results still on
+ * screen nor the new ones hidden under them are. It turns true once the new results are shown, or once a quick return takes
+ * the previous ones back.
+ */
+function useAreSearchResultsActive() {
+    return useContext(AreResultsActiveContext);
 }
 
 /** Search contexts provided above the results area. Held results keep the values they were rendered with, so a change made for the new search does not render them again. */
@@ -174,15 +185,17 @@ function SearchResultsLayer({layer, markReady, style, isCovered, isInteractive}:
             <SearchQueryActionsContext value={layer.queryActions}>
                 <MarkSearchResultsReadyContext value={markLayerReady}>
                     <IsCoveredByPreviousResultsContext value={isCovered}>
-                        <View
-                            style={style}
-                            pointerEvents={isInteractive ? 'box-none' : 'none'}
-                            accessibilityElementsHidden={isCovered}
-                            importantForAccessibility={isCovered ? 'no-hide-descendants' : 'auto'}
-                            aria-hidden={isCovered}
-                        >
-                            {provideSearchContexts(layer.searchContextValues, layer.children)}
-                        </View>
+                        <AreResultsActiveContext value={isInteractive}>
+                            <View
+                                style={style}
+                                pointerEvents={isInteractive ? 'box-none' : 'none'}
+                                accessibilityElementsHidden={isCovered}
+                                importantForAccessibility={isCovered ? 'no-hide-descendants' : 'auto'}
+                                aria-hidden={isCovered}
+                            >
+                                {provideSearchContexts(layer.searchContextValues, layer.children)}
+                            </View>
+                        </AreResultsActiveContext>
                     </IsCoveredByPreviousResultsContext>
                 </MarkSearchResultsReadyContext>
             </SearchQueryActionsContext>
@@ -236,4 +249,4 @@ function SearchResultsSwap({hash, resultsKey = hash, shouldWaitForResults = fals
 }
 
 export default SearchResultsSwap;
-export {useIsCoveredByPreviousSearchResults, useMarkSearchResultsReady};
+export {useAreSearchResultsActive, useIsCoveredByPreviousSearchResults, useMarkSearchResultsReady};

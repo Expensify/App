@@ -40,6 +40,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Δεν μπορέσαμε να πληρώσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
         createBill: 'Δημιουργία λογαριασμού',
         vendorEmail: 'Email προμηθευτή',
+        attachPDF: 'Επισύναψη PDF',
+        replacePDF: 'Αντικατάσταση PDF',
         createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
     },
     common: {
@@ -145,6 +147,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Πορτοφόλι',
         preferences: 'Προτιμήσεις',
         view: 'Προβολή',
+        viewReports: 'Προβολή αναφορών',
         review: (amount?: string) => `Εξέταση${amount ? ` ${amount}` : ''}`,
         not: 'Όχι',
         signIn: 'Συνδεθείτε',
@@ -2120,6 +2123,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Δεν μπορείτε να υποβάλετε αυτήν την αναφορά, επειδή όλες οι δαπάνες είναι σε αναμονή. Αφαιρέστε την αναμονή για να την υποβάλετε.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Δεν μπορείτε να επισημάνετε αυτήν την αναφορά ως ολοκληρωμένη, επειδή όλες οι δαπάνες είναι σε αναμονή. Αφαιρέστε την αναμονή για να συνεχίσετε.',
+            pendingStatementCardExpensesDescription: 'Περιμένετε να οριστικοποιηθούν οι εκκρεμείς συναλλαγές της κάρτας και μετά υποβάλετε ξανά την αναφορά.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Περιμένετε να οριστικοποιηθούν οι εκκρεμείς συναλλαγές της κάρτας και μετά επισημάνετε την αναφορά ως ολοκληρωμένη.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Ζητήστε από έναν διαχειριστή του χώρου εργασίας να διορθώσει τη σύνδεση της κάρτας, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν επισημάνετε την αναφορά ως ολοκληρωμένη.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Διορθώστε τη σύνδεση της κάρτας στις <a href="${companyCardsRoute}">Εταιρικές κάρτες</a>, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν επισημάνετε την αναφορά ως ολοκληρωμένη.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Ζητήστε από έναν διαχειριστή του χώρου εργασίας να διορθώσει τη σύνδεση της κάρτας, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν υποβάλετε ξανά την αναφορά.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Διορθώστε τη σύνδεση της κάρτας στις <a href="${companyCardsRoute}">Εταιρικές κάρτες</a>, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν υποβάλετε ξανά την αναφορά.`,
             heldCorporateCardExpensesDescription:
                 'Δεν μπορείτε να υποβάλετε αυτήν την αναφορά, επειδή οι δαπάνες εταιρικών καρτών της που είναι σε αναμονή δεν μπορούν να μετακινηθούν από αυτήν την κατάσταση κάρτας. Αφαιρέστε την αναμονή για να την υποβάλετε.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -5916,6 +5929,15 @@ ${amount} για ${merchant} - ${date}`,
                 'Είστε μέλος ενός χώρου εργασίας με ενεργοποιημένα ταξίδια, αλλά δεν είναι ο προεπιλεγμένος χώρος εργασίας σας. Για να κάνετε κράτηση, ενεργοποιήστε τα ταξίδια στον προεπιλεγμένο χώρο εργασίας σας ή αλλάξτε τον προεπιλεγμένο χώρο εργασίας σας σε έναν με ενεργοποιημένα ταξίδια.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `εγκρίθηκε ${bookingTitle}` : `ενέκρινε μια κράτηση`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `απορρίφθηκε ${bookingTitle}` : `απέρριψε μια κράτηση`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} εγκρίθηκε` : `Μια κράτηση εγκρίθηκε`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} απορρίφθηκε` : `Μια κράτηση απορρίφθηκε`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} εγκρίθηκε αυτόματα` : `Μια κράτηση εγκρίθηκε αυτόματα`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `Η κράτηση ${bookingTitle} ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως` : `Μια κράτηση ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως`,
+            },
             status: {outstanding: 'Εκκρεμές', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε', canceled: 'Ακυρώθηκε'},
             deadline: {
                 softApproval: (time: string) => `Αυτόματη έγκριση σε ${time}. Δυνατή η δωρεάν ακύρωση μέχρι τότε.`,
@@ -6489,9 +6511,6 @@ ${amount} για ${merchant} - ${date}`,
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο ${integrationName}, αν δεν υπάρχουν ήδη, και αυτόματη δημιουργία πελατών κατά την εξαγωγή τιμολογίων.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Δημιουργία προμηθευτών ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Να επιτρέπεται στους διαχειριστές χώρου εργασίας να δημιουργούν νέους προμηθευτές ${integrationName} από το Expensify. Θα τους συγχρονίσουμε αμέσως.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Κάθε φορά που μια αναφορά πληρώνεται μέσω Expensify ACH, η αντίστοιχη πληρωμή λογαριασμού θα δημιουργείται στον παρακάτω λογαριασμό ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `λογαριασμός πληρωμής λογαριασμών ${integrationName}`,
@@ -6958,6 +6977,7 @@ ${amount} για ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Εισαγάγετε εγγραφές εργαζομένων από το NetSuite και προσκαλέστε εργαζόμενους σε αυτόν τον χώρο εργασίας. Το NetSuite ορίζει τους εγκρίνοντές τους, οπότε οι ροές έγκρισής σας διαχειρίζονται στο NetSuite.',
                 autoCreateEntities: 'Αυτόματη δημιουργία υπαλλήλων/προμηθευτών',
+                autoCreateEntitiesDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο NetSuite, αν δεν υπάρχουν ήδη.',
                 enableCategories: 'Ενεργοποίηση νέων εισαγόμενων κατηγοριών',
                 customFormID: 'Προσαρμοσμένο αναγνωριστικό φόρμας',
                 customFormIDDescription:
@@ -9150,6 +9170,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             defaultAccount: 'Προεπιλεγμένος λογαριασμός',
             autoSync: 'Αυτόματος συγχρονισμός',
             autoSyncDescription: 'Συγχρονίστε αυτόματα το NetSuite και το Expensify, κάθε μέρα. Εξαγάγετε την οριστικοποιημένη αναφορά σε πραγματικό χρόνο',
+            createVendors: (integrationName: string) => `Δημιουργία προμηθευτών ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Να επιτρέπεται στους διαχειριστές χώρου εργασίας να δημιουργούν νέους προμηθευτές ${integrationName} από το Expensify. Θα τους συγχρονίσουμε αμέσως.`,
             reimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
             cardReconciliation: 'Συμφωνία κάρτας',
             reconciliationAccount: 'Λογαριασμός συμφιλίωσης',
@@ -9486,6 +9509,10 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             areYouSureDelete: () => ({
                 one: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή την τιμή;',
                 other: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτές τις χρεώσεις;',
+            }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Η διαγραφή αυτού του συντελεστή θα απενεργοποιήσει την αυτόματη ενημέρωση για κρατικούς συντελεστές. Είστε βέβαιοι;',
+                other: 'Η διαγραφή αυτών των συντελεστών θα απενεργοποιήσει την αυτόματη ενημέρωση για κρατικούς συντελεστές. Είστε βέβαιοι;',
             }),
             amountPerUnit: (unit: string) => `Ποσό ανά ${unit}`,
             startDate: 'Ημερομηνία έναρξης',
@@ -10790,6 +10817,7 @@ ${reportName}`,
                 findSuggestion: 'Βρείτε έναν κανόνα',
                 emptySuggestionsTitle: 'Δεν υπάρχουν διαθέσιμες προτάσεις',
                 emptySuggestionsSubtitle: 'Δοκιμάστε να γράψετε τον δικό σας κανόνα.',
+                noMatchingSuggestions: '<muted-text-label>Δεν βρήκαμε κανόνα που να ταιριάζει. <a>Δημιουργήστε τον δικό σας</a>.</muted-text-label>',
                 gotIt: 'Κατάλαβα',
                 unableToRemoveTitle: 'Δεν είναι δυνατή η αφαίρεση',
                 unableToRemovePrompt: (rulesRoute: string) =>
@@ -10803,6 +10831,7 @@ ${reportName}`,
                 unableToChangeRoleTitle: 'Αδυναμία αλλαγής ρόλου',
                 unableToChangeRolePrompt: (rulesRoute: string) =>
                     `Οι <a href="${rulesRoute}">κανόνες πράκτορα</a> που εφαρμόζει το RuleBot πρέπει πρώτα να αφαιρεθούν από τον χώρο εργασίας σας προτού μπορέσετε να αλλάξετε τον ρόλο αυτού του πράκτορα.`,
+                applyToExistingUnsubmittedExpenses: 'Εφαρμογή σε υφιστάμενες μη υποβληθείσες δαπάνες',
             },
             agentRulesEmptyState: {
                 title: 'Δεν προστέθηκαν κανόνες πράκτορα',
@@ -11194,6 +11223,8 @@ ${reportName}`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Τα έξοδα από την τσέπη θα εξαχθούν όταν πληρωθούν',
                 },
             },
+            autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο Zoho Books, αν δεν υπάρχουν ήδη.',
             syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
             syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH, θα δημιουργείται μια πληρωμή λογαριασμού σε αυτόν τον λογαριασμό.',
             billPaymentAccount: {
@@ -12335,6 +12366,7 @@ ${reportName}`,
             missingReceipt: 'Απουσιάζει η απόδειξη',
             audit: 'Έλεγχος',
             outOfPolicy: 'Εκτός πολιτικής',
+            missingCoding: 'Λείπει η κωδικοποίηση',
         },
         resultsAreLimited: 'Τα αποτελέσματα αναζήτησης είναι περιορισμένα.',
         viewResults: 'Προβολή αποτελεσμάτων',
@@ -12404,6 +12436,7 @@ ${reportName}`,
             staleResults: {title: 'Απαιτείται ανανέωση', subtitle: 'Αυτή η σελίδα είναι παρωχημένη, κάντε ανανέωση για να δείτε τα πιο πρόσφατα', buttonText: 'Ανανέωση'},
             emptyMissingReceiptResults: {title: 'Δεν λείπουν αποδείξεις', subtitle: 'Κάθε πρόχειρη και εκκρεμής δαπάνη κάρτας έχει απόδειξη.'},
             emptyOutOfPolicyResults: {title: 'Καμία δαπάνη εκτός πολιτικής', subtitle: 'Δεν εγκρίθηκαν δαπάνες με παραβίαση πολιτικής τις τελευταίες 30 ημέρες.'},
+            emptyMissingCodingResults: {title: 'Δεν λείπει κωδικοποίηση', subtitle: 'Κάθε μη αναφερόμενη, πρόχειρη και ανεξόφλητη δαπάνη έχει κατηγορία.'},
         },
         columns: 'Στήλες',
         editColumns: 'Επεξεργασία στηλών',
@@ -12635,6 +12668,13 @@ ${reportName}`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Άλλο',
             },
+            approvalChange: {
+                label: 'Αλλαγή έγκρισης',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Παράκαμψη',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Προσθήκη',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Επανανάθεση',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Καμία',
+            },
         },
         display: {
             label: 'Εμφάνιση',
@@ -12736,6 +12776,7 @@ ${reportName}`,
                 'Μία ή περισσότερες από τις επιλεγμένες αναφορές έχουν ήδη εξαχθεί σε μια λογιστική διασύνδεση. Η συγχώνευσή τους μπορεί να προκαλέσει διπλά δεδομένα αν εξαχθούν ξανά.',
             reportFieldsMismatch:
                 '<strong>Αυτές οι αναφορές έχουν διαφορετικές τιμές στα πεδία αναφοράς.</strong> Για να τις συγχωνεύσετε, κάντε πρώτα τα πεδία αναφοράς να ταιριάζουν σε κάθε αναφορά.',
+            tooManyReports: `Μπορείτε να συγχωνεύσετε έως και ${CONST.REPORT.MAX_REPORTS_TO_MERGE} αναφορές κάθε φορά. Παρακαλούμε επιλέξτε λιγότερες αναφορές.`,
             listPage: {noEligibleReportsFound: 'Δεν βρέθηκαν κατάλληλες αναφορές', noEligibleReportsFoundSubtitle: 'Δεν έχετε καμία αναφορά που να μπορεί να συγχωνευθεί.'},
         },
         goTo: ({destination}: {destination: string}) => `Μετάβαση στο ${destination}`,
@@ -14506,6 +14547,7 @@ ${reportName}`,
         members: {
             title: 'Μέλη',
             accountMergeRequestDenied: 'Η συγχώνευση λογαριασμού απορρίφθηκε.',
+            accountMergeRequestApproved: 'Η συγχώνευση λογαριασμού εγκρίθηκε.',
             findMember: 'Εύρεση μέλους',
             addMember: 'Προσθήκη μέλους',
             emptyMembers: {
@@ -14664,6 +14706,7 @@ ${reportName}`,
         companyPays: 'Η εταιρεία πληρώνει',
         employeePays: 'Ο εργαζόμενος πληρώνει',
         errorMessage: 'Δεν ήταν δυνατή η αλλαγή της προτίμησης χρέωσης μετατροπής νομίσματος. Παρακαλούμε δοκιμάστε ξανά ή επικοινωνήστε με την υποστήριξη.',
+        employeePaysDisabledDescription: 'Ο χώρος εργασίας πρέπει να πληρώνει χρεώσεις μετατροπής όσο ο τραπεζικός λογαριασμός χρησιμοποιεί διαφορετικό νόμισμα.',
     },
     bulkAction: {
         approvingTitle: 'Γίνεται έγκριση αναφορών...',
@@ -14728,7 +14771,6 @@ ${reportName}`,
         }),
         noReportsTitle: 'Δεν υπάρχουν αντιστοιχίες αναφορών',
         noReportsBody: 'Καμία από τις αναφορές που επιλέξατε δεν χρειαζόταν αυτή την ενέργεια.',
-        viewFailedReports: 'Προβολή αναφορών',
         viewUnreportedExpenses: 'Προβολή μη καταγεγραμμένων δαπανών',
         failedTitle: 'Κάτι πήγε στραβά',
         failedBody: 'Αυτή η ενέργεια δεν μπόρεσε να ξεκινήσει. Παρακαλούμε δοκιμάστε ξανά αργότερα.',

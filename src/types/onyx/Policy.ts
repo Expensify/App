@@ -901,7 +901,7 @@ type AccountTypeValues =
 /** NetSuite Financial account (bank account, debit card, etc) */
 type NetSuiteAccount = {
     /** GL code assigned to the financial account */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     'GL Code'?: string;
 
     /** Name of the account */
@@ -1176,6 +1176,9 @@ type NetSuiteConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether to automatically create employees and vendors upon export in NetSuite if they don't exist */
         autoCreateEntities: boolean;
 
+        /** Whether workspace admins can create new NetSuite vendors from Expensify */
+        canCreateVendors?: boolean;
+
         /** The account to run auto export */
         exporter?: string;
 
@@ -1448,6 +1451,9 @@ type SageIntacctConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Whether employees should be imported from Sage Intacct */
         importEmployees: boolean;
+
+        /** Whether workspace admins can create Sage Intacct vendors from Expensify */
+        canCreateVendors?: boolean;
 
         approvalMode: ValueOf<typeof CONST.SAGE_INTACCT.APPROVAL_MODE.APPROVAL_MANUAL> | null;
 
@@ -3090,6 +3096,9 @@ type ZohoBooksExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether reimbursable exports auto-create missing employee vendors. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -4462,7 +4471,7 @@ type ExpenseRule = {
     /** Object containing information about the tax field id and its external identifier */
     tax: {
         /** Object wrapping the external tax id */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         field_id_TAX: {
             /** The external id of the tax field. */
             externalID: string;
@@ -4490,7 +4499,7 @@ type CodingRuleFilter = {
 /** Tax configuration for coding rule */
 type CodingRuleTax = {
     /** Object wrapping the tax field - field_id_TAX matches the backend API format */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     field_id_TAX: {
         /** The external ID of the tax rate */
         externalID: string;

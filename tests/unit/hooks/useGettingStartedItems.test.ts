@@ -1,7 +1,6 @@
-/* eslint-disable @typescript-eslint/naming-convention -- test fixtures use backend-shaped object keys that don't follow camelCase: email addresses for PolicyEmployeeList entries and human-readable names / 'GL Code' for PolicyCategories */
+/* eslint-disable hosted/naming-convention -- test fixtures use backend-shaped object keys that don't follow camelCase: email addresses for PolicyEmployeeList entries and human-readable names / 'GL Code' for PolicyCategories */
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
-import DateUtils from '@libs/DateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import useGettingStartedItems from '@pages/home/GettingStartedSection/hooks/useGettingStartedItems';
@@ -308,19 +307,19 @@ describe('useGettingStartedItems', () => {
             expect(result.current.shouldShowSection).toBe(true);
         });
 
-        it('should be visible when the trial has just started and the device clock is behind', async () => {
-            // Given a new workspace whose trial start, stamped by the server, is a minute ahead of the device clock
+        it('should be hidden when NVP_FIRST_DAY_FREE_TRIAL is in the future (pre-trial)', async () => {
+            const tenDaysFromNow = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().split('T').at(0) ?? '';
+            const fortyDaysFromNow = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000).toISOString().split('T').at(0) ?? '';
             await setupManageTeamScenario({
                 accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
-                firstDayTrial: DateUtils.getDBTime(Date.now() + CONST.DATE.SECONDS_PER_MINUTE * CONST.MILLISECONDS_PER_SECOND),
+                firstDayTrial: tenDaysFromNow,
+                lastDayTrial: fortyDaysFromNow,
             });
 
-            // When Home renders
             const {result} = renderHook(() => useGettingStartedItems());
             await waitForBatchedUpdates();
 
-            // Then the section shows right away, because Home doesn't render again when the device clock reaches the start
-            expect(result.current.shouldShowSection).toBe(true);
+            expect(result.current.shouldShowSection).toBe(false);
         });
 
         it('should be hidden when NVP_FIRST_DAY_FREE_TRIAL is not set (not a new sign-up)', async () => {
