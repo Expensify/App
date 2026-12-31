@@ -37,9 +37,10 @@ import type {BulkPaySelectionData, SearchQueryJSON, SelectedTransactions} from '
 
 import BulkDuplicateHandler from './BulkDuplicateHandler';
 import BulkDuplicateReportHandler from './BulkDuplicateReportHandler';
+import useCountedExclusions from './hooks/useCountedExclusions';
 import useSharedGroupUnion, {getSharedGroupUnionCount, SHARED_GROUP_UNION_STATUS} from './hooks/useSharedGroupUnion';
 import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
-import {getCheckedGroupCount, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
+import {getCheckedGroupCount, mergeRowsIntoPartlyLoadedGroups} from './selectionBuilders';
 
 type SearchBulkActionsButtonProps = {
     queryJSON: SearchQueryJSON;
@@ -54,6 +55,7 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const {selectedTransactions, excludedTransactions = getEmptyObject<SelectedTransactions>(), selectedReports, areAllMatchingItemsSelected} = useSearchSelectionContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentSearchResults} = useSearchResultsContext();
+    const {countedExclusions, rowsCheckedInExcludedGroups} = useCountedExclusions();
     const kycWallRef = useContext(KYCWallContext);
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
@@ -104,6 +106,8 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
     const isExpenseReportType = isReportSearchType(queryJSON.type);
 
     const popoverUseScrollView = shouldPopoverUseScrollView(dropdownButtonsOptions);
+    // Groups that share an expense add up to more expenses than they hold, so their count is the server's answer for the groups' union, which the footer asks for.
+    const {sharedGroupUnion, excludedGroupUnion, answer: sharedGroupAnswer, status: sharedGroupUnionStatus} = useSharedGroupUnion();
     const getItemsCount = (transactionsToCount: typeof selectedTransactions, cashBackCount: number) => {
         if (isExpenseReportType) {
             const reportIDs = new Set(
@@ -123,10 +127,8 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
             return count + 1;
         }, 0);
     };
-    // Groups that share an expense add up to more expenses than they hold, so their count is the server's answer for the groups' union, which the footer asks for.
-    const {sharedGroupUnion, answer: sharedGroupAnswer, status: sharedGroupUnionStatus} = useSharedGroupUnion();
     // With no answer coming, the bar says how many groups are selected rather than a count it can't know.
-    const shouldShowSelectedGroupCount = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE;
+    const shouldShowSelectedGroupCount = !!sharedGroupUnion && sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.UNAVAILABLE;
     const isSharedGroupCountLoading = sharedGroupUnionStatus === SHARED_GROUP_UNION_STATUS.LOADING;
     const {selectedItemsCount, excludedItemsCount} = {
         selectedItemsCount:
@@ -134,7 +136,10 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
                 ? getSharedGroupUnionCount(sharedGroupAnswer.count, sharedGroupUnion)
                 : getItemsCount(mergeRowsIntoPartlyLoadedGroups(selectedTransactions, searchData, areAllMatchingItemsSelected), 1),
         // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
-        excludedItemsCount: getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0),
+        // Excluded groups that share expenses are counted by their union once the server answers it
+        excludedItemsCount:
+            (excludedGroupUnion && sharedGroupAnswer ? getSharedGroupUnionCount(sharedGroupAnswer.count, excludedGroupUnion) : getItemsCount(countedExclusions, 0)) -
+            getItemsCount(rowsCheckedInExcludedGroups, 0),
     };
 
     const payBulkSelectedItem = (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) =>

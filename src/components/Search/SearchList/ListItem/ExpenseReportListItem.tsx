@@ -122,6 +122,7 @@ function ExpenseReportListItemInner({
         groupKey: item.keyForList,
         groupTransactions: reportItem.transactions ?? [],
         groupCount: undefined,
+        violation: undefined,
     });
     const {translate, dateFnsLocale} = useLocalize();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();

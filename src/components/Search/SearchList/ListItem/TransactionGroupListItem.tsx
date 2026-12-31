@@ -4,7 +4,7 @@ import {PressableWithFeedback} from '@components/Pressable';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useSearchResultsContext} from '@components/Search/SearchContext';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
-import {resolveGroupCount} from '@components/Search/selectionBuilders';
+import {getGroupViolation, resolveGroupCount} from '@components/Search/selectionBuilders';
 import type {SearchGroupBy} from '@components/Search/types';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
@@ -163,6 +163,7 @@ function TransactionGroupListItemImpl({
         groupKey: groupItem.keyForList,
         groupTransactions: groupItem.transactions,
         groupCount: resolveGroupCount(groupItem),
+        violation: getGroupViolation(groupItem),
     });
 
     const transactionsWithoutPendingDelete = transactions.filter((transaction) => !isTransactionPendingDelete(transaction));

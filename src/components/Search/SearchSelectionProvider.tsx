@@ -150,7 +150,8 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                 excludedTransactions = {...prevState.excludedTransactions};
                 for (const [key, transaction] of Object.entries(prevState.selectedTransactions)) {
                     // A row re-checked inside a group excluded whole is already covered by the group's exclusion when it is unchecked again.
-                    const isCoveredByExcludedGroup = !!transaction.groupKey && isGroupEntry(transaction.groupKey) && Object.hasOwn(excludedTransactions, transaction.groupKey);
+                    const isCoveredByExcludedGroup =
+                        !options.doGroupsShareExpenses && !!transaction.groupKey && isGroupEntry(transaction.groupKey) && Object.hasOwn(excludedTransactions, transaction.groupKey);
                     if (!Object.hasOwn(selectedTransactions, key) && !isCoveredByExcludedGroup) {
                         excludedTransactions[key] = transaction;
                     }
@@ -158,6 +159,10 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                 // This runs before the loop below, so a commit that also selects the group again still un-excludes it.
                 for (const [key, transaction] of Object.entries(deselectedWithoutEntry)) {
                     excludedTransactions[key] = transaction;
+                    // Where groups share expenses, a row keeps its own exclusion, since another group listing it reads it from there.
+                    if (options.doGroupsShareExpenses) {
+                        continue;
+                    }
                     // An excluded group stands for every row in it, so a row keeping its own exclusion would be counted twice.
                     for (const [excludedKey, excludedTransaction] of Object.entries(excludedTransactions)) {
                         if (excludedTransaction.groupKey === key) {

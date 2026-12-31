@@ -41,6 +41,7 @@ const baseArgs: HookArgs = {
     groupKey: GROUP_KEY,
     groupTransactions: rows,
     groupCount: undefined,
+    violation: undefined,
 };
 
 const renderGroupChildren = (overrides: Partial<HookArgs> = {}) => renderHook(() => useGroupChildren({...baseArgs, ...overrides}));

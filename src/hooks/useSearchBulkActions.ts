@@ -115,6 +115,7 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getAllMatchingReportQuery, getFilterFromQuery, isDefaultExpensesQuery, queryHasViolationFilter, serializeQueryJSONForBackend, getValidGroupBy} from '@libs/SearchQueryUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
 import {
+    canGroupsShareExpenses,
     canChangeWorkspaceOfSearchReport,
     canDeleteAnyLoadedItem,
     canPolicyAdminChangeApprover,
@@ -3085,7 +3086,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     queueBulkExpenseAction(
                         CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD,
                         getAllMatchingExpenseActionQuery(queryJSON, excludedTransactions, currentSearchResults?.data, currentSearchKey),
-                        getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions),
+                        getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions, canGroupsShareExpenses(queryJSON?.groupBy), currentSearchResults?.data),
                     );
                     clearSelectedTransactions();
                     return;
@@ -3252,7 +3253,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 (isExpenseType || canQueueAllMatchingReportActions) &&
                 canQueueExpenseAction &&
                 queryJSON?.limit === undefined &&
-                isEmptyObject(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions));
+                isEmptyObject(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions, canGroupsShareExpenses(queryJSON?.groupBy), currentSearchResults?.data));
             // The backend only deletes what the user can delete, so one deletable loaded item is enough to offer it.
             const shouldShowDeleteOptionForAllMatchingItems =
                 canQueueDelete &&

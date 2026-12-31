@@ -18,7 +18,7 @@ import {queueBulkExpenseAction} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {getIOUActionsByTransactionID} from '@libs/ReportActionsUtils';
-import {getAllMatchingExpenseActionQuery} from '@libs/SearchUIUtils';
+import {canGroupsShareExpenses, getAllMatchingExpenseActionQuery} from '@libs/SearchUIUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import type {SearchReportActionsParamList} from '@navigation/types';
@@ -98,7 +98,7 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
             queueBulkExpenseAction(
                 CONST.SEARCH.BULK_ACTION_TYPES.HOLD,
                 getAllMatchingExpenseActionQuery(currentSearchQueryJSON, excludedTransactions, currentSearchResults?.data, currentSearchKey),
-                getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions),
+                getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions, canGroupsShareExpenses(currentSearchQueryJSON?.groupBy), currentSearchResults?.data),
                 comment,
             );
             clearSelectedTransactions();

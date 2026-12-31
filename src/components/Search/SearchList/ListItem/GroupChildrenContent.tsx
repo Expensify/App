@@ -1,4 +1,4 @@
-import {resolveGroupCount} from '@components/Search/selectionBuilders';
+import {getGroupViolation, resolveGroupCount} from '@components/Search/selectionBuilders';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
@@ -47,6 +47,7 @@ function GroupChildrenContent({
         groupKey: groupItem.groupKeyForList,
         groupTransactions: groupItem.transactions,
         groupCount: resolveGroupCount(groupItem),
+        violation: getGroupViolation(groupItem),
     });
 
     const isEmpty = transactions.length === 0;

@@ -496,6 +496,30 @@ describe('SearchBulkActionsButton with violation groups that share an expense', 
         mockSearchQueryJSON = undefined;
     });
 
+    it('takes an expense two excluded groups share off the Select all matching count once', () => {
+        // Given three matching expenses, and both violation groups, which share one of their two expenses, excluded
+        mockAreAllMatchingItemsSelected = true;
+        mockSelectedTransactions = {};
+        mockExcludedTransactions = {[missingCategoryKey]: makeTransaction(), [receiptRequiredKey]: makeTransaction()};
+        unionSearchData = {};
+        Object.assign(unionSearchData, {
+            [missingCategoryKey]: {violation: CONST.VIOLATIONS.MISSING_CATEGORY, count: 2, total: 400, currency: CONST.CURRENCY.USD},
+            [receiptRequiredKey]: {violation: CONST.VIOLATIONS.RECEIPT_REQUIRED, count: 1, total: 300, currency: CONST.CURRENCY.USD},
+        });
+        mockSearchData = unionSearchData;
+        const union = getSharedGroupUnion(violationQueryJSON, mockExcludedTransactions, unionSearchData, false);
+        if (!union) {
+            throw new Error('Expected a union for the excluded groups');
+        }
+
+        // When the server answers that the two groups hold two expenses between them
+        mockFooterConversion = {searchTotals: {[union.unionQueryJSON.hash]: {[CONST.CURRENCY.USD]: {count: 2, total: 400}}}};
+        renderButton();
+
+        // Then one expense is selected
+        expect(getBarProps().selectedCount).toBe(1);
+    });
+
     it('waits for the union of the groups rather than showing their counts added up, and leaves asking for it to the footer', () => {
         // Given both groups checked while collapsed, and no answer yet for their union
 
