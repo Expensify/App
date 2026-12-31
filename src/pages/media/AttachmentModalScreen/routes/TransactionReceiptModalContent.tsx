@@ -31,7 +31,7 @@ import {deleteDraftReceiptPage, replaceDraftReceiptPage} from '@libs/actions/IOU
 import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {showOriginalReceipt} from '@libs/actions/ReceiptTranslation';
 import {openReport} from '@libs/actions/Report';
-import {isDelegateSession, isExpiredSession} from '@libs/actions/Session';
+import {isDelegateSession} from '@libs/actions/Session';
 import cropOrRotateImageWithMaxSize from '@libs/cropOrRotateImage/cropOrRotateImageWithMaxSize';
 import ImageEditError from '@libs/cropOrRotateImage/ImageEditError';
 import type {Action, CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
@@ -47,6 +47,7 @@ import {addUpgradeFragment, removeUpgradeFragment} from '@libs/ReceiptStorage/re
 import {getReceiptPages, getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {resolveTransactionThreadReport, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {canEditFieldOfMoneyRequest, isMoneyRequestReport, isTrackExpenseReport} from '@libs/ReportUtils';
+import {isExpiredSession} from '@libs/SessionUtils';
 import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
 import type {ReceiptImageEditStep} from '@libs/telemetry/ReceiptObservability';
 import {logReceiptAdoptFailed, logReceiptImageEditFailed} from '@libs/telemetry/ReceiptObservability';

@@ -8,6 +8,7 @@ import useOnyx from './hooks/useOnyx';
 import {getHybridAppSettings} from './libs/actions/HybridApp';
 import {setupNewDotAfterTransitionFromOldDot} from './libs/actions/Session';
 import Log from './libs/Log';
+import {renewExpiredSession} from './libs/Middleware/Reauthentication';
 import {endSpan, startSpan} from './libs/telemetry/activeSpans';
 import {addBootsplashBreadcrumb} from './libs/telemetry/bootsplashTelemetry';
 import {scheduleInitialDatabaseSizeMeasurement} from './libs/telemetry/databaseSizeTracker';
@@ -28,6 +29,7 @@ function HybridAppHandler() {
         const loggedOutFromOldDot = !!hybridAppSettings.hybridApp.loggedOutFromOldDot;
 
         setupNewDotAfterTransitionFromOldDot(hybridAppSettings, tryNewDot, credentials, session).then(() => {
+            renewExpiredSession();
             if (loggedOutFromOldDot) {
                 endSpan(CONST.TELEMETRY.SPAN_APP_STARTUP);
                 endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);

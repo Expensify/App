@@ -2,13 +2,14 @@ import {reconnect} from '@libs/actions/Reconnect';
 import redirectToSignIn from '@libs/actions/SignInRedirect';
 import HttpsError from '@libs/Errors/HttpsError';
 import Log from '@libs/Log';
+import canRenewExpiredSession from '@libs/Network/canRenewExpiredSession';
 import {replay as replayMainQueue} from '@libs/Network/MainQueue';
-import {getAuthToken, getAuthTokenType, isAuthenticating as isAuthenticatingNetworkStore, setIsAuthenticating} from '@libs/Network/NetworkStore';
+import {getAuthToken, getAuthTokenType, hasReadRequiredDataFromStorage, isAuthenticating as isAuthenticatingNetworkStore, setIsAuthenticating} from '@libs/Network/NetworkStore';
 import type {RequestError} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticateLibs, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import type {ReauthenticationResult} from '@libs/Reauthentication';
-import {getSentRequestState, resendFromMiddleware} from '@libs/Request';
+import {getSentRequestState, resendFromMiddleware, shouldReauthenticate} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
@@ -58,6 +59,23 @@ function reauthenticate(commandName?: string): Promise<ReauthenticationResult> {
         });
 
     return isAuthenticating;
+}
+
+/**
+ * Gets a new authToken when the session is too old, so the requests that follow don't have to wait for all of it.
+ */
+async function renewExpiredSession(): Promise<void> {
+    await hasReadRequiredDataFromStorage();
+    if (!canRenewExpiredSession()) {
+        return;
+    }
+
+    try {
+        await reauthenticate('renewExpiredSession');
+    } catch (error) {
+        // The next request reauthenticates again
+        Log.info('[Reauthenticate] Could not renew the expired session', false, {error: error instanceof Error ? error.message : String(error)});
+    }
 }
 
 function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: string): Promise<ReauthenticationResult> {
@@ -219,17 +237,8 @@ function handleExpiredSession<TKey extends OnyxKey>(
         throw new Error('Unable to reauthenticate because we are offline');
     }
 
-    // There are some API requests that should not be retried when there is an auth failure like
-    // creating and deleting logins. In those cases, they should handle the original response instead
-    // of the new response created by handleExpiredAuthToken.
-    const shouldRetry = request?.data?.shouldRetry;
     const apiRequestType = request?.data?.apiRequestType;
-
-    // For the SignInWithShortLivedAuthToken command, if the short token expires, the server returns a 407 error,
-    // and credentials are still empty at this time, which causes reauthenticate to throw an error (requireParameters),
-    // and the subsequent SaveResponseInOnyx also cannot be executed, so we need this parameter to skip the reauthentication logic.
-    const skipReauthentication = request?.data?.skipReauthentication;
-    if ((!shouldRetry && !apiRequestType) || skipReauthentication) {
+    if (!shouldReauthenticate(request)) {
         if (isFromSequentialQueue) {
             return Promise.resolve(data);
         }
@@ -372,4 +381,4 @@ const Reauthentication: Middleware = (response, request, isFromSequentialQueue) 
 };
 
 export default Reauthentication;
-export {resetReauthentication};
+export {renewExpiredSession, resetReauthentication};

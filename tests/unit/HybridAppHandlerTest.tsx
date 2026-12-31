@@ -1,5 +1,8 @@
 import {render, waitFor} from '@testing-library/react-native';
 
+import {setupNewDotAfterTransitionFromOldDot} from '@libs/actions/Session';
+import {renewExpiredSession} from '@libs/Middleware/Reauthentication';
+
 import CONST from '@src/CONST';
 import HybridAppHandler from '@src/HybridAppHandler';
 import type HybridAppSettings from '@src/libs/actions/HybridApp/types';
@@ -21,6 +24,9 @@ jest.mock('@libs/actions/Session', () => ({
 jest.mock('@libs/Log', () => ({
     __esModule: true,
     default: {info: jest.fn()},
+}));
+jest.mock('@libs/Middleware/Reauthentication', () => ({
+    renewExpiredSession: jest.fn(),
 }));
 jest.mock('@libs/telemetry/activeSpans', () => ({
     endSpan: jest.fn(),
@@ -66,5 +72,26 @@ describe('HybridAppHandler', () => {
         await waitFor(() => expect(mockUseOnyx).toHaveBeenCalledTimes(6));
         expect(mockGetHybridAppSettings).toHaveBeenCalledTimes(1);
         expect(mockSetSplashScreenState).not.toHaveBeenCalledWith(CONST.BOOT_SPLASH_STATE.HIDDEN);
+    });
+
+    it('renews an expired session only after the transition from OldDot is set up', async () => {
+        // Given a launch whose transition from OldDot is still being set up
+        let finishSetup: () => void = () => {};
+        jest.mocked(setupNewDotAfterTransitionFromOldDot).mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    finishSetup = resolve;
+                }),
+        );
+        mockGetHybridAppSettings.mockResolvedValueOnce({hybridApp: {}});
+        render(<HybridAppHandler />);
+        await waitFor(() => expect(setupNewDotAfterTransitionFromOldDot).toHaveBeenCalledTimes(1));
+        expect(renewExpiredSession).not.toHaveBeenCalled();
+
+        // When the setup is done
+        finishSetup();
+
+        // Then the session is renewed, because a new authToken from before that would never reach OldDot
+        await waitFor(() => expect(renewExpiredSession).toHaveBeenCalledTimes(1));
     });
 });

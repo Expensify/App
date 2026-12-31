@@ -30,6 +30,7 @@ import {initReconnect} from './libs/actions/Reconnect';
 import * as ActiveClientManager from './libs/ActiveClientManager';
 import {isSafari} from './libs/Browser';
 import Log from './libs/Log';
+import {renewExpiredSession} from './libs/Middleware/Reauthentication';
 import migrateOnyx from './libs/migrateOnyx';
 // This lib needs to be imported for its module-level NetInfo and Onyx subscriptions
 import './libs/NetworkState';
@@ -177,6 +178,8 @@ function Expensify() {
             return;
         }
 
+        renewExpiredSession();
+
         // Delay client init to avoid issues with delayed Onyx events on iOS. All iOS browsers use WebKit, which suspends events in background tabs.
         // Events are flushed only when the tab becomes active again causing issues with client initialization.
         // See: https://stackoverflow.com/questions/54095584/page-becomes-inactive-when-switching-tabs-on-ios
@@ -202,6 +205,11 @@ function Expensify() {
     // Log the platform and config to debug .env issues
     useEffect(() => {
         Log.info('App launched', false, {Platform, CONFIG});
+
+        // HybridAppHandler does this on HybridApp, because OldDot only gets the new authToken once its transition is set up
+        if (!CONFIG.IS_HYBRID_APP) {
+            renewExpiredSession();
+        }
     }, []);
 
     useEffect(() => {

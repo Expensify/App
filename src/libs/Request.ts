@@ -12,8 +12,10 @@ import {getCurrentActiveServerState} from './ApiUtils';
 import isStartupNetworkRequest from './AppStartupNetworkRequest';
 import HttpUtils from './HttpUtils';
 import Log from './Log';
+import canRenewExpiredSession from './Network/canRenewExpiredSession';
 import enhanceParameters from './Network/enhanceParameters';
 import {getAuthTokenType, hasReadRequiredDataFromStorage} from './Network/NetworkStore';
+import PrefetchQueries from './Prefetch/PrefetchQueries';
 import {cancelSpan, endSpanWithAttributes} from './telemetry/activeSpans';
 import {endOperation, startOperation} from './telemetry/frameDrops/frameDropTimeline';
 import getRequestPhaseSpanNames, {getNextRequestPhaseAttempt, getRequestPhaseApplyAttributes} from './telemetry/measuredRequestPhaseCommands';
@@ -38,6 +40,14 @@ function getSentRequestState(request: WeakKey): SentRequestState | undefined {
     return sentRequestStateByRequest.get(request);
 }
 
+/**
+ * Some API requests should not be retried when there is an auth failure, like creating and deleting logins. They handle the original response instead.
+ * SignInWithShortLivedAuthToken and the other sign-in requests set skipReauthentication, because there are no credentials to reauthenticate with yet.
+ */
+function shouldReauthenticate<TKey extends OnyxKey>(request: Request<TKey>): boolean {
+    return (!!request.data?.shouldRetry || !!request.data?.apiRequestType) && !request.data?.skipReauthentication;
+}
+
 function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response<TKey> | void> {
     return hasReadRequiredDataFromStorage().then((): Promise<Response<TKey> | void> => {
         // Add the session only once storage has it, otherwise the first request of a launch goes without one
@@ -47,6 +57,11 @@ function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response
             authTokenType: getAuthTokenType(),
             server: getCurrentActiveServerState().activeServer,
         });
+
+        // The server would answer with a 407, so reauthenticate without waiting for it. Prefetched commands get a new authToken natively, so their answer may already be here.
+        if (canRenewExpiredSession() && shouldReauthenticate(request) && !request.data?.authToken && !PrefetchQueries.has(request.command)) {
+            return Promise.resolve({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+        }
         return HttpUtils.xhr(request.command, finalParameters, request.type, request.shouldUseSecure, request.initiatedOffline);
     });
 }
@@ -164,5 +179,5 @@ function clearMiddlewares() {
     middlewares = [];
 }
 
-export {clearMiddlewares, processWithMiddleware, resendFromMiddleware, addMiddleware, getSentRequestState};
+export {clearMiddlewares, processWithMiddleware, resendFromMiddleware, addMiddleware, getSentRequestState, shouldReauthenticate};
 export type {Middleware};
