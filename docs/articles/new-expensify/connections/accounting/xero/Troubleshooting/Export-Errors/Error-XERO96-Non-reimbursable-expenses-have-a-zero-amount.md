@@ -1,7 +1,7 @@
 ---
 title: Error XERO96 - Non-reimbursable expenses have a zero amount
 description: Resolve the error "Xero doesn't accept non-reimbursable expenses with a zero amount" by updating the amount of each listed expense and exporting the report again.
-keywords: XERO96, Xero zero amount, non-reimbursable expense zero amount, UnitAmount must not be equal to zero, Expensify Xero export error, Workspace Admin
+keywords: XERO96, Xero zero amount, non-reimbursable expense zero amount, UnitAmount must not be equal to zero, Expensify Xero export error, workspace admin
 internalScope: Audience is Workspace Admins using the Xero integration in New Expensify. Covers resolving the XERO96 export error related to non-reimbursable expenses with a zero amount. Does not cover authentication or chart of accounts configuration issues.
 ---
 
@@ -17,7 +17,7 @@ Xero does not accept bank transactions with a zero amount.
 
 ---
 
-## Why the XERO96 Export Error Happens in Xero
+## Why the XERO96 export error happens in Xero
 
 The XERO96 error typically occurs when:
 
@@ -31,23 +31,23 @@ This is an expense amount issue, not a connection issue.
 
 ---
 
-# How to Fix the XERO96 Export Error
+## How to fix the XERO96 export error
 
 Follow the steps below to update the amounts and retry the export.
 
 ---
 
-## Update the Amount of Each Expense
+## How to update the amount of each expense
 
 1. Open the report that failed to export.
-2. If the report is approved, click **More**, then click **Unapprove**.
+2. If the report is approved, select **More**, then select **Unapprove**.
 3. Open each expense listed in the error.
-4. Click **Amount**, enter the correct amount using the attached receipt if there is one, then click **Save**.
-5. Click **Approve**.
+4. Select **Amount**, enter the correct amount using the attached receipt if there is one, then select **Save**.
+5. Select **Approve**.
 
 ---
 
-## Retry the Export
+## How to retry the export
 
 1. Open the report.
 2. Retry exporting to Xero.
@@ -58,10 +58,10 @@ If every expense has an amount, the export should complete successfully. If **Au
 
 # FAQ
 
-## Will Exporting the Report Again Create Duplicates in Xero?
+## Will exporting the report again create duplicates in Xero?
 
 No. The XERO96 error stops the export before anything is sent to Xero, so exporting the report again does not create duplicate bills or bank transactions.
 
-## Does This Error Affect Reimbursable Expenses?
+## Does this error affect reimbursable expenses?
 
 Only non-reimbursable expenses with a zero amount cause this error. However, the whole report is held back, so reimbursable expenses on the same report are not exported until the amounts are updated.
