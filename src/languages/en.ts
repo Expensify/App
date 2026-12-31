@@ -10009,8 +10009,7 @@ const translations = {
             autoSync: 'Auto-sync',
             autoSyncDescription: 'Sync NetSuite and Expensify automatically, every day. Export finalized report in realtime',
             createVendors: (integrationName: string) => `Create ${integrationName} vendors`,
-            createVendorsDescription: (integrationName: string) =>
-                `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
+            createVendorsDescription: (integrationName: string) => `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
             reimbursedReports: 'Sync reimbursed reports',
             cardReconciliation: 'Card reconciliation',
             reconciliationAccount: 'Reconciliation account',

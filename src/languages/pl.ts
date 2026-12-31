@@ -6471,9 +6471,6 @@ ${amount} dla ${merchant} - ${date}`,
                 createEntities: 'Automatycznie twórz jednostki',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatycznie twórz rekordy dostawców pracowników w ${integrationName}, jeśli jeszcze nie istnieją, oraz automatycznie twórz klientów podczas eksportowania faktur.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Utwórz dostawców ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Pozwól administratorom przestrzeni roboczej tworzyć w Expensify nowych dostawców ${integrationName}. Od razu je zsynchronizujemy.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Za każdym razem, gdy raport zostanie opłacony za pomocą Expensify ACH, odpowiednia płatność rachunku zostanie utworzona na poniższym koncie ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Konto płatności rachunków ${integrationName}`,
@@ -6918,6 +6915,7 @@ ${amount} dla ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Zaimportuj rekordy pracowników NetSuite i zaproś pracowników do tego obszaru roboczego. NetSuite ustala ich osoby zatwierdzające, więc Twoje przepływy akceptacji są zarządzane w NetSuite.',
                 autoCreateEntities: 'Automatycznie twórz pracowników/dostawców',
+                autoCreateEntitiesDescription: 'Automatycznie twórz rekordy dostawców pracowników w NetSuite, jeśli jeszcze nie istnieją.',
                 enableCategories: 'Włącz nowo zaimportowane kategorie',
                 customFormID: 'Niestandardowy identyfikator formularza',
                 customFormIDDescription:
@@ -9072,6 +9070,9 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             defaultAccount: 'Domyślne konto',
             autoSync: 'Automatyczna synchronizacja',
             autoSyncDescription: 'Synchronizuj NetSuite i Expensify automatycznie, każdego dnia. Eksportuj sfinalizowany raport w czasie rzeczywistym',
+            createVendors: (integrationName: string) => `Utwórz dostawców ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Pozwól administratorom przestrzeni roboczej tworzyć w Expensify nowych dostawców ${integrationName}. Od razu je zsynchronizujemy.`,
             reimbursedReports: 'Synchronizuj rozliczone raporty',
             cardReconciliation: 'Uzgadnianie karty',
             reconciliationAccount: 'Konto rozliczeniowe',

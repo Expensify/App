@@ -6377,9 +6377,6 @@ ${amount} voor ${merchant} - ${date}`,
                 createEntities: 'Entiteiten automatisch aanmaken',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Maak automatisch leveranciersgegevens van werknemers aan in ${integrationName} als ze nog niet bestaan, en maak automatisch klanten aan bij het exporteren van facturen.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName}-leveranciers aanmaken`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Sta werkruimtebeheerders toe om nieuwe ${integrationName}-leveranciers aan te maken vanuit Expensify. We synchroniseren ze meteen.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Elke keer dat een rapport wordt betaald via Expensify ACH, wordt de bijbehorende rekeningbetaling aangemaakt in de onderstaande ${integrationName}-account.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-betaalrekening voor rekeningen`,
@@ -6827,6 +6824,7 @@ ${amount} voor ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Import NetSuite-medewerkersrecords en nodig werknemers uit naar deze werkruimte. NetSuite stelt hun goedkeurders in, dus uw goedkeuringsworkflows worden in NetSuite beheerd.',
                 autoCreateEntities: 'Medewerkers/leveranciers automatisch aanmaken',
+                autoCreateEntitiesDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in NetSuite als ze nog niet bestaan.',
                 enableCategories: 'Nieuw geïmporteerde categorieën inschakelen',
                 customFormID: 'Aangepaste formulier-ID',
                 customFormIDDescription:
@@ -8979,6 +8977,9 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             defaultAccount: 'Standaardrekening',
             autoSync: 'Automatisch synchroniseren',
             autoSyncDescription: 'Synchroniseer NetSuite en Expensify automatisch, elke dag. Exporteer een afgerond rapport in realtime',
+            createVendors: (integrationName: string) => `${integrationName}-leveranciers aanmaken`,
+            createVendorsDescription: (integrationName: string) =>
+                `Sta werkruimtebeheerders toe om nieuwe ${integrationName}-leveranciers aan te maken vanuit Expensify. We synchroniseren ze meteen.`,
             reimbursedReports: 'Geverifieerde rapporten synchroniseren',
             cardReconciliation: 'Kaartafstemming',
             reconciliationAccount: 'Rekening voor afstemming',
