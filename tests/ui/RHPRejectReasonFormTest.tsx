@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import ComposeProviders from '@components/ComposeProviders';
@@ -20,7 +20,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {Report} from '@src/types/onyx';
 
-import type {TextStyle} from 'react-native';
+import type {StyleProp, TextStyle} from 'react-native';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -70,11 +70,19 @@ async function pressRejectReport() {
     await waitForBatchedUpdatesWithAct();
 }
 
+function isTextStyleProp(value: unknown): value is StyleProp<TextStyle> {
+    return typeof value === 'object';
+}
+
 /** Gives the auto-grow container a slot of this height, as a layout pass does on a device, and returns the height the real input takes from it. */
 function layoutSlotAndGetInputHeight(slotHeight: number) {
-    const slot = screen.UNSAFE_getByType(AutoGrowHeightInputContainer).findByType(ScrollView);
+    const slot = within(screen.UNSAFE_getByType(AutoGrowHeightInputContainer)).UNSAFE_getByType(ScrollView);
     fireEvent(slot, 'layout', {nativeEvent: {layout: {width: 300, height: slotHeight}}});
-    return Number(StyleSheet.flatten<TextStyle>(getReasonInput().props.style).height);
+    const style: unknown = getReasonInput().props.style;
+    if (!isTextStyleProp(style)) {
+        throw new Error('The reason input has no style');
+    }
+    return Number(StyleSheet.flatten(style)?.height);
 }
 
 describe('Reject report reason with the real form', () => {
