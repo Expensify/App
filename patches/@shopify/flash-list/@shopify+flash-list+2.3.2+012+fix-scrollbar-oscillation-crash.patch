@@ -42,7 +42,7 @@ index 12375d9..bfc3ee2 100644
          if (oldBoundedSize !== this.boundedSize ||
              prevHorizontal !== this.horizontal) {
              if (this.layouts.length > 0) {
-@@ -35,6 +52,81 @@ export class RVLinearLayoutManagerImpl extends RVLayoutManager {
+@@ -35,6 +52,83 @@ export class RVLinearLayoutManagerImpl extends RVLayoutManager {
              }
          }
      }
@@ -91,7 +91,9 @@ index 12375d9..bfc3ee2 100644
 +            this.recentBoundedSizes = undefined;
 +        }
 +        const history = ((_a = this.recentBoundedSizes) !== null && _a !== void 0 ? _a : (this.recentBoundedSizes = []));
-+        history.push(size);
++        if (history[history.length - 1] !== size) {
++            history.push(size);
++        }
 +        if (history.length > BOUNDED_SIZE_HISTORY_LENGTH) {
 +            history.shift();
 +        }

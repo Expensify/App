@@ -1,0 +1,226 @@
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/RecyclerView.js
+@@ -21,6 +21,7 @@
+ import { ScrollAnchor } from "./components/ScrollAnchor";
+ import { useRecyclerViewController } from "./hooks/useRecyclerViewController";
+ import { RenderTimeTracker } from "./helpers/RenderTimeTracker";
++import { LayoutPassGuard } from "./helpers/LayoutPassGuard";
+ /**
+  * Main RecyclerView component that handles list rendering, scrolling, and item recycling.
+  * @template T - The type of items in the list
+@@ -30,6 +31,7 @@
+     // Destructure props and initialize refs
+     const { horizontal, renderItem, data, extraData, onLoad, CellRendererComponent, overrideProps, refreshing, onRefresh, progressViewOffset, ListEmptyComponent, ListHeaderComponent, ListHeaderComponentStyle, ListFooterComponent, ListFooterComponentStyle, ItemSeparatorComponent, renderScrollComponent, style, stickyHeaderIndices, maintainVisibleContentPosition, onCommitLayoutEffect, onChangeStickyIndex, stickyHeaderConfig, inverted, overrideWindowSize, ...rest } = props;
+     const [renderTimeTracker] = useState(() => new RenderTimeTracker());
++    const [layoutPassGuard] = useState(() => new LayoutPassGuard());
+     renderTimeTracker.startTracking();
+     // Sticky header config
+     const stickyHeaderOffset = (_a = stickyHeaderConfig === null || stickyHeaderConfig === void 0 ? void 0 : stickyHeaderConfig.offset) !== null && _a !== void 0 ? _a : 0;
+@@ -191,7 +193,9 @@
+             // }
+             return { index, dimensions: layout };
+         });
+-        const hasExceededMaxRendersWithoutCommit = renderTimeTracker.hasExceededMaxRendersWithoutCommit();
++        layoutPassGuard.countPass(recyclerViewManager.getRenderStack().size, data);
++        const hasExceededMaxRendersWithoutCommit = !layoutPassGuard.canMeasureAgain() ||
++            renderTimeTracker.hasExceededMaxRendersWithoutCommit();
+         if (hasExceededMaxRendersWithoutCommit) {
+             console.warn(WarningMessages.exceededMaxRendersWithoutCommit);
+         }
+@@ -209,7 +213,7 @@
+                 setRenderId((prev) => prev + 1);
+             }
+         }
+-        else {
++        else if (layoutPassGuard.canCommit()) {
+             (_b = viewHolderCollectionRef.current) === null || _b === void 0 ? void 0 : _b.commitLayout();
+             applyOffsetCorrection();
+         }
+@@ -292,7 +296,9 @@
+     const recyclerViewContext = useMemo(() => {
+         return {
+             layout: () => {
+-                setLayoutTreeId((prev) => prev + 1);
++                if (layoutPassGuard.canMeasureAgain()) {
++                    setLayoutTreeId((prev) => prev + 1);
++                }
+             },
+             getRef: () => {
+                 if (recyclerViewManager.isDisposed) {
+@@ -327,6 +333,7 @@
+         pendingChildIds,
+         recyclerViewManager.isDisposed,
+         setLayoutTreeId,
++        layoutPassGuard,
+     ]);
+     /**
+      * Validates that item dimensions match the expected layout
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/helpers/LayoutPassGuard.d.ts b/node_modules/@shopify/flash-list/dist/recyclerview/helpers/LayoutPassGuard.d.ts
+new file mode 100644
+--- /dev/null
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/helpers/LayoutPassGuard.d.ts
+@@ -0,0 +1,11 @@
++export declare class LayoutPassGuard {
++    static readonly maxStalledPasses = 10;
++    private stalledPasses;
++    private mostRendered;
++    private isResetScheduled;
++    private data;
++    countPass(renderedCount: number, data: unknown): void;
++    private resetWhenIdle;
++    canMeasureAgain(): boolean;
++    canCommit(): boolean;
++}
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/helpers/LayoutPassGuard.js b/node_modules/@shopify/flash-list/dist/recyclerview/helpers/LayoutPassGuard.js
+new file mode 100644
+--- /dev/null
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/helpers/LayoutPassGuard.js
+@@ -0,0 +1,41 @@
++/**
++ * Healthy progressive drawing can take many passes, so only passes that add no
++ * rows count toward React's nested-update limit. Effects flush within that chain;
++ * a promise microtask resets the budget only after it yields, even with fake timers.
++ */
++export class LayoutPassGuard {
++    constructor() {
++        this.stalledPasses = 0;
++        this.mostRendered = 0;
++        this.isResetScheduled = false;
++    }
++    countPass(renderedCount, data) {
++        if (!this.isResetScheduled) {
++            this.isResetScheduled = true;
++            this.resetWhenIdle();
++        }
++        if (data !== this.data || renderedCount > this.mostRendered) {
++            this.data = data;
++            this.mostRendered = renderedCount;
++            this.stalledPasses = 0;
++        }
++        else {
++            this.stalledPasses++;
++        }
++    }
++    async resetWhenIdle() {
++        await Promise.resolve();
++        this.stalledPasses = 0;
++        this.mostRendered = 0;
++        this.isResetScheduled = false;
++    }
++    canMeasureAgain() {
++        return this.stalledPasses <= LayoutPassGuard.maxStalledPasses;
++    }
++    // One pass beyond the limit still commits, so the list is shown.
++    canCommit() {
++        return this.stalledPasses <= LayoutPassGuard.maxStalledPasses + 1;
++    }
++}
++// A pass can cost two React commits and React allows 50 nested updates.
++LayoutPassGuard.maxStalledPasses = 10;
+diff --git a/node_modules/@shopify/flash-list/src/recyclerview/RecyclerView.tsx b/node_modules/@shopify/flash-list/src/recyclerview/RecyclerView.tsx
+--- a/node_modules/@shopify/flash-list/src/recyclerview/RecyclerView.tsx
++++ b/node_modules/@shopify/flash-list/src/recyclerview/RecyclerView.tsx
+@@ -56,6 +56,7 @@
+ import { ScrollAnchor, ScrollAnchorRef } from "./components/ScrollAnchor";
+ import { useRecyclerViewController } from "./hooks/useRecyclerViewController";
+ import { RenderTimeTracker } from "./helpers/RenderTimeTracker";
++import { LayoutPassGuard } from "./helpers/LayoutPassGuard";
+ 
+ /**
+  * Main RecyclerView component that handles list rendering, scrolling, and item recycling.
+@@ -96,6 +97,7 @@
+   } = props;
+ 
+   const [renderTimeTracker] = useState(() => new RenderTimeTracker());
++  const [layoutPassGuard] = useState(() => new LayoutPassGuard());
+ 
+   renderTimeTracker.startTracking();
+ 
+@@ -316,7 +318,9 @@
+       return { index, dimensions: layout };
+     });
+ 
++    layoutPassGuard.countPass(recyclerViewManager.getRenderStack().size, data);
+     const hasExceededMaxRendersWithoutCommit =
++      !layoutPassGuard.canMeasureAgain() ||
+       renderTimeTracker.hasExceededMaxRendersWithoutCommit();
+ 
+     if (hasExceededMaxRendersWithoutCommit) {
+@@ -338,7 +342,7 @@
+         // Trigger re-render if layout modifications were made
+         setRenderId((prev) => prev + 1);
+       }
+-    } else {
++    } else if (layoutPassGuard.canCommit()) {
+       viewHolderCollectionRef.current?.commitLayout();
+       applyOffsetCorrection();
+     }
+@@ -434,7 +438,9 @@
+   const recyclerViewContext: RecyclerViewContext<T> = useMemo(() => {
+     return {
+       layout: () => {
+-        setLayoutTreeId((prev) => prev + 1);
++        if (layoutPassGuard.canMeasureAgain()) {
++          setLayoutTreeId((prev) => prev + 1);
++        }
+       },
+       getRef: () => {
+         if (recyclerViewManager.isDisposed) {
+@@ -467,6 +473,7 @@
+     pendingChildIds,
+     recyclerViewManager.isDisposed,
+     setLayoutTreeId,
++    layoutPassGuard,
+   ]);
+ 
+   /**
+diff --git a/node_modules/@shopify/flash-list/src/recyclerview/helpers/LayoutPassGuard.ts b/node_modules/@shopify/flash-list/src/recyclerview/helpers/LayoutPassGuard.ts
+new file mode 100644
+--- /dev/null
++++ b/node_modules/@shopify/flash-list/src/recyclerview/helpers/LayoutPassGuard.ts
+@@ -0,0 +1,44 @@
++/**
++ * Healthy progressive drawing can take many passes, so only passes that add no
++ * rows count toward React's nested-update limit. Effects flush within that chain;
++ * a promise microtask resets the budget only after it yields, even with fake timers.
++ */
++export class LayoutPassGuard {
++  // A pass can cost two React commits and React allows 50 nested updates.
++  static readonly maxStalledPasses = 10;
++
++  private stalledPasses = 0;
++  private mostRendered = 0;
++  private isResetScheduled = false;
++  private data: unknown;
++
++  countPass(renderedCount: number, data: unknown) {
++    if (!this.isResetScheduled) {
++      this.isResetScheduled = true;
++      this.resetWhenIdle();
++    }
++    if (data !== this.data || renderedCount > this.mostRendered) {
++      this.data = data;
++      this.mostRendered = renderedCount;
++      this.stalledPasses = 0;
++    } else {
++      this.stalledPasses++;
++    }
++  }
++
++  private async resetWhenIdle() {
++    await Promise.resolve();
++    this.stalledPasses = 0;
++    this.mostRendered = 0;
++    this.isResetScheduled = false;
++  }
++
++  canMeasureAgain() {
++    return this.stalledPasses <= LayoutPassGuard.maxStalledPasses;
++  }
++
++  // One pass beyond the limit still commits, so the list is shown.
++  canCommit() {
++    return this.stalledPasses <= LayoutPassGuard.maxStalledPasses + 1;
++  }
++}
