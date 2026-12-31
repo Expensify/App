@@ -5,7 +5,7 @@ import type CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {OnyxMergeCollectionInput} from 'react-native-onyx';
-/* eslint-disable @typescript-eslint/naming-convention, rulesdir/prefer-actions-set-data */
+/* eslint-disable hosted/naming-convention, rulesdir/prefer-actions-set-data */
 import type {Meta, StoryFn} from 'storybook-react-rsbuild';
 import type {ValueOf} from 'type-fest';
 

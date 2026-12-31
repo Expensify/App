@@ -1,7 +1,7 @@
 /** Derives what the report preview card shows, so its header, total and screen reader name use the same values */
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
-import {useReportName} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportNames';
 
 import Parser from '@libs/Parser';
 import {getMoneyRequestSpendBreakdown, getReportStatusTranslation, isSettled} from '@libs/ReportUtils';

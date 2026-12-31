@@ -143,6 +143,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Carteira',
         preferences: 'Preferências',
         view: 'Visualizar',
+        viewReports: 'Ver relatórios',
         review: (amount?: string) => `Revisar${amount ? ` ${amount}` : ''}`,
         not: 'Não',
         signIn: 'Entrar',
@@ -2103,6 +2104,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Você não pode marcar este relatório como concluído porque todas as transações estão pendentes. Elas podem levar alguns dias para serem lançadas.',
             allExpensesOnHoldDescription: 'Você não pode enviar este relatório porque todas as despesas estão em espera. Remova a espera para enviar.',
             allExpensesOnHoldMarkAsDoneDescription: 'Você não pode marcar este relatório como concluído porque todas as despesas estão em espera. Remova a espera para continuar.',
+            pendingStatementCardExpensesDescription: 'Aguarde a contabilização das transações pendentes do cartão e envie o relatório novamente.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Aguarde a contabilização das transações pendentes do cartão e marque o relatório como concluído.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Peça a um administrador do espaço de trabalho para corrigir a conexão do cartão, para que as transações pendentes possam ser atualizadas antes de marcar o relatório como concluído.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Corrija a conexão do cartão em <a href="${companyCardsRoute}">Cartões corporativos</a>, para que as transações pendentes possam ser atualizadas antes de marcar o relatório como concluído.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Peça a um administrador do espaço de trabalho para corrigir a conexão do cartão, para que as transações pendentes possam ser atualizadas antes de reenviar o relatório.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Corrija a conexão do cartão em <a href="${companyCardsRoute}">Cartões corporativos</a>, para que as transações pendentes possam ser atualizadas antes de reenviar o relatório.`,
             heldCorporateCardExpensesDescription:
                 'Você não pode enviar este relatório porque as despesas de cartão corporativo em espera não podem ser retiradas deste extrato do cartão. Remova a espera para enviar.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3955,6 +3966,7 @@ ${amount} para ${merchant} - ${date}`,
         companyPays: 'A empresa paga',
         employeePays: 'O funcionário paga',
         errorMessage: 'Não foi possível alterar a preferência de taxas de conversão de moeda. Tente novamente ou entre em contato com o suporte.',
+        employeePaysDisabledDescription: 'O workspace deve pagar taxas de conversão quando a conta bancária usa uma moeda diferente.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmar',
@@ -5821,6 +5833,15 @@ ${amount} para ${merchant} - ${date}`,
                 'Você é membro de um workspace com viagens ativadas, mas ele não é o seu workspace padrão. Para fazer reservas, ative viagens no seu workspace padrão ou altere o seu workspace padrão para um que tenha viagens ativadas.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `aprovou ${bookingTitle}` : `aprovou uma reserva`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `rejeitou ${bookingTitle}` : `rejeitou uma reserva`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi aprovada` : `Uma reserva foi aprovada`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi rejeitada` : `Uma reserva foi rejeitada`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi aprovada automaticamente` : `Uma reserva foi aprovada automaticamente`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `A reserva ${bookingTitle} foi cancelada porque não foi aprovada a tempo` : `Uma reserva foi cancelada porque não foi aprovada a tempo`,
+            },
             status: {outstanding: 'Pendente', approved: 'Aprovado', rejected: 'Rejeitado', canceled: 'Cancelado'},
             deadline: {
                 softApproval: (time: string) => `Será aprovado automaticamente em ${time}. Cancelamento gratuito até lá.`,
@@ -10268,6 +10289,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     'Esta não é uma regra padrão, então criamos uma regra de agente. As regras de agente são executadas quando uma despesa ou um relatório é criado ou atualizado.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Esta não é uma regra padrão, então criamos uma regra de agente. As regras de agente são executadas quando uma despesa ou um relatório é criado ou atualizado. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Aplicar às despesas existentes não enviadas',
             },
             tabs: {
                 general: 'Geral',
@@ -10971,6 +10993,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Despesas reembolsáveis serão exportadas quando forem pagas',
                 },
             },
+            autoCreateVendor: 'Criar fornecedores automaticamente',
+            autoCreateVendorDescription: 'Crie automaticamente os registros de fornecedor dos funcionários no Zoho Books se eles ainda não existirem.',
             syncReimbursedReports: 'Sincronizar relatórios reembolsados',
             syncReimbursedReportsDescription: 'Quando um relatório for pago via ACH, um pagamento de conta será gerado nesta conta.',
             billPaymentAccount: {
@@ -12329,6 +12353,13 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Outro',
+            },
+            approvalChange: {
+                label: 'Alteração de aprovação',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Ignorar',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Adicionar',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Reatribuir',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Nenhuma',
             },
         },
         display: {
@@ -14223,6 +14254,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         members: {
             title: 'Membros',
             accountMergeRequestDenied: 'Mesclagem de conta negada.',
+            accountMergeRequestApproved: 'Fusão de conta aprovada.',
             findMember: 'Encontrar membro',
             addMember: 'Adicionar membro',
             allMembers: 'Todos os membros',
@@ -14416,7 +14448,6 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         }),
         noReportsTitle: 'Nenhum relatório correspondente',
         noReportsBody: 'Nenhum dos relatórios que você selecionou precisava dessa ação.',
-        viewFailedReports: 'Ver relatórios',
         viewUnreportedExpenses: 'Ver despesas não relatadas',
         failedTitle: 'Algo deu errado',
         failedBody: 'Não foi possível iniciar esta ação. Tente novamente mais tarde.',

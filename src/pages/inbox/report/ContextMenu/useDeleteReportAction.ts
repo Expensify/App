@@ -116,7 +116,6 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                     chatIOUReport: chatReport,
                     transactions: duplicateTransactions,
                     violations: duplicateTransactionViolations,
-                    isSingleTransactionView: undefined,
                     isChatReportArchived: isReportArchived,
                     isChatIOUReportArchived,
                     isArchivedIOUReport,

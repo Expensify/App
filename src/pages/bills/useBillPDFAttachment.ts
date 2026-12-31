@@ -217,6 +217,10 @@ function useBillPDFAttachment() {
         setAttachmentError('');
     };
 
+    const dismissAttachmentError = () => {
+        setAttachmentError('');
+    };
+
     const canSubmitAttachment = () => !isPickingAttachmentRef.current && !isValidatingAttachmentRef.current;
 
     const markAttachmentSubmitted = () => {
@@ -231,6 +235,7 @@ function useBillPDFAttachment() {
         canSubmitAttachment,
         openPDFPicker,
         removeAttachment,
+        dismissAttachmentError,
         acceptValidatedPDF,
         rejectPendingPDF,
         markAttachmentSubmitted,

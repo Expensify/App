@@ -1080,6 +1080,10 @@ function isTravelUpdate(reportAction: OnyxInputOrEntry<ReportAction>): reportAct
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE);
 }
 
+function isTravelBookingDecision(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION> {
+    return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION);
+}
+
 function isTravelNudge(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_NUDGE> {
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_NUDGE);
 }
@@ -1817,7 +1821,7 @@ function shouldReportActionBeVisible(
         return false;
     }
 
-    if (isTripPreview(reportAction) || isTravelUpdate(reportAction) || isTravelNudge(reportAction)) {
+    if (isTripPreview(reportAction) || isTravelUpdate(reportAction) || isTravelNudge(reportAction) || isTravelBookingDecision(reportAction)) {
         return true;
     }
 
@@ -2114,6 +2118,28 @@ function getLastVisibleMessage(
     }
     return {
         lastMessageText: messageText,
+    };
+}
+
+/**
+ * The report's last message fields as they were before an optimistic comment, to put back when the comment fails to post.
+ * A report without a visible message gets empty ones.
+ */
+function getLastVisibleMessageFailureData(
+    reportID: string | undefined,
+    lastVisibleAction: OnyxEntry<ReportAction>,
+    currentUserAccountID: number | undefined,
+    // Names of the rooms the last message mentions, so the restored preview doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
+): Partial<Report> {
+    const {lastMessageText = ''} = getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID, reportIDToName);
+    if (!lastMessageText) {
+        return {lastMessageText: '', lastVisibleActionCreated: ''};
+    }
+    return {
+        lastMessageText,
+        lastVisibleActionCreated: lastVisibleAction?.created,
+        lastActorAccountID: lastVisibleAction?.actorAccountID,
     };
 }
 
@@ -3160,6 +3186,26 @@ function getMessageOfOldDotReportAction(
     }
 }
 
+/** A decision made in Expensify names the approver as the actor, while Concierge posts the ones made in Spotnana or by a deadline */
+function getTravelBookingDecisionMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION>): string {
+    const originalMessage = getOriginalMessage(action);
+    const bookingTitle = originalMessage?.bookingTitle;
+    const isPostedByConcierge = action.actorAccountID === CONST.ACCOUNT_ID.CONCIERGE;
+
+    switch (originalMessage?.decision) {
+        case CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED:
+            return isPostedByConcierge ? translate('travel.approval.decision.wasApproved', bookingTitle) : translate('travel.approval.decision.approved', bookingTitle);
+        case CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED:
+            return isPostedByConcierge ? translate('travel.approval.decision.wasRejected', bookingTitle) : translate('travel.approval.decision.rejected', bookingTitle);
+        case CONST.TRAVEL.BOOKING_APPROVAL.DECISION.AUTO_APPROVED:
+            return translate('travel.approval.decision.autoApproved', bookingTitle);
+        case CONST.TRAVEL.BOOKING_APPROVAL.DECISION.CANCELED:
+            return translate('travel.approval.decision.canceled', bookingTitle);
+        default:
+            return '';
+    }
+}
+
 function getTravelUpdateMessage(
     translate: LocalizedTranslate,
     action: ReportAction<'TRAVEL_TRIP_ROOM_UPDATE'>,
@@ -3403,6 +3449,11 @@ function getReportActionMessageFragments(
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE)) {
         const message = getTravelUpdateMessage(translate, action);
         return [{text: message, html: `<muted-text>${message}</muted-text>`, type: 'COMMENT'}];
+    }
+
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION)) {
+        const message = getTravelBookingDecisionMessage(translate, action);
+        return [{text: message, html: `<muted-text>${Str.htmlEncode(message)}</muted-text>`, type: 'COMMENT'}];
     }
 
     if (isConciergeCategoryOptions(action) || isConciergeDescriptionOptions(action)) {
@@ -3685,13 +3736,19 @@ function getIOUActionForTransactionID(reportActions: ReportAction[], transaction
  * don't scan every action once per transaction. Each entry is what getIOUActionForTransactionID returns for that
  * transaction: the first matching action, or with `shouldPreferLiveAction` the first live one, falling back to the first match.
  */
-function getIOUActionsByTransactionID(reportActions: OnyxEntry<ReportActions> | ReportAction[], shouldPreferLiveAction = false): Map<string, ReportAction> {
-    const actionsByTransactionID = new Map<string, ReportAction>();
+function getIOUActionsByTransactionID(
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
+    shouldPreferLiveAction = false,
+): Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> {
+    const actionsByTransactionID = new Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>();
     const reportActionsArray = Array.isArray(reportActions) ? reportActions : Object.values(reportActions ?? {});
     // Transactions whose stored action is live, so later live actions don't replace it
     const transactionIDsWithLiveAction = new Set<string>();
     for (const reportAction of reportActionsArray) {
-        const transactionID = isMoneyRequestAction(reportAction) ? getOriginalMessage(reportAction)?.IOUTransactionID : undefined;
+        if (!isMoneyRequestAction(reportAction)) {
+            continue;
+        }
+        const transactionID = getOriginalMessage(reportAction)?.IOUTransactionID;
         if (!transactionID) {
             continue;
         }
@@ -3716,8 +3773,10 @@ function getIOUActionsByTransactionID(reportActions: OnyxEntry<ReportActions> | 
  * actions are indexed once, on first use, instead of scanned per transaction. The lookup reads the actions as they are when a
  * report is first indexed, so use it within one synchronous pass.
  */
-function createIOUActionForReportIDLookup(shouldPreferLiveAction = false): (reportID: string | undefined, transactionID: string | undefined) => OnyxEntry<ReportAction> {
-    const iouActionsByReportID = new Map<string, Map<string, ReportAction>>();
+function createIOUActionForReportIDLookup(
+    shouldPreferLiveAction = false,
+): (reportID: string | undefined, transactionID: string | undefined) => OnyxEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> {
+    const iouActionsByReportID = new Map<string, Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>>();
     return (reportID, transactionID) => {
         if (!reportID || !transactionID) {
             return undefined;
@@ -6873,6 +6932,7 @@ export {
     getLastVisibleAction,
     getLastVisibleActionIncludingTransactionThread,
     getLastVisibleMessage,
+    getLastVisibleMessageFailureData,
     getLatestReportActionFromOnyxData,
     getLinkedTransactionID,
     resolveTransactionThreadReport,
@@ -7038,6 +7098,7 @@ export {
     shouldShowAddMissingDetails,
     getActionableCardFraudAlertResolutionMessage,
     getJoinRequestMessage,
+    getTravelBookingDecisionMessage,
     getTravelUpdateMessage,
     getWorkspaceCategoryUpdateMessage,
     getWorkspaceUpdateFieldMessage,
