@@ -13,6 +13,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {navigateToAndOpenChildReport, navigateToSupportTicket} from '@libs/actions/Report';
 import {getParticipantsPersonalDetails} from '@libs/PersonalDetailsUtils';
 import {isCreatedSupportTicketReportAction, isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {hasThreadReplies} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -64,7 +65,7 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
     const isAgentProcessingInThread = !!processingAgentIDs?.length;
 
     // An agent can approve or forward a report without ever posting a reply.
-    const processingLabel = isAgentProcessingInThread && !reportAction.childVisibleActionCount && isReportPreviewAction(reportAction) ? translate('common.agentThinking') : undefined;
+    const processingLabel = isAgentProcessingInThread && isReportPreviewAction(reportAction) && !hasThreadReplies(reportAction) ? translate('common.agentThinking') : undefined;
     const numberOfReplies = isAgentProcessingInThread ? Math.max(reportAction.childVisibleActionCount ?? 0, 1) : (reportAction.childVisibleActionCount ?? 0);
     // A thread with no replies yet has an empty `childOldestFourAccountIDs`, which must give an empty list so the processing agents are shown
     const childAccountIDs = (reportAction.childOldestFourAccountIDs ?? '')

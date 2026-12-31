@@ -13541,12 +13541,15 @@ function hasOnlyHeldExpenses(allReportTransactions: Transaction[]): boolean {
     return allReportTransactions.length > 0 && !allReportTransactions.some((transaction) => !isOnHoldTransactionUtils(transaction));
 }
 
+function hasThreadReplies(reportAction: OnyxInputOrEntry<ReportAction>): boolean {
+    return (reportAction?.childVisibleActionCount ?? 0) > 0 && !!reportAction?.childCommenterCount;
+}
+
 /**
  * Checks if thread replies should be displayed
  */
 function shouldDisplayThreadReplies(reportAction: OnyxInputOrEntry<ReportAction>, isThreadReportParentAction: boolean, isAgentProcessingInThread = false): boolean {
-    const hasReplies = (reportAction?.childVisibleActionCount ?? 0) > 0 && !!reportAction?.childCommenterCount;
-    return (hasReplies || isAgentProcessingInThread) && !isThreadReportParentAction;
+    return (hasThreadReplies(reportAction) || isAgentProcessingInThread) && !isThreadReportParentAction;
 }
 
 /**
@@ -17067,6 +17070,7 @@ export {
     shouldDisableDetailPage,
     shouldDisableRename,
     shouldDisableThread,
+    hasThreadReplies,
     shouldDisplayThreadReplies,
     shouldReportBeInOptionList,
     shouldReportShowSubscript,

@@ -119,15 +119,16 @@ describe('ReportActionItemThread', () => {
     });
 
     it.each([
-        [0, 'Thinking...'],
-        [1, '1 Reply'],
-    ] as const)('should show the correct label while an agent reviews a report with %i replies', async (replyCount, expectedLabel) => {
-        // Given a report preview with or without a saved comment
+        [0, 0, 'Thinking...'],
+        [1, 0, 'Thinking...'],
+        [1, 1, '1 Reply'],
+    ] as const)('should label a processing report preview with action count %i and commenter count %i as "%s"', async (actionCount, commenterCount, expectedLabel) => {
+        // Given a report preview where a visible action may have no commenter
         const reportAction = {
-            ...buildReportAction(replyCount ? String(FIRST_COMMENTER_ACCOUNT_ID) : ''),
+            ...buildReportAction(commenterCount ? String(FIRST_COMMENTER_ACCOUNT_ID) : ''),
             actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
-            childVisibleActionCount: replyCount,
-            childCommenterCount: replyCount,
+            childVisibleActionCount: actionCount,
+            childCommenterCount: commenterCount,
         };
 
         // When an agent starts reviewing the report
