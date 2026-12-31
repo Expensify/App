@@ -7318,7 +7318,6 @@ function getReportPreviewReportActionMessage(
         | 'isForListPreview'
         | 'linkedTransaction'
         | 'bankAccountList'
-        | 'isWaitingOnBankAccount'
     > & {
         policy?: OnyxInputOrEntry<Policy>;
         iouReportAction?: OnyxInputOrEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>;
@@ -7326,7 +7325,7 @@ function getReportPreviewReportActionMessage(
     },
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): string {
-    const {reportOrID, iouReportAction = null, policy} = params;
+    const {reportOrID, iouReportAction = null, policy, isWaitingOnBankAccount} = params;
     const originalReportAction = params.originalReportAction ?? iouReportAction;
     const report = typeof reportOrID === 'string' ? getReport(reportOrID, deprecatedAllReports) : reportOrID;
     const reportActionMessage = getReportActionHtml(iouReportAction);
@@ -7377,10 +7376,21 @@ function getReportPreviewReportActionMessage(
         const payerPrefix = payerDisplayName ? `${payerDisplayName} ` : '';
 
         // A settled report preview message can come in two formats "marked as paid" or "paid with wallet"
-        if (reportActionMessage.match(/ (with Expensify|using Expensify)$/)) {
+        if (isWaitingOnBankAccount || reportActionMessage.match(/ (with Expensify|using Expensify)$/)) {
             return `${payerPrefix}paid with wallet`;
         }
         return `${payerPrefix}marked as paid`;
+    }
+
+    if (isWaitingOnBankAccount) {
+        const submitterDisplayName =
+            getDisplayNameForParticipant({
+                accountID: report.ownerAccountID,
+                shouldUseShortForm: true,
+                formatPhoneNumber: formatPhoneNumberPhoneUtils,
+                hiddenTranslation: 'Hidden',
+            }) ?? '';
+        return `started payment, but is waiting for ${submitterDisplayName} to add a personal bank account.`;
     }
 
     if (containsNonReimbursable) {
@@ -9685,9 +9695,13 @@ function buildOptimisticReportPreview(
     transaction: OnyxInputOrEntry<Transaction> = null,
     childReportID?: string,
     reportActionID?: string,
+    allReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> {
     const hasReceipt = hasReceiptTransactionUtils(transaction);
-    const message = getReportPreviewReportActionMessage({reportOrID: iouReport}, getCurrencyDecimals);
+    const message = getReportPreviewReportActionMessage(
+        {reportOrID: iouReport, isWaitingOnBankAccount: isReportWaitingOnBankAccount(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport?.reportID}`])},
+        getCurrencyDecimals,
+    );
     const created = DateUtils.getDBTime();
     const reportActorAccountID = (isInvoiceReport(iouReport) || isExpenseReport(iouReport) ? iouReport?.ownerAccountID : iouReport?.managerID) ?? -1;
     const isTestDriveTransaction = !!transaction?.receipt?.isTestDriveReceipt;
@@ -9931,6 +9945,7 @@ function updateReportPreview(
     isPayRequest = false,
     comment = '',
     transaction?: OnyxEntry<Transaction>,
+    allReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> {
     const hasReceipt = hasReceiptTransactionUtils(transaction);
     const recentReceiptTransactions = reportPreviewAction?.childRecentReceiptTransactionIDs ?? {};
@@ -9946,7 +9961,14 @@ function updateReportPreview(
         }
     }
 
-    const message = getReportPreviewReportActionMessage({reportOrID: iouReport, iouReportAction: reportPreviewAction}, getCurrencyDecimals);
+    const message = getReportPreviewReportActionMessage(
+        {
+            reportOrID: iouReport,
+            isWaitingOnBankAccount: isReportWaitingOnBankAccount(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport?.reportID}`]),
+            iouReportAction: reportPreviewAction,
+        },
+        getCurrencyDecimals,
+    );
     const originalMessage = getOriginalMessage(reportPreviewAction);
     return {
         ...reportPreviewAction,

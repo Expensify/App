@@ -347,7 +347,7 @@ function getPayMoneyRequestParams({
     let optimisticReportPreviewAction = null;
     const reportPreviewAction = getReportPreviewReportAction(chatReport.reportID, iouReport?.reportID, chatReportActions);
     if (reportPreviewAction) {
-        optimisticReportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true);
+        optimisticReportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true, undefined, undefined, getAllReportNameValuePairs());
     }
     let optimisticNextStep = null;
     if (isWisePayment) {
@@ -1391,7 +1391,9 @@ function markReportPaymentReceived({
     optimisticIOUReportAction.message = [{html: receivedPaymentMessage, text: receivedPaymentMessage, isEdited: false, type: CONST.REPORT.MESSAGE.TYPE.COMMENT}];
 
     const reportPreviewAction = getReportPreviewReportAction(chatReport.reportID, iouReport.reportID, chatReportActions);
-    const optimisticReportPreviewAction = reportPreviewAction ? updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true) : null;
+    const optimisticReportPreviewAction = reportPreviewAction
+        ? updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true, undefined, undefined, getAllReportNameValuePairs())
+        : null;
     // A paid report has no next approver, so personalDetailsByLogins isn't needed.
     const optimisticNextStep = buildOptimisticNextStep({
         report: iouReport,

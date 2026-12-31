@@ -1825,11 +1825,21 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         : (getReportPreviewReportAction(chatReport.reportID, iouReport.reportID, chatReportActions) ?? existingReportPreviewAction ?? null);
 
     if (reportPreviewAction) {
-        reportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, false, comment, optimisticTransaction);
+        reportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, false, comment, optimisticTransaction, getAllReportNameValuePairs());
     } else {
         // Reuse the report preview action ID when a later batch item runs before Onyx caches the first preview.
         const previewActionID = shouldCreateNewMoneyRequestReport ? optimisticReportPreviewActionID : (optimisticReportPreviewActionID ?? existingIOUReport?.parentReportActionID);
-        reportPreviewAction = buildOptimisticReportPreview(chatReport, iouReport, getCurrencyDecimals, delegateAccountID, comment, optimisticTransaction, undefined, previewActionID);
+        reportPreviewAction = buildOptimisticReportPreview(
+            chatReport,
+            iouReport,
+            getCurrencyDecimals,
+            delegateAccountID,
+            comment,
+            optimisticTransaction,
+            undefined,
+            previewActionID,
+            getAllReportNameValuePairs(),
+        );
         if (!isEditingExistingSplit) {
             chatReport.lastVisibleActionCreated = reportPreviewAction.created;
         }

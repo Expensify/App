@@ -21877,6 +21877,25 @@ describe('ReportUtils', () => {
     });
 
     describe('buildOptimisticReportPreview', () => {
+        it('stores the waiting message when creating and updating a preview until cancellation', () => {
+            // Given an unpaid report whose payment is waiting for a bank account
+            const report: Report = {reportID: '4200', type: CONST.REPORT.TYPE.IOU, ownerAccountID: 1, managerID: 2, total: 4200, currency: CONST.CURRENCY.USD};
+            const pairs = {
+                // eslint-disable-next-line hosted/naming-convention -- Auth supplies this key.
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]: {expensify_waitingOnEmployeeBankAccount: true},
+            };
+
+            // When a preview is created, refreshed and then refreshed after cancellation
+            const preview = buildOptimisticReportPreview(undefined, report, getCurrencyDecimalsLocal, undefined, '', null, undefined, undefined, pairs);
+            const refreshed = updateReportPreview(report, preview, getCurrencyDecimalsLocal, false, '', undefined, pairs);
+            const cancelled = updateReportPreview(report, refreshed, getCurrencyDecimalsLocal);
+
+            // Then only the canceled payment should show an outstanding balance
+            expect(getReportActionHtml(preview)).toContain('to add a personal bank account');
+            expect(getReportActionHtml(refreshed)).toBe(getReportActionHtml(preview));
+            expect(getReportActionHtml(cancelled)).toContain('owes');
+        });
+
         it('should include childOwnerAccountID and childManagerAccountID that matches with iouReport data', () => {
             const chatReport: Report = {
                 ...createRandomReport(100, undefined),
@@ -27709,17 +27728,21 @@ describe('ReportUtils', () => {
                 expect(result).toMatch(/with personal account 7890$/);
             });
 
-            it('matches the localized getReportPreviewMessage output when translated to English for a report preview action', () => {
-                // Given a settled report whose preview action message says it was paid with Expensify
+            it.each([
+                {html: 'paid with Expensify', isWaitingOnBankAccount: false},
+                {html: '', isWaitingOnBankAccount: true},
+            ])('matches the localized wallet preview for a settled report (waiting: $isWaitingOnBankAccount)', ({html, isWaitingOnBankAccount}) => {
+                // Given a settled report with either a wallet payment message or a waiting flag
                 const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
                 const reportPreviewAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({
                     ...LHNTestUtils.getFakeReportAction(),
                     actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
                     originalMessage: {linkedReportID: settledReport.reportID},
-                    message: [{html: 'paid with Expensify', text: 'paid with Expensify', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
+                    message: [{html, text: html, type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
                 });
                 const params = {
                     reportOrID: settledReport,
+                    isWaitingOnBankAccount,
                     iouReportAction: reportPreviewAction,
                     originalReportAction: reportPreviewAction,
                     policy: settledPolicy,

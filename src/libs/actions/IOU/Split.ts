@@ -1264,9 +1264,27 @@ function completeSplitBill({
 
         let oneOnOneReportPreviewAction = getReportPreviewReportAction(oneOnOneChatReport?.reportID, oneOnOneIOUReport?.reportID);
         if (oneOnOneReportPreviewAction) {
-            oneOnOneReportPreviewAction = updateReportPreview(oneOnOneIOUReport, oneOnOneReportPreviewAction, getCurrencyDecimals);
+            oneOnOneReportPreviewAction = updateReportPreview(
+                oneOnOneIOUReport,
+                oneOnOneReportPreviewAction,
+                getCurrencyDecimals,
+                undefined,
+                undefined,
+                undefined,
+                getAllReportNameValuePairs(),
+            );
         } else {
-            oneOnOneReportPreviewAction = buildOptimisticReportPreview(oneOnOneChatReport, oneOnOneIOUReport, getCurrencyDecimals, delegateAccountID, '', oneOnOneTransaction);
+            oneOnOneReportPreviewAction = buildOptimisticReportPreview(
+                oneOnOneChatReport,
+                oneOnOneIOUReport,
+                getCurrencyDecimals,
+                delegateAccountID,
+                '',
+                oneOnOneTransaction,
+                undefined,
+                undefined,
+                getAllReportNameValuePairs(),
+            );
         }
         const hasViolations = hasViolationsReportUtils(oneOnOneIOUReport.reportID, transactionViolations, sessionAccountID, sessionEmail ?? '');
 
@@ -2111,9 +2129,27 @@ function createSplitsAndOnyxData({
 
         let oneOnOneReportPreviewAction = getReportPreviewReportAction(oneOnOneChatReport.reportID, oneOnOneIOUReport.reportID);
         if (oneOnOneReportPreviewAction) {
-            oneOnOneReportPreviewAction = updateReportPreview(oneOnOneIOUReport, oneOnOneReportPreviewAction, getCurrencyDecimals);
+            oneOnOneReportPreviewAction = updateReportPreview(
+                oneOnOneIOUReport,
+                oneOnOneReportPreviewAction,
+                getCurrencyDecimals,
+                undefined,
+                undefined,
+                undefined,
+                getAllReportNameValuePairs(),
+            );
         } else {
-            oneOnOneReportPreviewAction = buildOptimisticReportPreview(oneOnOneChatReport, oneOnOneIOUReport, getCurrencyDecimals, delegateAccountID, '', oneOnOneTransaction);
+            oneOnOneReportPreviewAction = buildOptimisticReportPreview(
+                oneOnOneChatReport,
+                oneOnOneIOUReport,
+                getCurrencyDecimals,
+                delegateAccountID,
+                '',
+                oneOnOneTransaction,
+                undefined,
+                undefined,
+                getAllReportNameValuePairs(),
+            );
         }
 
         const optimisticPolicyRecentlyUsedCategories = isPolicyExpenseChat ? mergePolicyRecentlyUsedCategories(category, policyRecentlyUsedCategories) : [];
