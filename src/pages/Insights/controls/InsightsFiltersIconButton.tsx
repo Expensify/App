@@ -15,7 +15,6 @@ import React from 'react';
 
 import type {InsightsFilterControlsProps} from './insightsControls';
 
-import INSIGHTS_CONTROL_ANCHOR_ALIGNMENT from './insightsControls';
 import useInsightsFiltersPopover from './useInsightsFiltersPopover';
 
 /** Opens the list of every filter the dashboard has from an icon, named Filters for screen readers. */
@@ -49,7 +48,6 @@ function InsightsFiltersIconButton(props: InsightsFilterControlsProps) {
         <FilterPopupButton
             PopoverComponent={filtersPopover}
             renderButton={filtersIconButton}
-            popoverAnchorAlignment={INSIGHTS_CONTROL_ANCHOR_ALIGNMENT}
         />
     );
 }

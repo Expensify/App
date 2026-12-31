@@ -11,7 +11,6 @@ function NativeGenericPressable({ref, ...props}: PressableProps) {
             accessible
             {...props}
             ref={ref}
-            accessibilityHint={props.accessibilityHint ?? props.accessibilityLabel}
         />
     );
 }

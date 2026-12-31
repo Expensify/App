@@ -308,11 +308,13 @@ function WorkspaceCompanyCardsTable({
             const canEditName = canWriteCompanyCards && !!bankName && isAssigned && cardID !== undefined && !isCardDeleted && !isSelectionModeActive;
             const transactionStartDateErrors = getLatestErrorField(assignedCard ?? {}, 'scrapeMinDate');
             const hasTransactionStartDateErrors = !isEmptyObject(transactionStartDateErrors);
-            // The feed-level prompt owns connection errors, but a failed start-date edit is a separate user action
+            const cardTitleErrors = getLatestErrorField(assignedCard?.nameValuePairs ?? {}, 'cardTitle');
+            const hasCardTitleErrors = !isEmptyObject(cardTitleErrors);
+            // The feed-level prompt owns connection errors, but failed field edits are separate user actions
             // and must remain visible and dismissible on the affected row.
             const cardErrors = isFeedConnectionBroken || assignedCard?.pendingFields?.lastScrape ? undefined : assignedCard?.errors;
             const hasVisibleCardErrors = !isEmptyObject(cardErrors ?? {});
-            const rowErrors = hasTransactionStartDateErrors ? {...cardErrors, ...transactionStartDateErrors} : cardErrors;
+            const rowErrors = hasTransactionStartDateErrors || hasCardTitleErrors ? {...cardErrors, ...transactionStartDateErrors, ...cardTitleErrors} : cardErrors;
 
             // Unassigned cards have no sync history, so their cell stays empty.
             let lastUpdatedText: string | undefined;
@@ -342,7 +344,7 @@ function WorkspaceCompanyCardsTable({
                 lastUpdatedText,
                 lastUpdatedTooltip,
                 errors: rowErrors,
-                pendingAction: assignedCard?.pendingAction ?? assignedCard?.pendingFields?.scrapeMinDate,
+                pendingAction: assignedCard?.pendingAction ?? assignedCard?.pendingFields?.scrapeMinDate ?? assignedCard?.nameValuePairs?.pendingFields?.cardTitle,
                 canEditName,
                 onRenameName: (newName: string) => {
                     if (!bankName || cardID === undefined) {
@@ -353,6 +355,9 @@ function WorkspaceCompanyCardsTable({
                 onDismissError: () => {
                     if (hasTransactionStartDateErrors && bankName && cardID !== undefined) {
                         clearCompanyCardErrorField(domainOrWorkspaceAccountID, String(cardID), bankName, 'scrapeMinDate', true);
+                    }
+                    if (hasCardTitleErrors && bankName && cardID !== undefined) {
+                        clearCompanyCardErrorField(domainOrWorkspaceAccountID, String(cardID), bankName, 'cardTitle');
                     }
                     if (hasVisibleCardErrors) {
                         resetFailedWorkspaceCompanyCardUnassignment(domainOrWorkspaceAccountID, bankName, assignedCard?.cardID);

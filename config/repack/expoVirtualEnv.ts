@@ -13,5 +13,5 @@ const env: Record<string, string> = {
 };
 
 // Must be a named export: expo's compiled code imports it as `import {env} from 'expo/virtual/env'`.
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export
 export {env};

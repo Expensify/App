@@ -4,9 +4,9 @@ import CONST from '@src/CONST';
 
 // The mock mirrors the scheduler package's unstable_* export names and runs the task right away.
 jest.mock('scheduler', () => ({
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- must match the package export name
+    // eslint-disable-next-line hosted/naming-convention -- must match the package export name
     unstable_LowPriority: 4,
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- must match the package export name
+    // eslint-disable-next-line hosted/naming-convention -- must match the package export name
     unstable_scheduleCallback: (priority: number, callback: () => void) => callback(),
 }));
 

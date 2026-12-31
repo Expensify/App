@@ -110,9 +110,31 @@ describe('ReportActionItemMessageWithExplain', () => {
         );
     });
 
+    it('explains the action when Enter is pressed on the Explain link', async () => {
+        // Given a message with an Explain link, which has no href, so the browser does not turn Enter into a press
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                <ReportActionItemMessageWithExplain
+                    message="Reimbursed via ACH"
+                    action={reimbursedAction}
+                    childReport={undefined}
+                    originalReport={originalReport}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When a keyboard user presses Enter on it
+        fireEvent(screen.getByText('Explain'), 'keyDown', {key: 'Enter', preventDefault: jest.fn()});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it explains the action, because the link must work without a mouse
+        expect(explain).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
         ['passes the stored guided setup flag when the NVP has one', {hasCompletedGuidedSetupFlow: false}, false],
-        ['passes no flag when the NVP has none, so openReport keeps its own fallback instead of treating the flow as finished', {selfTourViewed: true}, undefined],
+        ['passes a completed guided setup when the NVP has no flag, so no duplicate onboarding tasks are sent', {selfTourViewed: true}, true],
     ])('%s', async (_description, onboarding, expectedFlag) => {
         // Given a signed-in user whose onboarding NVP holds the given guided setup state
         await act(async () => {
@@ -139,7 +161,7 @@ describe('ReportActionItemMessageWithExplain', () => {
         fireEvent.press(screen.getByText('Explain'));
         await waitForBatchedUpdatesWithAct();
 
-        // Then explain gets the stored flag as-is, because a missing flag must not be read as a finished guided setup flow
+        // Then explain gets the flag the onboarding selector derives, so it agrees with every other caller of openReport
         expect(explain).toHaveBeenCalledTimes(1);
         expect(jest.mocked(explain).mock.calls.at(0)?.at(0)?.hasCompletedGuidedSetupFlow).toBe(expectedFlag);
     });

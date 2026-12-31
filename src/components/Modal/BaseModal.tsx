@@ -35,7 +35,7 @@ import suppressFocusRing from '@libs/suppressFocusRing';
 
 import variables from '@styles/variables';
 
-import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
+import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalComponentHidden, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
 
 import CONST from '@src/CONST';
 import type {PressEvent} from '@src/types/utils/PlatformTypes';
@@ -62,20 +62,16 @@ function BaseModal({
     type,
     popoverAnchorPosition = {},
     innerContainerStyle = {},
+    containerAnimatedStyle,
     outerStyle,
     onModalShow = () => {},
     onModalWillShow,
     onModalWillHide,
-    fullscreen = true,
     animationIn,
     animationOut,
-    hideModalContentWhileAnimating = false,
     animationInTiming,
     animationOutTiming,
-    animationInDelay,
-    statusBarTranslucent = true,
-    navigationBarTranslucent = true,
-    onLayout,
+    accessibilityLabel,
     avoidKeyboard = false,
     children,
     shouldUseCustomBackdrop = false,
@@ -87,18 +83,13 @@ function BaseModal({
     restoreFocusType,
     shouldUseModalPaddingStyle = true,
     initialFocus = false,
-    swipeThreshold = 150,
     swipeDirection,
     shouldPreventScrollOnFocus = false,
     shouldDeactivateFocusTrapOnOutsideInteraction = true,
     enableEdgeToEdgeBottomSafeAreaPadding,
-    shouldApplySidePanelOffset: shouldApplySidePanelOffsetProp,
-    hasBackdrop,
-    backdropOpacity,
     shouldDisableBottomSafeAreaPadding = false,
     shouldIgnoreBackHandlerDuringTransition = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.UNMASK,
-    ref,
     shouldDisplayBelowModals = false,
     shouldKeepRightDockedBackdropInNarrowPane = false,
     shouldShowBackdrop = false,
@@ -117,10 +108,9 @@ function BaseModal({
 
     const {sidePanelOffset} = useSidePanelState();
 
-    // This prop does not have a default value, because React Compiler throws an internal error if this is provided as a default value.
-    const shouldApplySidePanelOffset = shouldApplySidePanelOffsetProp ?? type === CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED;
     const isModalCovering = shouldTreatModalAsCovering ?? (type !== CONST.MODAL.MODAL_TYPE.POPOVER && type !== CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED);
-    const sidePanelAnimatedStyle = shouldApplySidePanelOffset && !isSmallScreenWidth ? {transform: [{translateX: Animated.multiply(sidePanelOffset.current, -1)}]} : undefined;
+    const sidePanelAnimatedStyle =
+        type === CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED && !isSmallScreenWidth ? {transform: [{translateX: Animated.multiply(sidePanelOffset.current, -1)}]} : undefined;
     const keyboardStateContextValue = useKeyboardState();
 
     const [modalOverlapsWithTopSafeArea, setModalOverlapsWithTopSafeArea] = useState(false);
@@ -157,8 +147,13 @@ function BaseModal({
         shouldCallHideModalOnUnmount.current = false;
         willAlertModalBecomeVisible(false);
         if (areAllModalsHidden()) {
-            if (shouldSetModalVisibility && !Navigation.isTopmostRouteModalScreen()) {
-                setModalVisibility(false);
+            if (shouldSetModalVisibility) {
+                // A focused RHP screen keeps the modal visible for the rest of the app, but this modal itself is gone.
+                if (Navigation.isTopmostRouteModalScreen()) {
+                    setModalComponentHidden();
+                } else {
+                    setModalVisibility(false);
+                }
             }
         }
         if (callHideCallback) {
@@ -342,12 +337,10 @@ function BaseModal({
         (type === CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED || type === CONST.MODAL.MODAL_TYPE.CENTERED_SWIPEABLE_TO_RIGHT) && isSmallScreenWidth && !shouldKeepRightDockedBackdropInNarrowPane;
     // A right docked sheet floats like the RHP on wide web, so it dims the page as lightly as the RHP does.
     const rightDockedBackdropOpacity = type === CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED && !isSmallScreenWidth ? variables.rhpOverlayOpacity : undefined;
-    const backdropOpacityAdjusted =
+    const backdropOpacity =
         !shouldShowBackdrop && (hideBackdrop || isStackedOnRHP || isFullWidthNarrowSheet) // full-width narrow sheets (RHP-like) shouldn't dim a backdrop behind them
             ? 0
-            : (backdropOpacity ?? rightDockedBackdropOpacity);
-
-    const dragArea = type === CONST.MODAL.MODAL_TYPE.CENTERED || type === CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE ? undefined : false;
+            : rightDockedBackdropOpacity;
 
     const isBottomDockedModalInLandscapeMode = type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && isInLandscapeMode;
 
@@ -361,9 +354,7 @@ function BaseModal({
 
     const shouldShowBottomDockedDismissButton = isSmallScreenWidth && type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && !!(onBackdropPress ?? onClose);
 
-    // `bottomDockedDismissButtonRef.current` can be `null` by the time focus-trap reads `initialFocus` (the read is
-    // deferred via setTimeout) — e.g. the sheet was dismissed quickly, or a layout change flipped `shouldShowBottomDockedDismissButton`
-    // and unmounted the button. focus-trap throws on a `null` (vs `false`) initial focus, so coerce it to `false` ("no initial focus").
+    // When a modal on top closes while this sheet animates out, the button is already gone. focus-trap throws on `null`, and `false` means no first focus.
     const modalInitialFocus = shouldShowBottomDockedDismissButton
         ? () => {
               const dismissButton = bottomDockedDismissButtonRef.current;
@@ -387,7 +378,6 @@ function BaseModal({
                     style={[styles.pAbsolute, {zIndex: 1}]}
                 >
                     <ReanimatedModal
-                        dataSet={{dragArea}}
                         // Prevent the parent element to capture a click. This is useful when the modal component is put inside a pressable.
                         onClick={(e) => e.stopPropagation()}
                         onBackdropPress={handleBackdropPress}
@@ -421,25 +411,17 @@ function BaseModal({
                         shouldPreventScrollOnFocus={shouldPreventScrollOnFocus}
                         shouldDeactivateFocusTrapOnOutsideInteraction={shouldDeactivateFocusTrapOnOutsideInteraction}
                         initialFocus={modalInitialFocus}
-                        swipeThreshold={swipeThreshold}
                         isVisible={isVisible}
                         backdropColor={theme.overlay}
-                        backdropOpacity={backdropOpacityAdjusted}
-                        backdropTransitionOutTiming={0}
-                        hasBackdrop={hasBackdrop ?? fullscreen}
-                        coverScreen={fullscreen}
+                        backdropOpacity={backdropOpacity}
                         style={modalStyle}
-                        deviceHeight={windowHeight}
-                        deviceWidth={windowWidth}
                         animationIn={animationIn ?? modalStyleAnimationIn}
                         animationInTiming={animationInTiming}
-                        animationInDelay={animationInDelay}
                         animationOut={animationOut ?? modalStyleAnimationOut}
                         animationOutTiming={animationOutTiming}
-                        hideModalContentWhileAnimating={hideModalContentWhileAnimating}
-                        statusBarTranslucent={statusBarTranslucent}
-                        navigationBarTranslucent={navigationBarTranslucent}
-                        onLayout={onLayout}
+                        statusBarTranslucent
+                        navigationBarTranslucent
+                        accessibilityLabel={accessibilityLabel}
                         avoidKeyboard={avoidKeyboard}
                         customBackdrop={shouldUseCustomBackdrop ? <Overlay onPress={handleBackdropPress} /> : undefined}
                         type={type}
@@ -457,10 +439,10 @@ function BaseModal({
                                 modalPaddingStyles,
                                 !isVisible && styles.pointerEventsNone,
                                 sidePanelAnimatedStyle,
+                                containerAnimatedStyle,
                                 isBottomDockedModalInLandscapeMode &&
                                     shouldLimitHeightIfBottomDockedInLandscapeMode && {maxHeight: windowHeight * CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO_LANDSCAPE_MODE},
                             ]}
-                            ref={ref}
                             fsClass={forwardedFSClass}
                         >
                             {shouldShowBottomDockedDismissButton && (

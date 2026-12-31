@@ -512,33 +512,30 @@ describe('useSearchBulkActions - Pay option', () => {
         expect(serializedQuery).toContain('-reportID:excluded-report');
     });
 
-    it('excludes deselected bills from an all-matching bulk payment', async () => {
-        // Given every matching bill is selected and then one bill is unchecked
+    it('hides unsupported server bulk actions such as Pay and Approve under Select all on a bill search', async () => {
+        // Given every matching bill is selected on a bill search, which Auth's QueueBulk* commands reject
         mockAreAllMatchingItemsSelected = true;
-        mockExcludedTransactions = {tx2: makeSelectedTransaction({reportID: 'excluded-bill'})};
+        mockSelectedReports = [makeSelectedReport({canApprove: true, canPay: true})];
         mockBulkPayButtonOptions = [{text: 'Mark as paid', key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE}];
         const billQueryJSON: SearchQueryJSON = {
             ...expenseReportQueryJSON,
             inputQuery: 'type:bill status:all',
             type: CONST.SEARCH.DATA_TYPES.BILL,
-            filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: 'type', right: 'bill'},
+            filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.TYPE, right: CONST.SEARCH.DATA_TYPES.BILL},
         };
 
+        // When the bulk action bar builds options for the all-matching bill selection
         const {result} = renderHook(() => useSearchBulkActions({queryJSON: billQueryJSON}), {wrapper: OnyxListItemProvider});
 
         await waitFor(() => {
-            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.EXPORT)).toBe(true);
         });
 
-        // When the user pays the selection
-        const payOption = getPayOptionFromResult(result.current.headerButtonsOptions);
-        await act(async () => {
-            await payOption?.onSelected?.();
-        });
-
-        // Then the queued payment leaves out the unchecked bill, because bill rows are reports like expense report rows
-        const serializedQuery = jest.mocked(queueBulkPayReports).mock.calls.at(0)?.at(0);
-        expect(serializedQuery).toContain('-reportID:excluded-bill');
+        // Then Pay and Approve are omitted while Export remains available, and confirming payment does not call QueueBulkPayReports
+        expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeUndefined();
+        expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.APPROVE)).toBe(false);
+        act(() => result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.ELSEWHERE));
+        expect(queueBulkPayReports).not.toHaveBeenCalled();
     });
 
     it('pays every matching report under Select all in an expense search with nothing unchecked', async () => {
@@ -887,6 +884,7 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
                 report: expect.objectContaining({reportID: '1', type: CONST.REPORT.TYPE.BILL}),
                 paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
                 bankAccountID: undefined,
+                shouldPlaySuccessSound: false,
             }),
         );
         expect(getSearchPayOnyxData).toHaveBeenCalledWith(12345, '1', undefined);
@@ -942,6 +940,7 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
                 paymentMethodType: CONST.IOU.PAYMENT_TYPE.VBBA,
                 bankAccountID: BANK_ACCOUNT_ID,
                 additionalOnyxData,
+                shouldPlaySuccessSound: false,
             }),
         );
         expect(payMoneyRequest).not.toHaveBeenCalled();
@@ -1683,6 +1682,27 @@ describe('useSearchBulkActions - bank pay with nothing owed', () => {
 
         // And the skipped report goes to the modal that lists any report needing global reimbursements, instead of a modal of its own next to it
         expect(followGlobalReimbursementsBulkPay).toHaveBeenCalledWith(expect.objectContaining({nothingOwedReportNames: ['Card lunch']}));
+        expect(mockShowBankPaySkippedModal).not.toHaveBeenCalled();
+    });
+
+    it('leaves the report with nothing owed out of an ABA payment and lets the download modal explain it', async () => {
+        // Given an owed report and a non-reimbursable report selected on a workspace that pays via ABA
+        mockEnabledBetas = new Set([CONST.BETAS.PAY_VIA_ABA]);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {
+            outputCurrency: CONST.CURRENCY.AUD,
+            reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+        });
+        const {result} = await renderBulkActions();
+
+        // When the user pays the selection via ABA
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.ELSEWHERE, {paymentMethod: CONST.PAYMENT_METHODS.ABA});
+        });
+
+        // Then only the owed report is in the ABA file, and the skipped report goes to the download modal instead of a modal of its own, which would replace the download modal
+        expect(mockPayReportsViaABA).toHaveBeenCalledWith([expect.objectContaining({reportID: OWED_REPORT_ID})], expect.objectContaining({id: 'policy1'}), {
+            skippedBeforePaymentReportIDs: [NON_REIMBURSABLE_REPORT_ID],
+        });
         expect(mockShowBankPaySkippedModal).not.toHaveBeenCalled();
     });
 

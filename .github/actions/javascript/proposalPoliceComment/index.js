@@ -24750,7 +24750,13 @@ var require_CONST = __commonJS({
         UPDATE_PERSONAL_DETAILS: "update_personal_details",
         ADD_DELEGATE: "add_delegate",
         UPDATE_DELEGATE: "update_delegate",
-        CHANGE_PRIMARY_LOGIN: "change_primary_login"
+        CHANGE_PRIMARY_LOGIN: "change_primary_login",
+        CHANGE_ALERT_LOGIN: "change_alert_login",
+        CAN_CLOSE_ACCOUNT: "can_close_account",
+        CLOSE_ACCOUNT: "close_account",
+        CAN_ADD_LOGIN: "can_add_login",
+        ADD_LOGIN: "add_login",
+        MERGE_ACCOUNT: "merge_account"
       },
       EXPENSIFY_CARD: {
         FEED_NAME: "Expensify Card",
@@ -25795,11 +25801,7 @@ var require_Cookie = __commonJS({
       /**
        * Cookie set that denotes a mobile request
        */
-      MOBILE_APP_VERSION: "appversion",
-      /**
-       * Two-Factor Auth device token
-       */
-      TWO_FACTOR_DEVICE_TOKEN: "stashedTwoFactorLogin"
+      MOBILE_APP_VERSION: "appversion"
     };
     function remove(name) {
       const date = /* @__PURE__ */ new Date();
@@ -53893,17 +53895,17 @@ function isDuplicateCheckResponse(value) {
 function sanitizeJSONStringValues(inputString) {
   function replacer(str2) {
     return {
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\\": "\\\\",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "	": "\\t",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\n": "\\n",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\r": "\\r",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\f": "\\f",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       '"': '\\"'
     }[str2] ?? "";
   }
@@ -53918,8 +53920,8 @@ function sanitizeJSONStringValues(inputString) {
       }
       if (obj && typeof obj === "object") {
         const result = {};
-        for (const key of Object.keys(obj)) {
-          result[key] = sanitizeValues(obj[key]);
+        for (const [key, value] of Object.entries(obj)) {
+          result[key] = sanitizeValues(value);
         }
         return result;
       }
@@ -64932,9 +64934,9 @@ var OpenAIUtils = class _OpenAIUtils {
         instructions,
         conversation,
         ...textFormat ? { text: { format: textFormat } } : {},
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         prompt_cache_key: promptCacheKey,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         prompt_cache_retention: "24h"
       }),
       { isRetryable: (err) => _OpenAIUtils.isRetryableError(err) }
@@ -64984,7 +64986,7 @@ var OpenAIUtils = class _OpenAIUtils {
   static isRetryableError(error2) {
     if (error2 instanceof OpenAI.APIError) {
       const status = error2.status;
-      if (status === 429 || status >= 500) {
+      if (status === 429 || status !== void 0 && status >= 500) {
         return true;
       }
       if ("code" in error2 && error2.code === "conversation_locked") {
@@ -67171,7 +67173,7 @@ function hasHelpWantedLabel(labels) {
 async function hasMergedAppPullRequest(login) {
   const { data } = await GithubUtils_default.octokit.search.issuesAndPullRequests({
     q: `repo:${CONST_default.GITHUB_OWNER}/${CONST_default.APP_REPO} is:pr is:merged author:${login}`,
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub's REST API parameter name
+    // eslint-disable-next-line hosted/naming-convention -- GitHub's REST API parameter name
     per_page: 1
   });
   if (data.incomplete_results && data.total_count === 0) {
@@ -67361,7 +67363,7 @@ async function run() {
         console.log("ProposalPolice\u2122 withdrawing duplicated proposal...");
         await GithubUtils_default.octokit.issues.updateComment({
           ...context2.repo,
-          /* eslint-disable @typescript-eslint/naming-convention */
+          /* eslint-disable hosted/naming-convention */
           comment_id: commentID,
           body: DUPLICATE_CHECK_WITHDRAW_MESSAGE
         });
@@ -67413,7 +67415,7 @@ async function run() {
     console.log("ProposalPolice\u2122 editing issue comment...", commentID);
     await GithubUtils_default.octokit.issues.updateComment({
       ...context2.repo,
-      /* eslint-disable @typescript-eslint/naming-convention */
+      /* eslint-disable hosted/naming-convention */
       comment_id: commentID,
       body: `${buildSubstantiveEditMessage(formattedDate)}
 
