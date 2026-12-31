@@ -49,7 +49,7 @@ type AddReactionBubbleProps = {
      */
     onWillShowPicker?: (callback?: CloseContextMenuCallback) => void;
 
-    onSelectEmoji: (emoji: Emoji, preferredSkinTone: number) => void;
+    onSelectEmoji: (emoji: Emoji, preferredSkinTone: number) => void | Promise<void>;
 
     /**
      * ReportAction for EmojiPicker.

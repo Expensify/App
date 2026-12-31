@@ -72,6 +72,7 @@ function AttachmentModalBaseContent({
     shouldAllowDownloadOutsideReportContext = false,
     onClose,
     onConfirm,
+    onWillConfirm,
     confirmLeavesScreen = false,
     AttachmentContent,
     onCarouselAttachmentChange = () => {},
@@ -155,6 +156,7 @@ function AttachmentModalBaseContent({
             return;
         }
 
+        onWillConfirm?.();
         const confirm = () => onConfirm?.(Object.assign(files ?? {}, {source}));
 
         // Sequence close and confirm so the screen underneath never flashes between them. On native the modal must close

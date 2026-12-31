@@ -550,6 +550,7 @@ describe('SearchActions', () => {
 
         function reject(allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined, allTransactions: OnyxCollection<Transaction> = {}) {
             return rejectMoneyRequestsOnSearch({
+                personalDetailsByLogins: {},
                 hash: 123,
                 selectedTransactions: {tx1: {reportID}},
                 comment: 'rejecting',
@@ -664,6 +665,7 @@ describe('SearchActions', () => {
                 allReportsTransactionsAndViolations,
                 allTransactions,
                 rules: undefined,
+                personalDetailsByLogins: {},
             });
 
             // Then the bulk reject still sends the expense, because the report index alone would miss it and drop its ID
@@ -712,6 +714,7 @@ describe('SearchActions', () => {
                 allReportsTransactionsAndViolations: {[reportID]: {transactions: allTransactions, violations: {}}},
                 allTransactions,
                 rules: undefined,
+                personalDetailsByLogins: {},
             });
 
             // Then the report gets a single rejection, because its history would otherwise show one step per expense

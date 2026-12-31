@@ -54,11 +54,11 @@ type CheckboxWithLabelProps = RequiredLabelProps & {
     disabled?: boolean;
 
     /** The ID used to uniquely identify the input in a Form */
-    /* eslint-disable-next-line react/no-unused-prop-types */
+    /* eslint-disable-next-line hosted/no-unused-prop-types */
     inputID?: string;
 
     /** Saves a draft of the input value when used in a form */
-    // eslint-disable-next-line react/no-unused-prop-types
+    // eslint-disable-next-line hosted/no-unused-prop-types
     shouldSaveDraft?: boolean;
 
     accessibilityLabel?: string;

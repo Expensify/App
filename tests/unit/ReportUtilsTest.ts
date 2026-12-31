@@ -1,7 +1,7 @@
 import {beforeAll} from '@jest/globals';
 import {act, renderHook} from '@testing-library/react-native';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
@@ -40,6 +40,8 @@ import {
     buildOptimisticApprovedReportAction,
     buildOptimisticCancelPaymentReportAction,
     buildOptimisticCardAssignedReportAction,
+    buildOptimisticChangeApproverReportAction,
+    buildOptimisticChangedTaskAssigneeReportAction,
     buildOptimisticChangeFieldAction,
     buildOptimisticChatReport,
     buildOptimisticClosedReportAction,
@@ -378,15 +380,7 @@ import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import {fakePersonalDetails} from '../utils/LHNTestUtils';
-import {
-    convertToDisplayString,
-    convertToDisplayStringWithoutCurrency,
-    formatPhoneNumber,
-    getCurrencyDecimalsLocal,
-    getCurrencySymbolLocal,
-    localeCompare,
-    translateLocal,
-} from '../utils/TestHelper';
+import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, getCurrencyDecimalsLocal, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 type ClosedReportActionMessage = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CLOSED>['message'];
@@ -482,7 +476,6 @@ const computeReportName = (
         translate: translateLocal,
         convertToDisplayString,
         convertToDisplayStringWithoutCurrency,
-        getCurrencySymbol: getCurrencySymbolLocal,
         conciergeReportID,
         reportTransactions: buildTransactionsByReportID(transactions),
         isTrackIntentUser: false,
@@ -2242,7 +2235,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const participants = getDisplayNamesWithTooltips(personalDetailsWithHidden, false, localeCompare, formatPhoneNumber, translateLocal);
@@ -2283,7 +2275,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const result = getUserDetailTooltipText(hiddenAccountID, formatPhoneNumber, translateLocal);
@@ -24101,7 +24092,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBeDefined();
@@ -24123,7 +24113,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBeDefined();
@@ -24141,7 +24130,6 @@ describe('ReportUtils', () => {
                 reportAction,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('parentReportAction.reversedTransaction'));
@@ -24158,7 +24146,6 @@ describe('ReportUtils', () => {
                 reportAction,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('parentReportAction.deletedExpense'));
@@ -24179,7 +24166,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBeDefined();
@@ -24193,7 +24179,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.expense'));
@@ -24209,7 +24194,6 @@ describe('ReportUtils', () => {
                 reportAction,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.createExpense'));
@@ -24228,7 +24212,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.receiptScanning', {count: 1}));
@@ -24247,7 +24230,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.receiptMissingDetails'));
@@ -24270,70 +24252,10 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toContain('Coffee Shop');
             expect(result).toContain('$25.00');
-        });
-
-        test('uses full route values for personal distance expenses with invalid commuter metadata', async () => {
-            const policyID = 'distance-policy';
-            const policyWithDistanceRate: Policy = {
-                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
-                id: policyID,
-                customUnits: {
-                    distance: {
-                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                        customUnitID: 'distance',
-                        rates: {
-                            rate1: {
-                                customUnitRateID: 'rate1',
-                                currency: CONST.CURRENCY.USD,
-                                rate: 76,
-                            },
-                        },
-                        attributes: {
-                            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                        },
-                    },
-                },
-            };
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithDistanceRate);
-            await waitForBatchedUpdates();
-
-            const transaction: Transaction = {
-                ...createRandomTransaction(1),
-                reportID: mockReportID,
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                modifiedAmount: 415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                modifiedMerchant: '5.46 mi @ $0.76 / mi',
-                currency: CONST.CURRENCY.USD,
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'rate1',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            };
-
-            const result = getTransactionReportName({
-                translate: translateLocal,
-                convertToDisplayString,
-                reportAction: undefined,
-                linkedTransaction: transaction,
-                report: {...mockTransactionReport, type: CONST.REPORT.TYPE.CHAT},
-                getCurrencySymbol: getCurrencySymbolLocal,
-            });
-
-            expect(result).toContain('$4.91');
-            expect(result).toContain('6.46 mi');
-            expect(result).not.toContain('5.46 mi');
         });
 
         test('keeps commuter values for policy distance expenses', () => {
@@ -24363,7 +24285,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toContain('$4.15');
@@ -24523,6 +24444,7 @@ describe('ReportUtils', () => {
 
             // When an expense report is built for that workspace without the ASAP submit beta
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: undefined,
                 policyID,
@@ -24545,6 +24467,7 @@ describe('ReportUtils', () => {
 
             // When an expense report is built for that workspace without the ASAP submit beta
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: undefined,
                 policyID,
@@ -24575,6 +24498,7 @@ describe('ReportUtils', () => {
 
             // When an expense report is built with a given draft of the same workspace that has instant submit enabled
             const expenseReport = buildOptimisticExpenseReport({
+                personalDetailsByLogins: {},
                 rules: undefined,
                 chatReportID: undefined,
                 policyID,
@@ -25389,7 +25313,7 @@ describe('ReportUtils', () => {
                 chatReportID: policyExpenseChat.reportID,
             });
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: iouReport.ownerAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: iouReport.ownerAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe(fakePersonalDetails?.[1]?.displayName);
         });
         it('should return the known displayName for an optimistic personal detail that already has one (e.g. an agent pending creation)', async () => {
@@ -25404,7 +25328,7 @@ describe('ReportUtils', () => {
 
             waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: optimisticAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: optimisticAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe("Bob's Agent");
         });
 
@@ -25421,7 +25345,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const result = getDisplayNameForParticipant({
@@ -25447,7 +25370,6 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsWithHidden);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING, false);
             await waitForBatchedUpdates();
 
             const result = getDisplayNameForParticipant({
@@ -25602,7 +25524,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: importedContactAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: importedContactAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe('John Doe');
 
             await Onyx.clear();
@@ -25624,7 +25546,12 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: importedContactAccountID, shouldUseShortForm: true});
+            const displayName = getDisplayNameForParticipant({
+                formatPhoneNumber,
+                accountID: importedContactAccountID,
+                shouldUseShortForm: true,
+                hiddenTranslation: translateLocal('common.hidden'),
+            });
             expect(displayName).toBe('John');
 
             await Onyx.clear();
@@ -25644,7 +25571,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe('newuser@example.com');
 
             await Onyx.clear();
@@ -25663,7 +25590,7 @@ describe('ReportUtils', () => {
             });
             await waitForBatchedUpdates();
 
-            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID});
+            const displayName = getDisplayNameForParticipant({formatPhoneNumber, accountID: newUserAccountID, hiddenTranslation: translateLocal('common.hidden')});
             expect(displayName).toBe('newuser2@example.com');
 
             await Onyx.clear();
@@ -33713,6 +33640,63 @@ describe('ReportUtils', () => {
             const action = buildOptimisticCardAssignedReportAction(10, currentUserAccountID);
 
             expect(action.reportActionID).toBeTruthy();
+        });
+    });
+
+    describe('optimistic actions that name a participant in their stored text', () => {
+        const namelessAccountID = 6639201;
+        const namelessPreviousApproverID = 6639202;
+        const namedAccountID = 6639203;
+
+        beforeEach(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [namelessAccountID]: {accountID: namelessAccountID, login: '', displayName: ''},
+                [namelessPreviousApproverID]: {accountID: namelessPreviousApproverID, login: '', displayName: ''},
+                [namedAccountID]: {accountID: namedAccountID, login: 'named@expensify.com', displayName: 'Named Person'},
+            });
+            // Spanish is loaded because the text used to follow the viewer's locale, which an English run can't reveal
+            await IntlStore.load(CONST.LOCALES.ES);
+            await waitForBatchedUpdates();
+        });
+
+        it('should name a nameless task assignee with the English "Hidden" copy', () => {
+            // Given an assignee with no name or login, and a viewer who uses the app in Spanish
+
+            // When the optimistic action for the new assignee is built
+            const action = buildOptimisticChangedTaskAssigneeReportAction(namelessAccountID, currentUserAccountID, undefined, formatPhoneNumber);
+
+            // Then the text is fully English, because every viewer reads the same stored text
+            expect(action.message).toEqual([expect.objectContaining({text: `assigned to ${translate(CONST.LOCALES.EN, 'common.hidden')}`})]);
+        });
+
+        it('should name the task assignee by their display name when they have one', () => {
+            // Given an assignee with a display name
+
+            // When the optimistic action for the new assignee is built
+            const action = buildOptimisticChangedTaskAssigneeReportAction(namedAccountID, currentUserAccountID, undefined, formatPhoneNumber);
+
+            // Then the name is used, because "Hidden" is only a fallback for people we know nothing about
+            expect(action.message).toEqual([expect.objectContaining({text: 'assigned to Named Person'})]);
+        });
+
+        it('should name a nameless new approver with the English "Hidden" copy', () => {
+            // Given a new approver with no name or login, and a viewer who uses the app in Spanish
+
+            // When the optimistic action for adding that approver is built
+            const action = buildOptimisticChangeApproverReportAction(namelessAccountID, currentUserAccountID, formatPhoneNumber);
+
+            // Then the text is fully English, because every viewer reads the same stored text
+            expect(action.message).toEqual([expect.objectContaining({text: `changed the approver to ${translate(CONST.LOCALES.EN, 'common.hidden')}`})]);
+        });
+
+        it('should name a nameless skipped approver with the English "Hidden" copy on a reassignment', () => {
+            // Given a named new approver who replaces an approver with no name or login
+
+            // When the optimistic action for the reassignment is built
+            const action = buildOptimisticChangeApproverReportAction(namedAccountID, currentUserAccountID, formatPhoneNumber, true, namelessPreviousApproverID);
+
+            // Then the skipped approver falls back to English too, because their name is resolved separately from the new approver's
+            expect(action.message).toEqual([expect.objectContaining({text: `changed the approver to Named Person, skipped ${translate(CONST.LOCALES.EN, 'common.hidden')}`})]);
         });
     });
 

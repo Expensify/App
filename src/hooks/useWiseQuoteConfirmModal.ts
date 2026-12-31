@@ -1,5 +1,6 @@
-import type {ModalProps} from '@components/Modal/Global/ModalContext';
+import type {ModalProps, ModalStateChangePayload} from '@components/Modal/Global/ModalContext';
 import {ModalActions, useModal} from '@components/Modal/Global/ModalContext';
+import runChoiceAfterAnswer from '@components/Modal/Global/runChoiceAfterAnswer';
 import type {WiseQuoteCarouselModalWrapperProps} from '@components/Modal/Global/WiseQuoteCarouselModalWrapper';
 import WiseQuoteCarouselModalWrapper from '@components/Modal/Global/WiseQuoteCarouselModalWrapper';
 import type {WiseQuoteConfirmModalWrapperProps} from '@components/Modal/Global/WiseQuoteConfirmModalWrapper';
@@ -39,31 +40,41 @@ function useWiseQuoteConfirmModal() {
         });
     };
 
-    const showWiseQuoteConfirmModal = (options: WiseQuoteConfirmModalOptions) =>
-        context.showModal({
-            component: WiseQuoteConfirmModalWrapper,
-            props: {
-                ...options,
-                onQuoteExpired: () =>
-                    showQuoteExpiredModal(false, () => {
-                        options.getNewQuotes();
-                        showWiseQuoteConfirmModal(options);
-                    }),
-            },
-        });
+    const showWiseQuoteConfirmModal = (options: WiseQuoteConfirmModalOptions): Promise<ModalStateChangePayload> =>
+        runChoiceAfterAnswer((saveChoice) =>
+            context.showModal({
+                component: WiseQuoteConfirmModalWrapper,
+                props: {
+                    ...options,
+                    onConfirm: (wiseQuoteID) => saveChoice(() => options.onConfirm(wiseQuoteID)),
+                    onQuoteExpired: () =>
+                        saveChoice(() =>
+                            showQuoteExpiredModal(false, () => {
+                                options.getNewQuotes();
+                                showWiseQuoteConfirmModal(options);
+                            }),
+                        ),
+                },
+            }),
+        );
 
-    const showWiseQuoteCarouselModal = (options: WiseQuoteCarouselModalOptions) =>
-        context.showModal({
-            component: WiseQuoteCarouselModalWrapper,
-            props: {
-                ...options,
-                onQuoteExpired: () =>
-                    showQuoteExpiredModal(options.quotedReportIDs.length > 1, () => {
-                        options.getNewQuotes();
-                        showWiseQuoteCarouselModal(options);
-                    }),
-            },
-        });
+    const showWiseQuoteCarouselModal = (options: WiseQuoteCarouselModalOptions): Promise<ModalStateChangePayload> =>
+        runChoiceAfterAnswer((saveChoice) =>
+            context.showModal({
+                component: WiseQuoteCarouselModalWrapper,
+                props: {
+                    ...options,
+                    onConfirm: (wiseQuoteIDsByReportID) => saveChoice(() => options.onConfirm(wiseQuoteIDsByReportID)),
+                    onQuoteExpired: () =>
+                        saveChoice(() =>
+                            showQuoteExpiredModal(options.quotedReportIDs.length > 1, () => {
+                                options.getNewQuotes();
+                                showWiseQuoteCarouselModal(options);
+                            }),
+                        ),
+                },
+            }),
+        );
 
     return {showWiseQuoteConfirmModal, showWiseQuoteCarouselModal};
 }

@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import DatePicker from '@components/DatePicker';
@@ -33,6 +33,7 @@ jest.mock('@userActions/Report', () => ({
 jest.mock('@libs/Navigation/Navigation', () => ({
     goBack: jest.fn(),
     dismissModal: jest.fn(),
+    isTopmostRouteModalScreen: jest.fn(() => false),
 }));
 
 jest.mock(
@@ -91,5 +92,41 @@ describe('ChronosScheduleOOOPage', () => {
         // Then the form asks for the percentage instead of sending the command
         expect(screen.getByText(translateLocal('chronos.workingPercentageRequired'))).toBeOnTheScreen();
         expect(addComment).not.toHaveBeenCalled();
+    });
+
+    it('updates the duration unit from a focused duration field without showing validation errors', async () => {
+        // Given the schedule OOO form with focus in the duration amount input
+        jest.useFakeTimers();
+        try {
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const durationInput = screen.getByLabelText(translateLocal('chronos.durationAmount'));
+            const unitButtonLabel = `${translateLocal('common.select')}, ${translateLocal('chronos.day')}`;
+            fireEvent(durationInput, 'focus');
+
+            // When the user opens the duration unit picker, the duration input blurs, and the user selects Week
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: unitButtonLabel}));
+            fireEvent(durationInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText(translateLocal('chronos.week')));
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the duration unit updates to Week and entering a duration amount shows no error
+            expect(screen.getByRole(CONST.ROLE.BUTTON, {name: `${translateLocal('common.select')}, ${translateLocal('chronos.week')}`})).toBeOnTheScreen();
+            fireEvent.changeText(durationInput, '2');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByDisplayValue('2')).toBeOnTheScreen();
+            expect(screen.queryByText(translateLocal('chronos.enterANumber'))).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
