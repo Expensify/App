@@ -161,7 +161,9 @@ After it’s unapproved:
 
 ## How to view and use the expense table
 
-Each report includes an expense table showing the following default columns:
+Reports with multiple expenses show an expense table. On an expense report with one expense, select **More (⋮) > Switch to table view** to show the table, or **More (⋮) > Switch to expense view** to return to expense view.
+
+The expense table shows the following default columns:
 
   - Receipt
   - Date
