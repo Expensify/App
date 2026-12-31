@@ -106,12 +106,23 @@ function getPreviousVersion(currentVersion: string, level: string): string {
     return getVersionStringFromNumber(major, minor, patch, build - 1);
 }
 
+/**
+ * Reads a non-empty version string from parsed package.json content
+ */
+function getPackageJsonVersion(packageJson: unknown): string | undefined {
+    if (typeof packageJson !== 'object' || packageJson === null || !('version' in packageJson) || typeof packageJson.version !== 'string' || !packageJson.version) {
+        return undefined;
+    }
+    return packageJson.version;
+}
+
 export type {SemverLevel};
 export {
     isValidSemverLevel,
     getVersionNumberFromString,
     getVersionStringFromNumber,
     incrementVersion,
+    getPackageJsonVersion,
 
     // For tests
     MAX_INCREMENTS,

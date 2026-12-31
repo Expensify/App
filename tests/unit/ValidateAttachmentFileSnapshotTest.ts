@@ -8,7 +8,7 @@ import * as FileUtils from '../../src/libs/fileDownload/FileUtils';
 
 // Jest resolves the .native variant of platform-split modules; force the web implementation
 // since the OS-file snapshot behavior under test is web-only.
-jest.mock('@src/libs/snapshotPickedFile', () => jest.requireActual<{default: (file: File, name: string) => Promise<File>}>('@src/libs/snapshotPickedFile/index.ts'));
+jest.mock('@src/libs/snapshotPickedFile', () => jest.requireActual<{default: (file: File, name: string) => Promise<File>}>('@src/libs/snapshotPickedFile/index.web.ts'));
 
 // The web snapshot only copies bytes on desktop browsers; make the browser type controllable per test.
 jest.mock('@src/libs/Browser', () => ({
@@ -34,6 +34,30 @@ describe('validateAttachmentFile OS-backed file snapshot (web)', () => {
         mockFileUtils.normalizeFileObject.mockImplementation(async (file) => file);
         mockFileUtils.validateImageForCorruption.mockResolvedValue(undefined);
         jest.mocked(isMobile).mockReturnValue(false);
+    });
+
+    it('keeps the dimensions decoded from the final snapshot for the optimistic thumbnail', async () => {
+        // Given a picked file whose snapshot has already been decoded during corruption validation
+        const file: FileObject = new File(['image bytes'], 'photo.png', {type: 'image/png'});
+        Object.defineProperty(file, 'arrayBuffer', {value: jest.fn().mockResolvedValue(new ArrayBuffer(11)), configurable: true});
+        mockFileUtils.validateImageForCorruption.mockResolvedValue({width: 1200, height: 600});
+
+        // When validation snapshots and checks the image
+        const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:snapshot-url');
+        try {
+            const result = await validateAttachmentFile(file);
+
+            // Then dimensions survive on the actual upload File, avoiding a second decode and square fallback
+            expect(result.isValid).toBe(true);
+            if (!result.isValid) {
+                throw new Error('Expected a valid image');
+            }
+            expect(result.file).toMatchObject({width: 1200, height: 600});
+            expect(result.file).not.toBe(file);
+            expect(result.file).toBeInstanceOf(File);
+        } finally {
+            createObjectURLSpy.mockRestore();
+        }
     });
 
     it('snapshots the picked file bytes into a new memory-backed File', async () => {

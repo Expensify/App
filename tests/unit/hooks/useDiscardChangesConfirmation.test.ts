@@ -85,7 +85,7 @@ jest.mock('@libs/Navigation/navigationRef', () => ({
 type DiscardHookModule = {default: (options: UseDiscardChangesConfirmationOptions) => DiscardChangesConfirmation};
 
 // Jest resolves platform extensions native-first, so the web implementation is loaded explicitly
-const useDiscardChangesConfirmation = jest.requireActual<DiscardHookModule>('@hooks/useDiscardChangesConfirmation/index.ts').default;
+const useDiscardChangesConfirmation = jest.requireActual<DiscardHookModule>('@hooks/useDiscardChangesConfirmation/index.web.ts').default;
 
 const dispatchPopstate = () => {
     act(() => {

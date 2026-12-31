@@ -72,7 +72,7 @@ function useNativeCamera({onFocusStart, onFocusCleanup}: UseNativeCameraOptions)
 
     const askForPermissions = () => requestCameraPermission(translate, setCameraPermissionStatus);
 
-    const {tapGesture, cameraFocusIndicatorAnimatedStyle} = useTapToFocusGesture(camera, device?.supportsFocusMetering ?? false);
+    const {tapGesture, cameraFocusIndicatorAnimatedStyle, getMsSinceFocusTap, waitForFocusTap} = useTapToFocusGesture(camera, device?.supportsFocusMetering ?? false);
 
     // Refresh camera permission on screen focus and app state changes
     useFocusEffect(
@@ -122,25 +122,31 @@ function useNativeCamera({onFocusStart, onFocusCleanup}: UseNativeCameraOptions)
         askForPermissions,
         tapGesture,
         cameraFocusIndicatorAnimatedStyle,
+        getMsSinceFocusTap,
+        waitForFocusTap,
     };
 }
 
 // How CameraX (Android) and VisionCamera (iOS) reject a focus request that a newer tap replaced.
 const FOCUS_CANCELLED_MESSAGES = ['Cancelled by another startFocusAndMetering()', 'The metering operation has been canceled!'];
 
+function isFocusCancelledError(message: string) {
+    return FOCUS_CANCELLED_MESSAGES.some((cancelled) => message.includes(cancelled));
+}
+
 /**
  * Module-level so React Compiler never sees the `cameraRef.current` read. Doing it inside a hook body
  * trips the "no ref access during render" rule, making OXC bail on the file and diverge from Babel.
  */
-function focusCameraAtPoint(cameraRef: React.RefObject<CameraRef | null>, point: Point) {
+function focusCameraAtPoint(cameraRef: React.RefObject<CameraRef | null>, point: Point): Promise<void> {
     if (!cameraRef.current) {
-        return;
+        return Promise.resolve();
     }
 
     // Android throws "MeteringModes cannot be empty!" for the default options.
-    cameraRef.current.focusTo(point, {modes: ['AF', 'AE']}).catch((error: unknown) => {
+    return cameraRef.current.focusTo(point, {modes: ['AF', 'AE']}).catch((error: unknown) => {
         const message = getErrorMessage(error);
-        if (FOCUS_CANCELLED_MESSAGES.some((cancelled) => message.includes(cancelled))) {
+        if (isFocusCancelledError(message)) {
             return;
         }
         Log.warn('Error focusing camera', {message: getFirstLine(message)});
@@ -157,8 +163,27 @@ function useTapToFocusGesture(cameraRef: React.RefObject<CameraRef | null>, supp
         transform: [{translateX: focusIndicatorPosition.get().x}, {translateY: focusIndicatorPosition.get().y}, {scale: focusIndicatorScale.get()}],
     }));
 
+    // Auto-capture reads both, so it doesn't move the focus off a point the user just chose, and doesn't take the photo
+    // while the lens is still moving to it.
+    const lastFocusTapAt = useRef(0);
+    const focusTapSettled = useRef<Promise<void>>(Promise.resolve());
+
     // React Compiler memoizes this closure, so no manual useCallback.
-    const focusCamera = (point: Point) => focusCameraAtPoint(cameraRef, point);
+    const focusCamera = (point: Point) => {
+        lastFocusTapAt.current = Date.now();
+        focusTapSettled.current = focusCameraAtPoint(cameraRef, point);
+    };
+
+    const getMsSinceFocusTap = () => Date.now() - lastFocusTapAt.current;
+
+    // A tap while waiting replaces the focus being waited for, so this waits again for the newer one.
+    const waitForFocusTap = async (): Promise<void> => {
+        const settled = focusTapSettled.current;
+        await settled;
+        if (settled !== focusTapSettled.current) {
+            await waitForFocusTap();
+        }
+    };
 
     const tapGesture = useTapGesture({
         enabled: supportsFocus,
@@ -174,8 +199,8 @@ function useTapToFocusGesture(cameraRef: React.RefObject<CameraRef | null>, supp
         },
     });
 
-    return {tapGesture, cameraFocusIndicatorAnimatedStyle};
+    return {tapGesture, cameraFocusIndicatorAnimatedStyle, getMsSinceFocusTap, waitForFocusTap};
 }
 
 export default useNativeCamera;
-export {useTapToFocusGesture, requestCameraPermission};
+export {useTapToFocusGesture, requestCameraPermission, isFocusCancelledError};

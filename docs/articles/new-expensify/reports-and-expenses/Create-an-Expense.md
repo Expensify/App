@@ -118,7 +118,7 @@ You can bulk upload invoices and receipts on web to create expenses.
 You can bulk upload invoices and receipts on the web to create expenses.
 
 1. On the web, go to the **Spend** page or the **Home** page. 
-2. Drag up to 30 PDF or image files (under 10MB each) into Expensify.
+2. Drag up to 30 PDF or image files (under 24MB each) into Expensify.
 3. Follow the prompts to assign workspaces, recipients, and coding.
 4. Once the expenses are ready, click **Create expenses**. 
 

@@ -1,6 +1,8 @@
+import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
+
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
-import {getOrCreateTransactionThreadReportID, getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
+import {getMovedSentMoneyThreadReportID, getOrCreateTransactionThreadReportID, getReportIDToOpenForExpense} from '@libs/TransactionThreadNavigationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -11,6 +13,8 @@ import Onyx from 'react-native-onyx';
 
 import {actionR14932} from '../../../__mocks__/reportData/actions';
 import {transactionR14932} from '../../../__mocks__/reportData/transactions';
+import createMock from '../../utils/createMock';
+import {getCurrencyDecimalsLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/Report', () => {
@@ -198,6 +202,34 @@ describe('getReportIDToOpenForExpense', () => {
             expect(getReportIDToOpenForExpense(buildUnreportedExpense('t6'), CONTEXT)).toBe(CONST.REPORT.UNREPORTED_REPORT_ID);
             expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
         });
+
+        it('opens an unreported pending card expense from Insights when it has no IOU action', () => {
+            // Given a pending expense on a managed card held by another member.
+            const reportID = CONST.REPORT.UNREPORTED_REPORT_ID;
+            const transaction = createMock<TransactionListItemType>({
+                transactionID: 'pending-card-transaction',
+                reportID,
+                currency: CONST.CURRENCY.USD,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+                managedCard: true,
+                from: {accountID: CONTEXT.currentUserAccountID + 1},
+            });
+            const searchSnapshotHash = 67890;
+
+            // When its Insights row or carousel entry resolves the expense.
+            const targetReportID = getReportIDToOpenForExpense({reportID, transaction, searchSnapshotHash}, {...CONTEXT, getCurrencyDecimals: getCurrencyDecimalsLocal});
+
+            // Then it opens a real thread for the transaction in the cardholder's self-DM.
+            expect(targetReportID).toBe('created_thread');
+            expect(mockCreateTransactionThreadReport).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    isOwnedByCurrentUser: false,
+                    selfDMReportID: undefined,
+                    snapshotHash: searchSnapshotHash,
+                    transaction: expect.objectContaining({transactionID: transaction.transactionID, status: CONST.TRANSACTION.STATUS.PENDING}),
+                }),
+            );
+        });
     });
 });
 
@@ -266,5 +298,75 @@ describe('getOrCreateTransactionThreadReportID', () => {
                 transaction: expect.objectContaining({transactionID: 't1'}),
             }),
         );
+    });
+});
+
+describe('getMovedSentMoneyThreadReportID', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        mockSetOptimisticTransactionThread.mockClear();
+        await Onyx.clear();
+        await waitForBatchedUpdates();
+    });
+
+    it("opens the pay action's thread once a Pay someone report is moved to a workspace", async () => {
+        // Given a Pay someone report moved to a workspace, which is now an expense report that keeps only the pay action
+        // for its money, and whose pay thread hasn't been fetched
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}movedPay`, {reportID: 'movedPay', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}movedPay`, {a1: buildSentMoneyAction('a1', 'pay_thread')});
+        await waitForBatchedUpdates();
+
+        // When the carousel resolves where that money opens
+        const reportID = getMovedSentMoneyThreadReportID({reportID: 'movedPay', transaction: buildTransaction(transactionR14932.transactionID, 'movedPay')});
+
+        // Then it is the pay action's thread, set optimistically, since the report itself would show a table
+        expect(reportID).toBe('pay_thread');
+        expect(mockSetOptimisticTransactionThread).toHaveBeenCalledWith('pay_thread', 'movedPay', 'a1', 'policy1');
+    });
+
+    it('uses the pay action from the Search snapshot when the report actions are not loaded', () => {
+        // Given a moved Pay someone report known only from the Search snapshot, with its pay action
+        const expense: TransactionThreadNavigationDescriptor = {
+            reportID: 'movedPaySnapshot',
+            transaction: buildTransaction(transactionR14932.transactionID, 'movedPaySnapshot'),
+            reportAction: buildSentMoneyAction('a1', 'pay_thread'),
+            report: {reportID: 'movedPaySnapshot', type: CONST.REPORT.TYPE.EXPENSE},
+        };
+
+        // When the carousel resolves where that money opens
+        const reportID = getMovedSentMoneyThreadReportID(expense);
+
+        // Then it is the pay action's thread
+        expect(reportID).toBe('pay_thread');
+    });
+
+    it('leaves a Pay someone report that is still an IOU report to open itself', async () => {
+        // Given a Pay someone report that wasn't moved, which shows the money itself in either view
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}iouPay`, {reportID: 'iouPay', type: CONST.REPORT.TYPE.IOU});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}iouPay`, {a1: buildSentMoneyAction('a1', 'pay_thread')});
+        await waitForBatchedUpdates();
+
+        // When the carousel resolves where that money opens
+        const reportID = getMovedSentMoneyThreadReportID({reportID: 'iouPay', transaction: buildTransaction(transactionR14932.transactionID, 'iouPay')});
+
+        // Then there is no thread to open instead, so the report keeps opening
+        expect(reportID).toBeUndefined();
+        expect(mockSetOptimisticTransactionThread).not.toHaveBeenCalled();
+    });
+
+    it('does not treat an expense created on the report as sent money', async () => {
+        // Given an expense report whose expense has its creation action, not a pay action
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}expenseReport`, {reportID: 'expenseReport', type: CONST.REPORT.TYPE.EXPENSE});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}expenseReport`, {a1: buildIOUAction('a1', 'expense_thread')});
+        await waitForBatchedUpdates();
+
+        // When the carousel resolves where that expense opens
+        const reportID = getMovedSentMoneyThreadReportID({reportID: 'expenseReport', transaction: buildTransaction(transactionR14932.transactionID, 'expenseReport')});
+
+        // Then this leaves it to the usual resolution
+        expect(reportID).toBeUndefined();
     });
 });

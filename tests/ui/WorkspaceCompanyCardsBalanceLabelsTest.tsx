@@ -21,7 +21,6 @@ jest.mock('@hooks/useResponsiveLayout');
 
 const DOMAIN_ACCOUNT_ID = 11111111;
 
-// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that CompanyCardFeedWithNumber cannot represent.
 const PLAID_FEED = 'plaid.ins_123456' as CompanyCardFeedWithNumber;
 const PLAID_FEED_NAME = `${PLAID_FEED}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${DOMAIN_ACCOUNT_ID}` as CompanyCardFeedWithDomainID;
 

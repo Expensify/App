@@ -237,6 +237,39 @@ describe('PaymentMethodList', () => {
         expect(screen.getByText('Admin virtual card')).toBeOnTheScreen();
     });
 
+    it('opens a card waiting for activation on the last four digits step, on top of its card details', async () => {
+        // Given a physical Expensify Card that has shipped but isn't activated yet
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList({...createExpensifyCard(1, DOMAIN_NAME), state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED}));
+        });
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the cardholder presses the card in Wallet
+        fireEvent.press(screen.getByText(CONST.EXPENSIFY_CARD.BANK), {type: 'press'});
+
+        // Then activation starts right away like it does from Home, and going back lands on the card details
+        const route = jest.mocked(Navigation.navigate).mock.lastCall?.[0];
+        expect(route).toContain(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute('1'));
+        expect(route?.endsWith(DYNAMIC_ROUTES.WALLET_CARD_ACTIVATE.getRoute('1'))).toBe(true);
+    });
+
+    it('opens the card details for an active card', async () => {
+        // Given an active Expensify Card
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(createExpensifyCard(1, DOMAIN_NAME)));
+        });
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the cardholder presses the card in Wallet
+        fireEvent.press(screen.getByText(CONST.EXPENSIFY_CARD.BANK), {type: 'press'});
+
+        // Then the card details open, since there's nothing to activate
+        const route = jest.mocked(Navigation.navigate).mock.lastCall?.[0];
+        expect(route?.endsWith(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute('1'))).toBe(true);
+    });
+
     it('shows only the latest card error, so a generic fallback does not stack above the backend message', async () => {
         // Given an Expensify card whose failed activation left both the generic fallback error and the backend error
         // in the card's errors, with the backend error keyed later because the server stamps its key after dispatch
@@ -436,6 +469,46 @@ describe('PaymentMethodList', () => {
         expect(screen.getByText('Global reimbursements setup in review.', {exact: false})).toBeOnTheScreen();
         expect(screen.queryByText('Continue')).not.toBeOnTheScreen();
         expect(Navigation.navigate).toHaveBeenCalledWith(`settings/wallet/global-reimbursements/${WISE_BANK_ACCOUNT_ID}/status`);
+    });
+
+    it.each([
+        ['shows with the beta on', true],
+        ['hides with the beta off', false],
+    ])('%s a mismatched-currency Corpay account in a currency-filtered picker', async (_label, isBetaOn) => {
+        // Given a USD-filtered business bank account picker and an open non-US Corpay EUR account
+        const usdBankAccount = createBusinessBankAccount(1, 'Corpay EUR');
+        const corpayEurBankAccount = {
+            ...usdBankAccount,
+            bankCurrency: CONST.CURRENCY.EUR,
+            bankCountry: 'DE',
+            accountData: {
+                ...usdBankAccount.accountData,
+                additionalData: {...usdBankAccount.accountData?.additionalData, currency: CONST.CURRENCY.EUR, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY},
+            },
+        };
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, isBetaOn ? [CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY] : []);
+            await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, createBankAccountList(corpayEurBankAccount));
+        });
+
+        // When the picker renders with the mismatched currency beta state
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                <PortalProvider>
+                    <PaymentMethodList
+                        filterType={CONST.BANK_ACCOUNT.TYPE.BUSINESS}
+                        filterCurrency={CONST.CURRENCY.USD}
+                        shouldIncludeMismatchedCurrencyBankAccounts={isBetaOn}
+                        shouldShowAddBankAccount={false}
+                        onPress={() => {}}
+                    />
+                </PortalProvider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the account is visible only when the beta makes it eligible
+        expect(screen.queryByText('Corpay EUR') !== null).toBe(isBetaOn);
     });
 
     it('hides the Wise onboarding row without the Wise beta', async () => {

@@ -7,7 +7,7 @@ import getVacationDelegateErrors from '@libs/getVacationDelegateErrors';
 import CONST from '@src/CONST';
 
 // an ID map key is not a name!
-// eslint-disable-next-line @typescript-eslint/naming-convention
+// eslint-disable-next-line hosted/naming-convention
 const ERRORS = {1788970253939928: "Vacation delegate is not part of all of vacationer's policies."};
 
 describe('getVacationDelegateErrors', () => {

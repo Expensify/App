@@ -9,7 +9,7 @@ import fs from 'fs';
 
 const PERF_WORKFLOW = '.github/workflows/reassurePerformanceTests.yml';
 
-// eslint-disable-next-line @typescript-eslint/naming-convention -- `pull_request` is GitHub's YAML key
+// eslint-disable-next-line hosted/naming-convention -- `pull_request` is GitHub's YAML key
 type Workflow = {on: {pull_request: {paths: string[]}}};
 
 function readWorkflow(path: string): Workflow {

@@ -1,7 +1,7 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -35,7 +35,7 @@ import TransactionMergeReceipts from './TransactionMergeReceipts';
 
 type DynamicReceiptReviewPageProps = PlatformStackScreenProps<MergeTransactionNavigatorParamList, typeof SCREENS.MERGE_TRANSACTION.DYNAMIC_RECEIPT_PAGE>;
 
-function DynamicReceiptReviewPage({route}: DynamicReceiptReviewPageProps) {
+function DynamicReceiptReviewPage({route, navigation}: DynamicReceiptReviewPageProps) {
     const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
     const {getCurrencyDecimals} = useCurrencyListActions();
@@ -53,6 +53,10 @@ function DynamicReceiptReviewPage({route}: DynamicReceiptReviewPageProps) {
 
     const handleContinue = () => {
         if (!mergeTransaction?.receipt) {
+            return;
+        }
+        // On a busy device the user can go back before this runs, and the next step would open over the screen they went back to
+        if (!navigation.isFocused()) {
             return;
         }
 
@@ -82,12 +86,7 @@ function DynamicReceiptReviewPage({route}: DynamicReceiptReviewPageProps) {
             includeSafeAreaPaddingBottom
         >
             <FullPageNotFoundView shouldShow={!mergeTransaction}>
-                <HeaderWithBackButton
-                    title={translate('transactionMerge.receiptPage.header')}
-                    onBackButtonPress={() => {
-                        Navigation.goBack();
-                    }}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('transactionMerge.receiptPage.header')} />
                 <ScrollView style={[styles.pv3, styles.ph5]}>
                     <View style={[styles.mb5]}>
                         <Text>{translate('transactionMerge.receiptPage.pageTitle')}</Text>
@@ -103,6 +102,7 @@ function DynamicReceiptReviewPage({route}: DynamicReceiptReviewPageProps) {
                         sentryLabel={CONST.SENTRY_LABEL.MERGE_EXPENSE.RECEIPT_REVIEW_CONTINUE_BUTTON}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
+                        shouldShowLoadingImmediatelyOnPress
                         onPress={handleContinue}
                         style={styles.mt5}
                         isDisabled={!mergeTransaction?.receipt}

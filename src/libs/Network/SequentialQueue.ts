@@ -364,6 +364,23 @@ function getQueueFlushedData() {
     return queueFlushedDataToStore;
 }
 
+function applyQueueFlushedData() {
+    const queueFlushedData = getQueueFlushedData();
+    if (queueFlushedData.length === 0) {
+        Log.info('[SequentialQueue] No queueFlushedData to apply');
+        return;
+    }
+    Log.info('[SequentialQueue] Applying queueFlushedData', false, {
+        queueFlushedDataLength: queueFlushedData.length,
+    });
+    Onyx.update(queueFlushedData).then(() => {
+        Log.info('[SequentialQueue] QueueFlushedData has been applied and stored', false, {
+            queueFlushedDataLength: queueFlushedData.length,
+        });
+        clearQueueFlushedData();
+    });
+}
+
 /**
  * Process any persisted requests, when online, one at a time until the queue is empty.
  *
@@ -503,8 +520,9 @@ function process(): Promise<void> {
 
             // Only commit queueFlushedData (e.g. HAS_LOADED_APP: true) on success — HttpUtils resolves (not rejects) app-level
             // failures, so committing on a failed-but-resolved OpenApp/ReconnectApp would wrongly mark the app as loaded and
-            // break self-healing on the next boot.
-            if (requestToProcess.queueFlushedData && response?.jsonCode === CONST.JSON_CODE.SUCCESS) {
+            // break self-healing on the next boot. A response that pauses the queue is deferred until the update gap closes, so
+            // OnyxUpdateManager saves its flush data once it applies that response, otherwise the flush data could land first.
+            if (requestToProcess.queueFlushedData && response?.jsonCode === CONST.JSON_CODE.SUCCESS && !response.shouldPauseQueue) {
                 Log.info('[SequentialQueue] Will store queueFlushedData.', false, {
                     command: requestToProcess.command,
                     queueFlushedDataLength: requestToProcess.queueFlushedData.length,
@@ -744,22 +762,7 @@ function flush(shouldResetPromise = true) {
                 // The queue can be paused when we sync the data with backend so we should only update the Onyx data when the queue is empty
                 if (!hasRemainingRequests) {
                     Log.info('[SequentialQueue] Queue is empty, flushing Onyx updates');
-                    flushOnyxUpdatesQueue()?.then(() => {
-                        const queueFlushedData = getQueueFlushedData();
-                        if (queueFlushedData.length === 0) {
-                            Log.info('[SequentialQueue] No queueFlushedData to apply');
-                            return;
-                        }
-                        Log.info('[SequentialQueue] Applying queueFlushedData', false, {
-                            queueFlushedDataLength: queueFlushedData.length,
-                        });
-                        Onyx.update(queueFlushedData).then(() => {
-                            Log.info('[SequentialQueue] QueueFlushedData has been applied and stored', false, {
-                                queueFlushedDataLength: queueFlushedData.length,
-                            });
-                            clearQueueFlushedData();
-                        });
-                    });
+                    flushOnyxUpdatesQueue()?.then(applyQueueFlushedData);
                 } else {
                     Log.info('[SequentialQueue] Queue still has requests, NOT flushing Onyx updates', false, {
                         remainingRequests: remainingPersistedRequests,
@@ -797,7 +800,14 @@ function unpause() {
     // If there are no persisted requests, we need to flush the Onyx updates queue
     if (numberOfPersistedRequests === 0 && !currentOngoingRequest) {
         Log.info('[SequentialQueue] No persisted requests, flushing Onyx updates queue');
-        flushOnyxUpdatesQueue();
+        // The queue drained while paused, so it skipped the flush data then. The flush data is shared by all tabs, and a tab
+        // that lost leadership while paused can still get here through the pause watchdog, so leave it to the leader.
+        flushOnyxUpdatesQueue()?.then(() => {
+            if (!isClientTheLeader()) {
+                return;
+            }
+            applyQueueFlushedData();
+        });
     }
 
     // We pass shouldResetPromise=false to preserve the existing isReadyPromise so that

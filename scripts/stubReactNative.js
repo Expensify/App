@@ -42,7 +42,6 @@ const STUBS = {
         removeEventListener: () => {},
     },
     'react-native-blob-util': {},
-    'react-native-fs': {},
     'react-native-reanimated': {},
     'react-native-performance': {},
     'react-native-gesture-handler': {},

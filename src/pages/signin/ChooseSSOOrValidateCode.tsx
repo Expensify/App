@@ -22,6 +22,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import React, {useEffect} from 'react';
 import {Keyboard, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import ChangeExpensifyLoginLink from './ChangeExpensifyLoginLink';
 import Terms from './Terms';
@@ -36,7 +37,6 @@ function ChooseSSOOrValidateCode({setIsUsingValidateCode}: ChooseSSOOrValidateCo
     const {isKeyboardShown} = useKeyboardState();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
 
     // This view doesn't have a field for user input, so dismiss the device keyboard if shown
@@ -46,6 +46,12 @@ function ChooseSSOOrValidateCode({setIsUsingValidateCode}: ChooseSSOOrValidateCo
         }
         Keyboard.dismiss();
     }, [isKeyboardShown]);
+
+    const sendValidateCode = async () => {
+        const credentials = await Onyx.get(ONYXKEYS.CREDENTIALS);
+        resendValidateCode({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.SIGN_IN}, credentials?.login);
+        setIsUsingValidateCode(true);
+    };
 
     return (
         <>
@@ -74,10 +80,7 @@ function ChooseSSOOrValidateCode({setIsUsingValidateCode}: ChooseSSOOrValidateCo
                     style={[styles.mv3]}
                     size={CONST.BUTTON_SIZE.LARGE}
                     isLoading={account?.isLoading && account?.loadingForm === (account?.requiresTwoFactorAuth ? CONST.FORMS.VALIDATE_TFA_CODE_FORM : CONST.FORMS.VALIDATE_CODE_FORM)}
-                    onPress={() => {
-                        resendValidateCode({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.SIGN_IN}, credentials?.login);
-                        setIsUsingValidateCode(true);
-                    }}
+                    onPress={sendValidateCode}
                     sentryLabel={CONST.SENTRY_LABEL.SIGN_IN.VALIDATE_CODE}
                 >
                     <Button.Text>{translate('samlSignIn.useSecurityCode')}</Button.Text>

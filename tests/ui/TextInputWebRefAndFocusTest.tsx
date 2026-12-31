@@ -15,7 +15,7 @@ import {StyleSheet} from 'react-native';
 
 import createMock from '../utils/createMock';
 
-const {default: TextInput, getIsRestoringKeyboardFocus} = jest.requireActual<typeof WebTextInput>('../../src/components/TextInput/index.tsx');
+const {default: TextInput, getIsRestoringKeyboardFocus} = jest.requireActual<typeof WebTextInput>('../../src/components/TextInput/index.web.tsx');
 
 const mockCaptureInputProps = jest.fn<void, [BaseTextInputProps]>();
 let mockInput: HTMLInputElement | HTMLTextAreaElement;
@@ -23,7 +23,7 @@ let mockInputRef: BaseTextInputRef;
 let mockVisibilityChange: (() => void) | undefined;
 const mockRemoveVisibilityListener = jest.fn<void, []>();
 
-jest.mock('@libs/DomUtils', () => jest.requireActual<typeof WebDomUtils>('../../src/libs/DomUtils/index.ts'));
+jest.mock('@libs/DomUtils', () => jest.requireActual<typeof WebDomUtils>('../../src/libs/DomUtils/index.web.ts'));
 jest.mock('@libs/Browser', () => ({isMobileChrome: jest.fn(() => true)}));
 jest.mock('@libs/Visibility', () => ({
     __esModule: true,

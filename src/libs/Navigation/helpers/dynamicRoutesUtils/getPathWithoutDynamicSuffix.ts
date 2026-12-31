@@ -69,6 +69,7 @@ function getPathWithoutDynamicSuffix(fullPath: string, dynamicSuffix: string, pa
         filteredQuery = result || undefined;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the path is built at runtime from the full path; Route is a union of literal routes and nothing checks a string against it at runtime
     return `${pathWithoutDynamicSuffix}${filteredQuery ? `?${filteredQuery}` : ''}` as Route;
 }
 
