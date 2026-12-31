@@ -553,6 +553,7 @@ type OriginalMessagePolicyChangeLog = {
 
     connectionName?: AllConnectionName;
     categoryName?: string;
+    vendorName?: string;
 
     /** Categories the members can see after a category visibility change, empty when they can see all categories */
     categoryNames?: string[];
@@ -1079,6 +1080,9 @@ type OriginalMessageJoinPolicy = {
     email?: string;
 };
 
+/** Expense history flags can be status words, string booleans, or booleans. */
+type ExpenseHistoryFlag = string | boolean;
+
 /** Model of `modified expense` report action */
 type OriginalMessageModifiedExpense = {
     oldComment?: string;
@@ -1121,10 +1125,9 @@ type OriginalMessageModifiedExpense = {
     /** Old expense tag */
     oldTag?: string;
 
-    /** Edited billable */
-    billable?: string;
+    billable?: ExpenseHistoryFlag;
 
-    oldBillable?: string;
+    oldBillable?: ExpenseHistoryFlag;
 
     /** Old expense tag amount */
     oldTaxAmount?: number;
@@ -1138,11 +1141,9 @@ type OriginalMessageModifiedExpense = {
     /** Old expense tax rate */
     oldTaxRate?: string;
 
-    /** Edited expense reimbursable */
-    reimbursable?: string;
+    reimbursable?: ExpenseHistoryFlag;
 
-    /** Old expense reimbursable */
-    oldReimbursable?: string;
+    oldReimbursable?: ExpenseHistoryFlag;
 
     /** Edited accounting-system vendor on the transaction's comment NVP. `null` means the vendor was cleared. */
     vendor?: TransactionCommentVendor | null;
@@ -1224,7 +1225,7 @@ type PolicyRulesModifiedFields = {
     reimbursable?: boolean;
     tax?: {
         /** The tax rate being used  */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
 
@@ -1260,7 +1261,7 @@ type PersonalRulesModifiedFields = {
     reimbursable?: boolean;
     tax?: {
         /** The tax rate being used  */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
 
@@ -1518,6 +1519,18 @@ type OriginalMessageTripRoomPreview = {
     whisperedTo?: number[];
 };
 
+/** Model of `travel booking decision` report action, posted in the trip room when a booking is approved, rejected or canceled */
+type OriginalMessageTravelBookingDecision = {
+    /** The booking that was decided */
+    pnrID: string;
+
+    /** The booking's name, like "Flight to Oslo". The backend leaves it out when it can't find one */
+    bookingTitle?: string;
+
+    /** What happened to the booking */
+    decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>;
+};
+
 /** Model of `approved` report action */
 type OriginalMessageApproved = {
     /** Approved expense amount */
@@ -1600,6 +1613,9 @@ type OriginalMessageExportIntegration = {
      * An list of URLs to the report in the integration for out of pocket expenses
      */
     reimbursableUrls?: string[];
+
+    /** Whether every record that the URLs link to already existed in the integration, so the export created none */
+    didReuseExistingRecords?: boolean;
 
     /**
      * A list of URLs to the Travel Billing Journal Entry records.
@@ -1764,6 +1780,9 @@ type OriginalMessageCommuterExclusion = {
 type OriginalMessageDEWFailed = {
     /** The error message */
     message: string;
+
+    /** The original submit or approve attempt, when the caller supplied an action ID. */
+    attemptReportActionID?: string;
 
     automaticAction?: boolean;
 
@@ -1974,7 +1993,7 @@ type OriginalMessageAgentPromptUpdated = {
 };
 
 /** The map type of original message */
-/* eslint-disable jsdoc/require-jsdoc */
+/* eslint-disable hosted/require-jsdoc */
 type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_ADD_PAYMENT_CARD]: OriginalMessageAddPaymentCard;
     [CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL]: OriginalMessageActionableCard3DSTransactionApproval;
@@ -2055,6 +2074,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL]: OriginalMessageTakeControl;
     [CONST.REPORT.ACTIONS.TYPE.TRAVEL_NUDGE]: OriginalMessageTravelNudge;
     [CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE]: OriginalMessageTravelUpdate;
+    [CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION]: OriginalMessageTravelBookingDecision;
     [CONST.REPORT.ACTIONS.TYPE.UNAPPROVED]: OriginalMessageUnapproved;
     [CONST.REPORT.ACTIONS.TYPE.UNHOLD]: never;
     [CONST.REPORT.ACTIONS.TYPE.UNSHARE]: never;
@@ -2130,7 +2150,6 @@ export type {
     Decision,
     PolicyRulesModifiedFields,
     PersonalRulesModifiedFields,
-    JoinWorkspaceResolution,
     OriginalMessageModifiedExpense,
     OriginalMessageExportIntegration,
     OriginalMessageMergedReports,

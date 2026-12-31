@@ -12,6 +12,7 @@ const actionTranslationsMap: Record<SearchTransactionAction, TranslationPaths> =
     [CONST.SEARCH.ACTION_TYPES.DONE]: 'common.done',
     [CONST.SEARCH.ACTION_TYPES.PAID]: 'iou.settledExpensify',
     [CONST.SEARCH.ACTION_TYPES.UNDELETE]: 'search.bulkActions.undelete',
+    [CONST.SEARCH.ACTION_TYPES.REVIEW]: 'common.review',
 };
 
 export default actionTranslationsMap;

@@ -1,4 +1,5 @@
 import {hasHoverSupport} from '@libs/DeviceCapabilities';
+import isHTMLElement from '@libs/isHTMLElement';
 
 import CONST from '@src/CONST';
 
@@ -21,11 +22,8 @@ type UseReceiptHoverZoomResult = {
 };
 
 function resolveHoverTarget(wrapper: HTMLDivElement | null, externalRef: RefObject<ComponentRef<typeof View> | null> | undefined): HTMLElement | null {
-    if (externalRef) {
-        const external = externalRef.current as unknown as HTMLElement | null;
-        if (external) {
-            return external;
-        }
+    if (isHTMLElement(externalRef?.current)) {
+        return externalRef.current;
     }
     return wrapper;
 }

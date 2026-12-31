@@ -1,4 +1,4 @@
-import type {RepricedExpenseReport} from '@libs/actions/Report';
+import type {RepricedExpenseReport} from '@libs/actions/Report/PolicyChange';
 /**
  * Shows the alert listing the reports a bulk payment moved to a workspace but didn't pay, because the workspace's distance
  * rates changed their totals and the server rejects a payment of the total the user selected.

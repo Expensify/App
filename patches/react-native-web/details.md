@@ -1,54 +1,48 @@
 # `react-native-web` patches
 
-### [react-native-web+0.21.4+001+initial.patch](react-native-web+0.21.4+001+initial.patch)
+### [react-native-web+0.22.0+001+mvcp-onstartreached-lastspacer.patch](react-native-web+0.22.0+001+mvcp-onstartreached-lastspacer.patch)
 
 - Reason:
   
     ```
-    It applies several fixes to inverted lists, which are used in some places in E/App.
+    Applies several fixes to VirtualizedList, which inverted lists in E/App rely on:
+    - maintainVisibleContentPosition and other fixes for inverted lists
+    - only applies tail spacer constraints when the spacer is actually at the end of the list
+    - stops `onStartReached` from re-triggering on every list content size change
     ```
   
 - Upstream PR/issue: 🛑
 - E/App issue: 🛑
-- PR introducing patch: https://github.com/Expensify/App/pull/24482
+- PR introducing patch: https://github.com/Expensify/App/pull/24482, https://github.com/Expensify/App/pull/32843
+- PR updating patch: https://github.com/Expensify/App/pull/110944 (ported to 0.22.0, VirtualizedList was rewritten upstream)
 
-### [react-native-web+0.21.4+002+fixLastSpacer.patch](react-native-web+0.21.4+002+fixLastSpacer.patch)
-
-- Reason:
-  
-    ```
-    Fixes VirtualizedList logic to only apply tail spacer constraints when the spacer is actually at the end of the list.
-    ```
-  
-- Upstream PR/issue: 🛑
-- E/App issue: 🛑
-- PR introducing patch: https://github.com/Expensify/App/pull/32843
-
-### [react-native-web+0.21.4+004+fixPointerEventDown.patch](react-native-web+0.21.4+004+fixPointerEventDown.patch)
+### [react-native-web+0.22.0+002+fix-pointer-event-down.patch](react-native-web+0.22.0+002+fix-pointer-event-down.patch)
 
 - Reason:
   
     ```
-    Fixes JS console error when right-clicking in the App.
+    Treats a right-click mousedown (`buttons === 2`) as a primary pointer down, which fixes a JS console error when right-clicking in the App.
     ```
   
 - Upstream PR/issue: 🛑
 - E/App issue: 🛑
 - PR introducing patch: https://github.com/Expensify/App/pull/38494
+- PR updating patch: https://github.com/Expensify/App/pull/110944 (ported to 0.22.0)
 
-### [react-native-web+0.21.4+005+osr-improvement.patch](react-native-web+0.21.4+005+osr-improvement.patch)
+### [react-native-web+0.22.0+003+switch-role.patch](react-native-web+0.22.0+003+switch-role.patch)
 
 - Reason:
   
     ```
-    Fixes `onStartReached` callback being triggered more than it should due to re-triggering on list content size change.
+    Renders `role="switch"` as a `button` element, so switches are focusable and toggle with Enter and Space like a native button instead of a plain `div`.
     ```
   
 - Upstream PR/issue: 🛑
 - E/App issue: 🛑
-- PR introducing patch: 
+- PR introducing patch: https://github.com/Expensify/App/pull/32843
+- PR updating patch: https://github.com/Expensify/App/pull/110944 (ported to 0.22.0)
 
-### [react-native-web+0.21.4+006+modal.patch](react-native-web+0.21.4+006+modal.patch)
+### [react-native-web+0.22.0+004+modal.patch](react-native-web+0.22.0+004+modal.patch)
 
 - Reason:
   
@@ -59,32 +53,9 @@
 - Upstream PR/issue: 🛑
 - E/App issue: 🛑
 - PR introducing patch: https://github.com/Expensify/App/pull/39520 and https://github.com/Expensify/App/pull/76277
+- PR updating patch: https://github.com/Expensify/App/pull/110944 (ported to 0.22.0)
 
-### [react-native-web+0.21.4+008+fix-nested-flatlist-scroll-on-web.patch](react-native-web+0.21.4+008+fix-nested-flatlist-scroll-on-web.patch)
-
-- Reason:
-  
-    ```
-    Adds a logic to conditionally call `preventDefault()` only on the scroll container that matches the gesture’s axis (and nesting/inversion state), instead of unconditionally, so nested FlatLists — especially orthogonal (H-in-V or V-in-H) and inverted — can both receive events and scroll correctly.
-    ```
-  
-- Upstream PR/issue: 🛑
-- E/App issue: 🛑
-- PR introducing patch: https://github.com/Expensify/App/pull/60174
-
-### [react-native-web+0.21.4+009+fix-two-direction-scroll-on-web.patch](react-native-web+0.21.4+009+fix-two-direction-scroll-on-web.patch)
-
-- Reason:
-  
-    ```
-    Ensures that web implementation of inverted FlatList scrolls in only one direction at a time by comparing X and Y deltas, then choosing the direction with the bigger delta.
-    ```
-  
-- Upstream PR/issue: 🛑
-- E/App issue: 🛑
-- PR introducing patch: https://github.com/Expensify/App/pull/60340
-
-### [react-native-web+0.21.4+010+fullstory-support.patch](react-native-web+0.21.4+010+fullstory-support.patch)
+### [react-native-web+0.22.0+005+fullstory-support.patch](react-native-web+0.22.0+005+fullstory-support.patch)
 
 - Reason:
   
@@ -95,42 +66,53 @@
 - Upstream PR/issue: The patch isn't something we can apply to upstream because we are specifically allowing custom props used by Fullstory to be forwarded to their respective DOM elements.
 - E/App issue: As explained above the current solution can't be applied to upstream because it's tailored to Fullstory needs.
 - PR introducing patch: https://github.com/Expensify/App/pull/67552
+- PR updating patch: https://github.com/Expensify/App/pull/110944 (ported to 0.22.0)
 
-### [react-native-web+0.21.4+011+fix-overscroll-recoil.patch](react-native-web+0.21.4+011+fix-overscroll-recoil.patch)
-
-- Reason:
-  
-    ```
-    Fixes the perceived overscroll recoil or rubber band effect at the edges of inverted flatlists.
-    ```
-  
-- Upstream PR/issue: This was a patch on top of patches 008 and 009 of react-native-web.
-- E/App issue: https://github.com/Expensify/App/issues/66821
-- PR introducing patch: https://github.com/Expensify/App/pull/69820
-
-### [react-native-web+0.21.4+012+submitBehavior-support.patch](react-native-web+0.21.4+012+submitBehavior-support.patch)
-
-- Reason:
-    ```
-    Adds support for the `submitBehavior` prop in TextInput component for web.
-    React Native deprecated `blurOnSubmit` in favor of `submitBehavior` (React Native 0.73+),
-    but React Native Web doesn't natively support this prop. This patch implements the web
-    equivalent behavior, mapping `submitBehavior` values ('submit', 'blurAndSubmit', 'newline')
-    to the appropriate keyboard handling logic while maintaining backwards compatibility with
-    the deprecated `blurOnSubmit` prop.
-    ```
-- Upstream PR/issue: https://github.com/necolas/react-native-web/issues/2817
-- E/App issue: https://github.com/Expensify/App/issues/73782
-- PR introducing patch: https://github.com/Expensify/App/pull/76332
-
-### [react-native-web+0.21.4+013+fix-select-responder-termination.patch](react-native-web+0.21.4+013+fix-select-responder-termination.patch)
+### [react-native-web+0.22.0+006+text-default-style.patch](react-native-web+0.22.0+006+text-default-style.patch)
 
 - Reason:
   
     ```
-    Fixes premature termination of active gesture responders when a 'select' event is dispatched with a collapsed selection (e.g. caret repositioning or programmatic cursor movement in TextInput). Previously, any 'select' event unconditionally returned true in hasValidSelection(), terminating active responders even when no text range was selected. This patch checks target.selectionStart and target.selectionEnd so only non-collapsed text selections terminate the active responder, while failing open safely if selection coordinates cannot be determined.
+    0.22.0 gives Text a default `flexShrink: 0, minWidth: 0, minHeight: 0`, while 0.21 left the browser defaults. With it, Text in a flex row no longer shrinks and wraps, so text overflows its row (e.g. the section subtitles on Profile, Wallet and About). The patch removes these three defaults, so Text lays out like it did on 0.21. Text is rendered in too many places to fix each call site.
     ```
   
-- Upstream PR/issue: https://github.com/necolas/react-native-web/pull/2891
-- E/App issue: https://github.com/Expensify/App/issues/103760
-- PR introducing patch: https://github.com/Expensify/App/pull/103460
+- Upstream PR/issue: N/A, 0.22.0 sets these defaults on purpose to match React Native's `Text` layout, so this keeps the 0.21 web layout for the App and isn't an upstream bug
+- E/App issue: https://github.com/Expensify/App/issues/110666
+- PR introducing patch: https://github.com/Expensify/App/pull/110944
+
+### [react-native-web+0.22.0+007+fix-constrain-to-item-count.patch](react-native-web+0.22.0+007+fix-constrain-to-item-count.patch)
+
+- Reason:
+  
+    ```
+    `VirtualizedList._constrainToItemCount` passes the `clamp` arguments in the wrong order, so `first` can come out negative after maintainVisibleContentPosition shifts the window. The patch uses `clamp(0, cells.first, maxFirst)` like React Native's own VirtualizedList.
+    ```
+  
+- Upstream PR/issue: 🛑, react-native-web vendors React Native's VirtualizedList, and React Native already has this fix, so it should come with the next vendor sync
+- E/App issue: 🛑
+- PR introducing patch: https://github.com/Expensify/App/pull/24482
+- PR updating patch: https://github.com/Expensify/App/pull/110944 (split out of the 0.21.4 initial patch)
+
+### [react-native-web+0.22.0+008+shift-enter-newline.patch](react-native-web+0.22.0+008+shift-enter-newline.patch)
+
+- Reason:
+  
+    ```
+    0.22.0 handles Shift+Enter in `TextInput` like a plain Enter. Multiline form inputs on desktop web use `submitBehavior="blurAndSubmit"`, so Shift+Enter submitted the form instead of adding a new line. The patch restores the `!e.shiftKey` check from 0.21.4.
+    ```
+  
+- Upstream PR/issue: 🛑, Shift+Enter as a new line is a desktop web convention the App relies on and React Native's `TextInput` doesn't have, so it's unlikely to be accepted upstream
+- E/App issue: https://github.com/Expensify/App/issues/110666
+- PR introducing patch: https://github.com/Expensify/App/pull/110944
+
+### [react-native-web+0.22.0+009+link-keyup-press.patch](react-native-web+0.22.0+009+link-keyup-press.patch)
+
+- Reason:
+  
+    ```
+    0.22.0 also presses `role="link"` elements on Enter keyup. `GenericPressable` already presses links without an href on keydown, so one Enter pressed them twice. The patch restores the link check from 0.21.4.
+    ```
+  
+- Upstream PR/issue: 🛑, the double press comes from the App pressing links on keydown, which react-native-web doesn't do itself
+- E/App issue: https://github.com/Expensify/App/issues/110666
+- PR introducing patch: https://github.com/Expensify/App/pull/110944

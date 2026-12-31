@@ -1,4 +1,4 @@
-import type {LinkProps, PressProps} from '@components/TextLink';
+import type {LinkProps} from '@components/TextLink';
 
 import type CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -39,7 +39,7 @@ type SignInPageLayoutRef = {
     scrollPageToTop: (animated?: boolean) => void;
 };
 
-type FooterLink = (LinkProps | PressProps) & {
+type FooterLink = (LinkProps | {href?: undefined; onPress: () => void}) & {
     sentryLabel: ValueOf<typeof CONST.SENTRY_LABEL.SIGN_IN.FOOTER_LINK>;
 };
 

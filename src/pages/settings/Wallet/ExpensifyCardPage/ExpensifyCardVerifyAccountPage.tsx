@@ -7,6 +7,7 @@ import usePrimaryContactMethod from '@hooks/usePrimaryContactMethod';
 
 import {buildSetPersonalDetailsAndShipExpensifyCardsParams, setPersonalDetailsAndRevealExpensifyCard} from '@libs/actions/PersonalDetails';
 import {requestValidateCodeAction} from '@libs/actions/User';
+import {isCardDetailsLoadingError} from '@libs/CardUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -33,6 +34,7 @@ function ExpensifyCardVerifyAccountPage({route}: ExpensifyCardVerifyAccountPageP
     const {cardID} = route.params;
     const {translate} = useLocalize();
     const [validateError, setValidateError] = useState<Errors>({});
+    const [shouldAllowResubmittingSameCode, setShouldAllowResubmittingSameCode] = useState(false);
     const primaryLogin = usePrimaryContactMethod();
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
@@ -62,6 +64,7 @@ function ExpensifyCardVerifyAccountPage({route}: ExpensifyCardVerifyAccountPageP
             })
             .catch((error: TranslationPaths) => {
                 setValidateError(getMicroSecondOnyxErrorWithTranslationKey(error));
+                setShouldAllowResubmittingSameCode(isCardDetailsLoadingError(error));
             })
             .finally(() => {
                 setVirtualCardDetailsLoading(cardID, false);
@@ -72,10 +75,13 @@ function ExpensifyCardVerifyAccountPage({route}: ExpensifyCardVerifyAccountPageP
         <ValidateCodeActionContent
             title={translate('cardPage.validateCardTitle')}
             descriptionPrimary={translate('cardPage.enterSecurityCode', primaryLogin)}
-            sendValidateCode={() => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: Number.parseInt(cardID, 10)})}
+            sendValidateCode={() =>
+                requestValidateCodeAction({email: primaryLogin, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REVEAL_CARD_DETAILS, reasonCardID: Number.parseInt(cardID, 10)})
+            }
             validateCodeActionErrorField="revealExpensifyCardDetails"
             handleSubmitForm={handleRevealCardDetails}
             validateError={validateError}
+            shouldAllowResubmittingSameCode={shouldAllowResubmittingSameCode}
             clearError={() => setValidateError({})}
             onClose={() => {
                 navigateBack();

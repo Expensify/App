@@ -164,7 +164,6 @@ const renderConfirmationStep = (initialParams: SettingsNavigatorParamList[typeof
 const renderDirectConfirmationStep = (policyID: string) =>
     renderConfirmationStep({
         policyID,
-        // @ts-expect-error -- Plaid feed identifiers are accepted at runtime but are not represented by the company-feed union.
         feed: DIRECT_FEED,
         cardID: CARD_ID,
     });
@@ -291,9 +290,9 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+2@gmail.com': {email: 'testaccount+2@gmail.com'},
                 },
             };
@@ -332,7 +331,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };
@@ -371,9 +370,9 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+2@gmail.com': {email: 'testaccount+2@gmail.com'},
                 },
             };
@@ -419,7 +418,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };
@@ -470,7 +469,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };
@@ -518,7 +517,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };
@@ -567,7 +566,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };
@@ -624,7 +623,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };
@@ -684,7 +683,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };
@@ -738,7 +737,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };
@@ -1052,7 +1051,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };
@@ -1093,7 +1092,7 @@ describe('AssignCardFeed', () => {
                 areCompanyCardsEnabled: true,
                 role: CONST.POLICY.ROLE.ADMIN,
                 employeeList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'testaccount+1@gmail.com': {email: 'testaccount+1@gmail.com'},
                 },
             };

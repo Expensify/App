@@ -24,6 +24,9 @@ type BaseImageProps = {
     /** The static asset or URI source of the image */
     source: ExpoImageSource | Omit<ImageURISource, 'cache'> | ImageRequireSource | undefined;
 
+    /** Local URL of a cached copy to show instead of loading `source`. Only set on web. */
+    cachedUri?: string;
+
     /** Event for when the image is fully loaded and returns the natural dimensions of the image */
     onLoad?: (event: ImageOnLoadEvent) => void;
 
@@ -38,9 +41,12 @@ type BaseImageProps = {
      *  Maps to SDWebImageHighPriority (iOS) and Glide.Priority.IMMEDIATE (Android). */
     priority?: ValueOf<typeof CONST.IMAGE_LOADING_PRIORITY> | null;
 
-    /** Identity of the picture for the native view. Defaults to a key derived from the source, which clears the view every
-     *  time the same picture changes URI (a fresh attachment goes picker path, cache copy, remote URL). Ignored on web. */
+    /** Identity of the picture, so an attachment can keep its last frame while its source changes from local to remote.
+     *  Defaults to a key derived from the source. */
     recyclingKey?: string;
+
+    /** Whether the image keeps its colors when the device's Smart Invert setting inverts the screen. iOS only. */
+    accessibilityIgnoresInvertColors?: boolean;
 };
 
 type ImageOwnProps = BaseImageProps & {
