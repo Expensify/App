@@ -36458,49 +36458,43 @@ describe('hasOnlyNonReimbursableTransactions', () => {
     });
 
     it('returns false for an empty list', () => {
-        // Given no transactions, which callers pass for a report whose expenses are not loaded
-        // When checking whether the report has only non-reimbursable expenses
+        // Given no transactions, as passed for a report whose expenses aren't loaded
+        // When checking the list
         const result = hasOnlyNonReimbursableTransactions([]);
-
-        // Then it is false, so an empty report is never treated as card-only
-        expect(result).toBe(false);
-    });
-
-    it('returns true when every passed transaction is non-reimbursable', () => {
-        // Given two non-reimbursable expenses
-        const transactions = [buildTransaction(1, false), buildTransaction(2, false)];
-
-        // When checking the passed list
-        const result = hasOnlyNonReimbursableTransactions(transactions);
-
-        // Then it is true
-        expect(result).toBe(true);
-    });
-
-    it('returns false when one passed transaction is reimbursable', () => {
-        // Given a non-reimbursable expense next to a reimbursable one
-        const transactions = [buildTransaction(1, false), buildTransaction(2, true)];
-
-        // When checking the passed list
-        const result = hasOnlyNonReimbursableTransactions(transactions);
-
-        // Then it is false, because something on the report is owed
-        expect(result).toBe(false);
-    });
-
-    it('treats a transaction without a reimbursable flag as reimbursable', () => {
-        // Given a non-reimbursable expense and one with no reimbursable flag, which getReimbursable reads as reimbursable
-        const transactions = [buildTransaction(1, false), buildTransaction(2, undefined)];
-
-        // When checking the passed list
-        const result = hasOnlyNonReimbursableTransactions(transactions);
 
         // Then it is false
         expect(result).toBe(false);
     });
 
-    it('only looks at the passed transactions, not the ones stored in Onyx', async () => {
-        // Given a report whose stored expense is reimbursable, while the caller passes a non-reimbursable one
+    it('returns true when every transaction is non-reimbursable', () => {
+        // Given two non-reimbursable expenses
+        // When checking the list
+        const result = hasOnlyNonReimbursableTransactions([buildTransaction(1, false), buildTransaction(2, false)]);
+
+        // Then it is true
+        expect(result).toBe(true);
+    });
+
+    it('returns false when one transaction is reimbursable', () => {
+        // Given a non-reimbursable and a reimbursable expense
+        // When checking the list
+        const result = hasOnlyNonReimbursableTransactions([buildTransaction(1, false), buildTransaction(2, true)]);
+
+        // Then it is false
+        expect(result).toBe(false);
+    });
+
+    it('treats a missing reimbursable flag as reimbursable', () => {
+        // Given a non-reimbursable expense and one without the flag
+        // When checking the list
+        const result = hasOnlyNonReimbursableTransactions([buildTransaction(1, false), buildTransaction(2, undefined)]);
+
+        // Then it is false, like getReimbursable reads it
+        expect(result).toBe(false);
+    });
+
+    it('ignores the transactions stored in Onyx', async () => {
+        // Given a reimbursable expense of the report in Onyx, while the caller passes a non-reimbursable one
         const reportID = '9101';
         const storedTransaction = {...buildTransaction(3, true), reportID};
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${storedTransaction.transactionID}`, storedTransaction);
@@ -36509,7 +36503,7 @@ describe('hasOnlyNonReimbursableTransactions', () => {
         // When checking the passed list
         const result = hasOnlyNonReimbursableTransactions([{...buildTransaction(4, false), reportID}]);
 
-        // Then the answer comes from the passed list alone, since the function no longer falls back to Onyx
+        // Then only the passed list counts
         expect(result).toBe(true);
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${storedTransaction.transactionID}`, null);
     });

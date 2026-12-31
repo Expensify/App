@@ -8063,20 +8063,20 @@ describe('getSecondaryTransactionThreadActions', () => {
                 });
 
             it('hides the split for a non-reimbursable expense', () => {
-                // Given an open report on a Submit & Close workspace with instant submit, where a non-reimbursable expense can't be split
-                // When the split action is checked for a non-reimbursable expense
+                // Given a non-reimbursable expense on an open report
+                // When the split action is checked
                 const result = checkSplit(false);
 
-                // Then the split is hidden, based on the expense being split rather than on the report's other expenses
+                // Then it is hidden, based on that expense's own reimbursable flag
                 expect(result).toBe(false);
             });
 
             it('allows the split for a reimbursable expense', () => {
-                // Given the same open report and workspace
-                // When the split action is checked for a reimbursable expense
+                // Given a reimbursable expense on the same report
+                // When the split action is checked
                 const result = checkSplit(true);
 
-                // Then the split is allowed, because the non-reimbursable rule doesn't apply to it
+                // Then it is allowed
                 expect(result).toBe(true);
             });
         });
@@ -8309,28 +8309,31 @@ describe('getSecondaryTransactionThreadActions', () => {
                     cardList: undefined,
                 });
 
-            it("hides Merge when the report's only expense is non-reimbursable", () => {
-                // Given a report eligible for merge whose only expense is non-reimbursable
-                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
-
-                // When the secondary actions are resolved
-                const result = getActionsFor(false);
-
-                // Then Merge is hidden, based on the report transactions passed in
-                expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(false);
+            // The report is otherwise eligible, so only the non-reimbursable rule decides
+            let isMoneyRequestReportEligibleForMergeSpy: jest.SpyInstance;
+            beforeEach(() => {
+                isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+            });
+            afterEach(() => {
                 isMoneyRequestReportEligibleForMergeSpy.mockRestore();
             });
 
-            it("shows Merge when the report's only expense is reimbursable", () => {
-                // Given the same report and workspace, with a reimbursable expense
-                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+            it("hides Merge when the report's only expense is non-reimbursable", () => {
+                // Given a report whose only expense is non-reimbursable
+                // When the secondary actions are resolved
+                const result = getActionsFor(false);
 
+                // Then Merge is hidden
+                expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(false);
+            });
+
+            it("shows Merge when the report's only expense is reimbursable", () => {
+                // Given a report whose only expense is reimbursable
                 // When the secondary actions are resolved
                 const result = getActionsFor(true);
 
-                // Then Merge is shown, because the non-reimbursable rule doesn't apply
+                // Then Merge is shown
                 expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(true);
-                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
             });
         });
 
@@ -8395,8 +8398,8 @@ describe('getSecondaryTransactionThreadActions', () => {
         });
 
         describe('on a Submit & Close workspace with instant submit', () => {
-            const selectedTransaction = createMock<Transaction>({transactionID: '1', reportID: '1', amount: 100, reimbursable: true});
-            const otherTransaction = createMock<Transaction>({transactionID: '2', reportID: '1', amount: 200, reimbursable: false});
+            const nonReimbursableTransaction = createMock<Transaction>({transactionID: '1', reportID: '1', amount: 100, reimbursable: false});
+            const reimbursableTransaction = createMock<Transaction>({transactionID: '2', reportID: '1', amount: 200, reimbursable: true});
             const reports = [createMock<Report>({reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'})];
             const policies = createMock<Policy[]>([
                 {
@@ -8408,43 +8411,35 @@ describe('getSecondaryTransactionThreadActions', () => {
                 },
             ]);
 
-            it("blocks the merge when the report's expenses in the passed map are all non-reimbursable", () => {
-                // Given a report whose expenses, as passed in the map, are all non-reimbursable
-                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
-                const transactionsByReportID = new Map([['1', [{...selectedTransaction, reimbursable: false}, otherTransaction]]]);
+            // The report is otherwise eligible, so only the non-reimbursable rule decides
+            let isMoneyRequestReportEligibleForMergeSpy: jest.SpyInstance;
+            beforeEach(() => {
+                isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+            });
+            afterEach(() => {
+                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+            });
 
-                // When the merge action is checked for the selection
-                const result = isMergeActionForSelectedTransactions([{...selectedTransaction, reimbursable: false}], reports, policies, undefined, undefined, transactionsByReportID);
+            it('hides Merge when every expense of the report in the map is non-reimbursable', () => {
+                // Given a selected non-reimbursable expense, which is the report's only expense in the map
+                const transactionsByReportID = new Map([['1', [nonReimbursableTransaction]]]);
 
-                // Then the merge is hidden
+                // When the merge action is checked
+                const result = isMergeActionForSelectedTransactions([nonReimbursableTransaction], reports, policies, undefined, undefined, transactionsByReportID);
+
+                // Then it is hidden
                 expect(result).toBe(false);
-                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
             });
 
-            it('allows the merge when the passed map holds a reimbursable expense for the report', () => {
-                // Given a report whose expenses in the map include a reimbursable one, next to a non-reimbursable expense that isn't selected
-                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
-                const transactionsByReportID = new Map([['1', [selectedTransaction, otherTransaction]]]);
+            it('reads the whole report from the map, not just the selection', () => {
+                // Given the same selection, while the map also holds an unselected reimbursable expense of the report
+                const transactionsByReportID = new Map([['1', [nonReimbursableTransaction, reimbursableTransaction]]]);
 
-                // When the merge action is checked for the selection
-                const result = isMergeActionForSelectedTransactions([selectedTransaction], reports, policies, undefined, undefined, transactionsByReportID);
+                // When the merge action is checked
+                const result = isMergeActionForSelectedTransactions([nonReimbursableTransaction], reports, policies, undefined, undefined, transactionsByReportID);
 
-                // Then the merge is allowed, because the report has something reimbursable
+                // Then it is allowed, because the report has something reimbursable
                 expect(result).toBe(true);
-                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
-            });
-
-            it('looks at every expense on the report, not just the selected ones', () => {
-                // Given a selected non-reimbursable expense on a report that also holds an unselected reimbursable expense
-                const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
-                const transactionsByReportID = new Map([['1', [otherTransaction, selectedTransaction]]]);
-
-                // When the merge action is checked for the non-reimbursable selection
-                const result = isMergeActionForSelectedTransactions([{...otherTransaction, reportID: '1'}], reports, policies, undefined, undefined, transactionsByReportID);
-
-                // Then the merge is allowed, because the rule only blocks reports where every expense is non-reimbursable
-                expect(result).toBe(true);
-                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
             });
         });
 
