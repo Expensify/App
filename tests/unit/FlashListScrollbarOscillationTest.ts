@@ -35,6 +35,22 @@ describe('FlashList scrollbar oscillation', () => {
         expect(manager.resetScrollbarOscillation()).toBe(true);
     });
 
+    it('forgets toggles separated by renders at a stable width', () => {
+        // Given the content crosses the scroll boundary now and then over a session, with many ordinary
+        // renders at a stable width in between, which is not a flicker
+        const manager = createManager();
+
+        // When each toggle is followed by the width holding for a full history length of renders
+        for (const width of [300, 285, 300, 285, 300, 285, 300, 285, 300, 285]) {
+            for (let render = 0; render < 9; render++) {
+                manager.updateLayoutParams({width, height: 400}, 0);
+            }
+            // Then rows keep following the measured width rather than pinning to the narrower one
+            expect(manager.getChildContainerDimensions().width).toBe(width);
+        }
+        expect(manager.resetScrollbarOscillation()).toBe(false);
+    });
+
     it('does not lock a genuine resize with repeated measurements', () => {
         // Given a real resize passes through more than two widths
         const manager = createManager();
