@@ -5827,6 +5827,18 @@ ${amount} per ${merchant} - ${date}`,
                 'Sei membro di uno spazio di lavoro con viaggi abilitati, ma non è il tuo spazio di lavoro predefinito. Per prenotare, abilita i viaggi sul tuo spazio di lavoro predefinito oppure imposta come predefinito uno spazio di lavoro con viaggi abilitati.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `ha approvato ${bookingTitle}` : `ha approvato una prenotazione`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `ha rifiutato ${bookingTitle}` : `ha rifiutato una prenotazione`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `La prenotazione ${bookingTitle} è stata approvata` : `Una prenotazione è stata approvata`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `La prenotazione ${bookingTitle} è stata rifiutata` : `Una prenotazione è stata rifiutata`),
+                autoApproved: (bookingTitle?: string) =>
+                    bookingTitle ? `La prenotazione ${bookingTitle} è stata approvata automaticamente` : `Una prenotazione è stata approvata automaticamente`,
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `La prenotazione ${bookingTitle} è stata annullata perché non è stata approvata in tempo`
+                        : `Una prenotazione è stata annullata perché non è stata approvata in tempo`,
+            },
             status: {outstanding: 'In sospeso', approved: 'Approvato', rejected: 'Rifiutato', canceled: 'Annullata'},
             deadline: {
                 softApproval: (time: string) => `Approvazione automatica tra ${time}. Cancellazione gratuita fino ad allora.`,
@@ -10283,6 +10295,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     'Questa non è una regola standard, quindi abbiamo creato una regola agente. Le regole agente vengono eseguite quando una spesa o un report viene creato o aggiornato.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Questa non è una regola standard, quindi abbiamo creato una regola agente. Le regole agente vengono eseguite quando una spesa o un report viene creato o aggiornato. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Applica alle spese esistenti non inviate',
             },
             tabs: {
                 general: 'Generale',
@@ -10989,6 +11002,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Le spese anticipate verranno esportate al momento del pagamento',
                 },
             },
+            autoCreateVendor: 'Crea automaticamente i fornitori',
+            autoCreateVendorDescription: 'Crea automaticamente le anagrafiche fornitori dei dipendenti in Zoho Books se non esistono già.',
             syncReimbursedReports: 'Sincronizza i report rimborsati',
             syncReimbursedReportsDescription: 'Quando un report viene pagato tramite ACH, in questo conto verrà generato un pagamento di fattura.',
             billPaymentAccount: {

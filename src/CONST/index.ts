@@ -1733,6 +1733,7 @@ const CONST = {
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        AGENT_SCRIPTS: 'agentScripts',
         TABLE_EDIT_MODE: 'tableEditMode',
         TAG_VISIBILITY: 'tagVisibility',
         VIOLATIONS_FIXER: 'violationsFixer',
@@ -2539,6 +2540,7 @@ const CONST = {
                 TASK_REOPENED: 'TASKREOPENED',
                 TRAVEL_NUDGE: 'TRAVELNUDGE',
                 TRAVEL_UPDATE: 'TRAVEL_TRIP_ROOM_UPDATE',
+                TRAVEL_BOOKING_DECISION: 'TRAVEL_BOOKING_DECISION',
                 TRIP_PREVIEW: 'TRIPPREVIEW',
                 UNAPPROVED: 'UNAPPROVED',
                 UNHOLD: 'UNHOLD',
@@ -5269,6 +5271,7 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         TRAVEL_BILLING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
         ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_CREATE_VENDOR: 'autoCreateVendor',
         AUTO_SYNC: 'autoSync',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         BILL_PAYMENT_ACCOUNT_ID: 'billPaymentAccountID',
@@ -9219,6 +9222,7 @@ const CONST = {
             EXPORT_TO_ACCOUNTING: 'exportToAccounting',
             PAID: 'paid',
             UNDELETE: 'undelete',
+            REVIEW: 'review',
         },
         HAS_VALUES: {
             RECEIPT: 'receipt',
@@ -9643,6 +9647,7 @@ const CONST = {
                     STATUS: this.TABLE_COLUMNS.STATUS,
                     TRIP_NAME: this.TABLE_COLUMNS.TRIP_NAME,
                     TRAVELER: this.TABLE_COLUMNS.TRAVELER,
+                    APPROVER: this.TABLE_COLUMNS.APPROVER,
                     TOTAL: this.TABLE_COLUMNS.TOTAL,
                     ACTION: this.TABLE_COLUMNS.ACTION,
                 },
@@ -9778,6 +9783,7 @@ const CONST = {
                     this.TABLE_COLUMNS.STATUS,
                     this.TABLE_COLUMNS.TRIP_NAME,
                     this.TABLE_COLUMNS.TRAVELER,
+                    this.TABLE_COLUMNS.APPROVER,
                     this.TABLE_COLUMNS.TOTAL,
                     this.TABLE_COLUMNS.ACTION,
                 ],
@@ -9863,8 +9869,7 @@ const CONST = {
             REJECTED: 'rejected',
         },
         get TRIP_FILTER_STATUSES() {
-            // Approval statuses only show as badges, so the Status filter keeps to where the trip is in time
-            return [this.TRIP_STATUS.UPCOMING, this.TRIP_STATUS.DONE, this.TRIP_STATUS.CANCELED] as const;
+            return [this.TRIP_STATUS.UPCOMING, this.TRIP_STATUS.OUTSTANDING, this.TRIP_STATUS.REJECTED, this.TRIP_STATUS.DONE, this.TRIP_STATUS.CANCELED] as const;
         },
         TABLE_COLUMN_ALIGNMENT: {
             START: 'start',
@@ -9971,6 +9976,7 @@ const CONST = {
             END_DATE: 'endDate',
             TRIP_NAME: 'tripName',
             TRAVELER: 'traveler',
+            APPROVER: 'approver',
         },
         EXPORT_CURRENCY_COLUMNS: {
             CURRENCY: 'currency',
@@ -11322,6 +11328,12 @@ const CONST = {
                 SOFT: 'SOFT_APPROVAL',
                 PASSIVE: 'PASSIVE_APPROVAL',
                 PRE: 'PRE_APPROVAL',
+            },
+            DECISION: {
+                APPROVED: 'approved',
+                REJECTED: 'rejected',
+                AUTO_APPROVED: 'autoApproved',
+                CANCELED: 'canceled',
             },
             DEADLINE_REFRESH_INTERVAL_MS: 60 * 1000,
         },

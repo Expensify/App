@@ -5832,6 +5832,15 @@ ${amount} voor ${merchant} - ${date}`,
                 'Je bent lid van een werkruimte met reizen ingeschakeld, maar dit is niet je standaardwerkruimte. Schakel reizen in op je standaardwerkruimte of stel een werkruimte met reizen als standaardwerkruimte in om te boeken.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `heeft ${bookingTitle} goedgekeurd` : `heeft een boeking goedgekeurd`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `heeft ${bookingTitle} afgewezen` : `heeft een boeking afgewezen`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is goedgekeurd` : `Een boeking is goedgekeurd`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is afgewezen` : `Een boeking is afgewezen`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is automatisch goedgekeurd` : `Een boeking is automatisch goedgekeurd`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} is geannuleerd omdat de boeking niet op tijd is goedgekeurd` : `Een boeking is geannuleerd omdat deze niet op tijd is goedgekeurd`,
+            },
             status: {outstanding: 'Uitstaand', approved: 'Goedgekeurd', rejected: 'Afgewezen', canceled: 'Geannuleerd'},
             deadline: {
                 softApproval: (time: string) => `Wordt automatisch goedgekeurd over ${time}. Gratis annuleren tot die tijd.`,
@@ -10265,6 +10274,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     'Dit is geen standaardregel, dus hebben we een agentregel opgesteld. Agentregels worden uitgevoerd wanneer een declaratie of rapport wordt aangemaakt of bijgewerkt.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Dit is geen standaardregel, dus hebben we een agentregel opgesteld. Agentregels worden uitgevoerd wanneer een declaratie of rapport wordt aangemaakt of bijgewerkt. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Toepassen op bestaande niet-ingediende uitgaven',
             },
             tabs: {
                 general: 'Algemeen',
@@ -10963,6 +10973,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Persoonlijke uitgaven worden geëxporteerd zodra ze zijn betaald',
                 },
             },
+            autoCreateVendor: 'Leveranciers automatisch aanmaken',
+            autoCreateVendorDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in Zoho Books als ze nog niet bestaan.',
             syncReimbursedReports: 'Terugbetaalde rapporten synchroniseren',
             syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald, wordt er in deze rekening een rekeningbetaling aangemaakt.',
             billPaymentAccount: {

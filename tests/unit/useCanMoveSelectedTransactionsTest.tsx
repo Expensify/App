@@ -119,7 +119,7 @@ describe('useCanMoveSelectedTransactions', () => {
 
     it('does not offer the move when only the Search snapshot knows the report is a card statement', async () => {
         // Given the same expense, but its report's statement card ID is only in the Search snapshot, as when the report is not loaded in live Onyx
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+        // eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
         const {result} = renderUseCanMoveSelectedTransactions(createMock<SearchResults>({data: {[REPORT_NAME_VALUE_PAIRS_KEY]: {expensify_statementCardID: 12345}}}));
         await waitForBatchedUpdatesWithAct();
 

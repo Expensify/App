@@ -5781,6 +5781,15 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 '現在、出張機能が有効なワークスペースのメンバーですが、そのワークスペースはデフォルトではありません。予約するには、デフォルトのワークスペースで出張機能を有効にするか、デフォルトのワークスペースを出張機能が有効なワークスペースに変更してください。',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} を承認しました` : `予約を承認しました`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} を却下しました` : `予約を却下しました`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が承認されました` : `予約が承認されました`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が却下されました` : `予約が却下されました`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が自動承認されました` : `予約が自動的に承認されました`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} は期限内に承認されなかったため、キャンセルされました` : `承認期限までに承認されなかったため、予約がキャンセルされました`,
+            },
             status: {outstanding: '未払い', approved: '承認済み', rejected: '却下されました', canceled: 'キャンセルされました'},
             deadline: {
                 softApproval: (time: string) => `${time}後に自動承認されます。そこまでは無料でキャンセルできます。`,
@@ -10151,6 +10160,7 @@ ${reportName}`,
                 fallbackBanner: 'これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。${explanation}`,
+                applyToExistingUnsubmittedExpenses: '既存の未提出経費に適用',
             },
             tabs: {
                 general: '一般',
@@ -10825,6 +10835,8 @@ ${reportName}`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払われたときにエクスポートされます',
                 },
             },
+            autoCreateVendor: 'ベンダーを自動作成',
+            autoCreateVendorDescription: '従業員のベンダーレコードが Zoho Books にまだ存在しない場合、自動的に作成します。',
             syncReimbursedReports: '精算済みレポートを同期',
             syncReimbursedReportsDescription: 'レポートがACHで支払われると、この口座で支払伝票が作成されます。',
             billPaymentAccount: {label: '請求支払口座', description: 'Expensify が請求書を支払済みにするときに、Zoho Books が貸方記入するクリアリング勘定を選択します。'},

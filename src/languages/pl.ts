@@ -5925,6 +5925,17 @@ ${amount} dla ${merchant} - ${date}`,
                 'Jesteś członkiem przestrzeni roboczej z włączonymi podróżami, ale nie jest to twoja domyślna przestrzeń robocza. Aby dokonać rezerwacji, włącz podróże w swojej domyślnej przestrzeni roboczej albo zmień domyślną przestrzeń roboczą na taką, która ma włączone podróże.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `zatwierdzono ${bookingTitle}` : `zatwierdził(a) rezerwację`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `odrzucono ${bookingTitle}` : `odrzucił rezerwację`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona` : `Rezerwacja została zaakceptowana`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została odrzucona` : `Rezerwacja została odrzucona`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona automatycznie` : `Rezerwacja została zatwierdzona automatycznie`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `Rezerwacja ${bookingTitle} została anulowana, ponieważ nie zatwierdzono jej na czas`
+                        : `Rezerwacja została anulowana, ponieważ nie została zatwierdzona na czas`,
+            },
             status: {outstanding: 'Nierozliczone', approved: 'Zatwierdzone', rejected: 'Odrzucono', canceled: 'Anulowano'},
             deadline: {
                 softApproval: (time: string) => `Zostanie automatycznie zatwierdzone za ${time}. Do tego czasu możesz bezpłatnie anulować.`,
@@ -10376,6 +10387,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     'To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Zastosuj do istniejących niewysłanych wydatków',
             },
             tabs: {
                 general: 'Ogólne',
@@ -11078,6 +11090,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po opłaceniu',
                 },
             },
+            autoCreateVendor: 'Automatycznie twórz dostawców',
+            autoCreateVendorDescription: 'Automatycznie twórz rekordy dostawców pracowników w Zoho Books, jeśli jeszcze nie istnieją.',
             syncReimbursedReports: 'Synchronizuj rozliczone raporty',
             syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH, w tym koncie zostanie wygenerowana płatność rachunku.',
             billPaymentAccount: {label: 'Konto do opłacania rachunków', description: 'Wybierz konto rozliczeniowe, które Zoho Books uznaje, gdy Expensify oznacza rachunek jako opłacony.'},

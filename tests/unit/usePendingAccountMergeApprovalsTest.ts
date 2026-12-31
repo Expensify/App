@@ -81,7 +81,6 @@ describe('usePendingAccountMergeApprovals', () => {
     it('excludes a request whose denial is in flight', async () => {
         // Given a domain bucket with one reviewable request that has a DELETE pending action from an in-flight denial
         await setReviewableRequests(10, {request1: createRequest('request1', 10)});
-        // eslint-disable-next-line @typescript-eslint/naming-convention
         await Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}10`, {accountMergeRequest: {request1: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}});
         await waitForBatchedUpdates();
 

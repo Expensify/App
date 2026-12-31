@@ -5827,6 +5827,14 @@ ${amount} para ${merchant} - ${date}`,
                 'Eres miembro de un espacio de trabajo con viajes habilitados, pero no es tu espacio de trabajo predeterminado. Para reservar, habilita los viajes en tu espacio de trabajo predeterminado o cambia tu espacio de trabajo predeterminado a uno que tenga los viajes habilitados.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `aprobó ${bookingTitle}` : `aprobó una reserva`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `rechazó ${bookingTitle}` : `rechazó una reserva`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Se aprobó ${bookingTitle}` : `Se aprobó una reserva`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Se rechazó ${bookingTitle}` : `Se rechazó una reserva`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Se aprobó ${bookingTitle} automáticamente` : `Se aprobó automáticamente una reserva`),
+                canceled: (bookingTitle?: string) => (bookingTitle ? `Se canceló ${bookingTitle} porque no se aprobó a tiempo` : `Se canceló una reserva porque no se aprobó a tiempo`),
+            },
             status: {outstanding: 'Pendiente', approved: 'Aprobado', rejected: 'Rechazado', canceled: 'Cancelado'},
             deadline: {
                 softApproval: (time: string) => `Se aprueba automáticamente en ${time}. Cancelación gratuita hasta entonces.`,
@@ -10414,6 +10422,7 @@ ${reportName}`,
                 fallbackBanner: 'Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Aplicar a gastos existentes no enviados',
             },
             tabs: {
                 general: 'General',
@@ -10942,6 +10951,8 @@ ${reportName}`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Los gastos por cuenta propia se exportarán cuando se paguen',
                 },
             },
+            autoCreateVendor: 'Crear proveedores automáticamente',
+            autoCreateVendorDescription: 'Crear automáticamente los registros de proveedor de los empleados en Zoho Books si aún no existen.',
             syncReimbursedReports: 'Sincronizar informes reembolsados',
             syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH, se generará un pago de factura en esta cuenta.',
             billPaymentAccount: {

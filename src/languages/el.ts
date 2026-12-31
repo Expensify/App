@@ -5929,6 +5929,15 @@ ${amount} για ${merchant} - ${date}`,
                 'Είστε μέλος ενός χώρου εργασίας με ενεργοποιημένα ταξίδια, αλλά δεν είναι ο προεπιλεγμένος χώρος εργασίας σας. Για να κάνετε κράτηση, ενεργοποιήστε τα ταξίδια στον προεπιλεγμένο χώρο εργασίας σας ή αλλάξτε τον προεπιλεγμένο χώρο εργασίας σας σε έναν με ενεργοποιημένα ταξίδια.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `εγκρίθηκε ${bookingTitle}` : `ενέκρινε μια κράτηση`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `απορρίφθηκε ${bookingTitle}` : `απέρριψε μια κράτηση`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} εγκρίθηκε` : `Μια κράτηση εγκρίθηκε`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} απορρίφθηκε` : `Μια κράτηση απορρίφθηκε`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} εγκρίθηκε αυτόματα` : `Μια κράτηση εγκρίθηκε αυτόματα`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `Η κράτηση ${bookingTitle} ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως` : `Μια κράτηση ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως`,
+            },
             status: {outstanding: 'Εκκρεμές', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε', canceled: 'Ακυρώθηκε'},
             deadline: {
                 softApproval: (time: string) => `Αυτόματη έγκριση σε ${time}. Δυνατή η δωρεάν ακύρωση μέχρι τότε.`,
@@ -10821,6 +10830,7 @@ ${reportName}`,
                 unableToChangeRoleTitle: 'Αδυναμία αλλαγής ρόλου',
                 unableToChangeRolePrompt: (rulesRoute: string) =>
                     `Οι <a href="${rulesRoute}">κανόνες πράκτορα</a> που εφαρμόζει το RuleBot πρέπει πρώτα να αφαιρεθούν από τον χώρο εργασίας σας προτού μπορέσετε να αλλάξετε τον ρόλο αυτού του πράκτορα.`,
+                applyToExistingUnsubmittedExpenses: 'Εφαρμογή σε υφιστάμενες μη υποβληθείσες δαπάνες',
             },
             agentRulesEmptyState: {
                 title: 'Δεν προστέθηκαν κανόνες πράκτορα',
@@ -11212,6 +11222,8 @@ ${reportName}`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Τα έξοδα από την τσέπη θα εξαχθούν όταν πληρωθούν',
                 },
             },
+            autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο Zoho Books, αν δεν υπάρχουν ήδη.',
             syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
             syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH, θα δημιουργείται μια πληρωμή λογαριασμού σε αυτόν τον λογαριασμό.',
             billPaymentAccount: {
