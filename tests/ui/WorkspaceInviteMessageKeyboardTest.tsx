@@ -30,10 +30,11 @@ import type ReactNative from 'react-native';
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
-import {StyleSheet, TextInput} from 'react-native';
+import {TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import isPinnedToBottom from '../utils/isPinnedToBottom';
 import {buildPersonalDetails, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -111,21 +112,15 @@ const renderMembersPage = () => (
         currentUserPersonalDetails={currentUserPersonalDetails}
     />
 );
-const pages: Array<[string, () => React.ReactElement]> = [
-    ['workspace members', renderMembersPage],
-    ['company card', () => <CompanyCardInviteStep {...createMock<ComponentProps<typeof CompanyCardInviteStep>>({route: {params: {policyID: POLICY_ID, feed: 'vcf#1', cardID: '1'}}})} />],
-    ['Expensify Card', () => <ExpensifyCardInviteStep {...createMock<ComponentProps<typeof ExpensifyCardInviteStep>>({route: {params: {policyID: POLICY_ID}}})} />],
+const pages: Array<[string, () => React.ReactElement, string]> = [
+    ['workspace members', renderMembersPage, 'WorkspaceInviteMessageComponent'],
+    [
+        'company card',
+        () => <CompanyCardInviteStep {...createMock<ComponentProps<typeof CompanyCardInviteStep>>({route: {params: {policyID: POLICY_ID, feed: 'vcf#1', cardID: '1'}}})} />,
+        'InviteNewMemberStep',
+    ],
+    ['Expensify Card', () => <ExpensifyCardInviteStep {...createMock<ComponentProps<typeof ExpensifyCardInviteStep>>({route: {params: {policyID: POLICY_ID}}})} />, 'InviteNewMemberStep'],
 ];
-
-type TestNode = ReturnType<typeof screen.getByText>;
-
-function isPinnedToBottom(node: TestNode | null): boolean {
-    if (!node) {
-        return false;
-    }
-    const {style} = node.props as {style?: ReactNative.StyleProp<ReactNative.ViewStyle>};
-    return StyleSheet.flatten(style)?.position === 'absolute' || isPinnedToBottom(node.parent);
-}
 
 async function renderPage(renderContent = renderMembersPage) {
     render(
@@ -160,6 +155,10 @@ describe('WorkspaceInviteMessageComponent - Keyboard', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${POLICY_ID}`, {[INVITEE_EMAIL]: INVITEE_ACCOUNT_ID});
         });
         await waitForBatchedUpdatesWithAct();
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
     });
 
     it('opens without focusing the message', async () => {
@@ -206,7 +205,7 @@ describe('WorkspaceInviteMessageComponent - Keyboard', () => {
         expect(isPinnedToBottom(screen.getByText(translateLocal('common.youAppearToBeOffline')))).toBe(false);
     });
 
-    it.each(pages)('moves focus to the header of the %s page on mobile web, not to a field', async (_name, renderContent) => {
+    it.each(pages)('moves focus to the header of the %s page on mobile web, not to a field', async (_name, renderContent, screenWithHeader) => {
         // Given a phone browser, where a page that opens moves focus to its first control for screen readers
         jest.spyOn(getPlatformModule, 'default').mockReturnValue(CONST.PLATFORM.WEB);
         jest.spyOn(Browser, 'isMobile').mockReturnValue(true);
@@ -223,5 +222,6 @@ describe('WorkspaceInviteMessageComponent - Keyboard', () => {
                 .map(([{ref}]) => ref),
         );
         expect(screensThatMoveFocus.size).toBe(1);
+        expect([...screensThatMoveFocus].at(0)?.current).toHaveProperty('props.testID', screenWithHeader);
     });
 });

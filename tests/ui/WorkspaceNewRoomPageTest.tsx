@@ -37,6 +37,8 @@ import {TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import isPinnedToBottom from '../utils/isPinnedToBottom';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const ONYXKEYS = jest.requireActual<typeof FormKeysModule>('@src/ONYXKEYS').default;
@@ -365,6 +367,26 @@ describe('WorkspaceNewRoomPage option state and submit', () => {
         // Then the bottom safe area isn't taken off the space left for the keyboard. Android scrolls to the line being typed
         // only as far as the bottom of the form, so a form that continues behind the keyboard hides that line
         expect(mockKeyboardAvoidingViewProps?.shouldOffsetBottomSafeAreaPadding).toBe(false);
+    });
+
+    it.each([
+        ['Start chat', undefined],
+        ['the workspace Rooms page', memberPolicy.id],
+    ])('keeps the offline indicator below the form when opened from %s', async (_entryPoint, policyID) => {
+        // Given a phone that loses its connection while the page is open
+        jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(createMock<ResponsiveLayoutResult>({shouldUseNarrowLayout: true, isSmallScreenWidth: true}));
+        renderNewRoomPage(policyID);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText(translateLocal('common.youAppearToBeOffline'))).not.toBeOnTheScreen();
+
+        // When it goes offline
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the indicator has its own space instead of floating over the bottom of the form, where the line being typed can be
+        expect(isPinnedToBottom(screen.getByText(translateLocal('common.youAppearToBeOffline')))).toBe(false);
     });
 
     it('opens from the workspace Rooms page without focusing the room name', async () => {
