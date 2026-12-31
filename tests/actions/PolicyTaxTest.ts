@@ -27,7 +27,7 @@ describe('actions/PolicyTax', () => {
                 customUnitID: 'id_CUSTOM_UNIT_1',
                 enabled: true,
                 rates: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     id_CUSTOM_UNIT_1: {
                         name: 'Distance',
                         customUnitRateID: 'id_CUSTOM_UNIT_1',
@@ -956,7 +956,7 @@ describe('actions/PolicyTax', () => {
 
         describe('expense rules', () => {
             const buildRule = (categoryName: string, taxID: string): ExpenseRule => ({
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 tax: {field_id_TAX: {externalID: taxID}},
                 applyWhen: [{condition: CONST.POLICY.RULE_CONDITIONS.MATCHES, field: CONST.POLICY.FIELDS.CATEGORY, value: categoryName}],
             });

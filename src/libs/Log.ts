@@ -35,7 +35,7 @@ function LogCommand(parameters: LogCommandParameters): Promise<Response<OnyxKey>
     return MainQueueStore.enqueue(commandName, {...parameters, forceNetworkRequest: true, canCancel: false});
 }
 
-// eslint-disable-next-line
+// eslint-disable-next-line hosted/naming-convention
 type ServerLoggingCallbackOptions = {api_setCookie: boolean; logPacket: string};
 type RequestParams = Merge<
     ServerLoggingCallbackOptions,

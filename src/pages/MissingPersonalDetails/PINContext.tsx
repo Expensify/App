@@ -44,7 +44,7 @@ function PINContextProvider({children}: PINContextProviderProps) {
     }, [clearPIN]);
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const stateValue: PINStateContextType = {
         PIN,
         isConfirmStep,
@@ -52,7 +52,7 @@ function PINContextProvider({children}: PINContextProviderProps) {
     };
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const actionsValue: PINActionsContextType = {
         setPIN,
         clearPIN,
