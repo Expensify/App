@@ -615,6 +615,47 @@ describe('CreateBillPage', () => {
         expect(mockNavigationDispatch).toHaveBeenCalledWith({...outsideRHPAction, target: mockRootKey});
     });
 
+    it('locks text inputs while the discard changes modal is visible and unlocks them on cancel', async () => {
+        // Given the Create bill page where the policy admin enters an amount
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        const amountInput = screen.getByLabelText('Amount');
+        const vendorEmailInput = screen.getByLabelText('Vendor email');
+        const merchantInput = screen.getByLabelText('Merchant');
+
+        expect(amountInput).toHaveProp('readOnly', false);
+        expect(vendorEmailInput).toHaveProp('editable', true);
+        expect(merchantInput).toHaveProp('editable', true);
+
+        fireEvent.changeText(amountInput, '25');
+        await waitForBatchedUpdatesWithAct();
+
+        // When the discard guard intercepts a back navigation to open the discard changes modal
+        const goBackAction: MockNavigationAction = {type: CONST.NAVIGATION.ACTION_TYPE.GO_BACK};
+        act(() => {
+            mockLastPreventRemoveCallback?.({data: {action: goBackAction}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all text inputs lock so iOS cannot refocus them over the modal
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('Amount')).toHaveProp('readOnly', true);
+        expect(screen.getByLabelText('Vendor email')).toHaveProp('editable', false);
+        expect(screen.getByLabelText('Merchant')).toHaveProp('editable', false);
+
+        // When the policy admin cancels the discard changes modal
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all text inputs unlock so the policy admin can edit them again
+        expect(screen.getByLabelText('Amount')).toHaveProp('readOnly', false);
+        expect(screen.getByLabelText('Vendor email')).toHaveProp('editable', true);
+        expect(screen.getByLabelText('Merchant')).toHaveProp('editable', true);
+    });
+
     it.each([
         CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
         ` ${CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT} `,

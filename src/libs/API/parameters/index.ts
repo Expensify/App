@@ -155,6 +155,7 @@ export type {default as UpdateZohoBooksExportToMultipleAccountsParams} from './U
 export type {default as UpdateZohoBooksCardProgramAccountParams} from './UpdateZohoBooksCardProgramAccountParams';
 export type {default as UpdateZohoBooksAutoSyncParams} from './UpdateZohoBooksAutoSyncParams';
 export type {default as UpdateZohoBooksAccountingMethodParams} from './UpdateZohoBooksAccountingMethodParams';
+export type {default as UpdateZohoBooksAutoCreateVendorParams} from './UpdateZohoBooksAutoCreateVendorParams';
 export type {default as UpdateZohoBooksSyncReimbursedReportsParams} from './UpdateZohoBooksSyncReimbursedReportsParams';
 export type {default as UpdateZohoBooksBillPaymentAccountParams} from './UpdateZohoBooksBillPaymentAccountParams';
 export type {default as UpdateZohoBooksSyncExpensifyCardSettlementsParams} from './UpdateZohoBooksSyncExpensifyCardSettlementsParams';
@@ -608,6 +609,7 @@ export type {default as SetPolicyExpenseMaxAmountNoItemizedReceipt} from './SetP
 export type {default as SetPolicyExpenseMaxAmount} from './SetPolicyExpenseMaxAmount';
 export type {default as SetPolicyExpenseMaxAge} from './SetPolicyExpenseMaxAge';
 export type {default as AddPolicyAgentRuleParams} from './AddPolicyAgentRuleParams';
+export type {default as ApplyToExistingDataParams} from './ApplyToExistingDataParams';
 export type {default as GenerateRuleParams} from './GenerateRuleParams';
 export type {default as UpdatePolicyAgentRuleParams} from './UpdatePolicyAgentRuleParams';
 export type {default as DeletePolicyAgentRuleParams} from './DeletePolicyAgentRuleParams';

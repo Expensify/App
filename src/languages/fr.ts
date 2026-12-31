@@ -5877,6 +5877,18 @@ ${amount} pour ${merchant} - ${date}`,
                 'Vous êtes membre d’un espace de travail avec voyage activé, mais ce n’est pas votre espace de travail par défaut. Pour réserver, veuillez activer le voyage sur votre espace de travail par défaut ou définir comme espace de travail par défaut un espace de travail avec voyage activé.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `a approuvé ${bookingTitle}` : `a approuvé une réservation`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `a rejeté ${bookingTitle}` : `a rejeté une réservation`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `La réservation ${bookingTitle} a été approuvée` : `Une réservation a été approuvée`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `La réservation ${bookingTitle} a été rejetée` : `Une réservation a été rejetée`),
+                autoApproved: (bookingTitle?: string) =>
+                    bookingTitle ? `La réservation ${bookingTitle} a été approuvée automatiquement` : `Une réservation a été approuvée automatiquement`,
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `La réservation ${bookingTitle} a été annulée, car elle n’a pas été approuvée à temps`
+                        : `Une réservation a été annulée car elle n'a pas été approuvée à temps`,
+            },
             status: {outstanding: 'En souffrance', approved: 'Approuvé', rejected: 'Rejeté', canceled: 'Annulé'},
             deadline: {
                 softApproval: (time: string) => `Approbation automatique dans ${time}. Annulation gratuite jusqu’à cette heure.`,
@@ -6438,9 +6450,6 @@ ${amount} pour ${merchant} - ${date}`,
                 createEntities: 'Créer automatiquement les entités',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Créer automatiquement les fiches fournisseurs des employés dans ${integrationName} si elles n’existent pas déjà, et créer automatiquement les clients lors de l’exportation des factures.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Créer des fournisseurs ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Autoriser les administrateurs de l’espace de travail à créer de nouveaux fournisseurs ${integrationName} depuis Expensify. Nous les synchroniserons immédiatement.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Chaque fois qu’une note de frais est payée via Expensify ACH, le paiement de facture correspondant sera créé dans le compte ${integrationName} ci-dessous.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Compte de paiement de facture ${integrationName}`,
@@ -6897,6 +6906,7 @@ ${amount} pour ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Importer les fiches employés NetSuite et inviter les employés dans cet espace de travail. NetSuite définit leurs approbateurs, vos workflows d’approbation sont donc gérés dans NetSuite.',
                 autoCreateEntities: 'Créer automatiquement des employés/fournisseurs',
+                autoCreateEntitiesDescription: "Créer automatiquement les fiches fournisseurs des employés dans NetSuite si elles n'existent pas déjà.",
                 enableCategories: 'Activer les nouvelles catégories importées',
                 customFormID: 'ID de formulaire personnalisé',
                 customFormIDDescription:
@@ -9083,6 +9093,9 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             defaultAccount: 'Compte par défaut',
             autoSync: 'Synchronisation automatique',
             autoSyncDescription: 'Synchronisez automatiquement NetSuite et Expensify, chaque jour. Exportez les notes de frais finalisées en temps réel',
+            createVendors: (integrationName: string) => `Créer des fournisseurs ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Autoriser les administrateurs de l’espace de travail à créer de nouveaux fournisseurs ${integrationName} depuis Expensify. Nous les synchroniserons immédiatement.`,
             reimbursedReports: 'Synchroniser les notes de frais remboursées',
             cardReconciliation: 'Rapprochement de carte',
             reconciliationAccount: 'Compte de rapprochement',
@@ -10373,6 +10386,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     'Ce n’est pas une règle standard, nous avons donc rédigé une règle d’agent. Les règles d’agent s’exécutent lorsqu’une dépense ou une note de frais est créée ou mise à jour.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Ce n’est pas une règle standard, nous avons donc rédigé une règle d’agent. Les règles d’agent s’exécutent lorsqu’une dépense ou une note de frais est créée ou mise à jour. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Appliquer aux dépenses non soumises existantes',
             },
             tabs: {
                 general: 'Général',
@@ -11084,6 +11098,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Les dépenses payées de votre poche seront exportées une fois payées',
                 },
             },
+            autoCreateVendor: 'Créer automatiquement des fournisseurs',
+            autoCreateVendorDescription: "Créer automatiquement les fiches fournisseurs des employés dans Zoho Books si elles n'existent pas déjà.",
             syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
             syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH, un règlement de facture sera généré dans ce compte.',
             billPaymentAccount: {

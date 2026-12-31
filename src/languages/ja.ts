@@ -5781,6 +5781,15 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 '現在、出張機能が有効なワークスペースのメンバーですが、そのワークスペースはデフォルトではありません。予約するには、デフォルトのワークスペースで出張機能を有効にするか、デフォルトのワークスペースを出張機能が有効なワークスペースに変更してください。',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} を承認しました` : `予約を承認しました`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} を却下しました` : `予約を却下しました`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が承認されました` : `予約が承認されました`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が却下されました` : `予約が却下されました`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が自動承認されました` : `予約が自動的に承認されました`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} は期限内に承認されなかったため、キャンセルされました` : `承認期限までに承認されなかったため、予約がキャンセルされました`,
+            },
             status: {outstanding: '未払い', approved: '承認済み', rejected: '却下されました', canceled: 'キャンセルされました'},
             deadline: {
                 softApproval: (time: string) => `${time}後に自動承認されます。そこまでは無料でキャンセルできます。`,
@@ -6334,9 +6343,6 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 createEntities: 'エンティティを自動作成',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `従業員のベンダーレコードが ${integrationName} にまだ存在しない場合に自動的に作成し、請求書をエクスポートする際に顧客も自動作成します。`,
-                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName} ベンダーを作成`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `ワークスペース管理者が Expensify から新しい ${integrationName} の取引先を作成できるようにします。すぐに同期されます。`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Expensify ACH を使用してレポートが支払われるたびに、対応する支払伝票が下記の ${integrationName} アカウントに作成されます。`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 請求書支払口座`,
@@ -6769,6 +6775,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 inviteEmployeesWithApproversDescription:
                     'NetSuite の従業員レコードをインポートして、このワークスペースに従業員を招待します。NetSuite が承認者を設定するため、承認ワークフローは NetSuite で管理されます。',
                 autoCreateEntities: '従業員/取引先を自動作成',
+                autoCreateEntitiesDescription: '従業員のベンダーレコードが NetSuite にまだ存在しない場合、自動的に作成します。',
                 enableCategories: '新しくインポートされたカテゴリを有効にする',
                 customFormID: 'カスタムフォームID',
                 customFormIDDescription:
@@ -8889,6 +8896,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             defaultAccount: 'デフォルトのアカウント',
             autoSync: '自動同期',
             autoSyncDescription: 'NetSuite と Expensify を毎日自動で同期。確定したレポートをリアルタイムでエクスポート',
+            createVendors: (integrationName: string) => `${integrationName} ベンダーを作成`,
+            createVendorsDescription: (integrationName: string) => `ワークスペース管理者が Expensify から新しい ${integrationName} の取引先を作成できるようにします。すぐに同期されます。`,
             reimbursedReports: '精算済みレポートを同期',
             cardReconciliation: 'カード照合',
             reconciliationAccount: '照合勘定',
@@ -10151,6 +10160,7 @@ ${reportName}`,
                 fallbackBanner: 'これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。${explanation}`,
+                applyToExistingUnsubmittedExpenses: '既存の未提出経費に適用',
             },
             tabs: {
                 general: '一般',
@@ -10825,6 +10835,8 @@ ${reportName}`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払われたときにエクスポートされます',
                 },
             },
+            autoCreateVendor: 'ベンダーを自動作成',
+            autoCreateVendorDescription: '従業員のベンダーレコードが Zoho Books にまだ存在しない場合、自動的に作成します。',
             syncReimbursedReports: '精算済みレポートを同期',
             syncReimbursedReportsDescription: 'レポートがACHで支払われると、この口座で支払伝票が作成されます。',
             billPaymentAccount: {label: '請求支払口座', description: 'Expensify が請求書を支払済みにするときに、Zoho Books が貸方記入するクリアリング勘定を選択します。'},

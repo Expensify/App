@@ -5833,6 +5833,15 @@ ${amount} para ${merchant} - ${date}`,
                 'Você é membro de um workspace com viagens ativadas, mas ele não é o seu workspace padrão. Para fazer reservas, ative viagens no seu workspace padrão ou altere o seu workspace padrão para um que tenha viagens ativadas.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `aprovou ${bookingTitle}` : `aprovou uma reserva`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `rejeitou ${bookingTitle}` : `rejeitou uma reserva`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi aprovada` : `Uma reserva foi aprovada`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi rejeitada` : `Uma reserva foi rejeitada`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `A reserva ${bookingTitle} foi aprovada automaticamente` : `Uma reserva foi aprovada automaticamente`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `A reserva ${bookingTitle} foi cancelada porque não foi aprovada a tempo` : `Uma reserva foi cancelada porque não foi aprovada a tempo`,
+            },
             status: {outstanding: 'Pendente', approved: 'Aprovado', rejected: 'Rejeitado', canceled: 'Cancelado'},
             deadline: {
                 softApproval: (time: string) => `Será aprovado automaticamente em ${time}. Cancelamento gratuito até lá.`,
@@ -6390,9 +6399,6 @@ ${amount} para ${merchant} - ${date}`,
                 createEntities: 'Criar entidades automaticamente',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Crie automaticamente os registros de fornecedor dos funcionários no ${integrationName} se eles ainda não existirem e crie clientes automaticamente ao exportar faturas.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Criar fornecedores do ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Permitir que admins do espaço de trabalho criem novos fornecedores ${integrationName} a partir do Expensify. Vamos sincronizá-los imediatamente.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Sempre que um relatório for pago usando Expensify ACH, o pagamento de conta correspondente será criado na conta do ${integrationName} abaixo.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Conta de pagamento de faturas do ${integrationName}`,
@@ -6840,6 +6846,7 @@ ${amount} para ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Importe os registros de funcionários do NetSuite e convide funcionários para este workspace. O NetSuite define os aprovadores deles, então seus fluxos de aprovação são gerenciados no NetSuite.',
                 autoCreateEntities: 'Criar funcionários/fornecedores automaticamente',
+                autoCreateEntitiesDescription: 'Crie automaticamente os registros de fornecedor dos funcionários no NetSuite se eles ainda não existirem.',
                 enableCategories: 'Ativar novas categorias importadas',
                 customFormID: 'ID de formulário personalizado',
                 customFormIDDescription:
@@ -9000,6 +9007,9 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
             defaultAccount: 'Conta padrão',
             autoSync: 'Sincronização automática',
             autoSyncDescription: 'Sincronize NetSuite e Expensify automaticamente, todos os dias. Exporte relatórios finalizados em tempo real',
+            createVendors: (integrationName: string) => `Criar fornecedores do ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Permitir que admins do espaço de trabalho criem novos fornecedores ${integrationName} a partir do Expensify. Vamos sincronizá-los imediatamente.`,
             reimbursedReports: 'Sincronizar relatórios reembolsados',
             cardReconciliation: 'Reconciliação de cartão',
             reconciliationAccount: 'Conta de reconciliação',
@@ -10280,6 +10290,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     'Esta não é uma regra padrão, então criamos uma regra de agente. As regras de agente são executadas quando uma despesa ou um relatório é criado ou atualizado.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Esta não é uma regra padrão, então criamos uma regra de agente. As regras de agente são executadas quando uma despesa ou um relatório é criado ou atualizado. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Aplicar às despesas existentes não enviadas',
             },
             tabs: {
                 general: 'Geral',
@@ -10983,6 +10994,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Despesas reembolsáveis serão exportadas quando forem pagas',
                 },
             },
+            autoCreateVendor: 'Criar fornecedores automaticamente',
+            autoCreateVendorDescription: 'Crie automaticamente os registros de fornecedor dos funcionários no Zoho Books se eles ainda não existirem.',
             syncReimbursedReports: 'Sincronizar relatórios reembolsados',
             syncReimbursedReportsDescription: 'Quando um relatório for pago via ACH, um pagamento de conta será gerado nesta conta.',
             billPaymentAccount: {
