@@ -1,4 +1,5 @@
 import useOnyxState from '@hooks/useOnyxState';
+import usePendingAccountMergeApprovals from '@hooks/usePendingAccountMergeApprovals';
 import usePermissions from '@hooks/usePermissions';
 
 import {getDomainsWithErrors} from '@libs/DomainUtils';
@@ -11,16 +12,17 @@ import {reviewableMergeRequestIDsByDomainSelector} from '@selectors/Domain';
 import useReviewDomainAdminRequests from './useReviewDomainAdminRequests';
 
 type DomainsTabBadge = {
-    /** Badge text: number of domain rows needing attention (pending admin request or error), deduped. Undefined when none. */
+    /** Badge text: number of domain rows needing attention (pending admin request, merge approval, or error), deduped. Undefined when none. */
     badgeText: string | undefined;
 
     /** Whether any marked row has an error, used to color the badge red instead of green. */
     hasDomainErrors: boolean;
 };
 
-/** Drives the Domains tab badge: counts the domain rows needing attention (a pending admin request or an error, deduped). */
+/** Drives the Domains tab badge: counts the domain rows needing attention (a pending admin request, a merge approval, or an error, deduped). */
 function useDomainsTabBadge(): DomainsTabBadge {
     const {domainAccountIDs: pendingDomainAdminRequestAccountIDs} = useReviewDomainAdminRequests();
+    const {domainAccountIDs: pendingAccountMergeDomainAccountIDs} = usePendingAccountMergeApprovals();
     const {isBetaEnabled} = usePermissions();
     const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
 
@@ -34,7 +36,7 @@ function useDomainsTabBadge(): DomainsTabBadge {
         );
     });
 
-    const markedDomainAccountIDs = new Set([...pendingDomainAdminRequestAccountIDs, ...errorDomainAccountIDs]);
+    const markedDomainAccountIDs = new Set([...pendingDomainAdminRequestAccountIDs, ...pendingAccountMergeDomainAccountIDs, ...errorDomainAccountIDs]);
     const count = markedDomainAccountIDs.size;
 
     return {

@@ -147,6 +147,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Portfel',
         preferences: 'Preferencje',
         view: 'Pokaż',
+        viewReports: 'Wyświetl raporty',
         review: (amount?: string) => `Przejrzyj${amount ? ` ${amount}` : ''}`,
         not: 'Nie',
         signIn: 'Zaloguj się',
@@ -2197,6 +2198,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allTransactionsPendingMarkAsDoneDescription: 'Nie możesz oznaczyć tego raportu jako wykonanego, ponieważ wszystkie transakcje są w toku. Zaksięgowanie ich może zająć kilka dni.',
             allExpensesOnHoldDescription: 'Nie możesz przesłać tego raportu, ponieważ wszystkie wydatki są wstrzymane. Usuń wstrzymanie, aby przesłać.',
             allExpensesOnHoldMarkAsDoneDescription: 'Nie możesz oznaczyć tego raportu jako wykonanego, ponieważ wszystkie wydatki są wstrzymane. Usuń wstrzymanie, aby kontynuować.',
+            pendingStatementCardExpensesDescription: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie ponownie prześlij raport.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie oznacz raport jako wykonany.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Poproś administratora przestrzeni roboczej o naprawienie połączenia karty, aby oczekujące transakcje mogły zostać zaktualizowane przed oznaczeniem raportu jako wykonanego.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Napraw połączenie karty w sekcji <a href="${companyCardsRoute}">Karty firmowe</a>, aby oczekujące transakcje mogły zostać zaktualizowane przed oznaczeniem raportu jako wykonanego.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Poproś administratora przestrzeni roboczej o naprawienie połączenia karty, aby oczekujące transakcje mogły zostać zaktualizowane przed ponownym przesłaniem raportu.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Napraw połączenie karty w sekcji <a href="${companyCardsRoute}">Karty firmowe</a>, aby oczekujące transakcje mogły zostać zaktualizowane przed ponownym przesłaniem raportu.`,
             heldCorporateCardExpensesDescription:
                 'Nie możesz przesłać tego raportu, ponieważ jego wstrzymanych wydatków z kart firmowych nie można przenieść z tego wyciągu z karty. Usuń wstrzymanie, aby przesłać.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -4047,6 +4058,7 @@ ${amount} dla ${merchant} - ${date}`,
         companyPays: 'Płaci firma',
         employeePays: 'Płaci pracownik',
         errorMessage: 'Nie udało się zmienić preferencji dotyczącej opłat za przewalutowanie. Spróbuj ponownie lub skontaktuj się z pomocą techniczną.',
+        employeePaysDisabledDescription: 'W przestrzeni roboczej musisz płacić opłaty za przewalutowanie, gdy konto bankowe jest w innej walucie.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Potwierdź',
@@ -5913,6 +5925,17 @@ ${amount} dla ${merchant} - ${date}`,
                 'Jesteś członkiem przestrzeni roboczej z włączonymi podróżami, ale nie jest to twoja domyślna przestrzeń robocza. Aby dokonać rezerwacji, włącz podróże w swojej domyślnej przestrzeni roboczej albo zmień domyślną przestrzeń roboczą na taką, która ma włączone podróże.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `zatwierdzono ${bookingTitle}` : `zatwierdził(a) rezerwację`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `odrzucono ${bookingTitle}` : `odrzucił rezerwację`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona` : `Rezerwacja została zaakceptowana`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została odrzucona` : `Rezerwacja została odrzucona`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona automatycznie` : `Rezerwacja została zatwierdzona automatycznie`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `Rezerwacja ${bookingTitle} została anulowana, ponieważ nie zatwierdzono jej na czas`
+                        : `Rezerwacja została anulowana, ponieważ nie została zatwierdzona na czas`,
+            },
             status: {outstanding: 'Nierozliczone', approved: 'Zatwierdzone', rejected: 'Odrzucono', canceled: 'Anulowano'},
             deadline: {
                 softApproval: (time: string) => `Zostanie automatycznie zatwierdzone za ${time}. Do tego czasu możesz bezpłatnie anulować.`,
@@ -6470,9 +6493,6 @@ ${amount} dla ${merchant} - ${date}`,
                 createEntities: 'Automatycznie twórz jednostki',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatycznie twórz rekordy dostawców pracowników w ${integrationName}, jeśli jeszcze nie istnieją, oraz automatycznie twórz klientów podczas eksportowania faktur.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Utwórz dostawców ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Pozwól administratorom przestrzeni roboczej tworzyć w Expensify nowych dostawców ${integrationName}. Od razu je zsynchronizujemy.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Za każdym razem, gdy raport zostanie opłacony za pomocą Expensify ACH, odpowiednia płatność rachunku zostanie utworzona na poniższym koncie ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Konto płatności rachunków ${integrationName}`,
@@ -6917,6 +6937,7 @@ ${amount} dla ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Zaimportuj rekordy pracowników NetSuite i zaproś pracowników do tego obszaru roboczego. NetSuite ustala ich osoby zatwierdzające, więc Twoje przepływy akceptacji są zarządzane w NetSuite.',
                 autoCreateEntities: 'Automatycznie twórz pracowników/dostawców',
+                autoCreateEntitiesDescription: 'Automatycznie twórz rekordy dostawców pracowników w NetSuite, jeśli jeszcze nie istnieją.',
                 enableCategories: 'Włącz nowo zaimportowane kategorie',
                 customFormID: 'Niestandardowy identyfikator formularza',
                 customFormIDDescription:
@@ -9071,6 +9092,9 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             defaultAccount: 'Domyślne konto',
             autoSync: 'Automatyczna synchronizacja',
             autoSyncDescription: 'Synchronizuj NetSuite i Expensify automatycznie, każdego dnia. Eksportuj sfinalizowany raport w czasie rzeczywistym',
+            createVendors: (integrationName: string) => `Utwórz dostawców ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Pozwól administratorom przestrzeni roboczej tworzyć w Expensify nowych dostawców ${integrationName}. Od razu je zsynchronizujemy.`,
             reimbursedReports: 'Synchronizuj rozliczone raporty',
             cardReconciliation: 'Uzgadnianie karty',
             reconciliationAccount: 'Konto rozliczeniowe',
@@ -10364,6 +10388,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     'To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Zastosuj do istniejących niewysłanych wydatków',
             },
             tabs: {
                 general: 'Ogólne',
@@ -11066,6 +11091,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po opłaceniu',
                 },
             },
+            autoCreateVendor: 'Automatycznie twórz dostawców',
+            autoCreateVendorDescription: 'Automatycznie twórz rekordy dostawców pracowników w Zoho Books, jeśli jeszcze nie istnieją.',
             syncReimbursedReports: 'Synchronizuj rozliczone raporty',
             syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH, w tym koncie zostanie wygenerowana płatność rachunku.',
             billPaymentAccount: {label: 'Konto do opłacania rachunków', description: 'Wybierz konto rozliczeniowe, które Zoho Books uznaje, gdy Expensify oznacza rachunek jako opłacony.'},
@@ -14357,6 +14384,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         members: {
             title: 'Członkowie',
             accountMergeRequestDenied: 'Scalenie konta odrzucone.',
+            accountMergeRequestApproved: 'Scalenie konta zatwierdzone.',
             findMember: 'Znajdź członka',
             addMember: 'Dodaj członka',
             allMembers: 'Wszyscy członkowie',
@@ -14550,7 +14578,6 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         }),
         noReportsTitle: 'Brak pasujących raportów',
         noReportsBody: 'Żaden z wybranych raportów nie wymagał tej akcji.',
-        viewFailedReports: 'Wyświetl raporty',
         viewUnreportedExpenses: 'Wyświetl nierozliczone wydatki',
         failedTitle: 'Coś poszło nie tak',
         failedBody: 'Nie udało się rozpocząć tej akcji. Spróbuj ponownie później.',

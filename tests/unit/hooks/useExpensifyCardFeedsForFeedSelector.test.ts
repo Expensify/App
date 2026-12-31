@@ -137,12 +137,12 @@ describe('useExpensifyCardFeedsForFeedSelector', () => {
                         [cardSettingsKey(10)]: configuredCardSettings({
                             preferredPolicy: otherPolicyID,
                             isEnabled: true,
-                            linkedPolicyIDs: [currentPolicyID],
+                            [US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [currentPolicyID]},
                         }),
                         [cardSettingsKey(20)]: configuredCardSettings({
                             preferredPolicy: currentPolicyID,
                             isEnabled: true,
-                            linkedPolicyIDs: [otherPolicyID],
+                            [US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [otherPolicyID]},
                         }),
                     },
                     {status: 'loaded'},
@@ -166,7 +166,7 @@ describe('useExpensifyCardFeedsForFeedSelector', () => {
         expect(result.current.allFeeds).toHaveLength(2);
     });
 
-    it('resolves linkedPolicyIDs nested under US (not only on settings root)', () => {
+    it('resolves linkedPolicyIDs nested under US', () => {
         mockUseOnyx.mockImplementation((key) => {
             if (key === ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS) {
                 return [
@@ -242,7 +242,7 @@ describe('useExpensifyCardFeedsForFeedSelector', () => {
                         [cardSettingsKey(7)]: configuredCardSettings({
                             preferredPolicy: otherPolicyID,
                             isEnabled: true,
-                            linkedPolicyIDs: [currentPolicyID, otherPolicyID],
+                            [US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [currentPolicyID, otherPolicyID]},
                         }),
                     },
                     {status: 'loaded'},

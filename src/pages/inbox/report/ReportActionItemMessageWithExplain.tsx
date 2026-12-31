@@ -17,7 +17,7 @@ import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -48,6 +48,7 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
     const explainAction = async () => {
         const [introSelected, onboarding, conciergeReportID] = await Onyx.multiGet([ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.NVP_ONBOARDING, ONYXKEYS.CONCIERGE_REPORT_ID]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
         const participantsPersonalDetails = getParticipantsPersonalDetails([personalDetail.accountID, Number(action?.actorAccountID)], getAllPersonalDetails());
         explain({
             childReport,
@@ -57,9 +58,8 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
             currentUserAccountID: personalDetail.accountID,
             introSelected,
             conciergeChat,
-            isSelfTourViewed: hasSeenTourSelector(onboarding),
-            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
-            hasCompletedGuidedSetupFlow: onboarding?.hasCompletedGuidedSetupFlow,
+            isSelfTourViewed,
+            hasCompletedGuidedSetupFlow,
             delegateAccountID,
             participantsPersonalDetails,
             timezone: personalDetail?.timezone,

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
@@ -8,6 +8,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {deactivateTravelBilling, payTravelBillingSpend} from '@libs/actions/TravelBilling';
+import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
@@ -24,6 +25,7 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 // Test constants - these values MUST match the literals used in jest.mock() below
@@ -338,6 +340,42 @@ describe('WorkspaceTravelBillingSection', () => {
             await waitForBatchedUpdatesWithAct();
             expect(screen.getByText('Monthly')).toBeTruthy();
             expect(screen.getByText('Settlement frequency')).toBeTruthy();
+        });
+
+        it('should show only the server message when a settlement frequency change is refused', async () => {
+            const genericMessage = translateLocal('common.genericErrorMessage');
+            const serverErrorKey = '1770000000000000';
+            const serverMessage = 'You do not have permission to change this setting. Only domain admins can change the settlement frequency.';
+
+            // Given a settlement frequency change that failed without a reason from the server
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, mockPolicy);
+                await Onyx.merge(travelBillingKey, {
+                    TRAVEL_US: {
+                        paymentBankAccountID: 12345,
+                        monthlySettlementDate: 1,
+                    },
+                    errorFields: {
+                        monthlySettlementDate: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage', 0),
+                    },
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            renderWorkspaceTravelBillingSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the generic error is shown, because there is nothing more specific to say
+            expect(screen.getByText(genericMessage)).toBeOnTheScreen();
+
+            // When the server also sends the reason
+            await act(async () => {
+                await Onyx.merge(travelBillingKey, {errorFields: {monthlySettlementDate: {[serverErrorKey]: serverMessage}}});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then only the reason is shown, because the generic error adds nothing to it
+            expect(screen.getByText(serverMessage)).toBeOnTheScreen();
+            expect(screen.queryByText(genericMessage)).not.toBeOnTheScreen();
         });
     });
 
