@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -85,6 +86,8 @@ function DualEntryTravelBillingSettlementAccountPage({policy}: WithPolicyConnect
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, setTravelBillingSettlementsAccount, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -93,12 +96,12 @@ function DualEntryTravelBillingSettlementAccountPage({policy}: WithPolicyConnect
             shouldBeBlocked={shouldBeBlocked}
             displayName="DualEntryTravelBillingSettlementAccountPage"
             title="workspace.dualEntry.travelBillingSettlementAccount.label"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={setTravelBillingSettlementsAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={travelInvoicingSettlementsBankAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.DUALENTRY}

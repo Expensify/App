@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {act, renderHook} from '@testing-library/react-native';
 
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
@@ -7,6 +7,8 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from '@libs/AgentRuleChangeLogUtils';
 import DateUtils from '@libs/DateUtils';
+import type {BillPayHistoryParticipantInfo} from '@libs/getBillPayHistoryText';
+import {getBillPayHistoryParticipant} from '@libs/getBillPayHistoryText';
 import {translate} from '@libs/Localize';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Parser from '@libs/Parser';
@@ -136,6 +138,9 @@ type AlternateTextCase = {
     personalDetails?: PersonalDetailsList;
     policy?: Policy;
     reportAttributesDerived?: ReportNamesDerivedValue;
+    billProcessorAccountID?: number;
+    billParticipant?: BillPayHistoryParticipantInfo;
+    lastOriginalAction?: ReportAction;
 };
 
 function getAlternateText({
@@ -146,9 +151,14 @@ function getAlternateText({
     personalDetails = PERSONAL_DETAILS,
     policy,
     reportAttributesDerived,
+    billProcessorAccountID,
+    billParticipant,
+    lastOriginalAction,
 }: AlternateTextCase): string | undefined {
     return getReportAlternateText({
-        lastOriginalAction: undefined,
+        billProcessorAccountID,
+        billParticipant,
+        lastOriginalAction,
         report,
         lastAction,
         lastActionReport: undefined,
@@ -2309,6 +2319,71 @@ describe('ReportAlternateTextUtils', () => {
             expect(lastMessage).toBe(Parser.htmlToText(getMovedTransactionMessage({translate: translateLocal, fromReportID, toReportID})));
         });
         describe('SUBMITTED action', () => {
+            it('previews an emailed bill with Concierge and the receiver', () => {
+                // Given email intake stored the submission under the receiver's account, and its loaded creation action names no processor
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED, {originalMessage: {submittedTo: 1}});
+
+                // When the inbox builds the preview before anyone comments, crediting Concierge as the bill's history does
+                const preview = getAlternateText({
+                    report,
+                    lastAction,
+                    lastMessageTextFromReport: '',
+                    billProcessorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    billParticipant: getBillPayHistoryParticipant(report, lastAction, undefined),
+                });
+
+                // Then both the author and the message should match the bill conversation
+                expect(preview).toBe('Concierge: sent this bill to Alice Aluminum');
+            });
+
+            it('previews a bill created in Classic with its processor and the bill message instead of submitted', () => {
+                // Given a bill created in Classic by a person, whose submission is a plain SUBMITTED action rather than SUBMITTED_AND_CLOSED
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {originalMessage: {submittedTo: 1}});
+
+                // When the inbox builds the preview with the processor from the bill's creation action
+                const preview = getAlternateText({
+                    report,
+                    lastAction,
+                    lastMessageTextFromReport: '',
+                    billProcessorAccountID: 2,
+                    billParticipant: getBillPayHistoryParticipant(report, lastAction, undefined),
+                });
+
+                // Then it credits the processor and shows the same message as the bill's history row
+                expect(preview).toBe('Bob: sent this bill to Alice Aluminum');
+            });
+
+            it('keeps the generic preview when the caller has no bill participant', () => {
+                // Given a bill submission shown by a list that does not read the bill's creation action, so it cannot name the processor
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.BILL, ownerAccountID: 1};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {originalMessage: {submittedTo: 1}});
+
+                // When the preview is built without the bill participant
+                const preview = getAlternateText({report, lastAction, lastMessageTextFromReport: ''});
+
+                // Then it keeps the regular submission preview and its stored actor
+                expect(preview).toBe('Alice: submitted');
+            });
+
+            it('names the stored actor, not the processor, when a closed account archived the linked invoice', () => {
+                // Given an archived invoice linked to a bill whose last visible action is the submission and whose account was closed
+                const report: Report = {reportID: '100', type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: 1, managerID: 2};
+                const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {originalMessage: {submittedTo: 2}});
+                const lastOriginalAction = makeAction(CONST.REPORT.ACTIONS.TYPE.CLOSED, {
+                    reportActionID: '2',
+                    originalMessage: {policyName: '', reason: CONST.REPORT.ARCHIVE_REASON.ACCOUNT_CLOSED},
+                });
+                const archived = {report, lastAction, lastOriginalAction, lastMessageTextFromReport: '', isReportArchived: true};
+
+                // When the inbox builds the preview with the bill's processor
+                const preview = getAlternateText({...archived, billProcessorAccountID: 2, billParticipant: getBillPayHistoryParticipant(report, lastAction, undefined)});
+
+                // Then the archive reason names the same person as without Bill Pay attribution
+                expect(preview).toBe(getAlternateText(archived));
+            });
+
             it('should return automatic submitted message if submitted via harvesting', async () => {
                 const report: Report = createRandomReport(0, undefined);
                 const submittedAction: ReportAction = {
@@ -2873,18 +2948,22 @@ describe('ReportAlternateTextUtils', () => {
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION,
                 {officeID: 'OFFICE1', name: 'Headquarters', address: {addressStreet: '88 Kearny St', city: 'San Francisco', state: 'CA', zipCode: '94108', country: 'US'}},
-                getAddedOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getAddedOfficeLocationMessage(t, action),
             ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION,
                 {officeID: 'OFFICE1', name: 'HQ', updatedField: CONST.POLICY.OFFICE_LOCATION_FIELD.NAME, newValue: 'HQ', oldValue: 'Headquarters'},
-                getUpdatedOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedOfficeLocationMessage(t, action),
             ],
-            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION, {officeID: 'OFFICE1', name: 'Headquarters'}, getDeletedOfficeLocationMessage],
+            [
+                CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION,
+                {officeID: 'OFFICE1', name: 'Headquarters'},
+                (t: typeof translateLocal, action: ReportAction) => getDeletedOfficeLocationMessage(t, action),
+            ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION,
                 {accountID: 1, email: 'member@test.com', name: 'Member One', officeID: 'OFFICE2', officeName: 'New Jersey Office', oldOfficeID: '', oldOfficeName: ''},
-                getUpdatedEmployeeOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedEmployeeOfficeLocationMessage(t, formatPhoneNumber, action),
             ],
         ] as const)('%s action', async (actionName, originalMessage, getMessage) => {
             // Given an office location change log, whose stored text is Auth's English message
@@ -4000,7 +4079,7 @@ describe('ReportAlternateTextUtils', () => {
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
                 });
-                expect(lastMessage).toBe(getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString));
+                expect(lastMessage).toBe(getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString));
             });
         });
 
@@ -4038,7 +4117,7 @@ describe('ReportAlternateTextUtils', () => {
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
                 });
-                expect(lastMessage).toBe(getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString));
+                expect(lastMessage).toBe(getApprovalLimitUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString));
             });
         });
     });
@@ -4159,6 +4238,37 @@ describe('ReportAlternateTextUtils', () => {
                 formatPhoneNumber,
             });
             expect(result.messageHtml).toContain('UnavailableWorkspaceMarker');
+        });
+
+        it('resolves users mentioned in the workspace description with the provided accountIDToName map', () => {
+            // Given a policy expense chat whose workspace description mentions a user that is not in PERSONAL_DETAILS_LIST,
+            // so the name can only come from the map passed in by the caller
+            const mentionedAccountID = 990099;
+            const MOCK_REPORT: Report = {
+                ...LHNTestUtils.getFakeReport(),
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                type: CONST.REPORT.TYPE.CHAT,
+            };
+            const MOCK_POLICY: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                description: `Ask <mention-user accountID="${mentionedAccountID}"></mention-user> for help`,
+            };
+
+            // When the welcome message is built with an accountIDToName map that names the mentioned user
+            const result = getWelcomeMessage({
+                report: MOCK_REPORT,
+                policy: MOCK_POLICY,
+                invoiceReceiverPolicy: undefined,
+                participantPersonalDetailList: [],
+                translate: translateLocal,
+                localeCompare,
+                conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                formatPhoneNumber,
+                accountIDToName: {[mentionedAccountID]: 'mentioned@test.com'},
+            });
+
+            // Then the plain-text welcome message shows the mentioned user's name from the map
+            expect(result.messageText).toBe('Ask @mentioned@test.com for help');
         });
 
         it('resolves the admin room workspace name through the provided translate function', async () => {

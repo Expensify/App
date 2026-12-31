@@ -3,7 +3,6 @@ import InputWrapper from '@components/Form/InputWrapper';
 
 import useLocalize from '@hooks/useLocalize';
 
-import type {Country} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 
 import React from 'react';
@@ -18,8 +17,8 @@ type AddressStreetInputProps = {
     /** Whether a picked address fills the state with its code outside the US and Canada, for a caller that lists the states of other countries */
     shouldKeepStateCode?: boolean;
 
-    /** Country the address search suggests places in, for an address whose country cannot be changed */
-    limitSearchesToCountry?: Country | '';
+    /** Country the address search suggests places in, for an address whose country cannot be changed. The saved country is passed as it is saved, in any case, since the search lowercases it */
+    limitSearchesToCountry?: string;
 
     /** Longest street the user can type, in characters. No limit when not set. */
     maxInputLength?: number;

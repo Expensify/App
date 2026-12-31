@@ -1,5 +1,6 @@
 import {getCompanyCardColumnMappings} from '@libs/importSpreadsheetUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import revokeBlobURL from '@libs/revokeBlobURL';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -14,6 +15,18 @@ type ImportFinalModalResult = {
     promise: Promise<ImportFinalModal>;
     cancel: () => void;
 };
+
+// A multi-level tag import is the only one that reads the stored file again after parsing, when importMultiLevelTags uploads
+// it, so its web blob URL is kept alive here until the spreadsheet is replaced or the import page closes. A blob URL doesn't
+// survive a page refresh, so keeping it in memory loses nothing.
+let multiLevelTagsFileURI: string | undefined;
+
+function releaseMultiLevelTagsFile(nextFileURI?: string) {
+    if (multiLevelTagsFileURI !== nextFileURI) {
+        revokeBlobURL(multiLevelTagsFileURI);
+    }
+    multiLevelTagsFileURI = nextFileURI;
+}
 
 function setSpreadsheetData(
     data: string[][],
@@ -78,6 +91,8 @@ function setSpreadsheetData(
         columnNames[colIndex] = CONST.CSV_IMPORT_COLUMNS.IGNORE;
     }
 
+    releaseMultiLevelTagsFile(isImportingMultiLevelTags ? fileURI : undefined);
+
     // Use Onyx.set to replace the entire object (avoiding stale column data from previous files)
     // but include the preserved settings passed from the caller
     return Onyx.set(ONYXKEYS.IMPORTED_SPREADSHEET, {
@@ -105,9 +120,11 @@ function setContainsHeader(containsHeader: boolean): Promise<void> {
 }
 
 function closeImportPage(): Promise<void> {
+    releaseMultiLevelTagsFile();
     return Onyx.merge(ONYXKEYS.IMPORTED_SPREADSHEET, {
         data: null,
         columns: null,
+        fileURI: null,
         importFinalModalID: null,
         importFinalModal: null,
         shouldShowMemberRolePermissionWarning: null,

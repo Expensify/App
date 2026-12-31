@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -61,16 +62,19 @@ function DynamicQuickbooksExportDateSelectPage({policy}: WithPolicyConnectionsPr
         goBack();
     };
 
+    const draft = useAccountingSelectionDraft(data, selectExportDate);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="QuickbooksExportDateSelectPage"
-            data={data}
+            data={draft.data}
             headerContent={<Text style={[styles.ph5, styles.pb5]}>{translate('workspace.qbo.exportDate.description', integrationName)}</Text>}
             onBackButtonPress={goBack}
-            onSelectRow={selectExportDate}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             title="workspace.qbo.exportDate.label"
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}
@@ -78,7 +82,6 @@ function DynamicQuickbooksExportDateSelectPage({policy}: WithPolicyConnectionsPr
             errors={getLatestErrorField(qboConfig, CONST.QUICKBOOKS_CONFIG.EXPORT_DATE)}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={() => clearQBOErrorField(policyID, CONST.QUICKBOOKS_CONFIG.EXPORT_DATE)}
-            shouldSingleExecuteRowSelect
         />
     );
 }

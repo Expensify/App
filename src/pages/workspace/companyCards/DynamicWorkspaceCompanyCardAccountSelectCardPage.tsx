@@ -3,6 +3,7 @@ import RenderHTML from '@components/RenderHTML';
 import SelectionScreen from '@components/SelectionScreen';
 import type {SelectorType} from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsList from '@hooks/useCardsList';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
@@ -93,7 +94,8 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
 
     const updateExportAccount = ({value}: SelectorType) => {
         if (!exportMenuItem?.exportType) {
-            return;
+            // Returning false tells useAccountingSelectionDraft nothing was saved, so it keeps the staged choice
+            return false;
         }
         const isDefaultSelected = value === defaultCard || value === defaultVendor || value === defaultAccount;
         const exportValue = isDefaultSelected ? CONST.COMPANY_CARDS.DEFAULT_EXPORT_TYPE : value;
@@ -101,6 +103,14 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
 
         Navigation.goBack(backPath);
     };
+
+    const isSelectionChanged = (row: SelectorType) => {
+        const savedKey = exportMenuItem?.data?.find((option) => option.isSelected)?.keyForList;
+        // Choosing the program default clears even an explicit override equal to that default account.
+        const isClearingOverride = row.value === '' && !!(exportMenuItem?.exportType && card?.nameValuePairs?.[exportMenuItem.exportType]);
+        return row.keyForList !== savedKey || isClearingOverride;
+    };
+    const draft = useAccountingSelectionDraft(searchedListOptions, updateExportAccount, exportMenuItem?.data ?? [], isSelectionChanged);
 
     return (
         <AccessOrNotFoundWrapper
@@ -133,13 +143,14 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
                 featureName={featureName}
                 policyFeature={policyFeature}
                 displayName="DynamicWorkspaceCompanyCardAccountSelectCardPage"
-                data={searchedListOptions ?? []}
+                data={draft.data}
                 textInputOptions={{
                     label: translate('common.search'),
                     value: searchText,
                     onChangeText: setSearchText,
                 }}
-                onSelectRow={updateExportAccount}
+                onSelectRow={draft.selectRow}
+                confirmButtonOptions={draft.confirmButtonOptions}
                 initiallyFocusedOptionKey={exportMenuItem?.data?.find((mode) => mode.isSelected)?.keyForList}
                 shouldUpdateFocusedIndex
                 onBackButtonPress={() => Navigation.goBack(backPath)}

@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsLists from '@hooks/useCardsLists';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -108,6 +109,8 @@ function DualEntryCardProgramAccountSelectorPage({
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, selectCreditCardAccount, sortedData);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -115,13 +118,13 @@ function DualEntryCardProgramAccountSelectorPage({
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="DualEntryCardProgramAccountSelectorPage"
             headerTitleAlreadyTranslated={title}
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             shouldBeBlocked={!hasActiveCards}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={selectCreditCardAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={cardProgramAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.DUALENTRY}

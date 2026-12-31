@@ -52,7 +52,7 @@ function DynamicPaymentCardCurrencySelectorPage() {
     const [draftCurrency, setDraftCurrency] = useState<Currency>();
     const selectedCurrency = draftCurrency ?? currentCurrency;
 
-    const currencyOptions = (Object.keys(CONST.PAYMENT_CARD_CURRENCY) as Currency[])
+    const currencyOptions = Object.values(CONST.PAYMENT_CARD_CURRENCY)
         .filter((currency) => currency !== CONST.PAYMENT_CARD_CURRENCY.EUR || canUseEurBilling)
         .map((currency) => ({
             text: currency,

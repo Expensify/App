@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {render, screen} from '@testing-library/react-native';
 
 import type PressableProps from '@components/Pressable/GenericPressable/types';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
@@ -87,21 +87,21 @@ describe('PressResponder', () => {
     });
 
     describe('with a <PressResponder> ancestor that publishes props', () => {
-        it('publishes nativeID and accessibilityControls to the descendant', () => {
+        it('publishes nativeID and ariaControls to the descendant', () => {
             const probeRef = React.createRef<ProbeHandle>();
             render(
                 <PressResponder
                     sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     ref={undefined}
                     nativeID="ancestor-id"
-                    accessibilityControls="content-id"
+                    ariaControls="content-id"
                     onPress={() => {}}
                 >
                     <Probe probeRef={probeRef} />
                 </PressResponder>,
             );
             expect(probeRef.current?.capturedProps.nativeID).toBe('ancestor-id');
-            expect(probeRef.current?.capturedProps.accessibilityControls).toBe('content-id');
+            expect(probeRef.current?.capturedProps.ariaControls).toBe('content-id');
         });
 
         it('merges accessibilityState (ancestor wins on conflict, consumer keys are kept otherwise)', () => {
@@ -182,6 +182,32 @@ describe('PressResponder', () => {
                 </PressResponder>,
             );
             expect(probeRef.current?.capturedProps.nativeID).toBe('deep-ancestor');
+        });
+
+        it('renders the published ariaHasPopup and ariaControls as aria attributes on the pressable', () => {
+            // Given an ancestor that publishes the popup kind and the id of the content it opens
+            // When a pressable renders under it
+            render(
+                <PressResponder
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                    ref={undefined}
+                    ariaHasPopup={CONST.ROLE.MENU}
+                    ariaControls="content-id"
+                >
+                    <PressableWithFeedback
+                        testID="pressable"
+                        accessibilityLabel="pressable"
+                        sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                    >
+                        <Text>child</Text>
+                    </PressableWithFeedback>
+                </PressResponder>,
+            );
+
+            // Then its host element gets them as aria-haspopup and aria-controls
+            const host = screen.getByTestId('pressable');
+            expect(host.props['aria-haspopup']).toBe(CONST.ROLE.MENU);
+            expect(host.props['aria-controls']).toBe('content-id');
         });
     });
 

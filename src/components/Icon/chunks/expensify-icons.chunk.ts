@@ -167,6 +167,7 @@ import IntuitSquare from '@assets/images/integrationicons/intuit-icon-square.svg
 import Kayak from '@assets/images/integrationicons/kayak.svg';
 import Lyft from '@assets/images/integrationicons/lyft.svg';
 import MCPSquare from '@assets/images/integrationicons/mcp-icon-square.svg';
+import MicrosoftCopilotSquare from '@assets/images/integrationicons/microsoft-copilot-icon-square.svg';
 import MicrosoftDynamicsSquare from '@assets/images/integrationicons/microsoft-dynamics-icon-square.svg';
 import NetSuiteSquare from '@assets/images/integrationicons/netsuite-icon-square.svg';
 import OdooSquare from '@assets/images/integrationicons/odoo-icon-square.svg';
@@ -584,6 +585,7 @@ const Expensicons = {
     GmailSquare,
     GrokSquare,
     MCPSquare,
+    MicrosoftCopilotSquare,
     IntacctSquare: SageIntacctSquare,
     AdvancedApprovalsSquare,
     Zoom,

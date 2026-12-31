@@ -1,6 +1,7 @@
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
+import useWindowHeightWhileTyping from '@hooks/useWindowHeightWhileTyping';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -21,7 +22,9 @@ type ListFilterWrapperProps = {
 
 function ListFilterView({children, itemCount, itemHeight, hasTitle = true, hasHeader, isSearchable, isNegatable, extraHeight, shouldUseFixedPopoverHeight}: ListFilterWrapperProps) {
     const styles = useThemeStyles();
-    const {windowHeight} = useWindowDimensions();
+    const {windowHeight: currentWindowHeight} = useWindowDimensions();
+    // Matches the height `FilterPopupButton` holds for the sheet, so the list never outgrows it
+    const windowHeight = useWindowHeightWhileTyping(currentWindowHeight);
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
     const heightItemCount = shouldUseFixedPopoverHeight ? Number.MAX_SAFE_INTEGER : itemCount || 1;
