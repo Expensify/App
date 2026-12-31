@@ -73,12 +73,14 @@ describe('useReportIsWaitingOnBankAccount', () => {
         expect(result.current).toBe(false);
     });
 
-    it('returns false without a reportID', () => {
-        // Given a caller without a reportID, such as a component whose report has not loaded
-        const reportID = undefined;
+    it.each([undefined, ''])('ignores a missing report ID (%s)', async (reportID) => {
+        // Given a stale snapshot entry under the key a missing ID would produce
+        const missingReportKey = `${ONYXKEYS.COLLECTION.REPORT}undefined` as const;
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {[missingReportKey]: WAITING_SEARCH_REPORT}});
+        await waitForBatchedUpdates();
 
-        // When the hook reads it
-        const {result} = renderHook(() => useReportIsWaitingOnBankAccount(reportID));
+        // When a non-payment action renders on Search without a report
+        const {result} = renderHook(() => useReportIsWaitingOnBankAccount(reportID), {wrapper: SearchScreen});
 
         // Then nothing is waiting on a bank account
         expect(result.current).toBe(false);

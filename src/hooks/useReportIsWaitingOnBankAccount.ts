@@ -17,6 +17,10 @@ function useReportIsWaitingOnBankAccount(reportID: string | undefined): boolean 
     const snapshotKey = useSearchSnapshotKey();
     const onyxID = getNonEmptyStringOnyxID(reportID);
     return useOnyxState((state) => {
+        if (!onyxID) {
+            return false;
+        }
+
         if (isReportWaitingOnBankAccount(state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${onyxID}`])) {
             return true;
         }
