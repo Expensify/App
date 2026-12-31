@@ -28,7 +28,7 @@ import Onyx from 'react-native-onyx';
 import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 
 import mergeAdditionalPayOnyxData from './IOU/mergeAdditionalPayOnyxData';
-import {getBillSearchOnyxUpdate} from './IOU/SearchUpdate';
+import {getBillSearchOptimisticData} from './IOU/SearchUpdate';
 
 type PayBillParams = {
     /** The bill to pay */
@@ -73,7 +73,9 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
     const invoiceReportID = generateReportID();
     const created = DateUtils.getDBTime();
     const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    const receiverDetails = getPersonalDetail(receiverAccountID);
     const vendorDetails = getPersonalDetailByLogin(params.submitterEmail);
+    const senderAccountID = vendorDetails?.accountID ?? generateAccountID(params.submitterEmail);
     const optimisticBill: Report = {
         reportID,
         type: CONST.REPORT.TYPE.BILL,
@@ -82,9 +84,6 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
         // Classic submits the bill to the technical contact, who owns and approves it.
         ownerAccountID: receiverAccountID,
         managerID: receiverAccountID,
-
-        // The bill would keep a generated account if the server didn't replace it, so only the Search row below gets one.
-        billSenderAccountID: vendorDetails?.isOptimisticPersonalDetail ? undefined : vendorDetails?.accountID,
 
         // A bill stores the amount owed as a negative total, like an expense report.
         total: -params.amount,
@@ -96,17 +95,6 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
         pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
     };
 
-    const senderAccountID = vendorDetails?.accountID ?? generateAccountID(params.submitterEmail);
-    const receiverDetails = getPersonalDetail(receiverAccountID);
-    const searchOnyxData = getBillSearchOnyxUpdate({
-        // The row counts the bill's one expense, which only the server creates.
-        bill: {...optimisticBill, billSenderAccountID: senderAccountID, transactionCount: 1},
-        personalDetails: {
-            [senderAccountID]: vendorDetails ?? {accountID: senderAccountID, login: params.submitterEmail, displayName: params.submitterEmail},
-            ...(receiverDetails && {[receiverDetails.accountID]: receiverDetails}),
-        },
-    });
-
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS> = {
         optimisticData: [
             {
@@ -114,7 +102,15 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
                 key: reportKey,
                 value: optimisticBill,
             },
-            ...searchOnyxData.optimisticData,
+            ...getBillSearchOptimisticData({
+                // The live bill gets neither field. Reject would go to the sender, whose account can be a generated one,
+                // and the Inbox preview of a bill with a count names its workspace, which only the server knows.
+                bill: {...optimisticBill, billSenderAccountID: senderAccountID, transactionCount: 1},
+                personalDetails: {
+                    [senderAccountID]: vendorDetails ?? {accountID: senderAccountID, login: params.submitterEmail, displayName: params.submitterEmail},
+                    ...(receiverDetails && {[receiverDetails.accountID]: receiverDetails}),
+                },
+            }),
         ],
         successData: [
             {
@@ -128,13 +124,11 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: reportKey,
                 value: {
-                    pendingFields: {createReport: null},
                     errorFields: {
                         createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed'),
                     },
                 },
             },
-            ...searchOnyxData.failureData,
         ],
     };
 

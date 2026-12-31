@@ -229,16 +229,13 @@ describe('MoneyRequestReportView', () => {
         expect(mockMoneyRequestReportActionsList).not.toHaveBeenCalled();
     });
 
-    it.each<{state: string; creationState: Partial<OnyxTypes.Report>}>([
-        {state: 'waits to be created', creationState: {pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}}},
-        {state: 'could not be created', creationState: {errorFields: {createReport: {error: 'Not created'}}}},
-    ])('shows a report without actions that $state', ({creationState}) => {
+    it('shows a report without actions that waits to be created', () => {
         // Given a report without actions that exists only in the app, such as a bill created offline
         jest.spyOn(ReportActionsUtils, 'getFilteredReportActionsForReportView').mockReturnValue([]);
         jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockReturnValue(true);
 
         // When the user opens it
-        renderMoneyRequestReportView(jest.fn(), {...mockReport, ...creationState});
+        renderMoneyRequestReportView(jest.fn(), {...mockReport, pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}});
 
         // Then the report shows right away, because the server has no actions that would end a skeleton
         expect(screen.queryByTestId('ReportActionsSkeletonCover')).toBeNull();

@@ -37,7 +37,7 @@ import {handleActionButtonPress} from '@libs/actions/Search';
 import {syncMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
-import {isInvoiceReport, isOpenExpenseReport, isProcessingReport, isReportPendingDelete, shouldShowMarkAsDone} from '@libs/ReportUtils';
+import {getCreationReportErrors, isInvoiceReport, isOpenExpenseReport, isProcessingReport, isReportPendingDelete, shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {hasVisibleViolations, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
 import {getAttendees, isViolationDismissed, shouldShowViolation} from '@libs/TransactionUtils';
@@ -369,7 +369,7 @@ function ExpenseReportListItemInner({
     const shouldShowViolationsMessage = hasAnyVisibleViolations && shouldShowViolationDescription;
 
     // Prefer live Onyx errors so the message goes away once the error is dismissed in the report
-    const hasReportErrors = !isEmptyObject(parentReport ? parentReport.errors : item.errors);
+    const hasReportErrors = !isEmptyObject(parentReport ? parentReport.errors : item.errors) || !isEmptyObject(getCreationReportErrors(parentReport));
 
     const descriptionMessages: string[] = [];
     if (reportItem?.isRejectedReport) {

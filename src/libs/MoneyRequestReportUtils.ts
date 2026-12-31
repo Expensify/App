@@ -289,11 +289,6 @@ function canUseSingleExpenseTableView(report: OnyxEntry<Report>, transactions: T
     );
 }
 
-/** Whether the server hasn't created the report yet or refused to create it, so no actions or transactions will load for it. */
-function isLocalOnlyReport(report: OnyxEntry<Report>): boolean {
-    return report?.pendingFields?.createReport === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD || !!report?.errorFields?.createReport;
-}
-
 function shouldWaitForTransactions(
     report: OnyxEntry<Report>,
     transactions: Transaction[] | undefined,
@@ -311,7 +306,12 @@ function shouldWaitForTransactions(
     // mid-submit doesn't make every empty money-request/invoice report look like it's loading.
     const hasPendingSubmitWrite = hasPendingSubmitWriteForReport(report?.reportID);
     const isStillLoadingData = transactions?.length === 0 && ((isReportLoadPending && !reportLoadingState?.hasOnceLoadedReportActions) || report?.total !== 0 || hasPendingSubmitWrite);
-    return (isMoneyRequestReport(report) || isInvoiceReport(report)) && (!isTransactionDataReady || isStillLoadingData) && !isTransactionThreadView && !isLocalOnlyReport(report);
+    return (
+        (isMoneyRequestReport(report) || isInvoiceReport(report)) &&
+        (!isTransactionDataReady || isStillLoadingData) &&
+        !isTransactionThreadView &&
+        report?.pendingFields?.createReport !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD
+    );
 }
 
 /**
@@ -447,7 +447,6 @@ export {
     isSingleTransactionReport,
     shouldDisplayReportTableView,
     canUseSingleExpenseTableView,
-    isLocalOnlyReport,
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
     getReportRowErrors,

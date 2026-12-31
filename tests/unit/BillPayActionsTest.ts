@@ -1,4 +1,5 @@
 import {clearBillPaymentError, createBill, payBill} from '@libs/actions/BillPay';
+import {removeFailedReport} from '@libs/actions/Report';
 import {getSearchPayOnyxData} from '@libs/actions/Search';
 import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -7,9 +8,8 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {translate} from '@libs/Localize';
 import type * as SearchQueryUtils from '@libs/SearchQueryUtils';
 import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {getSections, isSearchPending} from '@libs/SearchUIUtils';
+import {getSections} from '@libs/SearchUIUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
-import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -105,9 +105,8 @@ describe('Bill Pay actions', () => {
         // And the pending state clears when the request succeeds
         expect(getRequiredOnyxUpdate(onyxData, 'successData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({pendingFields: {createReport: null}});
 
-        // And a failed request leaves an error on the bill, so the user knows that it was not created
+        // And a failed request leaves an error on the pending bill, so the user knows that it was not created
         expect(getRequiredOnyxUpdate(onyxData, 'failureData', reportKey, Onyx.METHOD.MERGE, true).value).toEqual({
-            pendingFields: {createReport: null},
             errorFields: {
                 createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY),
             },
@@ -214,7 +213,7 @@ describe('Bill Pay actions', () => {
             // And the snapshot has an access record, because the cache only evicts snapshots that have one
             expect((await getOnyxValue(ONYXKEYS.SEARCH_SNAPSHOT_ACCESS))?.[queryJSON.hash]).toBeDefined();
 
-            // And the bill's row is pending and shows who sent the bill and who receives it
+            // And the bill's row is pending and shows who sent the bill and who receives it, so the user recognizes it before the server responds
             const [rows] = getSections({
                 type: CONST.SEARCH.DATA_TYPES.BILL,
                 data: snapshot?.data ?? {},
@@ -242,9 +241,13 @@ describe('Bill Pay actions', () => {
                 }),
             ]);
 
-            // And the generated vendor account stays out of the live bill, which would keep it if the server didn't replace it
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.billSenderAccountID).toBeUndefined();
-            expect((await getBillInSearch('type:bill', reportID))?.billSenderAccountID).toBe(generateAccountID(VENDOR_EMAIL));
+            // And the live bill has no sender, because rejecting it would send it to this vendor's generated account, which the server doesn't know
+            const bill = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(bill?.reportID).toBe(reportID);
+            expect(bill?.billSenderAccountID).toBeUndefined();
+
+            // And it doesn't count the expense, because the Inbox preview of a bill with a count names its workspace, which only the server knows
+            expect(bill?.transactionCount).toBeUndefined();
         });
 
         it('uses the account of a vendor the app knows', async () => {
@@ -256,26 +259,12 @@ describe('Bill Pay actions', () => {
             const reportID = createBill(billInput);
             await applyUpdates('optimisticData');
 
-            // Then both the live bill and the row in Spend point to that vendor, because the app already has the vendor's real account
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.billSenderAccountID).toBe(VENDOR_ACCOUNT_ID);
+            // Then the row in Spend points to that vendor, because the app already has the vendor's real account
             expect((await getBillInSearch('type:bill', reportID))?.billSenderAccountID).toBe(VENDOR_ACCOUNT_ID);
-        });
 
-        it('keeps the generated account of a placeholder contact out of the live bill', async () => {
-            // Given a vendor the app only knows from a placeholder contact, which it adds when the user sends an expense to a new email offline
-            const generatedAccountID = generateAccountID(VENDOR_EMAIL);
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                [generatedAccountID]: {accountID: generatedAccountID, login: VENDOR_EMAIL, displayName: VENDOR_EMAIL, isOptimisticPersonalDetail: true},
-            });
-            await waitForBatchedUpdates();
-
-            // When the user creates a bill
-            const reportID = createBill(billInput);
-            await applyUpdates('optimisticData');
-
-            // Then only the row in Spend points to the generated account, because the live bill would keep it if the server didn't replace it
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.billSenderAccountID).toBeUndefined();
-            expect((await getBillInSearch('type:bill', reportID))?.billSenderAccountID).toBe(generatedAccountID);
+            // And the row gets the vendor's name, because Spend shows the details in the snapshot instead of the live ones
+            const snapshot = await getOnyxValue(getSnapshotKey('type:bill'));
+            expect(snapshot?.data?.[ONYXKEYS.PERSONAL_DETAILS_LIST]?.[VENDOR_ACCOUNT_ID]?.displayName).toBe('Vendor');
         });
 
         it.each(['type:bill', 'type:bill status:outstanding'])('adds the bill once to an open "%s" search that never loaded', async (query) => {
@@ -286,7 +275,7 @@ describe('Bill Pay actions', () => {
             const reportID = createBill(billInput);
             await applyUpdates('optimisticData');
 
-            // Then the open search shows the bill
+            // Then the open search shows the bill, because the user is looking at that list
             expect(await getBillInSearch(query, reportID)).toBeDefined();
 
             // And it's written once, even if the open search is also the default Bills list that every new bill is added to
@@ -314,6 +303,18 @@ describe('Bill Pay actions', () => {
             expect(!!(await getBillInSearch(query, reportID))).toBe(isExpected);
         });
 
+        it('leaves a loaded Bills list loaded', async () => {
+            // Given a Bills list that was loaded before
+            await loadSearch('type:bill');
+
+            // When the user creates a bill
+            createBill(billInput);
+            await applyUpdates('optimisticData');
+
+            // Then the list still counts as loaded, because it already has the user's other bills and doesn't need another request
+            expect((await getOnyxValue(getSnapshotKey('type:bill')))?.search?.state).toBe(CONST.SEARCH.SNAPSHOT_STATE.LOADED);
+        });
+
         it('clears the pending state in Spend when the request succeeds', async () => {
             // Given a bill created offline
             const reportID = createBill(billInput);
@@ -329,70 +330,38 @@ describe('Bill Pay actions', () => {
             expect(bill?.pendingFields?.createReport).toBeUndefined();
         });
 
-        it('removes only the new bill from a loaded Bills list when the request fails', async () => {
-            // Given a loaded Bills list with another bill, and a new bill created offline
+        it('keeps a refused bill in Spend, so the user can see that it was not created', async () => {
+            // Given a bill created offline
+            const reportID = createBill(billInput);
+            await applyUpdates('optimisticData');
+
+            // When the server refuses it
+            await applyUpdates('failureData');
+
+            // Then the bill stays in Spend as pending, and the live bill has the error that the row shows
+            expect((await getBillInSearch('type:bill', reportID))?.pendingFields?.createReport).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.errorFields?.createReport).toBeDefined();
+        });
+
+        it('removes a refused bill from Spend when the user dismisses its error', async () => {
+            // Given a loaded Bills list with another bill, and a new bill that the server refused
             const otherReportID = '1';
             const loadedData: SearchResultDataType = {};
             loadedData[`${ONYXKEYS.COLLECTION.REPORT}${otherReportID}`] = {reportID: otherReportID, type: CONST.REPORT.TYPE.BILL};
             await loadSearch('type:bill', loadedData);
             const reportID = createBill(billInput);
             await applyUpdates('optimisticData');
+            await applyUpdates('failureData');
             expect(await getBillInSearch('type:bill', reportID)).toBeDefined();
 
-            // When the request fails
-            await applyUpdates('failureData');
+            // When the user dismisses the error, which removes the bill
+            removeFailedReport(reportID);
+            await waitForBatchedUpdates();
 
-            // Then Spend doesn't list a bill that was never created, and the live bill keeps the error
+            // Then only that bill leaves the list, because it was never created
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeUndefined();
             expect(await getBillInSearch('type:bill', reportID)).toBeUndefined();
             expect(await getBillInSearch('type:bill', otherReportID)).toBeDefined();
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.errorFields?.createReport).toBeDefined();
-
-            // And the list still counts as loaded, because the page would request it again if it counted as loading
-            expect(isSearchPending(await getOnyxValue(getSnapshotKey('type:bill')))).toBe(false);
-        });
-
-        it('keeps another new bill in a Bills list that was never loaded when the request fails', async () => {
-            // Given two bills created offline before the Bills list was ever loaded
-            const refusedReportID = createBill(billInput);
-            await applyUpdates('optimisticData');
-            const reportID = createBill({...billInput, merchant: 'Desks'});
-            await applyUpdates('optimisticData', 1);
-
-            // When the request of the first bill fails
-            await applyUpdates('failureData');
-
-            // Then only that bill leaves the list, because the other one still waits for its own request
-            expect(await getBillInSearch('type:bill', refusedReportID)).toBeUndefined();
-            expect(await getBillInSearch('type:bill', reportID)).toMatchObject({reportName: 'Desks', pendingFields: {createReport: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}});
-        });
-
-        it('leaves a Bills list that was never loaded waiting for its first request when the request fails', async () => {
-            // Given a bill created offline before the Bills list was ever loaded
-            const reportID = createBill(billInput);
-            await applyUpdates('optimisticData');
-            expect(await getBillInSearch('type:bill', reportID)).toBeDefined();
-
-            // When the request fails
-            await applyUpdates('failureData');
-
-            // Then the bill leaves the list, which still counts as loading, because the page wouldn't request the user's other bills for a loaded list
-            expect(await getBillInSearch('type:bill', reportID)).toBeUndefined();
-            expect(isSearchPending(await getOnyxValue(getSnapshotKey('type:bill')))).toBe(true);
-        });
-
-        it('counts a Bills list as never loaded after it was cleared while a request was queued', async () => {
-            // Given a bill whose list is cleared while its request is queued, as "Clear cache and restart" does, and whose request then fails
-            createBill(billInput);
-            await applyUpdates('optimisticData');
-            await Onyx.set(getSnapshotKey('type:bill'), null);
-            await applyUpdates('failureData');
-
-            // When the user creates another bill
-            createBill(billInput);
-            await applyUpdates('optimisticData', 1);
-
-            // Then the list counts as loading, because the page wouldn't request the user's other bills for a loaded list
-            expect(isSearchPending(await getOnyxValue(getSnapshotKey('type:bill')))).toBe(true);
         });
     });
 

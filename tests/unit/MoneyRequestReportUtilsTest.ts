@@ -389,18 +389,6 @@ describe('MoneyRequestReportUtils', () => {
 
             expect(shouldWaitForTransactions(reportBaseMock, [], reportLoadingState, false, false)).toBe(true);
         });
-
-        test('does not wait for a report that could not be created', () => {
-            // Given a bill the server refused to create, which keeps its total but has no transactions
-            const reportLoadingState: ReportLoadingState = {isLoadingInitialReportActions: false, hasOnceLoadedReportActions: false};
-            const failedBill: Report = {...reportBaseMock, type: CONST.REPORT.TYPE.BILL, errorFields: {createReport: {error: 'Not created'}}};
-
-            // When the user has the bill open
-            const shouldWait = shouldWaitForTransactions(failedBill, [], reportLoadingState, false, false);
-
-            // Then the error isn't hidden behind a skeleton for transactions that never load
-            expect(shouldWait).toBe(false);
-        });
     });
 
     describe('getVisibleReportRowViolations', () => {

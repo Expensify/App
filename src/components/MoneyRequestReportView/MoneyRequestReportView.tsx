@@ -22,7 +22,7 @@ import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
 import {clearReportErrors, removeFailedReport} from '@libs/actions/Report';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
-import {getAllNonDeletedTransactions, isLocalOnlyReport, shouldDisplayReportTableView, shouldWaitForTransactions as shouldWaitForTransactionsUtil} from '@libs/MoneyRequestReportUtils';
+import {getAllNonDeletedTransactions, shouldDisplayReportTableView, shouldWaitForTransactions as shouldWaitForTransactionsUtil} from '@libs/MoneyRequestReportUtils';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID} from '@libs/ReportActionsUtils';
 import {getReportOfflinePendingActionAndErrors, isReportTransactionThread} from '@libs/ReportUtils';
@@ -207,7 +207,8 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
         };
     }, [reportID]);
 
-    const shouldShowEmptyActionsSkeleton = reportActions.length === 0 && !isLocalOnlyReport(report);
+    // A report that isn't created yet has no actions to load, so the skeleton would never go away
+    const shouldShowEmptyActionsSkeleton = reportActions.length === 0 && report?.pendingFields?.createReport !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
     const shouldShowAppLoadSkeleton = !!report && isAppLoadPending;
     const newTransactions = useReportNewTransactions({
         report,

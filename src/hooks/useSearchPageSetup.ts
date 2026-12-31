@@ -8,7 +8,7 @@ import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTop
 import navigationRef from '@libs/Navigation/navigationRef';
 import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
 import {buildSearchQueryJSON, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
-import {isSearchDataLoaded, isSearchPending, isWaitingForFirstRows} from '@libs/SearchUIUtils';
+import {isSearchDataLoaded, isSearchPending} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -63,12 +63,9 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, is
     const shouldCalculateTotals = useSearchShouldCalculateTotals(currentSearchKey, true, areAllMatchingItemsSelected);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON?.type);
 
-    // Search isn't mounted while its first rows are missing, so that state doesn't count as loaded. Otherwise Search would repeat the page's request when it mounts.
-    const isMissingFirstRows = isWaitingForFirstRows(currentSearchResults);
-
     // Derived primitives so effects do not depend on the whole snapshot object (new reference every
     // Onyx merge) while exhaustive-deps still sees every transition that matters for firing search().
-    const isSnapshotDataLoaded = queryJSON && !isMissingFirstRows ? isSearchDataLoaded(currentSearchResults, queryJSON) : false;
+    const isSnapshotDataLoaded = queryJSON ? isSearchDataLoaded(currentSearchResults, queryJSON) : false;
     // Keep `isLoading` as a dependency so an unresolved search retries when temporary search prevention changes it to false.
     const isSnapshotSearchLoading = !!currentSearchResults?.search?.isLoading;
     const isInitialSearchPending = isSearchPending(currentSearchResults) && (currentSearchResults?.search?.offset ?? 0) === 0;

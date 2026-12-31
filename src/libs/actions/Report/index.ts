@@ -5725,8 +5725,11 @@ function navigateToSupportTicket(reportID: string | undefined) {
  * Removes the report after failure to create. Also removes it's related report actions and next step from Onyx.
  */
 function removeFailedReport(reportID: string | undefined) {
-    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, null);
-    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, null);
+    // Unlike Onyx.set, Onyx.update also removes the report from the Search results that contain it.
+    Onyx.update([
+        {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: null},
+        {onyxMethod: Onyx.METHOD.SET, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: null},
+    ]);
 }
 
 /** Add a policy report (workspace room) optimistically and navigate to it. */

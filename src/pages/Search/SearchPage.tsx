@@ -31,7 +31,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
 import {isQueryARefinement} from '@libs/SearchQueryRefinement';
 import {getWideSearchResultsKey} from '@libs/SearchQueryUtils';
-import {isSearchDataLoaded, isWaitingForFirstRows} from '@libs/SearchUIUtils';
+import {isSearchDataLoaded} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -85,15 +85,12 @@ function SearchPage({route}: SearchPageProps) {
     useSeedMyExpensesSearch(isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV) === false);
     useReleaseOptionListCaches();
 
-    // Data without rows doesn't count before the first response, because the empty state would tell the user that they have nothing there.
-    const hasCurrentSearchData = !!currentSearchResults?.data && (shouldUseLiveData || !isWaitingForFirstRows(currentSearchResults));
-
     // Adjust state during rendering rather than in a useEffect: the value is consumed in the same
     // render below (`searchResults = lastNonEmptySearchResults` when sorting), so a useEffect would
     // commit one stale render before catching up. The reference equality check
     // (`currentSearchResults !== lastNonEmptySearchResults`) bounds the re-render loop to a single
     // extra pass — see https://react.dev/reference/react/useState#storing-information-from-previous-renders.
-    if (hasCurrentSearchData && !shouldUseLiveData && currentSearchResults !== lastNonEmptySearchResults) {
+    if (currentSearchResults?.data && !shouldUseLiveData && currentSearchResults !== lastNonEmptySearchResults) {
         setLastNonEmptySearchResults(currentSearchResults);
     }
 
@@ -113,7 +110,7 @@ function SearchPage({route}: SearchPageProps) {
     let searchResults: SearchResults | undefined;
     if (isCurrentSearchResolved && currentSearchResults?.search && currentSearchResults.data === undefined) {
         searchResults = {...currentSearchResults, data: {}};
-    } else if (hasCurrentSearchData || currentSearchResults?.errors) {
+    } else if (currentSearchResults?.data != null || currentSearchResults?.errors) {
         searchResults = currentSearchResults;
     } else if (isSorting && isSearchDataLoaded(lastNonEmptySearchResults, currentSearchQueryJSON)) {
         // Only a sort-only change can reuse the previous results. Any other change (group by, view) needs a fresh snapshot,
