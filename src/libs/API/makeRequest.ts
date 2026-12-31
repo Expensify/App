@@ -44,6 +44,7 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
     let shouldApplyOptimisticData = true;
     if (conflictResolver?.checkAndFixConflictingRequest) {
         const requests = getAll();
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The queue can contain different Onyx keys, but the resolver expects the new request's key. Filtering would change conflict indices.
         const {conflictAction} = conflictResolver.checkAndFixConflictingRequest(requests as Array<OnyxRequest<TKey>>);
         shouldApplyOptimisticData = conflictAction.type !== 'noAction';
     }
