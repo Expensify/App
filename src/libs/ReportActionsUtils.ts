@@ -3959,7 +3959,7 @@ function getExportIntegrationActionFragments(
     const wasExportedAfterBase62 = (reportAction?.created ?? '') > '2022-11-14';
     const base62ReportID = getBase62ReportID(Number(reportID));
 
-    const result: Array<{text: string; url: string}> = [];
+    const result: Array<{text: string; url: string; isHtml?: boolean}> = [];
     // A queued Mark as exported is pending too, but nothing is being exported, so it already reads as marked
     if (markedManually) {
         result.push({
