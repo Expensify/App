@@ -5,6 +5,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import ScrollView from '@components/ScrollView';
 
 import * as API from '@libs/API';
@@ -20,7 +21,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {Report} from '@src/types/onyx';
 
-import type {StyleProp, TextStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -35,8 +36,9 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 const REPORT_ID = '3646885945156113';
 const SUBMITTER_ACCOUNT_ID = 155;
 const APPROVER_ACCOUNT_ID = 156;
+const LONG_REASON = 'The receipt does not match the expense. '.repeat(50).trim();
 
-// Other tests of this page mock the form and the auto-grow container. This one renders both, and only the request and the navigation after it are replaced.
+// Other tests of this page mock the form and the auto-grow container. This one renders both, and mocks only the request and the navigation after it.
 const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
 const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
 
@@ -70,17 +72,18 @@ async function pressRejectReport() {
     await waitForBatchedUpdatesWithAct();
 }
 
-function isTextStyleProp(value: unknown): value is StyleProp<TextStyle> {
+function isViewStyleProp(value: unknown): value is StyleProp<ViewStyle> {
     return typeof value === 'object';
 }
 
-/** Gives the auto-grow container a slot of this height, as a layout pass does on a device, and returns the height the real input takes from it. */
-function layoutSlotAndGetInputHeight(slotHeight: number) {
-    const slot = within(screen.UNSAFE_getByType(AutoGrowHeightInputContainer)).UNSAFE_getByType(ScrollView);
-    fireEvent(slot, 'layout', {nativeEvent: {layout: {width: 300, height: slotHeight}}});
-    const style: unknown = getReasonInput().props.style;
-    if (!isTextStyleProp(style)) {
-        throw new Error('The reason input has no style');
+/** Gives the auto-grow container a slot of this height, as a layout pass does on a device, and returns the height the reason field takes from it. */
+function layoutSlotAndGetFieldHeight(slotHeight: number) {
+    const container = within(screen.UNSAFE_getByType(AutoGrowHeightInputContainer));
+    fireEvent(container.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {width: 300, height: slotHeight}}});
+    // The field's height is on the pressable around the input. The input inside it is clipped to that height.
+    const style: unknown = container.UNSAFE_getByType(PressableWithoutFeedback).props.style;
+    if (!isViewStyleProp(style)) {
+        throw new Error('The reason field has no style');
     }
     return Number(StyleSheet.flatten(style)?.height);
 }
@@ -149,15 +152,18 @@ describe('Reject report reason with the real form', () => {
         expect(goBackSpy).not.toHaveBeenCalled();
     });
 
-    it('sizes the reason field to the space the panel gives it', async () => {
-        // Given an approver on the Reject report page
+    it('grows a long reason into the space the panel gives it', async () => {
+        // Given an approver who typed a reason that needs more space than the panel has. Jest does not lay out text, so the height it needs is reported here.
         await renderRejectReportPage();
+        fireEvent.changeText(getReasonInput(), LONG_REASON);
+        await waitForBatchedUpdatesWithAct();
+        fireEvent(screen.getByText(LONG_REASON, {includeHiddenElements: true}), 'layout', {nativeEvent: {layout: {width: 280, height: 1000}}});
 
         // When the panel first has 420px for the field, and then 600px
-        const inputHeight = layoutSlotAndGetInputHeight(420);
-        const tallerInputHeight = layoutSlotAndGetInputHeight(600);
+        const fieldHeight = layoutSlotAndGetFieldHeight(420);
+        const tallerFieldHeight = layoutSlotAndGetFieldHeight(600);
 
-        // Then the field gets all of the extra 180px, because the real container passes the measured space through the real form to the input
-        expect(tallerInputHeight - inputHeight).toBe(180);
+        // Then the field gets all of the extra 180px, because the reason and the measured space both reach the real input through the real form
+        expect(tallerFieldHeight - fieldHeight).toBe(180);
     });
 });
