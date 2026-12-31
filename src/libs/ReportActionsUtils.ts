@@ -1043,7 +1043,8 @@ function getDelegateAccountIDFromReportAction(reportAction: OnyxInputOrEntry<Rep
  * agent's personal details aren't shared with the customer.
  */
 function getSupportAccountIDFromReportAction(reportAction: OnyxInputOrEntry<ReportAction>): number | undefined {
-    if (!reportAction) {
+    // The server stamps every action a support request adds, including the ones Concierge posts in it, and the agent didn't take those.
+    if (!reportAction || reportAction.actorAccountID === CONST.ACCOUNT_ID.CONCIERGE) {
         return undefined;
     }
 

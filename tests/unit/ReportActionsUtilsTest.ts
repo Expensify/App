@@ -9990,6 +9990,7 @@ describe('ReportActionsUtils', () => {
             return {
                 ...createRandomReportAction(0),
                 actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                actorAccountID: 1,
                 supportAccountID: undefined,
                 originalMessage: {
                     html: 'hello',
@@ -10028,6 +10029,14 @@ describe('ReportActionsUtils', () => {
             const action = makeCommentAction({supportAccountID: '777'});
             // When reading the support agent
             // Then it's ignored instead of labeling the action
+            expect(getSupportAccountIDFromReportAction(action)).toBeUndefined();
+        });
+
+        it('ignores the support agent on an action Concierge took in the same request', () => {
+            // Given a Concierge action the server added while a support agent was logged in as the customer, so it carries the agent too
+            const action: ReportAction = {...makeCommentAction({supportAccountID: SUPPORT_ACCOUNT_ID}), actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, supportAccountID: SUPPORT_ACCOUNT_ID};
+            // When reading the support agent
+            // Then there is none, because Concierge took the action and the agent didn't
             expect(getSupportAccountIDFromReportAction(action)).toBeUndefined();
         });
     });
