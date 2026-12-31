@@ -15,6 +15,6 @@ function setFlatNavSectionLastSearchKey(searchKey: SearchKey) {
 }
 
 export {
-    // eslint-disable-next-line import/prefer-default-export -- Action files in src/libs/actions/ use named exports by convention so callers stay consistent as more actions are added
+    // eslint-disable-next-line hosted/prefer-default-export -- Action files in src/libs/actions/ use named exports by convention so callers stay consistent as more actions are added
     setFlatNavSectionLastSearchKey,
 };

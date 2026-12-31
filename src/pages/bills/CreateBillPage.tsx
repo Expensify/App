@@ -4,10 +4,10 @@ import AttachmentPicker from '@components/AttachmentPicker';
 import AccountAvatar from '@components/Avatar/connected/AccountAvatar';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import DatePicker from '@components/DatePicker';
-import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
@@ -29,26 +29,34 @@ import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Accessibility from '@libs/Accessibility';
 import {createBill} from '@libs/actions/BillPay';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
+import getHadTabNavigation from '@libs/hadTabNavigation';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {getSearchKeyForDataType} from '@libs/SearchKeyUtils';
+import {buildCannedSearchQuery, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
+import suppressFocusRing from '@libs/suppressFocusRing';
 import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/CreateBillForm';
 
+import type {ComponentRef} from 'react';
 import type {ValueOf} from 'type-fest';
 
 import {emailSelector} from '@selectors/Session';
 import {format} from 'date-fns';
 import {Str} from 'expensify-common';
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import useBillPDFAttachment from './useBillPDFAttachment';
@@ -63,8 +71,9 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
+    const attachPDFButtonRef = useRef<ComponentRef<typeof View>>(null);
     const theme = useTheme();
-    const icons = useMemoizedLazyExpensifyIcons(['ReceiptPlus']);
+    const icons = useMemoizedLazyExpensifyIcons(['Close', 'ReceiptPlus']);
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const receiverAccountID = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.accountID);
     const receiverDisplayName = usePersonalDetailByLogin(receiverEmail, (personalDetails) => personalDetails?.displayName);
@@ -85,6 +94,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
         canSubmitAttachment,
         openPDFPicker,
         removeAttachment,
+        dismissAttachmentError,
         acceptValidatedPDF,
         rejectPendingPDF,
         markAttachmentSubmitted,
@@ -144,15 +154,30 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
             file: attachment,
         });
 
-        // Opening the bill report would switch to Inbox, so a bill created from Spend only closes the form and keeps the user on Spend.
+        // Opening the bill report would switch to Inbox, so a bill created from Spend keeps the user on Spend.
         if (isSearchTopmostFullScreenRoute()) {
-            Navigation.dismissModal();
+            if (getCurrentSearchQueryJSON()?.type === CONST.SEARCH.DATA_TYPES.BILL) {
+                Navigation.dismissModal();
+                return;
+            }
+            const query = buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL});
+            const searchKey = getSearchKeyForDataType(CONST.SEARCH.DATA_TYPES.BILL);
+            Navigation.revealRouteBeforeDismissingModal(ROUTES.SEARCH_ROOT.getRoute({query, searchKey}));
             return;
         }
         Navigation.dismissModalWithReport({reportID});
     };
 
     const attachButtonLabel = translate(attachment ? 'billPay.replacePDF' : 'billPay.attachPDF');
+
+    const dismissPDFError = () => {
+        dismissAttachmentError();
+        // Dismissing unmounts the close button, so restore focus to Attach PDF and hide the focus ring outside Tab navigation.
+        if (!getHadTabNavigation()) {
+            suppressFocusRing(attachPDFButtonRef.current);
+        }
+        Accessibility.moveAccessibilityFocus(attachPDFButtonRef.current);
+    };
 
     return (
         <>
@@ -215,6 +240,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                 {({openPicker}) => (
                                     <Tooltip text={attachButtonLabel}>
                                         <PressableWithFeedback
+                                            ref={attachPDFButtonRef}
                                             accessibilityLabel={attachButtonLabel}
                                             role={CONST.ROLE.BUTTON}
                                             style={styles.moneyRequestAddReceiptButton}
@@ -242,11 +268,27 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                             />
                         )}
                         {!!attachmentError && (
-                            <DotIndicatorMessage
-                                style={[styles.formError, styles.mt3]}
-                                type="error"
-                                messages={{attachmentError}}
-                            />
+                            <View style={[styles.flexRow, styles.alignItemsCenter, formSpacingStyles.fieldMessage]}>
+                                <FormHelpMessage
+                                    message={attachmentError}
+                                    style={[styles.flex1, styles.mt0, styles.mb0]}
+                                />
+                                <Tooltip text={translate('common.dismiss')}>
+                                    {/* Offset the padding so the 28x28 button keeps the field message spacing without overlapping Attach PDF. */}
+                                    <PressableWithFeedback
+                                        onPress={dismissPDFError}
+                                        style={[styles.p1, styles.mtn1, styles.mbn1, styles.mrn1, styles.ml1]}
+                                        role={CONST.ROLE.BUTTON}
+                                        accessibilityLabel={translate('common.dismiss')}
+                                        sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.DISMISS_PDF_ERROR}
+                                    >
+                                        <Icon
+                                            fill={theme.icon}
+                                            src={icons.Close}
+                                        />
+                                    </PressableWithFeedback>
+                                </Tooltip>
+                            </View>
                         )}
                     </View>
                     <InputWrapper
