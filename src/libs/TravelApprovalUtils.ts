@@ -118,6 +118,25 @@ function getEarliestOutstandingBooking(tripData: TripRoomData, now: Date = new D
     return earliestBooking;
 }
 
+/** The approver Spend shows for a trip: who its next outstanding booking waits on, else who decided, else who was asked */
+function getTripApproverAccountID(tripData: TripRoomData, currentAccountID: number | undefined, now: Date = new Date()): number | undefined {
+    // A booking can wait on several approvers, so show the user when one waits on them, the same check that gives them Review
+    if (currentAccountID && canApproveAnyBooking(tripData, currentAccountID, now)) {
+        return currentAccountID;
+    }
+
+    const bookings = Object.values(tripData?.bookingApprovalState ?? {});
+
+    // A booking without a deadline still waits on its approver, so it comes before the ones already decided
+    const outstandingBooking = getEarliestOutstandingBooking(tripData, now) ?? bookings.find((booking) => isAwaitingDecision(booking, now));
+    const outstandingApproverAccountID = outstandingBooking?.approverAccountIDs?.at(0);
+    if (outstandingApproverAccountID) {
+        return outstandingApproverAccountID;
+    }
+
+    return bookings.find((booking) => !!booking.decidedByAccountID)?.decidedByAccountID ?? bookings.find((booking) => !!booking.approverAccountIDs?.length)?.approverAccountIDs?.at(0);
+}
+
 /** The time left until a deadline: days and hours when it's a day or more away, since minutes don't matter then, otherwise hours and minutes */
 function getTimeLeftText(translate: LocalizedTranslate, deadline: Date, now: Date): string {
     const days = differenceInDays(deadline, now);
@@ -188,6 +207,7 @@ export {
     getBookingDeadlineText,
     getBookingStatusBadge,
     getEarliestOutstandingBooking,
+    getTripApproverAccountID,
     getTripDeadlineText,
     getTripStatusFromBookings,
     hasOutstandingBooking,

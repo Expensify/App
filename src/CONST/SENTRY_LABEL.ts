@@ -879,6 +879,7 @@ const SENTRY_LABEL = {
             CHANGE_APPROVER: 'Search-ActionCellAction-ChangeApprover',
             EXPORT_TO_ACCOUNTING: 'Search-ActionCellAction-ExportToAccounting',
             UNDELETE: 'Search-ActionCellAction-Undelete',
+            REVIEW: 'Search-ActionCellAction-Review',
         },
         CREATE_BUTTON: 'Search-CreateButton',
         CREATE_MENU: {
@@ -1516,6 +1517,9 @@ const SENTRY_LABEL = {
         RESERVATION: 'TripDetails-Reservation',
         APPROVE_BOOKING: 'TripDetails-ApproveBooking',
         REJECT_BOOKING: 'TripDetails-RejectBooking',
+    },
+    TRAVEL_BOOKING_DECISION: {
+        MESSAGE: 'TravelBookingDecision-Message',
     },
     TRANSACTION_ITEM_ROW: {
         ARROW_RIGHT: 'TransactionItemRow-ArrowRight',
@@ -2781,6 +2785,7 @@ const SENTRY_LABEL = {
                 IMPORT_CUSTOMERS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Customers',
                 IMPORT_PROJECTS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Projects',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingSageIntacct-InviteEmployeesSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingSageIntacct-CanCreateVendorsSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingSageIntacct-SyncReimbursedReportsSwitch',
                 EXPORT_ROW: {
                     PREFERRED_EXPORTER: 'WorkspaceAccountingSageIntacct-ExportRow-PreferredExporter',
@@ -2957,6 +2962,7 @@ const SENTRY_LABEL = {
                 REPORTING_TAG_SWITCH: 'WorkspaceAccountingZohoBooks-ReportingTagSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingZohoBooks-TaxRatesSwitch',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingZohoBooks-AutoSyncSwitch',
+                AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingZohoBooks-AutoCreateVendorSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncReimbursedReportsSwitch',
                 SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncExpensifyCardSettlementsSwitch',
                 SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncTravelBillingSettlementsSwitch',
@@ -3129,6 +3135,7 @@ const SENTRY_LABEL = {
             SUGGESTED_AGENT_RULE: 'WorkspaceRules-SuggestedAgentRule',
             SUGGESTED_AGENT_RULE_CATEGORY: 'WorkspaceRules-SuggestedAgentRuleCategory',
             AGENT_RULE_DELETE: 'WorkspaceRules-AgentRuleDelete',
+            AGENT_RULE_APPLY_TO_EXISTING_SWITCH: 'WorkspaceRules-AgentRuleApplyToExistingSwitch',
             NEW_RULE_MENU_ITEM_RESTRICT_CARD_SPEND: 'WorkspaceRules-NewRuleMenuItem-RestrictCardSpend',
             NEW_RULE_MENU_ITEM_FLAG_FOR_REVIEW: 'WorkspaceRules-NewRuleMenuItem-FlagForReview',
             NEW_RULE_MENU_ITEM_REQUIRE_FIELDS: 'WorkspaceRules-NewRuleMenuItem-RequireFields',

@@ -9,6 +9,7 @@ import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getVendorDisplayNameOrID} from '@libs/PolicyUtils';
 
@@ -17,7 +18,7 @@ import {callIfAuthenticated} from '@userActions/Session';
 import CONST from '@src/CONST';
 import type {IOUAction, IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -52,7 +53,7 @@ function VendorField({policy, isReadOnly, transactionID, action, iouType, report
         if (!transactionID) {
             return;
         }
-        Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute(action, iouType, transactionID, reportID));
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute({action, iouType, transactionID, reportID})));
     };
 
     const isInteractive = !isReadOnly;

@@ -2116,6 +2116,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Sie können diesen Bericht nicht als erledigt markieren, weil alle Transaktionen ausstehen. Es kann einige Tage dauern, bis sie gebucht werden.',
             allExpensesOnHoldDescription: 'Sie können diesen Bericht nicht einreichen, da alle Ausgaben angehalten wurden. Entfernen Sie die Sperre, um ihn einzureichen.',
             allExpensesOnHoldMarkAsDoneDescription: 'Sie können diesen Bericht nicht als erledigt markieren, da alle Ausgaben angehalten wurden. Entfernen Sie die Sperre, um fortzufahren.',
+            pendingStatementCardExpensesDescription: 'Warte, bis ausstehende Kartentransaktionen gebucht wurden, und reiche dann die Abrechnung erneut ein.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Warte, bis ausstehende Kartentransaktionen gebucht wurden, und markiere die Abrechnung dann als erledigt.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Bitte einen Workspace-Admin, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen aktualisiert werden können, bevor du die Abrechnung als erledigt markierst.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Repariere die Kartenverbindung unter <a href="${companyCardsRoute}">Firmenkarten</a>, damit ausstehende Transaktionen aktualisiert werden können, bevor du die Abrechnung als erledigt markierst.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Bitte einen Workspace-Admin, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen vor dem erneuten Einreichen aktualisiert werden können.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Repariere die Kartenverbindung unter <a href="${companyCardsRoute}">Firmenkarten</a>, damit ausstehende Transaktionen vor dem erneuten Einreichen aktualisiert werden können.`,
             heldCorporateCardExpensesDescription:
                 'Sie können diesen Bericht nicht einreichen, da seine angehaltenen Firmenkartenausgaben nicht aus dieser Kartenabrechnung entfernt werden können. Entfernen Sie die Sperre, um ihn einzureichen.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3981,6 +3991,7 @@ ${amount} für ${merchant} – ${date}`,
         companyPays: 'Unternehmen zahlt',
         employeePays: 'Mitarbeitende zahlen',
         errorMessage: 'Die Einstellung für Währungsumrechnungsgebühren konnte nicht geändert werden. Bitte versuche es erneut oder kontaktiere den Support.',
+        employeePaysDisabledDescription: 'Der Workspace muss Umrechnungsgebühren zahlen, wenn das Bankkonto eine andere Währung verwendet.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Bestätigen',
@@ -5864,6 +5875,15 @@ ${amount} für ${merchant} – ${date}`,
                 'Sie sind Mitglied eines Reise-fähigen Arbeitsbereichs, aber er ist nicht Ihr Standardarbeitsbereich. Um zu buchen, aktivieren Sie bitte Reisen in Ihrem Standardarbeitsbereich oder ändern Sie Ihren Standardarbeitsbereich auf einen, der Reisen aktiviert hat.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `hat ${bookingTitle} genehmigt` : `hat eine Buchung genehmigt`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `hat ${bookingTitle} abgelehnt` : `hat eine Buchung abgelehnt`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} wurde genehmigt` : `Eine Buchung wurde genehmigt`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} wurde abgelehnt` : `Eine Buchung wurde abgelehnt`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} wurde automatisch genehmigt` : `Eine Buchung wurde automatisch genehmigt`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} wurde storniert, da keine rechtzeitige Genehmigung erfolgte` : `Eine Buchung wurde storniert, weil sie nicht rechtzeitig genehmigt wurde`,
+            },
             status: {outstanding: 'Ausstehend', approved: 'Genehmigt', rejected: 'Abgelehnt', canceled: 'Storniert'},
             deadline: {
                 softApproval: (time: string) => `Wird in ${time} automatisch genehmigt. Kostenlose Stornierung bis dahin.`,
@@ -10346,6 +10366,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     'Dies ist keine Standardregel, daher haben wir eine Agentenregel erstellt. Agentenregeln werden ausgeführt, wenn eine Ausgabe oder ein Bericht erstellt oder aktualisiert wird.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Dies ist keine Standardregel, daher haben wir eine Agentenregel erstellt. Agentenregeln werden ausgeführt, wenn eine Ausgabe oder ein Bericht erstellt oder aktualisiert wird. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Auf bestehende nicht eingereichte Ausgaben anwenden',
             },
             tabs: {
                 general: 'Allgemein',
@@ -11054,6 +11075,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen aus eigener Tasche werden beim Bezahlen exportiert',
                 },
             },
+            autoCreateVendor: 'Lieferanten automatisch erstellen',
+            autoCreateVendorDescription: 'Lieferantendatensätze für Mitarbeitende automatisch in Zoho Books erstellen, wenn sie noch nicht vorhanden sind.',
             syncReimbursedReports: 'Erstattete Berichte synchronisieren',
             syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt wird, wird in diesem Konto eine Rechnungsauszahlung erzeugt.',
             billPaymentAccount: {label: 'Rechnungskonto', description: 'Wählen Sie das Verrechnungskonto, das Zoho Books gutschreibt, wenn Expensify eine Rechnung als bezahlt markiert.'},
@@ -14330,6 +14353,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         members: {
             title: 'Mitglieder',
             accountMergeRequestDenied: 'Kontenzusammenführung abgelehnt.',
+            accountMergeRequestApproved: 'Kontozusammenführung genehmigt.',
             findMember: 'Mitglied finden',
             addMember: 'Mitglied hinzufügen',
             allMembers: 'Alle Mitglieder',

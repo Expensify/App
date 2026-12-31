@@ -245,7 +245,7 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
                         value={form?.report}
                         onPress={() => navigateTo(EXPENSE_RULE_INPUT_IDS.REPORT, hash)}
                     />
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.ml5, styles.mr8, styles.optionRow]}>
+                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.mh5, styles.optionRow]}>
                         <ToggleSettingOptionRow
                             isActive={form?.createReport ?? false}
                             onToggle={(isEnabled) => {
@@ -254,6 +254,17 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
                             switchAccessibilityLabel={translate('expenseRulesPage.addRule.createReport')}
                             switchSentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.CREATE_REPORT_SWITCH}
                             title={translate('expenseRulesPage.addRule.createReport')}
+                            titleStyle={styles.pv2}
+                            wrapperStyle={styles.flex1}
+                        />
+                    </View>
+                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.mh5, styles.optionRow]}>
+                        <ToggleSettingOptionRow
+                            isActive={shouldUpdateMatchingTransactions}
+                            onToggle={setShouldUpdateMatchingTransactions}
+                            switchAccessibilityLabel={translate('expenseRulesPage.addRule.applyToExistingExpenses')}
+                            switchSentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.APPLY_TO_EXISTING_EXPENSES_SWITCH}
+                            title={translate('expenseRulesPage.addRule.applyToExistingExpenses')}
                             titleStyle={styles.pv2}
                             wrapperStyle={styles.flex1}
                         />
@@ -270,17 +281,6 @@ function RulePageBase({titleKey, testID, hash}: RulePageBaseProps) {
                     isLoading={isLoading}
                     shouldShowLoadingImmediatelyOnPress={false}
                     enabledWhenOffline
-                    shouldRenderFooterAboveSubmit
-                    footerContent={
-                        <ToggleSettingOptionRow
-                            isActive={shouldUpdateMatchingTransactions}
-                            onToggle={setShouldUpdateMatchingTransactions}
-                            switchAccessibilityLabel={translate('expenseRulesPage.addRule.applyToExistingExpenses')}
-                            switchSentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.APPLY_TO_EXISTING_EXPENSES_SWITCH}
-                            title={translate('expenseRulesPage.addRule.applyToExistingExpenses')}
-                            wrapperStyle={styles.mb4}
-                        />
-                    }
                 />
             </ScreenWrapper>
         </RuleNotFoundPageWrapper>

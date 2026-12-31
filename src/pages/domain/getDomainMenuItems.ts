@@ -32,7 +32,7 @@ type DomainMenuItem = {
     /** Route opened when the menu item is selected. */
     route: Route;
 
-    /** Error indicator for the corresponding Domain section. */
+    /** Section indicator; errors take precedence over pending requests for the corresponding Domain section. */
     brickRoadIndicator?: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>;
 
     /** Screen used to determine whether the menu item is focused. */
@@ -51,6 +51,9 @@ type GetDomainMenuItemsParams = {
     /** Whether the domain has pending adminship requests awaiting review. */
     hasPendingAdminRequests?: boolean;
 
+    /** Whether the domain has reviewable account merge requests awaiting approval, excluding ones with an in-flight denial. */
+    hasPendingMergeRequests?: boolean;
+
     /** The domain itself, used to tell which adminship request errors still have a row to be dismissed from. */
     domain?: OnyxEntry<Domain>;
 
@@ -63,7 +66,15 @@ type GetDomainMenuItemsParams = {
 /**
  * Menu order is significant because it controls the on-screen layout. Callers attach navigation actions so those actions can retain page-specific lifecycle handling.
  */
-function getDomainMenuItems({domainAccountID, domainErrors, hasPendingAdminRequests, domain, reviewableMergeRequestIDs, icons}: GetDomainMenuItemsParams): DomainMenuItem[] {
+function getDomainMenuItems({
+    domainAccountID,
+    domainErrors,
+    hasPendingAdminRequests,
+    hasPendingMergeRequests,
+    domain,
+    reviewableMergeRequestIDs,
+    icons,
+}: GetDomainMenuItemsParams): DomainMenuItem[] {
     return [
         {
             translationKey: 'domain.domainMembers',
@@ -71,7 +82,7 @@ function getDomainMenuItems({domainAccountID, domainErrors, hasPendingAdminReque
             icon: icons.User,
             route: ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID),
             screenName: SCREENS.DOMAIN.MEMBERS,
-            brickRoadIndicator: hasDomainMembersErrors(domainErrors, reviewableMergeRequestIDs) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
+            brickRoadIndicator: getDomainBrickRoadIndicator(hasDomainMembersErrors(domainErrors, reviewableMergeRequestIDs), hasPendingMergeRequests),
         },
         {
             translationKey: 'domain.domainAdmins',

@@ -1,41 +1,38 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import BlockingView from '@components/BlockingViews/BlockingView';
-import type {FormOnyxValues} from '@components/Form/types';
 import Icon from '@components/Icon';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import type {ListItem} from '@components/SelectionList/types';
 
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useCreateAndApplyVendor from '@hooks/useCreateAndApplyVendor';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
-import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useVendorStepAccess from '@hooks/useVendorStepAccess';
 
 import {setMoneyRequestVendor} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestVendor} from '@libs/actions/IOU/UpdateMoneyRequest';
-import {createPolicyVendor, isOptimisticVendorID, openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
+import {isOptimisticVendorID, openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {withClearRow} from '@libs/ListUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {canCreatePolicyVendor, findVendorByName, getVendorEmptyState, hasVendorFeature, sortVendors} from '@libs/PolicyUtils';
-import {isSelfDM} from '@libs/ReportUtils';
+import {findVendorByName, getVendorEmptyState, sortVendors} from '@libs/PolicyUtils';
 import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
-import {isExpenseUnreported, isPerDiemRequest} from '@libs/TransactionUtils';
-
-import {getQuickbooksOnlineIntegrationName} from '@pages/workspace/accounting/utils';
-import VendorForm from '@pages/workspace/vendors/VendorForm';
+import {isPerDiemRequest} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import React, {useEffect, useState} from 'react';
@@ -55,24 +52,23 @@ type VendorListItem = ListItem & {
     isCreateVendorRow?: boolean;
 };
 
-type IOURequestStepVendorProps = WithWritableReportOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.STEP_VENDOR> & WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.STEP_VENDOR>;
+type DynamicIOURequestStepVendorProps = WithWritableReportOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR> &
+    WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR>;
 
-function IOURequestStepVendor({
+function DynamicIOURequestStepVendor({
     report,
     route: {
         params: {action, iouType, transactionID, reportActionID},
     },
     transaction,
-}: IOURequestStepVendorProps) {
+}: DynamicIOURequestStepVendorProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, localeCompare} = useLocalize();
-    const {isBetaEnabled} = usePermissions();
-    const currentUserPersonalDetails = useCurrentUserPersonalDetails();
+    const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR.path);
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus']);
     const [searchValue, setSearchValue] = useState('');
-    const [isAddingVendor, setIsAddingVendor] = useState(false);
 
     const [draftVendor, setDraftVendor] = useState<VendorListItem>();
 
@@ -88,11 +84,27 @@ function IOURequestStepVendor({
     const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policy?.id}`);
     const delegateAccountID = useDelegateAccountID();
 
-    const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
-    const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
-    // In-picker vendor creation requires a saved transactionID so the backend can bind the created vendor's real externalID.
-    const canCreateVendor = action === CONST.IOU.ACTION.EDIT && canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
-    const integrationName = getQuickbooksOnlineIntegrationName(policy, translate);
+    const {isFeatureAvailable, canCreateVendor, integrationName, shouldShowNotFoundPage} = useVendorStepAccess({
+        action,
+        iouType,
+        reportActionID,
+        report,
+        parentReport,
+        transaction,
+        policy,
+    });
+
+    const createAndApplyVendor = useCreateAndApplyVendor({
+        policy,
+        integrationName,
+        transactionID,
+        isDraft: action !== CONST.IOU.ACTION.EDIT,
+        transaction,
+        transactionThreadReport: report,
+        parentReport,
+        delegateAccountID,
+        transactionViolations,
+    });
 
     const fetchVendors = () => {
         if (!isFeatureAvailable || !policy?.id) {
@@ -109,11 +121,6 @@ function IOURequestStepVendor({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isFeatureAvailable, policy?.id]);
     const emptyState = getVendorEmptyState(policy, translate);
-
-    // Block invoice and self-DM track access because those flows do not use expense-level vendors.
-    const isInvoice = iouType === CONST.IOU.TYPE.INVOICE;
-    const isTrackExpense = iouType === CONST.IOU.TYPE.TRACK || isExpenseUnreported(transaction) || (action !== CONST.IOU.ACTION.CREATE && (isSelfDM(parentReport) || isSelfDM(report)));
-    const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction) || !isFeatureAvailable || isInvoice || isTrackExpense;
 
     const currentVendorID = transaction?.comment?.vendor?.externalID;
     const currentVendor = currentVendorID ? policyVendors?.[currentVendorID] : undefined;
@@ -198,27 +205,13 @@ function IOURequestStepVendor({
     const data: VendorListItem[] = createVendorRow ? [...baseRows, createVendorRow] : baseRows;
 
     const navigateBack = () => {
-        Navigation.goBack();
+        Navigation.goBack(backPath);
     };
 
-    const createAndApplyVendor = (vendorName: string) => {
-        const trimmedName = vendorName.trim();
-        if (!policy?.id || !trimmedName) {
+    const handleCreateAndApplyVendor = (vendorName: string) => {
+        if (!createAndApplyVendor(vendorName)) {
             return;
         }
-        createPolicyVendor({
-            policyID: policy.id,
-            vendorName: trimmedName,
-            failureMessage: translate('workspace.vendors.createFailureMessage', trimmedName, integrationName),
-            transactionID,
-            isDraft: action !== CONST.IOU.ACTION.EDIT,
-            transaction,
-            transactionThreadReport: report,
-            parentReport,
-            policy,
-            delegateAccountID,
-            transactionViolations,
-        });
         navigateBack();
     };
 
@@ -248,14 +241,10 @@ function IOURequestStepVendor({
 
     const selectOrCreateVendor = (item: VendorListItem) => {
         if (item.isCreateVendorRow) {
-            createAndApplyVendor(item.value);
+            handleCreateAndApplyVendor(item.value);
             return;
         }
         setDraftVendor(item);
-    };
-
-    const createVendorFromForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_VENDOR_FORM>) => {
-        createAndApplyVendor(values.vendorName);
     };
 
     const confirmButtonOptions = {
@@ -289,62 +278,49 @@ function IOURequestStepVendor({
             />
         ) : null;
 
-    const createVendorMenuItems =
-        canCreateVendor && !isAddingVendor
-            ? [
-                  {
-                      icon: expensifyIcons.Plus,
-                      text: translate('workspace.vendors.addVendor'),
-                      sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.VENDOR_ADD_VENDOR,
-                      onSelected: () => setIsAddingVendor(true),
+    const createVendorMenuItems = canCreateVendor
+        ? [
+              {
+                  icon: expensifyIcons.Plus,
+                  text: translate('workspace.vendors.addVendor'),
+                  sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.VENDOR_ADD_VENDOR,
+                  onSelected: () => {
+                      Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR_CREATE.path));
                   },
-              ]
-            : undefined;
+              },
+          ]
+        : undefined;
 
-    let content: React.ReactNode;
-    if (isAddingVendor && canCreateVendor) {
-        content = (
-            <VendorForm
-                policyVendors={policyVendors}
-                integrationName={integrationName}
-                onSubmit={createVendorFromForm}
-                addBottomSafeAreaPadding={false}
-            />
-        );
-    } else if (isLoading) {
-        content = (
-            <ActivityIndicator
-                size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                style={[styles.flex1]}
-            />
-        );
-    } else {
-        content = (
-            <SelectionList
-                data={data}
-                onSelectRow={selectOrCreateVendor}
-                confirmButtonOptions={confirmButtonOptions}
-                textInputOptions={{
-                    label: translate('common.search'),
-                    value: searchValue,
-                    onChangeText: setSearchValue,
-                    headerMessage,
-                }}
-                shouldScrollToFocusedIndexOnMount={false}
-                ListItem={SingleSelectListItem}
-                listEmptyContent={listEmptyContent}
-                shouldSingleExecuteRowSelect
-            />
-        );
-    }
+    const content = isLoading ? (
+        <ActivityIndicator
+            size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
+            style={[styles.flex1]}
+        />
+    ) : (
+        <SelectionList
+            data={data}
+            onSelectRow={selectOrCreateVendor}
+            confirmButtonOptions={confirmButtonOptions}
+            textInputOptions={{
+                label: translate('common.search'),
+                value: searchValue,
+                onChangeText: setSearchValue,
+                headerMessage,
+            }}
+            shouldScrollToFocusedIndexOnMount={false}
+            ListItem={SingleSelectListItem}
+            listEmptyContent={listEmptyContent}
+            shouldSingleExecuteRowSelect
+        />
+    );
 
     return (
         <StepScreenWrapper
-            headerTitle={isAddingVendor ? translate('workspace.vendors.addVendor') : translate('common.vendor')}
-            onBackButtonPress={isAddingVendor ? () => setIsAddingVendor(false) : navigateBack}
+            headerTitle={translate('common.vendor')}
+            onBackButtonPress={navigateBack}
             shouldShowWrapper
             shouldShowNotFoundPage={shouldShowNotFoundPage}
-            testID={isAddingVendor ? 'IOURequestStepVendorCreate' : 'IOURequestStepVendor'}
+            testID="DynamicIOURequestStepVendor"
             includeSafeAreaPaddingBottom
             threeDotsMenuItems={createVendorMenuItems}
             shouldMinimizeMenuButton
@@ -354,4 +330,4 @@ function IOURequestStepVendor({
     );
 }
 
-export default withWritableReportOrNotFound(withFullTransactionOrNotFound(IOURequestStepVendor));
+export default withWritableReportOrNotFound(withFullTransactionOrNotFound(DynamicIOURequestStepVendor));
