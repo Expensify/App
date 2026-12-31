@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -9,6 +9,7 @@ import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import {turnOffMobileSelectionMode, turnOnMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
 import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
@@ -480,5 +481,66 @@ describe('WorkspaceTags', () => {
             unmount();
             await waitForBatchedUpdatesWithAct();
         });
+    });
+
+    it('pauses inline tag renaming while a row is selected or the selection mode is on', async () => {
+        // Given the wide tags table, where a tag can be renamed in place
+        jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(
+            createMock<ResponsiveLayoutResult>({
+                isSmallScreenWidth: false,
+                shouldUseNarrowLayout: false,
+                isMediumScreenWidth: false,
+                isLargeScreenWidth: true,
+            }),
+        );
+        await TestHelper.signInWithTestUser();
+        const policy = {
+            ...LHNTestUtils.getFakePolicy(),
+            role: CONST.POLICY.ROLE.ADMIN,
+            areTagsEnabled: true,
+            requiresTag: false,
+        };
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`, tags);
+        });
+        const {unmount} = renderPage(SCREENS.WORKSPACE.TAGS, {policyID: policy.id});
+        await waitForBatchedUpdatesWithAct();
+        const countEditControls = () =>
+            screen.UNSAFE_queryAllByProps({accessibilityLabel: `${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.name')}, ${SECOND_TAG}`}).length;
+        const pressFirstTagCheckbox = () =>
+            fireEvent.press(within(screen.getByLabelText(new RegExp(`^${FIRST_TAG}, `))).getByLabelText(new RegExp(`^${TestHelper.translateLocal('common.select')}, `)));
+        await waitFor(() => expect(countEditControls()).toBeGreaterThan(0));
+
+        // When another row is selected, which doesn't rebuild the data of this row
+        pressFirstTagCheckbox();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the row itself takes the edit control away, so a press can't rename a tag during selection
+        expect(countEditControls()).toBe(0);
+
+        // When the selection is cleared
+        pressFirstTagCheckbox();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then renaming is offered again
+        expect(countEditControls()).toBeGreaterThan(0);
+
+        // When the selection mode is on with nothing selected
+        await act(async () => turnOnMobileSelectionMode());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then renaming is paused as well, because a press is meant to select the row
+        expect(countEditControls()).toBe(0);
+
+        // When the selection mode is left
+        await act(async () => turnOffMobileSelectionMode());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then renaming is offered again
+        expect(countEditControls()).toBeGreaterThan(0);
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
     });
 });

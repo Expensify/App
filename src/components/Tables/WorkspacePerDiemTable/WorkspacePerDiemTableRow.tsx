@@ -2,7 +2,7 @@ import {InlineTextEditCell} from '@components/EditableCell';
 import Icon from '@components/Icon';
 import Table from '@components/Table';
 import {getCellAccessibilityProps, shouldUseTableSemantics} from '@components/Table/tableAccessibility';
-import {useTableContext} from '@components/Table/TableContext';
+import useIsTableSelectionModeActive from '@components/Table/useIsTableSelectionModeActive';
 import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -34,9 +34,8 @@ function WorkspacePerDiemTableRow({item, rowIndex, shouldUseNarrowTableLayout}: 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
-    const {selectedKeys, isMobileSelectionEnabled} = useTableContext();
     // Checked here instead of in the row data, so toggling selection mode doesn't rebuild every row.
-    const isSelectionModeActive = selectedKeys.length > 0 || isMobileSelectionEnabled;
+    const isSelectionModeActive = useIsTableSelectionModeActive();
 
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
 

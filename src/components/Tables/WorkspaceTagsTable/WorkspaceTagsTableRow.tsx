@@ -4,6 +4,7 @@ import Icon from '@components/Icon';
 import Switch from '@components/Switch';
 import Table from '@components/Table';
 import {getCellAccessibilityProps, shouldUseTableSemantics} from '@components/Table/tableAccessibility';
+import useIsTableSelectionModeActive from '@components/Table/useIsTableSelectionModeActive';
 import Text from '@components/Text';
 import TextWithTooltip from '@components/TextWithTooltip';
 
@@ -48,6 +49,7 @@ export default function WorkspaceTagsTableRow({
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
+    const isSelectionModeActive = useIsTableSelectionModeActive();
 
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
 
@@ -96,7 +98,7 @@ export default function WorkspaceTagsTableRow({
                         <InlineTextEditCell
                             value={item.name}
                             accessibilityLabel={translate('common.name')}
-                            canEdit={!!item.canEditName && !item.disabled}
+                            canEdit={!!item.canEditName && !item.disabled && !isSelectionModeActive}
                             onSave={item.onRenameName}
                             displayTextStyle={styles.optionDisplayName}
                         />
