@@ -160,7 +160,7 @@ function SearchRouterContextProvider({children}: ChildrenProps) {
     };
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const actionsContextValue = {
         openSearchRouter,
         closeSearchRouter,
@@ -168,7 +168,7 @@ function SearchRouterContextProvider({children}: ChildrenProps) {
     };
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const stateContextValue = {isSearchRouterDisplayed};
 
     return (

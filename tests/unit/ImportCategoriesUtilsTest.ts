@@ -87,9 +87,9 @@ describe('ImportCategoriesUtils', () => {
 
             // Then both the new Travel category and the existing Meals category get the exported limits instead of silently dropping them
             expect(categories).toStrictEqual([
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Travel', enabled: true, 'GL Code': '', maxExpenseAmount: 29939300, maxAmountNoReceipt: 100000},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Meals', enabled: true, 'GL Code': '', maxExpenseAmount: 29939300, maxAmountNoReceipt: 100000},
             ]);
         });

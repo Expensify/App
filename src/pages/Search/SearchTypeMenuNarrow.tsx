@@ -1,4 +1,4 @@
-import type BaseModalProps from '@components/Modal/types';
+import type PopoverProps from '@components/Popover/types';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
@@ -105,7 +105,7 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
     const styles = useThemeStyles();
     const isFocused = useIsFocused();
     const typeMenuSections = useSearchTypeMenuSectionsForNavigation(isFocused);
-    const [restoreFocusType, setRestoreFocusType] = useState<BaseModalProps['restoreFocusType']>();
+    const [restoreFocusType, setRestoreFocusType] = useState<PopoverProps['restoreFocusType']>();
 
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
     const {counts: reportCounts} = useTodoCounts(isFocused);

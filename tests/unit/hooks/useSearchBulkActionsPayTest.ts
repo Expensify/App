@@ -884,6 +884,7 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
                 report: expect.objectContaining({reportID: '1', type: CONST.REPORT.TYPE.BILL}),
                 paymentMethodType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
                 bankAccountID: undefined,
+                shouldPlaySuccessSound: false,
             }),
         );
         expect(getSearchPayOnyxData).toHaveBeenCalledWith(12345, '1', undefined);
@@ -939,6 +940,7 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
                 paymentMethodType: CONST.IOU.PAYMENT_TYPE.VBBA,
                 bankAccountID: BANK_ACCOUNT_ID,
                 additionalOnyxData,
+                shouldPlaySuccessSound: false,
             }),
         );
         expect(payMoneyRequest).not.toHaveBeenCalled();
@@ -1680,6 +1682,27 @@ describe('useSearchBulkActions - bank pay with nothing owed', () => {
 
         // And the skipped report goes to the modal that lists any report needing global reimbursements, instead of a modal of its own next to it
         expect(followGlobalReimbursementsBulkPay).toHaveBeenCalledWith(expect.objectContaining({nothingOwedReportNames: ['Card lunch']}));
+        expect(mockShowBankPaySkippedModal).not.toHaveBeenCalled();
+    });
+
+    it('leaves the report with nothing owed out of an ABA payment and lets the download modal explain it', async () => {
+        // Given an owed report and a non-reimbursable report selected on a workspace that pays via ABA
+        mockEnabledBetas = new Set([CONST.BETAS.PAY_VIA_ABA]);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {
+            outputCurrency: CONST.CURRENCY.AUD,
+            reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN}}},
+        });
+        const {result} = await renderBulkActions();
+
+        // When the user pays the selection via ABA
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.ELSEWHERE, {paymentMethod: CONST.PAYMENT_METHODS.ABA});
+        });
+
+        // Then only the owed report is in the ABA file, and the skipped report goes to the download modal instead of a modal of its own, which would replace the download modal
+        expect(mockPayReportsViaABA).toHaveBeenCalledWith([expect.objectContaining({reportID: OWED_REPORT_ID})], expect.objectContaining({id: 'policy1'}), {
+            skippedBeforePaymentReportIDs: [NON_REIMBURSABLE_REPORT_ID],
+        });
         expect(mockShowBankPaySkippedModal).not.toHaveBeenCalled();
     });
 

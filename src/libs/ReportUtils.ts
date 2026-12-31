@@ -9,9 +9,6 @@ import type {SearchColumnType} from '@components/Search/types';
 import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
-import type PolicyData from '@hooks/usePolicyData/types';
-
-import type {PolicyTagList} from '@pages/workspace/tags/types';
 
 import type {ThemeColors} from '@styles/theme/types';
 
@@ -34,12 +31,8 @@ import type {
     PersonalDetailsList,
     Policy,
     PolicyCategories,
-    PolicyCategory,
     PolicyReportField,
     PolicyTagLists,
-    PolicyTags,
-    PolicyVendor,
-    PolicyVendors,
     Report,
     ReportAction,
     ReportAttributesDerivedValue,
@@ -54,7 +47,6 @@ import type {
     TransactionViolations,
     ViolationName,
     VisibleReportActions,
-    ReportTransactionsAndViolations,
 } from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
@@ -66,12 +58,12 @@ import type {AllConnectionName, ConnectionName} from '@src/types/onyx/Policy';
 import type {NotificationPreference, OutstandingReportsByPolicyID, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
 import type {Message, OldDotReportAction, ReportActions} from '@src/types/onyx/ReportAction';
 import type {PendingChatMember} from '@src/types/onyx/ReportMetadata';
-import type {OnyxData} from '@src/types/onyx/Request';
 import type {Comment, TransactionChanges, WaypointCollection} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type {EmptyObject} from '@src/types/utils/EmptyObject';
 import {isEmptyObject, isEmptyValueObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ColorValue} from 'react-native';
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate} from 'react-native-onyx';
@@ -80,6 +72,7 @@ import type {SetRequired, TupleToUnion, ValueOf} from 'type-fest';
 
 /* eslint-disable max-lines */
 import {findFocusedRoute} from '@react-navigation/native';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {Str} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import lodashEscape from 'lodash/escape';
@@ -98,6 +91,7 @@ import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
 import type {PolicyPaymentAttribution} from './PolicyPaymentUtils';
 import type {LastVisibleMessage} from './ReportActionsUtils';
 import type {ReportIDToNameMap} from './ReportIDToNameMapUtils';
+import type {Thread} from './ReportTypeAndStatus';
 import type {AvatarSource} from './UserAvatarUtils';
 
 import {isIntuitEnterpriseSuiteConnection} from './AccountingUtils';
@@ -164,7 +158,6 @@ import {
     getSubmitToEmail,
     getTagGLCode,
     getVendorDisplayName,
-    hasDependentTags as hasDependentTagsPolicyUtils,
     hasReadOnlyAllReportsAccess,
     hasDynamicExternalWorkflow,
     isArchivedOrPendingDeletePolicy,
@@ -270,6 +263,7 @@ import {
     isOpenExpenseReport as isOpenExpenseReportState,
     isProcessingReport as isProcessingReportState,
     isSettled as isSettledState,
+    isThread,
 } from './ReportTypeAndStatus';
 import {isTaskCompleted} from './TaskUtils';
 import {
@@ -283,7 +277,6 @@ import {
     getConvertedAmount,
     getCurrency,
     getDescription,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     getDistanceInMeters,
     getExchangeRate,
     getFormattedCreated,
@@ -318,6 +311,7 @@ import {
     hasViolation,
     hasWarningTypeViolation,
     isCorporateCardTransaction,
+    isCorporateLiabilityCardTransaction,
     isDeletedTransaction,
     isDemoTransaction,
     isDistanceRequest,
@@ -344,13 +338,13 @@ import {
     isUnreportedTransactionOwnedByCurrentUser,
 } from './TransactionUtils';
 import hasCreateFailed from './TransactionUtils/hasCreateFailed';
+import {hasVisibleViolationsForUser} from './TransactionUtils/violations';
 import translatePronounsKey from './translatePronounsKey';
 import {canApproveAnyBooking} from './TravelApprovalUtils';
 import {getPathFromURL, isURLOnOrigin} from './Url';
 import addTrailingForwardSlash from './UrlUtils';
 import {getDefaultAvatarURL} from './UserAvatarUtils';
 import {generateAccountID} from './UserUtils';
-import ViolationsUtils from './Violations/ViolationsUtils';
 
 type SpendBreakdown = {
     nonReimbursableSpend: number;
@@ -1054,11 +1048,6 @@ type NonHeldAndFullAmount = {
     hasValidNonHeldAmount: boolean;
 };
 
-type Thread = {
-    parentReportID: string;
-    parentReportActionID: string;
-} & Report;
-
 type SelfDMParameters = {
     reportID?: string;
     createdReportActionID?: string;
@@ -1096,7 +1085,7 @@ type BuildOptimisticExpenseReportParams = {
     createdTimestamp?: string;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     rules: OnyxCollection<Rule>;
-    personalDetailsByLogins?: PersonalDetailsByLogin;
+    personalDetailsByLogins: PersonalDetailsByLogin;
     /** Keeps the optimistic report open when auto-submit is deferred for an earlier item in a batch. */
     shouldDeferAutoSubmit?: boolean;
     /** Draft of the workspace, used for the report state when the workspace itself isn't saved yet. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108337 */
@@ -1259,18 +1248,6 @@ let cachedSelfDMReportID: OnyxEntry<string>;
 Onyx.connect({
     key: ONYXKEYS.SELF_DM_REPORT_ID,
     callback: (value) => (cachedSelfDMReportID = value),
-});
-
-let hiddenTranslation = '';
-
-Onyx.connect({
-    key: ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
-    callback: (value) => {
-        if (value ?? true) {
-            return;
-        }
-        hiddenTranslation = translateLocal('common.hidden');
-    },
 });
 
 function getCurrentUserAvatar(): AvatarSource | undefined {
@@ -1440,7 +1417,8 @@ function getPolicyName(params: GetPolicyNameParams): string {
 
     // A caller that explicitly passes `policy` (e.g. a draft workspace's policy from getReportOption) can resolve a name
     // even for a user with no persisted policies, so don't bail in that case.
-    if ((!report?.policyName && !parentReport?.policyName && isEmptyObject(policy) && isEmptyObject(policies) && isEmptyObject(allPolicies)) || isEmptyObject(report)) {
+    // Check `policiesArray` because `isEmptyObject(allPolicies)` lists every policy key, which is too slow when sorting calls this for each comparison.
+    if ((!report?.policyName && !parentReport?.policyName && isEmptyObject(policy) && isEmptyObject(policies) && policiesArray.length === 0) || isEmptyObject(report)) {
         return noPolicyFound;
     }
     const finalPolicy = (() => {
@@ -1851,13 +1829,6 @@ function isWorkspaceTaskReport(report: OnyxEntry<Report>): boolean {
 }
 
 /**
- * Returns true if report has a parent
- */
-function isThread(report: OnyxInputOrEntry<Report>): report is Thread {
-    return !!(report?.parentReportID && report?.parentReportActionID);
-}
-
-/**
  * Returns reportActions filtered to only policy expense chat reports (non-thread).
  */
 function getAllPolicyExpenseChatReportActions(reports: OnyxCollection<Report>, reportActions: OnyxCollection<ReportActions>) {
@@ -2180,394 +2151,6 @@ function isAwaitingFirstLevelApproval(
 
     // Comparing logins means the login the report submits to never has to be turned into an account ID.
     return !!submitToLogin && submitToLogin === resolvedManagerLogin && !hasReportBeenForwardedSinceLastSubmit(report, reportActions);
-}
-
-type PolicyOptimisticOnyxData = OnyxData<
-    | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
-    | typeof ONYXKEYS.COLLECTION.POLICY
-    | typeof ONYXKEYS.COLLECTION.POLICY_TAGS
-    | typeof ONYXKEYS.COLLECTION.POLICY_VENDORS
-    | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
-    | typeof ONYXKEYS.COLLECTION.TRANSACTION
->;
-
-/**
- * Returns the list of policy reports (excluding invoice reports) that have transactions to evaluate.
- */
-function getNonInvoiceReportItemsForPolicy(policyData: PolicyData): Array<{report: Report; transactionsAndViolations: ReportTransactionsAndViolations}> {
-    return policyData.reports.reduce<Array<{report: Report; transactionsAndViolations: ReportTransactionsAndViolations}>>((acc, report) => {
-        if (isInvoiceReport(report)) {
-            return acc;
-        }
-        const reportTransactionsAndViolations = policyData.transactionsAndViolations[report.reportID];
-        if (!isEmptyObject(reportTransactionsAndViolations) && !isEmptyObject(reportTransactionsAndViolations.transactions)) {
-            acc.push({report, transactionsAndViolations: reportTransactionsAndViolations});
-        }
-        return acc;
-    }, []);
-}
-
-/**
- * Merges the existing policy data with the optimistic update payloads to produce the post-update view
- * used by both auto-selection and violation calculation.
- */
-function getOptimisticPolicyState(
-    policyData: PolicyData,
-    policyUpdate: Partial<Policy>,
-    categoriesUpdate: Record<string, Partial<PolicyCategory>>,
-    tagListsUpdate: Record<string, Partial<PolicyTagList>>,
-    vendorsUpdate: Record<string, Partial<PolicyVendor>> = {},
-) {
-    const isPolicyUpdateEmpty = isEmptyObject(policyUpdate);
-    const isCategoriesUpdateEmpty = isEmptyObject(categoriesUpdate);
-    const isTagListsUpdateEmpty = isEmptyObject(tagListsUpdate);
-    const isVendorsUpdateEmpty = isEmptyObject(vendorsUpdate);
-
-    const optimisticPolicy = isPolicyUpdateEmpty ? policyData.policy : {...policyData.policy, ...policyUpdate};
-
-    const optimisticCategories = isCategoriesUpdateEmpty
-        ? policyData.categories
-        : {
-              ...Object.fromEntries(Object.entries(policyData.categories).filter(([categoryName]) => !(categoryName in categoriesUpdate) || !!categoriesUpdate[categoryName])),
-              ...Object.entries(categoriesUpdate).reduce<PolicyCategories>((acc, [categoryName, categoryUpdate]) => {
-                  if (!categoryUpdate) {
-                      return acc;
-                  }
-                  acc[categoryName] = {
-                      ...(policyData.categories?.[categoryName] ?? {}),
-                      ...categoryUpdate,
-                  };
-                  return acc;
-              }, {}),
-          };
-
-    const optimisticTagLists = isTagListsUpdateEmpty
-        ? policyData.tags
-        : {
-              ...Object.fromEntries(Object.entries(policyData.tags ?? {}).filter(([tagListName]) => !(tagListName in tagListsUpdate) || !!tagListsUpdate[tagListName])),
-              ...Object.entries(tagListsUpdate).reduce<PolicyTagLists>((acc, [tagListName, tagListUpdate]) => {
-                  if (!tagListUpdate) {
-                      return acc;
-                  }
-
-                  const tagList = policyData.tags?.[tagListName];
-                  const tags = tagList?.tags ?? {};
-                  const tagsUpdate = tagListUpdate?.tags ?? {};
-
-                  acc[tagListName] = {
-                      ...tagList,
-                      ...tagListUpdate,
-                      tags: {
-                          ...((): PolicyTags => {
-                              // Shallow-copy the existing tags instead of rebuilding the map through
-                              // Object.fromEntries(Object.entries(...).filter(...)). For very large tag lists
-                              // (tens of thousands of entries) that entries/filter/fromEntries round-trip is a
-                              // heavy synchronous cost that runs on every single-tag toggle; a spread skips the
-                              // intermediate arrays. Deletions (a falsy update) are still dropped to preserve the
-                              // previous filter's semantics.
-                              const optimisticTags: PolicyTags = {...tags};
-                              for (const [tagName, tagUpdate] of Object.entries(tagsUpdate)) {
-                                  if (!tagUpdate) {
-                                      delete optimisticTags[tagName];
-                                      continue;
-                                  }
-                                  optimisticTags[tagName] = {
-                                      ...(tags[tagName] ?? {}),
-                                      ...tagUpdate,
-                                  };
-                              }
-                              return optimisticTags;
-                          })(),
-                      },
-                  };
-                  return acc;
-              }, {}),
-          };
-
-    const optimisticVendors: PolicyVendors | undefined = isVendorsUpdateEmpty
-        ? policyData.vendors
-        : {
-              ...(policyData.vendors ?? {}),
-              ...Object.entries(vendorsUpdate).reduce<PolicyVendors>((acc, [vendorID, vendorUpdate]) => {
-                  const existingVendor = policyData.vendors?.[vendorID];
-                  if (!vendorUpdate || !existingVendor) {
-                      return acc;
-                  }
-                  acc[vendorID] = {
-                      ...existingVendor,
-                      ...vendorUpdate,
-                  };
-                  return acc;
-              }, {}),
-          };
-
-    const hasDependentTagsValue = hasDependentTagsPolicyUtils(optimisticPolicy, optimisticTagLists);
-
-    return {
-        optimisticPolicy,
-        optimisticCategories,
-        optimisticTagLists,
-        optimisticVendors,
-        hasDependentTagsValue,
-        isPolicyUpdateEmpty,
-        isCategoriesUpdateEmpty,
-        isTagListsUpdateEmpty,
-        isVendorsUpdateEmpty,
-    };
-}
-
-/**
- * Auto-selects the sole remaining enabled category/tag for transactions on open or processing reports
- * when a category/tag is being deleted or disabled. Pushes optimistic transaction merges and matching
- * failure rollbacks to the provided OnyxData object, and returns the per-transaction updates so callers
- * can hand them to `pushTransactionViolationsOnyxData` for violation recomputation.
- *
- * Call this BEFORE `pushTransactionViolationsOnyxData` so that violations are recomputed against
- * the auto-selected values (suppressing the violation that would otherwise be created).
- */
-function pushTransactionAutoSelectionsOnyxData(
-    onyxData: PolicyOptimisticOnyxData,
-    policyData: PolicyData,
-    policyUpdate: Partial<Policy> = {},
-    categoriesUpdate: Record<string, Partial<PolicyCategory>> = {},
-    tagListsUpdate: Record<string, Partial<PolicyTagList>> = {},
-): Map<string, Partial<Transaction>> {
-    const autoSelections = new Map<string, Partial<Transaction>>();
-
-    // Auto-selection is only meaningful when categories or tag lists are being updated
-    if (isEmptyObject(categoriesUpdate) && isEmptyObject(tagListsUpdate)) {
-        return autoSelections;
-    }
-
-    const nonInvoiceReportItems = getNonInvoiceReportItemsForPolicy(policyData);
-    if (nonInvoiceReportItems.length === 0) {
-        return autoSelections;
-    }
-
-    const {optimisticCategories, optimisticTagLists} = getOptimisticPolicyState(policyData, policyUpdate, categoriesUpdate, tagListsUpdate);
-
-    const enabledCategoryKeys = Object.entries(optimisticCategories)
-        .filter(([, cat]) => cat.enabled && cat.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-        .map(([key]) => key);
-    const singleRemainingCategory = enabledCategoryKeys.length === 1 ? enabledCategoryKeys.at(0) : undefined;
-
-    // A category counts as "removed" by this update only when it's deleted or flipped disabled. The backend
-    // auto-replaces transactions solely on a delete/disable, so an enable-only update (or toggling an unrelated
-    // category) must not rewrite any transaction client-side.
-    const removedCategoryKeys = new Set(
-        Object.entries(categoriesUpdate)
-            .filter(([, categoryUpdate]) => !categoryUpdate || categoryUpdate.enabled === false || categoryUpdate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-            .map(([key]) => key),
-    );
-
-    const tagListKeys = Object.keys(optimisticTagLists);
-
-    // Auto-replace is scoped to single-level tags only. Web-E's removeTags() throws "NTagging not supported yet" for
-    // multi-level tag lists, and the auto-replace metadata we send to Auth doesn't carry tagListIndex/tagListName,
-    // so the backend can't know which level of the multi-level tag string should be replaced. Multi-level support
-    // is tracked as a separate NTag follow-up.
-    let singleRemainingTag: string | undefined;
-    let removedTagKeys = new Set<string>();
-    if (tagListKeys.length === 1) {
-        const tagListName = tagListKeys.at(0) ?? '';
-        const enabledTagKeys = Object.entries(optimisticTagLists[tagListName]?.tags ?? {})
-            .filter(([, tag]) => tag.enabled && tag.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-            .map(([key]) => key);
-        singleRemainingTag = enabledTagKeys.length === 1 ? enabledTagKeys.at(0) : undefined;
-        removedTagKeys = new Set(
-            Object.entries(tagListsUpdate[tagListName]?.tags ?? {})
-                .filter(([, tagUpdate]) => !tagUpdate || tagUpdate.enabled === false || tagUpdate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-                .map(([key]) => key),
-        );
-    }
-
-    for (const {
-        report,
-        transactionsAndViolations: {transactions},
-    } of nonInvoiceReportItems) {
-        if (!isOpenOrProcessingReport(report)) {
-            continue;
-        }
-
-        for (const transaction of Object.values(transactions)) {
-            const transactionUpdates: Partial<Transaction> = {};
-            const transactionRollback: Partial<Transaction> = {};
-
-            // Category auto-select: only when this update deletes/disables the transaction's own category and a
-            // single enabled category remains to move it to. Matches the backend, which auto-replaces on a
-            // delete/disable — never on an enable-only update.
-            if (singleRemainingCategory && transaction.category && removedCategoryKeys.has(transaction.category)) {
-                transactionUpdates.category = singleRemainingCategory;
-                transactionRollback.category = transaction.category;
-            }
-
-            // Single-level tag auto-select: same rule — only when this update deletes/disables the transaction's
-            // own tag and a single enabled tag remains.
-            if (singleRemainingTag && tagListKeys.length === 1 && transaction.tag && removedTagKeys.has(transaction.tag)) {
-                transactionUpdates.tag = singleRemainingTag;
-                transactionRollback.tag = transaction.tag;
-            }
-
-            if (Object.keys(transactionUpdates).length === 0) {
-                continue;
-            }
-
-            autoSelections.set(transaction.transactionID, transactionUpdates);
-
-            onyxData.optimisticData?.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: transactionUpdates,
-            });
-            onyxData.failureData?.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                value: transactionRollback,
-            });
-        }
-    }
-
-    return autoSelections;
-}
-
-/**
- * Updates optimistic transaction violations to OnyxData for the given policy and categories onyx update.
- *
- * Pass the map returned by `pushTransactionAutoSelectionsOnyxData` as `transactionAutoSelections` so
- * a transaction whose category/tag was just auto-replaced is evaluated against the new value (and does
- * not get a stale `*OutOfPolicy` violation).
- *
- * @param onyxData - The OnyxData object to push updates to
- * @param policyData - The current policy Data
- * @param policyUpdate - Changed policy properties, if none pass empty object
- * @param categoriesUpdate - Changed categories properties, if none pass empty object
- * @param tagListsUpdate - Changed tag properties, if none pass empty object
- * @param transactionAutoSelections - Auto-selected category/tag updates per transactionID (from `pushTransactionAutoSelectionsOnyxData`)
- * @param vendorsUpdate - Changed vendor properties, if none pass empty object
- */
-function pushTransactionViolationsOnyxData(
-    onyxData: PolicyOptimisticOnyxData,
-    policyData: PolicyData,
-    isVendorMatchingBetaEnabled: boolean | undefined,
-    policyUpdate: Partial<Policy> = {},
-    categoriesUpdate: Record<string, Partial<PolicyCategory>> = {},
-    tagListsUpdate: Record<string, Partial<PolicyTagList>> = {},
-    transactionAutoSelections: Map<string, Partial<Transaction>> = new Map<string, Partial<Transaction>>(),
-    vendorsUpdate: Record<string, Partial<PolicyVendor>> = {},
-) {
-    const nonInvoiceReportItems = getNonInvoiceReportItemsForPolicy(policyData);
-    if (nonInvoiceReportItems.length === 0) {
-        return;
-    }
-
-    const {
-        optimisticPolicy,
-        optimisticCategories,
-        optimisticTagLists,
-        optimisticVendors,
-        hasDependentTagsValue,
-        isPolicyUpdateEmpty,
-        isCategoriesUpdateEmpty,
-        isTagListsUpdateEmpty,
-        isVendorsUpdateEmpty,
-    } = getOptimisticPolicyState(policyData, policyUpdate, categoriesUpdate, tagListsUpdate, vendorsUpdate);
-
-    if (isPolicyUpdateEmpty && isCategoriesUpdateEmpty && isTagListsUpdateEmpty && isVendorsUpdateEmpty) {
-        return;
-    }
-
-    // taxOutOfPolicy depends only on tax tracking, tax rates and the transaction's own tax data — none of
-    // which a category/tag/rules toggle changes. Only let the recompute touch it when the update concerns
-    // tax tracking, otherwise an unrelated toggle would flash a spurious "tax no longer valid" violation.
-    const isTaxTrackingUpdate = policyUpdate.tax !== undefined;
-
-    // Fast path for a pure single-level tag enable/disable. Toggling one tag can only change the tag
-    // violations of transactions that currently hold that tag (plus any transaction whose tag was just
-    // auto-selected); every other transaction keeps its existing violations. Restricting the recompute to
-    // those transactions turns an O(reports × transactions × tags) pass — which froze the JS thread for a
-    // minute on very large tag lists — into O(affected transactions). If any guard below fails we leave
-    // `affectedTagNames` undefined and fall back to the full recompute to stay correct:
-    // - only a tag-list update (no policy/category change),
-    // - a single-level list (multi-level `transaction.tag` is colon-joined and can't be matched by name),
-    // - not dependent tags (a toggle there can affect tag *combinations*), and
-    // - the list keeps the same "has any enabled tag" state before/after — otherwise the list-wide
-    //   `missingTag` calculation for *tagless* transactions changes and they'd be skipped incorrectly.
-    let affectedTagNames: Set<string> | undefined;
-    const tagListNames = Object.keys(optimisticTagLists ?? {});
-    if (isPolicyUpdateEmpty && isCategoriesUpdateEmpty && !isTagListsUpdateEmpty && isVendorsUpdateEmpty && !hasDependentTagsValue && tagListNames.length === 1) {
-        const tagListName = tagListNames.at(0) ?? '';
-        const originalTags = policyData.tags?.[tagListName]?.tags ?? {};
-        const updatedTags = optimisticTagLists?.[tagListName]?.tags ?? {};
-        const hadEnabledTagsBefore = Object.values(originalTags).some((tag) => !!tag.enabled);
-        const hasEnabledTagsAfter = Object.values(updatedTags).some((tag) => !!tag.enabled);
-        if (hadEnabledTagsBefore === hasEnabledTagsAfter) {
-            affectedTagNames = new Set(Object.keys(tagListsUpdate[tagListName]?.tags ?? {}));
-        }
-    }
-
-    // Fast path: a vendor-only toggle only affects transactions holding the toggled vendor(s).
-    const isVendorOnlyUpdate = isPolicyUpdateEmpty && isCategoriesUpdateEmpty && isTagListsUpdateEmpty && !isVendorsUpdateEmpty;
-    const affectedVendorIDs = isVendorOnlyUpdate ? new Set(Object.keys(vendorsUpdate)) : undefined;
-
-    for (const {
-        transactionsAndViolations: {transactions, violations},
-    } of nonInvoiceReportItems) {
-        for (const transaction of Object.values(transactions)) {
-            // Fast path: a single-tag toggle only affects transactions holding the toggled tag(s) or one
-            // whose tag was just auto-selected. Skip the recompute for every other transaction.
-            if (affectedTagNames && !transactionAutoSelections.has(transaction.transactionID) && !(transaction.tag && affectedTagNames.has(transaction.tag))) {
-                continue;
-            }
-
-            // Fast path: a vendor-only toggle only affects transactions holding the toggled vendor(s).
-            if (affectedVendorIDs && !transactionAutoSelections.has(transaction.transactionID)) {
-                const transactionVendorID = transaction.comment?.vendor?.externalID;
-                if (!transactionVendorID || !affectedVendorIDs.has(transactionVendorID)) {
-                    continue;
-                }
-            }
-
-            const pendingUpdate = transactionAutoSelections.get(transaction.transactionID);
-            const modifiedTransaction = pendingUpdate ? {...transaction, ...pendingUpdate} : transaction;
-
-            const existingViolations = violations[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`];
-            const optimisticViolations = ViolationsUtils.getViolationsOnyxData({
-                updatedTransaction: modifiedTransaction,
-                transactionViolations: existingViolations ?? [],
-                policy: optimisticPolicy,
-                policyTagList: optimisticTagLists,
-                policyCategories: optimisticCategories,
-                hasDependentTags: hasDependentTagsValue,
-                isInvoiceTransaction: false,
-                ownerLogin: undefined,
-                isVendorMatchingBetaEnabled,
-                policyVendors: optimisticVendors,
-            });
-
-            // Keep the pre-toggle taxOutOfPolicy state when the update isn't about tax tracking.
-            const recomputedViolations = optimisticViolations.value;
-            if (!isTaxTrackingUpdate && Array.isArray(recomputedViolations)) {
-                const preservedTaxViolations = (existingViolations ?? []).filter((violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY);
-                optimisticViolations.value = [...recomputedViolations.filter((violation) => violation.name !== CONST.VIOLATIONS.TAX_OUT_OF_POLICY), ...preservedTaxViolations];
-            }
-
-            // Keep existing non-vendor violations when the update is only about vendors.
-            if (isVendorOnlyUpdate && Array.isArray(optimisticViolations.value)) {
-                const nonVendorViolations = (existingViolations ?? []).filter((violation) => violation.name !== CONST.VIOLATIONS.INACTIVE_VENDOR);
-                const vendorViolations = optimisticViolations.value.filter((violation) => violation.name === CONST.VIOLATIONS.INACTIVE_VENDOR);
-                optimisticViolations.value = [...nonVendorViolations, ...vendorViolations];
-            }
-
-            if (!isEmptyObject(optimisticViolations)) {
-                onyxData.optimisticData?.push(optimisticViolations);
-                onyxData.failureData?.push({
-                    onyxMethod: Onyx.METHOD.SET,
-                    key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`,
-                    value: existingViolations ?? null,
-                });
-            }
-        }
-    }
 }
 
 /**
@@ -3021,12 +2604,12 @@ function isOneTransactionReport(report: OnyxEntry<Report>): boolean {
 /*
  * Whether the report contains only one expense and the expense should be paid later
  */
-function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[] | undefined): boolean {
-    if ((!!transactions && transactions.length !== 1) || !isOneTransactionReport(report)) {
+function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[]): boolean {
+    if (transactions.length !== 1 || !isOneTransactionReport(report)) {
         return false;
     }
 
-    return isPayAtEndExpense(transactions?.[0] ?? getReportTransactions(report?.reportID).at(0));
+    return isPayAtEndExpense(transactions.at(0));
 }
 
 /**
@@ -3341,6 +2924,35 @@ function shouldShowAddExpenseAction({
 }
 
 /**
+ * Whether the LHN should label a chat's green dot with Add for this empty open report.
+ * The badge only labels a dot the chat already has, so it never creates one.
+ */
+function isEmptyOpenReportAwaitingExpense({
+    iouReport,
+    chatReport,
+    policy,
+    reportTransactions,
+    isChatReportArchived,
+    currentUserAccountID,
+}: {
+    iouReport: OnyxEntry<Report>;
+    chatReport: OnyxEntry<Report>;
+    policy: OnyxEntry<Policy>;
+    reportTransactions: Transaction[];
+    isChatReportArchived: boolean;
+    currentUserAccountID: number;
+}): boolean {
+    return (
+        chatReport?.hasOutstandingChildRequest === true &&
+        // With harvesting on, an empty report never sets that flag, so any dot was caused by another report.
+        !policy?.harvesting?.enabled &&
+        isOpenExpenseReport(iouReport) &&
+        // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
+        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+    );
+}
+
+/**
  * Checks whether the supplied report supports deleting more transactions from it.
  * Return true if:
  * - report is a non-settled IOU
@@ -3573,7 +3185,7 @@ function canIOUBePaid(
     bankAccountList: OnyxEntry<BankAccountList>,
     currentUserLogin: string,
     currentUserAccountID: number,
-    transactions: Transaction[] | undefined,
+    transactions: Transaction[],
     onlyShowPayElsewhere: boolean,
     isChatReportArchived: boolean,
     invoiceReceiverPolicy?: Policy,
@@ -3738,7 +3350,7 @@ function getBadgeFromIOUReport({
     const isReportPayer = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, false);
     const canBePaidNow =
         (isInvoiceReport(iouReport) || isReportPayer) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, false, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, false, isChatReportArchived, invoiceReceiverPolicy);
     if (canBePaidNow) {
         return CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -3748,7 +3360,7 @@ function getBadgeFromIOUReport({
     const canPayElsewhereActor = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, true);
     const canBePaidElsewhere =
         (isInvoiceReport(iouReport) || canPayElsewhereActor) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, true, isChatReportArchived, invoiceReceiverPolicy);
     if (canBePaidElsewhere) {
         return isPayOptional(iouReport) ? undefined : CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -3768,15 +3380,15 @@ function getBadgeFromIOUReport({
     if (isWaitingSubmitFromCurrentUser) {
         return CONST.REPORT.ACTION_BADGE.SUBMIT;
     }
-    // An empty open report can't be submitted yet, so point the user at adding an expense. This matches the report's "Add expense" button.
-    // Only label a chat that is already flagged as needing attention, so this never adds a green dot on its own.
-    // With harvesting on, an empty report never sets that flag (see getOutstandingChildRequest), so any dot was caused by another report.
-    // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
     if (
-        chatReport?.hasOutstandingChildRequest === true &&
-        !policy?.harvesting?.enabled &&
-        isOpenExpenseReport(iouReport) &&
-        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+        isEmptyOpenReportAwaitingExpense({
+            iouReport,
+            chatReport,
+            policy,
+            reportTransactions,
+            isChatReportArchived,
+            currentUserAccountID,
+        })
     ) {
         return CONST.REPORT.ACTION_BADGE.ADD;
     }
@@ -4004,7 +3616,15 @@ function hasOutstandingChildRequest(
                 currentUserEmailParam,
                 currentUserAccountIDParam,
                 getAllReportActions(iouReportID),
-            )
+            ) ||
+            isEmptyOpenReportAwaitingExpense({
+                iouReport,
+                chatReport,
+                policy,
+                reportTransactions: transactions,
+                isChatReportArchived,
+                currentUserAccountID: currentUserAccountIDParam,
+            })
         );
     });
 }
@@ -4447,7 +4067,7 @@ function getDisplayNameForParticipant({
     personalDetailsData = getAllPersonalDetails(),
     shouldRemoveDomain = false,
     formatPhoneNumber,
-    hiddenTranslation: hiddenTranslationOverride,
+    hiddenTranslation,
     youTranslation,
 }: {
     accountID?: number;
@@ -4459,10 +4079,10 @@ function getDisplayNameForParticipant({
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     /**
      * Pre-resolved "Hidden" string, passed instead of a `translate` function. Callers resolve it once (e.g. `translate('common.hidden')`,
-     * hoisted out of loops) and pass the value. English-only persisted messages pass the English literal. Defaults to the cached
-     * module value when omitted. Mirrors `getPolicyName`'s `unavailableTranslation`.
+     * hoisted out of loops) and pass the value. English-only persisted messages pass the English literal. Mirrors `getPolicyName`'s
+     * `unavailableTranslation`.
      */
-    hiddenTranslation?: string;
+    hiddenTranslation: string;
     /** Pre-resolved lowercase "you" string for the `shouldAddCurrentUserPostfix` "(you)" suffix. */
     youTranslation?: string;
 }): string {
@@ -4497,15 +4117,13 @@ function getDisplayNameForParticipant({
     // For selfDM, we display the user's displayName followed by '(you)' as a postfix
     const shouldAddPostfix = shouldAddCurrentUserPostfix && accountID === deprecatedCurrentUserAccountID;
 
-    // Resolve the "Hidden" fallback once from the passed string (or the cached module value), never via a per-call `translate`.
-    const resolvedHiddenTranslation = hiddenTranslationOverride ?? hiddenTranslation;
     let longName = temporaryGetDisplayNameOrDefault({
         passedPersonalDetails: personalDetails,
         defaultValue: formattedLogin,
         shouldFallbackToHidden,
         shouldAddCurrentUserPostfix: shouldAddPostfix,
         youAfterTranslation: youTranslation,
-        hiddenAfterTranslation: resolvedHiddenTranslation,
+        hiddenAfterTranslation: hiddenTranslation,
         formatPhoneNumber,
     });
 
@@ -4514,7 +4132,7 @@ function getDisplayNameForParticipant({
     }
 
     // If the user's personal details (first name) should be hidden, make sure we return "hidden" instead of the short name
-    if (shouldFallbackToHidden && longName === resolvedHiddenTranslation) {
+    if (shouldFallbackToHidden && longName === hiddenTranslation) {
         return longName;
     }
 
@@ -6278,6 +5896,23 @@ function getTransactionDisplayAmount(transaction: OnyxInputOrEntry<Transaction>,
     return getTransactionAmount(transaction, isFromExpenseReport, isFromTrackedExpense, allowNegative);
 }
 
+/** Returns the amount text an expense row shows: "Scanning...", nothing for a failed scan, or the signed amount */
+function getTransactionDisplayAmountText(
+    transaction: OnyxEntry<Transaction>,
+    report: OnyxInputOrEntry<Report>,
+    policy: OnyxInputOrEntry<Policy>,
+    translate: LocaleContextProps['translate'],
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
+): string {
+    if (isScanning(transaction)) {
+        return translate('iou.receiptStatusTitle');
+    }
+    if (isFailedScanAmountPlaceholder(transaction, isSettled(report))) {
+        return '';
+    }
+    return convertToDisplayString(getTransactionDisplayAmount(transaction, report, policy), getCurrency(transaction));
+}
+
 /**
  * Returns the transaction amount in its workspace's output currency, signed the same way as getTransactionDisplayAmount.
  * Expenses created offline have no workspace amount from the server yet, so they return their own amount until the next search.
@@ -6962,15 +6597,20 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
             return false;
         }
 
+        // The server rejects moving a company-liability card expense off a card statement report, so don't offer the move
+        const moneyRequestReportNameValuePairs = moneyRequestReport ? reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`] : undefined;
+        if (isCardStatementReportSelector(moneyRequestReportNameValuePairs) && isCorporateLiabilityCardTransaction(transaction)) {
+            return false;
+        }
+
         return (rules) => {
             // A missing report is never outstanding, so isReportOutstanding below would return false for it too
             if (!moneyRequestReport) {
                 return false;
             }
-            const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
             // The owner and manager logins aren't available here yet, so isAwaitingFirstLevelApproval falls back to the personal details store.
             // Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
-            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePair)) {
+            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePairs)) {
                 return false;
             }
 
@@ -7283,14 +6923,12 @@ function shouldShowRBRForMissingSmartscanFields(
 function getTransactionReportName({
     translate,
     convertToDisplayString,
-    getCurrencySymbol,
     reportAction,
     linkedTransaction,
     report,
 }: {
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     reportAction: OnyxEntry<ReportAction | OptimisticIOUReportAction>;
     linkedTransaction: OnyxEntry<Transaction>;
     report: OnyxEntry<Report>;
@@ -7330,17 +6968,9 @@ function getTransactionReportName({
         return getIOUReportActionDisplayMessage(translate, reportAction, convertToDisplayString, undefined, linkedTransaction);
     }
 
-    const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
-        transaction: linkedTransaction,
-        isPolicyExpenseChat: isFromExpenseReport,
-        policies: allPolicies,
-        translate,
-        getCurrencySymbol,
-    });
-
-    const amount = getTransactionAmount(displayTransaction, isFromExpenseReport, displayTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
-    const formattedAmount = convertToDisplayString(amount, getCurrency(displayTransaction)) ?? '';
-    const comment = getMerchantOrDescription(displayTransaction);
+    const amount = getTransactionAmount(linkedTransaction, isFromExpenseReport, linkedTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
+    const formattedAmount = convertToDisplayString(amount, getCurrency(linkedTransaction)) ?? '';
+    const comment = getMerchantOrDescription(linkedTransaction);
     return translate('iou.threadExpenseReportName', formattedAmount, Parser.htmlToText(comment));
 }
 
@@ -8117,6 +7747,13 @@ function getParentNavigationSubtitle({
 }
 
 /**
+ * The base path to build a dynamic route on for a report. The Side Panel's route is not in the navigation state, so it has to be anchored to the report.
+ */
+function getSidePanelBasePath(reportID: string | undefined, isInSidePanel: boolean) {
+    return isInSidePanel && reportID ? ROUTES.REPORT_WITH_ID.getRoute(reportID) : undefined;
+}
+
+/**
  * Navigate to the details page of a given report
  *
  * Side Panel reports use a synthetic route that is not part of the navigation state, so navigation must be anchored to the report.
@@ -8129,7 +7766,7 @@ function navigateToDetailsPage(report: OnyxEntry<Report>, isInSidePanel = false)
     const isOneOnOneChatReport = isOneOnOneChat(report);
     const participantAccountID = getParticipantsAccountIDsForDisplay(report, undefined);
 
-    const basePath = isInSidePanel && report?.reportID ? ROUTES.REPORT_WITH_ID.getRoute(report.reportID) : undefined;
+    const basePath = getSidePanelBasePath(report?.reportID, isInSidePanel);
 
     if (isSelfDMReport || isOneOnOneChatReport) {
         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PROFILE.getRoute(participantAccountID.at(0)), basePath));
@@ -10899,7 +10536,8 @@ function buildOptimisticChangedTaskAssigneeReportAction(
         message: [
             {
                 type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
-                text: `assigned to ${getDisplayNameForParticipant({accountID: assigneeAccountID, formatPhoneNumber})}`,
+                // This text is stored on the report action in English for every viewer, so the fallback is the raw English copy of `common.hidden`
+                text: `assigned to ${getDisplayNameForParticipant({accountID: assigneeAccountID, formatPhoneNumber, hiddenTranslation: 'Hidden'})}`,
                 html: `assigned to <mention-user accountID="${assigneeAccountID}"/>`,
             },
         ],
@@ -11046,11 +10684,13 @@ function buildOptimisticChangeApproverReportAction(
     isFinalApprover?: boolean,
 ): OptimisticChangedApproverReportAction {
     const created = DateUtils.getDBTime();
-    const newApproverName = getDisplayNameForParticipant({accountID: managerID, formatPhoneNumber});
+    // This text is stored on the report action in English for every viewer, so the fallback is the raw English copy of `common.hidden`
+    const hiddenTranslation = 'Hidden';
+    const newApproverName = getDisplayNameForParticipant({accountID: managerID, formatPhoneNumber, hiddenTranslation});
     let text = `changed the ${isFinalApprover ? 'final ' : ''}approver to ${newApproverName}`;
     let html = `changed the ${isFinalApprover ? 'final ' : ''}approver to <mention-user accountID="${managerID}"/>`;
     if (isReassignment && previousApproverID) {
-        text += `, skipped ${getDisplayNameForParticipant({accountID: previousApproverID, formatPhoneNumber})}`;
+        text += `, skipped ${getDisplayNameForParticipant({accountID: previousApproverID, formatPhoneNumber, hiddenTranslation})}`;
         html += `, skipped <mention-user accountID="${previousApproverID}"/>`;
     }
     const mentionedAccountIDs = [managerID];
@@ -11505,7 +11145,7 @@ function buildOptimisticMoneyRequestEntities({
 /**
  * Check if the report is empty, meaning it has no visible messages (i.e. only a "created" report action).
  *
- * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useDerivedIsEmptyReport`), i.e.
+ * @param derivedIsEmptyReport Always prefer passing this flag for this report from the report attributes (`useIsReportEmpty`), i.e.
  *                             `reportAttributes?.[reportID]?.isEmpty`.
  */
 function isEmptyReport(report: OnyxEntry<Report>, isReportArchived: boolean | undefined, derivedIsEmptyReport: boolean | undefined): boolean {
@@ -11845,7 +11485,7 @@ function getViolatingReportIDForRBRInLHN(
 
             return (
                 !isInvoiceReport(potentialReport) &&
-                ViolationsUtils.hasVisibleViolationsForUser(
+                hasVisibleViolationsForUser(
                     potentialReport,
                     transactionViolations,
                     currentUserLogin,
@@ -13011,7 +12651,7 @@ function getMoneyRequestOptions(
  * This function will be removed once the transition occurs in oldDot to new links.
  */
 // TODO: currentUserAccountID will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
-// eslint-disable-next-line @typescript-eslint/naming-convention
+// eslint-disable-next-line hosted/naming-convention
 function temporary_getMoneyRequestOptions(
     report: OnyxEntry<Report>,
     policy: OnyxEntry<Policy>,
@@ -13800,7 +13440,7 @@ function hasSmartscanError(
     return !!getReportActionWithSmartscanError(reportActions, report, allTransactions, currentUserAccountID, reports);
 }
 
-function shouldAutoFocusOnKeyPress(event: KeyboardEvent): boolean {
+function shouldAutoFocusOnKeyPress(event: WebKeyboardEvent): boolean {
     if (event.key.length > 1) {
         return false;
     }
@@ -15714,7 +15354,7 @@ function canBeExported(report: OnyxEntry<Report>) {
         return false;
     }
     const isCorrectState = [CONST.REPORT.STATUS_NUM.APPROVED, CONST.REPORT.STATUS_NUM.CLOSED, CONST.REPORT.STATUS_NUM.REIMBURSED].some((status) => status === report.statusNum);
-    return isExpenseReport(report) && isCorrectState;
+    return isExpenseOrBillReport(report) && isCorrectState;
 }
 
 /**
@@ -15902,14 +15542,6 @@ function hasExportError(reportActions: OnyxEntry<ReportActions> | ReportAction[]
     const latestMessage = integrationMessages.reduce((latest, action) => (action.created > latest.created ? action : latest));
 
     return !getOriginalMessage(latestMessage)?.result?.reconciled && latestMessage.created > lastResetCreated;
-}
-
-function doesReportContainRequestsFromMultipleUsers(iouReport: OnyxEntry<Report>, shouldExcludeDeletedTransactions = false): boolean {
-    const transactions = getReportTransactions(iouReport?.reportID).filter(
-        (transaction) => !shouldExcludeDeletedTransactions || transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-    );
-
-    return isIOUReport(iouReport) && transactions.some((transaction) => (Number(transaction?.modifiedAmount) || transaction?.amount) <= 0);
 }
 
 /**
@@ -16293,6 +15925,8 @@ function isSearchRelevantReportAction(action: OnyxInputOrEntry<ReportAction>): a
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.UNAPPROVED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.RETRACTED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REOPENED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARK_REIMBURSED_FROM_INTEGRATION) ||
@@ -16382,6 +16016,37 @@ function buildOptimisticRejectReportActionComment(comment: string, delegateAccou
                 html: getParsedComment(comment),
             },
         ],
+        person: [
+            {
+                type: CONST.REPORT.MESSAGE.TYPE.TEXT,
+                style: 'strong',
+                text: getCurrentUserDisplayNameOrEmail(),
+            },
+        ],
+        automatic: false,
+        avatar: getCurrentUserAvatar(),
+        created,
+        shouldShow: true,
+        delegateAccountID,
+    };
+}
+
+/** Builds the trip room message for a booking the current user just approved or rejected, which the backend posts under the same ID */
+function buildOptimisticTravelBookingDecisionReportAction(
+    pnrID: string,
+    bookingTitle: string | undefined,
+    decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>,
+    currentUserAccountID: number,
+    delegateAccountID: number | undefined,
+    created = DateUtils.getDBTime(),
+): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION> {
+    return {
+        reportActionID: rand64(),
+        actionName: CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION,
+        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        actorAccountID: currentUserAccountID,
+        originalMessage: {pnrID, bookingTitle, decision},
+        message: [],
         person: [
             {
                 type: CONST.REPORT.MESSAGE.TYPE.TEXT,
@@ -17070,6 +16735,7 @@ export {
     buildOptimisticReceiptRemovedAction,
     buildOptimisticRejectReportAction,
     buildOptimisticRejectReportActionComment,
+    buildOptimisticTravelBookingDecisionReportAction,
     buildOptimisticReportLevelRejectAction,
     buildOptimisticReportLevelRejectCommentAction,
     buildOptimisticMarkedAsResolvedReportAction,
@@ -17218,6 +16884,7 @@ export {
     getTransactionCommentObject,
     getTransactionDetails,
     getTransactionDisplayAmount,
+    getTransactionDisplayAmountText,
     getTransactionPolicyConvertedDisplayAmount,
     getTransactionReportName,
     getDisplayedReportID,
@@ -17327,7 +16994,6 @@ export {
     isSettled,
     isSystemChat,
     isTaskReport,
-    isThread,
     isThreadMemberProtectedByParentReport,
     isTripRoomTraveler,
     isTrackExpenseReport,
@@ -17346,6 +17012,7 @@ export {
     isReportTransactionThreadNew,
     getDefaultNotificationPreferenceForReport,
     canWriteInReport,
+    getSidePanelBasePath,
     navigateToDetailsPage,
     navigateToPrivateNotes,
     navigateBackOnDeleteTransaction,
@@ -17450,8 +17117,6 @@ export {
     getHumanReadableStatus,
     getReportPersonalDetailsParticipants,
     isWorkspaceEligibleForReportChange,
-    pushTransactionViolationsOnyxData,
-    pushTransactionAutoSelectionsOnyxData,
     navigateOnDeleteExpense,
     canRejectReportAction,
     canRemoveSupportTicketParticipant,
@@ -17473,7 +17138,6 @@ export {
     getReceiptUploadErrorReason,
     getAncestors,
     getParentReportChain,
-    doesReportContainRequestsFromMultipleUsers,
     shouldBlockSubmitDueToStrictPolicyRules,
     isWorkspaceChat,
     isOneTransactionReport,
@@ -17528,5 +17192,4 @@ export type {
     OptimisticReportAction,
     ActionErrorsByTransaction,
     LastAccessedReport,
-    PolicyOptimisticOnyxData,
 };
