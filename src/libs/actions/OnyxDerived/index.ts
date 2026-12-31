@@ -166,7 +166,6 @@ function init() {
 
             // dependencyValues is a heterogeneous tuple typed to compute's params; reading a collection entry
             // by runtime index yields a union, so we narrow it back to a collection in one place.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const readCollectionDependency = (index: number) => dependencyValues[index] as OnyxCollection<unknown>;
 
             const flushRecompute = () => {

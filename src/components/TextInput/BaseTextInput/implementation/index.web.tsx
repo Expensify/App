@@ -21,15 +21,17 @@ import Tooltip from '@components/Tooltip';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMarkdownStyle from '@hooks/useMarkdownStyle';
+import useSafariTextInputReflow from '@hooks/useSafariTextInputReflow';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isMobileChrome, isMobileSafari, isSafari} from '@libs/Browser';
+import {isMobileChrome} from '@libs/Browser';
 import getSecretInputFSClass from '@libs/Fullstory/getSecretInputFSClass';
 import {scrollToRight} from '@libs/InputUtils';
 import isInputAutoFilled from '@libs/isInputAutoFilled';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -56,9 +58,6 @@ function BaseTextInput({
     placeholder = '',
     errorText = '',
     icon = null,
-    onIconPress,
-    iconAccessibilityLabel,
-    iconSentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.ICON_BUTTON,
     iconLeft = null,
     includeIconPadding = true,
     textInputContainerStyles,
@@ -114,12 +113,7 @@ function BaseTextInput({
     const InputComponent = InputComponentMap.get(type) ?? RNTextInput;
     // Explicit autofill hints identify fields that should still offer saved user details, even with an email keyboard.
     const isAutofillRequested =
-        inputProps.autoComplete === 'email' ||
-        inputProps.autoComplete === 'username' ||
-        inputProps.autoCompleteType === 'email' ||
-        inputProps.autoCompleteType === 'username' ||
-        inputProps.textContentType === 'emailAddress' ||
-        inputProps.textContentType === 'username';
+        inputProps.autoComplete === 'email' || inputProps.autoComplete === 'username' || inputProps.textContentType === 'emailAddress' || inputProps.textContentType === 'username';
     const shouldSuppressPasswordManager =
         shouldIgnorePasswordManager ?? (!isAutofillRequested && (inputProps.inputMode === CONST.INPUT_MODE.EMAIL || inputProps.keyboardType === 'email-address'));
     const isMarkdownEnabled = type === 'markdown';
@@ -319,31 +313,7 @@ function BaseTextInput({
         }
     };
 
-    /**
-     * Forces Safari to recalculate text layout when input height changes.
-     * Safari's Shadow DOM doesn't reflow text automatically when container height
-     * changes, causing text to remain stuck on the previous number of lines.
-     * @see https://github.com/Expensify/App/issues/76785
-     */
-    useEffect(() => {
-        if (!input.current || !(isSafari() || isMobileSafari()) || textInputHeight === 0) {
-            return;
-        }
-
-        const {style} = input.current;
-        const original = style.whiteSpace || '';
-
-        style.whiteSpace = 'nowrap';
-        const id = requestAnimationFrame(() => {
-            style.whiteSpace = original;
-        });
-
-        // Prevent whiteSpace from getting stuck on 'nowrap' if component unmounts or re-renders
-        return () => {
-            cancelAnimationFrame(id);
-            style.whiteSpace = original;
-        };
-    }, [textInputHeight]);
+    useSafariTextInputReflow(input, textInputHeight);
 
     const togglePasswordVisibility = useCallback(() => {
         setPasswordHidden((prevPasswordHidden: boolean | undefined) => !prevPasswordHidden);
@@ -352,8 +322,6 @@ function BaseTextInput({
 
     const shouldAddPaddingBottom = isMultiline || (autoGrowHeight && !isAutoGrowHeightMarkdown && textInputHeight > variables.componentSizeLarge);
     const hasLabel = !!label?.length;
-    // A date part way through being entered reads as no date at all, so its digits are clearable without a value
-    const hasContentToClear = !!value || !!inputProps.dateSegmentsConfig?.hasTypedDigits;
     const isReadOnly = inputProps.readOnly ?? inputProps.disabled;
     // Disabling this line for safeness as nullish coalescing works only if the value is undefined or null, and errorText can be an empty string
 
@@ -384,13 +352,6 @@ function BaseTextInput({
 
     const verticalPaddingDiff = StyleUtils.getVerticalPaddingDiffFromStyle(newTextInputContainerStyles);
     const autoGrowVerticalInset = StyleUtils.getAutoGrowHeightInputVerticalInset(newTextInputContainerStyles, isMultiline && hasLabel);
-    const isIconPressable = !!onIconPress && !isReadOnly;
-    const iconContainerStyles = [
-        StyleUtils.getTextInputIconContainerStyles(hasLabel, includeIconPadding, verticalPaddingDiff),
-        !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
-        iconContainerStyle,
-    ];
-
     const inputPaddingLeft = !!prefixCharacter && StyleUtils.getPaddingLeft(prefixCharacterPadding + styles.pl1.paddingLeft);
     const inputPaddingRight = !!suffixCharacter && StyleUtils.getPaddingRight(StyleUtils.getCharacterPadding(suffixCharacter) + styles.pr1.paddingRight);
     // This is workaround for https://github.com/Expensify/App/issues/47939: in case when user is using Chrome on Android we set inputMode to 'search' to disable autocomplete bar above the keyboard.
@@ -491,7 +452,7 @@ function BaseTextInput({
                                     </View>
                                 )}
                                 {!!prefixCharacter && (
-                                    <View style={[styles.textInputPrefixWrapper, prefixContainerStyle]}>
+                                    <View style={[styles.textInputPrefixWrapper, isMultiline && styles.textInputPrefixWrapperMultiline, prefixContainerStyle]}>
                                         <Text
                                             onLayout={(event) => {
                                                 if (event.nativeEvent.layout.width === 0 && event.nativeEvent.layout.height === 0) {
@@ -604,7 +565,7 @@ function BaseTextInput({
                                         </Text>
                                     </View>
                                 )}
-                                {((isFocused && !isReadOnly && shouldShowClearButton) || !shouldHideClearButton) && hasContentToClear && !inputProps.isLoading && (
+                                {((isFocused && !isReadOnly && shouldShowClearButton) || !shouldHideClearButton) && !!value && !inputProps.isLoading && (
                                     <View
                                         onLayout={() => {
                                             if (didScrollToEndRef.current || !input.current) {
@@ -653,33 +614,19 @@ function BaseTextInput({
                                         />
                                     </Checkbox>
                                 )}
-                                {!inputProps.secureTextEntry && !!icon && !isIconPressable && (
-                                    <View style={iconContainerStyles}>
-                                        <Icon
-                                            src={icon}
-                                            fill={theme.icon}
-                                        />
-                                    </View>
-                                )}
-                                {!inputProps.secureTextEntry && !!icon && isIconPressable && (
-                                    <PressableWithoutFeedback
-                                        style={iconContainerStyles}
-                                        role={CONST.ROLE.BUTTON}
-                                        accessibilityLabel={iconAccessibilityLabel ?? accessibilityLabel}
-                                        // The field around it answers a press by focusing the input, which is the opposite of what a
-                                        // button in the field is for, so the press is kept from reaching it.
-                                        onMouseDown={(event) => {
-                                            event.preventDefault();
-                                            event.stopPropagation();
-                                        }}
-                                        onPress={onIconPress}
-                                        sentryLabel={iconSentryLabel}
+                                {!inputProps.secureTextEntry && !!icon && (
+                                    <View
+                                        style={[
+                                            StyleUtils.getTextInputIconContainerStyles(hasLabel, includeIconPadding, verticalPaddingDiff),
+                                            !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
+                                            iconContainerStyle,
+                                        ]}
                                     >
                                         <Icon
                                             src={icon}
                                             fill={theme.icon}
                                         />
-                                    </PressableWithoutFeedback>
+                                    </View>
                                 )}
                             </View>
                         </View>
@@ -691,6 +638,7 @@ function BaseTextInput({
                         isError={!!errorText}
                         message={inputHelpText}
                         shouldRenderMessageAsHTML={!errorText && shouldRenderHintAsHTML}
+                        style={formSpacingStyles.fieldMessage}
                     />
                 )}
             </View>

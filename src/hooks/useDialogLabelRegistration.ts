@@ -9,7 +9,7 @@ import useIsScreenFocused from './useIsScreenFocused';
 
 /** Registers and manages a dialog label in the DialogLabelContext for the lifetime of the calling component. */
 function useDialogLabelRegistration(title: ReactNode) {
-    const {isInsideDialog, containerRef, dialogAriaLabel} = useDialogLabelData();
+    const {isInsideDialog, containerRef, dialogAriaLabel, titleID} = useDialogLabelData();
     const {pushLabel, popLabel, claimInitialFocus} = useDialogLabelActions();
     const screenWrapperStatus = useContext(ScreenWrapperStatusContext);
     const isFocused = useIsScreenFocused();
@@ -27,7 +27,7 @@ function useDialogLabelRegistration(title: ReactNode) {
 
     // Focus after transition (APG). Untitled RHPs never get dialogAriaLabel — do not block forever on it.
     // When a title is registered, still wait so aria-label exists before focus (JAWS named-dialog timing).
-    const isTransitionReady = !!isInsideDialog && !!screenWrapperStatus?.didScreenTransitionEnd && isFocused && (!shouldRegisterLabel || !!dialogAriaLabel);
+    const isTransitionReady = !!isInsideDialog && !!screenWrapperStatus?.didScreenTransitionEnd && isFocused && (!shouldRegisterLabel || !!dialogAriaLabel || !!titleID);
 
     return {
         isTransitionReady,

@@ -77,7 +77,7 @@ function BulkActionBarButton<TValueType>({option, onSubItemSelected}: BulkAction
                 isLoading={option.shouldShowLoadingSpinnerIcon}
                 accessibilityLabel={option.text}
                 accessibilityState={hasSubMenu ? {expanded: isMenuVisible} : undefined}
-                accessibilityHasPopup={hasSubMenu ? CONST.ROLE.MENU : undefined}
+                aria-haspopup={hasSubMenu ? CONST.ROLE.MENU : undefined}
                 sentryLabel={option.sentryLabel}
             >
                 {!!option.icon && (

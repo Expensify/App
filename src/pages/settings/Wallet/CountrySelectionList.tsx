@@ -10,13 +10,12 @@ import useNetwork from '@hooks/useNetwork';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getCountryOptions} from '@libs/CountryUtils';
 import searchOptions from '@libs/searchOptions';
 import type {Option} from '@libs/searchOptions';
 import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
-import StringUtils from '@libs/StringUtils';
 
 import Text from '@src/components/Text';
-import type {TranslationPaths} from '@src/languages/types';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -59,16 +58,7 @@ function CountrySelectionList({isEditing, selectedCountry, countries, onCountryS
         onCountrySelected(country.value);
     };
 
-    const countriesList = countries.map((countryISO) => {
-        const countryName = translate(`allCountries.${countryISO}` as TranslationPaths);
-        return {
-            value: countryISO,
-            keyForList: countryISO,
-            text: countryName,
-            isSelected: selectedCountry === countryISO,
-            searchValue: StringUtils.sanitizeString(`${countryISO}${countryName}`),
-        };
-    });
+    const countriesList = getCountryOptions(countries, selectedCountry, translate);
 
     const orderedCountries = moveInitialSelectionToTop(countriesList, initialSelectedValues);
     const searchResults = searchOptions(debouncedSearchValue, debouncedSearchValue ? countriesList : orderedCountries);

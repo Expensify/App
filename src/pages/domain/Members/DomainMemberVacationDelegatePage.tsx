@@ -82,6 +82,7 @@ function DomainMemberVacationDelegatePage({route}: DomainMemberVacationDelegateP
                     // The member can't be their own delegate. The current user is included by default, and that would override the
                     // member exclusion above when an admin opens their own member page.
                     includeCurrentUser={memberLogin !== currentUserLogin}
+                    vacationerLogin={memberLogin}
                 />
             </ScreenWrapper>
         </DomainNotFoundPageWrapper>

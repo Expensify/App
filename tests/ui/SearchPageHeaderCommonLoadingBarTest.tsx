@@ -20,7 +20,7 @@ jest.mock('@components/Search/SearchContext', () => ({
 }));
 jest.mock('@components/Navigation/TopBar', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text: MockText} = require('react-native');
     return ({shouldShowLoadingBar}: {shouldShowLoadingBar?: boolean}) => <MockText>{shouldShowLoadingBar ? 'Loading bar shown' : 'Loading bar hidden'}</MockText>;
 });

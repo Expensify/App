@@ -148,6 +148,7 @@ function TransactionItemRowWide({
     canEditCategory,
     canEditAmount,
     canEditTag,
+    draftTransactionID,
     bgActiveStyles,
     merchant,
     description,
@@ -387,6 +388,20 @@ function TransactionItemRowWide({
                         />
                     </View>
                 );
+            case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
+                return (
+                    <View
+                        key={column}
+                        style={[columnStyle]}
+                    >
+                        <DateCell
+                            date={transactionItem.exportFailed ?? ''}
+                            showTooltip={shouldShowTooltip}
+                            isLargeScreenWidth
+                            shouldUseLocalTimeZone
+                        />
+                    </View>
+                );
             case CONST.SEARCH.TABLE_COLUMNS.CATEGORY:
                 return (
                     <View
@@ -469,6 +484,7 @@ function TransactionItemRowWide({
                             shouldUseNarrowLayout={false}
                             canEdit={canEditMerchant}
                             onSave={onEditMerchant}
+                            draftTransactionID={draftTransactionID}
                         />
                     </View>
                 );
@@ -494,6 +510,7 @@ function TransactionItemRowWide({
                             isDescription
                             canEdit={canEditDescription}
                             onSave={onEditDescription}
+                            draftTransactionID={draftTransactionID}
                         />
                     </View>
                 );

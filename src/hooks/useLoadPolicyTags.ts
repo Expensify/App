@@ -20,14 +20,19 @@ const POLICY_TAGS_READ: PolicyDataRead = {
     read: openPolicyTagsPage,
 };
 
+type LoadPolicyTagsOptions = {
+    shouldLoadTags?: boolean;
+    pickerSessionKey?: number;
+};
+
 /**
  * Fetches a policy's tags on demand when a tag picker mounts, so a lazy-loaded account does not show only the tag
  * already on the expense. `OpenPolicyTagsPage` is the only tag read available to the client today. Roles that can't
  * read the workspace's tags get them with the report through `OpenReport` instead.
  */
-function useLoadPolicyTags(policyID: string | undefined) {
+function useLoadPolicyTags(policyID: string | undefined, {shouldLoadTags, pickerSessionKey}: LoadPolicyTagsOptions = {}) {
     const [hasTags = false] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`, {selector: hasPolicyTagsSelector});
-    const {isLoading, hasLoaded, hasFailed, retry} = useLoadPolicyData(policyID, POLICY_TAGS_READ);
+    const {isLoading, hasLoaded, hasFailed, retry} = useLoadPolicyData(policyID, POLICY_TAGS_READ, {shouldLoad: shouldLoadTags, pickerSessionKey});
 
     return {
         // A picker shows a skeleton only while there is nothing to render yet, rather than an empty list

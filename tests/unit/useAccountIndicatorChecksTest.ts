@@ -80,7 +80,7 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.USER_WALLET]: {},
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 errors: {error: 'Something went wrong'},
@@ -104,7 +104,7 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.USER_WALLET]: {},
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 accountData: {additionalData: {verifications: {externalApiResponses: {plaidAssets: {needsFixing: true}}}}},
@@ -128,7 +128,7 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.USER_WALLET]: {},
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 accountData: {additionalData: {verifications: {externalApiResponses: {plaidAssets: {needsFixing: false}}}}},
@@ -625,7 +625,7 @@ describe('useAccountIndicatorChecks', () => {
                                 partnerUserID: userID,
                                 validatedDate: new Date().toISOString(),
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '1_otheruser@expensify.com': {
                                 partnerID: 1,
                                 partnerUserID: 'different@expensify.com',
@@ -699,7 +699,7 @@ describe('useAccountIndicatorChecks', () => {
                         [ONYXKEYS.PRIVATE_PERSONAL_DETAILS]: {},
                         [ONYXKEYS.SUBSCRIPTION_RETRY_BILLING_STATUS_SUCCESSFUL]: false,
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 accountData: {state: CONST.BANK_ACCOUNT.STATE.SETUP},
@@ -724,7 +724,7 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.BETAS]: [CONST.BETAS.WISE_REIMBURSEMENTS],
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention -- bank account list keys are numeric bank account IDs
+                            // eslint-disable-next-line hosted/naming-convention -- bank account list keys are numeric bank account IDs
                             12345: {
                                 methodID: 12345,
                                 bankCurrency: CONST.CURRENCY.USD,
@@ -756,7 +756,7 @@ describe('useAccountIndicatorChecks', () => {
                 await Onyx.multiSet(
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention -- bank account list keys are numeric bank account IDs
+                            // eslint-disable-next-line hosted/naming-convention -- bank account list keys are numeric bank account IDs
                             12345: {
                                 methodID: 12345,
                                 bankCurrency: CONST.CURRENCY.USD,
@@ -847,14 +847,14 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.USER_WALLET]: {errors: {error: 'Wallet error'}},
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention -- This fixture key is a numeric bank account ID, so it cannot follow the naming rule.
+                            // eslint-disable-next-line hosted/naming-convention -- This fixture key is a numeric bank account ID, so it cannot follow the naming rule.
                             12345: {
                                 methodID: 12345,
                                 errors: {error: 'Bank account error'},
                             },
                         },
                         [ONYXKEYS.LOGINS]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention -- This fixture key contains an email address, so it cannot follow the naming rule.
+                            // eslint-disable-next-line hosted/naming-convention -- This fixture key contains an email address, so it cannot follow the naming rule.
                             '1_otheruser@expensify.com': {
                                 partnerID: 1,
                                 partnerUserID: 'different@expensify.com',
@@ -896,7 +896,7 @@ describe('useAccountIndicatorChecks', () => {
                                 partnerUserID: userID,
                                 validatedDate: new Date().toISOString(),
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '1_otheruser@expensify.com': {
                                 partnerID: 1,
                                 partnerUserID: 'different@expensify.com',
