@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 
-/* eslint-disable @typescript-eslint/naming-convention -- GitHub release fixtures use the API's snake_case fields. */
+/* eslint-disable hosted/naming-convention -- GitHub release fixtures use the API's snake_case fields. */
 import {afterEach, beforeEach, describe, expect, it, jest} from 'bun:test';
 
 import * as core from '@actions/core';

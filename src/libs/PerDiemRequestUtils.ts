@@ -15,6 +15,7 @@ import type {OptionTree} from './OptionsListUtils';
 
 import DateUtils from './DateUtils';
 import {getAvailablePerDiemRate} from './PolicyPerDiemUtils';
+import {getPerDiemCustomUnit, isPerDiemEnabled} from './PolicyUtils';
 import {isPolicyExpenseChat} from './ReportUtils';
 import tokenizedSearch from './tokenizedSearch';
 
@@ -26,7 +27,8 @@ function getCustomUnitID(report: OnyxEntry<Report>, parentReport: OnyxEntry<Repo
     let category: string | undefined;
 
     if (isPolicyExpenseChat(report) || isPolicyExpenseChat(parentReport)) {
-        const perDiemUnit = Object.values(policy?.customUnits ?? {}).find((unit) => unit.name === CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL);
+        // A workspace keeps its per diem unit after per diem is turned off, and that unit has no rates to pick from.
+        const perDiemUnit = isPerDiemEnabled(policy) ? getPerDiemCustomUnit(policy) : undefined;
         if (perDiemUnit) {
             customUnitID = perDiemUnit.customUnitID;
             category = perDiemUnit.defaultCategory;

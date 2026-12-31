@@ -7,7 +7,6 @@ import type {Report} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
-import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
 import {useEffect, useEffectEvent} from 'react';
 
 import useOnyxState from './useOnyxState';
@@ -26,9 +25,10 @@ type UseSubmitToEmployerAfterRetractParams = {
 function useSubmitToEmployerAfterRetract({report, onRetracted}: UseSubmitToEmployerAfterRetractParams) {
     const isFocused = useIsFocused();
     // More must finish closing before presenting the picker. The Search side panel can stay open.
-    const isReadyForPicker = useOnyxState(
-        (state) => !!report?.reportID && state[ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID] === report.reportID && !willAlertModalBecomeVisibleSelector(state[ONYXKEYS.RAM_ONLY_MODAL]),
-    );
+    const isReadyForPicker = useOnyxState((state) => {
+        const modal = state[ONYXKEYS.RAM_ONLY_MODAL];
+        return !!report?.reportID && state[ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID] === report.reportID && !modal?.willAlertModalBecomeVisible && !modal?.isModalComponentVisible;
+    });
 
     const askForApprover = useEffectEvent(() => {
         clearSubmitToEmployerReportID();

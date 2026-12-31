@@ -14,8 +14,8 @@ import {dismissProductTraining} from '@libs/actions/Welcome';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
-import {isSubmitPolicy} from '@libs/PolicyUtils';
-import {hasViolations as hasViolationsReportUtils, isProcessingReport} from '@libs/ReportUtils';
+import {isArchivedOrPendingDeletePolicy, isSubmitPolicy} from '@libs/PolicyUtils';
+import {hasViolations as hasViolationsReportUtils, isArchivedReport, isProcessingReport} from '@libs/ReportUtils';
 
 import {retractReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -68,11 +68,13 @@ function SelfSubmitExplainer({reportID}: SelfSubmitExplainerProps) {
         (state) =>
             state[ONYXKEYS.NVP_SELF_SUBMIT_EXPLAINER_REPORT_ID] === reportID &&
             !state[ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING]?.[CONST.SELF_SUBMIT_EXPLAINER_TRAINING_MODAL] &&
+            !isArchivedReport(state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]) &&
             !isReportInHomeTodoReview(state[ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW], reportID, backTo),
     );
 
     // The report can have moved on since the submit, for example when it was retracted from another device.
-    const isWaitingOnSubmitter = isSubmitPolicy(policy) && isProcessingReport(report) && report?.ownerAccountID === accountID && report?.managerID === accountID;
+    const isWaitingOnSubmitter =
+        isSubmitPolicy(policy) && !isArchivedOrPendingDeletePolicy(policy) && isProcessingReport(report) && report?.ownerAccountID === accountID && report?.managerID === accountID;
     // Until the server answers, a report that was retracted and then submitted via PDF still looks like the saved self-submit.
     const isSubmitConfirmed = !report?.pendingFields?.nextStep;
     const shouldShowExplainer = isExplainerDue && isWaitingOnSubmitter && isSubmitConfirmed && isFocused && !shouldSuppressPromotionalUI;

@@ -478,6 +478,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
             iouReportTransactions: expenseReportTransactions,
         });
 
@@ -556,7 +557,6 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         parameters,
         mergeAdditionalPayOnyxData({optimisticData, successData, failureData, finallyData: feedbackData.finallyData}, additionalOnyxData),
     );
-    return optimisticHoldReportID;
 }
 
 function determineIouReportID(chatReport: OnyxEntry<OnyxTypes.Report>, expenseReport: OnyxEntry<OnyxTypes.Report>): string | undefined {
@@ -1397,6 +1397,7 @@ function submitReport({
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
             iouReportTransactions: expenseReportTransactions,
         });
 
@@ -1565,6 +1566,15 @@ function assignReportToMe(
                     },
                 },
             },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
+                value: {
+                    [takeControlReportAction.reportActionID]: {
+                        errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.other'),
+                    },
+                },
+            },
         ],
     };
 
@@ -1698,6 +1708,15 @@ function addReportApprover({
                     nextStep: report.nextStep ?? null,
                     pendingFields: {
                         nextStep: null,
+                    },
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
+                value: {
+                    [takeControlReportAction.reportActionID]: {
+                        errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.other'),
                     },
                 },
             },

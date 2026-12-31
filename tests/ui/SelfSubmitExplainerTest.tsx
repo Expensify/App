@@ -178,18 +178,23 @@ describe('SelfSubmitExplainer', () => {
         expect(!!screen.queryByText(TITLE)).toBe(isShown);
     });
 
-    it('closes without counting as seen when the workspace is upgraded', async () => {
+    it.each([
+        {name: 'the workspace is upgraded', update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.TEAM})},
+        {name: 'the workspace is archived', update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {archivedDate: '2026-01-01'})},
+        {name: 'workspace deletion is pending', update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE})},
+        {name: 'the report is archived', update: () => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_ID}`, {private_isArchived: '2026-01-01 00:00:00'})},
+    ])('closes without counting as seen when $name', async ({update}) => {
         // Given the open explainer
         await renderExplainer();
         expect(screen.getByText(TITLE)).toBeTruthy();
 
-        // When the workspace moves to another plan, for example from another device
+        // When the report becomes ineligible on another device
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.TEAM});
+            await update();
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then no option can act on the old plan, and the user can still see the explainer another time
+        // Then no option can act on the report, and the user can still see the explainer another time
         expect(screen.queryByText(TITLE)).toBeNull();
         expect(dismissProductTraining).not.toHaveBeenCalled();
         expect(retractReport).not.toHaveBeenCalled();
@@ -301,9 +306,17 @@ describe('useSubmitToEmployerAfterRetract', () => {
         expect(askForApprover).not.toHaveBeenCalled();
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID)).toBe(REPORT_ID);
 
-        // When More closes
+        // When More starts closing, iOS still has a native modal on screen
         await act(async () => {
-            await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: false});
+            await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: false, isModalComponentVisible: true});
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(askForApprover).not.toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID)).toBe(REPORT_ID);
+
+        // When native dismissal finishes
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: false, isModalComponentVisible: false});
         });
         await waitForBatchedUpdatesWithAct();
 

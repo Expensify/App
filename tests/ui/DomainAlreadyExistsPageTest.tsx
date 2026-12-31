@@ -163,7 +163,7 @@ describe('DomainAlreadyExistsPage', () => {
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
                 accountID: DOMAIN_ACCOUNT_ID,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[CURRENT_USER_ACCOUNT_ID]: 'read'},
             });
         });
