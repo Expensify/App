@@ -60,7 +60,7 @@ import {
     isPayAction,
 } from './ReportActionsUtils';
 import {getReportPrimaryAction, isPrimaryPayAction} from './ReportPrimaryActionUtils';
-import {doesReportContainRequestsFromMultipleUsers} from './ReportTransactions';
+import {doesReportContainRequestsFromMultipleUsers, getReportTransactions} from './ReportTransactions';
 import {
     canAddTransaction,
     canDeleteMoneyRequestReport,
@@ -110,7 +110,6 @@ import {
 import {
     allHavePendingRTERViolation,
     getOriginalTransactionWithSplitInfo,
-    getReimbursable,
     hasOnlyPendingCardTransactions,
     hasOnlyUnsettledExpenses,
     hasReceipt as hasReceiptTransactionUtils,
@@ -209,7 +208,10 @@ function isSplitAction({
         return false;
     }
 
-    if (!getReimbursable(reportTransaction) && isSubmitAndClose(policy) && isInstantSubmitEnabled(policy)) {
+    // Check the workspace settings first, so the report's expenses are only read on Submit & Close workspaces with instant submit.
+    // The rule looks at every expense on the report, not only the one being split.
+    // TODO: https://github.com/Expensify/App/issues/66418
+    if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(getReportTransactions(report.reportID))) {
         return false;
     }
 
@@ -977,6 +979,8 @@ function isReopenAction(report: Report, policy?: Policy): boolean {
 function isMergeAction(
     parentReport: Report,
     reportTransactions: Transaction[],
+    // Every expense on the parent report, which can differ from reportTransactions when one expense is checked from its thread
+    parentReportTransactions: Transaction[],
     rules: OnyxCollection<Rule>,
     parentReportOwnerLogin: string | undefined,
     parentReportManagerLogin: string | undefined,
@@ -1003,7 +1007,7 @@ function isMergeAction(
     }
 
     // Check the workspace settings first, so the loop over the report's expenses only runs on Submit & Close workspaces with instant submit
-    if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(reportTransactions)) {
+    if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(parentReportTransactions)) {
         return false;
     }
 
@@ -1368,7 +1372,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.SPLIT);
     }
 
-    if (reportTransactions?.length === 1 && isMergeAction(report, reportTransactions, policyApprovalRules, submitterLogin, managerLogin, policy)) {
+    if (reportTransactions?.length === 1 && isMergeAction(report, reportTransactions, reportTransactions, policyApprovalRules, submitterLogin, managerLogin, policy)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.MERGE);
     }
 
@@ -1500,6 +1504,7 @@ function getSecondaryTransactionThreadActions({
     parentReportOwnerLogin,
     parentReportManagerLogin,
     parentReportActions,
+    parentReportTransactions,
     reportTransaction,
     reportAction,
     originalTransaction,
@@ -1523,6 +1528,8 @@ function getSecondaryTransactionThreadActions({
     parentReportManagerLogin: string | undefined;
     /** Actions of the parent report, so the delete check can see whether it was forwarded since its last submit */
     parentReportActions: OnyxEntry<ReportActions>;
+    /** Every expense on the parent report, for the Merge check that looks at the whole report */
+    parentReportTransactions: Transaction[];
     reportTransaction: Transaction;
     reportAction: ReportAction | undefined;
     originalTransaction: OnyxEntry<Transaction>;
@@ -1591,7 +1598,7 @@ function getSecondaryTransactionThreadActions({
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.SPLIT);
     }
 
-    if (isMergeAction(parentReport, [reportTransaction], rules, parentReportOwnerLogin, parentReportManagerLogin, policy)) {
+    if (isMergeAction(parentReport, [reportTransaction], parentReportTransactions, rules, parentReportOwnerLogin, parentReportManagerLogin, policy)) {
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MERGE);
     }
 

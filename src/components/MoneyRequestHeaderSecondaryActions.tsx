@@ -419,6 +419,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
             parentReportOwnerLogin: parentOwnerLogin,
             parentReportManagerLogin: parentManagerLogin,
             parentReportActions,
+            parentReportTransactions: iouReportTransactions,
             reportTransaction: transaction,
             reportAction: parentReportAction,
             originalTransaction,
