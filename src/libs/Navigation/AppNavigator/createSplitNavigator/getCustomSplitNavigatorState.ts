@@ -1,17 +1,15 @@
 import {isLiveWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
 import type {CustomStateHookProps} from '@libs/Navigation/PlatformStackNavigation/types';
 
-/** Limits the rendered routes: the last two screens on narrow; on wide the sidebar, the last two central screens and a live pre-mount. */
-function getCustomSplitNavigatorState({state, shouldUseNarrowLayout}: Pick<CustomStateHookProps, 'state' | 'shouldUseNarrowLayout'>) {
+/**
+ * Limits the rendered routes to the sidebar, the last two central screens and a live wide pre-mount.
+ * Narrow layouts keep the covered sidebar mounted too: rebuilding it on the way back delays the screen the user returns to.
+ */
+function getCustomSplitNavigatorState({state}: Pick<CustomStateHookProps, 'state'>) {
     const sidebarScreenRoute = state.routes.at(0);
 
     if (!sidebarScreenRoute) {
         return state;
-    }
-
-    if (shouldUseNarrowLayout) {
-        const routesToRender = state.routes.slice(-2);
-        return {...state, routes: routesToRender, index: routesToRender.length - 1};
     }
 
     const centralScreenRoutes = state.routes.slice(1);

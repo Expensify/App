@@ -1517,9 +1517,7 @@ function useCustomEffects(props: CustomEffectsHookProps) {
     usePreserveNavigatorState(props.state, props.parentRoute);
 }
 
-function useCustomSplitNavigatorState({state}: CustomStateHookProps) {
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
-
+function getCustomSplitNavigatorState({state}: Pick<CustomStateHookProps, 'state'>) {
     const sidebarScreenRoute = state.routes.at(0);
 
     if (!sidebarScreenRoute) {
@@ -1527,13 +1525,13 @@ function useCustomSplitNavigatorState({state}: CustomStateHookProps) {
     }
 
     const centralScreenRoutes = state.routes.slice(1);
-    const routesToRender = shouldUseNarrowLayout ? state.routes.slice(-2) : [sidebarScreenRoute, ...centralScreenRoutes.slice(-2)];
+    const routesToRender = [sidebarScreenRoute, ...centralScreenRoutes.slice(-2)];
 
     return {...state, routes: routesToRender, index: routesToRender.length - 1};
 }
 ```
 
-In `SplitNavigators`, only the last 2 routes are rendered in a similar way, but we have to also ensure that the sidebar is on the wide screen at 0 index in the state of this navigator.
+In `SplitNavigators`, only the sidebar and the last 2 central screens are rendered. On the wide layout the sidebar is always visible. On the narrow layout it stays mounted under the central screens, because rebuilding it when the user goes back would delay the screen they return to.
 
 > [!NOTE]
 > When nested routes are not rendered, their state is lost, and when returning to these screens, it has to be recreated. To do this, the state is saved in the `preservedNavigatorStates` object using the `usePreserveNavigatorState` hook.
