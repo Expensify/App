@@ -8437,6 +8437,20 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
 Per portare queste funzionalità negli altri tuoi spazi di lavoro, esegui l’upgrade per continuare.
 
 Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
+                controlOnlySettings: {
+                    customRoles: 'ruoli membro personalizzati',
+                    advancedApproval: 'flussi di approvazione avanzati',
+                    autoApproval: 'limiti di approvazione automatica',
+                    autoPay: 'limiti di rimborso automatico',
+                    categoryCodes: 'codici Co.Ge. e paghe delle categorie',
+                    categoryLimits: 'limiti e requisiti delle categorie',
+                    tagGLCodes: 'codici contabili GL dei tag',
+                    multiLevelTags: 'etichette multilivello',
+                    customTaxCodes: 'codici fiscali rinominati',
+                    controlConnection: 'connessioni contabili disponibili solo con il piano Control',
+                    reportFields: 'campi del report',
+                    lockedReportTitles: 'titoli di report bloccati',
+                },
             },
         },
         emptyWorkspace: {

@@ -8105,6 +8105,20 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 title: '部分功能需要 Control 方案',
                 description: ({workspaceName, features}: {workspaceName: string; features: string}) =>
                     `${workspaceName} 使用了 ${features}，这些功能需要控制方案。\r\n\r\n若要在其他工作区中使用这些功能，请升级这些工作区以继续。\r\n\r\n控制方案起价为每位活跃成员每月 9 美元。`,
+                controlOnlySettings: {
+                    customRoles: '自定义成员角色',
+                    advancedApproval: '高级审批流程',
+                    autoApproval: '自动审批限额',
+                    autoPay: '自动报销限额',
+                    categoryCodes: '类别总账和薪资代码',
+                    categoryLimits: '类别限额和要求',
+                    tagGLCodes: '标签总账科目代码',
+                    multiLevelTags: '多级标签',
+                    customTaxCodes: '已重命名的税码',
+                    controlConnection: '仅限 Control 方案的会计连接',
+                    reportFields: '报表字段',
+                    lockedReportTitles: '锁定的报表标题',
+                },
             },
         },
         emptyWorkspace: {

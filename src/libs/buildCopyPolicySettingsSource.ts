@@ -1,5 +1,5 @@
 /** Builds source settings without carrying workspace feedback into either copy flow. */
-import type {Policy} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyTagLists} from '@src/types/onyx';
 
 import buildDuplicateSettingSnapshot, {buildDuplicateSettingCollection} from './buildDuplicateSettingSnapshot';
 
@@ -25,4 +25,15 @@ function buildCopyPolicySettingsSource(sourcePolicy: Policy): Policy {
     };
 }
 
+/** Returns the source categories as the copy sends them, without queued deletions. */
+function buildCopyPolicySettingsCategories(categories: PolicyCategories | undefined): PolicyCategories {
+    return buildDuplicateSettingCollection(categories);
+}
+
+/** Returns the source tag lists as the copy sends them, without queued deletions. */
+function buildCopyPolicySettingsTagLists(tagLists: PolicyTagLists | undefined): PolicyTagLists {
+    return Object.fromEntries(Object.entries(buildDuplicateSettingCollection(tagLists)).map(([name, tagList]) => [name, {...tagList, tags: buildDuplicateSettingCollection(tagList.tags)}]));
+}
+
 export default buildCopyPolicySettingsSource;
+export {buildCopyPolicySettingsCategories, buildCopyPolicySettingsTagLists};

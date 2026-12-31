@@ -8517,6 +8517,20 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
 Aby udostępnić te funkcje w innych przestrzeniach roboczych, zaktualizuj je, aby kontynuować.
 
 Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
+                controlOnlySettings: {
+                    customRoles: 'niestandardowe role członków',
+                    advancedApproval: 'zaawansowane procesy akceptacji',
+                    autoApproval: 'limity automatycznej akceptacji',
+                    autoPay: 'limity automatycznego zwrotu kosztów',
+                    categoryCodes: 'konta księgi głównej i kody płacowe kategorii',
+                    categoryLimits: 'limity i wymagania kategorii',
+                    tagGLCodes: 'kody księgi głównej na tagach',
+                    multiLevelTags: 'wielopoziomowe tagi',
+                    customTaxCodes: 'zmienione kody podatkowe',
+                    controlConnection: 'połączenia księgowe tylko w planie Control',
+                    reportFields: 'pola raportu',
+                    lockedReportTitles: 'zablokowane tytuły raportów',
+                },
             },
         },
         emptyWorkspace: {
