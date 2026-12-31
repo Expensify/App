@@ -543,7 +543,7 @@ function computeReportNameBasedOnReportAction({
     }
 
     if (parentReportAction?.actionName && isCategoryModificationAction(parentReportAction.actionName)) {
-        return getWorkspaceCategoryUpdateMessage(translate, parentReportAction, reportPolicy);
+        return getWorkspaceCategoryUpdateMessage(translate, parentReportAction, formatPhoneNumber, reportPolicy);
     }
 
     if (
@@ -740,7 +740,7 @@ function computeReportNameBasedOnReportAction({
 
     if (isActionOfType(parentReportAction, CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE)) {
         return Parser.htmlToText(
-            getAutoPayFeeDisclosureMessage(translate, parentReportAction, getPersonalDetailsByID(getOriginalMessage(parentReportAction)?.accountID, personalDetailsList)),
+            getAutoPayFeeDisclosureMessage(translate, formatPhoneNumber, parentReportAction, getPersonalDetailsByID(getOriginalMessage(parentReportAction)?.accountID, personalDetailsList)),
             {accountIDToName},
         );
     }

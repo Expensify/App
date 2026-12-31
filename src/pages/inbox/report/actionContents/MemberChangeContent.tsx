@@ -23,7 +23,7 @@ type MemberChangeContentProps = {
 };
 
 function MemberChangeContent({action}: MemberChangeContentProps) {
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const memberChangeLogReportActionMessage = isMemberChangeAction(action) ? getOriginalMessage(action) : undefined;
     const [actorDetails] = usePersonalDetail(action.actorAccountID);
@@ -31,7 +31,7 @@ function MemberChangeContent({action}: MemberChangeContentProps) {
     const [memberChangeLogRoomReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${memberChangeLogReportActionMessage?.reportID}`);
     const derivedMemberChangeLogRoomReportName = useReportName(memberChangeLogRoomReport?.reportID);
     const memberChangeLogRoomReportName = getReportName(memberChangeLogRoomReport, derivedMemberChangeLogRoomReportName) || memberChangeLogReportActionMessage?.roomName;
-    const fragment = getMemberChangeMessageFragment(translate, action, actorDetails, targetAccountDetailsList, memberChangeLogRoomReportName);
+    const fragment = getMemberChangeMessageFragment(translate, formatPhoneNumber, action, actorDetails, targetAccountDetailsList, memberChangeLogRoomReportName);
 
     return (
         <View style={[styles.chatItemMessage]}>

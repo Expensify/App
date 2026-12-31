@@ -132,8 +132,8 @@ type ResolverFn = (
 ) => PolicyChangeLogMessageResult;
 
 // Reusable resolvers for action types that share the same handler
-const categoryResolver: ResolverFn = (translate, action, policy, convertToDisplayString, dateFnsLocale, isThreadReportParentAction, personalDetails) =>
-    getWorkspaceCategoryUpdateMessage(translate, action, policy, isThreadReportParentAction, personalDetails);
+const categoryResolver: ResolverFn = (translate, action, policy, convertToDisplayString, dateFnsLocale, isThreadReportParentAction, personalDetails, formatPhoneNumber) =>
+    getWorkspaceCategoryUpdateMessage(translate, action, formatPhoneNumber, policy, isThreadReportParentAction, personalDetails);
 const taxResolver: ResolverFn = (translate, action) => getWorkspaceTaxUpdateMessage(translate, action);
 const tagModificationResolver: ResolverFn = (translate, action) => getCleanedTagName(getWorkspaceTagUpdateMessage(translate, action));
 const copySettingsResolver: ResolverFn = (translate, action) => ({
