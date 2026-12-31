@@ -11,6 +11,7 @@ import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginPr
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 
 import type * as DomainActions from '@libs/actions/Domain';
+import type * as ImportTransactionsActions from '@libs/actions/ImportTransactions';
 import type * as SuggestedFollowupActions from '@libs/actions/Report/SuggestedFollowup';
 import type * as VacationDelegateActions from '@libs/actions/VacationDelegate';
 import Log from '@libs/Log';
@@ -27,6 +28,7 @@ import OnboardingInterestedFeatures from '@pages/OnboardingInterestedFeatures';
 import OnboardingWorkEmail from '@pages/OnboardingWorkEmail';
 import OnboardingWorkspaces from '@pages/OnboardingWorkspaces';
 import VacationDelegateMissingWorkspacesPage from '@pages/settings/Profile/CustomStatus/VacationDelegateMissingWorkspacesPage';
+import TransactionsImportedPage from '@pages/settings/Wallet/TransactionsImportedPage';
 
 import type * as MemberActions from '@userActions/Policy/Member';
 import type * as ReportActions from '@userActions/Report';
@@ -61,6 +63,7 @@ const REPORT_ID = '960';
 /** Stands in for the work behind every button, with what the button asked for */
 const mockWork = jest.fn<unknown, [string]>();
 const mockJoin = jest.fn<void, [string]>();
+const mockShowImportResult = jest.fn<Promise<boolean>, []>();
 
 jest.mock('@userActions/Report', () => ({
     ...jest.requireActual<typeof ReportActions>('@userActions/Report'),
@@ -86,6 +89,12 @@ jest.mock('@userActions/Policy/Member', () => ({
     askToJoinPolicy: (policyID: string) => mockJoin(policyID),
     joinAccessiblePolicy: (policyID: string) => mockJoin(policyID),
 }));
+jest.mock('@libs/actions/ImportTransactions', () => ({
+    ...jest.requireActual<typeof ImportTransactionsActions>('@libs/actions/ImportTransactions'),
+    __esModule: true,
+    default: () => mockWork('import'),
+}));
+jest.mock('@hooks/useImportSpreadsheetConfirmModal', () => () => mockShowImportResult);
 jest.mock('@hooks/useCompleteOnboarding', () => () => ({completeOnboardingFlow: () => mockWork('complete onboarding'), isLoading: false}));
 
 TestHelper.setupGlobalFetchMock();
@@ -212,6 +221,23 @@ const inviteDelegate: SpinnerCase = {
 const inviteToChat: SpinnerCase = {name: 'Invite to chat', screenName: 'Whisper', buttonText: () => translate('actionableMentionWhisperOptions.inviteToChat')};
 const conciergeOption: SpinnerCase = {name: 'Concierge option', screenName: 'Options', buttonText: () => '1 - Travel'};
 const suggestedFollowup: SpinnerCase = {name: 'Suggested follow-up', screenName: 'Followups', buttonText: () => 'How do I submit?'};
+const importTransactions: SpinnerCase = {
+    name: 'Import card transactions',
+    screenName: SCREENS.SETTINGS.WALLET.TRANSACTIONS_IMPORTED,
+    params: {},
+    buttonText: () => translate('common.import'),
+    onyxData: {
+        [ONYXKEYS.IMPORTED_SPREADSHEET]: {
+            data: [
+                ['Date', '2026-12-01'],
+                ['Merchant', 'Shop'],
+                ['Amount', '1.50'],
+            ],
+            columns: {0: CONST.CSV_IMPORT_COLUMNS.DATE, 1: CONST.CSV_IMPORT_COLUMNS.MERCHANT, 2: CONST.CSV_IMPORT_COLUMNS.AMOUNT},
+            containsHeader: true,
+        },
+    },
+};
 const CASES: SpinnerCase[] = [
     inviteToChat,
     conciergeOption,
@@ -223,6 +249,7 @@ const CASES: SpinnerCase[] = [
     accountingContinue,
     moveMembers,
     inviteDelegate,
+    importTransactions,
 ];
 
 /** Opens the page on top of two screens, so closing one too many would be visible */
@@ -285,6 +312,10 @@ const openPage = async ({screenName, params, onyxData, prepare}: SpinnerCase) =>
                         component={MoveUsersBetweenGroupsPage}
                     />
                     <Stack.Screen
+                        name={SCREENS.SETTINGS.WALLET.TRANSACTIONS_IMPORTED}
+                        component={TransactionsImportedPage}
+                    />
+                    <Stack.Screen
                         name={SCREENS.SETTINGS.PROFILE.VACATION_DELEGATE_MISSING_WORKSPACES}
                         component={VacationDelegateMissingWorkspacesPage}
                     />
@@ -328,6 +359,8 @@ describe('Chat, onboarding and settings buttons spinner', () => {
     beforeEach(async () => {
         mockWork.mockReset();
         mockJoin.mockReset();
+        mockShowImportResult.mockReset();
+        mockShowImportResult.mockResolvedValue(false);
         // The routes the pages go to live in navigators this small stack doesn't have
         goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => navigationRef.goBack());
         dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
@@ -379,7 +412,10 @@ describe('Chat, onboarding and settings buttons spinner', () => {
             await restartTimers();
             expect(mockWork).toHaveBeenCalledTimes(1);
         });
+    });
 
+    // The import is left out, because its request reports a failure in its result and never throws
+    describe.each(CASES.filter((spinnerCase) => spinnerCase !== importTransactions))('$name', (spinnerCase) => {
         it('clears the spinner when the work throws', async () => {
             // Given work that throws
             const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
@@ -554,6 +590,53 @@ describe('Chat, onboarding and settings buttons spinner', () => {
         expect(navigateSpy.mock.calls.at(0)?.at(0)).toBe(getRoute());
         await restartTimers();
         expect(mockWork).not.toHaveBeenCalled();
+    });
+
+    it('Import card transactions shows the error without a spinner when a column is missing', async () => {
+        // Given a file without a column for the amount
+        await openPage({
+            ...importTransactions,
+            onyxData: {
+                [ONYXKEYS.IMPORTED_SPREADSHEET]: {
+                    data: [
+                        ['Date', '2026-12-01'],
+                        ['Merchant', 'Shop'],
+                    ],
+                    columns: {0: CONST.CSV_IMPORT_COLUMNS.DATE, 1: CONST.CSV_IMPORT_COLUMNS.MERCHANT},
+                    containsHeader: true,
+                },
+            },
+        });
+
+        // When the user presses Import, with the timers stopped so that a spinner would stay
+        stopTimers();
+        pressButton(importTransactions);
+        await flushPromises();
+
+        // Then only the error shows, because there is nothing to import yet
+        expect(isSpinning()).toBe(false);
+        await restartTimers();
+        expect(screen.getByText(translate('spreadsheet.fieldNotMapped', translate('iou.amount')))).toBeOnTheScreen();
+        expect(mockWork).not.toHaveBeenCalled();
+    });
+
+    it('Import card transactions keeps the spinner until the result is shown', async () => {
+        // Given an import that waits for the server
+        const {promise, resolve} = Promise.withResolvers<void>();
+        mockWork.mockReturnValue(promise);
+        await openPage(importTransactions);
+
+        // When the user presses Import
+        pressButton(importTransactions);
+        await waitFor(() => expect(mockWork).toHaveBeenCalledTimes(1));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the spinner stays while the server works, and is gone after the result, so that a refused file can be sent again
+        expect(isSpinning()).toBe(true);
+        expect(mockShowImportResult).not.toHaveBeenCalled();
+        await act(async () => resolve());
+        await waitFor(() => expect(mockShowImportResult).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(isSpinning()).toBe(false));
     });
 
     it('Continue on Accounting shows the error without a spinner when nothing is selected', async () => {
