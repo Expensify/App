@@ -1,4 +1,4 @@
-import {AUTHENTICATION_COMMAND} from '@libs/API/types';
+import {AUTHENTICATION_COMMAND, SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import * as Environment from '@libs/Environment/Environment';
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
@@ -52,7 +52,7 @@ Onyx.connectWithoutView({
  * Does this command require an authToken?
  */
 function isAuthTokenRequired(command: string): boolean {
-    return !['Log', AUTHENTICATION_COMMAND, 'BeginSignIn', 'SetPassword'].includes(command);
+    return !['Log', AUTHENTICATION_COMMAND, 'BeginSignIn', 'SetPassword', SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SAML_CODE].includes(command);
 }
 
 /**
@@ -65,7 +65,7 @@ function getBaseRequestParameters(email?: unknown) {
         // This application does not save its authToken in cookies like the classic Expensify app.
         // Setting api_setCookie to false will ensure that the Expensify API doesn't set any cookies
         // and prevents interfering with the cookie authToken that Expensify classic uses.
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         api_setCookie: false,
         // Include current user's email in every request and the server logs
         email: email ?? getCurrentUserEmail(),

@@ -2,9 +2,9 @@ import {renderHook} from '@testing-library/react-native';
 
 import useSearchKeyParam from '@components/Search/hooks/useSearchKeyParam';
 
-import {savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {getSuggestedSearches, omitFlatNavOnlySuggestedSearches} from '@libs/SearchUIUtils';
+import {getSuggestedSearches, omitSuggestedSearches} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -105,7 +105,7 @@ function renderSearchKeyParam(
     mockSearchScreenFocused({searchKey});
     mockCanSendInvoice = canSendInvoice;
     // Without the beta the provider hands the hook the suggested searches without the flatNav only ones
-    const getAvailableSuggestedSearches = () => (isFlatNavBetaEnabled ? getSuggestedSearches() : omitFlatNavOnlySuggestedSearches(getSuggestedSearches()));
+    const getAvailableSuggestedSearches = () => (isFlatNavBetaEnabled ? getSuggestedSearches() : omitSuggestedSearches(getSuggestedSearches(), FLAT_NAV_ONLY_SEARCH_KEYS));
     return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), getAvailableSuggestedSearches()), {initialProps: query});
 }
 
@@ -205,6 +205,90 @@ describe('useSearchKeyParam', () => {
             const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} merchant:Amazon`);
 
             expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
+        it('resolves reports from the user to My reports and reports from anyone else to Reports', () => {
+            // Given a user with the flatNav beta, who has the My reports search
+            const suggestedSearches = getSuggestedSearches(42);
+            mockSearchScreenFocused();
+
+            // When the current search lists reports from the user, then reports from someone else
+            const {result, rerender} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
+            });
+            const keyForUser = result.current.currentSearchKey;
+            const defaultQueryHashForUser = result.current.currentDefaultSearchQueryJSON?.hash;
+            rerender(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:7`);
+
+            // Then only the user's own reports carry the My reports name, since the similar-search hash ignores the submitter
+            expect(keyForUser).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(defaultQueryHashForUser).toBe(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS].hash);
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
+        it('resolves reports from the user to My reports when the last Reports query has a submitter filter', () => {
+            // Given a user with the flatNav beta who last filtered Reports by another submitter, which makes the last Reports query similar to any query with a from: filter
+            mockOnyx({[ONYXKEYS.SEARCH_FILTERS]: {[CONST.SEARCH.SEARCH_KEYS.REPORTS]: mockSearchFilter(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:7`)}});
+            const suggestedSearches = getSuggestedSearches(42);
+            mockSearchScreenFocused();
+
+            // When the current search lists reports from the user, then reports from a third submitter
+            const {result, rerender} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
+            });
+            const keyForUser = result.current.currentSearchKey;
+            rerender(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:9`);
+
+            // Then the user's own reports are My reports, because it is matched ahead of Reports, and the other submitter's reports stay Reports
+            expect(keyForUser).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
+        it('resolves reports from the user to Reports without the flatNav beta', () => {
+            // Given a user without the flatNav beta, whom the provider hands no My reports search
+            const suggestedSearches = omitSuggestedSearches(getSuggestedSearches(42), FLAT_NAV_ONLY_SEARCH_KEYS);
+            mockSearchScreenFocused();
+
+            // When the current search lists reports from the user
+            const {result} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
+            });
+
+            // Then it is a filtered Reports search, so the Reports tab stays selected and the query differs from its default and can be saved
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+            expect(result.current.currentDefaultSearchQueryJSON?.hash).toBe(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]?.hash);
+        });
+
+        it('replaces a My reports key in the route without the flatNav beta', () => {
+            // Given a link to My reports opened by a user without the flatNav beta, whom the provider hands no My reports search
+            const suggestedSearches = omitSuggestedSearches(getSuggestedSearches(42), FLAT_NAV_ONLY_SEARCH_KEYS);
+            mockSearchScreenFocused({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+
+            // When the hook resolves the key of the search
+            const {result} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
+            });
+
+            // Then the key of a search the user doesn't have is dropped for Reports, in the hook and in the route
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+            expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
+        it('keeps a My reports key in the route while the user has the search', () => {
+            // Given a link to My reports, with the search handed in by the provider, as it is while the betas load and after they enable flatNav
+            const suggestedSearches = getSuggestedSearches(42);
+            mockSearchScreenFocused({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+
+            // When the hook resolves the key of the search
+            const {result} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} from:42`,
+            });
+
+            // Then the search stays My reports and Reports is never written to the route, because Reports is valid for any
+            // expense report query and would stay there for good
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+            expect(mockSetParams).not.toHaveBeenCalledWith({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS});
         });
 
         it('is undefined when the type has no generic key and nothing matches', () => {
@@ -643,13 +727,13 @@ describe('useSearchKeyParam', () => {
             {
                 isMyExpensesAvailable = true,
                 searchKey,
-                shouldResolveMyExpensesFromQuery,
-            }: {isMyExpensesAvailable?: boolean; searchKey?: string; shouldResolveMyExpensesFromQuery?: boolean} = {},
+                shouldResolveOwnSearchesFromQuery,
+            }: {isMyExpensesAvailable?: boolean; searchKey?: string; shouldResolveOwnSearchesFromQuery?: boolean} = {},
         ) {
             const allSuggestedSearches = getSuggestedSearches(ACCOUNT_ID);
-            const suggestedSearches = isMyExpensesAvailable ? allSuggestedSearches : omitFlatNavOnlySuggestedSearches(allSuggestedSearches);
+            const suggestedSearches = isMyExpensesAvailable ? allSuggestedSearches : omitSuggestedSearches(allSuggestedSearches, FLAT_NAV_ONLY_SEARCH_KEYS);
             mockSearchScreenFocused({searchKey});
-            return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches, {shouldResolveMyExpensesFromQuery}), {initialProps: query});
+            return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches, {shouldResolveOwnSearchesFromQuery}), {initialProps: query});
         }
 
         it('resolves the query of the user to My expenses when the user has it', () => {
@@ -755,17 +839,29 @@ describe('useSearchKeyParam', () => {
         it('does not resolve the query of the user to My expenses when the caller does not trust the role', () => {
             // Given My expenses is still offered, but the role of the user may be stale, so the caller turns the derivation off
             // When the user's own expenses query is opened without a search key
-            const {result} = renderWithSuggestedSearches(myExpensesQuery, {shouldResolveMyExpensesFromQuery: false});
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {shouldResolveOwnSearchesFromQuery: false});
 
             // Then it is plain Expenses, so a user who may not have My expenses gets no route param, stored query or tab for it
             expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
             expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
         });
 
+        it('does not resolve the query of the user to My reports when the caller does not trust the role', () => {
+            // Given My reports is still offered, but the role of the user may be stale, so the caller turns the derivation off
+            const myReportsQuery = getSuggestedSearches(ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS].searchQuery;
+
+            // When the user's own reports query is opened without a search key
+            const {result} = renderWithSuggestedSearches(myReportsQuery, {shouldResolveOwnSearchesFromQuery: false});
+
+            // Then it is plain Reports, as My reports is offered to the same users as My expenses and has the same risk of a stale role
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+            expect(getRouteSearchKey()).toBe(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+        });
+
         it('keeps an existing My expenses search key when the caller does not trust the role', () => {
             // Given a My expenses link opened while the role may be stale, so the caller turns the derivation off
             // When the link arrives with its search key
-            const {result} = renderWithSuggestedSearches(myExpensesQuery, {searchKey: MY_EXPENSES_KEY, shouldResolveMyExpensesFromQuery: false});
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {searchKey: MY_EXPENSES_KEY, shouldResolveOwnSearchesFromQuery: false});
 
             // Then the key stays, because it is still offered and replacing it with Expenses would never be taken back
             expect(result.current.currentSearchKey).toBe(MY_EXPENSES_KEY);
@@ -775,7 +871,7 @@ describe('useSearchKeyParam', () => {
 
         it('does not return My expenses from getSearchKeyForQuery when the caller does not trust the role', () => {
             // Given My expenses is still offered, but the derivation is turned off
-            const {result} = renderWithSuggestedSearches(otherPersonQuery, {shouldResolveMyExpensesFromQuery: false});
+            const {result} = renderWithSuggestedSearches(otherPersonQuery, {shouldResolveOwnSearchesFromQuery: false});
 
             // When the key of the user's own expenses query is asked for
             const searchKey = result.current.getSearchKeyForQuery(buildSearchQueryJSON(myExpensesQuery));
@@ -789,7 +885,7 @@ describe('useSearchKeyParam', () => {
             mockOnyx({[ONYXKEYS.SAVED_SEARCHES]: {[SAVED_SEARCH_ID]: {query: myExpensesQuery, name: 'My expenses'}}});
 
             // When its query is opened without a search key
-            const {result} = renderWithSuggestedSearches(myExpensesQuery, {shouldResolveMyExpensesFromQuery: false});
+            const {result} = renderWithSuggestedSearches(myExpensesQuery, {shouldResolveOwnSearchesFromQuery: false});
 
             // Then the saved search is the one that is active, as for a user without My expenses
             expect(result.current.currentSearchKey).toBe(savedSearchIDToSearchKey(SAVED_SEARCH_ID));

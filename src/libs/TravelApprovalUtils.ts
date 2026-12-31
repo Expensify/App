@@ -32,7 +32,9 @@ function getBookingDeadlineDate(booking: BookingApproval | undefined): Date | un
         return undefined;
     }
 
-    const deadline = fromZonedTime(booking.deadline.iso8601, booking.deadline.zoneId);
+    // Spotnana can send the time with its UTC offset (e.g. a trailing Z), which fromZonedTime ignores and would shift by the device's offset
+    const hasOffset = /(Z|[+-]\d{2}:?\d{2})$/i.test(booking.deadline.iso8601);
+    const deadline = hasOffset ? new Date(booking.deadline.iso8601) : fromZonedTime(booking.deadline.iso8601, booking.deadline.zoneId);
     return Number.isNaN(deadline.getTime()) ? undefined : deadline;
 }
 
@@ -47,14 +49,23 @@ function isAwaitingDecision(booking: BookingApproval | undefined, now: Date): bo
     return booking?.status === CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING && !isBookingDeadlinePassed(booking, now);
 }
 
-/** Whether the user can approve or reject the booking: it's outstanding, its deadline hasn't passed and they're one of its approvers */
-function canApproveBooking(tripData: TripRoomData, pnrID: string, accountID: number | undefined, now: Date = new Date()): boolean {
-    const booking = tripData?.bookingApprovalState?.[pnrID];
+/** Whether the user can approve or reject this booking: it's outstanding, its deadline hasn't passed and they're one of its approvers */
+function canDecideBooking(booking: BookingApproval | undefined, accountID: number | undefined, now: Date = new Date()): boolean {
     if (!accountID || !isAwaitingDecision(booking, now)) {
         return false;
     }
 
     return !!booking.approverAccountIDs?.includes(accountID);
+}
+
+/** Whether the user can approve or reject the trip's booking with this pnrID */
+function canApproveBooking(tripData: TripRoomData, pnrID: string, accountID: number | undefined, now: Date = new Date()): boolean {
+    return canDecideBooking(tripData?.bookingApprovalState?.[pnrID], accountID, now);
+}
+
+/** The bookings the user can approve or reject right now, which are exactly what Approve all sends */
+function getApprovableBookingIDs(tripData: TripRoomData, accountID: number | undefined, now: Date = new Date()): string[] {
+    return Object.keys(tripData?.bookingApprovalState ?? {}).filter((pnrID) => canApproveBooking(tripData, pnrID, accountID, now));
 }
 
 /** Whether the user can approve or reject at least one booking in the trip */
@@ -95,6 +106,11 @@ function getTripStatusFromBookings(tripData: TripRoomData, now: Date = new Date(
     return hasEnded ? CONST.SEARCH.TRIP_STATUS.DONE : CONST.SEARCH.TRIP_STATUS.UPCOMING;
 }
 
+/** Whether any booking in the trip still waits for a decision, so deadline lines need to count down */
+function hasOutstandingBooking(tripData: TripRoomData): boolean {
+    return Object.values(tripData?.bookingApprovalState ?? {}).some((booking) => booking.status === CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+}
+
 /** The outstanding booking whose deadline comes first, which is the one trip-level places show */
 function getEarliestOutstandingBooking(tripData: TripRoomData, now: Date = new Date()): BookingApproval | undefined {
     let earliestBooking: BookingApproval | undefined;
@@ -116,13 +132,21 @@ function getEarliestOutstandingBooking(tripData: TripRoomData, now: Date = new D
 }
 
 /** The approver Spend shows for a trip: who its next outstanding booking waits on, else who decided, else who was asked */
-function getTripApproverAccountID(tripData: TripRoomData, now: Date = new Date()): number | undefined {
-    const earliestOutstandingApproverAccountID = getEarliestOutstandingBooking(tripData, now)?.approverAccountIDs?.at(0);
-    if (earliestOutstandingApproverAccountID) {
-        return earliestOutstandingApproverAccountID;
+function getTripApproverAccountID(tripData: TripRoomData, currentAccountID: number | undefined, now: Date = new Date()): number | undefined {
+    // A booking can wait on several approvers, so show the user when one waits on them, the same check that gives them Review
+    if (currentAccountID && canApproveAnyBooking(tripData, currentAccountID, now)) {
+        return currentAccountID;
     }
 
     const bookings = Object.values(tripData?.bookingApprovalState ?? {});
+
+    // A booking without a deadline still waits on its approver, so it comes before the ones already decided
+    const outstandingBooking = getEarliestOutstandingBooking(tripData, now) ?? bookings.find((booking) => isAwaitingDecision(booking, now));
+    const outstandingApproverAccountID = outstandingBooking?.approverAccountIDs?.at(0);
+    if (outstandingApproverAccountID) {
+        return outstandingApproverAccountID;
+    }
+
     return bookings.find((booking) => !!booking.decidedByAccountID)?.decidedByAccountID ?? bookings.find((booking) => !!booking.approverAccountIDs?.length)?.approverAccountIDs?.at(0);
 }
 
@@ -190,12 +214,17 @@ function getBookingStatusBadge(translate: LocalizedTranslate, badgeColors: Theme
 export {
     canApproveAnyBooking,
     canApproveBooking,
+    canDecideBooking,
+    getApprovableBookingIDs,
     getBookingDeadlineDate,
+    getBookingDeadlineText,
     getBookingStatusBadge,
     getEarliestOutstandingBooking,
     getTripApproverAccountID,
     getTripDeadlineText,
     getTripRoomIDsWaitingOnApprover,
     getTripStatusFromBookings,
+    hasOutstandingBooking,
+    isBookingDeadlinePassed,
 };
 export type {TripRoomData};

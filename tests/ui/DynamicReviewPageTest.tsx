@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
@@ -8,7 +8,11 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useNetwork from '@hooks/useNetwork';
 
-import {getDuplicateTransactionDetails} from '@libs/actions/Transaction';
+import {openReport} from '@libs/actions/Report';
+import {dismissDuplicateTransactionViolation, getDuplicateTransactionDetails} from '@libs/actions/Transaction';
+import {CAROUSEL_SOURCE, getActiveTransactionIDs, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import Log from '@libs/Log';
+import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
@@ -16,19 +20,23 @@ import DynamicReviewPage from '@pages/TransactionDuplicate/DynamicReviewPage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Report, Transaction} from '@src/types/onyx';
 
 import type {PressableProps, ViewProps} from 'react-native';
 
-import {NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer, StackActions} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomTransaction from '../utils/collections/transaction';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+const NEXT_SCREEN = 'nextScreen';
 const ACCOUNT_ID = 1;
 const THREAD_REPORT_ID = 'threadOfDraftExpense';
 const DRAFT_REPORT_ID = 'draftReport';
@@ -45,22 +53,29 @@ const PAID_REPORT_STATE = {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum:
 jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 
-// The page's loading state is driven from Onyx below, so the request itself isn't sent
+// The page's loading state is driven from Onyx below, so the requests themselves aren't sent
 jest.mock('@libs/actions/Transaction', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Transaction'),
     getDuplicateTransactionDetails: jest.fn(),
+    dismissDuplicateTransactionViolation: jest.fn(),
 }));
 
 type MockDuplicateTransactionsListProps = {
     transactions: Transaction[];
     selectedTransactionID?: string;
     onSelectTransaction: (transactionID: string) => void;
+    onPreviewPressed: (reportID: string, transactionID: string | undefined) => Promise<void>;
 };
 
-// The tests only check which row is selected and which buttons show, so each row is a plain pressable
+jest.mock('@libs/actions/Report', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Report'),
+    openReport: jest.fn(),
+}));
+
+// The tests only check which row is selected or opened and which buttons show, so each row is a plain pressable that opens the expense on a long press
 jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
     const RN = jest.requireActual<{View: React.ComponentType<ViewProps>; Pressable: React.ComponentType<PressableProps>}>('react-native');
-    return ({transactions, selectedTransactionID, onSelectTransaction}: MockDuplicateTransactionsListProps) => (
+    return ({transactions, selectedTransactionID, onSelectTransaction, onPreviewPressed}: MockDuplicateTransactionsListProps) => (
         <RN.View testID="duplicate-transactions-list">
             {transactions.map((transaction) => (
                 <RN.Pressable
@@ -68,6 +83,7 @@ jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
                     testID={`duplicate-row-${transaction.transactionID}`}
                     accessibilityState={{selected: transaction.transactionID === selectedTransactionID}}
                     onPress={() => onSelectTransaction(transaction.transactionID)}
+                    onLongPress={() => onPreviewPressed('threadOfPressedExpense', transaction.transactionID)}
                 />
             ))}
         </RN.View>
@@ -75,6 +91,10 @@ jest.mock('@pages/TransactionDuplicate/DuplicateTransactionsList', () => {
 });
 
 const Stack = createPlatformStackNavigator<Record<string, {reportID: string}>>();
+
+function EmptyScreen() {
+    return null;
+}
 
 TestHelper.setupGlobalFetchMock();
 
@@ -120,6 +140,14 @@ const renderPage = async () => {
                             component={DynamicReviewPage}
                             initialParams={{reportID: THREAD_REPORT_ID}}
                         />
+                        <Stack.Screen
+                            name={NEXT_SCREEN}
+                            component={() => null}
+                        />
+                        <Stack.Screen
+                            name={SCREENS.RIGHT_MODAL.SEARCH_REPORT}
+                            component={EmptyScreen}
+                        />
                     </Stack.Navigator>
                 </NavigationContainer>
             </CurrentUserPersonalDetailsContext.Provider>
@@ -159,9 +187,14 @@ describe('Reviewing duplicates that load late', () => {
         Onyx.init({keys: ONYXKEYS});
     });
 
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
     beforeEach(async () => {
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
         jest.mocked(getDuplicateTransactionDetails).mockClear();
+        jest.mocked(openReport).mockClear();
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
@@ -374,5 +407,248 @@ describe('Reviewing duplicates that load late', () => {
         // Then Keep selected is disabled and the page says to keep the card expense, since keeping the cash one would delete the card expense
         expect(screen.getByText(keepSelectedLabel())).toBeDisabled();
         expect(screen.getByText(keepCardMessage())).toBeOnTheScreen();
+    });
+
+    it('opens the thread when only a stub without a parent report is in Onyx', async () => {
+        // Given the thread is only a stub, as when an admin opens the review without having opened the expense
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the review opens
+        await renderPage();
+
+        // Then the thread is fetched, so its parent report and expense can load
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: THREAD_REPORT_ID}));
+    });
+
+    it('does not show the not found view while only the thread stub is in Onyx', async () => {
+        // Given the thread is only a stub, so its parent report and expense are not known yet
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`, {reportID: THREAD_REPORT_ID});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the review opens and the fetch of the thread is still pending
+        await renderPage();
+
+        // Then the page waits for the fetch and does not tell the admin that the page is not here
+        expect(screen.queryByTestId('FullPageNotFoundView')).not.toBeOnTheScreen();
+    });
+
+    it('does not open the thread when it is already loaded with its parent report', async () => {
+        // Given the thread is loaded with its parent report (the default setup)
+
+        // When the review opens
+        await renderPage();
+
+        // Then no extra fetch is sent
+        expect(openReport).not.toHaveBeenCalled();
+    });
+
+    describe('the spinner on the footer buttons', () => {
+        beforeEach(async () => {
+            jest.mocked(dismissDuplicateTransactionViolation).mockReset();
+            await loadDuplicatePair({draftExpense: {}, otherExpense: {merchant: 'Sushi'}});
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('shows on Keep all before the duplicates are kept, and clears afterwards', async () => {
+            // Given a review of two duplicates
+            const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            await renderPage();
+
+            // When the user presses Keep all
+            fireEvent.press(screen.getByText(keepAllLabel()));
+
+            // Then the spinner is up before the heavy update starts, because once it starts nothing new can be drawn
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+            expect(dismissDuplicateTransactionViolation).not.toHaveBeenCalled();
+
+            // And it clears once both are kept, so it can't stay on a page that is still open
+            await waitForBatchedUpdatesWithAct();
+            expect(dismissDuplicateTransactionViolation).toHaveBeenCalledTimes(1);
+            expect(goBackSpy).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+        });
+
+        it('clears on Keep all when keeping the duplicates throws, so it can be pressed again', async () => {
+            // Given an update that throws the first time
+            const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+            jest.mocked(dismissDuplicateTransactionViolation).mockImplementationOnce(() => {
+                throw new Error('update failed');
+            });
+            await renderPage();
+
+            // When the user presses Keep all
+            fireEvent.press(screen.getByText(keepAllLabel()));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the failure is logged, the page stays open and the spinner is gone
+            expect(alertSpy).toHaveBeenCalledTimes(1);
+            expect(goBackSpy).not.toHaveBeenCalled();
+            await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+
+            // And a second press goes through, because a stuck button would leave the user with no way to finish
+            fireEvent.press(screen.getByText(keepAllLabel()));
+            await waitForBatchedUpdatesWithAct();
+            expect(dismissDuplicateTransactionViolation).toHaveBeenCalledTimes(2);
+        });
+
+        it('goes back only once when the user goes back right after pressing Keep all, and shows no spinner on the next visit', async () => {
+            // Given a review that was opened on top of a report
+            await renderPage();
+            const openReview = () => navigationRef.dispatch(StackActions.push(SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW, {reportID: THREAD_REPORT_ID}));
+            act(() => {
+                navigationRef.dispatch(StackActions.push(NEXT_SCREEN));
+                openReview();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Keep all and goes back before the update has started
+            fireEvent.press(screen.getByText(keepAllLabel()));
+            act(() => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the duplicates the user chose to keep are still kept, once, and the report stays open instead of closing as well
+            expect(dismissDuplicateTransactionViolation).toHaveBeenCalledTimes(1);
+            expect(navigationRef.getCurrentRoute()?.name).toBe(NEXT_SCREEN);
+
+            // And the button is ready when the review opens again, because a leftover spinner would block it
+            act(openReview);
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(keepAllLabel())).toBeEnabled();
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+        });
+
+        it.each([
+            {first: 'Keep selected', firstLabel: keepSelectedLabel, second: 'Keep all', secondLabel: keepAllLabel, keptAllTimes: 0, openedTimes: 1},
+            {first: 'Keep all', firstLabel: keepAllLabel, second: 'Keep selected', secondLabel: keepSelectedLabel, keptAllTimes: 1, openedTimes: 0},
+        ])('ignores $second when it is pressed together with $first', async ({firstLabel, secondLabel, keptAllTimes, openedTimes}) => {
+            // Given a review of two duplicates
+            jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
+            await renderPage();
+
+            // When both presses arrive before the first one has rendered, so the second button is not disabled yet
+            // eslint-disable-next-line testing-library/no-unnecessary-act -- a shared act keeps React from rendering between the two presses
+            act(() => {
+                fireEvent.press(screen.getByText(firstLabel()));
+                fireEvent.press(screen.getByText(secondLabel()));
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only the first choice counts, because keeping all removes the duplicates that keeping the selected one would review
+            expect(dismissDuplicateTransactionViolation).toHaveBeenCalledTimes(keptAllTimes);
+            expect(navigateSpy).toHaveBeenCalledTimes(openedTimes);
+        });
+
+        it('clears on Keep selected when opening the next step throws, so both buttons can be pressed again', async () => {
+            // Given a next step that fails to open the first time
+            const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
+            navigateSpy.mockImplementationOnce(() => {
+                throw new Error('navigation failed');
+            });
+            await renderPage();
+
+            // When the user presses Keep selected
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the failure is logged, the spinner is gone and Keep all is not left disabled
+            expect(alertSpy).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull());
+            expect(screen.getByText(keepAllLabel())).toBeEnabled();
+
+            // And a second press opens the next step
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+            await waitForBatchedUpdatesWithAct();
+            expect(navigateSpy).toHaveBeenCalledTimes(2);
+        });
+
+        it('does not open the next step when the user goes back right after pressing Keep selected', async () => {
+            // Given a review that was opened on top of another screen
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
+            await renderPage();
+            act(() => navigationRef.dispatch(StackActions.push(SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW, {reportID: THREAD_REPORT_ID})));
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Keep selected and goes back before the next step has started to open
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+            act(() => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the next step stays closed, because it would open on top of the screen the user went back to
+            expect(navigateSpy).not.toHaveBeenCalled();
+        });
+
+        it('shows on Keep selected before the next step opens, and is gone when the user comes back', async () => {
+            // Given a review of two duplicates whose merchants differ, so Keep selected opens another step
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(NEXT_SCREEN)));
+            await renderPage();
+
+            // When the user presses Keep selected
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+
+            // Then the spinner is up before the next step starts to open
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).not.toBeNull();
+            expect(navigateSpy).not.toHaveBeenCalled();
+
+            // When the next step has opened and the user goes back
+            await waitForBatchedUpdatesWithAct();
+            expect(navigateSpy).toHaveBeenCalledTimes(1);
+            expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_REVIEW_MERCHANT.getRoute(THREAD_REPORT_ID)));
+            await act(async () => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the spinner is gone and the button works again, because the user may have come back to keep the other one
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+            fireEvent.press(screen.getByText(keepSelectedLabel()));
+            await waitForBatchedUpdatesWithAct();
+            expect(navigateSpy).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    it('hands the previous expense list back after an expense opened from the review is closed', async () => {
+        // Given an expense opened from Home "Recently added", so the arrows step through that list
+        const transaction = createRandomTransaction(1);
+        const homeCarousel = {
+            ids: [transaction.transactionID, DRAFT_TRANSACTION_ID],
+            source: CAROUSEL_SOURCE.homeRecentlyAdded,
+            snapshotHash: 123,
+            descriptors: {[transaction.transactionID]: {reportID: 'reportOfRecentExpense', transaction}},
+        };
+        const {ids, ...options} = homeCarousel;
+        await setActiveTransactionIDs(ids, options);
+        jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue('');
+        jest.spyOn(Navigation, 'navigate').mockImplementation(() => navigationRef.dispatch(StackActions.push(SCREENS.RIGHT_MODAL.SEARCH_REPORT)));
+        await finishLoadingOtherDuplicate(OPEN_REPORT_STATE);
+        await renderPage();
+
+        // When a duplicate is opened from the review
+        fireEvent(screen.getByTestId(`duplicate-row-${OTHER_TRANSACTION_ID}`), 'longPress');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the arrows step through the duplicates, because that is the list the user is looking at
+        expect(getActiveTransactionIDs()).toEqual({
+            ids: [DRAFT_TRANSACTION_ID, OTHER_TRANSACTION_ID],
+            source: CAROUSEL_SOURCE.duplicateReview(DRAFT_TRANSACTION_ID),
+            snapshotHash: null,
+            descriptors: null,
+        });
+
+        // When the user goes back to the review
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the whole Home list is active again, so the first expense gets its arrows back and Home can still refresh or release the list
+        expect(getActiveTransactionIDs()).toEqual(homeCarousel);
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(ids);
     });
 });

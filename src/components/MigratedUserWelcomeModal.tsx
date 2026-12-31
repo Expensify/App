@@ -81,7 +81,6 @@ function MigratedUserWelcomeModal() {
         >
             <FeatureTraining
                 onConfirm={handleClose}
-                onClose={handleClose}
                 shouldUseScrollView
             >
                 {isReduceMotionEnabled ? (

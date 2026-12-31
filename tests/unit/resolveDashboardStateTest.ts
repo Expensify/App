@@ -2,7 +2,9 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
-import {getDashboardState, INSIGHTS_DASHBOARD_STATE} from '@pages/Insights/resolveDashboardState';
+import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
+import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+import {getDashboardState, INSIGHTS_DASHBOARD_STATE, shouldShowAIRow} from '@pages/Insights/resolveDashboardState';
 import type {InsightsDashboardChart} from '@pages/Insights/resolveDashboardState';
 
 import CONST from '@src/CONST';
@@ -14,6 +16,8 @@ const [SUPPORTING_CHART] = SUPPORTING_CHARTS;
 const QUERY = 'groupBy:month groupCurrency:USD date:year-to-date';
 const QUERY_JSON = buildSearchQueryJSON(QUERY);
 const LOADED_DASHBOARD: InsightsDashboard = {inputQuery: QUERY, hasResults: true};
+const FILTERS: InsightsFilters = {...DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND], groupCurrency: CONST.CURRENCY.USD, compare: undefined};
+const COMPARE_FILTERS: InsightsFilters = {...FILTERS, compare: CONST.SEARCH.COMPARE.PREVIOUS_PERIOD};
 const ERRORS = getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage');
 
 /** Builds a snapshot a request settled for the chart's query, the way GetInsights and Search both leave it. */
@@ -44,6 +48,18 @@ function makeCharts(headline: SearchResults | undefined, supporting: SearchResul
     return [
         {chart: HEADLINE_CHART, snapshot: headline, queryJSON: QUERY_JSON},
         {chart: SUPPORTING_CHART, snapshot: supporting, queryJSON: QUERY_JSON},
+    ];
+}
+
+/** Charts of a dashboard whose supporting chart is the Handled by table, which has a stage control */
+function makeChartsWithHandledBy(headline: SearchResults | undefined, handledBy: SearchResults | undefined): InsightsDashboardChart[] {
+    const handledByChart = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.EFFICIENCY].supportingCharts.find(({graphKey}) => graphKey === CONST.INSIGHTS.GRAPH.HANDLED_BY);
+    if (!handledByChart) {
+        throw new Error('The Efficiency dashboard has no Handled by chart');
+    }
+    return [
+        {chart: HEADLINE_CHART, snapshot: headline, queryJSON: QUERY_JSON},
+        {chart: handledByChart, snapshot: handledBy, queryJSON: QUERY_JSON},
     ];
 }
 
@@ -289,5 +305,80 @@ describe('getDashboardState', () => {
 
         // Then the dashboard renders instead of waiting on GetInsights for data it already has
         expect(state).toBe(INSIGHTS_DASHBOARD_STATE.READY);
+    });
+
+    it('keeps the charts on screen when every chart is empty and one has a Handled by stage control', () => {
+        // Given an account with expenses and no rows in any chart, one of which is the Handled by table
+        // When the page's state is resolved
+        const state = getDashboardState(LOADED_DASHBOARD, false, makeChartsWithHandledBy(SNAPSHOT_WITHOUT_ROWS, SNAPSHOT_WITHOUT_ROWS), false);
+
+        // Then the charts stay rather than the page's empty state, since the other stage may have data and its control is the way back
+        expect(state).toBe(INSIGHTS_DASHBOARD_STATE.READY);
+    });
+
+    it('says the user is offline on a dashboard with a Handled by stage control while nothing is stored', () => {
+        // Given no stored response, no connection and a Handled by table among the charts
+        // When the page's state is resolved
+        const state = getDashboardState(undefined, true, makeChartsWithHandledBy(undefined, undefined), false);
+
+        // Then the page says it is offline, rather than drawing a card-level offline state in every chart
+        expect(state).toBe(INSIGHTS_DASHBOARD_STATE.OFFLINE);
+    });
+});
+
+describe('shouldShowAIRow', () => {
+    it('shows the row once any chart has data', () => {
+        // Given a headline chart with rows next to an empty supporting chart, and a row that wasn't shown before
+        const charts = makeCharts(SNAPSHOT_WITH_ROWS, SNAPSHOT_WITHOUT_ROWS);
+
+        // When the row's visibility is resolved
+        const isShown = shouldShowAIRow(charts, FILTERS, false);
+
+        // Then the row shows, since one chart with data is enough for the AI cards
+        expect(isShown).toBe(true);
+    });
+
+    it('hides the row once every chart has loaded without data', () => {
+        // Given charts that loaded with no rows or only $0 buckets, and a row that was shown before
+        const charts = makeCharts(SNAPSHOT_WITHOUT_ROWS, SNAPSHOT_WITH_EMPTY_BUCKETS);
+
+        // When the row's visibility is resolved
+        const isShown = shouldShowAIRow(charts, FILTERS, true);
+
+        // Then the row goes away, since there is nothing for the AI cards to describe
+        expect(isShown).toBe(false);
+    });
+
+    it('keeps a shown row while the charts load', () => {
+        // Given charts that are still loading after a filter change, and a row that was shown before
+        const charts = makeCharts(undefined, SNAPSHOT_WITHOUT_ROWS);
+
+        // When the row's visibility is resolved
+        const isShown = shouldShowAIRow(charts, FILTERS, true);
+
+        // Then the row stays, so the charts don't move up and back down
+        expect(isShown).toBe(true);
+    });
+
+    it('keeps a hidden row hidden while the charts load', () => {
+        // Given charts that are still loading, and a row that wasn't shown before
+        const charts = makeCharts(undefined, SNAPSHOT_WITHOUT_ROWS);
+
+        // When the row's visibility is resolved
+        const isShown = shouldShowAIRow(charts, FILTERS, false);
+
+        // Then the row stays hidden, so the loader doesn't flash on a dashboard that may come back empty
+        expect(isShown).toBe(false);
+    });
+
+    it('keeps a hidden row hidden while a chart with data waits for its comparison', () => {
+        // Given a chart with cached rows that still waits for the previous period, and a row that wasn't shown before
+        const charts = makeCharts(SNAPSHOT_WITH_ROWS, SNAPSHOT_WITHOUT_ROWS);
+
+        // When the row's visibility is resolved with Compare set to Previous period
+        const isShown = shouldShowAIRow(charts, COMPARE_FILTERS, false);
+
+        // Then the row stays hidden, since the chart still shows its loading state and the fresh data may come back empty
+        expect(isShown).toBe(false);
     });
 });

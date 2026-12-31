@@ -73,7 +73,7 @@ A CSV upload is a manual method for importing credit card transactions into Expe
 ## American Express
 1. Complete the required [Amex forms](https://drive.google.com/file/d/1pIqIroMizJfflGryTshupLAXGa5nff4u).
 2. Email the forms to American Express.
-3. Submit the feed details provided by American Express to concierge@expensify.com.
+3. Select **Support > Talk to a human** and provide the feed details from American Express to request activation.
 
 ---
 # CSV Upload: How do I import credit card transactions using a CSV?
@@ -169,4 +169,3 @@ Check for changes to bank credentials, security questions, or login details. Upd
 
 ## How far back can I import transactions?
 Most banks provide 30-90 days of historical data. Older transactions can be imported using the CSV upload method.
-

@@ -9,6 +9,7 @@ import CopyTextRenderer from './CopyTextRenderer';
 import DeletedActionRenderer from './DeletedActionRenderer';
 import EditedRenderer from './EditedRenderer';
 import EmojiRenderer from './EmojiRenderer';
+import ExplainLinkRenderer from './ExplainLinkRenderer';
 import ImageRenderer from './ImageRenderer';
 import MentionHereRenderer from './MentionHereRenderer';
 import MentionReportRenderer from './MentionReportRenderer';
@@ -51,7 +52,7 @@ const HTMLEngineProviderComponentList: CustomTagRendererRecord = {
     // Custom tag renderers
     edited: EditedRenderer,
     pre: PreRenderer,
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     'bullet-item': BulletItemRenderer,
     'task-title': TaskTitleRenderer,
     rbr: RBRRenderer,
@@ -67,8 +68,9 @@ const HTMLEngineProviderComponentList: CustomTagRendererRecord = {
     'concierge-link': ConciergeLinkRenderer,
     'transaction-history-link': TransactionHistoryLinkRenderer,
     'account-manager-link': AccountManagerLinkRenderer,
+    'explain-link': ExplainLinkRenderer,
     'sparkles-icon': SparklesIconRenderer,
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     victorychart: VictoryChartRenderer,
 };

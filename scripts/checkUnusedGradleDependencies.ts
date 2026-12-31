@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Fails when a dependency declared in android/app/build.gradle is no longer
+ * Fails when a dependency declared in android/app/build.gradle.kts is no longer
  * reached from the project.
  *
  * Android has no committed lockfile and no build failure to warn us: a Gradle
@@ -124,13 +124,13 @@ function main() {
 
     for (const coordinate of declared) {
         if (!(coordinate in manifest)) {
-            problems.push(`${coordinate} is declared in android/app/build.gradle but missing from ${RELATIVE_MANIFEST}. Run \`npx bun scripts/generateGradleDependencyUsage.ts\`.`);
+            problems.push(`${coordinate} is declared in android/app/build.gradle.kts but missing from ${RELATIVE_MANIFEST}. Run \`npx bun scripts/generateGradleDependencyUsage.ts\`.`);
         }
     }
 
     for (const coordinate of Object.keys(manifest)) {
         if (!declared.includes(coordinate)) {
-            problems.push(`${coordinate} is in ${RELATIVE_MANIFEST} but no longer declared in android/app/build.gradle. Delete the entry.`);
+            problems.push(`${coordinate} is in ${RELATIVE_MANIFEST} but no longer declared in android/app/build.gradle.kts. Delete the entry.`);
         }
     }
 
@@ -153,7 +153,9 @@ function main() {
         }
         if (countReferences(context, entry) === 0) {
             const route = entry.usage === 'packages' ? `imports of ${entry.packages.join(', ')}` : `${entry.resources.join(', ')} in the XML`;
-            problems.push(`${coordinate} is declared in android/app/build.gradle but nothing reaches it (looked for ${route}). Delete the dependency, or mark it "exempt" with a reason.`);
+            problems.push(
+                `${coordinate} is declared in android/app/build.gradle.kts but nothing reaches it (looked for ${route}). Delete the dependency, or mark it "exempt" with a reason.`,
+            );
         }
     }
 

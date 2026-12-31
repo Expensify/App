@@ -300,9 +300,45 @@ describe('useInFlightRequests', () => {
 
     describe('useIsLoadingBarPending', () => {
         it('returns true for any relevant persisted command', async () => {
-            await setPersistedRequests([buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION)]);
+            await setPersistedRequests([buildRequest(WRITE_COMMANDS.OPEN_REPORT)]);
             const {result} = renderHook(() => useIsLoadingBarPending());
             await waitFor(() => expect(result.current).toBe(true));
+        });
+
+        it('ignores a ReadNewestAction that waits behind a slow write', async () => {
+            // Given a payment in flight, with the read receipt for the paid report queued behind it
+            await setOngoingRequest(buildRequest(WRITE_COMMANDS.PAY_MONEY_REQUEST));
+            await setPersistedRequests([buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION)]);
+
+            // When the loading bar state is read
+            const {result} = renderHook(() => useIsLoadingBarPending());
+            await act(() => waitForBatchedUpdates());
+
+            // Then the bar stays off, because nothing on screen is loading while the read receipt waits
+            expect(result.current).toBe(false);
+        });
+
+        it('still counts an OpenReport queued next to a waiting ReadNewestAction', async () => {
+            // Given a report that is loading, with a read receipt waiting in the same queue
+            await setPersistedRequests([buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION), buildRequest(WRITE_COMMANDS.OPEN_REPORT)]);
+
+            // When the loading bar state is read
+            const {result} = renderHook(() => useIsLoadingBarPending());
+
+            // Then the bar shows, because ignoring the waiting read receipt must not hide a real report load
+            await waitFor(() => expect(result.current).toBe(true));
+        });
+
+        it('ignores a ReadNewestAction that is being sent', async () => {
+            // Given the read receipt is the request being sent
+            await setOngoingRequest(buildRequest(WRITE_COMMANDS.READ_NEWEST_ACTION));
+
+            // When the loading bar state is read
+            const {result} = renderHook(() => useIsLoadingBarPending());
+            await act(() => waitForBatchedUpdates());
+
+            // Then the bar stays off, because marking a report as read loads nothing the user sees
+            expect(result.current).toBe(false);
         });
 
         it('filters out persisted requests initiated offline', async () => {

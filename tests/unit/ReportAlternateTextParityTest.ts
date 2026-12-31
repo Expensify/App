@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {act} from '@testing-library/react-native';
 
 import SidebarUtils from '@libs/SidebarUtils';
@@ -240,6 +240,7 @@ const SIMPLE_CHAIN_ACTIONS: Array<ReportAction['actionName']> = [
     CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED,
     CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE,
     CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL,
+    CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL,
     CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT,
     CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION,
 ];

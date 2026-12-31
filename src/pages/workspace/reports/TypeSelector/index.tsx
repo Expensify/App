@@ -23,7 +23,7 @@ import {Str} from 'expensify-common';
 import React from 'react';
 
 type TypeSelectorProps = Pick<MenuItemBaseProps, 'label' | 'rightLabel' | 'errorText'> & {
-    value?: string;
+    value?: PolicyReportFieldType | '';
 
     /** Route to the type picker */
     route: Route;
@@ -43,7 +43,7 @@ function TypeSelector({value, label = '', rightLabel, errorText = '', route, ref
         >
             <MenuItemField.Row
                 name={label}
-                value={value ? Str.recapitalize(translate(getReportFieldTypeTranslationKey(value as PolicyReportFieldType))) : ''}
+                value={value ? Str.recapitalize(translate(getReportFieldTypeTranslationKey(value))) : ''}
             >
                 {!value && !errorText && !!rightLabel && <MenuItem.RightLabel>{rightLabel}</MenuItem.RightLabel>}
                 {!!errorText && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}

@@ -8,6 +8,6 @@ function setIsReceiptEnhancementEnabled(isEnabled: boolean) {
 
 export {
     // Action files export named functions, like the other files in libs/actions.
-    // eslint-disable-next-line import/prefer-default-export
+    // eslint-disable-next-line hosted/prefer-default-export
     setIsReceiptEnhancementEnabled,
 };

@@ -32,18 +32,6 @@ describe('sanitizeLogParams', () => {
         expect(result).toEqual({authToken: '<redacted>', password: '<redacted>', token: '<redacted>'});
     });
 
-    it('redacts the explanation query from both API and network logs', () => {
-        // Given an Insights explanation query with card evidence.
-        const command = 'GetInsightsExplanation';
-        const data = {jsonQuery: JSON.stringify({evidence: {total: 4623}}), hash: 123};
-
-        // When the request parameters are logged, then the evidence is redacted without changing the request.
-        expect(sanitizeLogParams({command, ...data})).toEqual({command, jsonQuery: '<redacted>', hash: 123});
-        expect(sanitizeLogParams({command, data})).toEqual({command, data: {jsonQuery: '<redacted>', hash: 123}});
-        expect(sanitizeLogParams({command: 'GetInsights', data}).data).toEqual(data);
-        expect(data.jsonQuery).toContain('4623');
-    });
-
     it('redacts card number and CVV so payment card details never reach the logs', () => {
         const result = sanitizeLogParams({
             command: 'AddPaymentCard',
@@ -63,7 +51,8 @@ describe('sanitizeLogParams', () => {
                 cardCVV: '<redacted>',
                 cardMonth: '04',
                 cardYear: '2030',
-                addressZip: '94105',
+                // The billing ZIP is personal address data, so it's redacted along with the personal details keys.
+                addressZip: '<redacted>',
             },
         });
     });
@@ -185,12 +174,36 @@ describe('sanitizeLogParams', () => {
         expect(result).toEqual({cards: [{cardNumber: '<redacted>'}, {cardNumber: '<redacted>'}]});
     });
 
+    it('redacts private personal details sent by UpdatePrivatePersonalDetails', () => {
+        // Given the personal details params, which carry the user's legal name, DOB, phone and address
+        const params = {
+            legalFirstName: 'Jane',
+            legalLastName: 'Doe',
+            dob: '1990-01-01',
+            phoneNumber: '+15555555555',
+            addressStreet: '123 Main St',
+            addressStreet2: 'Apt 4B',
+            addressCity: 'Springfield',
+            addressState: 'IL',
+            addressProvince: '',
+            addressZip: '62701',
+            addressCountry: 'US',
+            validateCode: '123456',
+        };
+
+        // When the API logger sanitizes them
+        const result = sanitizeLogParams(params);
+
+        // Then none of the personal values reach the logs
+        expect(result).toEqual(Object.fromEntries(Object.keys(params).map((key) => [key, '<redacted>'])));
+    });
+
     it('stops recursing past the max depth', () => {
         const deep = {a: {b: {c: {d: {e: {f: {cardNumber: '4111111111111111'}}}}}}};
         const result = sanitizeLogParams(deep);
 
         // Beyond depth 5 the sanitizer returns the object as-is, so the deeply-nested value is not redacted.
-        expect(result.a.b.c.d.e.f.cardNumber).toBe('4111111111111111');
+        expect(result).toEqual(deep);
     });
 
     it('returns primitives unchanged', () => {

@@ -7,6 +7,7 @@ import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 
 import NAVIGATORS from '@src/NAVIGATORS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 /** The More menu lists a section only when it has a search to open, and any item that can be opened will do here. */
@@ -96,8 +97,8 @@ describe('getMoreMenuItems', () => {
         expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
     });
 
-    it('should drop Saved while every saved search is pending delete', () => {
-        // Given an offline user who deleted their only saved search, so the Saved section is still visible but its only row is disabled
+    it('should drop Saved when it opens neither a saved search nor its empty state', () => {
+        // Given a Saved section whose only row is disabled and which has no empty state, so a press on it could open nothing
         const savedSection: FlatNavSection = {...getSection(FLAT_NAV.SECTION.SAVED), items: [createSavedSearchItem({isDisabled: true})]};
 
         // When the More entries are built
@@ -105,6 +106,28 @@ describe('getMoreMenuItems', () => {
 
         // Then Saved is left out, because the entry would have no search to open and a press on it would do nothing
         expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
+    });
+
+    it('should keep Saved while every saved search is pending delete', () => {
+        // Given an offline user who deleted their only saved search, so its row is disabled and the Saved row opens the empty state
+        const savedSection: FlatNavSection = {...getSection(FLAT_NAV.SECTION.SAVED), items: [createSavedSearchItem({isDisabled: true})], emptyStateRoute: ROUTES.SEARCH_SAVED};
+
+        // When the More entries are built
+        const items = getItems({sections: [getSection(FLAT_NAV.SECTION.ACCOUNTING), savedSection]});
+
+        // Then Saved stays listed, so the tab bar never highlights More with no entry marked while the empty state is on screen
+        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
+    });
+
+    it('should keep Saved when the user has no saved searches', () => {
+        // Given a user without saved searches, so the Saved section is listed with no items and opens its empty state
+        const savedSection: FlatNavSection = {...getSection(FLAT_NAV.SECTION.SAVED), items: [], emptyStateRoute: ROUTES.SEARCH_SAVED};
+
+        // When the More entries are built
+        const items = getItems({sections: [getSection(FLAT_NAV.SECTION.ACCOUNTING), savedSection]});
+
+        // Then Saved stays listed, because a press on it opens its empty state
+        expect(items.map((item) => item.id)).toEqual([MORE_MENU.ITEM.SAVED, MORE_MENU.ITEM.ACCOUNTING, MORE_MENU.ITEM.INSIGHTS, MORE_MENU.ITEM.WORKSPACES]);
     });
 
     it('should keep Saved while one saved search can still be opened', () => {

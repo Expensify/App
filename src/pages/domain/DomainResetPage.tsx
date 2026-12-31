@@ -1,7 +1,8 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
@@ -38,6 +39,8 @@ function DomainResetDomainPage({route}: DomainResetDomainPageProps) {
 
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
 
     const [domain] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${route.params.domainAccountID}`);
 
@@ -58,6 +61,10 @@ function DomainResetDomainPage({route}: DomainResetDomainPageProps) {
     const isSubmitDisabled = missingDomainData || !domainHasOnlyOneAdmin;
 
     const handleResetDomain = () => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
         if (isSubmitDisabled) {
             Log.hmmm('Domain data is missing or there are more than 1 admin left');
             return;
@@ -87,10 +94,7 @@ function DomainResetDomainPage({route}: DomainResetDomainPageProps) {
             testID="DomainResetDomainPage"
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <HeaderWithBackButton
-                title={translate('domain.admins.resetDomain')}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('domain.admins.resetDomain')} />
 
             <FormProvider
                 formID={ONYXKEYS.FORMS.RESET_DOMAIN_FORM}

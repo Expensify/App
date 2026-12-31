@@ -11,7 +11,7 @@ type PolicyTag = OnyxCommon.OnyxValueWithOfflineFeedback<{
     previousTagName?: string;
 
     /** "General Ledger code" that corresponds to this tag in an accounting system. Similar to an ID. */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     'GL Code'?: string;
 
     /** A list of errors keyed by microtime */
@@ -31,6 +31,9 @@ type PolicyTag = OnyxCommon.OnyxValueWithOfflineFeedback<{
      * its parentTagsFilter will be ^California$
      */
     parentTagsFilter?: string;
+
+    /** The members who can use this tag, keyed by accountID. Null or missing means every member can use it */
+    visibleTo?: Record<string, boolean> | null;
 }>;
 
 /** Record of policy tags, indexed by their name */

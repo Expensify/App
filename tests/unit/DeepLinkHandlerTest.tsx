@@ -2,6 +2,7 @@ import {act, render, waitFor} from '@testing-library/react-native';
 
 import {openReportFromDeepLink} from '@libs/actions/Link';
 import * as Report from '@libs/actions/Report';
+import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
 import DeepLinkHandler from '@src/DeepLinkHandler';
@@ -141,7 +142,7 @@ describe('DeepLinkHandler', () => {
         expect(deepLinkArgs?.[6]).toBe(hasCompletedGuidedSetupFlow);
     });
 
-    it('leaves the guided setup flag undefined for a cold public room deep link when the onboarding NVP is missing (#108342)', async () => {
+    it('treats the guided setup as completed for a cold public room deep link when the onboarding NVP is missing (#108342)', async () => {
         // Given a signed-out visitor who has no onboarding NVP at all, which is the usual state for a public room visitor
         await prepareDeepLinkSession();
         setInitialURL(`new-expensify://r/${PUBLIC_ROOM_ID}`);
@@ -150,8 +151,8 @@ describe('DeepLinkHandler', () => {
         render(<DeepLinkHandler onInitialUrl={jest.fn()} />);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the stored flag is passed on as undefined instead of the selector's `true`, so openReport applies its own fallback
-        expect(jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[6]).toBeUndefined();
+        // Then the selector's `true` is passed on, so a missing flag skips the guided setup instead of adding onboarding tasks the visitor may already have
+        expect(jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[6]).toBe(true);
     });
 
     it('does not refetch when the public room is already present in Onyx', async () => {
@@ -261,6 +262,30 @@ describe('DeepLinkHandler', () => {
         const dispatchedUrl = jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[0];
         expect(dispatchedUrl).toBeDefined();
         expect(dispatchedUrl).toBe(url);
+    });
+
+    it('keeps native SAML callback URLs out of ordinary deep links and diagnostics', async () => {
+        // Given the auth session can receive its callback on either a cold start or a warm return
+        await prepareDeepLinkSession();
+        const url = 'https://new.expensify.com/saml/native-callback?code=example&state=example';
+        jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(url);
+        const addEventListener = jest.spyOn(Linking, 'addEventListener');
+        const logInfo = jest.spyOn(Log, 'info');
+        const publishInitialUrl = jest.fn<void, [string | null]>();
+
+        // When the ordinary handler sees the callback through both paths
+        render(<DeepLinkHandler onInitialUrl={publishInitialUrl} />);
+        await waitForBatchedUpdatesWithAct();
+        const urlChangeHandler = addEventListener.mock.calls.find(([eventType]) => eventType === 'url')?.[1];
+        if (!urlChangeHandler) {
+            throw new Error('DeepLinkHandler must register its URL listener');
+        }
+        act(() => urlChangeHandler({url}));
+
+        // Then only the auth session can use the callback, and ordinary diagnostics never include it
+        expect(publishInitialUrl).toHaveBeenCalledWith(null);
+        expect(openReportFromDeepLink).not.toHaveBeenCalled();
+        expect(logInfo).not.toHaveBeenCalledWith(expect.any(String), expect.anything(), expect.objectContaining({url}));
     });
 
     it('publishes null for an initial URL that resolves without a link', async () => {

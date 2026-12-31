@@ -10,7 +10,7 @@ import validateFormDataParameter from '@libs/validateFormDataParameter';
 import CONST from '@src/CONST';
 import type {Receipt} from '@src/types/onyx/Transaction';
 
-import RNFS from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 
 import type PrepareRequestPayload from './types';
 
@@ -32,17 +32,16 @@ function getFileParameter(value: unknown): FileParameter {
     };
 }
 
-/** React Native's FormData sends {uri, name, type} objects as files and turns other values into strings, but the app is type-checked with the DOM FormData. */
+/** React Native's FormData sends {uri, name, type} objects as files and turns other values into strings. */
 function appendToFormData(formData: FormData, key: string, value: unknown) {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the DOM FormData type only allows strings and Blobs, and does not know React Native file objects
-    formData.append(key, value as string | Blob);
+    formData.append(key, value);
 }
 
 async function getReceiptsFolderState(): Promise<{exists: boolean; entryCount?: number}> {
     let folderPath: string;
     try {
         folderPath = getReceiptsUploadFolderPath();
-        if (!(await RNFS.exists(folderPath))) {
+        if (!(await ReactNativeBlobUtil.fs.exists(folderPath))) {
             return {exists: false};
         }
     } catch {
@@ -50,8 +49,8 @@ async function getReceiptsFolderState(): Promise<{exists: boolean; entryCount?: 
     }
 
     try {
-        const entries = await RNFS.readDir(folderPath);
-        return {exists: true, entryCount: entries.length};
+        const names = await ReactNativeBlobUtil.fs.ls(folderPath);
+        return {exists: true, entryCount: names.length};
     } catch {
         return {exists: true};
     }

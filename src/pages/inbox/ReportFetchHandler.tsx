@@ -9,6 +9,7 @@ import useIsOwnWorkspaceChatRef from '@hooks/useIsOwnWorkspaceChatRef';
 import useIsReportActionsLoaded from '@hooks/useIsReportActionsLoaded';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOptimisticTransactionThreadOffline from '@hooks/useOptimisticTransactionThreadOffline';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import usePrevious from '@hooks/usePrevious';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
@@ -24,6 +25,7 @@ import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 import {getFilteredReportActionsForReportView, getIOUActionForReportID, getOneTransactionThreadReportID, isCreatedAction} from '@libs/ReportActionsUtils';
+import {isThread} from '@libs/ReportTypeAndStatus';
 import {
     getOneOnOneChatParticipants,
     isChatThread,
@@ -34,7 +36,6 @@ import {
     isPublicRoom,
     isReportTransactionThread,
     isTaskReport,
-    isThread,
     isValidReportIDFromPath,
 } from '@libs/ReportUtils';
 
@@ -96,6 +97,8 @@ function ReportFetchHandler() {
     const route = useRoute<ReportScreenRoute>();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
     const reportActionIDFromRoute = route?.params?.reportActionID;
+    // Set when the linked comment belongs to one of this report's expense threads (see navigateToLinkedReportAction)
+    const transactionThreadReportIDFromRoute = route?.params && 'transactionThreadReportID' in route.params ? route.params.transactionThreadReportID : undefined;
 
     // Only the main report route carries a Submit-via-PDF secure access key.
     const secureKeyFromRoute = route.name === SCREENS.REPORT ? route.params?.secureKey : undefined;
@@ -250,7 +253,8 @@ function ReportFetchHandler() {
             reportID: reportIDFromRoute,
             introSelected,
             conciergeChat,
-            reportActionID: reportActionIDFromRoute,
+            // A comment of another report can't be the cursor of this report's pages
+            reportActionID: transactionThreadReportIDFromRoute ? undefined : reportActionIDFromRoute,
             participants: dmParticipants,
             personalDetails,
             hasReportActions,
@@ -438,6 +442,8 @@ function ReportFetchHandler() {
 
         createOneTransactionThread();
     }, [reportLoadingState.hasOnceLoadedReportActions, reportMetadata?.isOptimisticReport, transactionThreadReport?.reportID, transactionThreadReportID, isOffline]);
+
+    useOptimisticTransactionThreadOffline(report, reportActions, transactionThreadReportID);
 
     const hasHeldPublicRoomJoin = useRef(false);
 

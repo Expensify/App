@@ -51,6 +51,7 @@ function CountrySelection({isEditing, onNext, onMove, formValues}: CustomSubPage
             countries={countries}
             onCountrySelected={setSelectedCountry}
             onConfirm={confirmCountry}
+            shouldBlockWhenOffline={false}
         />
     );
 }

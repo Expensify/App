@@ -12,7 +12,7 @@ import {openLink as openLinkUtil} from '@userActions/Link';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import type {GestureResponderEvent, StyleProp, TextStyle} from 'react-native';
+import type {StyleProp, TextStyle} from 'react-native';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
@@ -35,7 +35,7 @@ function FooterRow({href, onPress, sentryLabel, text, style}: FooterRowProps) {
             sentryLabel={sentryLabel}
             onPress={() => {
                 if (onPress) {
-                    onPress({} as GestureResponderEvent);
+                    onPress();
                     return;
                 }
                 if (href) {

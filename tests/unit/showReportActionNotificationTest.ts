@@ -199,4 +199,36 @@ describe('showReportActionNotification', () => {
         const reportIDToName = mockShowCommentNotification.mock.calls.at(0)?.at(5);
         expect(reportIDToName).toEqual({[MENTIONED_ROOM_ID]: '#admins'});
     });
+
+    it("shows a whisper's notification only to the account it is whispered to", async () => {
+        const WHISPER_TARGET_ACCOUNT_ID = 4;
+        const reportAction = {
+            reportActionID: 'action5',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: OTHER_USER_ACCOUNT_ID,
+            created: '2026-01-01 00:00:00.000',
+            message: [{type: 'COMMENT', html: 'whisper', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            person: [{type: 'TEXT', style: 'strong', text: 'Other User'}],
+        };
+
+        // Given a report with a comment whispered to one account
+        await setupReport();
+        const showNotificationFor = async (currentUserAccountID: number) => {
+            Report.showReportActionNotification(REPORT_ID, reportAction, undefined, currentUserAccountID, CURRENT_USER_LOGIN, formatPhoneNumber, DERIVED_REPORT_NAME, undefined);
+            await waitForBatchedUpdates();
+        };
+
+        // When the notification is shown for the whisper's target
+        await showNotificationFor(WHISPER_TARGET_ACCOUNT_ID);
+
+        // Then the target is notified
+        expect(mockShowCommentNotification).toHaveBeenCalledTimes(1);
+
+        // When the notification is shown for any other account
+        mockShowCommentNotification.mockClear();
+        await showNotificationFor(CURRENT_USER_ACCOUNT_ID);
+
+        // Then that account is not notified, because the whisper is targeted to someone else
+        expect(mockShowCommentNotification).not.toHaveBeenCalled();
+    });
 });

@@ -17,6 +17,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     canLinkPlaid,
+    canUseMismatchedCurrencyBankAccount,
     getBankAccountConnectionStatus,
     getBankAccountState,
     isGlobalReimbursementsEnabled,
@@ -40,6 +41,7 @@ import {
     doesCardConnectionNeedReauthentication,
     isCardFrozen,
     isCardInactive,
+    isCardPendingActivate,
     isCardPendingDigitalWalletApproval,
     isExpensifyCard,
     isExpensifyCardPending,
@@ -50,6 +52,7 @@ import {
     lastFourNumbersFromCardName,
     maskCardNumber,
 } from '@libs/CardUtils';
+import {getLatestError} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {formatPaymentMethods, getBankAccountData, matchesCurrency} from '@libs/PaymentUtils';
@@ -70,9 +73,10 @@ import type {BankAccountList, CardList, Policy} from '@src/types/onyx';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ReactElement} from 'react';
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
@@ -149,6 +153,7 @@ type PaymentMethodListProps = {
 
     filterType?: ValueOf<typeof CONST.BANK_ACCOUNT.TYPE>;
     filterCurrency?: string;
+    shouldIncludeMismatchedCurrencyBankAccounts?: boolean;
     excludeStates?: Array<ValueOf<typeof CONST.BANK_ACCOUNT.STATE>>;
 
     /** Bank account ID of an account that we do not want to show (i.e. it's already connected) */
@@ -218,6 +223,7 @@ function PaymentMethodList({
     itemIconRight,
     filterType,
     filterCurrency,
+    shouldIncludeMismatchedCurrencyBankAccounts = false,
     excludeStates,
     excludeBankAccountID,
     shouldHideDefaultBadge = false,
@@ -263,10 +269,11 @@ function PaymentMethodList({
 
     const mapBankStatusToRowStatus = (
         status: BankAccountConnectionStatus,
-        onActionPress: (e: GestureResponderEvent | KeyboardEvent | undefined) => void | Promise<void>,
-        onUnlockPress?: (e: GestureResponderEvent | KeyboardEvent | undefined) => void | Promise<void>,
+        onActionPress: (e: PressEvent | undefined) => void | Promise<void>,
+        onUnlockPress?: (e: PressEvent | undefined) => void | Promise<void>,
         isPendingDelete = false,
         onPlaidPress?: () => void,
+        onFixPress?: () => void,
     ): PaymentMethodItem['connectionStatus'] => ({
         statusText: translate(status.labelKey),
         statusTone: status.tone,
@@ -277,6 +284,10 @@ function PaymentMethodList({
         // An account queued for deletion is struck through, so its action is disabled rather than hidden.
         isActionDisabled: isPendingDelete,
         onActionPress: () => {
+            if (onFixPress) {
+                onFixPress();
+                return;
+            }
             if (status.requiresUnlockHandler) {
                 (onUnlockPress ?? onActionPress)(undefined);
                 return;
@@ -440,7 +451,7 @@ function PaymentMethodList({
                     // Company cards use the onPress callback (for 3-dot menu behavior)
                     const cardOnPress = isUserPersonalCard
                         ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.PERSONAL_CARD_DETAILS.getRoute(String(card.cardID))))
-                        : (e: GestureResponderEvent | KeyboardEvent | undefined) => {
+                        : (e: PressEvent | undefined) => {
                               onPress({
                                   event: e,
                                   cardData: card,
@@ -472,7 +483,7 @@ function PaymentMethodList({
                         disabled: isDisabled,
                         shouldShowRightIcon,
                         shouldShowThreeDotsMenu: !isUserPersonalCard,
-                        errors: isUserPersonalCard ? undefined : card.errors,
+                        errors: isUserPersonalCard ? undefined : getLatestError(card.errors),
                         shouldShowErrorMessages: !isUserPersonalCard && shouldShowCardErrorMessages,
                         canDismissError: false,
                         pendingAction: card.pendingAction,
@@ -501,7 +512,7 @@ function PaymentMethodList({
                     if (domainGroupIndex >= 0 && assignedCardsGroupedItem) {
                         assignedCardsGroupedItem.errors = {
                             ...assignedCardsGrouped.at(domainGroupIndex)?.errors,
-                            ...card.errors,
+                            ...getLatestError(card.errors),
                         };
                         if (
                             card.fraud === CONST.EXPENSIFY_CARD.FRAUD_TYPES.DOMAIN ||
@@ -536,8 +547,15 @@ function PaymentMethodList({
                     title: cardTitle,
                     description: itemDescription,
                     connectionStatus: cardConnectionStatus,
-                    onPress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(card.cardID)))),
-                    onThreeDotsMenuPress: (e: GestureResponderEvent | KeyboardEvent | undefined) => {
+                    onPress: () => {
+                        const cardDetailsRoute = createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(String(card.cardID)));
+
+                        // A card waiting for activation opens on the last four digits step, the same as from Home
+                        Navigation.navigate(
+                            isCardPendingActivate(card) ? createDynamicRoute(DYNAMIC_ROUTES.WALLET_CARD_ACTIVATE.getRoute(String(card.cardID)), cardDetailsRoute) : cardDetailsRoute,
+                        );
+                    },
+                    onThreeDotsMenuPress: (e: PressEvent | undefined) => {
                         onPress({
                             event: e,
                             cardData: card,
@@ -555,7 +573,7 @@ function PaymentMethodList({
                     shouldShowRightIcon: true,
                     interactive: !isDisabled,
                     disabled: isDisabled,
-                    errors: card.errors,
+                    errors: getLatestError(card.errors),
                     shouldShowErrorMessages: shouldShowCardErrorMessages,
                     canDismissError: true,
                     pendingAction: card.pendingAction,
@@ -612,7 +630,7 @@ function PaymentMethodList({
         if (filterType ?? filterCurrency ?? excludeBankAccountID) {
             combinedPaymentMethods = combinedPaymentMethods.filter((paymentMethod) => {
                 const typeMatches = !filterType || getBankAccountData(paymentMethod.accountData)?.type === filterType;
-                const currencyMatches = matchesCurrency(paymentMethod, filterCurrency);
+                const currencyMatches = matchesCurrency(paymentMethod, filterCurrency) || canUseMismatchedCurrencyBankAccount(paymentMethod, shouldIncludeMismatchedCurrencyBankAccounts);
                 const shouldInclude = !excludeBankAccountID || paymentMethod.methodID !== excludeBankAccountID;
 
                 return typeMatches && currencyMatches && shouldInclude;
@@ -654,14 +672,14 @@ function PaymentMethodList({
             const bankAccountCurrency = ('bankCurrency' in paymentMethod ? paymentMethod.bankCurrency : undefined) || paymentMethod.accountData?.additionalData?.currency;
             const bankConnectionStatus =
                 shouldShowConnectionStatus && !isMissingPersonalInfo ? getBankAccountConnectionStatus(paymentMethod.accountData, bankAccountCurrency, canBankAccountLinkPlaid) : undefined;
-            const paymentMethodPress = (e: GestureResponderEvent | KeyboardEvent | undefined) =>
+            const paymentMethodPress = (e: PressEvent | undefined) =>
                 onPress({
                     event: e,
                     ...paymentMethodData,
                 });
             const paymentMethodThreeDotsPress =
                 onThreeDotsMenuPress &&
-                ((e: GestureResponderEvent | KeyboardEvent | undefined) =>
+                ((e: PressEvent | undefined) =>
                     onThreeDotsMenuPress({
                         event: e,
                         ...paymentMethodData,
@@ -671,6 +689,13 @@ function PaymentMethodList({
                 bankConnectionStatus?.requiresPlaidHandler && methodID !== undefined
                     ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.BANK_ACCOUNT_LINK_PLAID.getRoute(methodID.toString())))
                     : undefined;
+
+            const onFixPress =
+                bankConnectionStatus?.requiresFixHandler && methodID !== undefined
+                    ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(methodID.toString())))
+                    : undefined;
+
+            const rowTitle = paymentMethod.title?.includes(CONST.MASKED_PAN_PREFIX) ? paymentMethod.accountData?.additionalData?.bankName : paymentMethod.title;
 
             // Like the connection status, the Wise prompt belongs to the Wallet page and not to the pickers that reuse this list
             // Cards share this list, and only a bank account's data carries the bankAccountID the Home task reads too
@@ -682,8 +707,8 @@ function PaymentMethodList({
             return {
                 ...paymentMethod,
                 wiseMoreInfoNeeded: shouldShowWiseMoreInfoNeeded && wiseBankAccountID ? {bankAccountID: wiseBankAccountID} : undefined,
-                title: paymentMethod.title?.includes(CONST.MASKED_PAN_PREFIX) ? paymentMethod.accountData?.additionalData?.bankName : paymentMethod.title,
-                onPress: paymentMethodPress,
+                title: rowTitle,
+                onPress: onFixPress ?? paymentMethodPress,
                 onThreeDotsMenuPress: paymentMethodThreeDotsPress,
                 disabled: paymentMethod.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                 isMethodActive,
@@ -705,6 +730,7 @@ function PaymentMethodList({
                           paymentMethodThreeDotsPress,
                           paymentMethod.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                           onPlaidPress,
+                          onFixPress,
                       )
                     : undefined,
             };

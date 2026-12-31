@@ -1,7 +1,8 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -17,10 +18,9 @@ import type {Route} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/MoneyRequestHoldReasonForm';
 
 import React from 'react';
-import {View} from 'react-native';
 
 type HoldReasonFormViewProps = {
-    onSubmit: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_HOLD_FORM>) => void;
+    onSubmit: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_HOLD_FORM>) => void | Promise<void>;
     validate: (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_HOLD_FORM>) => Partial<Record<'comment', string | undefined>>;
 
     /** Link to previous page */
@@ -39,7 +39,7 @@ type HoldReasonFormViewProps = {
 function HoldReasonFormView({backTo, validate, onSubmit, expenseCount = 1, isSubmitter = true, enabledWhenOffline = true}: HoldReasonFormViewProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
 
     return (
         <ScreenWrapper
@@ -47,11 +47,13 @@ function HoldReasonFormView({backTo, validate, onSubmit, expenseCount = 1, isSub
             shouldEnableMaxHeight
             testID="HoldReasonFormView"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('iou.holdExpense', {count: expenseCount})}
                 onBackButtonPress={() => Navigation.goBack(backTo)}
             />
             <FormProvider
+                shouldConstrainWebContentHeight
+                submitFlexEnabled={false}
                 formID="moneyHoldReasonForm"
                 submitButtonText={translate('iou.holdExpense', {count: expenseCount})}
                 style={[styles.flexGrow1, styles.ph5]}
@@ -60,19 +62,24 @@ function HoldReasonFormView({backTo, validate, onSubmit, expenseCount = 1, isSub
                 enabledWhenOffline={enabledWhenOffline}
                 shouldHideFixErrorsAlert
             >
-                <Text style={styles.mb6}>{translate(isSubmitter ? 'iou.explainHold' : 'iou.explainHoldApprover', {count: expenseCount})}</Text>
-                <View>
-                    <InputWrapper
-                        InputComponent={TextInput}
-                        inputID={INPUT_IDS.COMMENT}
-                        valueType="string"
-                        name="comment"
-                        defaultValue={undefined}
-                        label={translate('iou.reason')}
-                        accessibilityLabel={translate('iou.reason')}
-                        ref={inputCallbackRef}
-                    />
-                </View>
+                <Text style={styles.mb5}>{translate(isSubmitter ? 'iou.explainHold' : 'iou.explainHoldApprover', {count: expenseCount})}</Text>
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                    {(maxAutoGrowHeight) => (
+                        <InputWrapper
+                            InputComponent={TextInput}
+                            inputID={INPUT_IDS.COMMENT}
+                            valueType="string"
+                            name="comment"
+                            defaultValue={undefined}
+                            label={translate('iou.reason')}
+                            accessibilityLabel={translate('iou.reason')}
+                            ref={inputCallbackRef}
+                            maxAutoGrowHeight={maxAutoGrowHeight}
+                            autoGrowHeight
+                            shouldSubmitForm
+                        />
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </ScreenWrapper>
     );

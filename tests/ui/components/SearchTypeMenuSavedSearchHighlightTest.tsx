@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -127,10 +127,12 @@ describe('Search saved-search tab highlight', () => {
         fireEvent.press(screen.getByRole('tab', {name: 'Needs approval'}));
 
         // Then navigation retains the edited query rather than restoring the default To restriction
-        expect(dispatch).toHaveBeenCalledWith({
-            type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
-            payload: {params: {q: normalizeDatePresetsInQuery(editedQuery), name: undefined, rawQuery: undefined, searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE}},
-        });
+        await waitFor(() =>
+            expect(dispatch).toHaveBeenCalledWith({
+                type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
+                payload: {params: {q: normalizeDatePresetsInQuery(editedQuery), name: undefined, rawQuery: undefined, searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE}},
+            }),
+        );
     });
 
     it("keeps saved search selected in static narrow menu when it's selected", async () => {
@@ -202,6 +204,47 @@ describe('Search saved-search tab highlight', () => {
 
         // Then the menu has no My expenses tab, because the static menu can't tell whether the user has it
         expect(screen.queryByRole('tab', {name: 'My expenses'})).toBeNull();
+    });
+
+    it('selects the My reports tab in the static narrow menu while My reports is the open search', async () => {
+        // Given the user is on My reports, which has no saved search behind it
+        const myReportsQueryJSON = getSuggestedSearches(ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS].searchQueryJSON;
+        if (!myReportsQueryJSON) {
+            throw new Error('Failed to build My reports query JSON');
+        }
+        mockedUseSearchQueryContext.mockReturnValue({...defaultSearchContext, currentSearchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+
+        // When the static menu is shown while the interactive one loads
+        render(
+            <Wrapper>
+                <StaticSearchTypeMenu queryJSON={myReportsQueryJSON} />
+            </Wrapper>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then My reports is a tab and the selected one, instead of the menu falling back to Reports
+        expect(screen.getByRole('tab', {name: 'My reports', selected: true})).toBeTruthy();
+        expect(screen.getByRole('tab', {name: 'Reports', selected: false})).toBeTruthy();
+    });
+
+    it('does not show a My reports tab in the static narrow menu while another search is open', async () => {
+        // Given the user is on Reports
+        const reportsQueryJSON = getSuggestedSearches(ACCOUNT_ID)[CONST.SEARCH.SEARCH_KEYS.REPORTS].searchQueryJSON;
+        if (!reportsQueryJSON) {
+            throw new Error('Failed to build Reports query JSON');
+        }
+        mockedUseSearchQueryContext.mockReturnValue({...defaultSearchContext, currentSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS});
+
+        // When the static menu is shown
+        render(
+            <Wrapper>
+                <StaticSearchTypeMenu queryJSON={reportsQueryJSON} />
+            </Wrapper>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the menu has no My reports tab, because the static menu can't tell whether the user has it
+        expect(screen.queryByRole('tab', {name: 'My reports'})).toBeNull();
     });
 
     it("keeps saved search selected in interactive narrow menu when it's selected", async () => {
