@@ -49,6 +49,7 @@ function EnableGlobalReimbursementsBusinessPage({route}: EnableGlobalReimburseme
     const {translate} = useLocalize();
     const bankAccountID = route.params?.bankAccountID;
     const [bankAccount] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: bankAccountByIDSelector(bankAccountID)});
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- bankCountry comes from URL params or saved bank account data and is passed through as-is to getCorpayOnboardingFields
     const country = (route.params?.bankCountry ?? bankAccount?.bankCountry ?? '') as Country;
     const currency = route.params?.bankCurrency ?? bankAccount?.bankCurrency ?? '';
 

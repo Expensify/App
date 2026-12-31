@@ -10,7 +10,7 @@ import createMock from '../utils/createMock';
 import materializeOctokitNamespace from '../utils/materializeOctokitNamespace';
 
 // Fixtures mirror GitHub API response shapes, whose keys are snake_case.
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 
 type ListWorkflowRunsMethod = InternalOctokit['rest']['actions']['listWorkflowRuns'];
 type ListJobsMethod = InternalOctokit['rest']['actions']['listJobsForWorkflowRun'];

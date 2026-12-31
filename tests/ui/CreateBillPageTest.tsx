@@ -7,10 +7,14 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type PDFThumbnailProps from '@components/PDFThumbnail/types';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
+import Accessibility from '@libs/Accessibility';
 import * as BillPay from '@libs/actions/BillPay';
+import * as HadTabNavigation from '@libs/hadTabNavigation';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {resetCycle} from '@libs/ScreenFocusArbiter';
+import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
+import * as SuppressFocusRing from '@libs/suppressFocusRing';
 import type * as ValidateAttachmentFileModule from '@libs/validateAttachmentFile';
 import validateAttachmentFile from '@libs/validateAttachmentFile';
 
@@ -18,8 +22,10 @@ import CreateBillPage from '@pages/bills/CreateBillPage';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type SCREENS from '@src/SCREENS';
+import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import {useSplashScreenState} from '@src/SplashScreenStateContext';
 import type {Domain} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -49,6 +55,7 @@ const mockHardwareBackPressEvent: HardwareBackPressEvent = {
 const mockCreatedReportID = '999';
 const mockRootKey = 'root';
 const mockRHPRouteKey = 'rhp-route';
+let mockRootState: Record<string, unknown> = {key: mockRootKey, routes: [{key: mockRHPRouteKey}]};
 const mockPreventRemoveFlags: boolean[] = [];
 let mockLastPreventRemoveCallback: ((e: MockBeforeRemoveEvent) => void) | undefined;
 
@@ -117,7 +124,7 @@ jest.mock('@libs/Navigation/navigationRef', () => {
                 };
             },
             isReady: () => true,
-            getRootState: () => ({key: mockRootKey, routes: [{key: mockRHPRouteKey}]}),
+            getRootState: () => mockRootState,
             getCurrentRoute: () => ({name: screensMock.MONEY_REQUEST.CREATE_BILL, params: {}}),
         },
     };
@@ -606,6 +613,47 @@ describe('CreateBillPage', () => {
 
         // Then the replayed navigation targets the root navigator so the entire RHP closes
         expect(mockNavigationDispatch).toHaveBeenCalledWith({...outsideRHPAction, target: mockRootKey});
+    });
+
+    it('locks text inputs while the discard changes modal is visible and unlocks them on cancel', async () => {
+        // Given the Create bill page where the policy admin enters an amount
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        const amountInput = screen.getByLabelText('Amount');
+        const vendorEmailInput = screen.getByLabelText('Vendor email');
+        const merchantInput = screen.getByLabelText('Merchant');
+
+        expect(amountInput).toHaveProp('readOnly', false);
+        expect(vendorEmailInput).toHaveProp('editable', true);
+        expect(merchantInput).toHaveProp('editable', true);
+
+        fireEvent.changeText(amountInput, '25');
+        await waitForBatchedUpdatesWithAct();
+
+        // When the discard guard intercepts a back navigation to open the discard changes modal
+        const goBackAction: MockNavigationAction = {type: CONST.NAVIGATION.ACTION_TYPE.GO_BACK};
+        act(() => {
+            mockLastPreventRemoveCallback?.({data: {action: goBackAction}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all text inputs lock so iOS cannot refocus them over the modal
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('Amount')).toHaveProp('readOnly', true);
+        expect(screen.getByLabelText('Vendor email')).toHaveProp('editable', false);
+        expect(screen.getByLabelText('Merchant')).toHaveProp('editable', false);
+
+        // When the policy admin cancels the discard changes modal
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all text inputs unlock so the policy admin can edit them again
+        expect(screen.getByLabelText('Amount')).toHaveProp('readOnly', false);
+        expect(screen.getByLabelText('Vendor email')).toHaveProp('editable', true);
+        expect(screen.getByLabelText('Merchant')).toHaveProp('editable', true);
     });
 
     it.each([
@@ -1326,6 +1374,79 @@ describe('CreateBillPage', () => {
         expect(discardReceiptSpy).toHaveBeenCalledWith(corruptedPDF.uri);
     });
 
+    it('lets the user dismiss a PDF attachment error without removing an existing valid PDF and restores focus to the PDF button', async () => {
+        // Given the Create bill page with a valid PDF attached and a password-protected PDF error shown
+        const moveAccessibilityFocusSpy = jest.spyOn(Accessibility, 'moveAccessibilityFocus').mockImplementation(jest.fn());
+        const hadTabNavigationSpy = jest.spyOn(HadTabNavigation, 'default').mockReturnValue(false);
+        const suppressFocusRingSpy = jest.spyOn(SuppressFocusRing, 'default').mockImplementation(jest.fn());
+        const validPDF: FileObject = {
+            name: 'valid.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/valid.pdf',
+        };
+        const protectedPDF: FileObject = {
+            name: 'locked.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///app/receipts/locked.pdf',
+        };
+
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            mockPickedFiles = [validPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            });
+
+            mockPDFValidationMode = 'password';
+            mockPickedFiles = [protectedPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+            });
+
+            // When the user dismisses the PDF error without keyboard Tab navigation
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the PDF error disappears, focus moves back to the PDF button with the focus ring suppressed, and the valid PDF stays attached
+            expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
+            expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'})).not.toBeOnTheScreen();
+            expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            const pdfButtonTarget = moveAccessibilityFocusSpy.mock.calls.at(0)?.at(0);
+            expect(moveAccessibilityFocusSpy).toHaveBeenCalledTimes(1);
+            expect(pdfButtonTarget).toBeTruthy();
+            expect(suppressFocusRingSpy).toHaveBeenCalledWith(pdfButtonTarget);
+
+            // When another PDF error appears and the user dismisses it during keyboard Tab navigation
+            moveAccessibilityFocusSpy.mockClear();
+            suppressFocusRingSpy.mockClear();
+            hadTabNavigationSpy.mockReturnValue(true);
+            mockPDFValidationMode = 'password';
+            mockPickedFiles = [protectedPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Replace PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('Password-protected PDF is not supported')).toBeOnTheScreen();
+            });
+
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then focus moves back to the PDF button without suppressing the keyboard focus ring
+            expect(screen.queryByText('Password-protected PDF is not supported')).not.toBeOnTheScreen();
+            expect(moveAccessibilityFocusSpy).toHaveBeenCalledWith(pdfButtonTarget);
+            expect(suppressFocusRingSpy).not.toHaveBeenCalled();
+        } finally {
+            moveAccessibilityFocusSpy.mockRestore();
+            hadTabNavigationSpy.mockRestore();
+            suppressFocusRingSpy.mockRestore();
+        }
+    });
+
     it('deletes unused native durable copies on replace, remove, rejection, and discard, but keeps the submitted copy', async () => {
         // Given durable native PDF copies in the receipts folder
         const firstPDF: FileObject = {
@@ -1468,32 +1589,415 @@ describe('CreateBillPage', () => {
         expect(discardReceiptSpy).toHaveBeenCalledWith(latePickedPDF.uri);
     });
 
-    it('keeps the user on Spend when the bill is created from Spend', async () => {
+    it('keeps the user on Spend when the bill is created from Spend > Bills', async () => {
         const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
         const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const revealRouteSpy = jest.spyOn(Navigation, 'revealRouteBeforeDismissingModal').mockImplementation(() => {});
         mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockRootState = {
+            key: mockRootKey,
+            routes: [
+                {
+                    key: 'tab-nav',
+                    name: NAVIGATORS.TAB_NAVIGATOR,
+                    state: {
+                        routes: [
+                            {
+                                key: 'search-nav',
+                                name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+                                state: {
+                                    routes: [{key: 'search-root', name: SCREENS.SEARCH.ROOT, params: {q: 'type:bill status:processing'}}],
+                                },
+                            },
+                        ],
+                    },
+                },
+                {key: mockRHPRouteKey, name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR},
+            ],
+        };
 
         try {
-            // Given the Create bill page opened over Spend, where opening the bill report would switch the user to Inbox
+            // Given the Create bill page opened over Spend > Bills with an active filter
             renderCreateBillPage();
             await waitForBatchedUpdatesWithAct();
 
-            fireEvent.changeText(screen.getByLabelText('Amount'), '25');
-            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
-            fireEvent.changeText(screen.getByLabelText('Merchant'), 'Acme Supplies');
+            fillRequiredBillFields();
 
             // When the user submits the form
             fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
             await waitForBatchedUpdatesWithAct();
 
-            // Then the bill is created and only the form closes, so the user stays on Spend instead of going to Inbox
+            // Then the bill is created and only the form closes, so the user stays on their filtered bill search
             expect(createBillSpy).toHaveBeenCalledTimes(1);
             expect(dismissModalSpy).toHaveBeenCalledTimes(1);
+            expect(revealRouteSpy).not.toHaveBeenCalled();
             expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
         } finally {
+            mockRootState = {key: mockRootKey, routes: [{key: mockRHPRouteKey}]};
             mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
             createBillSpy.mockRestore();
             dismissModalSpy.mockRestore();
+            revealRouteSpy.mockRestore();
+        }
+    });
+
+    it('opens the Bills search when the bill is created from Spend > Expenses', async () => {
+        const createBillSpy = jest.spyOn(BillPay, 'createBill').mockReturnValue('bill-report-1');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const revealRouteSpy = jest.spyOn(Navigation, 'revealRouteBeforeDismissingModal').mockImplementation(() => {});
+        mockIsSearchTopmostFullScreenRoute.mockReturnValue(true);
+        mockRootState = {
+            key: mockRootKey,
+            routes: [
+                {
+                    key: 'tab-nav',
+                    name: NAVIGATORS.TAB_NAVIGATOR,
+                    state: {
+                        routes: [
+                            {
+                                key: 'search-nav',
+                                name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+                                state: {
+                                    routes: [{key: 'search-root', name: SCREENS.SEARCH.ROOT, params: {q: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE})}}],
+                                },
+                            },
+                        ],
+                    },
+                },
+                {key: mockRHPRouteKey, name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR},
+            ],
+        };
+
+        try {
+            // Given the Create bill page opened over Spend > Expenses
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            fillRequiredBillFields();
+
+            // When the user submits the form
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill is created and Spend switches to the Bills search before dismissing the form
+            expect(createBillSpy).toHaveBeenCalledTimes(1);
+            expect(revealRouteSpy).toHaveBeenCalledWith(
+                ROUTES.SEARCH_ROOT.getRoute({
+                    query: buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL}),
+                    searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS,
+                }),
+            );
+            expect(dismissModalSpy).not.toHaveBeenCalled();
+            expect(dismissModalWithReportSpy).not.toHaveBeenCalled();
+        } finally {
+            mockRootState = {key: mockRootKey, routes: [{key: mockRHPRouteKey}]};
+            mockIsSearchTopmostFullScreenRoute.mockReturnValue(false);
+            createBillSpy.mockRestore();
+            dismissModalSpy.mockRestore();
+            revealRouteSpy.mockRestore();
+        }
+    });
+
+    it('does not show a required error on amount when changing currency from a focused empty amount input', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            fireEvent(amountInput, 'focus');
+
+            // When the admin opens the currency picker, the amount input blurs, and the admin selects EUR
+            fireEvent.press(screen.getByLabelText('Currency, USD'));
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText('EUR - €'));
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the currency updates to EUR without showing a required error on amount, even after editing another field
+            expect(screen.getByLabelText('Currency, EUR')).toBeOnTheScreen();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('This field is required')).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('still validates an empty amount input when blurring it without opening the currency picker', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            fireEvent(amountInput, 'focus');
+
+            // When the admin blurs the amount input without opening the currency picker
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows on the amount input
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not show a required error when tabbing from an empty amount input to the currency button, and validates once focus leaves the field', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            const currencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: `Currency, ${CONST.CURRENCY.USD}`});
+            const currencyButtonInstance: unknown = currencyButton.parent?.instance;
+            expect(currencyButtonInstance).toBeTruthy();
+
+            fireEvent(amountInput, 'focus');
+
+            // When the admin tabs from the amount input to the currency button
+            fireEvent(amountInput, 'blur', {nativeEvent: {relatedTarget: currencyButtonInstance}});
+            fireEvent(currencyButton, 'focus');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no required field error shows while focus is on the currency button
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin activates the currency button via keyboard, which blurs the button before calling onPress, and picks EUR
+            fireEvent(currencyButton, 'pressIn');
+            fireEvent(currencyButton, 'pressOut');
+            fireEvent(currencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+            fireEvent.press(currencyButton);
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            fireEvent.press(screen.getByText('EUR - €'));
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the currency updates to EUR without showing a required field error
+            expect(screen.getByLabelText(`Currency, ${CONST.CURRENCY.EUR}`)).toBeOnTheScreen();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin focuses the currency button again and tabs out to another field without opening the picker
+            const updatedCurrencyButton = screen.getByRole(CONST.ROLE.BUTTON, {name: `Currency, ${CONST.CURRENCY.EUR}`});
+            fireEvent(updatedCurrencyButton, 'focus');
+            fireEvent(updatedCurrencyButton, 'blur', {nativeEvent: {relatedTarget: null}});
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows on the amount input
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not show a required error on amount when clicking Attach PDF and closing the file picker', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        mockIsPickerPending = true;
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            const attachPDFButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'});
+            const preventDefault = jest.fn();
+            fireEvent(amountInput, 'focus');
+
+            // When the admin clicks Attach PDF, mousedown keeps focus on web, the picker opens, the amount input blurs, and the admin closes the picker
+            fireEvent(attachPDFButton, 'mouseDown', {preventDefault});
+            fireEvent.press(attachPDFButton);
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            act(() => {
+                latestOpenPickerOptions?.onCanceled?.();
+                latestOpenPickerOptions?.onClosed?.();
+            });
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then mousedown prevented default focus loss and no required error shows on amount, even after editing another field
+            expect(preventDefault).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin focuses the empty amount input and blurs it after the picker is closed
+            fireEvent(amountInput, 'focus');
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows normally
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not show required errors on vendor email or merchant when clicking Attach PDF while those fields are focused', async () => {
+        // Given a policy admin on the Create bill page with empty vendor email and merchant inputs
+        jest.useFakeTimers();
+        mockIsPickerPending = true;
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const vendorEmailInput = screen.getByLabelText('Vendor email');
+            const merchantInput = screen.getByLabelText('Merchant');
+            const attachPDFButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'});
+
+            // When the admin focuses vendor email, opens Attach PDF, vendor email blurs, and the admin closes the picker
+            fireEvent(vendorEmailInput, 'focus');
+            fireEvent.press(attachPDFButton);
+            fireEvent(vendorEmailInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+                latestOpenPickerOptions?.onCanceled?.();
+                latestOpenPickerOptions?.onClosed?.();
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // And the admin repeats the same flow from merchant
+            fireEvent(merchantInput, 'focus');
+            fireEvent.press(attachPDFButton);
+            fireEvent(merchantInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+                latestOpenPickerOptions?.onCanceled?.();
+                latestOpenPickerOptions?.onClosed?.();
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then neither vendor email nor merchant shows a required error
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When vendor email blurs after the picker has closed
+            fireEvent(vendorEmailInput, 'focus');
+            fireEvent(vendorEmailInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then vendor email validates normally
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('prevents blur validation when removing an attached PDF or dismissing a PDF error while Amount is empty', async () => {
+        // Given a policy admin on the Create bill page with an empty focused amount input and a valid PDF attached
+        jest.useFakeTimers();
+        const moveAccessibilityFocusSpy = jest.spyOn(Accessibility, 'moveAccessibilityFocus');
+        const validPDF: FileObject = {
+            name: 'valid.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///tmp/valid.pdf',
+        };
+        const invalidFile: FileObject = {
+            name: 'receipt.png',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PNG,
+            size: 1024,
+            uri: 'file:///tmp/receipt.png',
+        };
+
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            fireEvent(amountInput, 'focus');
+
+            mockPickedFiles = [validPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            });
+
+            // When the admin clicks the remove button on the PDF chip
+            const removeButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Remove'});
+            const removePreventDefault = jest.fn();
+            fireEvent(removeButton, 'mouseDown', {preventDefault: removePreventDefault});
+            fireEvent.press(removeButton);
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then mousedown prevented focus loss and no required error appears
+            expect(removePreventDefault).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('valid.pdf')).toBeNull();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin picks a rejected file and clicks Dismiss, which moves focus off the empty amount input
+            mockPickedFiles = [invalidFile];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('This file type is not allowed. Please try a different file type.')).toBeOnTheScreen();
+            });
+
+            moveAccessibilityFocusSpy.mockImplementationOnce(() => {
+                fireEvent(amountInput, 'blur');
+            });
+            const dismissButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'});
+            const dismissPreventDefault = jest.fn();
+            fireEvent(dismissButton, 'mouseDown', {preventDefault: dismissPreventDefault});
+            fireEvent.press(dismissButton);
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then mousedown prevented focus loss, the PDF error disappears, and moving focus to Attach PDF does not show a required error on amount
+            expect(dismissPreventDefault).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('This file type is not allowed. Please try a different file type.')).toBeNull();
+            expect(screen.queryByText('This field is required')).toBeNull();
+        } finally {
+            moveAccessibilityFocusSpy.mockRestore();
+            jest.useRealTimers();
         }
     });
 });
