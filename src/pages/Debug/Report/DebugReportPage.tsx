@@ -103,8 +103,7 @@ function DebugReportPage({
     if (!report) {
         metadata = [];
     } else {
-        const shouldDisplayViolations = hasViolatingReportForRBRInLHN(report, transactionViolations, policy);
-        const hasViolations = !!shouldDisplayViolations;
+        const hasViolations = !!hasViolatingReportForRBRInLHN(report, transactionViolations, policy);
         const {reason: reasonGBR, reportAction: reportActionGBR} =
             DebugUtils.getReasonAndReportActionForGBRInLHNRow(report, currentUserLogin ?? '', currentUserAccountID, pendingExpenseActionMetadata, isReportArchived, transactionViolations) ??
             {};
@@ -128,7 +127,7 @@ function DebugReportPage({
             report,
             chatReport,
             isDefaultRoomsBetaEnabled,
-            doesReportHaveViolations: shouldDisplayViolations,
+            doesReportHaveViolations: hasViolations,
             hasRBR,
             isReportArchived,
             isInFocusMode: priorityMode === CONST.PRIORITY_MODE.GSD,

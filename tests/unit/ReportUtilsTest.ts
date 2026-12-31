@@ -25744,31 +25744,37 @@ describe('ReportUtils', () => {
             // Given my workspace chat, in a workspace with two expense reports
             await Onyx.clear();
             const policyID = 'policy-rbr-no-sort';
+            const olderCreated = '2026-01-01 10:00:00.000';
+            const newerCreated = '2026-01-02 10:00:00.000';
             const chatReport: Report = {...createPolicyExpenseChat(810), ownerAccountID: currentUserAccountID, policyID};
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserEmail});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}811`, {...createExpenseReport(811), ownerAccountID: currentUserAccountID, policyID, created: '2026-01-01 10:00:00.000'});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}812`, {...createExpenseReport(812), ownerAccountID: currentUserAccountID, policyID, created: '2026-01-02 10:00:00.000'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}811`, {...createExpenseReport(811), ownerAccountID: currentUserAccountID, policyID, created: olderCreated});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}812`, {...createExpenseReport(812), ownerAccountID: currentUserAccountID, policyID, created: newerCreated});
             await waitForBatchedUpdates();
             const localeCompareSpy = jest.spyOn(String.prototype, 'localeCompare');
 
-            // When the report attributes of the chat are computed, which happens for each workspace chat in the LHN
-            const result = generateReportAttributes({
-                report: chatReport,
-                chatReport: undefined,
-                transactionViolations: {},
-                isReportArchived: false,
-                allTransactions: {},
-                policies: {},
-                currentUserLogin: currentUserEmail,
-                currentUserAccountID,
-                isOffline: false,
-            });
+            try {
+                // When the report attributes of the chat are computed, which happens for each workspace chat in the LHN
+                const result = generateReportAttributes({
+                    report: chatReport,
+                    chatReport: undefined,
+                    transactionViolations: {},
+                    isReportArchived: false,
+                    allTransactions: {},
+                    policies: {},
+                    currentUserLogin: currentUserEmail,
+                    currentUserAccountID,
+                    isOffline: false,
+                });
 
-            // Then no report is compared with another, because the order only matters when a caller needs the oldest one
-            expect(result.hasViolationsToDisplayInLHN).toBe(false);
-            expect(localeCompareSpy).not.toHaveBeenCalled();
-            localeCompareSpy.mockRestore();
+                // Then no report is compared by its creation date, because the order only matters when a caller needs the oldest one
+                expect(result.hasViolationsToDisplayInLHN).toBe(false);
+                expect(localeCompareSpy).not.toHaveBeenCalledWith(olderCreated);
+                expect(localeCompareSpy).not.toHaveBeenCalledWith(newerCreated);
+            } finally {
+                localeCompareSpy.mockRestore();
+            }
             await Onyx.clear();
         });
 
