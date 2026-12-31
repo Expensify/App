@@ -16,14 +16,16 @@ import HelpLinks from '@pages/ReimbursementAccount/USD/Requestor/PersonalInfo/He
 
 import CONST from '@src/CONST';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
+import type WithSentryLabel from '@src/types/utils/SentryLabel';
 
-import type {InputModeOptions} from 'react-native';
+import type {InputModeOptions, TextInputProps} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
 
 type SingleFieldStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPageProps &
-    ForwardedFSClassProps & {
+    ForwardedFSClassProps &
+    WithSentryLabel & {
         formID: TFormID;
         formTitle: string;
 
@@ -37,6 +39,7 @@ type SingleFieldStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPage
         inputId: string;
         inputLabel: string;
         inputMode?: InputModeOptions;
+        autoComplete?: TextInputProps['autoComplete'];
 
         /** The default values for the form */
         defaultValue: string;
@@ -72,6 +75,8 @@ function SingleFieldStep<TFormID extends keyof OnyxFormValuesMapping>({
     inputId,
     inputLabel,
     inputMode,
+    autoComplete,
+    sentryLabel,
     defaultValue,
     isEditing,
     shouldShowHelpLinks = true,
@@ -111,6 +116,8 @@ function SingleFieldStep<TFormID extends keyof OnyxFormValuesMapping>({
                         role={CONST.ROLE.PRESENTATION}
                         containerStyles={[styles.mt6]}
                         inputMode={inputMode}
+                        autoComplete={autoComplete}
+                        sentryLabel={sentryLabel}
                         defaultValue={defaultValue}
                         maxLength={maxLength}
                         shouldSaveDraft={!isEditing}
