@@ -4135,8 +4135,8 @@ type FreshBooksBusiness = {
 
     name: string;
 
-    /** ISO 4217 code of the business's base currency. */
-    currency: string;
+    /** ISO 4217 code of the business's base currency. FreshBooks doesn't always return it. */
+    currency?: string;
 };
 
 /**
@@ -4156,16 +4156,16 @@ type FreshBooksTaxRate = {
 
     name: string;
 
-    /** Percentage of the tax, such as 13 for 13% */
-    rate: string;
+    /** Percentage of the tax, such as 13 for 13%. FreshBooks doesn't always return it. */
+    rate?: string;
 };
 
 /**
  * Connection data retrieved from FreshBooks.
  */
 type FreshBooksConnectionData = {
-    /** Businesses the FreshBooks sign-in can reach. The backend calls them subsidiaries, like the other connectors. */
-    subsidiaries?: FreshBooksBusiness[];
+    /** Businesses the FreshBooks sign-in can reach. The selected one is saved as `config.subsidiaryID`, like the other connectors. */
+    businesses?: FreshBooksBusiness[];
 
     categories?: FreshBooksCategory[];
 
