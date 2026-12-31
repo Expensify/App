@@ -6,6 +6,7 @@ import type GyroscopeSettings from './types';
 const gyroscopeSettings: GyroscopeSettings = {
     sensorConfig: {interval: 1000 / 60},
     shouldCountElapsedFrames: true,
+    shouldPreferRotationSensor: false,
 };
 
 export default gyroscopeSettings;
