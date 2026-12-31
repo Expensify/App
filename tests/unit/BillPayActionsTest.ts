@@ -101,6 +101,41 @@ describe('Bill Pay actions', () => {
                 createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed', ERROR_KEY),
             },
         });
+
+        // And the global quick action updates optimistically to Create bill and clears on failure when none existed before
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, Onyx.METHOD.SET, true).value).toEqual({
+            action: CONST.QUICK_ACTIONS.CREATE_BILL,
+            isFirstQuickAction: true,
+        });
+        expect(getRequiredOnyxUpdate(onyxData, 'failureData', ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, Onyx.METHOD.SET).value).toBeNull();
+    });
+
+    it('restores the previous quick action if CreateBill fails', () => {
+        // Given a user whose previous global quick action was creating an expense
+        const previousQuickAction = {
+            action: CONST.QUICK_ACTIONS.REQUEST_MANUAL,
+            chatReportID: '123',
+        };
+
+        // When the user creates a bill
+        createBill({
+            domain: 'receiver.com',
+            submitterEmail: 'vendor@vendor.com',
+            merchant: 'Office chairs',
+            amount: 12500,
+            currency: CONST.CURRENCY.USD,
+            date: '2026-12-01',
+            receiverAccountID: 99,
+            quickAction: previousQuickAction,
+        });
+
+        // Then the quick action optimistically switches to Create bill with isFirstQuickAction false and restores the previous one on failure
+        const [, , onyxData] = getRequiredWriteCall(jest.mocked(write).mock.calls, 0);
+        expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, Onyx.METHOD.SET, true).value).toEqual({
+            action: CONST.QUICK_ACTIONS.CREATE_BILL,
+            isFirstQuickAction: false,
+        });
+        expect(getRequiredOnyxUpdate(onyxData, 'failureData', ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, Onyx.METHOD.SET, true).value).toEqual(previousQuickAction);
     });
 
     it('sends the optional PDF attachment to Bill_Create when provided', () => {

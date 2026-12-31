@@ -105,6 +105,7 @@ describe('getFABMenuIconTile', () => {
         [CONST.QUICK_ACTIONS.TRACK_DISTANCE, colors.pink700, colors.pink200],
         [CONST.QUICK_ACTIONS.SPLIT_DISTANCE, colors.pink700, colors.pink200],
         [CONST.QUICK_ACTIONS.ASSIGN_TASK, colors.yellow600, colors.yellow100],
+        [CONST.QUICK_ACTIONS.CREATE_BILL, colors.ice700, colors.ice200],
     ])('colors the quick action tile for "%s" like the create row that starts the same flow', (quickAction, tileColor, iconColor) => {
         // Given the user's last create action
         // When the quick action tile is requested

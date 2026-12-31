@@ -800,6 +800,25 @@ describe('CreateBillPage', () => {
         expect(dismissModalWithReportSpy).toHaveBeenCalledWith({reportID: mockCreatedReportID});
     });
 
+    it('passes the current global quick action to createBill on submit', async () => {
+        // Given an existing global quick action stored in Onyx
+        const previousQuickAction = {
+            action: CONST.QUICK_ACTIONS.REQUEST_MANUAL,
+            chatReportID: '456',
+        };
+        await Onyx.set(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, previousQuickAction);
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+        fillRequiredBillFields();
+
+        // When the policy admin submits the bill form
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Create bill'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then createBill receives the previous quick action so it can update and roll back NVP_QUICK_ACTION_GLOBAL_CREATE
+        expect(BillPay.createBill).toHaveBeenCalledWith(expect.objectContaining({quickAction: previousQuickAction}));
+    });
+
     it('attaches and replaces a PDF before submitting', async () => {
         // Given the Create bill page filled out with valid required fields
         const firstPDF: FileObject = {

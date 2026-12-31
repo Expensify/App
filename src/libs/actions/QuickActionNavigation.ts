@@ -1,7 +1,9 @@
+import Navigation from '@libs/Navigation/Navigation';
 import {generateReportID} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import type {IOURequestType} from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 import type {PersonalDetails} from '@src/types/onyx';
 import type {DistanceExpenseType} from '@src/types/onyx/IOU';
 import type {QuickActionName} from '@src/types/onyx/QuickAction';
@@ -77,6 +79,9 @@ function navigateToQuickAction(params: NavigateToQuickActionParams) {
             break;
         case CONST.QUICK_ACTIONS.REQUEST_TIME:
             selectOption(() => startMoneyRequest(CONST.IOU.TYPE.SUBMIT, reportID, draftTransactionIDs, requestType, false, undefined, isFromFloatingActionButton), true);
+            break;
+        case CONST.QUICK_ACTIONS.CREATE_BILL:
+            selectOption(() => Navigation.navigate(ROUTES.CREATE_BILL), false);
             break;
         default:
     }
