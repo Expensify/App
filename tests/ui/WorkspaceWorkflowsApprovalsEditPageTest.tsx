@@ -115,7 +115,7 @@ function buildPolicy(): Policy {
         areWorkflowsEnabled: true,
         outputCurrency: 'USD',
         avatarURL: '',
-        lastModified: new Date().toISOString(),
+        lastModified: Date.now() * CONST.MICROSECONDS_PER_MS,
         pendingAction: null,
         errors: {},
     } as Policy;

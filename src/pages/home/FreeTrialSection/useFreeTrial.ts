@@ -1,4 +1,5 @@
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasServerReachedTrialStart from '@hooks/useHasServerReachedTrialStart';
 import useHasTeam2025Pricing from '@hooks/useHasTeam2025Pricing';
 import useOnyx from '@hooks/useOnyx';
 import useSubscriptionPlan from '@hooks/useSubscriptionPlan';
@@ -42,11 +43,20 @@ function useFreeTrial(): FreeTrialState {
     const {accountID} = useCurrentUserPersonalDetails();
     const [ownedPaidPoliciesCounts] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createOwnedPaidPoliciesCountsSelector(accountID)});
     const hasOwnedPaidPolicy = !!ownedPaidPoliciesCounts?.active;
+    const hasServerReachedTrialStart = useHasServerReachedTrialStart();
 
-    const onFreeTrial = isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial);
+    const onFreeTrial = isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart);
     const hasPaymentCard = doesUserHavePaymentCardAdded(userBillingFundID);
-    const showDiscount = shouldShowDiscountBanner(hasOwnedPaidPolicy, hasTeam2025Pricing, subscriptionPlan, firstDayFreeTrial, lastDayFreeTrial, userBillingFundID);
-    const daysLeft = calculateRemainingFreeTrialDays(lastDayFreeTrial);
+    const showDiscount = shouldShowDiscountBanner(
+        hasOwnedPaidPolicy,
+        hasTeam2025Pricing,
+        subscriptionPlan,
+        firstDayFreeTrial,
+        lastDayFreeTrial,
+        userBillingFundID,
+        hasServerReachedTrialStart,
+    );
+    const daysLeft = calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial);
 
     const [discountInfo, setDiscountInfo] = useState<DiscountInfo | null>(() => (showDiscount ? getEarlyDiscountInfo(firstDayFreeTrial) : null));
 

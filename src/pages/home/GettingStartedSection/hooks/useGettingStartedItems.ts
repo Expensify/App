@@ -1,5 +1,6 @@
 import useBankLinkedPersonalCards from '@hooks/useBankLinkedPersonalCards';
 import useCardFeeds from '@hooks/useCardFeeds';
+import useHasServerReachedTrialStart from '@hooks/useHasServerReachedTrialStart';
 import useLocalize from '@hooks/useLocalize';
 import useOnboardingIntent from '@hooks/useOnboardingIntent';
 import useOnyx from '@hooks/useOnyx';
@@ -26,6 +27,7 @@ import {
     isSubmitPolicy,
     isWorkspaceProvisionedForTravel,
 } from '@libs/PolicyUtils';
+import {hasTrialStarted} from '@libs/SubscriptionUtils';
 
 import isWithinGettingStartedPeriod from '@pages/home/GettingStartedSection/utils/isWithinGettingStartedPeriod';
 
@@ -82,6 +84,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const [hasMerchantRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createHasExpenseDefaultRulesSelector(activePolicyID)});
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
+    const hasServerReachedTrialStart = useHasServerReachedTrialStart();
     // Prefer the durable server choice, except when Other represents a more specific client-side connector selection.
     const [serverReportedIntegration] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: (introSelected) => introSelected?.userReportedIntegration});
     const [localReportedIntegration] = useOnyx(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION);
@@ -133,6 +136,10 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         return emptyResult;
     }
 
+    if (!isSubmitIntent && !hasTrialStarted(firstDayFreeTrial, hasServerReachedTrialStart)) {
+        return emptyResult;
+    }
+
     const hasUsableWorkspace = !!activePolicyID && !!policy && !isPendingDeletePolicy(policy);
 
     // These steps describe a Submit workspace, and the one for this intent is auto-created by useAutoCreateSubmitWorkspace, so
@@ -161,7 +168,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         };
     }
 
-    // Both guards above already return when there is no usable workspace. This repeats the check so TypeScript narrows
+    // The workspace guards above already return when there is no usable workspace. This repeats the check so TypeScript narrows
     // activePolicyID and policy for the rest of the hook.
     if (!activePolicyID || !policy) {
         return emptyResult;

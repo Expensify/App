@@ -441,7 +441,7 @@ describe('MoneyRequestReportUtils', () => {
                 name: 'Workspace',
                 outputCurrency: CONST.CURRENCY.USD,
                 employeeList: {[memberEmail]: {email: memberEmail}},
-                lastModified: '2026-01-01',
+                lastModified: 1767225600000000,
                 pendingFields: {name: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                 errors: {error: 'error'},
                 errorFields: {name: {error: 'error'}},

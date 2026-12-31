@@ -1,6 +1,7 @@
 /* eslint-disable hosted/naming-convention -- test fixtures use backend-shaped object keys that don't follow camelCase: email addresses for PolicyEmployeeList entries and human-readable names / 'GL Code' for PolicyCategories */
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
+import DateUtils from '@libs/DateUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import useGettingStartedItems from '@pages/home/GettingStartedSection/hooks/useGettingStartedItems';
@@ -320,6 +321,87 @@ describe('useGettingStartedItems', () => {
             await waitForBatchedUpdates();
 
             expect(result.current.shouldShowSection).toBe(false);
+        });
+
+        it('should be hidden when the trial is set for a later date and there is no workspace', async () => {
+            // Given a user whose first workspace was created yesterday and deleted, and whose trial starts in 10 days
+            const nowMs = Date.now();
+            await Onyx.multiSet({
+                [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                [ONYXKEYS.NVP_PRIVATE_FIRST_POLICY_CREATED_DATE]: DateUtils.getDBTime(nowMs - CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND),
+                [ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL]: DateUtils.getDBTime(nowMs + 10 * CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND),
+                [ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL]: DateUtils.getDBTime(nowMs + 40 * CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND),
+            });
+
+            // When Home renders
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the section doesn't offer to create a workspace, because it only shows once the trial has started
+            expect(result.current.shouldShowSection).toBe(false);
+        });
+
+        it('should be visible when the trial has just started and the device clock is behind', async () => {
+            // Given a new workspace the server created together with its trial, seen from a device clock that is 2 days behind
+            const serverNow = DateUtils.getDBTime(Date.now() + 2 * CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND);
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
+            await setupManageTeamScenario({
+                policy: {ownerAccountID: CURRENT_USER_ACCOUNT_ID, created: serverNow},
+                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                firstDayTrial: serverNow,
+            });
+
+            // When Home renders
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the section shows right away, because Home doesn't render again when the device clock reaches the start
+            expect(result.current.shouldShowSection).toBe(true);
+        });
+
+        it('should be visible when a workspace upgraded from Submit is loaded again and the device clock is behind', async () => {
+            // Given a workspace that was created on Submit 5 minutes before the upgrade that started its trial, seen from a device clock that is 2 days behind
+            const serverNowMs = Date.now() + 2 * CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND;
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
+            await setupManageTeamScenario({
+                policy: {
+                    ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                    created: DateUtils.getDBTime(serverNowMs - 5 * CONST.DATE.SECONDS_PER_MINUTE * CONST.MILLISECONDS_PER_SECOND),
+                    lastModified: serverNowMs * CONST.MICROSECONDS_PER_MS,
+                },
+                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                firstDayTrial: DateUtils.getDBTime(serverNowMs),
+            });
+
+            // When Home renders
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // Then the section shows, because the upgrade changed the workspace when the trial started
+            expect(result.current.shouldShowSection).toBe(true);
+        });
+
+        it('should offer to create a workspace when the only one is deleted and the device clock is behind', async () => {
+            // Given a section that shows for a new workspace, seen from a device clock that is 2 days behind
+            const serverNow = DateUtils.getDBTime(Date.now() + 2 * CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND);
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID});
+            await setupManageTeamScenario({
+                policy: {ownerAccountID: CURRENT_USER_ACCOUNT_ID, created: serverNow},
+                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                firstDayTrial: serverNow,
+            });
+            await Onyx.merge(ONYXKEYS.NVP_PRIVATE_FIRST_POLICY_CREATED_DATE, serverNow);
+            const {result} = renderHook(() => useGettingStartedItems());
+            await waitForBatchedUpdates();
+
+            // When the server confirms that the workspace is deleted
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, null);
+                await waitForBatchedUpdates();
+            });
+
+            // Then the user can still create another one, because the server keeps the date of the first workspace, which shows that the trial has started
+            expect(result.current.items).toEqual([expect.objectContaining({key: 'createWorkspace', isComplete: false})]);
         });
 
         it('should be hidden when NVP_FIRST_DAY_FREE_TRIAL is not set (not a new sign-up)', async () => {

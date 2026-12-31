@@ -943,7 +943,7 @@ describe('createPolicyViolationVisibilitySelector', () => {
             isAttendeeTrackingEnabled: true,
             autoCategorizeNewExpenses: false,
             employeeList: {[currentUserEmail]: {email: currentUserEmail}, [otherEmail]: {email: otherEmail}},
-            lastModified: '2026-01-01',
+            lastModified: 1767225600000000,
         });
 
         // When the row builds the policy for violation visibility
