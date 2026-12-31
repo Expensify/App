@@ -67,5 +67,5 @@ function updateMergeHRGroups(policyID: string, groups: string[], currentGroups?:
     write(WRITE_COMMANDS.UPDATE_MERGE_GROUPS, {policyID, groups}, {optimisticData, successData, failureData});
 }
 
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export
 export {updateMergeHRGroups};

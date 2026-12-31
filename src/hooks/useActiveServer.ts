@@ -8,7 +8,7 @@ import useOnyx from './useOnyx';
 
 function useActiveServer(): ActiveServerState {
     // This hook is allowed to read the raw value, since it resolves it against the environment
-    // eslint-disable-next-line no-restricted-syntax
+    // eslint-disable-next-line core/no-restricted-syntax
     const [storedServer] = useOnyx(ONYXKEYS.ACTIVE_SERVER);
     const {environment} = useEnvironment();
 

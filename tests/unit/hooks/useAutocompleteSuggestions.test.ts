@@ -557,8 +557,8 @@ describe('useAutocompleteSuggestions', () => {
         const {result: withBeta} = renderHook(() => useAutocompleteSuggestions({...defaultParams, isTravelApprovalBetaEnabled: true, autocompleteQueryValue: 'type:trip status:'}));
         const {result: withoutBeta} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:trip status:'}));
 
-        // Then trip rooms suggest upcoming, done and canceled, and the expense search keeps current and past
-        expect(withBeta.current.map((suggestion) => suggestion.text)).toEqual(['canceled', 'done', 'upcoming']);
+        // Then trip rooms suggest their own statuses, including the approval ones, and the expense search keeps current and past
+        expect(withBeta.current.map((suggestion) => suggestion.text)).toEqual(['canceled', 'done', 'outstanding', 'rejected', 'upcoming']);
         expect(withoutBeta.current.map((suggestion) => suggestion.text)).toEqual(['current', 'past']);
     });
 
@@ -963,7 +963,7 @@ describe('useAutocompleteSuggestions', () => {
         expect(result.current.at(0)?.text).toBe('Test Workspace');
     });
 
-    /* eslint-disable @typescript-eslint/naming-convention -- test fixtures use accountID-keyed maps and email-keyed exclusion records */
+    /* eslint-disable hosted/naming-convention -- test fixtures use accountID-keyed maps and email-keyed exclusion records */
     describe('Expensify team exclusions on user-filter autocomplete', () => {
         const personalDetailsWithMix = {
             '1': {accountID: 1, login: 'am@expensify.com'},
@@ -1032,7 +1032,7 @@ describe('useAutocompleteSuggestions', () => {
             expect(lastSearchOptionsCallExclusions()).toEqual({});
         });
     });
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     describe('approval-change autocomplete', () => {
         it('suggests the approval changes that match and are not already picked', () => {

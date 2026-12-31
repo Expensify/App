@@ -317,7 +317,6 @@ function FormProvider({
     const isLoading = shouldShowLoadingImmediatelyOnPress ? isPressLoading : isExternalLoading;
 
     // A named function, so the offline branch can hand itself over as the retry that skips the debounce
-    // eslint-disable-next-line prefer-arrow-callback
     const submitNow = useCallback(
         function submitWithoutDebounce() {
             // Return early if the form is already submitting to avoid duplicate submission
