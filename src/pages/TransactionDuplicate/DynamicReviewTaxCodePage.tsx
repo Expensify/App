@@ -16,7 +16,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {TransactionDuplicateNavigatorParamList} from '@libs/Navigation/types';
 import {getTaxByID, resolveCurrentTaxCode} from '@libs/PolicyUtils';
-import {calculateTaxAmount, getAmount, getDefaultTaxCode, getTaxValue, getTransactionID} from '@libs/TransactionUtils';
+import {calculateTaxAmount, getAmount, getDefaultTaxCode, getTaxReverseCharge, getTaxValue, getTransactionID} from '@libs/TransactionUtils';
 import {compareDuplicateTransactionFields} from '@libs/TransactionUtils/duplicates';
 
 import CONST from '@src/CONST';
@@ -70,7 +70,7 @@ function DynamicReviewTaxCodePage() {
     const getTaxAmount = (taxID: string) => {
         const taxPercentage = getTaxValue(policy, transaction, taxID);
         const decimals = getCurrencyDecimals(transaction?.currency);
-        return convertToBackendAmount(calculateTaxAmount(taxPercentage ?? '', getAmount(transaction), decimals));
+        return convertToBackendAmount(calculateTaxAmount(taxPercentage ?? '', getAmount(transaction), decimals, getTaxReverseCharge(policy, taxID)));
     };
 
     const setTaxCode = (data: FieldItemType<'taxCode'>) => {

@@ -2253,6 +2253,118 @@ describe('TransactionUtils', () => {
             const result = TransactionUtils.calculateTaxAmount('10%', 10000, 2);
             expect(result).toBe(9.09);
         });
+
+        it('uses VAT-inclusive formula when isReverseCharge is false', () => {
+            // Given a 25% tax rate on a 10000-cent amount with standard (VAT-inclusive) mode
+            // When calculating the tax amount
+            const result = TransactionUtils.calculateTaxAmount('25%', 10000, 2);
+
+            // Then the result uses gross − gross / (1 + rate): (10000 − 10000/1.25) / 100 = 20
+            expect(result).toBe(20);
+        });
+
+        it('uses VAT-exclusive formula when isReverseCharge is true', () => {
+            // Given a 25% tax rate on a 10000-cent amount with reverse-charge (VAT-exclusive) mode
+            // When calculating the tax amount
+            const result = TransactionUtils.calculateTaxAmount('25%', 10000, 2, true);
+
+            // Then the result uses gross × rate: (10000 × 0.25) / 100 = 25
+            expect(result).toBe(25);
+        });
+
+        it('returns 0 for a 0% rate even when isReverseCharge is true', () => {
+            // Given a 0% reverse-charge rate
+            // When calculating the tax amount
+            const result = TransactionUtils.calculateTaxAmount('0%', 10000, 2, true);
+
+            // Then the result is 0 regardless of the amount
+            expect(result).toBe(0);
+        });
+    });
+
+    describe('getTaxReverseCharge', () => {
+        it('returns true for a tax code flagged as reverse-charge', () => {
+            // Given a policy whose tax rate has isReverseCharge set to true
+            const policy = createMock<Policy>({
+                taxRates: {
+                    name: 'Tax',
+                    defaultExternalID: 'taxExempt',
+                    defaultValue: '0%',
+                    foreignTaxDefault: 'taxExempt',
+                    taxes: {
+                        vatRc: {
+                            name: 'RC VAT 20%',
+                            value: '20%',
+                            isReverseCharge: true,
+                        },
+                    },
+                },
+            });
+
+            // When looking up the RC flag for that code
+            const result = TransactionUtils.getTaxReverseCharge(policy, 'vatRc');
+
+            // Then it returns true
+            expect(result).toBe(true);
+        });
+
+        it('returns false for a tax code without the reverse-charge flag', () => {
+            // Given a policy whose tax rate does not have isReverseCharge set
+            const policy = createMock<Policy>({
+                taxRates: {
+                    name: 'Tax',
+                    defaultExternalID: 'taxExempt',
+                    defaultValue: '0%',
+                    foreignTaxDefault: 'taxExempt',
+                    taxes: {
+                        vatStd: {
+                            name: 'Standard VAT 20%',
+                            value: '20%',
+                        },
+                    },
+                },
+            });
+
+            // When looking up the RC flag for that code
+            const result = TransactionUtils.getTaxReverseCharge(policy, 'vatStd');
+
+            // Then it returns false
+            expect(result).toBe(false);
+        });
+
+        it('returns false when policy is undefined', () => {
+            // Given no policy (undefined)
+            // When looking up the RC flag
+            const result = TransactionUtils.getTaxReverseCharge(undefined, 'vatRc');
+
+            // Then it returns false
+            expect(result).toBe(false);
+        });
+
+        it('returns false for a tax code not present in the policy', () => {
+            // Given a policy with one tax code
+            const policy = createMock<Policy>({
+                taxRates: {
+                    name: 'Tax',
+                    defaultExternalID: 'taxExempt',
+                    defaultValue: '0%',
+                    foreignTaxDefault: 'taxExempt',
+                    taxes: {
+                        vatRc: {
+                            name: 'RC VAT 20%',
+                            value: '20%',
+                            isReverseCharge: true,
+                        },
+                    },
+                },
+            });
+
+            // When looking up the RC flag for a different, unknown tax code
+            const result = TransactionUtils.getTaxReverseCharge(policy, 'vatUnknown');
+
+            // Then it returns false
+            expect(result).toBe(false);
+        });
     });
 
     describe('shouldShowBrokenConnectionViolation', () => {

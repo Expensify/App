@@ -16,6 +16,7 @@ import {
     getDefaultTaxCode,
     getSelectedRouteKey,
     getTaxAmount,
+    getTaxReverseCharge,
     getTaxValue,
     hasManualDistanceOverride,
     hasValidModifiedAmount,
@@ -425,7 +426,7 @@ function initSplitExpenseItemData(
             const splitCurrency = transactionDetails?.currency ?? CONST.CURRENCY.USD;
             resolvedTaxCode = liveTaxCode;
             resolvedTaxValue = liveTaxValue;
-            resolvedTaxAmount = convertToBackendAmount(calculateTaxAmount(liveTaxValue, taxableAmount, getCurrencyDecimals(splitCurrency)));
+            resolvedTaxAmount = convertToBackendAmount(calculateTaxAmount(liveTaxValue, taxableAmount, getCurrencyDecimals(splitCurrency), getTaxReverseCharge(policy, liveTaxCode ?? '')));
         } else {
             // No selectable rate resolves, so clear all three fields, the same as removing the tax by hand. Keeping the
             // parent's stored trio would send a tax code the policy no longer accepts, and the split request would fail.
@@ -522,6 +523,7 @@ function redistributeSplitExpenseAmounts(
     total: number,
     currency: string,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    policy?: OnyxEntry<OnyxTypes.Policy>,
 ): SplitExpense[] {
     // Calculate sum of manually edited splits
     const editedSum = splitExpenses.filter((split) => split.isManuallyEdited).reduce((sum, split) => sum + split.amount, 0);
@@ -543,7 +545,7 @@ function redistributeSplitExpenseAmounts(
         const isLast = uneditedIndex === lastUneditedIndex;
         const newAmount = calculateIOUAmount(lastUneditedIndex, remaining, currency, isLast, true, getCurrencyDecimals);
         // Not the initial split state: recalculate tax from the split's own rate applied to its new amount.
-        const newTaxAmount = convertToBackendAmount(calculateTaxAmount(split.taxValue, newAmount, getCurrencyDecimals(currency)));
+        const newTaxAmount = convertToBackendAmount(calculateTaxAmount(split.taxValue, newAmount, getCurrencyDecimals(currency), getTaxReverseCharge(policy, split.taxCode ?? '')));
 
         uneditedIndex += 1;
         return {...split, amount: newAmount, taxAmount: newTaxAmount};
@@ -566,6 +568,7 @@ function redistributeExcludingFrozenSplits(
     total: number,
     currency: string,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    policy?: OnyxEntry<OnyxTypes.Policy>,
     frozenSplitsContext?: FrozenSplitsContext,
     unlockManualEditsIfAllLocked = false,
 ): SplitExpense[] {
@@ -575,7 +578,7 @@ function redistributeExcludingFrozenSplits(
     const splitExpensesToRedistribute =
         unlockManualEditsIfAllLocked && !hasAnyUneditedSplit ? lockedSplits.map((item) => (isFrozenSplit(item) ? item : {...item, isManuallyEdited: false})) : lockedSplits;
 
-    return redistributeSplitExpenseAmounts(splitExpensesToRedistribute, total, currency, getCurrencyDecimals).map((item) => {
+    return redistributeSplitExpenseAmounts(splitExpensesToRedistribute, total, currency, getCurrencyDecimals, policy).map((item) => {
         if (!isFrozenSplit(item)) {
             return item;
         }
@@ -683,7 +686,7 @@ function addSplitExpenseField(
     // Skip redistribution only when manual edits exist AND splits sum to total
     const shouldRedistribute = !splitsAlreadyMatchTotal || !hasManuallyEditedSplits;
     if (!isDistanceRequest && shouldRedistribute) {
-        redistributedSplitExpenses = redistributeExcludingFrozenSplits(updatedSplitExpenses, total, currency, getCurrencyDecimals, frozenSplitsContext);
+        redistributedSplitExpenses = redistributeExcludingFrozenSplits(updatedSplitExpenses, total, currency, getCurrencyDecimals, policy, frozenSplitsContext);
     }
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`, {
@@ -742,7 +745,12 @@ function evenlyDistributeSplitExpenseAmounts(
         // "Make splits even" is a user action on splits that already have their own tax rate, not the initial
         // split state, so recalculate each split's tax from its own rate rather than splitting the original tax amount.
         const splitTaxAmount = convertToBackendAmount(
-            calculateTaxAmount(splitExpense.taxValue, getSplitTaxableAmount(transaction, policy, splitExpense.customUnit, amount), getCurrencyDecimals(currency)),
+            calculateTaxAmount(
+                splitExpense.taxValue,
+                getSplitTaxableAmount(transaction, policy, splitExpense.customUnit, amount),
+                getCurrencyDecimals(currency),
+                getTaxReverseCharge(policy, splitExpense.taxCode ?? ''),
+            ),
         );
 
         let updatedSplitExpense: SplitExpense = {
@@ -872,7 +880,12 @@ function resetSplitExpensesByDateRange({
         // Not the initial split state: recalculate tax from the (inherited) tax rate applied to the new amount.
         // The split inherits the parent's custom unit, which `initSplitExpenseItemData` copies just below.
         const splitTaxAmount = convertToBackendAmount(
-            calculateTaxAmount(transactionDetails?.taxValue, getSplitTaxableAmount(transaction, policy, transaction?.comment?.customUnit, amount), getCurrencyDecimals(currency)),
+            calculateTaxAmount(
+                transactionDetails?.taxValue,
+                getSplitTaxableAmount(transaction, policy, transaction?.comment?.customUnit, amount),
+                getCurrencyDecimals(currency),
+                getTaxReverseCharge(policy, transactionDetails?.taxCode ?? ''),
+            ),
         );
 
         let splitExpense = initSplitExpenseItemData(transaction, transactionReport, {
@@ -938,6 +951,7 @@ function removeSplitExpenseField(
     originalTransaction: OnyxEntry<OnyxTypes.Transaction>,
     splitExpenseTransactionID: string,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
+    policy?: OnyxEntry<OnyxTypes.Policy>,
     frozenSplitsContext?: FrozenSplitsContext,
 ) {
     if (!draftTransaction || !splitExpenseTransactionID) {
@@ -960,7 +974,7 @@ function removeSplitExpenseField(
 
     // Auto-redistribute amounts for all splits if this is not a distance request
     if (!isDistanceRequest) {
-        redistributedSplitExpenses = redistributeExcludingFrozenSplits(splitExpenses, total, currency, getCurrencyDecimals, frozenSplitsContext, true);
+        redistributedSplitExpenses = redistributeExcludingFrozenSplits(splitExpenses, total, currency, getCurrencyDecimals, policy, frozenSplitsContext, true);
     }
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`, {
@@ -1113,7 +1127,12 @@ function updateSplitExpenseAmountField(
                 // Editing a split's amount is a user action on a split that already has its own tax rate, so
                 // recalculate its tax from that rate applied to the new amount rather than the original tax amount.
                 taxAmount: convertToBackendAmount(
-                    calculateTaxAmount(splitExpense.taxValue, getSplitTaxableAmount(originalTransaction, policy, splitExpense.customUnit, amount), getCurrencyDecimals(currency)),
+                    calculateTaxAmount(
+                        splitExpense.taxValue,
+                        getSplitTaxableAmount(originalTransaction, policy, splitExpense.customUnit, amount),
+                        getCurrencyDecimals(currency),
+                        getTaxReverseCharge(policy, splitExpense.taxCode ?? ''),
+                    ),
                 ),
                 isManuallyEdited: true,
             };
@@ -1151,7 +1170,7 @@ function updateSplitExpenseAmountField(
 
     // Auto-redistribute amounts for all splits if this is not a distance request
     if (!isDistanceRequest) {
-        redistributedSplitExpenses = redistributeExcludingFrozenSplits(splitWithUpdatedAmount, total, currency, getCurrencyDecimals, frozenSplitsContext);
+        redistributedSplitExpenses = redistributeExcludingFrozenSplits(splitWithUpdatedAmount, total, currency, getCurrencyDecimals, policy, frozenSplitsContext);
     }
 
     Onyx.merge(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`, {

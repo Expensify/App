@@ -34,6 +34,7 @@ import {
     getClearedPendingFields,
     getCurrency,
     getDefaultTaxCode,
+    getTaxReverseCharge,
     getTaxValue,
     getUpdatedTransaction,
     hasReceipt,
@@ -381,7 +382,7 @@ function updateMultipleMoneyRequests({
             const taxValue = getTaxValue(transactionPolicy, transaction, transaction.taxCode);
             if (taxValue) {
                 const decimals = getCurrencyDecimals(getCurrency(transaction));
-                const taxAmount = calculateTaxAmount(taxValue, Math.abs(changes.amount), decimals);
+                const taxAmount = calculateTaxAmount(taxValue, Math.abs(changes.amount), decimals, getTaxReverseCharge(transactionPolicy, transaction.taxCode));
                 addChangedField('taxAmount', convertToBackendAmount(taxAmount));
             }
         }
@@ -427,7 +428,7 @@ function updateMultipleMoneyRequests({
             const decimals = getCurrencyDecimals(transactionChanges.currency ?? getCurrency(transaction));
             // Use the editable amount for tax even if it matched the current value and was omitted from the update.
             const effectiveAmount = Math.abs(editableAmount ?? getAmount(transaction));
-            const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, effectiveAmount, decimals));
+            const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, effectiveAmount, decimals, getTaxReverseCharge(transactionPolicy, changes.taxCode)));
             // When the server receives a currency change with no tax rate, it applies the new currency's default rate.
             // So if a rate was picked, send it alongside the currency even when the expense already has that rate.
             // The currency is only in the changes when it differs from the expense's current one.
@@ -1174,7 +1175,7 @@ function updateMultipleDraftMoneyRequests({
         const taxValue = taxCode ? getTaxValue(policy, transaction, taxCode) : undefined;
         if (taxCode && taxValue) {
             const amount = Math.abs(changes.amount ?? getAmount(transaction));
-            const taxAmount = calculateTaxAmount(taxValue, amount, getCurrencyDecimals(changes.currency ?? getCurrency(transaction)));
+            const taxAmount = calculateTaxAmount(taxValue, amount, getCurrencyDecimals(changes.currency ?? getCurrency(transaction)), getTaxReverseCharge(policy, taxCode));
             setMoneyRequestTaxRateValues(transactionID, {taxCode, taxValue, taxAmount: convertToBackendAmount(taxAmount)});
         }
 

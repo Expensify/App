@@ -26,6 +26,7 @@ import StringUtils from '@libs/StringUtils';
 import {hasEnabledTags} from '@libs/TagsOptionsListUtils';
 import {
     calculateTaxAmount,
+    getTaxReverseCharge,
     getCurrency,
     getOriginalTransactionWithSplitInfo,
     getTaxValue,
@@ -378,7 +379,7 @@ function editTransactionAmountInline(translate: LocalizedTranslate, params: Tran
     const taxCode = resolveCurrentTaxCode(iouParams.policy, iouParams.transaction?.taxCode ?? '');
     const taxPercentage = getTaxValue(iouParams.policy, iouParams.transaction, taxCode) ?? '';
     const decimals = params.getCurrencyDecimals(getCurrency(iouParams.transaction));
-    const taxAmount = convertToBackendAmount(calculateTaxAmount(taxPercentage, newAmount, decimals));
+    const taxAmount = convertToBackendAmount(calculateTaxAmount(taxPercentage, newAmount, decimals, getTaxReverseCharge(iouParams.policy, taxCode)));
     markInFlightSearchRequestsStale(params.hash);
     updateMoneyRequestAmountAndCurrency({
         isVendorMatchingBetaEnabled: params.isVendorMatchingBetaEnabled,

@@ -58,6 +58,7 @@ import {
     getCurrency,
     getDefaultTaxCode,
     getIsFromGlobalCreate,
+    getTaxReverseCharge,
     getTaxValue,
     hasReceipt,
     isExpenseUnreported,
@@ -613,7 +614,7 @@ function submitCreateAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): v
         if (taxCode) {
             setMoneyRequestTaxRate(transactionID, taxCode);
             const taxPercentage = getTaxValue(policy, transaction, taxCode) ?? '';
-            const taxAmount = convertToBackendAmount(calculateTaxAmount(taxPercentage, amountInSmallestCurrencyUnits, decimals));
+            const taxAmount = convertToBackendAmount(calculateTaxAmount(taxPercentage, amountInSmallestCurrencyUnits, decimals, getTaxReverseCharge(policy, taxCode)));
             setMoneyRequestTaxAmount(transactionID, taxAmount);
         }
     }
@@ -651,7 +652,7 @@ function getTaxForEditedAmount(policy: OnyxEntry<OnyxTypes.Policy>, transaction:
     const isTransactionTaxCodeValid = transactionTaxCode === '' || getTaxValue(policy, transaction, transactionTaxCode ?? '') !== undefined;
     const taxCode = ((newCurrency !== transactionCurrency && isCurrentTaxAutoDefault) || !isTransactionTaxCodeValid ? defaultTaxCode : transactionTaxCode) ?? defaultTaxCode;
     const taxValue = getTaxValue(policy, transaction, taxCode) ?? '';
-    const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, newAmount, decimals));
+    const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, newAmount, decimals, getTaxReverseCharge(policy, taxCode)));
     return {taxCode, taxValue, taxAmount};
 }
 

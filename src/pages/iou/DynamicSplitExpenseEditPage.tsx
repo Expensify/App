@@ -652,7 +652,14 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 style={[styles.w100, styles.mb4]}
                                 onPress={() => {
-                                    removeSplitExpenseField(draftTransactionWithSplitExpenses, transaction, splitExpenseTransactionID, getCurrencyDecimals, frozenSplitsContext);
+                                    removeSplitExpenseField(
+                                        draftTransactionWithSplitExpenses,
+                                        transaction,
+                                        splitExpenseTransactionID,
+                                        getCurrencyDecimals,
+                                        effectivePolicy,
+                                        frozenSplitsContext,
+                                    );
                                     Navigation.goBack(backTo);
                                 }}
                                 sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.REMOVE_SPLIT_BUTTON}

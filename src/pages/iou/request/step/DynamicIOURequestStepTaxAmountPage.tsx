@@ -14,7 +14,7 @@ import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getTransactionDetails} from '@libs/ReportUtils';
-import {calculateTaxAmount, getAmount, getDefaultTaxCode, getTaxValue, getTaxAmount as getTransactionTaxAmount} from '@libs/TransactionUtils';
+import {calculateTaxAmount, getAmount, getDefaultTaxCode, getTaxReverseCharge, getTaxValue, getTaxAmount as getTransactionTaxAmount} from '@libs/TransactionUtils';
 
 import type {CurrentMoney} from '@pages/iou/MoneyRequestAmountForm';
 import MoneyRequestAmountForm from '@pages/iou/MoneyRequestAmountForm';
@@ -53,7 +53,7 @@ function getTaxAmount(transaction: OnyxEntry<Transaction>, policy: OnyxEntry<Pol
     const moneyRequestTaxPercentage = (transactionTaxCode ? getTaxValueByTaxCode(transactionTaxCode) : defaultTaxValue) ?? '';
     const editingTaxPercentage = (transactionTaxCode ? getTaxValueByTaxCode(transactionTaxCode) : moneyRequestTaxPercentage) ?? '';
     const taxPercentage = isEditing ? editingTaxPercentage : moneyRequestTaxPercentage;
-    return convertToBackendAmount(calculateTaxAmount(taxPercentage, transactionTaxAmount, decimals));
+    return convertToBackendAmount(calculateTaxAmount(taxPercentage, transactionTaxAmount, decimals, getTaxReverseCharge(policy, transactionTaxCode || defaultTaxCode)));
 }
 
 function DynamicIOURequestStepTaxAmountPage({
