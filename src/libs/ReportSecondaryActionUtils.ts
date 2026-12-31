@@ -210,7 +210,6 @@ function isSplitAction({
 
     // Check the workspace settings first, so the report's expenses are only read on Submit & Close workspaces with instant submit.
     // The rule looks at every expense on the report, not only the one being split.
-    // TODO: https://github.com/Expensify/App/issues/66418
     if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(getReportTransactions(report.reportID))) {
         return false;
     }
