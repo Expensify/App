@@ -353,7 +353,7 @@
 "../../src/libs/actions/IOU/Duplicate.ts"	"no-restricted-syntax"	2
 "../../src/libs/actions/IOU/Hold.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../src/libs/actions/IOU/Hold.ts"	"no-restricted-syntax"	2
-"../../src/libs/actions/IOU/index.ts"	"rulesdir/no-onyx-connect"	7
+"../../src/libs/actions/IOU/index.ts"	"rulesdir/no-onyx-connect"	6
 "../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	2
 "../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"@typescript-eslint/no-deprecated/translateLocal"	1
 "../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -445,7 +445,7 @@
 "../../src/libs/actions/Wallet.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/Welcome/index.ts"	"no-restricted-syntax"	1
 "../../src/libs/API/makeRequest.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
+"../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	5
 "../../src/libs/CategoryOptionListUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/ChronosUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -528,7 +528,7 @@
 "../../src/libs/ReportTransactions.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	3
 "../../src/libs/ReportTransactions.ts"	"rulesdir/no-onyx-connect"	1
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/getPolicy"	26
-"../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	11
+"../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	10
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/MoneyRequestAmountInputProps"	1
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/translateLocal"	6
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	12
@@ -729,7 +729,7 @@
 "../../src/pages/workspace/WorkspaceMembersPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/workspace/WorkspaceNewRoomPage.tsx"	"react-hooks/set-state-in-effect"	3
 "../../src/pages/workspace/WorkspaceOverviewPage.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../src/ROUTES.ts"	"@typescript-eslint/no-deprecated/getUrlWithBackToParam"	53
+"../../src/ROUTES.ts"	"@typescript-eslint/no-deprecated/getUrlWithBackToParam"	52
 "../../src/ROUTES.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/setup/index.ts"	"import/no-named-as-default"	1
 "../../src/setup/platformSetup/index.native.ts"	"no-empty-function"	1
@@ -1005,11 +1005,8 @@
 "../../tests/unit/NextStepUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	6
 "../../tests/unit/NumberFormatUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/OnboardingFlowTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/OnyxDerived/computeForReportTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/onyxDerivedComputeSpanTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/OnyxDerivedSelfHealTest.ts"	"no-restricted-imports"	1
-"../../tests/unit/OnyxDerivedTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/OnyxDerivedTest.tsx"	"no-restricted-imports"	1
 "../../tests/unit/OptionsListUtilsTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	14
 "../../tests/unit/pages/DynamicReportDetailsPage/useReportDetailsReportNameTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/pages/DynamicReportDetailsPage/useReportDetailsRequestDataTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1

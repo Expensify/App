@@ -48,7 +48,6 @@ jest.mock('@react-navigation/native', () => ({
     // Runs after every render, as a focus effect does when its callback is not memoized, so state the camera keeps across
     // renders is checked against the worst case.
     useFocusEffect: (effect: () => void | (() => void)) => {
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately runs after every render
         jest.requireActual<typeof React>('react').useEffect(effect);
     },
 }));

@@ -32,7 +32,7 @@ type CountrySelectorProps = {
     value?: Country | '';
 
     /** inputID used by the Form component */
-    // eslint-disable-next-line react/no-unused-prop-types
+    // eslint-disable-next-line hosted/no-unused-prop-types
     inputID: string;
 
     /** Callback to call when the picker modal is dismissed */

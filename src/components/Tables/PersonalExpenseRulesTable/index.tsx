@@ -2,6 +2,7 @@ import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {CompareItemsCallback, IsItemInSearchCallback, TableColumn, TableData} from '@components/Table';
 import Table, {composeTableListHeader} from '@components/Table';
 
+import {useIsAppLoadPending} from '@hooks/useInFlightRequests';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -47,6 +48,7 @@ type PersonalExpenseRulesTableProps = {
 
 export default function PersonalExpenseRulesTable({headerComponent, personalExpenseRules, selectedKeys, onRowSelectionChange, bulkActionOptions}: PersonalExpenseRulesTableProps) {
     const {translate, localeCompare} = useLocalize();
+    const isAppLoadPending = useIsAppLoadPending();
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
 
@@ -135,6 +137,7 @@ export default function PersonalExpenseRulesTable({headerComponent, personalExpe
                     {
                         buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                         buttonAction: navigateToNewRulePage,
+                        isDisabled: isAppLoadPending,
                         icon: icons.Plus,
                         buttonText: translate('expenseRulesPage.newRule'),
                         sentryLabel: CONST.SENTRY_LABEL.EXPENSE_RULES.EMPTY_STATE_NEW_RULE,
