@@ -1327,6 +1327,7 @@ function getCorrectStepForPlaidSelectedBank(selectedBank: BankName) {
 
 function getSelectedFeed(lastSelectedFeed: OnyxEntry<CompanyCardFeedWithDomainID>, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithDomainID | undefined {
     const availableFeeds = getCompanyFeeds(cardFeeds, true);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
     const defaultFeed = Object.keys(availableFeeds).at(0) as CompanyCardFeedWithDomainID | undefined;
     const isValidLastFeed = !!lastSelectedFeed && lastSelectedFeed.includes(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR) && availableFeeds[lastSelectedFeed];
 
@@ -1370,6 +1371,7 @@ function splitCardFeedWithDomainID(feedName: CardFeedWithNumber | CardFeedWithDo
         return;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
     return {feedName: feedNamePart as CompanyCardFeedWithNumber, domainID};
 }
 
@@ -1683,6 +1685,7 @@ function getCardAssignmentStartDate(isEditing: boolean | undefined, existingStar
 
 function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsData: CombinedCardFeeds, plaidBank?: string, selectedBank?: string | null) {
     const prevFeeds = Object.keys(prevFeedsData);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Bank connection expects a company feed, but filtering the combined keys could change which new feed it selects.
     const currentFeeds = Object.keys(currentFeedsData) as CompanyCardFeedWithDomainID[];
     const newFeed = currentFeeds.find((feed) => !prevFeeds.includes(feed));
 
@@ -2431,9 +2434,11 @@ function getCardFeedWithoutDomainID(feedWithDomainID: string): string {
 /** Extract feed from feed with domainID */
 function getCompanyCardFeed(feedWithDomainID: CardFeedWithNumber | CardFeedWithDomainID | undefined): CompanyCardFeedWithNumber {
     if (!feedWithDomainID) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The empty fallback is outside the feed type shared by 23 production calls in 20 files.
         return '' as CompanyCardFeedWithNumber;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
     return getCardFeedWithoutDomainID(feedWithDomainID) as CompanyCardFeedWithNumber;
 }
 
