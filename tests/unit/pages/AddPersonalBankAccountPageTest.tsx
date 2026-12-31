@@ -273,9 +273,10 @@ describe('AddPersonalBankAccountPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the edits are gone, but coming back in from those screens still returns to the report afterwards
-        expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toBeUndefined();
         expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits).toBeUndefined();
         expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.exitReportID).toBe('1');
+        // And the setup type stays, because browser forward reopens the flow without the screen that sets it, and the confirmation step would then expect a Plaid account
+        expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toEqual({setupType: CONST.BANK_ACCOUNT.SETUP_TYPE.MANUAL});
         expect(clearPersonalBankAccountFlow).not.toHaveBeenCalled();
     });
 
@@ -308,6 +309,26 @@ describe('AddPersonalBankAccountPage', () => {
         await waitForBatchedUpdatesWithAct();
         expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits).toBeUndefined();
         expect(await getOnyxValue(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT)).toEqual(confirmedDraft);
+    });
+
+    it('drops edits left by a reload when a step opens from the confirmation step', async () => {
+        // Given an edit that was still unconfirmed when the page was reloaded
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, MANUAL_BANK_ACCOUNT_DRAFT);
+            await Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {unconfirmedEdits: {legalFirstName: 'Janet'}});
+        });
+
+        // When the step opens again
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            SUB_PAGE_NAMES.LEGAL_NAME,
+            'edit',
+        );
+
+        // Then the old edit is gone, because the form shows the saved name and the guard would ask about a change the user can't see
+        expect(screen.getByLabelText('Legal first name')).toHaveDisplayValue('Jane');
+        expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits).toBeUndefined();
     });
 
     it('drops an unconfirmed address edit when the user goes back to the confirmation step', async () => {
@@ -379,6 +400,25 @@ describe('AddPersonalBankAccountPage', () => {
             expect.objectContaining({addressStreet: '1 Other St', addressCity: 'Oakland', addressState: 'CA', addressZipCode: '94607'}),
         );
         expect((await getOnyxValue(ONYXKEYS.PERSONAL_BANK_ACCOUNT))?.unconfirmedEdits).toBeUndefined();
+    });
+
+    it('shows the country the user picked, without the old state, when they come back to the step', async () => {
+        // Given a saved US address, and another country picked before going back to an earlier step, which clears the state
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+            await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, MANUAL_BANK_ACCOUNT_DRAFT);
+            await Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {unconfirmedEdits: {country: CONST.COUNTRY.CA, addressState: ''}});
+        });
+
+        // When they open the address step again
+        await renderPageOverTab(
+            TAB_ROUTES.findIndex((route) => route.name === NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR),
+            SUB_PAGE_NAMES.ADDRESS,
+        );
+
+        // Then the US state doesn't come back with the new country, since that would be an address that doesn't exist
+        expect(screen.getByText('Canada')).toBeOnTheScreen();
+        expect(screen.getByLabelText('State / Province')).toHaveDisplayValue('');
     });
 
     it('keeps an address edited from the confirmation step when the user goes back to the first address step', async () => {

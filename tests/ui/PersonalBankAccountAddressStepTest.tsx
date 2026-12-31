@@ -15,6 +15,7 @@ import AddressStep from '@pages/AddPersonalBankAccountPage/substeps/AddressStep'
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import INPUT_IDS from '@src/types/form/HomeAddressForm';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -206,7 +207,7 @@ describe('Personal bank account address step', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the flow hears about the cleared state, so coming back to the step doesn't show the US state with the new country
-        expect(mockOnValueChange).toHaveBeenCalledWith(CONST.COUNTRY.CA, 'country');
-        expect(mockOnValueChange).toHaveBeenCalledWith('', 'state');
+        expect(mockOnValueChange).toHaveBeenCalledWith(CONST.COUNTRY.CA, INPUT_IDS.COUNTRY);
+        expect(mockOnValueChange).toHaveBeenCalledWith('', INPUT_IDS.STATE);
     });
 });

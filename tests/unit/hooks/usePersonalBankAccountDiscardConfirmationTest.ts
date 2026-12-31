@@ -74,6 +74,16 @@ describe('usePersonalBankAccountDiscardConfirmation', () => {
         expect(isDirty()).toBe(false);
     });
 
+    it('does not ask on the update page when there is no bank account to update', async () => {
+        // Given a draft left by another flow, and no bank account chosen
+        await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {accountNumber: '1234'});
+        // When the update page opens
+        renderHook(() => usePersonalBankAccountDiscardConfirmation({isUpdating: true, onDiscard: jest.fn()}));
+        await waitForBatchedUpdatesWithAct();
+        // Then nothing blocks the page from sending the user back to the Wallet
+        expect(isDirty()).toBe(false);
+    });
+
     it('retains the existing-bank baseline through an optimistic update and failure rollback', async () => {
         // Given an existing bank operation initialized before the user supplies its missing phone number
         const bankAccountID = 123;

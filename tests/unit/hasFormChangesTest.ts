@@ -31,6 +31,16 @@ describe('hasFormChanges', () => {
         expect(hasFormChanges({state: 'CA'}, {country: CONST.COUNTRY.GB, state: 'California'})).toBe(true);
     });
 
+    it('compares equivalent US states and postal codes in the bank account form, which has its own field names', () => {
+        // Given a saved address with a full US state name
+        const baseline = {country: CONST.COUNTRY.US, addressState: 'California', addressZipCode: 'ABC'};
+        // When the address step submits the same address with the state's code
+        const dirty = hasFormChanges({addressState: 'CA', addressZipCode: 'abc'}, baseline);
+        // Then it isn't an edit, but another state is
+        expect(dirty).toBe(false);
+        expect(hasFormChanges({addressState: 'TX'}, baseline)).toBe(true);
+    });
+
     it('compares values that are not text as they are', () => {
         // Given a saved checkbox
         const baseline = {isDefault: false};

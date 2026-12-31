@@ -23,7 +23,7 @@ import {getAddressStreetLines, getCurrentAddress} from '@libs/PersonalDetailsUti
 import Navigation, {navigationRef} from '@navigation/Navigation';
 
 import {addPersonalBankAccount, clearPersonalBankAccountErrors, clearPersonalBankAccountFlow, clearUnconfirmedPersonalBankAccountEdits} from '@userActions/BankAccounts';
-import {clearDraftValues, setDraftValues} from '@userActions/FormActions';
+import {clearDraftValues, replaceDraftValues, setDraftValues} from '@userActions/FormActions';
 import {continueSetup} from '@userActions/PaymentMethods';
 
 import CONST from '@src/CONST';
@@ -31,6 +31,7 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {PersonalBankAccountForm} from '@src/types/form';
 
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
@@ -51,8 +52,13 @@ const SUB_PAGE_NAMES = CONST.ADD_PERSONAL_BANK_ACCOUNT.SUB_PAGE_NAMES;
 
 // The screens before this flow store where it came from and where it goes next, and the user can go back to them and in again.
 // So leaving or discarding drops only what the flow's own steps save, and keeps what those screens stored for when the user comes back in.
-function clearDiscardedEdits() {
-    clearDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM);
+// The setup type is one of those, even though it's in the same draft as the edits. Browser forward reopens the flow without the screen that sets it.
+function clearDiscardedEdits(setupType: PersonalBankAccountForm['setupType'] | undefined) {
+    if (setupType) {
+        replaceDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM, {setupType});
+    } else {
+        clearDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM);
+    }
     clearUnconfirmedPersonalBankAccountEdits();
 }
 
@@ -104,7 +110,7 @@ function AddPersonalBankAccountPage() {
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
 
     const shouldShowSuccess = fullPersonalBankAccount?.shouldShowSuccess ?? false;
-    usePersonalBankAccountDiscardConfirmation({onDiscard: clearDiscardedEdits, onLeave: clearUnconfirmedPersonalBankAccountEdits});
+    usePersonalBankAccountDiscardConfirmation({onDiscard: () => clearDiscardedEdits(personalBankAccount?.setupType), onLeave: clearUnconfirmedPersonalBankAccountEdits});
     const exitReportID = fullPersonalBankAccount?.exitReportID;
     const [hasExitReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: Boolean});
     const [exitReportPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: getReportPolicyID});
