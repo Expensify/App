@@ -19,6 +19,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import {init, isClientTheLeader} from '@libs/ActiveClientManager';
 import {isQAServerActive} from '@libs/ApiUtils';
+import {prepareEmojiSearch} from '@libs/EmojiUtils';
 import {isSharedProductHost} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
@@ -105,7 +106,7 @@ function AuthScreensInitHandler() {
     const currentUrl = getCurrentUrl();
     const delegatorEmail = getSearchParamFromUrl(currentUrl, 'delegatorEmail');
     const ownerEmail = getSearchParamFromUrl(currentUrl, 'ownerEmail');
-    const {translate, formatPhoneNumber} = useLocalize();
+    const {translate, formatPhoneNumber, preferredLocale} = useLocalize();
     const {initialURL, isAuthenticatedAtStartup} = useInitialURLState();
     const {setIsAuthenticatedAtStartup} = useInitialURLActions();
     const hasActiveAdminPolicies = useHasActiveAdminPolicies();
@@ -310,6 +311,20 @@ function AuthScreensInitHandler() {
         // Rule disabled because this effect is only for component did mount & will component unmount lifecycle event
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    useEffect(() => {
+        if (isLoadingApp !== false || !preferredLocale) {
+            return;
+        }
+
+        const task = Scheduler.scheduleWhenIdle(
+            () => {
+                prepareEmojiSearch(preferredLocale);
+            },
+            {shouldUseFallbackTimer: false},
+        );
+        return () => task.cancel();
+    }, [isLoadingApp, preferredLocale]);
 
     useEffect(() => {
         // A reload runs ReconnectApp, which never raises the flag, so without the key gate this no-ops on every reload.

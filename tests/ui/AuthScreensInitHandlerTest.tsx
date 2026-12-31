@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
@@ -6,12 +6,14 @@ import useRepairExperienceCookie from '@hooks/useRepairExperienceCookie';
 
 import {init as activeClientManagerInit, isClientTheLeader, isReady} from '@libs/ActiveClientManager';
 import {isQAServerActive} from '@libs/ApiUtils';
+import * as EmojiUtils from '@libs/EmojiUtils';
 import {isSharedProductHost} from '@libs/ExperienceCookie';
 import AuthScreensInitHandler from '@libs/Navigation/AppNavigator/AuthScreensInitHandler';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
 import OnboardingGuard from '@libs/Navigation/guards/OnboardingGuard';
 import Navigation from '@libs/Navigation/Navigation';
 import Pusher from '@libs/Pusher';
+import {Scheduler} from '@libs/Scheduler';
 import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtils';
 import {cancelSpan} from '@libs/telemetry/activeSpans';
 
@@ -197,6 +199,30 @@ describe('AuthScreensInitHandler', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+    });
+
+    it('preloads emoji names for the preferred locale only after app loading and idle time', async () => {
+        // Given a signed-in app that is still loading.
+        const prepare = jest.spyOn(EmojiUtils, 'prepareEmojiSearch').mockReturnValue(undefined);
+        const cancel = jest.fn();
+        const scheduled = jest.spyOn(Scheduler, 'scheduleWhenIdle').mockReturnValue({cancel});
+        await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.ES);
+        await Onyx.set(ONYXKEYS.IS_LOADING_APP, true);
+        const {unmount} = renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+        expect(scheduled).not.toHaveBeenCalled();
+
+        // When loading finishes the import should still wait for the idle callback.
+        await act(async () => Onyx.set(ONYXKEYS.IS_LOADING_APP, false));
+        await waitForBatchedUpdatesWithAct();
+        expect(prepare).not.toHaveBeenCalled();
+        expect(scheduled).toHaveBeenCalledTimes(1);
+        scheduled.mock.calls.at(0)?.[0]();
+
+        // Then the idle task prepares the user's language without a picker interaction.
+        expect(prepare).toHaveBeenCalledWith(CONST.LOCALES.ES);
+        unmount();
+        expect(cancel).toHaveBeenCalled();
     });
 
     it.each([true, false])('runs the experience cookie repair only on the shared product host (isSharedProductHost: %s)', async (isSharedHost) => {
