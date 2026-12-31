@@ -348,7 +348,9 @@ describe('WorkspaceNewRoomPage option state and submit', () => {
         ['Start chat', undefined],
         ['the workspace Rooms page', memberPolicy.id],
     ])('ends the form at the top of the keyboard when opened from %s', async (_entryPoint, policyID) => {
-        // Given the page is open
+        // Given a user who can create a room in the workspace
+
+        // When the page opens
         renderNewRoomPage(policyID);
         await waitForBatchedUpdatesWithAct();
 
@@ -366,7 +368,8 @@ describe('WorkspaceNewRoomPage option state and submit', () => {
         await waitForBatchedUpdatesWithAct();
         await act(async () => {
             await new Promise((resolve) => {
-                setTimeout(resolve, CONST.SCREEN_TRANSITION_END_TIMEOUT + 100);
+                // Runs after the page's own timer of the same length, which was started first
+                setTimeout(resolve, CONST.SCREEN_TRANSITION_END_TIMEOUT);
             });
         });
 

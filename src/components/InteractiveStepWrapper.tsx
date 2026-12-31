@@ -38,6 +38,7 @@ type InteractiveStepWrapperProps = {
     shouldEnableMaxHeight?: boolean;
     shouldShowOfflineIndicator?: boolean;
     shouldShowOfflineIndicatorInWideScreen?: boolean;
+    shouldMobileOfflineIndicatorStickToBottom?: boolean;
     shouldEnablePickerAvoiding?: boolean;
     offlineIndicatorStyle?: StyleProp<ViewStyle>;
 
@@ -74,6 +75,7 @@ function InteractiveStepWrapper({
     shouldEnableMaxHeight,
     shouldShowOfflineIndicator,
     shouldShowOfflineIndicatorInWideScreen,
+    shouldMobileOfflineIndicatorStickToBottom,
     shouldEnablePickerAvoiding = false,
     offlineIndicatorStyle,
     shouldKeyboardOffsetBottomSafeAreaPadding,
@@ -93,6 +95,7 @@ function InteractiveStepWrapper({
             shouldEnableMaxHeight={shouldEnableMaxHeight}
             shouldShowOfflineIndicator={shouldShowOfflineIndicator}
             shouldShowOfflineIndicatorInWideScreen={shouldShowOfflineIndicatorInWideScreen}
+            shouldMobileOfflineIndicatorStickToBottom={shouldMobileOfflineIndicatorStickToBottom}
             offlineIndicatorStyle={offlineIndicatorStyle}
             shouldKeyboardOffsetBottomSafeAreaPadding={shouldKeyboardOffsetBottomSafeAreaPadding}
             onEntryTransitionEnd={onEntryTransitionEnd}

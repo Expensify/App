@@ -7,6 +7,8 @@ import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
+import CompanyCardInviteStep from '@pages/workspace/companyCards/assignCard/InviteNewMemberStep';
+import ExpensifyCardInviteStep from '@pages/workspace/expensifyCard/issueNew/InviteNewMemberStep';
 import WorkspaceInviteMessageComponent from '@pages/workspace/members/WorkspaceInviteMessageComponent';
 
 import CONST from '@src/CONST';
@@ -16,12 +18,14 @@ import type {Policy} from '@src/types/onyx';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 
 import type * as NativeNavigation from '@react-navigation/native';
+import type {ComponentProps} from 'react';
 import type ReactNative from 'react-native';
+import type {ReactTestInstance} from 'react-test-renderer';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
-import {TextInput} from 'react-native';
+import {StyleSheet, TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -64,15 +68,18 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 
 // Auto-focus waits for the splash screen to be gone
 jest.mock('@src/SplashScreenStateContext', () => ({
-    useSplashScreenState: () => ({splashScreenState: 'hidden'}),
+    useSplashScreenState: () => ({splashScreenState: jest.requireActual<{default: typeof CONST}>('@src/CONST').default.BOOT_SPLASH_STATE.HIDDEN}),
     useSplashScreenActions: () => ({setSplashScreenState: jest.fn()}),
 }));
 
-let mockKeyboardAvoidingViewProps: KeyboardAvoidingViewProps | undefined;
+jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: true, isSmallScreenWidth: true}));
+
+// The card steps nest one screen in another, so there can be several
+const mockKeyboardAvoidingViewProps: KeyboardAvoidingViewProps[] = [];
 jest.mock('@components/KeyboardAvoidingView', () => {
     const RN = jest.requireActual<typeof ReactNative>('react-native');
     return ({children, ...props}: KeyboardAvoidingViewProps) => {
-        mockKeyboardAvoidingViewProps = props;
+        mockKeyboardAvoidingViewProps.push(props);
         return <RN.View>{children}</RN.View>;
     };
 });
@@ -83,24 +90,37 @@ const policy = createMock<Policy>({
     type: CONST.POLICY.TYPE.CORPORATE,
     role: CONST.POLICY.ROLE.ADMIN,
     owner: ADMIN_EMAIL,
-    outputCurrency: 'USD',
+    outputCurrency: CONST.CURRENCY.USD,
+    areCompanyCardsEnabled: true,
+    areExpensifyCardsEnabled: true,
     employeeList: {[ADMIN_EMAIL]: {email: ADMIN_EMAIL, role: CONST.POLICY.ROLE.ADMIN}},
 });
 const currentUserPersonalDetails = createMock<CurrentUserPersonalDetails>({accountID: ADMIN_ACCOUNT_ID, login: ADMIN_EMAIL, email: ADMIN_EMAIL, displayName: 'admin'});
 
-async function renderPage() {
+const membersPage = (
+    <WorkspaceInviteMessageComponent
+        policy={policy}
+        policyID={POLICY_ID}
+        backTo={ROUTES.WORKSPACE_MEMBERS.getRoute(POLICY_ID)}
+        currentUserPersonalDetails={currentUserPersonalDetails}
+    />
+);
+const pages: Array<[string, React.ReactElement]> = [
+    ['workspace members', membersPage],
+    ['company card', <CompanyCardInviteStep {...createMock<ComponentProps<typeof CompanyCardInviteStep>>({route: {params: {policyID: POLICY_ID, feed: 'vcf', cardID: '1'}}})} />],
+    ['Expensify Card', <ExpensifyCardInviteStep {...createMock<ComponentProps<typeof ExpensifyCardInviteStep>>({policy, route: {params: {policyID: POLICY_ID}}})} />],
+];
+
+function isPinnedToBottom(node: ReactTestInstance | null): boolean {
+    return !!node && (StyleSheet.flatten<ReactNative.ViewStyle>(node.props.style)?.position === 'absolute' || isPinnedToBottom(node.parent));
+}
+
+async function renderPage(page = membersPage) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, PersonalDetailsByLoginProvider]}>
             <PortalProvider>
                 <ModalProvider>
-                    <NavigationContainer>
-                        <WorkspaceInviteMessageComponent
-                            policy={policy}
-                            policyID={POLICY_ID}
-                            backTo={ROUTES.WORKSPACE_MEMBERS.getRoute(POLICY_ID)}
-                            currentUserPersonalDetails={currentUserPersonalDetails}
-                        />
-                    </NavigationContainer>
+                    <NavigationContainer>{page}</NavigationContainer>
                 </ModalProvider>
             </PortalProvider>
         </ComposeProviders>,
@@ -115,7 +135,7 @@ describe('WorkspaceInviteMessageComponent - Keyboard', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        mockKeyboardAvoidingViewProps = undefined;
+        mockKeyboardAvoidingViewProps.length = 0;
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
@@ -148,12 +168,29 @@ describe('WorkspaceInviteMessageComponent - Keyboard', () => {
         expect(focus).not.toHaveBeenCalled();
     });
 
-    it('ends the form at the top of the keyboard', async () => {
-        // Given the page is open
-        await renderPage();
+    it.each(pages)('ends the %s form at the top of the keyboard', async (_name, page) => {
+        // Given a phone, where the keyboard takes part of the page
+
+        // When the page opens
+        await renderPage(page);
+        expect(screen.getByLabelText(translateLocal('workspace.inviteMessage.personalMessagePrompt'))).toBeOnTheScreen();
 
         // Then the bottom safe area isn't taken off the space left for the keyboard. Android scrolls to the line being typed
         // only as far as the bottom of the form, so a form that continues behind the keyboard hides that line
-        expect(mockKeyboardAvoidingViewProps?.shouldOffsetBottomSafeAreaPadding).toBe(false);
+        expect(mockKeyboardAvoidingViewProps.length).toBeGreaterThan(0);
+        expect(mockKeyboardAvoidingViewProps.map((props) => props.shouldOffsetBottomSafeAreaPadding)).not.toContain(true);
+    });
+
+    it.each(pages)('keeps the offline indicator below the %s form', async (_name, page) => {
+        // Given a phone without a connection
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When the page opens
+        await renderPage(page);
+
+        // Then the indicator has its own space instead of floating over the bottom of the form, where the line being typed is
+        expect(isPinnedToBottom(screen.getByText(translateLocal('common.youAppearToBeOffline')))).toBe(false);
     });
 });
