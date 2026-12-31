@@ -21,7 +21,7 @@ index 534e20c..007eb55 100644
      const auto output = markdownRuntime->runSync(markdownWorklet, input);
  
 diff --git a/node_modules/@expensify/react-native-live-markdown/android/src/main/java/com/expensify/livemarkdown/MarkdownParser.java b/node_modules/@expensify/react-native-live-markdown/android/src/main/java/com/expensify/livemarkdown/MarkdownParser.java
-index d38fd02..1f56d0e 100644
+index 86759ec..b41926a 100644
 --- a/node_modules/@expensify/react-native-live-markdown/android/src/main/java/com/expensify/livemarkdown/MarkdownParser.java
 +++ b/node_modules/@expensify/react-native-live-markdown/android/src/main/java/com/expensify/livemarkdown/MarkdownParser.java
 @@ -1,6 +1,7 @@
@@ -41,8 +41,8 @@ index d38fd02..1f56d0e 100644
 +  private native @Nullable String nativeParse(@NonNull String text, int parserId);
  
    public synchronized List<MarkdownRange> parse(@NonNull String text, int parserId) {
-     try {
-@@ -53,6 +55,13 @@ public class MarkdownParser {
+     // Empty text can't have any ranges, so don't wait for the worklet runtime.
+@@ -58,6 +60,13 @@ public class MarkdownParser {
          Systrace.endSection(0);
        }
  
@@ -72,10 +72,10 @@ index 1d73622..f506f5f 100644
                   withParserId:(nonnull NSNumber *)parserId
                     completion:(nullable void (^)(void))completion;
 diff --git a/node_modules/@expensify/react-native-live-markdown/apple/MarkdownParser.mm b/node_modules/@expensify/react-native-live-markdown/apple/MarkdownParser.mm
-index 28d8ea0..7b14ced 100644
+index fb81cdc..74e4eaf 100644
 --- a/node_modules/@expensify/react-native-live-markdown/apple/MarkdownParser.mm
 +++ b/node_modules/@expensify/react-native-live-markdown/apple/MarkdownParser.mm
-@@ -171,13 +171,13 @@ - (void)drainPendingWarmups
+@@ -176,13 +176,13 @@ - (void)drainPendingWarmups
        _pendingCompletion = nil;
      }
  
@@ -91,7 +91,7 @@ index 28d8ea0..7b14ced 100644
        completion();
      }
    }
-@@ -185,6 +185,14 @@ - (void)drainPendingWarmups
+@@ -190,6 +190,14 @@ - (void)drainPendingWarmups
  
  - (NSArray<MarkdownRange *> *)parse:(nonnull NSString *)text
                         withParserId:(nonnull NSNumber *)parserId
@@ -106,7 +106,7 @@ index 28d8ea0..7b14ced 100644
  {
    NSArray<MarkdownRange *> *cached = [self cachedRangesForText:text withParserId:parserId];
    if (cached != nil) {
-@@ -200,25 +208,29 @@ - (void)drainPendingWarmups
+@@ -205,25 +213,29 @@ - (void)drainPendingWarmups
    // Two threads may end up parsing the same text at the same time. That is
    // fine: they run one after the other and produce the same result.
    NSArray<MarkdownRange *> *markdownRanges = [self parseUncached:text withParserId:parserId];
@@ -219,10 +219,10 @@ index f7ed5f9..211b286 100644
  
    rt.global().setProperty(rt, "jsi_unregisterMarkdownWorklet", jsi::Function::createFromHostFunction(
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.js b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.js
-index 0025454..0a67470 100644
+index b3a1776..0a67470 100644
 --- a/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.js
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.js
-@@ -4,48 +4,20 @@ Object.defineProperty(exports, "__esModule", {
+@@ -4,76 +4,20 @@ Object.defineProperty(exports, "__esModule", {
    value: true
  });
  exports.default = void 0;
@@ -267,10 +267,38 @@ index 0025454..0a67470 100644
 -  global.jsi_setMarkdownRuntime(workletRuntime);
 -  initialized = true;
 -}
+-
+-// Without `shouldPersistRemote`, objects captured by the parser are created again for every worklet that uses them.
+-// The argument is missing from the public types of `react-native-worklets`.
+-const createPersistentSerializable = _reactNativeWorklets.createSerializable;
+-const warmedUpParserHashes = new Set();
+-
+-/**
+- * The first call of a parser is slow, because the runtime has to set up everything the parser uses.
+- * An empty input never calls its parser, so without this the first keystroke would block the UI thread.
+- */
+-function warmUpParserIfNeeded(parser) {
+-  // eslint-disable-next-line no-underscore-dangle
+-  const hash = parser.__workletHash;
+-  if (warmedUpParserHashes.has(hash)) {
+-    return;
+-  }
+-  warmedUpParserHashes.add(hash);
+-  (0, _reactNativeWorklets.scheduleOnRuntime)(getWorkletRuntime(), () => {
+-    'worklet';
+-
+-    try {
+-      parser('a');
+-    } catch {
+-      // The same error is reported when the parser runs on the text of the input.
+-    }
+-  });
+-}
 -function registerParser(parser) {
 -  initializeLiveMarkdownIfNeeded();
--  const serializableWorklet = (0, _reactNativeWorklets.createSerializable)(parser);
+-  const serializableWorklet = createPersistentSerializable(parser, true);
 -  const parserId = global.jsi_registerMarkdownWorklet(serializableWorklet);
+-  warmUpParserIfNeeded(parser);
 -  return parserId;
 -}
 -function unregisterParser(parserId) {
@@ -279,7 +307,7 @@ index 0025454..0a67470 100644
  function processColorsInMarkdownStyle(input) {
    const output = JSON.parse(JSON.stringify(input));
    Object.keys(output).forEach(key => {
-@@ -77,12 +49,7 @@ const MarkdownTextInput = /*#__PURE__*/_react.default.forwardRef((props, ref) =>
+@@ -105,12 +49,7 @@ const MarkdownTextInput = /*#__PURE__*/_react.default.forwardRef((props, ref) =>
    if (workletHash === undefined) {
      throw new Error('[react-native-live-markdown] `parser` is not a worklet');
    }
@@ -294,18 +322,18 @@ index 0025454..0a67470 100644
      style: styles.displayContents,
      markdownStyle: markdownStyle,
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.js.map b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.js.map
-index 94e52cf..e0667dc 100644
+index 0787484..e0667dc 100644
 --- a/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.js.map
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/MarkdownTextInput.js.map
 @@ -1 +1 @@
--{"version":3,"names":["_reactNative","require","_react","_interopRequireDefault","_reactNativeWorklets","_MarkdownTextInputDecoratorViewNativeComponent","_NativeLiveMarkdownModule","_styleUtils","_jsxRuntime","e","__esModule","default","initialized","workletRuntime","getWorkletRuntime","undefined","Error","initializeLiveMarkdownIfNeeded","NativeLiveMarkdownModule","install","global","jsi_setMarkdownRuntime","createWorkletRuntime","name","registerParser","parser","serializableWorklet","createSerializable","parserId","jsi_registerMarkdownWorklet","unregisterParser","jsi_unregisterMarkdownWorklet","processColorsInMarkdownStyle","input","output","JSON","parse","stringify","Object","keys","forEach","key","obj","prop","endsWith","processColor","processMarkdownStyle","mergeMarkdownStyleWithDefault","MarkdownTextInput","React","forwardRef","props","ref","markdownStyle","useMemo","workletHash","__workletHash","useEffect","jsx","style","styles","displayContents","children","TextInput","StyleSheet","create","display","_default","exports"],"sourceRoot":"../../src","sources":["MarkdownTextInput.tsx"],"mappings":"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","ignoreList":[]}
+-{"version":3,"names":["_reactNative","require","_react","_interopRequireDefault","_reactNativeWorklets","_MarkdownTextInputDecoratorViewNativeComponent","_NativeLiveMarkdownModule","_styleUtils","_jsxRuntime","e","__esModule","default","initialized","workletRuntime","getWorkletRuntime","undefined","Error","initializeLiveMarkdownIfNeeded","NativeLiveMarkdownModule","install","global","jsi_setMarkdownRuntime","createWorkletRuntime","name","createPersistentSerializable","createSerializable","warmedUpParserHashes","Set","warmUpParserIfNeeded","parser","hash","__workletHash","has","add","scheduleOnRuntime","registerParser","serializableWorklet","parserId","jsi_registerMarkdownWorklet","unregisterParser","jsi_unregisterMarkdownWorklet","processColorsInMarkdownStyle","input","output","JSON","parse","stringify","Object","keys","forEach","key","obj","prop","endsWith","processColor","processMarkdownStyle","mergeMarkdownStyleWithDefault","MarkdownTextInput","React","forwardRef","props","ref","markdownStyle","useMemo","workletHash","useEffect","jsx","style","styles","displayContents","children","TextInput","StyleSheet","create","display","_default","exports"],"sourceRoot":"../../src","sources":["MarkdownTextInput.tsx"],"mappings":";;;;;;;AAAA,IAAAA,YAAA,GAAAC,OAAA;AACA,IAAAC,MAAA,GAAAC,sBAAA,CAAAF,OAAA;AAEA,IAAAG,oBAAA,GAAAH,OAAA;AAEA,IAAAI,8CAAA,GAAAF,sBAAA,CAAAF,OAAA;AAEA,IAAAK,yBAAA,GAAAH,sBAAA,CAAAF,OAAA;AACA,IAAAM,WAAA,GAAAN,OAAA;AAA2D,IAAAO,WAAA,GAAAP,OAAA;AAAA,SAAAE,uBAAAM,CAAA,WAAAA,CAAA,IAAAA,CAAA,CAAAC,UAAA,GAAAD,CAAA,KAAAE,OAAA,EAAAF,CAAA;AAe3D,IAAIG,WAAW,GAAG,KAAK;AACvB,IAAIC,cAA0C;AAE9C,SAASC,iBAAiBA,CAAA,EAAmB;EAC3C,IAAID,cAAc,KAAKE,SAAS,EAAE;IAChC,MAAM,IAAIC,KAAK,CACb,qNACF,CAAC;EACH;EACA,OAAOH,cAAc;AACvB;AAEA,SAASI,8BAA8BA,CAAA,EAAG;EACxC,IAAIL,WAAW,EAAE;IACf;EACF;EACA,IAAIM,iCAAwB,EAAE;IAC5BA,iCAAwB,CAACC,OAAO,CAAC,CAAC;EACpC;EACA,IAAI,CAACC,MAAM,CAACC,sBAAsB,EAAE;IAClC,MAAM,IAAIL,KAAK,CAAC,6EAA6E,CAAC;EAChG;EACAH,cAAc,GAAG,IAAAS,yCAAoB,EAAC;IAACC,IAAI,EAAE;EAAqB,CAAC,CAAC;EACpEH,MAAM,CAACC,sBAAsB,CAACR,cAAc,CAAC;EAC7CD,WAAW,GAAG,IAAI;AACpB;;AAEA;AACA;AACA,MAAMY,4BAA4B,GAAGC,uCAA4G;AAEjJ,MAAMC,oBAAoB,GAAG,IAAIC,GAAG,CAAS,CAAC;;AAE9C;AACA;AACA;AACA;AACA,SAASC,oBAAoBA,CAACC,MAAqB,EAAE;EACnD;EACA,MAAMC,IAAI,GAAGD,MAAM,CAACE,aAAa;EACjC,IAAIL,oBAAoB,CAACM,GAAG,CAACF,IAAI,CAAC,EAAE;IAClC;EACF;EACAJ,oBAAoB,CAACO,GAAG,CAACH,IAAI,CAAC;EAE9B,IAAAI,sCAAiB,EAACpB,iBAAiB,CAAC,CAAC,EAAE,MAAM;IAC3C,SAAS;;IAET,IAAI;MACFe,MAAM,CAAC,GAAG,CAAC;IACb,CAAC,CAAC,MAAM;MACN;IAAA;EAEJ,CAAC,CAAC;AACJ;AAEA,SAASM,cAAcA,CAACN,MAAqB,EAAU;EACrDZ,8BAA8B,CAAC,CAAC;EAChC,MAAMmB,mBAAmB,GAAGZ,4BAA4B,CAACK,MAAM,EAAE,IAAI,CAAC;EACtE,MAAMQ,QAAQ,GAAGjB,MAAM,CAACkB,2BAA2B,CAACF,mBAAmB,CAAC;EACxER,oBAAoB,CAACC,MAAM,CAAC;EAC5B,OAAOQ,QAAQ;AACjB;AAEA,SAASE,gBAAgBA,CAACF,QAAgB,EAAE;EAC1CjB,MAAM,CAACoB,6BAA6B,CAACH,QAAQ,CAAC;AAChD;AAgBA,SAASI,4BAA4BA,CAACC,KAAoB,EAAiB;EACzE,MAAMC,MAAM,GAAGC,IAAI,CAACC,KAAK,CAACD,IAAI,CAACE,SAAS,CAACJ,KAAK,CAAC,CAAC;EAEhDK,MAAM,CAACC,IAAI,CAACL,MAAM,CAAC,CAACM,OAAO,CAAEC,GAAG,IAAK;IACnC,MAAMC,GAAG,GAAGR,MAAM,CAACO,GAAG,CAAC;IACvBH,MAAM,CAACC,IAAI,CAACG,GAAG,CAAC,CAACF,OAAO,CAAEG,IAAI,IAAK;MACjC;MACA,IAAI,EAAEA,IAAI,KAAK,OAAO,IAAIA,IAAI,CAACC,QAAQ,CAAC,OAAO,CAAC,CAAC,EAAE;QACjD;MACF;MACAF,GAAG,CAACC,IAAI,CAAC,GAAG,IAAAE,yBAAY,EAACH,GAAG,CAACC,IAAI,CAAC,CAAC;IACrC,CAAC,CAAC;EACJ,CAAC,CAAC;EAEF,OAAOT,MAAM;AACf;AAEA,SAASY,oBAAoBA,CAACb,KAAuC,EAAiB;EACpF,OAAOD,4BAA4B,CAAC,IAAAe,yCAA6B,EAACd,KAAK,CAAC,CAAC;AAC3E;;AAEA;;AAIA,MAAMe,iBAA6C,gBAAGC,cAAK,CAACC,UAAU,CAA4C,CAACC,KAAK,EAAEC,GAAG,KAAK;EAChI,MAAMC,aAAa,GAAGJ,cAAK,CAACK,OAAO,CAAC,MAAMR,oBAAoB,CAACK,KAAK,CAACE,aAAa,CAAC,EAAE,CAACF,KAAK,CAACE,aAAa,CAAC,CAAC;EAE3G,IAAIF,KAAK,CAAC/B,MAAM,KAAKd,SAAS,EAAE;IAC9B,MAAM,IAAIC,KAAK,CAAC,oDAAoD,CAAC;EACvE;;EAEA;EACA,MAAMgD,WAAW,GAAIJ,KAAK,CAAC/B,MAAM,CAA8BE,aAAa;EAC5E,IAAIiC,WAAW,KAAKjD,SAAS,EAAE;IAC7B,MAAM,IAAIC,KAAK,CAAC,wDAAwD,CAAC;EAC3E;EAEA,MAAMqB,QAAQ,GAAGqB,cAAK,CAACK,OAAO,CAAC,MAAM;IACnC,OAAO5B,cAAc,CAACyB,KAAK,CAAC/B,MAAuB,CAAC;EACtD,CAAC,EAAE,CAAC+B,KAAK,CAAC/B,MAAM,CAAC,CAAC;EAElB6B,cAAK,CAACO,SAAS,CAAC,MAAM;IACpB,OAAO,MAAM1B,gBAAgB,CAACF,QAAQ,CAAC;EACzC,CAAC,EAAE,CAACA,QAAQ,CAAC,CAAC;EAEd,oBACE,IAAA7B,WAAA,CAAA0D,GAAA,EAAC7D,8CAAA,CAAAM,OAA6C;IAC5CwD,KAAK,EAAEC,MAAM,CAACC,eAAgB;IAC9BP,aAAa,EAAEA,aAAc;IAC7BzB,QAAQ,EAAEA,QAAS;IAAAiC,QAAA,eAEnB,IAAA9D,WAAA,CAAA0D,GAAA,EAAClE,YAAA,CAAAuE,SAAS;MAAA,GACJX,KAAK;MACTC,GAAG,EAAEA;IAAI,CACV;EAAC,CAC2C,CAAC;AAEpD,CAAC,CAAC;AAEF,MAAMO,MAAM,GAAGI,uBAAU,CAACC,MAAM,CAAC;EAC/BJ,eAAe,EAAE;IACfK,OAAO,EAAE;EACX;AACF,CAAC,CAAC;AAAC,IAAAC,QAAA,GAAAC,OAAA,CAAAjE,OAAA,GAIY8C,iBAAiB","ignoreList":[]}
 +{"version":3,"names":["_reactNative","require","_react","_interopRequireDefault","_MarkdownTextInputDecoratorViewNativeComponent","_styleUtils","_useParserId","_workletRuntime","_jsxRuntime","e","__esModule","default","processColorsInMarkdownStyle","input","output","JSON","parse","stringify","Object","keys","forEach","key","obj","prop","endsWith","processColor","processMarkdownStyle","mergeMarkdownStyleWithDefault","MarkdownTextInput","React","forwardRef","props","ref","markdownStyle","useMemo","parser","undefined","Error","workletHash","__workletHash","parserId","useParserId","jsx","style","styles","displayContents","children","TextInput","StyleSheet","create","display","_default","exports"],"sourceRoot":"../../src","sources":["MarkdownTextInput.tsx"],"mappings":";;;;;;;;;;;;AAAA,IAAAA,YAAA,GAAAC,OAAA;AACA,IAAAC,MAAA,GAAAC,sBAAA,CAAAF,OAAA;AAEA,IAAAG,8CAAA,GAAAD,sBAAA,CAAAF,OAAA;AAEA,IAAAI,WAAA,GAAAJ,OAAA;AAGA,IAAAK,YAAA,GAAAH,sBAAA,CAAAF,OAAA;AACA,IAAAM,eAAA,GAAAN,OAAA;AAAmD,IAAAO,WAAA,GAAAP,OAAA;AAAA,SAAAE,uBAAAM,CAAA,WAAAA,CAAA,IAAAA,CAAA,CAAAC,UAAA,GAAAD,CAAA,KAAAE,OAAA,EAAAF,CAAA;AAiBnD,SAASG,4BAA4BA,CAACC,KAAoB,EAAiB;EACzE,MAAMC,MAAM,GAAGC,IAAI,CAACC,KAAK,CAACD,IAAI,CAACE,SAAS,CAACJ,KAAK,CAAC,CAAC;EAEhDK,MAAM,CAACC,IAAI,CAACL,MAAM,CAAC,CAACM,OAAO,CAAEC,GAAG,IAAK;IACnC,MAAMC,GAAG,GAAGR,MAAM,CAACO,GAAG,CAAC;IACvBH,MAAM,CAACC,IAAI,CAACG,GAAG,CAAC,CAACF,OAAO,CAAEG,IAAI,IAAK;MACjC;MACA,IAAI,EAAEA,IAAI,KAAK,OAAO,IAAIA,IAAI,CAACC,QAAQ,CAAC,OAAO,CAAC,CAAC,EAAE;QACjD;MACF;MACAF,GAAG,CAACC,IAAI,CAAC,GAAG,IAAAE,yBAAY,EAACH,GAAG,CAACC,IAAI,CAAC,CAAC;IACrC,CAAC,CAAC;EACJ,CAAC,CAAC;EAEF,OAAOT,MAAM;AACf;AAEA,SAASY,oBAAoBA,CAACb,KAAuC,EAAiB;EACpF,OAAOD,4BAA4B,CAAC,IAAAe,yCAA6B,EAACd,KAAK,CAAC,CAAC;AAC3E;;AAEA;;AAIA,MAAMe,iBAA6C,gBAAGC,cAAK,CAACC,UAAU,CAA4C,CAACC,KAAK,EAAEC,GAAG,KAAK;EAChI,MAAMC,aAAa,GAAGJ,cAAK,CAACK,OAAO,CAAC,MAAMR,oBAAoB,CAACK,KAAK,CAACE,aAAa,CAAC,EAAE,CAACF,KAAK,CAACE,aAAa,CAAC,CAAC;EAE3G,IAAIF,KAAK,CAACI,MAAM,KAAKC,SAAS,EAAE;IAC9B,MAAM,IAAIC,KAAK,CAAC,oDAAoD,CAAC;EACvE;;EAEA;EACA,MAAMC,WAAW,GAAIP,KAAK,CAACI,MAAM,CAA8BI,aAAa;EAC5E,IAAID,WAAW,KAAKF,SAAS,EAAE;IAC7B,MAAM,IAAIC,KAAK,CAAC,wDAAwD,CAAC;EAC3E;EAEA,MAAMG,QAAQ,GAAG,IAAAC,oBAAW,EAACV,KAAK,CAACI,MAAM,CAAC;EAE1C,oBACE,IAAA3B,WAAA,CAAAkC,GAAA,EAACtC,8CAAA,CAAAO,OAA6C;IAC5CgC,KAAK,EAAEC,MAAM,CAACC,eAAgB;IAC9BZ,aAAa,EAAEA,aAAc;IAC7BO,QAAQ,EAAEA,QAAS;IAAAM,QAAA,eAEnB,IAAAtC,WAAA,CAAAkC,GAAA,EAAC1C,YAAA,CAAA+C,SAAS;MAAA,GACJhB,KAAK;MACTC,GAAG,EAAEA;IAAI,CACV;EAAC,CAC2C,CAAC;AAEpD,CAAC,CAAC;AAEF,MAAMY,MAAM,GAAGI,uBAAU,CAACC,MAAM,CAAC;EAC/BJ,eAAe,EAAE;IACfK,OAAO,EAAE;EACX;AACF,CAAC,CAAC;AAAC,IAAAC,QAAA,GAAAC,OAAA,CAAAzC,OAAA,GAIYiB,iBAAiB","ignoreList":[]}
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/commonjs/useParserId.js b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/useParserId.js
 new file mode 100644
-index 0000000..7d0e792
+index 0000000..50f322c
 --- /dev/null
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/useParserId.js
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,70 @@
 +"use strict";
 +
 +Object.defineProperty(exports, "__esModule", {
@@ -324,9 +352,37 @@ index 0000000..7d0e792
 +  nextParserId += 1;
 +  return parserId;
 +}
++
++// Without `shouldPersistRemote`, objects captured by the parser are created again for every worklet that uses them.
++// The argument is missing from the public types of `react-native-worklets`.
++const createPersistentSerializable = _reactNativeWorklets.createSerializable;
++const warmedUpParserHashes = new Set();
++
++/**
++ * The first call of a parser is slow, because the runtime has to set up everything the parser uses.
++ * An empty input never calls its parser, so without this the first keystroke would block the UI thread.
++ */
++function warmUpParserIfNeeded(parser) {
++  // eslint-disable-next-line no-underscore-dangle
++  const hash = parser.__workletHash;
++  if (warmedUpParserHashes.has(hash)) {
++    return;
++  }
++  warmedUpParserHashes.add(hash);
++  (0, _reactNativeWorklets.scheduleOnRuntime)((0, _workletRuntime.getWorkletRuntime)(), () => {
++    'worklet';
++
++    try {
++      parser('a');
++    } catch {
++      // The same error is reported when the parser runs on the text of the input.
++    }
++  });
++}
 +function registerParser(parserId, parser) {
 +  (0, _workletRuntime.initializeLiveMarkdownIfNeeded)();
-+  global.jsi_registerMarkdownWorklet(parserId, (0, _reactNativeWorklets.createSerializable)(parser));
++  global.jsi_registerMarkdownWorklet(parserId, createPersistentSerializable(parser, true));
++  warmUpParserIfNeeded(parser);
 +}
 +function unregisterParser(parserId) {
 +  global.jsi_unregisterMarkdownWorklet(parserId);
@@ -351,11 +407,11 @@ index 0000000..7d0e792
 \ No newline at end of file
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/commonjs/useParserId.js.map b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/useParserId.js.map
 new file mode 100644
-index 0000000..815ffc7
+index 0000000..a4045eb
 --- /dev/null
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/useParserId.js.map
 @@ -0,0 +1 @@
-+{"version":3,"names":["_react","_interopRequireDefault","require","_reactNativeWorklets","_workletRuntime","e","__esModule","default","nextParserId","allocateParserId","parserId","registerParser","parser","initializeLiveMarkdownIfNeeded","global","jsi_registerMarkdownWorklet","createSerializable","unregisterParser","jsi_unregisterMarkdownWorklet","useParserId","registration","React","useMemo","useInsertionEffect","_default","exports"],"sourceRoot":"../../src","sources":["useParserId.ts"],"mappings":";;;;;;AAAA,IAAAA,MAAA,GAAAC,sBAAA,CAAAC,OAAA;AACA,IAAAC,oBAAA,GAAAD,OAAA;AACA,IAAAE,eAAA,GAAAF,OAAA;AAAgE,SAAAD,uBAAAI,CAAA,WAAAA,CAAA,IAAAA,CAAA,CAAAC,UAAA,GAAAD,CAAA,KAAAE,OAAA,EAAAF,CAAA;AAGhE,IAAIG,YAAY,GAAG,CAAC;;AAEpB;AACA,SAASC,gBAAgBA,CAAA,EAAW;EAClC,MAAMC,QAAQ,GAAGF,YAAY;EAC7BA,YAAY,IAAI,CAAC;EACjB,OAAOE,QAAQ;AACjB;AAEA,SAASC,cAAcA,CAACD,QAAgB,EAAEE,MAAqB,EAAE;EAC/D,IAAAC,8CAA8B,EAAC,CAAC;EAChCC,MAAM,CAACC,2BAA2B,CAACL,QAAQ,EAAE,IAAAM,uCAAkB,EAACJ,MAAM,CAAC,CAAC;AAC1E;AAEA,SAASK,gBAAgBA,CAACP,QAAgB,EAAE;EAC1CI,MAAM,CAACI,6BAA6B,CAACR,QAAQ,CAAC;AAChD;;AAEA;AACA;AACA;AACA,SAASS,WAAWA,CAACP,MAAqB,EAAU;EAClD,MAAMQ,YAAY,GAAGC,cAAK,CAACC,OAAO,CAAC,OAAO;IAACV,MAAM;IAAEF,QAAQ,EAAED,gBAAgB,CAAC;EAAC,CAAC,CAAC,EAAE,CAACG,MAAM,CAAC,CAAC;EAE5FS,cAAK,CAACE,kBAAkB,CAAC,MAAM;IAC7BZ,cAAc,CAACS,YAAY,CAACV,QAAQ,EAAEU,YAAY,CAACR,MAAM,CAAC;IAC1D,OAAO,MAAMK,gBAAgB,CAACG,YAAY,CAACV,QAAQ,CAAC;EACtD,CAAC,EAAE,CAACU,YAAY,CAAC,CAAC;EAElB,OAAOA,YAAY,CAACV,QAAQ;AAC9B;AAAC,IAAAc,QAAA,GAAAC,OAAA,CAAAlB,OAAA,GAEcY,WAAW","ignoreList":[]}
++{"version":3,"names":["_react","_interopRequireDefault","require","_reactNativeWorklets","_workletRuntime","e","__esModule","default","nextParserId","allocateParserId","parserId","createPersistentSerializable","createSerializable","warmedUpParserHashes","Set","warmUpParserIfNeeded","parser","hash","__workletHash","has","add","scheduleOnRuntime","getWorkletRuntime","registerParser","initializeLiveMarkdownIfNeeded","global","jsi_registerMarkdownWorklet","unregisterParser","jsi_unregisterMarkdownWorklet","useParserId","registration","React","useMemo","useInsertionEffect","_default","exports"],"sourceRoot":"../../src","sources":["useParserId.ts"],"mappings":";;;;;;AAAA,IAAAA,MAAA,GAAAC,sBAAA,CAAAC,OAAA;AACA,IAAAC,oBAAA,GAAAD,OAAA;AAEA,IAAAE,eAAA,GAAAF,OAAA;AAAmF,SAAAD,uBAAAI,CAAA,WAAAA,CAAA,IAAAA,CAAA,CAAAC,UAAA,GAAAD,CAAA,KAAAE,OAAA,EAAAF,CAAA;AAInF,IAAIG,YAAY,GAAG,CAAC;;AAEpB;AACA,SAASC,gBAAgBA,CAAA,EAAW;EAClC,MAAMC,QAAQ,GAAGF,YAAY;EAC7BA,YAAY,IAAI,CAAC;EACjB,OAAOE,QAAQ;AACjB;;AAEA;AACA;AACA,MAAMC,4BAA4B,GAAGC,uCAA4G;AAEjJ,MAAMC,oBAAoB,GAAG,IAAIC,GAAG,CAAS,CAAC;;AAE9C;AACA;AACA;AACA;AACA,SAASC,oBAAoBA,CAACC,MAAqB,EAAE;EACnD;EACA,MAAMC,IAAI,GAAID,MAAM,CAAgDE,aAAa;EACjF,IAAIL,oBAAoB,CAACM,GAAG,CAACF,IAAI,CAAC,EAAE;IAClC;EACF;EACAJ,oBAAoB,CAACO,GAAG,CAACH,IAAI,CAAC;EAE9B,IAAAI,sCAAiB,EAAC,IAAAC,iCAAiB,EAAC,CAAC,EAAE,MAAM;IAC3C,SAAS;;IAET,IAAI;MACFN,MAAM,CAAC,GAAG,CAAC;IACb,CAAC,CAAC,MAAM;MACN;IAAA;EAEJ,CAAC,CAAC;AACJ;AAEA,SAASO,cAAcA,CAACb,QAAgB,EAAEM,MAAqB,EAAE;EAC/D,IAAAQ,8CAA8B,EAAC,CAAC;EAChCC,MAAM,CAACC,2BAA2B,CAAChB,QAAQ,EAAEC,4BAA4B,CAACK,MAAM,EAAE,IAAI,CAAC,CAAC;EACxFD,oBAAoB,CAACC,MAAM,CAAC;AAC9B;AAEA,SAASW,gBAAgBA,CAACjB,QAAgB,EAAE;EAC1Ce,MAAM,CAACG,6BAA6B,CAAClB,QAAQ,CAAC;AAChD;;AAEA;AACA;AACA;AACA,SAASmB,WAAWA,CAACb,MAAqB,EAAU;EAClD,MAAMc,YAAY,GAAGC,cAAK,CAACC,OAAO,CAAC,OAAO;IAAChB,MAAM;IAAEN,QAAQ,EAAED,gBAAgB,CAAC;EAAC,CAAC,CAAC,EAAE,CAACO,MAAM,CAAC,CAAC;EAE5Fe,cAAK,CAACE,kBAAkB,CAAC,MAAM;IAC7BV,cAAc,CAACO,YAAY,CAACpB,QAAQ,EAAEoB,YAAY,CAACd,MAAM,CAAC;IAC1D,OAAO,MAAMW,gBAAgB,CAACG,YAAY,CAACpB,QAAQ,CAAC;EACtD,CAAC,EAAE,CAACoB,YAAY,CAAC,CAAC;EAElB,OAAOA,YAAY,CAACpB,QAAQ;AAC9B;AAAC,IAAAwB,QAAA,GAAAC,OAAA,CAAA5B,OAAA,GAEcsB,WAAW","ignoreList":[]}
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/commonjs/workletRuntime.js b/node_modules/@expensify/react-native-live-markdown/lib/commonjs/workletRuntime.js
 new file mode 100644
 index 0000000..caf60f3
@@ -412,14 +468,14 @@ index 0000000..360e874
 @@ -0,0 +1 @@
 +{"version":3,"names":["_reactNativeWorklets","require","_NativeLiveMarkdownModule","_interopRequireDefault","e","__esModule","default","initialized","workletRuntime","getWorkletRuntime","undefined","Error","initializeLiveMarkdownIfNeeded","NativeLiveMarkdownModule","install","global","jsi_setMarkdownRuntime","createWorkletRuntime","name"],"sourceRoot":"../../src","sources":["workletRuntime.ts"],"mappings":";;;;;;;AAAA,IAAAA,oBAAA,GAAAC,OAAA;AAEA,IAAAC,yBAAA,GAAAC,sBAAA,CAAAF,OAAA;AAAkE,SAAAE,uBAAAC,CAAA,WAAAA,CAAA,IAAAA,CAAA,CAAAC,UAAA,GAAAD,CAAA,KAAAE,OAAA,EAAAF,CAAA;AAGlE;AACA;;AAGA;AACA;;AAUA,IAAIG,WAAW,GAAG,KAAK;AACvB,IAAIC,cAA0C;AAE9C,SAASC,iBAAiBA,CAAA,EAAmB;EAC3C,IAAID,cAAc,KAAKE,SAAS,EAAE;IAChC,MAAM,IAAIC,KAAK,CACb,qNACF,CAAC;EACH;EACA,OAAOH,cAAc;AACvB;AAEA,SAASI,8BAA8BA,CAAA,EAAG;EACxC,IAAIL,WAAW,EAAE;IACf;EACF;EACA,IAAIM,iCAAwB,EAAE;IAC5BA,iCAAwB,CAACC,OAAO,CAAC,CAAC;EACpC;EACA,IAAI,CAACC,MAAM,CAACC,sBAAsB,EAAE;IAClC,MAAM,IAAIL,KAAK,CAAC,6EAA6E,CAAC;EAChG;EACAH,cAAc,GAAG,IAAAS,yCAAoB,EAAC;IAACC,IAAI,EAAE;EAAqB,CAAC,CAAC;EACpEH,MAAM,CAACC,sBAAsB,CAACR,cAAc,CAAC;EAC7CD,WAAW,GAAG,IAAI;AACpB","ignoreList":[]}
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.js b/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.js
-index d4ab84c..9cb921c 100644
+index 043980e..9cb921c 100644
 --- a/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.js
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.js
-@@ -2,44 +2,11 @@
+@@ -2,72 +2,11 @@
  
  import { StyleSheet, TextInput, processColor } from 'react-native';
  import React from 'react';
--import { createSerializable, createWorkletRuntime } from 'react-native-worklets';
+-import { createSerializable, createWorkletRuntime, scheduleOnRuntime } from 'react-native-worklets';
  import MarkdownTextInputDecoratorViewNativeComponent from "./MarkdownTextInputDecoratorViewNativeComponent.js";
 -import NativeLiveMarkdownModule from "./NativeLiveMarkdownModule.js";
  import { mergeMarkdownStyleWithDefault } from "./styleUtils.js";
@@ -450,10 +506,38 @@ index d4ab84c..9cb921c 100644
 -  global.jsi_setMarkdownRuntime(workletRuntime);
 -  initialized = true;
 -}
+-
+-// Without `shouldPersistRemote`, objects captured by the parser are created again for every worklet that uses them.
+-// The argument is missing from the public types of `react-native-worklets`.
+-const createPersistentSerializable = createSerializable;
+-const warmedUpParserHashes = new Set();
+-
+-/**
+- * The first call of a parser is slow, because the runtime has to set up everything the parser uses.
+- * An empty input never calls its parser, so without this the first keystroke would block the UI thread.
+- */
+-function warmUpParserIfNeeded(parser) {
+-  // eslint-disable-next-line no-underscore-dangle
+-  const hash = parser.__workletHash;
+-  if (warmedUpParserHashes.has(hash)) {
+-    return;
+-  }
+-  warmedUpParserHashes.add(hash);
+-  scheduleOnRuntime(getWorkletRuntime(), () => {
+-    'worklet';
+-
+-    try {
+-      parser('a');
+-    } catch {
+-      // The same error is reported when the parser runs on the text of the input.
+-    }
+-  });
+-}
 -function registerParser(parser) {
 -  initializeLiveMarkdownIfNeeded();
--  const serializableWorklet = createSerializable(parser);
+-  const serializableWorklet = createPersistentSerializable(parser, true);
 -  const parserId = global.jsi_registerMarkdownWorklet(serializableWorklet);
+-  warmUpParserIfNeeded(parser);
 -  return parserId;
 -}
 -function unregisterParser(parserId) {
@@ -462,7 +546,7 @@ index d4ab84c..9cb921c 100644
  function processColorsInMarkdownStyle(input) {
    const output = JSON.parse(JSON.stringify(input));
    Object.keys(output).forEach(key => {
-@@ -71,12 +38,7 @@ const MarkdownTextInput = /*#__PURE__*/React.forwardRef((props, ref) => {
+@@ -99,12 +38,7 @@ const MarkdownTextInput = /*#__PURE__*/React.forwardRef((props, ref) => {
    if (workletHash === undefined) {
      throw new Error('[react-native-live-markdown] `parser` is not a worklet');
    }
@@ -477,23 +561,23 @@ index d4ab84c..9cb921c 100644
      style: styles.displayContents,
      markdownStyle: markdownStyle,
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.js.map b/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.js.map
-index 2694676..5fc5eaa 100644
+index 1f22818..5fc5eaa 100644
 --- a/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.js.map
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/module/MarkdownTextInput.js.map
 @@ -1 +1 @@
--{"version":3,"names":["StyleSheet","TextInput","processColor","React","createSerializable","createWorkletRuntime","MarkdownTextInputDecoratorViewNativeComponent","NativeLiveMarkdownModule","mergeMarkdownStyleWithDefault","jsx","_jsx","initialized","workletRuntime","getWorkletRuntime","undefined","Error","initializeLiveMarkdownIfNeeded","install","global","jsi_setMarkdownRuntime","name","registerParser","parser","serializableWorklet","parserId","jsi_registerMarkdownWorklet","unregisterParser","jsi_unregisterMarkdownWorklet","processColorsInMarkdownStyle","input","output","JSON","parse","stringify","Object","keys","forEach","key","obj","prop","endsWith","processMarkdownStyle","MarkdownTextInput","forwardRef","props","ref","markdownStyle","useMemo","workletHash","__workletHash","useEffect","style","styles","displayContents","children","create","display"],"sourceRoot":"../../src","sources":["MarkdownTextInput.tsx"],"mappings":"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","ignoreList":[]}
+-{"version":3,"names":["StyleSheet","TextInput","processColor","React","createSerializable","createWorkletRuntime","scheduleOnRuntime","MarkdownTextInputDecoratorViewNativeComponent","NativeLiveMarkdownModule","mergeMarkdownStyleWithDefault","jsx","_jsx","initialized","workletRuntime","getWorkletRuntime","undefined","Error","initializeLiveMarkdownIfNeeded","install","global","jsi_setMarkdownRuntime","name","createPersistentSerializable","warmedUpParserHashes","Set","warmUpParserIfNeeded","parser","hash","__workletHash","has","add","registerParser","serializableWorklet","parserId","jsi_registerMarkdownWorklet","unregisterParser","jsi_unregisterMarkdownWorklet","processColorsInMarkdownStyle","input","output","JSON","parse","stringify","Object","keys","forEach","key","obj","prop","endsWith","processMarkdownStyle","MarkdownTextInput","forwardRef","props","ref","markdownStyle","useMemo","workletHash","useEffect","style","styles","displayContents","children","create","display"],"sourceRoot":"../../src","sources":["MarkdownTextInput.tsx"],"mappings":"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","ignoreList":[]}
 +{"version":3,"names":["StyleSheet","TextInput","processColor","React","MarkdownTextInputDecoratorViewNativeComponent","mergeMarkdownStyleWithDefault","useParserId","getWorkletRuntime","jsx","_jsx","processColorsInMarkdownStyle","input","output","JSON","parse","stringify","Object","keys","forEach","key","obj","prop","endsWith","processMarkdownStyle","MarkdownTextInput","forwardRef","props","ref","markdownStyle","useMemo","parser","undefined","Error","workletHash","__workletHash","parserId","style","styles","displayContents","children","create","display"],"sourceRoot":"../../src","sources":["MarkdownTextInput.tsx"],"mappings":";;AAAA,SAAQA,UAAU,EAAEC,SAAS,EAAEC,YAAY,QAAO,cAAc;AAChE,OAAOC,KAAK,MAAM,OAAO;AAEzB,OAAOC,6CAA6C,MAAM,oDAAiD;AAE3G,SAAQC,6BAA6B,QAAO,iBAAc;AAG1D,OAAOC,WAAW,MAAM,kBAAe;AACvC,SAAQC,iBAAiB,QAAO,qBAAkB;AAAC,SAAAC,GAAA,IAAAC,IAAA;AAiBnD,SAASC,4BAA4BA,CAACC,KAAoB,EAAiB;EACzE,MAAMC,MAAM,GAAGC,IAAI,CAACC,KAAK,CAACD,IAAI,CAACE,SAAS,CAACJ,KAAK,CAAC,CAAC;EAEhDK,MAAM,CAACC,IAAI,CAACL,MAAM,CAAC,CAACM,OAAO,CAAEC,GAAG,IAAK;IACnC,MAAMC,GAAG,GAAGR,MAAM,CAACO,GAAG,CAAC;IACvBH,MAAM,CAACC,IAAI,CAACG,GAAG,CAAC,CAACF,OAAO,CAAEG,IAAI,IAAK;MACjC;MACA,IAAI,EAAEA,IAAI,KAAK,OAAO,IAAIA,IAAI,CAACC,QAAQ,CAAC,OAAO,CAAC,CAAC,EAAE;QACjD;MACF;MACAF,GAAG,CAACC,IAAI,CAAC,GAAGnB,YAAY,CAACkB,GAAG,CAACC,IAAI,CAAC,CAAC;IACrC,CAAC,CAAC;EACJ,CAAC,CAAC;EAEF,OAAOT,MAAM;AACf;AAEA,SAASW,oBAAoBA,CAACZ,KAAuC,EAAiB;EACpF,OAAOD,4BAA4B,CAACL,6BAA6B,CAACM,KAAK,CAAC,CAAC;AAC3E;;AAEA;;AAIA,MAAMa,iBAA6C,gBAAGrB,KAAK,CAACsB,UAAU,CAA4C,CAACC,KAAK,EAAEC,GAAG,KAAK;EAChI,MAAMC,aAAa,GAAGzB,KAAK,CAAC0B,OAAO,CAAC,MAAMN,oBAAoB,CAACG,KAAK,CAACE,aAAa,CAAC,EAAE,CAACF,KAAK,CAACE,aAAa,CAAC,CAAC;EAE3G,IAAIF,KAAK,CAACI,MAAM,KAAKC,SAAS,EAAE;IAC9B,MAAM,IAAIC,KAAK,CAAC,oDAAoD,CAAC;EACvE;;EAEA;EACA,MAAMC,WAAW,GAAIP,KAAK,CAACI,MAAM,CAA8BI,aAAa;EAC5E,IAAID,WAAW,KAAKF,SAAS,EAAE;IAC7B,MAAM,IAAIC,KAAK,CAAC,wDAAwD,CAAC;EAC3E;EAEA,MAAMG,QAAQ,GAAG7B,WAAW,CAACoB,KAAK,CAACI,MAAM,CAAC;EAE1C,oBACErB,IAAA,CAACL,6CAA6C;IAC5CgC,KAAK,EAAEC,MAAM,CAACC,eAAgB;IAC9BV,aAAa,EAAEA,aAAc;IAC7BO,QAAQ,EAAEA,QAAS;IAAAI,QAAA,eAEnB9B,IAAA,CAACR,SAAS;MAAA,GACJyB,KAAK;MACTC,GAAG,EAAEA;IAAI,CACV;EAAC,CAC2C,CAAC;AAEpD,CAAC,CAAC;AAEF,MAAMU,MAAM,GAAGrC,UAAU,CAACwC,MAAM,CAAC;EAC/BF,eAAe,EAAE;IACfG,OAAO,EAAE;EACX;AACF,CAAC,CAAC;AAIF,eAAejB,iBAAiB;AAEhC,SAAQjB,iBAAiB","ignoreList":[]}
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/module/useParserId.js b/node_modules/@expensify/react-native-live-markdown/lib/module/useParserId.js
 new file mode 100644
-index 0000000..da3d3c2
+index 0000000..f80ad46
 --- /dev/null
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/module/useParserId.js
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,65 @@
 +"use strict";
 +
 +import React from 'react';
-+import { createSerializable } from 'react-native-worklets';
-+import { initializeLiveMarkdownIfNeeded } from "./workletRuntime.js";
++import { createSerializable, scheduleOnRuntime } from 'react-native-worklets';
++import { getWorkletRuntime, initializeLiveMarkdownIfNeeded } from "./workletRuntime.js";
 +let nextParserId = 1;
 +
 +// Ids are picked in JS so a render can hand one to the native view before any effect runs.
@@ -502,9 +586,37 @@ index 0000000..da3d3c2
 +  nextParserId += 1;
 +  return parserId;
 +}
++
++// Without `shouldPersistRemote`, objects captured by the parser are created again for every worklet that uses them.
++// The argument is missing from the public types of `react-native-worklets`.
++const createPersistentSerializable = createSerializable;
++const warmedUpParserHashes = new Set();
++
++/**
++ * The first call of a parser is slow, because the runtime has to set up everything the parser uses.
++ * An empty input never calls its parser, so without this the first keystroke would block the UI thread.
++ */
++function warmUpParserIfNeeded(parser) {
++  // eslint-disable-next-line no-underscore-dangle
++  const hash = parser.__workletHash;
++  if (warmedUpParserHashes.has(hash)) {
++    return;
++  }
++  warmedUpParserHashes.add(hash);
++  scheduleOnRuntime(getWorkletRuntime(), () => {
++    'worklet';
++
++    try {
++      parser('a');
++    } catch {
++      // The same error is reported when the parser runs on the text of the input.
++    }
++  });
++}
 +function registerParser(parserId, parser) {
 +  initializeLiveMarkdownIfNeeded();
-+  global.jsi_registerMarkdownWorklet(parserId, createSerializable(parser));
++  global.jsi_registerMarkdownWorklet(parserId, createPersistentSerializable(parser, true));
++  warmUpParserIfNeeded(parser);
 +}
 +function unregisterParser(parserId) {
 +  global.jsi_unregisterMarkdownWorklet(parserId);
@@ -529,11 +641,11 @@ index 0000000..da3d3c2
 \ No newline at end of file
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/module/useParserId.js.map b/node_modules/@expensify/react-native-live-markdown/lib/module/useParserId.js.map
 new file mode 100644
-index 0000000..38de989
+index 0000000..792d315
 --- /dev/null
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/module/useParserId.js.map
 @@ -0,0 +1 @@
-+{"version":3,"names":["React","createSerializable","initializeLiveMarkdownIfNeeded","nextParserId","allocateParserId","parserId","registerParser","parser","global","jsi_registerMarkdownWorklet","unregisterParser","jsi_unregisterMarkdownWorklet","useParserId","registration","useMemo","useInsertionEffect"],"sourceRoot":"../../src","sources":["useParserId.ts"],"mappings":";;AAAA,OAAOA,KAAK,MAAM,OAAO;AACzB,SAAQC,kBAAkB,QAAO,uBAAuB;AACxD,SAAQC,8BAA8B,QAAO,qBAAkB;AAG/D,IAAIC,YAAY,GAAG,CAAC;;AAEpB;AACA,SAASC,gBAAgBA,CAAA,EAAW;EAClC,MAAMC,QAAQ,GAAGF,YAAY;EAC7BA,YAAY,IAAI,CAAC;EACjB,OAAOE,QAAQ;AACjB;AAEA,SAASC,cAAcA,CAACD,QAAgB,EAAEE,MAAqB,EAAE;EAC/DL,8BAA8B,CAAC,CAAC;EAChCM,MAAM,CAACC,2BAA2B,CAACJ,QAAQ,EAAEJ,kBAAkB,CAACM,MAAM,CAAC,CAAC;AAC1E;AAEA,SAASG,gBAAgBA,CAACL,QAAgB,EAAE;EAC1CG,MAAM,CAACG,6BAA6B,CAACN,QAAQ,CAAC;AAChD;;AAEA;AACA;AACA;AACA,SAASO,WAAWA,CAACL,MAAqB,EAAU;EAClD,MAAMM,YAAY,GAAGb,KAAK,CAACc,OAAO,CAAC,OAAO;IAACP,MAAM;IAAEF,QAAQ,EAAED,gBAAgB,CAAC;EAAC,CAAC,CAAC,EAAE,CAACG,MAAM,CAAC,CAAC;EAE5FP,KAAK,CAACe,kBAAkB,CAAC,MAAM;IAC7BT,cAAc,CAACO,YAAY,CAACR,QAAQ,EAAEQ,YAAY,CAACN,MAAM,CAAC;IAC1D,OAAO,MAAMG,gBAAgB,CAACG,YAAY,CAACR,QAAQ,CAAC;EACtD,CAAC,EAAE,CAACQ,YAAY,CAAC,CAAC;EAElB,OAAOA,YAAY,CAACR,QAAQ;AAC9B;AAEA,eAAeO,WAAW","ignoreList":[]}
++{"version":3,"names":["React","createSerializable","scheduleOnRuntime","getWorkletRuntime","initializeLiveMarkdownIfNeeded","nextParserId","allocateParserId","parserId","createPersistentSerializable","warmedUpParserHashes","Set","warmUpParserIfNeeded","parser","hash","__workletHash","has","add","registerParser","global","jsi_registerMarkdownWorklet","unregisterParser","jsi_unregisterMarkdownWorklet","useParserId","registration","useMemo","useInsertionEffect"],"sourceRoot":"../../src","sources":["useParserId.ts"],"mappings":";;AAAA,OAAOA,KAAK,MAAM,OAAO;AACzB,SAAQC,kBAAkB,EAAEC,iBAAiB,QAAO,uBAAuB;AAE3E,SAAQC,iBAAiB,EAAEC,8BAA8B,QAAO,qBAAkB;AAIlF,IAAIC,YAAY,GAAG,CAAC;;AAEpB;AACA,SAASC,gBAAgBA,CAAA,EAAW;EAClC,MAAMC,QAAQ,GAAGF,YAAY;EAC7BA,YAAY,IAAI,CAAC;EACjB,OAAOE,QAAQ;AACjB;;AAEA;AACA;AACA,MAAMC,4BAA4B,GAAGP,kBAA4G;AAEjJ,MAAMQ,oBAAoB,GAAG,IAAIC,GAAG,CAAS,CAAC;;AAE9C;AACA;AACA;AACA;AACA,SAASC,oBAAoBA,CAACC,MAAqB,EAAE;EACnD;EACA,MAAMC,IAAI,GAAID,MAAM,CAAgDE,aAAa;EACjF,IAAIL,oBAAoB,CAACM,GAAG,CAACF,IAAI,CAAC,EAAE;IAClC;EACF;EACAJ,oBAAoB,CAACO,GAAG,CAACH,IAAI,CAAC;EAE9BX,iBAAiB,CAACC,iBAAiB,CAAC,CAAC,EAAE,MAAM;IAC3C,SAAS;;IAET,IAAI;MACFS,MAAM,CAAC,GAAG,CAAC;IACb,CAAC,CAAC,MAAM;MACN;IAAA;EAEJ,CAAC,CAAC;AACJ;AAEA,SAASK,cAAcA,CAACV,QAAgB,EAAEK,MAAqB,EAAE;EAC/DR,8BAA8B,CAAC,CAAC;EAChCc,MAAM,CAACC,2BAA2B,CAACZ,QAAQ,EAAEC,4BAA4B,CAACI,MAAM,EAAE,IAAI,CAAC,CAAC;EACxFD,oBAAoB,CAACC,MAAM,CAAC;AAC9B;AAEA,SAASQ,gBAAgBA,CAACb,QAAgB,EAAE;EAC1CW,MAAM,CAACG,6BAA6B,CAACd,QAAQ,CAAC;AAChD;;AAEA;AACA;AACA;AACA,SAASe,WAAWA,CAACV,MAAqB,EAAU;EAClD,MAAMW,YAAY,GAAGvB,KAAK,CAACwB,OAAO,CAAC,OAAO;IAACZ,MAAM;IAAEL,QAAQ,EAAED,gBAAgB,CAAC;EAAC,CAAC,CAAC,EAAE,CAACM,MAAM,CAAC,CAAC;EAE5FZ,KAAK,CAACyB,kBAAkB,CAAC,MAAM;IAC7BR,cAAc,CAACM,YAAY,CAAChB,QAAQ,EAAEgB,YAAY,CAACX,MAAM,CAAC;IAC1D,OAAO,MAAMQ,gBAAgB,CAACG,YAAY,CAAChB,QAAQ,CAAC;EACtD,CAAC,EAAE,CAACgB,YAAY,CAAC,CAAC;EAElB,OAAOA,YAAY,CAAChB,QAAQ;AAC9B;AAEA,eAAee,WAAW","ignoreList":[]}
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/module/workletRuntime.js b/node_modules/@expensify/react-native-live-markdown/lib/module/workletRuntime.js
 new file mode 100644
 index 0000000..4ef4edb
@@ -586,10 +698,10 @@ index 0000000..ddc1c19
 @@ -0,0 +1 @@
 +{"version":3,"names":["createWorkletRuntime","NativeLiveMarkdownModule","initialized","workletRuntime","getWorkletRuntime","undefined","Error","initializeLiveMarkdownIfNeeded","install","global","jsi_setMarkdownRuntime","name"],"sourceRoot":"../../src","sources":["workletRuntime.ts"],"mappings":";;AAAA,SAAQA,oBAAoB,QAAO,uBAAuB;AAE1D,OAAOC,wBAAwB,MAAM,+BAA4B;;AAGjE;AACA;;AAGA;AACA;;AAUA,IAAIC,WAAW,GAAG,KAAK;AACvB,IAAIC,cAA0C;AAE9C,SAASC,iBAAiBA,CAAA,EAAmB;EAC3C,IAAID,cAAc,KAAKE,SAAS,EAAE;IAChC,MAAM,IAAIC,KAAK,CACb,qNACF,CAAC;EACH;EACA,OAAOH,cAAc;AACvB;AAEA,SAASI,8BAA8BA,CAAA,EAAG;EACxC,IAAIL,WAAW,EAAE;IACf;EACF;EACA,IAAID,wBAAwB,EAAE;IAC5BA,wBAAwB,CAACO,OAAO,CAAC,CAAC;EACpC;EACA,IAAI,CAACC,MAAM,CAACC,sBAAsB,EAAE;IAClC,MAAM,IAAIJ,KAAK,CAAC,6EAA6E,CAAC;EAChG;EACAH,cAAc,GAAGH,oBAAoB,CAAC;IAACW,IAAI,EAAE;EAAqB,CAAC,CAAC;EACpEF,MAAM,CAACC,sBAAsB,CAACP,cAAc,CAAC;EAC7CD,WAAW,GAAG,IAAI;AACpB;AAGA,SAAQE,iBAAiB,EAAEG,8BAA8B","ignoreList":[]}
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts
-index cf02d75..8997f17 100644
+index 6c9714f..8997f17 100644
 --- a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts
-@@ -1,19 +1,14 @@
+@@ -1,20 +1,14 @@
  import { TextInput } from 'react-native';
  import React from 'react';
  import type { TextInputProps } from 'react-native';
@@ -598,9 +710,10 @@ index cf02d75..8997f17 100644
 -import type { InlineImagesInputProps, MarkdownRange } from './commonTypes';
 -declare global {
 -    var jsi_setMarkdownRuntime: (runtime: WorkletRuntime) => void;
--    var jsi_registerMarkdownWorklet: (shareableWorklet: SerializableRef<WorkletFunction<[string], MarkdownRange[]>>) => number;
+-    var jsi_registerMarkdownWorklet: (shareableWorklet: SerializableRef<ParserWorklet>) => number;
 -    var jsi_unregisterMarkdownWorklet: (parserId: number) => void;
 -}
+-type ParserWorklet = WorkletFunction<[string], MarkdownRange[]>;
 -declare function getWorkletRuntime(): WorkletRuntime;
 +import type { InlineImagesInputProps } from './commonTypes';
 +import { getWorkletRuntime } from './workletRuntime';
@@ -614,11 +727,11 @@ index cf02d75..8997f17 100644
      className?: string;
  }
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts.map b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts.map
-index 2032e6f..43f2d81 100644
+index 7cda48f..43f2d81 100644
 --- a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts.map
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.d.ts.map
 @@ -1 +1 @@
--{"version":3,"file":"MarkdownTextInput.d.ts","sourceRoot":"","sources":["../../../src/MarkdownTextInput.tsx"],"names":[],"mappings":"AAAA,OAAO,EAAa,SAAS,EAAe,MAAM,cAAc,CAAC;AACjE,OAAO,KAAK,MAAM,OAAO,CAAC;AAC1B,OAAO,KAAK,EAAC,cAAc,EAAC,MAAM,cAAc,CAAC;AAEjD,OAAO,KAAK,EAAC,eAAe,EAAE,eAAe,EAAE,cAAc,EAAC,MAAM,uBAAuB,CAAC;AAK5F,OAAO,KAAK,EAAC,oBAAoB,EAAC,MAAM,cAAc,CAAC;AACvD,OAAO,KAAK,EAAC,sBAAsB,EAAE,aAAa,EAAC,MAAM,eAAe,CAAC;AAEzE,OAAO,CAAC,MAAM,CAAC;IAEb,IAAI,sBAAsB,EAAE,CAAC,OAAO,EAAE,cAAc,KAAK,IAAI,CAAC;IAE9D,IAAI,2BAA2B,EAAE,CAAC,gBAAgB,EAAE,eAAe,CAAC,eAAe,CAAC,CAAC,MAAM,CAAC,EAAE,aAAa,EAAE,CAAC,CAAC,KAAK,MAAM,CAAC;IAE3H,IAAI,6BAA6B,EAAE,CAAC,QAAQ,EAAE,MAAM,KAAK,IAAI,CAAC;CAC/D;AAKD,iBAAS,iBAAiB,IAAI,cAAc,CAO3C;AA4BD,UAAU,sBAAuB,SAAQ,cAAc,EAAE,sBAAsB;IAC7E,aAAa,CAAC,EAAE,oBAAoB,CAAC;IACrC,eAAe,CAAC,EAAE,CAAC,IAAI,EAAE,MAAM,EAAE,cAAc,EAAE,MAAM,EAAE,YAAY,EAAE,MAAM,EAAE,aAAa,EAAE,MAAM,KAAK,qBAAqB,CAAC;IAC/H,MAAM,EAAE,CAAC,KAAK,EAAE,MAAM,KAAK,aAAa,EAAE,CAAC;IAE3C,sHAAsH;IACtH,SAAS,CAAC,EAAE,MAAM,CAAC;CACpB;AAED,KAAK,qBAAqB,GAAG;IAC3B,WAAW,EAAE,MAAM,CAAC;IACpB,YAAY,EAAE,MAAM,CAAC;CACtB,CAAC;AAwBF,KAAK,iBAAiB,GAAG,KAAK,CAAC,YAAY,CAAC,OAAO,SAAS,CAAC,CAAC;AAC9D,KAAK,0BAA0B,GAAG,KAAK,CAAC,yBAAyB,CAAC,sBAAsB,GAAG,KAAK,CAAC,aAAa,CAAC,iBAAiB,CAAC,CAAC,CAAC;AAEnI,QAAA,MAAM,iBAAiB,EAAE,0BAiCvB,CAAC;AAQH,YAAY,EAAC,oBAAoB,IAAI,aAAa,EAAE,sBAAsB,EAAC,CAAC;AAE5E,eAAe,iBAAiB,CAAC;AAEjC,OAAO,EAAC,iBAAiB,EAAC,CAAC"}
+-{"version":3,"file":"MarkdownTextInput.d.ts","sourceRoot":"","sources":["../../../src/MarkdownTextInput.tsx"],"names":[],"mappings":"AAAA,OAAO,EAAa,SAAS,EAAe,MAAM,cAAc,CAAC;AACjE,OAAO,KAAK,MAAM,OAAO,CAAC;AAC1B,OAAO,KAAK,EAAC,cAAc,EAAC,MAAM,cAAc,CAAC;AAEjD,OAAO,KAAK,EAAC,eAAe,EAAE,eAAe,EAAE,cAAc,EAAC,MAAM,uBAAuB,CAAC;AAK5F,OAAO,KAAK,EAAC,oBAAoB,EAAC,MAAM,cAAc,CAAC;AACvD,OAAO,KAAK,EAAC,sBAAsB,EAAE,aAAa,EAAC,MAAM,eAAe,CAAC;AAEzE,OAAO,CAAC,MAAM,CAAC;IAEb,IAAI,sBAAsB,EAAE,CAAC,OAAO,EAAE,cAAc,KAAK,IAAI,CAAC;IAE9D,IAAI,2BAA2B,EAAE,CAAC,gBAAgB,EAAE,eAAe,CAAC,aAAa,CAAC,KAAK,MAAM,CAAC;IAE9F,IAAI,6BAA6B,EAAE,CAAC,QAAQ,EAAE,MAAM,KAAK,IAAI,CAAC;CAC/D;AAED,KAAK,aAAa,GAAG,eAAe,CAAC,CAAC,MAAM,CAAC,EAAE,aAAa,EAAE,CAAC,CAAC;AAKhE,iBAAS,iBAAiB,IAAI,cAAc,CAO3C;AA0DD,UAAU,sBAAuB,SAAQ,cAAc,EAAE,sBAAsB;IAC7E,aAAa,CAAC,EAAE,oBAAoB,CAAC;IACrC,eAAe,CAAC,EAAE,CAAC,IAAI,EAAE,MAAM,EAAE,cAAc,EAAE,MAAM,EAAE,YAAY,EAAE,MAAM,EAAE,aAAa,EAAE,MAAM,KAAK,qBAAqB,CAAC;IAC/H,MAAM,EAAE,CAAC,KAAK,EAAE,MAAM,KAAK,aAAa,EAAE,CAAC;IAE3C,sHAAsH;IACtH,SAAS,CAAC,EAAE,MAAM,CAAC;CACpB;AAED,KAAK,qBAAqB,GAAG;IAC3B,WAAW,EAAE,MAAM,CAAC;IACpB,YAAY,EAAE,MAAM,CAAC;CACtB,CAAC;AAwBF,KAAK,iBAAiB,GAAG,KAAK,CAAC,YAAY,CAAC,OAAO,SAAS,CAAC,CAAC;AAC9D,KAAK,0BAA0B,GAAG,KAAK,CAAC,yBAAyB,CAAC,sBAAsB,GAAG,KAAK,CAAC,aAAa,CAAC,iBAAiB,CAAC,CAAC,CAAC;AAEnI,QAAA,MAAM,iBAAiB,EAAE,0BAiCvB,CAAC;AAQH,YAAY,EAAC,oBAAoB,IAAI,aAAa,EAAE,sBAAsB,EAAC,CAAC;AAE5E,eAAe,iBAAiB,CAAC;AAEjC,OAAO,EAAC,iBAAiB,EAAC,CAAC"}
 \ No newline at end of file
 +{"version":3,"file":"MarkdownTextInput.d.ts","sourceRoot":"","sources":["../../../src/MarkdownTextInput.tsx"],"names":[],"mappings":"AAAA,OAAO,EAAa,SAAS,EAAe,MAAM,cAAc,CAAC;AACjE,OAAO,KAAK,MAAM,OAAO,CAAC;AAC1B,OAAO,KAAK,EAAC,cAAc,EAAC,MAAM,cAAc,CAAC;AAIjD,OAAO,KAAK,EAAC,oBAAoB,EAAC,MAAM,cAAc,CAAC;AACvD,OAAO,KAAK,EAAC,sBAAsB,EAAC,MAAM,eAAe,CAAC;AAE1D,OAAO,EAAC,iBAAiB,EAAC,MAAM,kBAAkB,CAAC;AACnD,OAAO,KAAK,EAAC,aAAa,EAAC,MAAM,kBAAkB,CAAC;AAEpD,UAAU,sBAAuB,SAAQ,cAAc,EAAE,sBAAsB;IAC7E,aAAa,CAAC,EAAE,oBAAoB,CAAC;IACrC,eAAe,CAAC,EAAE,CAAC,IAAI,EAAE,MAAM,EAAE,cAAc,EAAE,MAAM,EAAE,YAAY,EAAE,MAAM,EAAE,aAAa,EAAE,MAAM,KAAK,qBAAqB,CAAC;IAC/H,MAAM,EAAE,aAAa,CAAC;IAEtB,sHAAsH;IACtH,SAAS,CAAC,EAAE,MAAM,CAAC;CACpB;AAED,KAAK,qBAAqB,GAAG;IAC3B,WAAW,EAAE,MAAM,CAAC;IACpB,YAAY,EAAE,MAAM,CAAC;CACtB,CAAC;AAwBF,KAAK,iBAAiB,GAAG,KAAK,CAAC,YAAY,CAAC,OAAO,SAAS,CAAC,CAAC;AAC9D,KAAK,0BAA0B,GAAG,KAAK,CAAC,yBAAyB,CAAC,sBAAsB,GAAG,KAAK,CAAC,aAAa,CAAC,iBAAiB,CAAC,CAAC,CAAC;AAEnI,QAAA,MAAM,iBAAiB,EAAE,0BA2BvB,CAAC;AAQH,YAAY,EAAC,oBAAoB,IAAI,aAAa,EAAE,sBAAsB,EAAC,CAAC;AAE5E,eAAe,iBAAiB,CAAC;AAEjC,OAAO,EAAC,iBAAiB,EAAC,CAAC"}
 \ No newline at end of file
@@ -635,11 +748,11 @@ index 0000000..77187bf
 \ No newline at end of file
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/useParserId.d.ts.map b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/useParserId.d.ts.map
 new file mode 100644
-index 0000000..e533b23
+index 0000000..956016e
 --- /dev/null
 +++ b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/useParserId.d.ts.map
 @@ -0,0 +1 @@
-+{"version":3,"file":"useParserId.d.ts","sourceRoot":"","sources":["../../../src/useParserId.ts"],"names":[],"mappings":"AAGA,OAAO,KAAK,EAAC,aAAa,EAAC,MAAM,kBAAkB,CAAC;AAuBpD,iBAAS,WAAW,CAAC,MAAM,EAAE,aAAa,GAAG,MAAM,CASlD;AAED,eAAe,WAAW,CAAC"}
++{"version":3,"file":"useParserId.d.ts","sourceRoot":"","sources":["../../../src/useParserId.ts"],"names":[],"mappings":"AAIA,OAAO,KAAK,EAAC,aAAa,EAAC,MAAM,kBAAkB,CAAC;AAsDpD,iBAAS,WAAW,CAAC,MAAM,EAAE,aAAa,GAAG,MAAM,CASlD;AAED,eAAe,WAAW,CAAC"}
 \ No newline at end of file
 diff --git a/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/workletRuntime.d.ts b/node_modules/@expensify/react-native-live-markdown/lib/typescript/src/workletRuntime.d.ts
 new file mode 100644
@@ -670,14 +783,14 @@ index 0000000..bb1ea46
 +{"version":3,"file":"workletRuntime.d.ts","sourceRoot":"","sources":["../../../src/workletRuntime.ts"],"names":[],"mappings":"AACA,OAAO,KAAK,EAAC,eAAe,EAAE,cAAc,EAAC,MAAM,uBAAuB,CAAC;AAE3E,OAAO,KAAK,EAAC,aAAa,EAAC,MAAM,eAAe,CAAC;AAIjD,KAAK,aAAa,GAAG,CAAC,KAAK,EAAE,MAAM,KAAK,aAAa,EAAE,CAAC;AAIxD,OAAO,CAAC,MAAM,CAAC;IAEb,IAAI,sBAAsB,EAAE,CAAC,OAAO,EAAE,cAAc,KAAK,IAAI,CAAC;IAE9D,IAAI,2BAA2B,EAAE,CAAC,QAAQ,EAAE,MAAM,EAAE,gBAAgB,EAAE,eAAe,CAAC,aAAa,CAAC,KAAK,IAAI,CAAC;IAE9G,IAAI,6BAA6B,EAAE,CAAC,QAAQ,EAAE,MAAM,KAAK,IAAI,CAAC;CAC/D;AAKD,iBAAS,iBAAiB,IAAI,cAAc,CAO3C;AAED,iBAAS,8BAA8B,SAatC;AAED,YAAY,EAAC,aAAa,EAAC,CAAC;AAC5B,OAAO,EAAC,iBAAiB,EAAE,8BAA8B,EAAC,CAAC"}
 \ No newline at end of file
 diff --git a/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.tsx b/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.tsx
-index d19e99e..e95c3b7 100644
+index 32dda3e..e95c3b7 100644
 --- a/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.tsx
 +++ b/node_modules/@expensify/react-native-live-markdown/src/MarkdownTextInput.tsx
-@@ -1,66 +1,19 @@
+@@ -1,98 +1,19 @@
  import {StyleSheet, TextInput, processColor} from 'react-native';
  import React from 'react';
  import type {TextInputProps} from 'react-native';
--import {createSerializable, createWorkletRuntime} from 'react-native-worklets';
+-import {createSerializable, createWorkletRuntime, scheduleOnRuntime} from 'react-native-worklets';
 -import type {SerializableRef, WorkletFunction, WorkletRuntime} from 'react-native-worklets';
  import MarkdownTextInputDecoratorViewNativeComponent from './MarkdownTextInputDecoratorViewNativeComponent';
  import type {MarkdownStyle} from './MarkdownTextInputDecoratorViewNativeComponent';
@@ -690,10 +803,12 @@ index d19e99e..e95c3b7 100644
 -  // eslint-disable-next-line no-var
 -  var jsi_setMarkdownRuntime: (runtime: WorkletRuntime) => void;
 -  // eslint-disable-next-line no-var
--  var jsi_registerMarkdownWorklet: (shareableWorklet: SerializableRef<WorkletFunction<[string], MarkdownRange[]>>) => number;
+-  var jsi_registerMarkdownWorklet: (shareableWorklet: SerializableRef<ParserWorklet>) => number;
 -  // eslint-disable-next-line no-var
 -  var jsi_unregisterMarkdownWorklet: (parserId: number) => void;
 -}
+-
+-type ParserWorklet = WorkletFunction<[string], MarkdownRange[]>;
 -
 -let initialized = false;
 -let workletRuntime: WorkletRuntime | undefined;
@@ -722,10 +837,40 @@ index d19e99e..e95c3b7 100644
 -  initialized = true;
 -}
 -
--function registerParser(parser: (input: string) => MarkdownRange[]): number {
+-// Without `shouldPersistRemote`, objects captured by the parser are created again for every worklet that uses them.
+-// The argument is missing from the public types of `react-native-worklets`.
+-const createPersistentSerializable = createSerializable as (value: ParserWorklet, shouldPersistRemote: boolean) => SerializableRef<ParserWorklet>;
+-
+-const warmedUpParserHashes = new Set<number>();
+-
+-/**
+- * The first call of a parser is slow, because the runtime has to set up everything the parser uses.
+- * An empty input never calls its parser, so without this the first keystroke would block the UI thread.
+- */
+-function warmUpParserIfNeeded(parser: ParserWorklet) {
+-  // eslint-disable-next-line no-underscore-dangle
+-  const hash = parser.__workletHash;
+-  if (warmedUpParserHashes.has(hash)) {
+-    return;
+-  }
+-  warmedUpParserHashes.add(hash);
+-
+-  scheduleOnRuntime(getWorkletRuntime(), () => {
+-    'worklet';
+-
+-    try {
+-      parser('a');
+-    } catch {
+-      // The same error is reported when the parser runs on the text of the input.
+-    }
+-  });
+-}
+-
+-function registerParser(parser: ParserWorklet): number {
 -  initializeLiveMarkdownIfNeeded();
--  const serializableWorklet = createSerializable(parser as WorkletFunction<[string], MarkdownRange[]>);
+-  const serializableWorklet = createPersistentSerializable(parser, true);
 -  const parserId = global.jsi_registerMarkdownWorklet(serializableWorklet);
+-  warmUpParserIfNeeded(parser);
 -  return parserId;
 -}
 -
@@ -745,12 +890,12 @@ index d19e99e..e95c3b7 100644
  
    /** Web only. Extra CSS class names for the editable element, added after the input's own class. Ignored on native. */
    className?: string;
-@@ -109,13 +62,7 @@ const MarkdownTextInput: MarkdownTextInputComponent = React.forwardRef<MarkdownT
+@@ -141,13 +62,7 @@ const MarkdownTextInput: MarkdownTextInputComponent = React.forwardRef<MarkdownT
      throw new Error('[react-native-live-markdown] `parser` is not a worklet');
    }
  
 -  const parserId = React.useMemo(() => {
--    return registerParser(props.parser);
+-    return registerParser(props.parser as ParserWorklet);
 -  }, [props.parser]);
 -
 -  React.useEffect(() => {
@@ -762,14 +907,16 @@ index d19e99e..e95c3b7 100644
      <MarkdownTextInputDecoratorViewNativeComponent
 diff --git a/node_modules/@expensify/react-native-live-markdown/src/useParserId.ts b/node_modules/@expensify/react-native-live-markdown/src/useParserId.ts
 new file mode 100644
-index 0000000..966481c
+index 0000000..1c531f4
 --- /dev/null
 +++ b/node_modules/@expensify/react-native-live-markdown/src/useParserId.ts
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,70 @@
 +import React from 'react';
-+import {createSerializable} from 'react-native-worklets';
-+import {initializeLiveMarkdownIfNeeded} from './workletRuntime';
++import {createSerializable, scheduleOnRuntime} from 'react-native-worklets';
++import type {SerializableRef, WorkletFunction} from 'react-native-worklets';
++import {getWorkletRuntime, initializeLiveMarkdownIfNeeded} from './workletRuntime';
 +import type {ParserWorklet} from './workletRuntime';
++import type {MarkdownRange} from './commonTypes';
 +
 +let nextParserId = 1;
 +
@@ -780,9 +927,39 @@ index 0000000..966481c
 +  return parserId;
 +}
 +
++// Without `shouldPersistRemote`, objects captured by the parser are created again for every worklet that uses them.
++// The argument is missing from the public types of `react-native-worklets`.
++const createPersistentSerializable = createSerializable as (value: ParserWorklet, shouldPersistRemote: boolean) => SerializableRef<ParserWorklet>;
++
++const warmedUpParserHashes = new Set<number>();
++
++/**
++ * The first call of a parser is slow, because the runtime has to set up everything the parser uses.
++ * An empty input never calls its parser, so without this the first keystroke would block the UI thread.
++ */
++function warmUpParserIfNeeded(parser: ParserWorklet) {
++  // eslint-disable-next-line no-underscore-dangle
++  const hash = (parser as WorkletFunction<[string], MarkdownRange[]>).__workletHash;
++  if (warmedUpParserHashes.has(hash)) {
++    return;
++  }
++  warmedUpParserHashes.add(hash);
++
++  scheduleOnRuntime(getWorkletRuntime(), () => {
++    'worklet';
++
++    try {
++      parser('a');
++    } catch {
++      // The same error is reported when the parser runs on the text of the input.
++    }
++  });
++}
++
 +function registerParser(parserId: number, parser: ParserWorklet) {
 +  initializeLiveMarkdownIfNeeded();
-+  global.jsi_registerMarkdownWorklet(parserId, createSerializable(parser));
++  global.jsi_registerMarkdownWorklet(parserId, createPersistentSerializable(parser, true));
++  warmUpParserIfNeeded(parser);
 +}
 +
 +function unregisterParser(parserId: number) {
