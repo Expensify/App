@@ -306,6 +306,7 @@ import Onyx from 'react-native-onyx';
 import {clearDeferredAttachmentEdit, deferAttachmentEdit, startDeferredAttachmentEditReplays} from './DeferredAttachmentEdits';
 import deleteReport from './DeleteReport';
 import {notifyNewAction} from './reportActionSubscribers';
+import {finishOpenReportWaits} from './waitForOpenReportCompletion';
 
 type Video = Dimensions & {
     url: string;
@@ -7345,15 +7346,21 @@ function markLocalReportActionsAsLoaded(reportID: string | undefined) {
 }
 
 /**
- * Removes OpenReport results nobody picked up, such as the ones a single tab writes with no other tab waiting.
+ * Passes OpenReport results to the waits for them, until the returned function is called.
+ * At startup it also removes results nobody picked up, such as the ones a single tab writes with no other tab waiting.
  * Only old ones go: a fresh result may still be on its way to a waiting tab through shared storage.
  */
-function clearExpiredOpenReportResults() {
-    // We use connectWithoutView for a one-time read at startup, since Onyx.get is only allowed in components, pages and hooks, and nothing renders this.
+function watchOpenReportResults(): () => void {
+    let hasClearedExpiredResults = false;
+    // We use connectWithoutView because the results end waits in action code, and nothing renders them.
     const connection = Onyx.connectWithoutView({
         key: ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT,
         callback: (results) => {
-            connection.unsubscribe();
+            finishOpenReportWaits(results);
+            if (hasClearedExpiredResults) {
+                return;
+            }
+            hasClearedExpiredResults = true;
             const now = Date.now();
             for (const result of Object.values(results)) {
                 if (!result || now - result.created < OPEN_REPORT_RESULT_MAX_AGE_MS) {
@@ -7363,6 +7370,7 @@ function clearExpiredOpenReportResults() {
             }
         },
     });
+    return () => connection.unsubscribe();
 }
 
 function setNewRoomFormLoading(isLoading = true) {
@@ -10754,7 +10762,7 @@ export {
     clearIOUError,
     clearReportErrors,
     clearNewRoomFormError,
-    clearExpiredOpenReportResults,
+    watchOpenReportResults,
     setNewRoomFormLoading,
     clearPolicyRoomNameErrors,
     clearPrivateNotesError,

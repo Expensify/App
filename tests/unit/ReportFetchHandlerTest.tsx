@@ -674,6 +674,8 @@ describe('ReportFetchHandler', () => {
         // Given a screen opened at an old message, with the production request queue behind a mocked server
         const actualReport = jest.requireActual<typeof UserActionsReport>('@userActions/Report');
         mockOpenReport.mockImplementation(actualReport.openReport);
+        // The app starts this at sign in, and the jump only learns through it that its request ended
+        const stopWatchingOpenReportResults = actualReport.watchOpenReportResults();
         const mockFetch = TestHelper.getGlobalFetchMock();
         globalThis.fetch = mockFetch;
         setRouteParams({reportID: REPORT_ID, reportActionID: 'old-message'});
@@ -696,6 +698,7 @@ describe('ReportFetchHandler', () => {
 
         // Then a loaded newest page is not requested again, while after a failure the route fetch tries again
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, expectedOpenReportCount);
+        stopWatchingOpenReportResults();
         mockOpenReport.mockReset();
         mockSetParams.mockReset();
     });

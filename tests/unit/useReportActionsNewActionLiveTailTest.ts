@@ -2,6 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import {FALLBACK_NAVIGATION_CONTEXT_VALUE} from '@components/withNavigationFallback';
 
+import {finishOpenReportWaits} from '@libs/actions/Report/waitForOpenReportCompletion';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import * as NetworkState from '@libs/NetworkState';
 
@@ -132,7 +133,8 @@ function finishOpenReport(hasFailed?: boolean) {
     if (!id) {
         throw new Error('openReport was not called with a result ID');
     }
-    return Onyx.set(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${id}`, {id, created: 1, ...(hasFailed && {hasFailed})});
+    finishOpenReportWaits({[`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${id}`]: {id, created: 1, ...(hasFailed && {hasFailed})}});
+    return waitForBatchedUpdates();
 }
 
 const OLD_PAGES = [
