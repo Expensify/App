@@ -143,6 +143,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Portafoglio',
         preferences: 'Preferenze',
         view: 'Visualizza',
+        viewReports: 'Visualizza report',
         review: (amount?: string) => `Revisione${amount ? ` ${amount}` : ''}`,
         not: 'Non',
         signIn: 'Accedi',
@@ -2104,6 +2105,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Non puoi segnare questo report come completato perché tutte le transazioni sono in sospeso. Potrebbero volerci alcuni giorni prima che vengano registrate.',
             allExpensesOnHoldDescription: 'Non puoi inviare questo report perché tutte le spese sono in sospeso. Rimuovi il blocco per inviarlo.',
             allExpensesOnHoldMarkAsDoneDescription: 'Non puoi segnare questo report come completato perché tutte le spese sono in sospeso. Rimuovi il blocco per continuare.',
+            pendingStatementCardExpensesDescription: 'Attendi che le transazioni in sospeso della carta vengano contabilizzate, poi invia di nuovo il report.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Attendi che le transazioni in sospeso della carta vengano contabilizzate, poi segna il report come completato.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Chiedi a un amministratore dello spazio di lavoro di ripristinare la connessione della carta, in modo che le transazioni in sospeso possano aggiornarsi prima di segnare il report come completato.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Ripristina la connessione della carta in <a href="${companyCardsRoute}">Carte aziendali</a>, in modo che le transazioni in sospeso possano aggiornarsi prima di segnare il report come completato.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Chiedi a un amministratore dello spazio di lavoro di ripristinare la connessione della carta, in modo che le transazioni in sospeso possano aggiornarsi prima di inviare di nuovo il report.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Ripristina la connessione della carta in <a href="${companyCardsRoute}">Carte aziendali</a>, in modo che le transazioni in sospeso possano aggiornarsi prima di inviare di nuovo il report.`,
             heldCorporateCardExpensesDescription:
                 'Non puoi inviare questo report perché le sue spese con carte aziendali in sospeso non possono essere spostate fuori da questo estratto conto della carta. Rimuovi il blocco per inviarlo.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3953,6 +3964,7 @@ ${amount} per ${merchant} - ${date}`,
         companyPays: "Paga l'azienda",
         employeePays: 'Paga il dipendente',
         errorMessage: 'Impossibile modificare la preferenza sulle commissioni di conversione valuta. Riprova oppure contatta l’assistenza.',
+        employeePaysDisabledDescription: 'Lo spazio di lavoro deve pagare commissioni di conversione quando il conto bancario utilizza una valuta diversa.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Conferma',
@@ -5815,6 +5827,18 @@ ${amount} per ${merchant} - ${date}`,
                 'Sei membro di uno spazio di lavoro con viaggi abilitati, ma non è il tuo spazio di lavoro predefinito. Per prenotare, abilita i viaggi sul tuo spazio di lavoro predefinito oppure imposta come predefinito uno spazio di lavoro con viaggi abilitati.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `ha approvato ${bookingTitle}` : `ha approvato una prenotazione`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `ha rifiutato ${bookingTitle}` : `ha rifiutato una prenotazione`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `La prenotazione ${bookingTitle} è stata approvata` : `Una prenotazione è stata approvata`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `La prenotazione ${bookingTitle} è stata rifiutata` : `Una prenotazione è stata rifiutata`),
+                autoApproved: (bookingTitle?: string) =>
+                    bookingTitle ? `La prenotazione ${bookingTitle} è stata approvata automaticamente` : `Una prenotazione è stata approvata automaticamente`,
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `La prenotazione ${bookingTitle} è stata annullata perché non è stata approvata in tempo`
+                        : `Una prenotazione è stata annullata perché non è stata approvata in tempo`,
+            },
             status: {outstanding: 'In sospeso', approved: 'Approvato', rejected: 'Rifiutato', canceled: 'Annullata'},
             deadline: {
                 softApproval: (time: string) => `Approvazione automatica tra ${time}. Cancellazione gratuita fino ad allora.`,
@@ -9152,6 +9176,10 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 one: 'Sei sicuro di voler eliminare questa tariffa?',
                 other: 'Sei sicuro di voler eliminare queste tariffe?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Eliminando questa tariffa, l’aggiornamento automatico delle tariffe governative verrà disattivato. Sei sicuro?',
+                other: 'Eliminando queste tariffe disattiverai l’aggiornamento automatico delle tariffe governative. Sei sicuro?',
+            }),
             errors: {
                 rateNameRequired: 'Il nome della tariffa è obbligatorio',
                 existingRateName: 'Esiste già una tariffa distanza con questo nome',
@@ -10254,6 +10282,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 findSuggestion: 'Trova una regola',
                 emptySuggestionsTitle: 'Nessun suggerimento disponibile',
                 emptySuggestionsSubtitle: 'Prova a scrivere la tua regola.',
+                noMatchingSuggestions: '<muted-text-label>Non abbiamo trovato nessuna regola corrispondente. <a>Crea la tua</a>.</muted-text-label>',
                 revampSubtitle: 'Descrivi regole flessibili che vengono eseguite quando ne hai bisogno.',
                 describeRuleForConcierge: 'Descrivi la tua regola e Concierge la creerà',
                 gotIt: 'Capito',
@@ -10266,6 +10295,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     'Questa non è una regola standard, quindi abbiamo creato una regola agente. Le regole agente vengono eseguite quando una spesa o un report viene creato o aggiornato.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Questa non è una regola standard, quindi abbiamo creato una regola agente. Le regole agente vengono eseguite quando una spesa o un report viene creato o aggiornato. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Applica alle spese esistenti non inviate',
             },
             tabs: {
                 general: 'Generale',
@@ -10972,6 +11002,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Le spese anticipate verranno esportate al momento del pagamento',
                 },
             },
+            autoCreateVendor: 'Crea automaticamente i fornitori',
+            autoCreateVendorDescription: 'Crea automaticamente le anagrafiche fornitori dei dipendenti in Zoho Books se non esistono già.',
             syncReimbursedReports: 'Sincronizza i report rimborsati',
             syncReimbursedReportsDescription: 'Quando un report viene pagato tramite ACH, in questo conto verrà generato un pagamento di fattura.',
             billPaymentAccount: {
@@ -12344,6 +12376,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Altro',
+            },
+            approvalChange: {
+                label: 'Modifica approvazione',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Ignora',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Aggiungi',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Riassegna',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Nessuna',
             },
         },
         display: {
@@ -14248,6 +14287,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         members: {
             title: 'Membri',
             accountMergeRequestDenied: 'Unione dell’account negata.',
+            accountMergeRequestApproved: 'Unione dell’account approvata.',
             findMember: 'Trova membro',
             addMember: 'Aggiungi membro',
             allMembers: 'Tutti i membri',
@@ -14443,7 +14483,6 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         }),
         noReportsTitle: 'Nessun report corrispondente',
         noReportsBody: 'Nessuno dei report che hai selezionato richiedeva questa azione.',
-        viewFailedReports: 'Visualizza report',
         viewUnreportedExpenses: 'Visualizza spese non rendicontate',
         failedTitle: 'Qualcosa è andato storto',
         failedBody: 'Questa azione non può essere avviata. Riprova più tardi.',

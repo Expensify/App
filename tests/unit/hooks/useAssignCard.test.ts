@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {renderHook} from '@testing-library/react-native';
 
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
@@ -471,7 +471,6 @@ describe('useAssignCard', () => {
             // Given an expired US Plaid feed linked from another workspace into a workspace whose currency is ETB,
             // which only maps to Ethiopia, a country Plaid does not support
             const otherWorkspaceAccountID = 22222222;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that CompanyCardFeedWithNumber cannot represent.
             const plaidFeedName = 'plaid.ins_109508' as CompanyCardFeedWithNumber;
             const plaidFeed = `${plaidFeedName}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${otherWorkspaceAccountID}` as CompanyCardFeedWithDomainID;
             const plaidFeedData: CombinedCardFeeds = {

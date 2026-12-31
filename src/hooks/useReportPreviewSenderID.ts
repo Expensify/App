@@ -7,7 +7,7 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 import {convertAttendeesToArray} from '@libs/AttendeeUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
-import {getIOUActionForTransactionID, getOriginalMessage, isDeletedParentAction, isMoneyRequestAction, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
+import {getIOUActionsByTransactionID, getOriginalMessage, isDeletedParentAction, isMoneyRequestAction, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
 import {isDM, isIOUReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -203,11 +203,10 @@ function getReportPreviewSenderID({
         return undefined;
     }
 
+    // Index the actions once, so finding the action of each expense doesn't scan every action again for each expense
+    const iouActionsByTransactionID = getIOUActionsByTransactionID(activeIOUActions);
     const transactionActorAccountIDs = transactions?.map((transaction) => {
-        return (
-            getIOUActionForTransactionID(activeIOUActions, transaction.transactionID)?.actorAccountID ??
-            getPendingScanActorAccountID(transaction, action, iouReport, chatReportLastActorAccountID)
-        );
+        return iouActionsByTransactionID.get(transaction.transactionID)?.actorAccountID ?? getPendingScanActorAccountID(transaction, action, iouReport, chatReportLastActorAccountID);
     });
     const transactionSigns = transactions?.map((transaction) => getTransactionDirectionSign(transaction)) ?? [];
 

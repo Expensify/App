@@ -75,7 +75,6 @@ function AnchoredList(props: Partial<ViewportBottomAnchoredLegendListProps> & Pi
             data={[]}
             renderItem={() => null}
             shouldBeAlignedToTop={false}
-            // eslint-disable-next-line react/jsx-props-no-spreading -- Each test overrides only the props it is about.
             {...props}
         />
     );

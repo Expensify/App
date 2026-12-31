@@ -57,7 +57,6 @@
 "../../src/components/DatePicker/CalendarPicker/YearPickerModal.tsx"	"no-restricted-imports"	1
 "../../src/components/DatePicker/CalendarPicker/YearPickerModal.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/components/DatePicker/DatePickerModal.tsx"	"react-hooks/set-state-in-effect"	1
-"../../src/components/DatePicker/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/DatePicker/index.tsx"	"react-hooks/refs"	1
 "../../src/components/DatePicker/index.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/components/DecisionModal.tsx"	"@typescript-eslint/no-deprecated/DecisionModal"	1
@@ -151,7 +150,6 @@
 "../../src/components/PopoverMenu/v2/rows/RadioItem.tsx"	"@typescript-eslint/no-deprecated/MenuItem"	1
 "../../src/components/PopoverMenu/v2/sub/SubBackButton.tsx"	"@typescript-eslint/no-deprecated/MenuItem"	1
 "../../src/components/PopoverMenu/v2/sub/SubTrigger.tsx"	"@typescript-eslint/no-deprecated/MenuItem"	1
-"../../src/components/PopoverProvider/index.web.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/PressableWithSecondaryInteraction/index.native.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/PromotedActionsBar.tsx"	"no-restricted-imports"	1
 "../../src/components/PushRowWithModal/PushRowModal.tsx"	"no-restricted-imports"	1
@@ -163,7 +161,6 @@
 "../../src/components/ReportActionItem/MoneyRequestReceiptView.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/components/ReportActionItem/ReportActionItemImage.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/components/ReportActionItem/TransactionPreview/TransactionPreviewContent.tsx"	"@typescript-eslint/no-deprecated/fontSize"	2
-"../../src/components/RNMarkdownTextInput.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/Rule/RuleBooleanBase.tsx"	"no-restricted-imports"	1
 "../../src/components/Rule/RuleSelectionBase.tsx"	"no-restricted-imports"	1
 "../../src/components/Rule/RuleTextBase.tsx"	"no-restricted-imports"	1
@@ -202,7 +199,6 @@
 "../../src/components/SelectionList/ListItem/SplitListItem/SplitAmountInput.tsx"	"no-restricted-imports"	1
 "../../src/components/SelectionList/SelectionListWithSections/BaseSelectionListWithSections.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/components/SelectionList/SelectionListWithSections/BaseSelectionListWithSections.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/components/SelectionList/utils/getListboxRole/index.web.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/SelectionScreen.tsx"	"no-restricted-imports"	1
 "../../src/components/SettlementButton/index.tsx"	"no-restricted-imports"	1
 "../../src/components/SidePanel/SidePanelReport/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -357,7 +353,7 @@
 "../../src/libs/actions/IOU/Duplicate.ts"	"no-restricted-syntax"	2
 "../../src/libs/actions/IOU/Hold.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
 "../../src/libs/actions/IOU/Hold.ts"	"no-restricted-syntax"	2
-"../../src/libs/actions/IOU/index.ts"	"rulesdir/no-onyx-connect"	7
+"../../src/libs/actions/IOU/index.ts"	"rulesdir/no-onyx-connect"	6
 "../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	2
 "../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"@typescript-eslint/no-deprecated/translateLocal"	1
 "../../src/libs/actions/IOU/MoneyRequestBuilder.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -439,7 +435,6 @@
 "../../src/libs/actions/TeachersUnite.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/Transaction.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	2
 "../../src/libs/actions/Transaction.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../src/libs/actions/Transaction.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/actions/Transaction.ts"	"no-restricted-syntax"	2
 "../../src/libs/actions/Travel.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/TravelBilling.ts"	"no-restricted-syntax"	3
@@ -450,7 +445,7 @@
 "../../src/libs/actions/Wallet.ts"	"no-restricted-syntax"	1
 "../../src/libs/actions/Welcome/index.ts"	"no-restricted-syntax"	1
 "../../src/libs/API/makeRequest.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
+"../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/CardUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	5
 "../../src/libs/CategoryOptionListUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/libs/ChronosUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
@@ -465,7 +460,7 @@
 "../../src/libs/Environment/getEnvironment/index.ts"	"import/no-named-as-default"	1
 "../../src/libs/fileDownload/DownloadUtils.web.ts"	"no-restricted-syntax"	1
 "../../src/libs/fileDownload/getImageManipulator/index.native.ts"	"@typescript-eslint/no-deprecated/manipulateAsync"	1
-"../../src/libs/fileDownload/heicConverter/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
+"../../src/libs/fileDownload/heicConverter/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/focusComposerWithDelay/index.ts"	"no-restricted-syntax"	1
 "../../src/libs/Formula.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	1
 "../../src/libs/getPlatform/index.ts"	"no-restricted-syntax"	1
@@ -533,7 +528,7 @@
 "../../src/libs/ReportTransactions.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	3
 "../../src/libs/ReportTransactions.ts"	"rulesdir/no-onyx-connect"	1
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/getPolicy"	26
-"../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	11
+"../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/getReportTransactions"	10
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/MoneyRequestAmountInputProps"	1
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-deprecated/translateLocal"	6
 "../../src/libs/ReportUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	12
@@ -722,7 +717,6 @@
 "../../src/pages/workspace/members/ImportMembersPage.tsx"	"rulesdir/no-default-id-values"	1
 "../../src/pages/workspace/members/WorkspaceInviteMessageComponent.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/workspace/members/WorkspaceMemberDetailsPage.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../src/pages/workspace/members/WorkspaceMemberDetailsPage.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/workspace/members/WorkspaceOwnerChangeCheck.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/workspace/members/WorkspaceOwnerPaymentCardForm.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/pages/workspace/members/WorkspaceOwnerPaymentCardForm.tsx"	"react-hooks/set-state-in-effect"	2
@@ -735,7 +729,7 @@
 "../../src/pages/workspace/WorkspaceMembersPage.tsx"	"no-restricted-imports"	1
 "../../src/pages/workspace/WorkspaceNewRoomPage.tsx"	"react-hooks/set-state-in-effect"	3
 "../../src/pages/workspace/WorkspaceOverviewPage.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../src/ROUTES.ts"	"@typescript-eslint/no-deprecated/getUrlWithBackToParam"	53
+"../../src/ROUTES.ts"	"@typescript-eslint/no-deprecated/getUrlWithBackToParam"	52
 "../../src/ROUTES.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/setup/index.ts"	"import/no-named-as-default"	1
 "../../src/setup/platformSetup/index.native.ts"	"no-empty-function"	1
@@ -801,10 +795,8 @@
 "../../src/types/onyx/WalletOnfido.ts"	"no-restricted-syntax"	1
 "../../src/types/onyx/WalletTerms.ts"	"no-restricted-syntax"	1
 "../../src/types/onyx/WalletTransfer.ts"	"no-restricted-syntax"	1
-"../../src/types/utils/asMutable.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/types/utils/callOrReturn.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/types/utils/EmptyObject.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/types/utils/getEmptyArray.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/types/utils/htmlDivElementRef.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/types/utils/textRef.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/types/utils/viewRef.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -1013,11 +1005,8 @@
 "../../tests/unit/NextStepUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	6
 "../../tests/unit/NumberFormatUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/OnboardingFlowTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/OnyxDerived/computeForReportTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/onyxDerivedComputeSpanTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/OnyxDerivedSelfHealTest.ts"	"no-restricted-imports"	1
-"../../tests/unit/OnyxDerivedTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/OnyxDerivedTest.tsx"	"no-restricted-imports"	1
 "../../tests/unit/OptionsListUtilsTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	14
 "../../tests/unit/pages/DynamicReportDetailsPage/useReportDetailsReportNameTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/pages/DynamicReportDetailsPage/useReportDetailsRequestDataTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
