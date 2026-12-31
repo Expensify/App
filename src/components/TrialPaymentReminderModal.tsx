@@ -10,6 +10,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import Button from './Button';
+import HeaderTitle from './HeaderTitle';
 import ImageSVG from './ImageSVG';
 import Modal from './Modal';
 import Text from './Text';
@@ -70,7 +71,12 @@ function TrialPaymentReminderModal({isVisible, variant, daysRemaining, countdown
                     </Text>
                 )}
 
-                <Text style={[styles.textHeadlineH1, styles.mb3]}>{translate('trialPaymentReminder.title')}</Text>
+                <HeaderTitle.Text
+                    style={[styles.textHeadlineH1, styles.mb3]}
+                    numberOfLines={0}
+                >
+                    {translate('trialPaymentReminder.title')}
+                </HeaderTitle.Text>
                 <Text style={[styles.textSupporting]}>{translate('trialPaymentReminder.subtitle')}</Text>
 
                 <Button

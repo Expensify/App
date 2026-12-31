@@ -395,6 +395,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 report,
                 isDraftPolicy: false,
                 isDraftChatReport: !!isDraftChatReport,
+                existingTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 participantParams: {
                     payeeEmail: currentUserEmail,
                     payeeAccountID: currentUserAccountID,
@@ -677,6 +678,9 @@ type UpdateSavedExpenseAmountParams = Pick<
     parentReport: OnyxEntry<OnyxTypes.Report>;
     iouReportOwnerLogin: string | undefined;
 
+    /** The other transactions on the expense's report. Callers that don't pass it fall back to the deprecated `getReportTransactions` until they are migrated. */
+    iouReportTransactions?: OnyxTypes.Transaction[];
+
     /** New amount, signed and in the smallest currency unit */
     amount: number;
     currency: string;
@@ -699,6 +703,7 @@ function updateSavedExpenseAmount({
     transactionThreadReport,
     parentReport,
     iouReportOwnerLogin,
+    iouReportTransactions,
     amount,
     currency,
     duplicateTransactions,
@@ -732,6 +737,7 @@ function updateSavedExpenseAmount({
         transactionThreadReport,
         parentReport,
         iouReportOwnerLogin,
+        iouReportTransactions,
         transactions: duplicateTransactions,
         transactionViolations: duplicateTransactionViolations,
         currency,

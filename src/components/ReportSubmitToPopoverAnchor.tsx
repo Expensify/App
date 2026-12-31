@@ -3,6 +3,7 @@ import type {ReportSubmitToPopoverOpenOptions} from '@hooks/useReportSubmitToPop
 
 import CONST from '@src/CONST';
 import type {SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 
 import type {ComponentRef, RefObject} from 'react';
@@ -77,7 +78,7 @@ function useOpenSearchReportSubmitToPopover() {
 
 type ReportSubmitToPopoverRootProps = {
     reportID: string | undefined;
-    onSubmitSuccess?: () => void;
+    onSubmitSuccess?: (attempt?: ReportActionAttempt) => void;
     children: React.ReactNode;
     anchorAlignment?: AnchorAlignment;
 };

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
@@ -782,16 +782,6 @@ describe('useSelectionModeReportActions', () => {
             await waitFor(() => {
                 expect(mockLifecycleConfirmApproval).toHaveBeenCalledWith(true, menuHidden);
             });
-        });
-    });
-
-    describe('primaryAction output', () => {
-        it('returns the computed primaryAction', () => {
-            mockPrimaryAction = CONST.REPORT.PRIMARY_ACTIONS.APPROVE;
-
-            const {result} = renderSelectionModeHook();
-
-            expect(result.current.primaryAction).toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
         });
     });
 

@@ -170,7 +170,7 @@ describe('DebugTabView', () => {
                             email: 'foo@bar.com',
                         },
                         [ONYXKEYS.LOGINS]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '1_john.doe@mail.com': {
                                 partnerID: 1,
                                 partnerUserID: 'john.doe@mail.com',
@@ -187,7 +187,7 @@ describe('DebugTabView', () => {
             describe('Has RBR', () => {
                 it('renders DebugTabView', async () => {
                     await Onyx.set(ONYXKEYS.LOGINS, {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '1_foo@bar.com': {
                             partnerID: 1,
                             partnerUserID: 'foo@bar.com',
@@ -207,7 +207,7 @@ describe('DebugTabView', () => {
                 it('renders a hidden placeholder without the banner test IDs', async () => {
                     // Given a login error, so the Settings banner has a message to show
                     await Onyx.set(ONYXKEYS.LOGINS, {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '1_foo@bar.com': {
                             partnerID: 1,
                             partnerUserID: 'foo@bar.com',
@@ -236,7 +236,7 @@ describe('DebugTabView', () => {
                 it('keeps the banner space only while the navigator draws the banner', async () => {
                     // Given a login error, so the Settings banner has a message to show
                     await Onyx.set(ONYXKEYS.LOGINS, {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '1_foo@bar.com': {
                             partnerID: 1,
                             partnerUserID: 'foo@bar.com',
@@ -291,7 +291,7 @@ describe('DebugTabView', () => {
             );
             Onyx.set(ONYXKEYS.IS_DEBUG_MODE_ENABLED, true);
             Onyx.set(ONYXKEYS.LOGINS, {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1_foo@bar.com': {
                     partnerID: 1,
                     partnerUserID: 'foo@bar.com',

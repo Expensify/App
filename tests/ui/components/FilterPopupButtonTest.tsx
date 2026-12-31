@@ -9,22 +9,34 @@ import type * as ResponsiveLayout from '@hooks/useResponsiveLayout';
 import type * as ViewportOffsetTopModule from '@hooks/useViewportOffsetTop';
 
 import type * as Browser from '@libs/Browser';
+import isTablet from '@libs/isTablet';
 import type * as VisualViewportModule from '@libs/VisualViewport';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type * as NavigationCore from '@react-navigation/core';
-import type {ReactNode} from 'react';
-import type {View, ViewStyle} from 'react-native';
+import type {ReactElement} from 'react';
+import type {StyleProp, View, ViewProps, ViewStyle} from 'react-native';
 
 import React from 'react';
+// Exercise the same native Animated graph used by the sheet surface.
+// eslint-disable-next-line no-restricted-imports
+import {Animated, Dimensions} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 const POPOVER_TEST_ID = 'FilterPopover';
 const mockWindowHeight = 384;
+const mockKeyboardOffset = new Animated.Value(0);
+
+jest.mock('@libs/isTablet', () => jest.fn(() => false));
+jest.mock('@hooks/useSafeAreaPaddings', () => () => ({paddingTop: 24, paddingBottom: 34, safeAreaPaddingBottomStyle: {paddingBottom: 34}}));
+jest.mock('react-native-keyboard-controller', () => ({
+    ...jest.requireActual<Record<string, unknown>>('react-native-keyboard-controller/jest'),
+    useKeyboardAnimation: () => ({height: mockKeyboardOffset}),
+}));
 
 // A phone in mobile Safari, where the filter opens as a bottom sheet sized to the visual viewport
 jest.mock('@hooks/useResponsiveLayout', () => ({
@@ -41,10 +53,21 @@ jest.mock('@libs/VisualViewport', () => jest.requireActual<typeof VisualViewport
 jest.mock('@react-navigation/core', () => ({...jest.requireActual<typeof NavigationCore>('@react-navigation/core'), useIsFocused: () => true}));
 jest.mock('@hooks/usePopoverPosition', () => () => ({calculatePopoverPosition: () => Promise.resolve({horizontal: 0, vertical: 0})}));
 
-// Only the sheet's outer style is under test, so the popover draws a view with it
+// Keep the sheet surface separate from its content, as BaseModal does.
 jest.mock('@components/PopoverWithMeasuredContent', () => {
-    const {View: MockView} = jest.requireActual<{View: typeof View}>('react-native');
-    return ({isVisible, outerStyle, children}: {isVisible: boolean; outerStyle: ViewStyle; children: ReactNode}) => {
+    const {cloneElement} = jest.requireActual<typeof React>('react');
+    const {View: MockView, Animated: MockAnimated} = jest.requireActual<{View: typeof View; Animated: typeof Animated}>('react-native');
+    return ({
+        isVisible,
+        outerStyle,
+        containerAnimatedStyle,
+        children,
+    }: {
+        isVisible: boolean;
+        outerStyle: ViewStyle;
+        containerAnimatedStyle?: Animated.WithAnimatedValue<StyleProp<ViewStyle>>;
+        children: ReactElement<ViewProps>;
+    }) => {
         if (!isVisible) {
             return null;
         }
@@ -53,7 +76,12 @@ jest.mock('@components/PopoverWithMeasuredContent', () => {
                 testID="FilterPopover"
                 style={outerStyle}
             >
-                {children}
+                <MockAnimated.View
+                    testID="FilterSurface"
+                    style={containerAnimatedStyle}
+                >
+                    {cloneElement(children, {testID: 'FilterContent'})}
+                </MockAnimated.View>
             </MockView>
         );
     };
@@ -98,10 +126,13 @@ describe('FilterPopupButton', () => {
 
     beforeEach(() => {
         visualViewport.offsetTop = 0;
+        mockKeyboardOffset.setValue(0);
+        jest.mocked(isTablet).mockReturnValue(false);
     });
 
     afterEach(() => {
         cleanup();
+        jest.restoreAllMocks();
     });
 
     it('moves the sheet down with the visual viewport when Safari pans the page after the resize', async () => {
@@ -126,5 +157,53 @@ describe('FilterPopupButton', () => {
 
         // Then the sheet loses the margin, so it doesn't float in the middle of the screen
         expect(screen.getByTestId(POPOVER_TEST_ID)).toHaveStyle({marginTop: 0});
+    });
+
+    it('lifts the sheet surface with the keyboard and returns it without changing content padding', async () => {
+        // Given a phone sheet with fixed room for the bottom safe area
+        await renderAndOpenFilter();
+        const content = screen.getByTestId('FilterContent');
+        expect(content).toHaveStyle({paddingBottom: 34});
+
+        // When the native keyboard offset advances, reverses, and returns to zero
+        for (const [offset, translation] of [
+            [-20, 0],
+            [-100, -66],
+            [-336, -302],
+            [-100, -66],
+            [0, 0],
+        ]) {
+            act(() => mockKeyboardOffset.setValue(offset));
+
+            // Then only the sheet surface moves, and its safe-area padding remains constant
+            expect(screen.getByTestId('FilterSurface')).toHaveStyle({transform: [{translateY: translation}]});
+            expect(content).toHaveStyle({paddingBottom: 34});
+        }
+    });
+
+    it('leaves tablet keyboard avoidance to the modal', async () => {
+        // Given a tablet, where the existing modal keyboard avoidance must remain in charge
+        jest.mocked(isTablet).mockReturnValue(true);
+        await renderAndOpenFilter();
+
+        // When the keyboard opens
+        act(() => mockKeyboardOffset.setValue(-336));
+
+        // Then no additional keyboard transform is applied to the surface
+        expect(screen.getByTestId('FilterSurface')).not.toHaveStyle({transform: [{translateY: -302}]});
+    });
+
+    it('subtracts the existing modal bottom inset when lifting a HybridApp sheet', async () => {
+        // Given a modal window inset by both the status bar and the bottom navigation bar
+        const getDimensions = Dimensions.get.bind(Dimensions);
+        jest.spyOn(Dimensions, 'get').mockImplementation((dimension) => ({...getDimensions(dimension), height: mockWindowHeight - 24 - 34}));
+        await renderAndOpenFilter();
+
+        // When the keyboard height includes that bottom navigation bar
+        act(() => mockKeyboardOffset.setValue(-336));
+
+        // Then the inset and the fixed content padding are not counted a second time
+        expect(screen.getByTestId('FilterSurface')).toHaveStyle({transform: [{translateY: -268}]});
+        expect(screen.getByTestId('FilterContent')).toHaveStyle({paddingBottom: 34});
     });
 });
