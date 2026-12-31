@@ -14,6 +14,8 @@ import type * as DomainActions from '@libs/actions/Domain';
 import type * as ImportTransactionsActions from '@libs/actions/ImportTransactions';
 import type * as SuggestedFollowupActions from '@libs/actions/Report/SuggestedFollowup';
 import type * as VacationDelegateActions from '@libs/actions/VacationDelegate';
+import * as API from '@libs/API';
+import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import KeyboardShortcut from '@libs/KeyboardShortcut';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
@@ -647,6 +649,84 @@ describe('Chat, onboarding and settings buttons spinner', () => {
         await restartTimers();
         expect(mockJoin.mock.calls).toEqual([['A1']]);
         expect(mockWork).toHaveBeenCalledTimes(1);
+    });
+
+    it('Skip on Work email ignores Add work email until onboarding is finished', async () => {
+        // Given a typed work email, on a page that closes when onboarding is finished, like in the app
+        const requestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+        dismissModalSpy.mockImplementation(() => navigationRef.goBack());
+        await openPage(workEmailSkip);
+        fireEvent.changeText(screen.getByLabelText(translate('common.workEmail')), 'person@work-company.com');
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses Skip and then Add work email before the work of Skip has started
+        stopTimers();
+        pressButton(workEmailSkip);
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: translate('onboarding.workEmail.addWorkEmail')}));
+        await restartTimers();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the email is not added, because the user skipped it first
+        expect(mockWork.mock.calls).toEqual([['complete onboarding']]);
+        expect(requestSpy.mock.calls.map(([command]) => command)).not.toContain(SIDE_EFFECT_REQUEST_COMMANDS.ADD_WORK_EMAIL);
+    });
+
+    it('Ask to join of an employee finishes onboarding once when the list empties and a default workspace exists', async () => {
+        // Given an employee with a default workspace and a finished lookup
+        const spinnerCase: SpinnerCase = {
+            ...askToJoin,
+            onyxData: {
+                ...joinIntent,
+                [ONYXKEYS.ONBOARDING_PURPOSE_SELECTED]: CONST.ONBOARDING_CHOICES.EMPLOYER,
+                [ONYXKEYS.VALIDATE_USER_AND_GET_ACCESSIBLE_POLICIES]: {loading: false},
+                [ONYXKEYS.NVP_ACTIVE_POLICY_ID]: POLICY_ID,
+                [`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`]: createMock<Policy>({
+                    ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                    id: POLICY_ID,
+                    pendingAction: null,
+                }),
+            },
+        };
+        await openPage(spinnerCase);
+
+        // When they press Ask to join and the list is empty before the join has started
+        stopTimers();
+        pressButton(spinnerCase);
+        act(() => {
+            Onyx.set(ONYXKEYS.JOINABLE_POLICIES, {});
+        });
+        await flushPromises();
+
+        // Then the default workspace doesn't finish onboarding on its own, because the join they asked for does
+        expect(mockWork).not.toHaveBeenCalled();
+        await restartTimers();
+        expect(mockJoin.mock.calls).toEqual([['A1']]);
+        expect(mockWork).toHaveBeenCalledTimes(1);
+    });
+
+    it('Join a workspace can still be left with Skip when another screen covered it while the join waited', async () => {
+        // Given the list of workspaces opened from a Concierge task
+        const dismissWithReportSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+        await openPage({
+            ...askToJoin,
+            params: {backTo: '', isJoinWorkspaceTask: 'true'},
+            onyxData: {...joinIntent, [ONYXKEYS.NVP_ONBOARDING]: {hasCompletedGuidedSetupFlow: true}},
+        });
+
+        // When another screen opens on top before the join has started, and the user comes back and presses Skip
+        stopTimers();
+        pressButton(askToJoin);
+        act(() => navigationRef.dispatch(StackActions.push('Previous')));
+        await restartTimers();
+        expect(mockJoin.mock.calls).toEqual([['A1']]);
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+        expect(isSpinning()).toBe(false);
+        pressButton(joinWorkspaceSkip);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page closes, because a button that looks normal has to work
+        expect(dismissModalSpy.mock.calls.length + dismissWithReportSpy.mock.calls.length).toBe(1);
     });
 
     it('Ask to join can be pressed again when the join itself throws', async () => {

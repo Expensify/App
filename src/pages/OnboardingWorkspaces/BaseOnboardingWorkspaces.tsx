@@ -154,6 +154,16 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         returnToOriginReport();
     };
 
+    /** The user can leave while the spinner is drawn, and moving them again would replace or close the screen they went to */
+    const leaveIfFocused = (leave: () => void) => {
+        if (!navigation.isFocused()) {
+            // Another screen can also just cover this one, so the buttons have to work when the user comes back
+            isFinishingOnboarding.current = false;
+            return;
+        }
+        leave();
+    };
+
     const finishOnboarding = (policy: JoinablePolicy) => {
         const shouldUseSubmitFlow = isAutoJoinSubmitPolicy(policy);
 
@@ -172,10 +182,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         setOnboardingPolicyID(policy.policyID);
 
         if (isJoiningCompanyWorkspace && !onboardingPersonalDetails?.firstName?.trim()) {
-            // The user can go back while the spinner is drawn, and the name step would replace the step they went back to
-            if (navigation.isFocused()) {
-                Navigation.navigate(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(), {forceReplace: true});
-            }
+            leaveIfFocused(() => Navigation.navigate(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(), {forceReplace: true}));
             return;
         }
 
@@ -228,9 +235,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         }
 
         if (isConciergeTaskFlow) {
-            if (navigation.isFocused()) {
-                returnToOriginReport();
-            }
+            leaveIfFocused(returnToOriginReport);
             return;
         }
 

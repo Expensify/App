@@ -59,7 +59,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useIsFocused} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import {PUBLIC_DOMAINS_SET, Str} from 'expensify-common';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {BaseOnboardingWorkEmailProps} from './types';
@@ -120,6 +120,7 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
     const {inputCallbackRef} = useAutoFocusInput();
     const [shouldValidateOnChange, setShouldValidateOnChange] = useState(false);
     const [hasSubmittedWorkEmail, setHasSubmittedWorkEmail] = useState(false);
+    const isFinishingWithoutEmail = useRef(false);
     const {isOffline} = useNetwork();
     const ICON_SIZE = 48;
     const operatingSystem = getOperatingSystem();
@@ -249,6 +250,10 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
     ]);
 
     const submitWorkEmail = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM>) => {
+        // The user pressed Skip first and this page is about to close, so the email must not be added
+        if (isFinishingWithoutEmail.current) {
+            return;
+        }
         const submittedWorkEmail = values[INPUT_IDS.ONBOARDING_WORK_EMAIL].trim();
         const isCurrentUnvalidatedWorkEmail =
             isConciergeTaskFlow &&
@@ -300,7 +305,12 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
 
         // Only finishing onboarding is slow. Without a saved name another step opens first, which is instant.
         const willFinishOnboarding = isJoiningCompanyWorkspace && !!onboardingPersonalDetails?.firstName?.trim();
-        return startWithLoading && willFinishOnboarding ? startWithLoading(skipStep) : skipStep();
+        if (!startWithLoading || !willFinishOnboarding) {
+            skipStep();
+            return;
+        }
+        isFinishingWithoutEmail.current = true;
+        return startWithLoading(skipStep);
     };
 
     const isBackButtonMessage = onboardingErrorMessageTranslationKey === 'onboarding.purpose.errorBackButton';
