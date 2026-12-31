@@ -319,7 +319,7 @@ describe('DynamicIOURequestStepVendor', () => {
         // Given an enabled workspace vendor list opened during manual expense creation
         mockState.policyVendors = buildPolicyVendors(3);
         render(
-            <IOURequestStepVendor
+            <DynamicIOURequestStepVendor
                 report={createMock<Report>({reportID: 'r1', policyID: '1'})}
                 route={{params: {action: CONST.IOU.ACTION.CREATE, iouType: CONST.IOU.TYPE.SUBMIT, transactionID: 't1', reportActionID: 'ra1'}}}
                 transaction={createMock<Transaction>({transactionID: 't1', reportID: 'r1', reimbursable: true})}
