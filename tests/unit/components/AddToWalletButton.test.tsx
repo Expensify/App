@@ -57,12 +57,10 @@ jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () =
 jest.mock('@libs/PersonalDetailsUtils', () => ({areAddressAndPersonalDetailsMissing: jest.fn(() => false)}));
 jest.mock('@libs/WalletEnrollment', () => ({beginWalletEnrollment: jest.fn(() => 'attempt'), cancelWalletEnrollment: jest.fn()}));
 jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: (_key: string, options: {selector: (value: undefined) => boolean}) => [options.selector(undefined)]}));
-jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: () => ({isBetaEnabled: () => false})}));
 jest.mock('@libs/getPlatform', () => ({__esModule: true, default: () => 'ios'}));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: () => ({addToWalletButtonStyles: {}})}));
 
 const card = createMock<Card>({cardID: 123, bank: CONST.EXPENSIFY_CARD.BANK, nameValuePairs: {feedCountry: CONST.COUNTRY.GB}});
-const anyBoolean: unknown = expect.any(Boolean);
 const mockExecuteScenario = jest.fn().mockResolvedValue(undefined);
 const available = {isInWallet: false, isCardAvailable: true, isWalletAvailable: true, refreshWalletStatus: jest.fn().mockResolvedValue(undefined)};
 
@@ -99,7 +97,6 @@ describe('Native AddToWalletButton', () => {
             card: targetCard,
             cardHolderName: 'Jane',
             cardDescription: 'Card',
-            isUnifiedPushProvisioningEnabled: false,
         });
         unmount();
         expect(cancelWalletEnrollment).toHaveBeenCalledWith('attempt');
@@ -146,7 +143,6 @@ describe('Native AddToWalletButton', () => {
             card,
             cardHolderName: 'Jane',
             cardDescription: 'Virtual card',
-            isUnifiedPushProvisioningEnabled: anyBoolean,
         });
         expect(handleAddCardToWallet).not.toHaveBeenCalled();
         expect(getPaymentMethods).not.toHaveBeenCalled();
@@ -176,7 +172,7 @@ describe('Native AddToWalletButton', () => {
         // Then successful collection resumes unsigned provisioning, not UK/EU MFA or collection again.
         jest.mocked(beginWalletEnrollment).mock.calls.at(-1)?.[1]();
         await waitFor(() => expect(getPaymentMethods).toHaveBeenCalledTimes(1));
-        expect(handleAddCardToWallet).toHaveBeenCalledWith(usCard, 'Jane', 'Card', {isUnifiedPushProvisioningEnabled: false});
+        expect(handleAddCardToWallet).toHaveBeenCalledWith(usCard, 'Jane', 'Card');
         expect(beginWalletEnrollment).toHaveBeenCalledTimes(1);
         expect(mockExecuteScenario).not.toHaveBeenCalled();
         unmount();
@@ -201,7 +197,7 @@ describe('Native AddToWalletButton', () => {
 
             // Then the legacy helper and success side effects stay unchanged.
             await waitFor(() => expect(getPaymentMethods).toHaveBeenCalledTimes(1));
-            expect(handleAddCardToWallet).toHaveBeenCalledWith(legacyCard, 'Jane', 'Card', {isUnifiedPushProvisioningEnabled: anyBoolean});
+            expect(handleAddCardToWallet).toHaveBeenCalledWith(legacyCard, 'Jane', 'Card');
             expect(mockExecuteScenario).not.toHaveBeenCalled();
             expect(Navigation.navigate).toHaveBeenCalled();
         },

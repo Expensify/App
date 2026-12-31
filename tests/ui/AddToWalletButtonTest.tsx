@@ -5,7 +5,6 @@ import AddToWalletStatusText from '@components/AddToWalletButton/AddToWalletStat
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {createDigitalGoogleWallet} from '@libs/actions/Wallet';
-import * as Wallet from '@libs/Wallet/index';
 import {handleAddCardToWallet as handleAddCardToGoogleWallet, isCardInWallet as isCardInGoogleWallet} from '@libs/Wallet/index.android';
 
 import CONST from '@src/CONST';
@@ -175,31 +174,8 @@ describe('AddToWalletButton', () => {
         expect(screen.getByTestId('add-to-wallet-button')).toBeOnTheScreen();
     });
 
-    it.each([
-        [[CONST.BETAS.US_GOOGLE_WALLET_UPP], true],
-        [[], false],
-    ])('passes the US Google Wallet UPP beta (betas %p) to provisioning', async (betas, isUnifiedPushProvisioningEnabled) => {
-        // Given the beta that decides whether Google may ask our backend for the Google OPC
-        await Onyx.set(ONYXKEYS.BETAS, betas);
-        mockGetCardStatus.mockResolvedValue('not found');
-        const handleAddCardToWalletSpy = jest.spyOn(Wallet, 'handleAddCardToWallet').mockResolvedValue('canceled');
-        renderCardWalletSection();
-        expect(await screen.findByTestId('add-to-wallet-button')).toBeOnTheScreen();
-
-        // When the user taps the Add button
-        fireEvent(screen.getByTestId('add-to-wallet-button'), 'touchEnd');
-
-        // Then provisioning gets UPP only when the beta is on, so users without it stay on the legacy flow
-        await waitFor(() => expect(handleAddCardToWalletSpy).toHaveBeenCalledWith(card, 'Card Holder', 'Expensify Card', {isUnifiedPushProvisioningEnabled}));
-        handleAddCardToWalletSpy.mockRestore();
-    });
-
-    it.each([
-        [[CONST.BETAS.UK_GOOGLE_WALLET_UPP], true],
-        [[CONST.BETAS.US_GOOGLE_WALLET_UPP], false],
-    ])('passes the UK Google Wallet UPP beta (betas %p) to the MFA scenario of a UK/EU card', async (betas, isUnifiedPushProvisioningEnabled) => {
-        // Given a UK/EU card, which goes through MFA first, and the betas of the user
-        await Onyx.set(ONYXKEYS.BETAS, betas);
+    it('starts MFA before provisioning a UK/EU card', async () => {
+        // Given a UK/EU card that is not in the wallet.
         mockGetCardStatus.mockResolvedValue('not found');
         const ukCard = {...card, nameValuePairs: {...card.nameValuePairs, feedCountry: CONST.COUNTRY.GB}};
         render(
@@ -216,11 +192,12 @@ describe('AddToWalletButton', () => {
         // When the user taps the Add button
         fireEvent(screen.getByTestId('add-to-wallet-button'), 'touchEnd');
 
-        // Then only the UK beta turns on UPP for it, the US beta belongs to the other card program
-        expect(mockExecuteScenario).toHaveBeenCalledWith(
-            CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET,
-            expect.objectContaining({card: ukCard, isUnifiedPushProvisioningEnabled}),
-        );
+        // Then the card goes through MFA before the wallet can open.
+        expect(mockExecuteScenario).toHaveBeenCalledWith(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {
+            card: ukCard,
+            cardHolderName: 'Card Holder',
+            cardDescription: 'Expensify Card',
+        });
     });
 
     it('does not flash the Add button after a successful add', async () => {

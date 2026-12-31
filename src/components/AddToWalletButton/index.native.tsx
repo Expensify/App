@@ -2,7 +2,6 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationMainContext';
 
 import useOnyx from '@hooks/useOnyx';
-import usePermissions from '@hooks/usePermissions';
 import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -38,7 +37,6 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
     const enrollmentIDRef = useRef<string | undefined>(undefined);
     const styles = useThemeStyles();
     const {executeScenario} = useMultifactorAuthentication();
-    const {isBetaEnabled} = usePermissions();
     const {singleExecution} = useSingleExecution();
     const {isInWallet, isCardAvailable, isWalletAvailable, refreshWalletStatus} = useIsCardInWallet(card);
 
@@ -50,12 +48,11 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
                 card,
                 cardHolderName,
                 cardDescription,
-                isUnifiedPushProvisioningEnabled: isBetaEnabled(CONST.BETAS.UK_GOOGLE_WALLET_UPP),
             });
             return;
         }
         setIsLoading(true);
-        handleAddCardToWallet(card, cardHolderName, cardDescription, {isUnifiedPushProvisioningEnabled: isBetaEnabled(CONST.BETAS.US_GOOGLE_WALLET_UPP)})
+        handleAddCardToWallet(card, cardHolderName, cardDescription)
             .then((status: TokenizationStatus) => {
                 if (status === 'success') {
                     Log.info('Card added to wallet');

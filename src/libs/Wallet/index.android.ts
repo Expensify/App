@@ -98,7 +98,7 @@ async function getTokenReferenceIDAwaitingVerification(card: Card): Promise<stri
 }
 
 async function handleAddCardToWallet(card: Card, cardHolderName: string, _cardDescription: string, options: AddCardToWalletOptions = {}): Promise<TokenizationStatus> {
-    const {authentication, signal, isUnifiedPushProvisioningEnabled = false} = options;
+    const {authentication, signal} = options;
     if (signal?.aborted) {
         return 'canceled';
     }
@@ -116,17 +116,13 @@ async function handleAddCardToWallet(card: Card, cardHolderName: string, _cardDe
         return 'canceled';
     }
     const isUkEuCard = isUkEuExpensifyCard(card);
-    const {cardData, walletProvisioningToken} = await createDigitalGoogleWallet(
-        {cardID: card.cardID, cardHolderName, ...walletData},
-        authentication,
-        isUkEuCard && isUnifiedPushProvisioningEnabled,
-    );
+    const {cardData, walletProvisioningToken} = await createDigitalGoogleWallet({cardID: card.cardID, cardHolderName, ...walletData}, authentication, isUkEuCard);
     if (signal?.aborted) {
         return 'canceled';
     }
 
     // A UK/EU card can only answer Google with the token from the verified call, without one it stays on the legacy flow
-    const isGoogleOpaquePaymentCardSupported = isUkEuCard ? !!walletProvisioningToken : isUnifiedPushProvisioningEnabled;
+    const isGoogleOpaquePaymentCardSupported = !isUkEuCard || !!walletProvisioningToken;
     return addCardToGoogleWallet(
         {...cardData, isGoogleOpaquePaymentCardSupported},
         isGoogleOpaquePaymentCardSupported ? createPaymentCredentialsHandler(card, walletData, signal, walletProvisioningToken) : rejectPaymentCredentials,

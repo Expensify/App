@@ -1730,8 +1730,6 @@ const CONST = {
         TIERED_DISTANCE_RATES: 'tieredDistanceRates',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
-        US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
-        UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
         AGENT_SCRIPTS: 'agentScripts',
         TABLE_EDIT_MODE: 'tableEditMode',
