@@ -16,6 +16,9 @@ const bindHandlerToKeydownEvent: BindHandlerToKeydownEvent = (getDisplayName, ev
 
     // Loop over all the callbacks
     Object.values(eventHandlers[displayName]).every((callback) => {
+        if (callback.shouldHandleEvent && !callback.shouldHandleEvent(event)) {
+            return true;
+        }
         // Determine if the event should bubble before executing the callback (which may have side-effects)
         let shouldBubble: boolean | (() => void) | void = callback.shouldBubble || false;
         if (typeof callback.shouldBubble === 'function') {

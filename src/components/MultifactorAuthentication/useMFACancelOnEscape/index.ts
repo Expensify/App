@@ -1,5 +1,7 @@
 import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context';
 
+import type {WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
+
 /**
  * Returns a focus-trap `escapeDeactivates` callback that opens the MFA cancel-confirmation modal.
  *
@@ -15,7 +17,7 @@ function useMFACancelOnEscape(): () => boolean {
     const {requestCancel} = useMultifactorAuthentication();
 
     return () => {
-        const suppressEscapeKeyup = (event: KeyboardEvent) => {
+        const suppressEscapeKeyup = (event: WebKeyboardEvent) => {
             if (event.key === 'Escape') {
                 event.stopImmediatePropagation();
             }

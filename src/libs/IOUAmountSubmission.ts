@@ -395,6 +395,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 report,
                 isDraftPolicy: false,
                 isDraftChatReport: !!isDraftChatReport,
+                existingTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 participantParams: {
                     payeeEmail: currentUserEmail,
                     payeeAccountID: currentUserAccountID,
@@ -469,6 +470,7 @@ function submitSkipConfirmationExpense(args: SubmitAmountArgs, ctx: SubmitAmount
                 rules,
                 // Only used for the optimistic manager and next approver of a workspace expense report, which this skip-confirmation flow never targets (it excludes policy expense chats).
                 personalDetailsByLogins: undefined,
+                currentUserPersonalDetails,
             });
         }
         cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
@@ -676,11 +678,17 @@ type UpdateSavedExpenseAmountParams = Pick<
     parentReport: OnyxEntry<OnyxTypes.Report>;
     iouReportOwnerLogin: string | undefined;
 
+    /** The other transactions on the expense's report. Callers that don't pass it fall back to the deprecated `getReportTransactions` until they are migrated. */
+    iouReportTransactions?: OnyxTypes.Transaction[];
+
     /** New amount, signed and in the smallest currency unit */
     amount: number;
     currency: string;
     currentUserAccountID: number;
     currentUserEmail: string;
+
+    /** RNVP of `parentReport` */
+    parentReportNameValuePairs: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /**
@@ -695,6 +703,7 @@ function updateSavedExpenseAmount({
     transactionThreadReport,
     parentReport,
     iouReportOwnerLogin,
+    iouReportTransactions,
     amount,
     currency,
     duplicateTransactions,
@@ -711,6 +720,7 @@ function updateSavedExpenseAmount({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateSavedExpenseAmountParams): void {
     const {taxCode, taxValue, taxAmount} = getTaxForEditedAmount(policy, transaction, amount, currency, getCurrencyDecimals(currency));
 
@@ -727,6 +737,7 @@ function updateSavedExpenseAmount({
         transactionThreadReport,
         parentReport,
         iouReportOwnerLogin,
+        iouReportTransactions,
         transactions: duplicateTransactions,
         transactionViolations: duplicateTransactionViolations,
         currency,
@@ -746,6 +757,7 @@ function updateSavedExpenseAmount({
         getCurrencyDecimals,
         getCurrencySymbol,
         rules,
+        parentReportNameValuePairs,
     });
 }
 
@@ -760,6 +772,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
         transaction,
         report,
         allReports,
+        allReportNVPs,
         allPersonalDetails,
         navigateBack,
         getCurrencyDecimals,
@@ -790,6 +803,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
     }
 
     const parentReport = report?.parentReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`] : undefined;
+    const parentReportNameValuePairs = report?.parentReportID ? allReportNVPs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.parentReportID}`] : undefined;
 
     updateSavedExpenseAmount({
         translate,
@@ -815,6 +829,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
         getCurrencySymbol,
         rules: args.rules,
         isVendorMatchingBetaEnabled: ctx.isVendorMatchingBetaEnabled,
+        parentReportNameValuePairs,
     });
     navigateBack();
 }

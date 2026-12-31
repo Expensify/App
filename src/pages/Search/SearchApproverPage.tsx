@@ -29,6 +29,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import lodashIntersection from 'lodash/intersection';
 import lodashPick from 'lodash/pick';
 import React, {useEffect, useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 type SearchApproverPageProps = {
     isReassignment?: boolean;
@@ -45,8 +46,6 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {selectedReports} = useSearchSelectionContext();
     const {isLoading, startWithLoading} = usePressLoading();
@@ -157,7 +156,9 @@ function SearchApproverPage({isReassignment = false}: SearchApproverPageProps) {
             return;
         }
 
-        startWithLoading(() => {
+        startWithLoading(async () => {
+            const [rules, introSelected] = await Onyx.multiGet([ONYXKEYS.COLLECTION.RULE, ONYXKEYS.NVP_INTRO_SELECTED]);
+            const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
             for (const selectedReport of selectedReports) {
                 const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedReport.policyID}`];
                 const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReport.reportID}`];

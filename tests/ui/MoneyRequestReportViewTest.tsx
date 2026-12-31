@@ -3,6 +3,7 @@ import {act, render, screen} from '@testing-library/react-native';
 
 import MoneyRequestReportActionsList from '@components/MoneyRequestReportView/MoneyRequestReportActionsList';
 import MoneyRequestReportView from '@components/MoneyRequestReportView/MoneyRequestReportView';
+import OneTransactionThreadCommentRedirectHandler from '@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
 
@@ -28,7 +29,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {LayoutChangeEvent} from 'react-native';
 
 import {pendingNewTransactionsSelector} from '@selectors/ReportMetaData';
-import React from 'react';
+import React, {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -57,6 +58,7 @@ jest.mock('@hooks/useThemeStyles', () => {
 jest.mock('@components/MoneyRequestReportView/MoneyRequestReportActionsList', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/ReportActionsList', () => jest.fn(() => null));
 jest.mock('@pages/inbox/report/UserTypingEventListener', () => jest.fn(() => null));
+jest.mock('@components/MoneyRequestReportView/OneTransactionThreadCommentRedirectHandler', () => jest.fn(() => null));
 
 // Header / footer / receipt children are stubbed to keep the render lightweight; OfflineWithFeedback must
 // pass its children through because the chat body is mounted inside it.
@@ -87,6 +89,13 @@ const mockMoneyRequestReportActionsList = MoneyRequestReportActionsList as jest.
 const mockReportActionsListBody = ReportActionsList as jest.MockedFunction<typeof ReportActionsList>;
 const mockReportActionsSkeletonView = jest.mocked(ReportActionsSkeletonView);
 const mockUserTypingEventListener = UserTypingEventListener as jest.MockedFunction<typeof UserTypingEventListener>;
+const mockOneTransactionThreadCommentRedirectHandler = jest.mocked(OneTransactionThreadCommentRedirectHandler);
+const mockOnCommentRedirectHandlerUnmount = jest.fn();
+
+function MockCommentRedirectHandlerWithUnmount() {
+    useEffect(() => mockOnCommentRedirectHandlerUnmount, []);
+    return null;
+}
 
 const defaultPaginatedReportActionsResult: ReturnType<typeof usePaginatedReportActions> = {
     reportActions: [],
@@ -151,6 +160,7 @@ describe('MoneyRequestReportView', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockOneTransactionThreadCommentRedirectHandler.mockImplementation(() => null);
 
         mockUseNetwork.mockReturnValue({isOffline: false});
         mockUseIsAppLoadPending.mockReturnValue(false);
@@ -336,5 +346,61 @@ describe('MoneyRequestReportView', () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+
+    it('keeps the comment redirect handler mounted while an added expense turns the report into a table', () => {
+        // Given a report with one expense, which shows the comments of the expense's thread
+        mockOneTransactionThreadCommentRedirectHandler.mockImplementation(MockCommentRedirectHandlerWithUnmount);
+        jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([{transactionID: '1', reportID: REPORT_ID} as OnyxTypes.Transaction]);
+        const {rerender} = renderMoneyRequestReportView(jest.fn());
+        expect(mockReportActionsListBody).toHaveBeenCalled();
+
+        // When a second expense is added, so the report lists its expenses in a table
+        jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue([
+            {transactionID: '1', reportID: REPORT_ID} as OnyxTypes.Transaction,
+            {transactionID: '2', reportID: REPORT_ID} as OnyxTypes.Transaction,
+        ]);
+        jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockReturnValue(true);
+        rerender(
+            <MoneyRequestReportView
+                report={mockReport}
+                reportIDFromRoute={mockReport.reportID}
+                reportLoadingState={mockReportLoadingState}
+                shouldDisplayReportFooter={false}
+                backToRoute={undefined}
+                onLayout={jest.fn()}
+            />,
+        );
+
+        // Then the handler gets the table without remounting, so it still knows the comment was shown inline
+        expect(mockMoneyRequestReportActionsList).toHaveBeenCalled();
+        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable: true, hasOneExpense: false, hasPendingAddedExpense: false});
+        expect(mockOnCommentRedirectHandlerUnmount).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {layout: 'its one expense with the comments of its thread', isReportShownAsTable: false, transactionIDs: ['1'], hasOneExpense: true, pendingAddTransactionID: undefined},
+        {layout: 'a table chosen for its one expense', isReportShownAsTable: true, transactionIDs: ['1'], hasOneExpense: true, pendingAddTransactionID: undefined},
+        {layout: 'a table of several expenses', isReportShownAsTable: true, transactionIDs: ['1', '2'], hasOneExpense: false, pendingAddTransactionID: undefined},
+        {layout: 'a table with an expense still being added', isReportShownAsTable: true, transactionIDs: ['1', '2'], hasOneExpense: false, pendingAddTransactionID: '2'},
+    ])('tells the comment redirect handler that the report shows $layout', ({isReportShownAsTable, transactionIDs, hasOneExpense, pendingAddTransactionID}) => {
+        // Given a report with these expenses, one of them maybe still being added from this device, shown in this layout
+        jest.spyOn(MoneyRequestReportUtils, 'getAllNonDeletedTransactions').mockReturnValue(
+            transactionIDs.map(
+                (transactionID) =>
+                    ({
+                        transactionID,
+                        reportID: REPORT_ID,
+                        pendingAction: transactionID === pendingAddTransactionID ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined,
+                    }) as OnyxTypes.Transaction,
+            ),
+        );
+        jest.spyOn(MoneyRequestReportUtils, 'shouldDisplayReportTableView').mockReturnValue(isReportShownAsTable);
+
+        // When the report is rendered
+        renderMoneyRequestReportView(jest.fn());
+
+        // Then the handler gets the rendered layout, whether there is one expense and whether one is still being added, to tell a chosen table from added expenses
+        expect(mockOneTransactionThreadCommentRedirectHandler.mock.calls.at(-1)?.at(0)).toEqual({isReportShownAsTable, hasOneExpense, hasPendingAddedExpense: !!pendingAddTransactionID});
     });
 });

@@ -3,6 +3,7 @@ import type {ContextMenuAnchor} from '@pages/inbox/report/ContextMenu/ReportActi
 import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {RefObject} from 'react';
+import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 type ShowContextMenuStateContextType = {
@@ -21,6 +22,7 @@ type ShowContextMenuStateContextType = {
 type ShowContextMenuActionsContextType = {
     checkIfContextMenuActive: () => void;
     onShowContextMenu: (callback: () => void) => void;
+    showMessageContextMenu?: (event: GestureResponderEvent) => void;
 };
 
 export type {ShowContextMenuStateContextType, ShowContextMenuActionsContextType};

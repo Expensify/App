@@ -31,7 +31,7 @@ import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import CONST from '@src/CONST';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories, PolicyCategory, Report} from '@src/types/onyx';
+import type {Policy, PolicyCategories, PolicyCategory, Report, TransactionViolation} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
@@ -669,7 +669,7 @@ describe('actions/PolicyCategory', () => {
                 description: 'all categories are selected',
                 shouldKeepMissingCategoryViolation: false,
             },
-        ])('sets requiresCategory correctly when $description', ({remaining, shouldKeepMissingCategoryViolation}) => {
+        ])('sets requiresCategory correctly when $description', async ({remaining, shouldKeepMissingCategoryViolation}) => {
             // Given a selected enabled category and a remaining category whose availability determines the requirement.
             const selectedName = 'Travel';
             const categories: PolicyCategories = {
@@ -680,8 +680,10 @@ describe('actions/PolicyCategory', () => {
             }
             const policy = {...createRandomPolicy(0), type: CONST.POLICY.TYPE.CORPORATE, requiresCategory: true};
             const report = {...createExpenseReport(1), policyID: policy.id};
-            const transaction = {...createRandomTransaction(1), reportID: report.reportID, category: ''};
+            const transaction = {...createRandomTransaction(1), reportID: report.reportID, category: '', tag: ''};
             const violationKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}` as const;
+            const existingViolations: TransactionViolation[] = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}];
+            await Onyx.set(violationKey, existingViolations);
             const policyData: PolicyData = {
                 policy,
                 categories,
@@ -690,9 +692,7 @@ describe('actions/PolicyCategory', () => {
                 transactionsAndViolations: {
                     [report.reportID]: {
                         transactions: {[transaction.transactionID]: transaction},
-                        violations: {
-                            [violationKey]: [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true}],
-                        },
+                        violations: {[violationKey]: existingViolations},
                     },
                 },
             };
@@ -703,14 +703,16 @@ describe('actions/PolicyCategory', () => {
                 deleteWorkspaceCategories(policyData, [selectedName], false, undefined, undefined, CONST.DEFAULT_NUMBER_ID, false, undefined, false);
 
                 // Then the uncategorized expense keeps its violation only while an enabled category remains.
-                const violationUpdate = write.mock.calls.at(0)?.[2]?.optimisticData?.find((update) => update.key === violationKey);
-                expect(violationUpdate).toBeDefined();
-                const missingCategory = expect.arrayContaining([expect.objectContaining({name: CONST.VIOLATIONS.MISSING_CATEGORY})]);
+                const onyxData = write.mock.calls.at(0)?.[2];
                 if (shouldKeepMissingCategoryViolation) {
-                    expect(violationUpdate?.value).toEqual(missingCategory);
-                } else {
-                    expect(violationUpdate?.value).not.toEqual(missingCategory);
+                    expect(onyxData?.optimisticData).not.toContainEqual(expect.objectContaining({key: violationKey}));
+                    expect(onyxData?.failureData).not.toContainEqual(expect.objectContaining({key: violationKey}));
                 }
+                await Onyx.update(onyxData?.optimisticData ?? []);
+                expect(await getOnyxValue(violationKey)).toEqual(shouldKeepMissingCategoryViolation ? existingViolations : []);
+
+                await Onyx.update(onyxData?.failureData ?? []);
+                expect(await getOnyxValue(violationKey)).toEqual(existingViolations);
                 expect(write.mock.calls.at(0)?.[1]).toEqual(expect.objectContaining({categories: JSON.stringify([selectedName])}));
                 expect(categories[selectedName].enabled).toBe(true);
             } finally {
@@ -986,9 +988,9 @@ describe('actions/PolicyCategory', () => {
         it('Import categories with correct success modal data', async () => {
             const fakePolicy = createRandomPolicy(0);
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Advertising', enabled: true, 'GL Code': '6000'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Benefits', enabled: true, 'GL Code': '6001'},
             ];
 
@@ -1007,7 +1009,7 @@ describe('actions/PolicyCategory', () => {
         it('Import categories with failure modal data', async () => {
             const fakePolicy = createRandomPolicy(0);
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Travel', enabled: true, 'GL Code': 'GL001'},
             ];
 
@@ -1026,11 +1028,11 @@ describe('actions/PolicyCategory', () => {
         it('Duplicate category names are counted only once for the unique categories length', async () => {
             const fakePolicy = createRandomPolicy(0);
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Advertising', enabled: true, 'GL Code': '6000'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Advertising', enabled: false, 'GL Code': '9999'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Benefits', enabled: true, 'GL Code': '6001'},
             ];
 
@@ -1045,9 +1047,9 @@ describe('actions/PolicyCategory', () => {
         it('Categories with empty names are skipped when counting unique categories', async () => {
             const fakePolicy = createRandomPolicy(0);
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: '', enabled: true, 'GL Code': '6000'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Meals', enabled: true, 'GL Code': '100'},
             ];
 
@@ -1077,9 +1079,9 @@ describe('actions/PolicyCategory', () => {
                 {
                     name: 'Travel',
                     enabled: true,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'GL Code': '6000',
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'Payroll Code': 'P100',
                     areCommentsRequired: true,
                     commentHint: 'Add the trip purpose',
@@ -1101,9 +1103,9 @@ describe('actions/PolicyCategory', () => {
                     {
                         name: 'Travel',
                         enabled: true,
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         'GL Code': '6000',
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         'Payroll Code': 'P100',
                         areCommentsRequired: true,
                         commentHint: 'Add the trip purpose',
@@ -1118,15 +1120,15 @@ describe('actions/PolicyCategory', () => {
             // Given existing categories whose GL code and enabled state will not change
             const fakePolicy = createRandomPolicy(0);
             const existingCategories = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 Travel: {name: 'Travel', enabled: true, 'GL Code': '6000', 'Payroll Code': 'P100'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 Meals: {name: 'Meals', enabled: true, 'GL Code': '6001', commentHint: 'Old hint'},
             };
             const categoriesToImport: PolicyCategory[] = [
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Travel', enabled: true, 'GL Code': '6000', 'Payroll Code': 'P200'},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 {name: 'Meals', enabled: true, 'GL Code': '6001', commentHint: 'New hint'},
             ];
 
@@ -1151,7 +1153,7 @@ describe('actions/PolicyCategory', () => {
                 [categoryName]: {
                     name: categoryName,
                     enabled: true,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'GL Code': '',
                     unencodedName: categoryName,
                     externalID: '',
@@ -1224,7 +1226,7 @@ describe('actions/PolicyCategory', () => {
                 [categoryName]: {
                     name: categoryName,
                     enabled: true,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'GL Code': '',
                     unencodedName: categoryName,
                     externalID: '',

@@ -1,23 +1,22 @@
-import type reportTransactionsAndViolationsConfig from '@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations';
+import type hasSentInvoiceReportConfig from '@libs/actions/OnyxDerived/configs/hasSentInvoiceReport';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
-import createRandomTransaction from '../utils/collections/transaction';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
-// Force reportTransactionsAndViolations' compute to throw once, on demand, so we can verify the engine
+// Force hasSentInvoiceReport's compute to throw once, on demand, so we can verify the engine
 // self-heals: a compute that throws must not lose the deltas that triggered the failed flush. It has to be
 // the compute (not the Onyx write) that throws — a thrown write would still leave the change in the
 // in-memory derived value, masking the bug.
 let mockShouldThrowCompute = false;
-jest.mock('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations', () => {
-    const actual = jest.requireActual<{default: typeof reportTransactionsAndViolationsConfig}>('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations');
+jest.mock('@libs/actions/OnyxDerived/configs/hasSentInvoiceReport', () => {
+    const actual = jest.requireActual<{default: typeof hasSentInvoiceReportConfig}>('@libs/actions/OnyxDerived/configs/hasSentInvoiceReport');
     const actualCompute = actual.default.compute;
     return {
         __esModule: true,
@@ -34,6 +33,8 @@ jest.mock('@libs/actions/OnyxDerived/configs/reportTransactionsAndViolations', (
     };
 });
 
+const ACCOUNT_ID = 1;
+
 describe('OnyxDerived self-healing after a compute throws', () => {
     beforeAll(async () => {
         Onyx.init({keys: ONYXKEYS});
@@ -47,30 +48,27 @@ describe('OnyxDerived self-healing after a compute throws', () => {
         await waitForBatchedUpdates();
     });
 
-    it('recovers the deltas from a failed flush on the next dependency change', async () => {
-        const transactionA: Transaction = {...createRandomTransaction(1), transactionID: 'A', reportID: 'rA', amount: 100};
-        const transactionB: Transaction = {...createRandomTransaction(2), transactionID: 'B', reportID: 'rA', amount: 200};
-
-        // Establish a baseline: transaction A tracked for report rA.
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}A`, transactionA);
+    it('should recover the deltas from a failed flush on the next dependency change', async () => {
+        // Given a signed-in user with one chat report and no sent invoice. With a value already computed, later report
+        // changes take the incremental path, which only looks at the changed reports and so is the one that can lose a delta.
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}rA`, {reportID: 'rA', type: CONST.REPORT.TYPE.CHAT});
         await waitForBatchedUpdates();
+        expect(await OnyxUtils.get(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBe(false);
 
-        // Change A's amount, but make this flush's compute throw. The delta must not be lost.
+        // When the user sends an invoice report rB in a flush whose compute throws
         mockShouldThrowCompute = true;
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}A`, {amount: 999});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}rB`, {reportID: 'rB', type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: ACCOUNT_ID});
         await waitForBatchedUpdates();
 
-        // The failed flush did not persist anything.
-        let derived = await OnyxUtils.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
-        expect(derived?.rA?.transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}A`]?.amount).toBe(100);
+        // Then the failed flush wrote nothing
+        expect(await OnyxUtils.get(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBe(false);
 
-        // A later, unrelated change triggers a successful flush that must include the previously-failed delta.
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}B`, transactionB);
+        // When a later, unrelated change to rA triggers a successful flush
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}rA`, {reportName: 'renamed'});
         await waitForBatchedUpdates();
 
-        derived = await OnyxUtils.get(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
-        // A's amount change (from the failed flush) is recovered, and B is added.
-        expect(derived?.rA?.transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}A`]?.amount).toBe(999);
-        expect(derived?.rA?.transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}B`]?.amount).toBe(200);
+        // Then that flush includes the delta of the failed one, so the invoice in rB is found
+        expect(await OnyxUtils.get(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT)).toBe(true);
     });
 });

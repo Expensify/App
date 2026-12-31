@@ -180,6 +180,7 @@ type ProcessNodeResult = {
     labelItems: LabelItem[];
     legendItems: LegendItem[];
     pointMetadata: ChartPointMetadataByYKey;
+    groupWidth: number | undefined;
 };
 
 /** Partial slice produced by a single per-tag parser before merging. */

@@ -13,7 +13,6 @@ import ExpenseFieldContainer from '@components/MoneyRequestConfirmationList/sect
 import ReportFieldDropdown from '@components/MoneyRequestConfirmationList/sections/ReportFieldDropdown';
 import TaxFieldDropdown from '@components/MoneyRequestConfirmationList/sections/TaxFieldDropdown';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 import {useSearchResultsContext} from '@components/Search/SearchContext';
@@ -43,12 +42,13 @@ import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
 import useNetwork from '@hooks/useNetwork';
 import useNonPersonalAndWorkspaceCardList from '@hooks/useNonPersonalAndWorkspaceCardList';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import usePermissions from '@hooks/usePermissions';
-import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import {usePersonalDetail, usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import {useReportNames} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useReportNames} from '@hooks/useReportNames';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRestrictedActionPolicyID from '@hooks/useRestrictedActionPolicyID';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
@@ -62,11 +62,13 @@ import useViolations from '@hooks/useViolations';
 
 import {updateMoneyRequestBillable, updateMoneyRequestCategory, updateMoneyRequestReimbursable, updateMoneyRequestTag, updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {openExternalLink} from '@libs/actions/Link';
+import {clearTransactionVendorError} from '@libs/actions/Policy/Vendor';
 import initSplitExpense from '@libs/actions/SplitExpenses';
-import {enrichAndSortAttendees, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
+import {enrichAndSortAttendees, getAttendeeLogins, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import {getBrokenConnectionUrlToFixPersonalCard, getCommercialFeedCardDescription, getCompanyCardDescription} from '@libs/CardUtils';
 import {getCategoryDescriptionHint, getDecodedLeafCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
+import {getLatestErrorField} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {insertTagIntoTransactionTagsString} from '@libs/IOUUtils';
 import {getRateFromMerchant} from '@libs/MergeTransactionUtils';
@@ -79,7 +81,7 @@ import {
     canCreateCategoryInSitu,
     canShowReimbursableToggleForPolicy,
     canSubmitPerDiemExpenseFromWorkspace,
-    getVendorDisplayNameOrID,
+    findVendorByID,
     getDistanceRateCustomUnitRate,
     getLengthOfTag,
     getPerDiemCustomUnit,
@@ -122,7 +124,6 @@ import {
     getCurrency,
     getDescription,
     getDetailedExpenseTypeTranslationKey,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     getDistanceInMeters,
     getEnabledTaxRateCount,
     getFormattedCreated,
@@ -238,11 +239,10 @@ function MoneyRequestView({
     const {isOffline} = useNetwork();
     const {environmentURL} = useEnvironment();
     const buildDynamicRoute = useScreenBoundDynamicRoute();
-    const {translate, toLocaleDigit, localeCompare, dateFnsLocale, formatPhoneNumber} = useLocalize();
+    const {translate, toLocaleDigit, localeCompare, dateFnsLocale, formatPhoneNumber, numberFormat} = useLocalize();
     const {convertToDisplayString, getCurrencySymbol, getCurrencyDecimals} = useCurrencyListActions();
     const {getReportRHPActiveRoute} = useActiveRoute();
     const {showConfirmModal} = useConfirmModal();
-    const [loginToAccountIDMap] = useOnyx(ONYXKEYS.DERIVED.LOGIN_TO_ACCOUNT_ID_MAP);
 
     const {currentSearchResults} = useSearchResultsContext();
 
@@ -310,10 +310,9 @@ function MoneyRequestView({
     const allTransactionViolations = useAllTransactionViolations(transaction?.transactionID);
     // Read once here and handed to every field that saves in place, rather than once per field.
     const updateParams = useMoneyRequestUpdateParams(transaction?.transactionID, transactionThreadReport);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
-    const personalDetailsList = usePersonalDetails();
     const currentUserAccountIDParam = currentUserPersonalDetails.accountID;
     const currentUserEmailParam = currentUserPersonalDetails.login ?? '';
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
@@ -338,13 +337,6 @@ function MoneyRequestView({
     }
 
     const allowNegativeAmount = shouldEnableNegative(parentReport, policy, iouType);
-    const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
-        transaction,
-        isPolicyExpenseChat,
-        policy: distanceOriginalPolicy ?? policy,
-        translate,
-        getCurrencySymbol,
-    });
 
     const {
         created: transactionDate,
@@ -360,7 +352,7 @@ function MoneyRequestView({
         originalCurrency: transactionOriginalCurrency,
         postedDate: transactionPostedDate,
         convertedAmount: transactionConvertedAmount,
-    } = getTransactionDetails(displayTransaction, undefined, allowNegativeAmount, false) ?? {};
+    } = getTransactionDetails(transaction, undefined, allowNegativeAmount, false) ?? {};
     const transactionAttendees = useAttendees(transaction);
     const isEmptyMerchant = isInvalidMerchantValue(transactionMerchant);
     const isDistanceRequest = isDistanceRequestTransactionUtils(transaction);
@@ -374,7 +366,9 @@ function MoneyRequestView({
     const hasRoute = hasRouteTransactionUtils(transactionBackup ?? transaction, isDistanceRequest);
 
     const rawActualAttendees = isFromMergeTransaction && updatedTransaction ? updatedTransaction.comment?.attendees : transactionAttendees;
-    const actualAttendees = enrichAndSortAttendees(rawActualAttendees, loginToAccountIDMap, personalDetailsList, localeCompare);
+    const attendeeLogins = getAttendeeLogins(rawActualAttendees);
+    const [attendeePersonalDetails] = usePersonalDetailsForLogins(attendeeLogins);
+    const actualAttendees = enrichAndSortAttendees(rawActualAttendees, attendeePersonalDetails, localeCompare);
 
     // Use the updated transaction amount in merge flow to have correct positive/negative sign
     const actualAmount = isFromMergeTransaction && updatedTransaction ? updatedTransaction.amount : transactionAmount;
@@ -563,12 +557,6 @@ function MoneyRequestView({
     const category = transactionCategory ?? '';
     const categoryForDisplay = isCategoryMissing(category) ? '' : category;
 
-    // Flags for showing categories and tags
-    // transactionCategory can be an empty string
-
-    const shouldShowCategory =
-        (isPolicyExpenseChat && (categoryForDisplay || hasEnabledOptions(policyCategories ?? {}))) ||
-        (isExpenseUnreported && (!policyForMovingExpenses || hasEnabledOptions(policyCategories ?? {})));
     // transactionTag can be an empty string
     const shouldShowTag = (isPolicyExpenseChat || isExpenseUnreported) && (transactionTag || (canEdit && policyHasEnabledTags));
     // Surface a delete confirmation (like tax) when the value is stale and there's nothing valid to select, instead of
@@ -606,8 +594,17 @@ function MoneyRequestView({
     // back to the raw externalID so admins still see a stable identifier for what was assigned — the
     // red INACTIVE_VENDOR violation (from ViolationsUtils, scoped to the active integration) provides
     // the "Vendor no longer valid" indicator separately.
-    const transactionVendorName = getVendorDisplayNameOrID(policy, transactionVendor);
-    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !isInvoice;
+    const matchedVendorName = findVendorByID(policy, transactionVendor?.externalID)?.name;
+    let transactionVendorName = '';
+    if (matchedVendorName) {
+        transactionVendorName = matchedVendorName;
+    } else if (transactionVendor?.name) {
+        transactionVendorName = transactionVendor.name;
+    } else if (transactionVendor?.externalID) {
+        transactionVendorName = transactionVendor.externalID;
+    }
+    const shouldShowVendor =
+        hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice && !isTrackExpense;
 
     const transactionTripID = transaction?.comment?.tripID;
     const [tripRoomReportID] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
@@ -693,6 +690,12 @@ function MoneyRequestView({
             : DistanceRequestUtils.getCommuterExclusionDisplayData(transaction?.comment?.customUnit, distanceUnitValue);
     const distanceToDisplay = DistanceRequestUtils.getDistanceForDisplay(hasRoute, distance, unit, translate, false, isManualDistanceRequest, commuterExclusionData);
     const {distanceToDisplayDescription, distanceToDisplayHintText} = DistanceRequestUtils.getDistanceDisplayDetailsWithCommuter(commuterExclusionData, distanceUnitValue, translate);
+    // The distance fields replace the merchant, which is the only other place that shows the odometer readings
+    const {odometerStart, odometerEnd} = (transactionBackup ?? transaction)?.comment ?? {};
+    const odometerReadingsHintText =
+        isOdometerDistanceRequest && odometerStart !== undefined && odometerEnd !== undefined
+            ? translate('distance.odometer.startAndEndReadings', numberFormat(odometerStart), numberFormat(odometerEnd))
+            : undefined;
 
     let merchantTitle = isEmptyMerchant ? '' : transactionMerchant;
     let amountTitle = formattedTransactionAmount?.toString() || '';
@@ -933,6 +936,13 @@ function MoneyRequestView({
     };
 
     const dateError = getErrorForField('date');
+    const categoryError = getErrorForField('category');
+    // Once a report is approved or paid, the submitter can no longer change the category, so an empty Category row is only
+    // offered to a viewer who can still edit it. A saved category or a category error is always shown, so the submitter
+    // still sees a missing-category violation.
+    const shouldShowCategory =
+        (isPolicyExpenseChat && (categoryForDisplay || categoryError || (canEdit && hasEnabledOptions(policyCategories ?? {})))) ||
+        (isExpenseUnreported && (!policyForMovingExpenses || hasEnabledOptions(policyCategories ?? {})));
 
     const showTaxRemovalAlert = () => {
         if (!transaction?.transactionID) {
@@ -1216,7 +1226,14 @@ function MoneyRequestView({
             return;
         }
         Navigation.navigate(
-            ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute(CONST.IOU.ACTION.EDIT, iouType, transaction.transactionID, transactionThreadReport.reportID, getReportRHPActiveRoute()),
+            createDynamicRoute(
+                DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute({
+                    action: CONST.IOU.ACTION.EDIT,
+                    iouType,
+                    transactionID: transaction.transactionID,
+                    reportID: transactionThreadReport.reportID,
+                }),
+            ),
         );
     };
 
@@ -1302,7 +1319,8 @@ function MoneyRequestView({
                         value={distanceToDisplay}
                         numberOfLinesValue={2}
                         errorText={getErrorForField('waypoints')}
-                        hintText={distanceToDisplayHintText}
+                        // A commuter exclusion needs a mapped route, which an odometer expense never has, so only one of these hints applies
+                        hintText={odometerReadingsHintText ?? distanceToDisplayHintText}
                         onPress={openDistancePage}
                         copyValue={distanceCopyValue}
                         isInteractive={canEditDistance}
@@ -1651,7 +1669,7 @@ function MoneyRequestView({
                             name={translate('common.category')}
                             value={shouldShowCategoryAnalyzing ? translate('common.analyzing') : decodedCategoryName}
                             numberOfLinesValue={2}
-                            errorText={getErrorForField('category')}
+                            errorText={categoryError}
                             hintText={reservationNightsHintText}
                             onPress={openCategoryPage}
                             copyValue={categoryCopyValue}
@@ -1675,7 +1693,12 @@ function MoneyRequestView({
                 </OfflineWithFeedback>
             )}
             {shouldShowVendor && (
-                <OfflineWithFeedback pendingAction={getPendingFieldAction('vendor')}>
+                <OfflineWithFeedback
+                    pendingAction={getPendingFieldAction('vendor')}
+                    errors={getLatestErrorField(transaction, 'vendor')}
+                    onClose={() => clearTransactionVendorError(transaction?.transactionID)}
+                    errorRowStyles={styles.ph5}
+                >
                     <ExpenseFieldContainer>
                         <DropdownFieldRow
                             name={translate('common.vendor')}
@@ -1877,6 +1900,9 @@ function MoneyRequestView({
                     policyCategories={policyCategories}
                     policyTags={reportPolicyTags}
                     visibleAttendeeCount={shouldShowAttendees ? transactionAttendees.length : 0}
+                    shouldShowCategory={!!shouldShowCategory}
+                    shouldShowTag={!!shouldShowTag}
+                    shouldShowTax={shouldShowTax}
                     isVendorColumnAvailable={hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING))}
                 />
             )}

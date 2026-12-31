@@ -1,10 +1,10 @@
 import type {RenderInfo} from '@components/FlatList/RenderTaskQueue';
 
 import '@shopify/flash-list/jestSetup';
+import type * as NodeCrypto from 'node:crypto';
 import type {ReactNode} from 'react';
 import type React from 'react';
 import type * as RNAppLogs from 'react-native-app-logs';
-import type {ReadDirItem} from 'react-native-fs';
 import type * as RNKeyboardController from 'react-native-keyboard-controller';
 
 import 'react-native-gesture-handler/jestSetup';
@@ -132,30 +132,6 @@ if (!isVerbose) {
     };
 }
 
-// This mock is required for mocking file systems when running tests
-jest.mock('react-native-fs', () => ({
-    unlink: jest.fn(
-        () =>
-            new Promise<void>((res) => {
-                res();
-            }),
-    ),
-    readDir: jest.fn(
-        () =>
-            new Promise<ReadDirItem[]>((res) => {
-                res([]);
-            }),
-    ),
-    exists: jest.fn(() => Promise.resolve(false)),
-    mkdir: jest.fn(() => Promise.resolve()),
-    moveFile: jest.fn(() => Promise.resolve()),
-    copyFile: jest.fn(() => Promise.resolve()),
-    writeFile: jest.fn(() => Promise.resolve()),
-    DocumentDirectoryPath: '/mock/documents',
-    CachesDirectoryPath: '/mock/caches',
-    LibraryDirectoryPath: '/mock/library',
-}));
-
 jest.mock('react-native-share', () => ({
     default: jest.fn(),
 }));
@@ -195,6 +171,10 @@ jest.mock('@src/setup/telemetry', () => ({
 jest.mock('../modules/background-task/src/NativeReactNativeBackgroundTask', () => ({
     defineTask: jest.fn(),
     onBackgroundTaskExecution: jest.fn(),
+}));
+
+jest.mock('../modules/bootsplash/src/NativeBootSplash', () => ({
+    hide: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('../modules/hybrid-app/src/NativeReactNativeHybridApp', () => ({
@@ -326,7 +306,8 @@ jest.mock('@libs/prepareRequestPayload/index.native.ts', () => ({
                 continue;
             }
 
-            formData.append(key, value as string | Blob);
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- FormData turns each supported non-Blob value into the same string
+            formData.append(key, value instanceof Blob ? value : String(value));
         }
 
         return Promise.resolve(formData);
@@ -344,6 +325,12 @@ jest.mock('@src/hooks/useWorkletStateMachine/runOnUISync', () => ({
 jest.mock('react-native-nitro-sqlite', () => ({
     open: jest.fn(),
 }));
+
+// Its native base64 dependency can't load in Jest, and Node's WebCrypto has the same API
+jest.mock('react-native-quick-crypto', () => {
+    const {webcrypto} = jest.requireActual<typeof NodeCrypto>('node:crypto');
+    return {getRandomValues: webcrypto.getRandomValues.bind(webcrypto), subtle: webcrypto.subtle};
+});
 
 jest.mock('react-native-nitro-fetch', () => ({
     __esModule: true,
@@ -370,6 +357,7 @@ jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRa
     __esModule: true,
     default: jest.fn(() => undefined),
     getTabIcon: jest.fn(() => undefined),
+    measureTabIcon: jest.fn(() => ({iconWidth: 0, minWidth: 0, labelWidth: 0})),
 }));
 
 jest.mock('@sbaiahmed1/react-native-biometrics', () => ({

@@ -1,8 +1,8 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
-import {clearCloudflareSession} from '@libs/actions/CloudflareSession';
+import clearCloudflareSession from '@libs/actions/clearCloudflareSession';
 import {getFreshMarketingAttribution} from '@libs/actions/MarketingAttribution';
-import {clear as clearPersistedRequests, getOngoingRequest} from '@libs/actions/PersistedRequests';
+import {clear as clearPersistedRequests} from '@libs/actions/PersistedRequests';
 import getAdvertisingConsentParams from '@libs/AdvertisingConsent';
 import * as API from '@libs/API';
 import type {
@@ -15,13 +15,13 @@ import type {
     ReplaceTwoFactorDeviceParams,
     RequestNewValidateCodeParams,
     RequestUnlinkValidationLinkParams,
-    ResendValidateCodeParams,
     ResetSMSDeliveryFailureStatusParams,
     SignInUserWithLinkParams,
     SignUpUserParams,
     UnlinkLoginParams,
     ValidateTwoFactorAuthParams,
 } from '@libs/API/parameters';
+import type {ResendValidateCodeReasonParams} from '@libs/API/parameters/ResendValidateCodeParams';
 import type SignInUserParams from '@libs/API/parameters/SignInUserParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import type {Server} from '@libs/ApiUtils';
@@ -100,8 +100,8 @@ import Onyx from 'react-native-onyx';
 
 import pkg from '../../../../package.json';
 import clearCache from './clearCache';
-import resolveSignInWithLinkConflict from './resolveSignInWithLinkConflict';
 import updateSessionAuthTokens from './updateSessionAuthTokens';
+import writeSingleUseCodeRequest from './writeSingleUseCodeRequest';
 
 const INVALID_TOKEN = 'pizza';
 
@@ -358,7 +358,9 @@ function callSAMLSignOut(params: LogOutParams, authToken: string): Promise<void 
     const isWeb = getPlatform() === CONST.PLATFORM.WEB;
     const queryString = isWeb ? `referer=ecash&authToken=${authToken}` : `appversion=${pkg.version}&referer=ecash&authToken=${authToken}`;
     const expectedURL = isWeb ? CONFIG.EXPENSIFY.NEW_EXPENSIFY_URL : CONST.SAML_REDIRECT_URL;
-    return openAuthSessionAsync(`${CONFIG.EXPENSIFY.SAML_URL}/logout?${queryString}`, expectedURL)
+
+    // On Android this opens the page in the app's task, so it closes when the user goes back to the app instead of staying open on its own
+    return openAuthSessionAsync(`${CONFIG.EXPENSIFY.SAML_URL}/logout?${queryString}`, expectedURL, {createTask: false})
         .catch((error) => {
             Log.hmmm('SAML sign out failed', {error});
         })
@@ -514,7 +516,10 @@ function signOutAndRedirectToSignIn(
     }
 
     const isSupportal = isSupportAuthToken(session);
-    const shouldRestoreStashedSession = isSupportal || shouldForceUseStashedSession;
+
+    // A transition link signs in its own account, so a supportal session it replaces does not go back to the stashed login.
+    // The agent may have already restored that login in Classic supportal, so supportal would have no stashed login left to restore.
+    const shouldRestoreStashedSession = (isSupportal && signOutReason !== CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER) || shouldForceUseStashedSession;
 
     if (CONFIG.IS_HYBRID_APP && shouldSignOutFromOldDot) {
         HybridAppModule.startSignOut();
@@ -732,7 +737,7 @@ function getLinkRouteIfAuthenticated(route: Route | undefined, session: OnyxEntr
 /**
  * Request a new validateCode for user to sign in via passwordless flow
  */
-function resendValidateCode(reasonParams: ResendValidateCodeParams, login: string | undefined) {
+function resendValidateCode(reasonParams: ResendValidateCodeReasonParams, login: string | undefined) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ACCOUNT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -754,7 +759,7 @@ function resendValidateCode(reasonParams: ResendValidateCodeParams, login: strin
     ];
 
     Device.getDeviceInfoWithID().then((deviceInfo) => {
-        const params: RequestNewValidateCodeParams = {email: login, deviceInfo, ...reasonParams};
+        const params: RequestNewValidateCodeParams = {...reasonParams, email: login, deviceInfo};
         API.write(WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE, params, {optimisticData, finallyData});
     });
 }
@@ -1115,11 +1120,11 @@ function beginGoogleSignIn(token: string | null, preferredLocale: Locale | undef
     });
 }
 
-/**
- * Will create a temporary login for the user in the passed authenticate response which is used when
- * re-authenticating after an authToken expires.
- */
-function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
+// eslint-disable-next-line hosted/naming-convention -- Standard PKCE parameter name
+type TemporaryLoginProof = {authToken: string} | {samlCode: string; code_verifier: string};
+
+/** Exchanges temporary sign-in credentials without storing them for offline replay. */
+function signInWithTemporaryLogin(proof: TemporaryLoginProof, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
     const {optimisticData, failureData, finallyData} = getShortLivedLoginParams(false, isSAML);
     const authMethod = isSAML ? CONST.AUTH_METHOD.SAML : CONST.AUTH_METHOD.SHORT_LIVED_AUTH_TOKEN;
     // Set the in-flight guard synchronously, before awaiting device info. optimisticData below (which also sets this key)
@@ -1128,16 +1133,17 @@ function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: stri
     // re-fires and loops. This key is RAM-only (resets on reload), so setting it early carries no stuck-state risk; the
     // optimisticData re-sets it and finallyData reverts it exactly as before.
     Onyx.set(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN, true);
-    NetworkStore.setLastShortAuthToken(authToken);
+    if ('authToken' in proof) {
+        NetworkStore.setLastShortAuthToken(proof.authToken);
+    }
 
+    const {command, signInParams} =
+        'samlCode' in proof
+            ? {command: SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SAML_CODE, signInParams: proof}
+            : {command: SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, signInParams: {...proof, authMethod}};
     const signInPromise = Device.getDeviceInfoWithID().then((deviceInfo) =>
-        // We use makeRequestWithSideEffects here because the caller needs to inspect the response to detect an ACCOUNT_MISMATCH error
-        // eslint-disable-next-line rulesdir/no-api-side-effects-method
-        API.makeRequestWithSideEffects(
-            SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN,
-            {authToken, skipReauthentication: true, authMethod, deviceInfo, currentAuthToken},
-            {optimisticData, failureData, finallyData},
-        ),
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Sign-in credentials must not be persisted for offline replay.
+        API.makeRequestWithSideEffects(command, {...signInParams, skipReauthentication: true, deviceInfo, currentAuthToken}, {optimisticData, failureData, finallyData}),
     );
 
     if (!exitTo) {
@@ -1161,6 +1167,17 @@ function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: stri
     });
 
     return signInPromise;
+}
+
+/** Redeems the token from a sign-in link, including when the existing session has expired. */
+function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
+    return signInWithTemporaryLogin({authToken}, currentAuthToken, isSAML, exitTo, login);
+}
+
+/** Redeems the native SAML callback code using the PKCE verifier kept by the app that started sign-in. */
+function signInWithSAMLCode(samlCode: string, codeVerifier: string, currentAuthToken: string | undefined, exitTo: string | undefined, login: string | undefined) {
+    // eslint-disable-next-line hosted/naming-convention -- Standard PKCE parameter name
+    return signInWithTemporaryLogin({samlCode, code_verifier: codeVerifier}, currentAuthToken, true, exitTo, login);
 }
 
 /**
@@ -1346,16 +1363,7 @@ function signInWithValidateCode(
             params.authToken = storedAuthToken;
         }
 
-        // Applied here since API.write skips optimistic data when the conflict resolver drops the request
-        Onyx.update(optimisticData);
-        API.write(
-            WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK,
-            params,
-            {successData, failureData},
-            {
-                checkAndFixConflictingRequest: (persistedRequests) => resolveSignInWithLinkConflict(persistedRequests, getOngoingRequest(), params),
-            },
-        );
+        writeSingleUseCodeRequest(WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK, params, {optimisticData, successData, failureData});
     });
 }
 
@@ -1505,9 +1513,9 @@ function authenticatePusher(socketID: string, channelName: string, callback?: Ch
     Log.info('[PusherAuthorizer] Attempting to authorize Pusher', false, {channelName});
 
     const params: AuthenticatePusherParams = {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         socket_id: socketID,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         channel_name: channelName,
         shouldRetry: false,
         forceNetworkRequest: true,
@@ -1538,7 +1546,7 @@ function authenticatePusher(socketID: string, channelName: string, callback?: Ch
             } else {
                 return {
                     auth: response.auth,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     shared_secret: response.shared_secret,
                 };
             }
@@ -1635,11 +1643,7 @@ function unlinkLogin(accountID: number, validateCode: string) {
         validateCode,
     };
 
-    API.write(WRITE_COMMANDS.UNLINK_LOGIN, params, {
-        optimisticData,
-        successData,
-        failureData,
-    });
+    writeSingleUseCodeRequest(WRITE_COMMANDS.UNLINK_LOGIN, params, {optimisticData, successData, failureData});
 }
 
 /**
@@ -2217,6 +2221,7 @@ export {
     handleExitToNavigation,
     signInWithValidateCodeAndNavigate,
     initAutoAuthState,
+    signInWithSAMLCode,
     signInWithShortLivedAuthToken,
     setIsAuthenticatingWithShortLivedToken,
     cleanupSession,

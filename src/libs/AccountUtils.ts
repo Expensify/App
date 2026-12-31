@@ -1,7 +1,10 @@
 import CONST from '@src/CONST';
 import type {Account} from '@src/types/onyx';
+import type {DelegateRole} from '@src/types/onyx/Account';
 
 import type {OnyxEntry} from 'react-native-onyx';
+
+const DELEGATE_ROLES = Object.values(CONST.DELEGATE_ROLE);
 
 const isValidateCodeFormSubmitting = (account: OnyxEntry<Account>) =>
     !!account?.isLoading && account.loadingForm === (account.requiresTwoFactorAuth ? CONST.FORMS.VALIDATE_TFA_CODE_FORM : CONST.FORMS.VALIDATE_CODE_FORM);
@@ -11,6 +14,10 @@ function isDelegateOnlySubmitter(account: OnyxEntry<Account>): boolean {
     const delegateRole = account?.delegatedAccess?.delegates?.find((delegate) => delegate.email === delegateEmail)?.role;
 
     return delegateRole === CONST.DELEGATE_ROLE.SUBMITTER;
+}
+
+function getDelegateRole(role: string | undefined): DelegateRole | undefined {
+    return DELEGATE_ROLES.find((delegateRole) => delegateRole === role);
 }
 
 /**
@@ -57,4 +64,4 @@ function hasValidateCodeExtendedAccess(account: OnyxEntry<Account>): boolean {
     return false;
 }
 
-export default {isValidateCodeFormSubmitting, isDelegateOnlySubmitter, shouldShowRequire2FAPage, isForced2FAOnboardingSetup, hasValidateCodeExtendedAccess};
+export default {isValidateCodeFormSubmitting, isDelegateOnlySubmitter, getDelegateRole, shouldShowRequire2FAPage, isForced2FAOnboardingSetup, hasValidateCodeExtendedAccess};

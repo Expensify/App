@@ -6,7 +6,7 @@ import {getTagFilterValue} from '@components/Search/chartGroupByConfig';
 import type {GroupedItem, SearchGroupBy} from '@components/Search/types';
 
 import {isCategoryMissing} from '@libs/CategoryUtils';
-import {sanitizeFilterValue} from '@libs/SearchQueryUtils';
+import {getExcludedViolationsSegment, sanitizeFilterValue} from '@libs/SearchQueryUtils';
 import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -54,7 +54,7 @@ function getExclusionsByGraph(searchFilters: OnyxEntry<SearchFilters>, graphKeys
     return exclusions;
 }
 
-/** Returns the key a ranked item is excluded by: the member's account ID, or the merchant, category or tag. Time buckets and other groups can't be excluded. */
+/** Returns the key a ranked item is excluded by: the member's account ID, or the merchant, category, tag or violation name. Time buckets and other groups can't be excluded. */
 function getExclusionItemKey(item: GroupedItem): string | undefined {
     switch (item.groupedBy) {
         case CONST.SEARCH.GROUP_BY.FROM:
@@ -67,6 +67,8 @@ function getExclusionItemKey(item: GroupedItem): string | undefined {
             return item.category;
         case CONST.SEARCH.GROUP_BY.TAG:
             return item.tag;
+        case CONST.SEARCH.GROUP_BY.VIOLATION:
+            return item.violation;
         default:
             return undefined;
     }
@@ -88,8 +90,15 @@ function getExclusionFilterValue(groupBy: SearchGroupBy, key: string): string {
 
 /** Builds the query fragment that leaves the excluded items out of a Spend query, so View on Spend matches the chart */
 function buildExclusionsFilterQuery(groupBy: SearchGroupBy | undefined, excludedItemKeys: string[]): string {
-    const filterKey = groupBy ? EXCLUSION_FILTER_KEYS[groupBy] : undefined;
-    if (!groupBy || !filterKey || excludedItemKeys.length === 0) {
+    if (!groupBy || excludedItemKeys.length === 0) {
+        return '';
+    }
+    // Excluding a violation name leaves an expense in through its other violations, which a negated filter can't do
+    if (groupBy === CONST.SEARCH.GROUP_BY.VIOLATION) {
+        return getExcludedViolationsSegment(excludedItemKeys);
+    }
+    const filterKey = EXCLUSION_FILTER_KEYS[groupBy];
+    if (!filterKey) {
         return '';
     }
     const values = excludedItemKeys.map((key) => sanitizeFilterValue(getExclusionFilterValue(groupBy, key)));

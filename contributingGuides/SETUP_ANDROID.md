@@ -136,13 +136,12 @@ Our React Native Android app now uses the `Hermes` JS engine which requires your
 ## Release Profiling
 
 ### Enable Source Maps for Android
-Ensure the following is set in your app's `android/app/build.gradle` file.
+Ensure the following is set in your app's `android/app/build.gradle.kts` file.
 
-```jsx
-project.ext.react = [
-    enableHermes: true,
-    hermesFlagsRelease: ["-O", "-output-source-map"], // <-- here, plus whichever flag was required to set this away from default
-]
+```kotlin
+react {
+    hermesFlags = listOf("-O", "-output-source-map") // <-- here, plus whichever flag was required to set this away from default
+}
 ```
 
 ### Recording Traces

@@ -11,6 +11,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useState} from 'react';
 
 import useInitial from './useInitial';
+import useOneTransactionThreadLinkedAction from './useOneTransactionThreadLinkedAction';
 import useOnyx from './useOnyx';
 import useReportIsArchived from './useReportIsArchived';
 
@@ -57,13 +58,17 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
     // latching undefined like a first-render snapshot, so the unread anchor can still resolve after the report loads.
     const firstDefinedLastReadTime = useInitial(report?.lastReadTime);
 
+    // A linked comment of the one-expense report's transaction thread isn't one of this report's actions, so it can't anchor its pages
+    const {linkedAction: oneTransactionThreadLinkedAction, transactionThreadReportID} = useOneTransactionThreadLinkedAction(reportID, treatAsNoPaginationAnchor ? undefined : reportActionID);
+    const isLinkedActionInOneTransactionThread = !!oneTransactionThreadLinkedAction;
+
     const getPaginationAnchorID = () => {
         if (treatAsNoPaginationAnchor) {
             return undefined;
         }
 
         if (reportActionID) {
-            return reportActionID;
+            return isLinkedActionInOneTransactionThread ? undefined : reportActionID;
         }
 
         if (!shouldLinkToOldestUnreadReportAction) {
@@ -79,18 +84,25 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
     };
     const id = getPaginationAnchorID();
 
-    const {
-        data: reportActions,
-        hasNextPage,
-        hasPreviousPage,
-        resourceItem,
-    } = sortedAllReportActions?.length
-        ? getContinuousChain(sortedAllReportActions, reportActionPages ?? [], (reportAction) => reportAction.reportActionID, id)
-        : {data: [], hasNextPage: false, hasPreviousPage: false, resourceItem: undefined};
+    const getChain = (anchorID: string | undefined) =>
+        sortedAllReportActions?.length
+            ? getContinuousChain(sortedAllReportActions, reportActionPages ?? [], (reportAction) => reportAction.reportActionID, anchorID)
+            : {data: [], hasNextPage: false, hasPreviousPage: false, resourceItem: undefined};
+    let chain = getChain(id);
+
+    // The thread's comments are found through the expense's IOU action, so keep that action on the pages shown
+    if (isLinkedActionInOneTransactionThread) {
+        const iouActionID = sortedAllReportActions?.find((reportAction) => reportAction.childReportID === transactionThreadReportID)?.reportActionID;
+        if (iouActionID && !chain.data.some((reportAction) => reportAction.reportActionID === iouActionID)) {
+            chain = getChain(iouActionID);
+        }
+    }
+
+    const {data: reportActions, hasNextPage, hasPreviousPage, resourceItem} = chain;
 
     // When `treatAsNoPaginationAnchor` is set, we intentionally ignore `reportActionID` for pagination
     // (same as `id` above), so we must not surface a "linked" action from that id either.
-    const linkedAction = !treatAsNoPaginationAnchor && reportActionID ? resourceItem?.item : undefined;
+    const linkedAction = !treatAsNoPaginationAnchor && reportActionID && !isLinkedActionInOneTransactionThread ? resourceItem?.item : undefined;
 
     const oldestUnreadReportAction = !treatAsNoPaginationAnchor && shouldLinkToOldestUnreadReportAction && resourceItem && !reportActionID ? resourceItem.item : undefined;
 

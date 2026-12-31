@@ -122,13 +122,16 @@ describe('Single-editor RHP form boundaries', () => {
     });
 
     it('saves a wrapping workspace name as one line without changing other settings', () => {
+        // Given a workspace with an existing name and currency.
         const props = createMock<WithPolicyProps>({policy: {id: '1', name: 'Old name', outputCurrency: 'USD'}});
         render(<WorkspaceNamePage {...props} />);
 
+        // When the user saves a name containing two kinds of line breaks.
         const values = {name: 'Design\r\nTeam\nEast'};
         expect(getForm().validate(values)).toEqual({});
         getForm().onSubmit(values);
 
+        // Then only the saved name changes and the editor retains the original input.
         expect(updateGeneralSettings).toHaveBeenCalledWith(props.policy, 'Design Team East', 'USD', undefined);
         expect(values.name).toBe('Design\r\nTeam\nEast');
         expect(mockInput.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowSingleLine: true, maxAutoGrowHeight: 396}));
@@ -136,29 +139,36 @@ describe('Single-editor RHP form boundaries', () => {
     });
 
     it('renames the existing saved search by ID with a normalized growing input', async () => {
+        // Given a saved search with an existing query.
         mockOnyxValue.mockReturnValue({name: 'Old search', query: 'type:expense'});
         const props = createMock<React.ComponentProps<typeof SavedSearchRenamePage>>({route: {params: {id: 'saved-search-1'}}});
         render(<SavedSearchRenamePage {...props} />);
 
+        // When the user validates and saves a name with a line break.
         const values = {[SEARCH_RENAME_INPUT_IDS.NAME]: 'Travel\r\nExpenses'};
         expect(getForm().validate(values)).toEqual({});
         getForm().onSubmit(values);
         await Promise.resolve();
 
+        // Then the same search gets a single-line name and keeps its query.
         expect(saveSearch).toHaveBeenCalledWith({id: 'saved-search-1', queryJSON: {type: 'expense'}, newName: 'Travel Expenses'});
         expect(values[SEARCH_RENAME_INPUT_IDS.NAME]).toBe('Travel\r\nExpenses');
         expect(mockInput.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowSingleLine: true, maxAutoGrowHeight: 396}));
     });
 
     it('does not render a growing rename input when the saved search is missing', () => {
+        // Given a route to a search that no longer exists.
         const props = createMock<React.ComponentProps<typeof SavedSearchRenamePage>>({route: {params: {id: 'missing'}}});
+        // When the rename page opens.
         render(<SavedSearchRenamePage {...props} />);
 
+        // Then it shows no editor and saves nothing.
         expect(mockAutoGrow).not.toHaveBeenCalled();
         expect(saveSearch).not.toHaveBeenCalled();
     });
 
     it('retains normalized report-field validation and saving when the editor grows', () => {
+        // Given an editable report title with a reference to another field.
         const onSubmit = jest.fn();
         render(
             <EditReportFieldText
@@ -170,15 +180,19 @@ describe('Single-editor RHP form boundaries', () => {
             />,
         );
 
+        // When the reference contains a pasted line break.
         getForm().validate({title: '{field:Client\nName}'});
         getForm().onSubmit({title: '{field:Client\nName}'});
 
+        // Then validation and submission both use the normalized reference.
         expect(hasCircularReferences).toHaveBeenCalledWith('{field:Client Name}', 'Title', undefined);
         expect(onSubmit).toHaveBeenCalledWith({title: '{field:Client Name}'});
         expect(mockInput.mock.calls.at(-1)?.[0]?.maxAutoGrowHeight).toBe(396);
     });
 
     it('keeps a disabled formula field outside the growing editor', () => {
+        // Given a disabled formula field.
+        // When the form renders the existing formula.
         render(
             <EditReportFieldText
                 fieldKey="formula"
@@ -190,11 +204,13 @@ describe('Single-editor RHP form boundaries', () => {
             />,
         );
 
+        // Then the field receives no growing container or height limit.
         expect(mockAutoGrow).not.toHaveBeenCalled();
         expect(mockInput.mock.calls.at(-1)?.[0]?.maxAutoGrowHeight).toBeUndefined();
     });
 
     it('validates the same normalized rule value that is saved', () => {
+        // Given a rule that renames a merchant and assigns a category.
         const onSubmit = jest.fn();
         render(
             <TextBase
@@ -208,15 +224,18 @@ describe('Single-editor RHP form boundaries', () => {
             />,
         );
 
+        // When the merchant name spans two lines.
         const values = {[EXPENSE_RULE_INPUT_IDS.RENAME_MERCHANT]: 'A\r\nB', [EXPENSE_RULE_INPUT_IDS.CATEGORY]: 'Travel'};
         expect(getForm().validate(values)).toEqual({});
         getForm().onSubmit(values);
 
+        // Then the saved name fits one line and the category is unchanged.
         expect(onSubmit).toHaveBeenCalledWith({[EXPENSE_RULE_INPUT_IDS.RENAME_MERCHANT]: 'A B', [EXPENSE_RULE_INPUT_IDS.CATEGORY]: 'Travel'});
         expect(mockInput.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowSingleLine: true, maxAutoGrowHeight: 396}));
     });
 
     it('preserves line breaks in a rule description', () => {
+        // Given a rule with a multiline description.
         const onSubmit = jest.fn();
         render(
             <TextBase
@@ -229,9 +248,11 @@ describe('Single-editor RHP form boundaries', () => {
             />,
         );
 
+        // When the user submits two lines of text.
         const values = {[EXPENSE_RULE_INPUT_IDS.DESCRIPTION]: 'First line\nSecond line'};
         getForm().onSubmit(values);
 
+        // Then the description keeps both lines in the growing editor.
         expect(onSubmit).toHaveBeenCalledWith(values);
         expect(mockInput.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({autoGrowHeight: true, autoGrowSingleLine: false, maxAutoGrowHeight: 396}));
     });

@@ -56,6 +56,7 @@ import {useEffect} from 'react';
 import {Animated, ScrollView, View} from 'react-native';
 
 import MoneyRequestReportActionsList from './MoneyRequestReportActionsList';
+import OneTransactionThreadCommentRedirectHandler from './OneTransactionThreadCommentRedirectHandler';
 
 type MoneyRequestReportViewProps = {
     report: OnyxEntry<OnyxTypes.Report>;
@@ -241,6 +242,11 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
 
     return (
         <View style={styles.flex1}>
+            <OneTransactionThreadCommentRedirectHandler
+                isReportShownAsTable={shouldDisplayMoneyRequestActionsList}
+                hasOneExpense={visibleTransactions.length === 1}
+                hasPendingAddedExpense={visibleTransactions.some((transaction) => transaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD)}
+            />
             {/* Outermost, so its wrapper is a sibling of the list's and the sliding header can stack above the list. */}
             <CollapsibleReportHeader>
                 <OfflineWithFeedback

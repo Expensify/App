@@ -21,7 +21,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import type {MeasurableFont} from './measureTextWidth/types';
 
-import {getCompanyCardDescription} from './CardUtils';
+import {formatSearchFeedLabel, getCompanyCardDescription} from './CardUtils';
 import {getCategoryGLCode, getDecodedLeafCategoryName, isCategoryMissing} from './CategoryUtils';
 import getBase62ReportID from './getBase62ReportID';
 import measureMicroStrongTextWidth from './measureTextWidth/measureMicroStrongTextWidth';
@@ -132,10 +132,12 @@ const DYNAMICALLY_SIZED_SEARCH_COLUMNS = new Set<SearchColumnType>([
     CONST.SEARCH.TABLE_COLUMNS.TAX_RATE,
     CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE,
     CONST.SEARCH.TABLE_COLUMNS.CARD,
+    CONST.SEARCH.TABLE_COLUMNS.FEED,
     CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE,
     CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME,
     CONST.SEARCH.TABLE_COLUMNS.TRAVELER,
+    CONST.SEARCH.TABLE_COLUMNS.APPROVER,
 ]);
 
 /**
@@ -179,10 +181,12 @@ const SEARCH_COLUMN_HEADER_TRANSLATION_KEYS: Partial<Record<SearchColumnType, Tr
     [CONST.SEARCH.TABLE_COLUMNS.TAX_RATE]: 'iou.taxRate',
     [CONST.SEARCH.TABLE_COLUMNS.EXCHANGE_RATE]: 'common.exchangeRate',
     [CONST.SEARCH.TABLE_COLUMNS.CARD]: 'common.card',
+    [CONST.SEARCH.TABLE_COLUMNS.FEED]: CONST.SEARCH.FEED_COLUMN_TRANSLATION_KEY,
     [CONST.SEARCH.TABLE_COLUMNS.CATEGORY_GL_CODE]: 'common.categoryGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE]: 'common.tagGLCode',
     [CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME]: 'search.trip.tripName',
     [CONST.SEARCH.TABLE_COLUMNS.TRAVELER]: 'search.trip.traveler',
+    [CONST.SEARCH.TABLE_COLUMNS.APPROVER]: 'common.approver',
 };
 
 /**
@@ -211,6 +215,7 @@ function getSearchColumnExtraWidth(column: SearchColumnType): number {
         case CONST.SEARCH.TABLE_COLUMNS.PAID_BY:
         case CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME:
         case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVER:
             return editableCellWidth + USER_INFO_CELL_AVATAR_WIDTH;
         case CONST.SEARCH.TABLE_COLUMNS.STATUS:
             return editableCellWidth + variables.statusBadgeChromeWidth;
@@ -286,6 +291,8 @@ function getTransactionColumnContentToMeasure(
             return [{text: getTagGLCode(context.policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getTransactionPolicyID(item, context.fallbackPolicyID)}`], item.tag)}];
         case CONST.SEARCH.TABLE_COLUMNS.CARD:
             return [{text: getCompanyCardDescription(translate, item.cardName, item.cardID, context.nonPersonalAndWorkspaceCards, item.feedCountry)}];
+        case CONST.SEARCH.TABLE_COLUMNS.FEED:
+            return [{text: formatSearchFeedLabel(translate, item.feedLabel, item.feedName)}];
         default:
             return [];
     }
@@ -341,6 +348,8 @@ function getTripColumnContentToMeasure(column: SearchColumnType, item: TripListI
             return [{text: item.tripName}];
         case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
             return [{text: item.formattedTraveler}];
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVER:
+            return [{text: item.formattedApprover}];
         default:
             return [];
     }

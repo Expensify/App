@@ -8,22 +8,26 @@ on:
       - 'server/**'
       - 'src/**'
       - 'tests/tooling/**'
+      # tests/tooling covers the web build's route lists
+      - 'config/rsbuild/**'
+      # tests/tooling checks that every perf shard gets the same Jest config
+      - 'jest.config.js'
       - '.claude/skills/**'
       - 'tests/utils/**'
-      - '.github/actions/javascript/**'
+      - '.github/actions/**'
       - '.github/libs/**'
       - '.github/scripts/**'
       - 'scripts/**'
+      # tests/tooling covers the custom loaders of the native bundle.
+      - 'config/repack/**'
       # tests/tooling reads the committed animations to check that they are readable and already fixed.
       - 'assets/animations/**'
       - 'bunfig.toml'
       - '.bun-version'
       - 'package.json'
       - 'package-lock.json'
-      - '.github/workflows/bunTests.yml'
-      # tests/tooling asserts the Jest transform cache key stays in sync across these two workflows.
-      - '.github/workflows/reassurePerformanceTests.yml'
-      - '.github/workflows/seedJestPerfCache.yml'
+      # tests/tooling checks the git fetches in every workflow, action and script.
+      - '.github/workflows/**'
 
 concurrency:
   group: ${{ github.ref == 'refs/heads/main' && format('{0}-{1}', github.ref, github.sha) || github.ref }}-bun-tests

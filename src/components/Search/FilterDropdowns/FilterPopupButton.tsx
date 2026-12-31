@@ -10,8 +10,9 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
+import useWindowHeightWhileTyping from '@hooks/useWindowHeightWhileTyping';
 
-import getModalKeyboardPadding from '@libs/getModalKeyboardPadding';
+import getModalBottomInset from '@libs/getModalBottomInset';
 import isTablet from '@libs/isTablet';
 
 import CONST from '@src/CONST';
@@ -25,9 +26,10 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import {useIsFocused} from '@react-navigation/core';
 import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
 import React, {useRef, useState} from 'react';
-import {Dimensions, View} from 'react-native';
-import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
-import Animated, {useAnimatedStyle} from 'react-native-reanimated';
+// The native driver moves the sheet without a layout commit on each keyboard update.
+// eslint-disable-next-line no-restricted-imports
+import {Animated, Dimensions, View} from 'react-native';
+import {useKeyboardAnimation} from 'react-native-keyboard-controller';
 
 type PopoverComponentProps = {
     isExpanded: boolean;
@@ -53,6 +55,9 @@ type FilterPopupButtonProps = {
 
     /** Called once the popover has finished opening */
     onModalShow?: () => void;
+
+    /** Restores focus to the button after the popover closes. */
+    shouldReturnFocus?: boolean;
 };
 
 const ANCHOR_ORIGIN = {
@@ -68,6 +73,7 @@ function FilterPopupButton({
     renderButton,
     onLandscapePress,
     onModalShow,
+    shouldReturnFocus,
 }: FilterPopupButtonProps) {
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to distinguish RHP and narrow layout
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -81,28 +87,35 @@ function FilterPopupButton({
         addOfflineIndicatorBottomSafeAreaPadding: false,
     });
     const StyleUtils = useStyleUtils();
-    const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom} = useSafeAreaPaddings(true);
-    // The modal's avoidKeyboard pads from a modal-local frame and falls short when the modal window is inset, so on phones the sheet pads itself and drops the landscape height cap that would clip it.
-    const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
-    const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
-    const {windowHeight} = useWindowDimensions();
+    const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom, safeAreaPaddingBottomStyle} = useSafeAreaPaddings(true);
+
+    // The modal's avoidKeyboard falls short for inset windows. Lift the phone sheet on the native driver so layout commits cannot delay its keyboard updates.
+    const shouldTranslateForKeyboard = isSmallScreenWidth && !isTablet();
+
+    // The controller's height type still uses the generic AnimatedMultiplication removed in React Native 0.88.
+    const keyboardAnimation: {height: ReturnType<typeof Animated.multiply>} = useKeyboardAnimation();
+    const {height: keyboardOffset} = keyboardAnimation;
+    const {windowHeight: currentWindowHeight} = useWindowDimensions();
+    const windowHeight = useWindowHeightWhileTyping(currentWindowHeight);
     const viewportOffsetTop = useViewportOffsetTop();
     const modalWindowHeight = Dimensions.get('window').height;
-    const keyboardRoomStyle = useAnimatedStyle(() => ({
-        paddingBottom: getModalKeyboardPadding({
-            keyboardHeight: -keyboardOffset.get(),
-            frameHeight: windowHeight,
-            windowHeight: modalWindowHeight,
-            safeAreaPaddingTop,
-            safeAreaPaddingBottom,
-        }),
-    }));
+    const modalBottomInset = getModalBottomInset({frameHeight: windowHeight, windowHeight: modalWindowHeight, safeAreaPaddingTop, safeAreaPaddingBottom});
+    const keyboardTranslationStyle = {
+        transform: [
+            {
+                translateY: Animated.add(keyboardOffset, safeAreaPaddingBottom + modalBottomInset).interpolate({
+                    inputRange: [-1, 0],
+                    outputRange: [-1, 0],
+                    extrapolateLeft: 'extend',
+                    extrapolateRight: 'clamp',
+                }),
+            },
+        ],
+    };
     const triggerRef = useRef<ComponentRef<typeof View> | null>(null);
     const anchorRef = useRef<ComponentRef<typeof View> | null>(null);
     const [isOverlayVisible, setIsOverlayVisible] = useState(false);
-    // Defer mounting the (potentially heavy) popover content until the dropdown is first opened, then keep it
-    // mounted so the close animation and reopening stay instant. The content is otherwise mounted eagerly on
-    // screen focus even while hidden, which runs each filter selector's expensive option-building on page load.
+    // Even a closed popover mounts a modal, so it is mounted on the first opening. It then stays mounted for its closing animation.
     const [hasEverExpanded, setHasEverExpanded] = useState(false);
     const [customPopoverWidth, setCustomPopoverWidth] = useState<number | undefined>(undefined);
     const {calculatePopoverPosition} = usePopoverPosition();
@@ -112,7 +125,7 @@ function FilterPopupButton({
         vertical: 0,
     });
 
-    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.MODAL, {selector: willAlertModalBecomeVisibleSelector});
+    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: willAlertModalBecomeVisibleSelector});
 
     const popoverAnchorAlignment = popoverAnchorAlignmentProp ?? ANCHOR_ORIGIN;
 
@@ -154,15 +167,13 @@ function FilterPopupButton({
             ref={anchorRef}
             style={wrapperStyle}
         >
-            {/* Dropdown Trigger */}
             {renderButton({ref: triggerRef, onPress: isInLandscapeMode && onLandscapePress ? onLandscapePress : calculatePopoverPositionAndToggleOverlay, isExpanded: isOverlayVisible})}
-            {/* Dropdown overlay. Gated on hasEverExpanded so the (potentially heavy) content subtree isn't mounted
-                until the dropdown is first opened — PopoverWithMeasuredContentBase mounts children even while hidden. */}
             {isFocused && hasEverExpanded && (
                 <PopoverWithMeasuredContent
                     anchorRef={triggerRef}
-                    avoidKeyboard={!shouldPadForKeyboard}
-                    shouldLimitHeightIfBottomDockedInLandscapeMode={!shouldPadForKeyboard}
+                    avoidKeyboard={!shouldTranslateForKeyboard}
+                    shouldLimitHeightIfBottomDockedInLandscapeMode={!shouldTranslateForKeyboard}
+                    containerAnimatedStyle={shouldTranslateForKeyboard ? keyboardTranslationStyle : undefined}
                     isVisible={isOverlayVisible}
                     onClose={toggleOverlay}
                     onModalShow={onModalShow}
@@ -170,6 +181,7 @@ function FilterPopupButton({
                     anchorAlignment={popoverAnchorAlignment}
                     restoreFocusType={CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE}
                     shouldEnableNewFocusManagement
+                    shouldReturnFocus={shouldReturnFocus}
                     shouldMeasureAnchorPositionFromTop={false}
                     outerStyle={{...StyleUtils.getOuterModalStyle(windowHeight, viewportOffsetTop), ...containerStyles}}
                     // This must be false because we dont want the modal to close if we open the RHP for selections
@@ -180,12 +192,11 @@ function FilterPopupButton({
                         width: actualPopoverWidth,
                         height: CONST.POPOVER_DROPDOWN_MIN_HEIGHT,
                     }}
-                    shouldSkipRemeasurement
                     shouldDisplayBelowModals
                     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
                     enableEdgeToEdgeBottomSafeAreaPadding
                 >
-                    <Animated.View style={[containerStyles, styles.flexShrink1, shouldPadForKeyboard ? keyboardRoomStyle : bottomSafeAreaPaddingStyle]}>{popoverContent}</Animated.View>
+                    <View style={[containerStyles, styles.flexShrink1, shouldTranslateForKeyboard ? safeAreaPaddingBottomStyle : bottomSafeAreaPaddingStyle]}>{popoverContent}</View>
                 </PopoverWithMeasuredContent>
             )}
         </View>

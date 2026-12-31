@@ -39,7 +39,7 @@ jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
     },
 }));
 
-jest.mock('@components/LocaleContextProvider', () => {
+jest.mock('@components/LocaleContext', () => {
     const React2 = jest.requireActual<ReactFactoryApi>('react');
 
     const defaultContextValue = {
@@ -60,8 +60,8 @@ jest.mock('@components/LocaleContextProvider', () => {
     const LocaleContext = React2.createContext(defaultContextValue);
 
     return {
-        LocaleContext,
-        LocaleContextProvider: ({children}: {children: React.ReactNode}) => React2.createElement(LocaleContext.Provider, {value: defaultContextValue}, children),
+        __esModule: true,
+        default: LocaleContext,
     };
 });
 
@@ -245,6 +245,35 @@ describe('IOURequestStepDistanceManual - discard guard', () => {
         // Typing the hydrated value back reads as clean, which only holds if the baseline hydrated too.
         fireEvent.changeText(distanceInput(), `${COMMITTED_DISTANCE}`);
         await waitForBatchedUpdatesWithAct();
+        expect(mockGetHasUnsavedChanges?.()).toBe(false);
+    });
+
+    it('restores the committed distance and stays clean when the selected tab changes', async () => {
+        // Given an edit screen showing the committed distance, with a different value typed into the field
+        await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, createTestReport());
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, createDistanceTransaction());
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SELECTED_TAB}${CONST.TAB.DISTANCE_REQUEST_TYPE}`, CONST.TAB_REQUEST.DISTANCE_MANUAL);
+            await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
+        });
+
+        renderEditMode();
+        await waitForBatchedUpdatesWithAct();
+
+        fireEvent.changeText(distanceInput(), '200');
+        await waitForBatchedUpdatesWithAct();
+        expect(mockGetHasUnsavedChanges?.()).toBe(true);
+
+        // When the selected tab changes while the committed distance stays the same
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SELECTED_TAB}${CONST.TAB.DISTANCE_REQUEST_TYPE}`, CONST.TAB_REQUEST.DISTANCE_MAP);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the imperative sync pushes the committed distance back into the field, and the render-time reset
+        // re-seeds the mirror with it, so the screen does not read as dirty
+        expect(distanceInput().props.value).toBe(`${COMMITTED_DISTANCE}`);
         expect(mockGetHasUnsavedChanges?.()).toBe(false);
     });
 });

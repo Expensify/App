@@ -44,7 +44,7 @@ type RejectReasonFormViewProps = {
 function RejectReasonFormView({backTo, validate, onSubmit, enabledWhenOffline = true, title, description, label}: RejectReasonFormViewProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
     const pageTitle = title ?? translate('iou.reject.reasonPageTitle');
     const reasonLabel = label ?? translate('iou.reject.rejectReason');
 

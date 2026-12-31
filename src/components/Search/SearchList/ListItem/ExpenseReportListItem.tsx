@@ -40,9 +40,8 @@ import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
 import {isInvoiceReport, isOpenExpenseReport, isProcessingReport, isReportPendingDelete, shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {hasVisibleViolations, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
-import {getAttendees, isViolationDismissed, shouldShowViolation, showHeldExpensesBlockModal, showPendingCardTransactionsBlockModal} from '@libs/TransactionUtils';
-
-import variables from '@styles/variables';
+import {getAttendees, isViolationDismissed, shouldShowViolation} from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -185,11 +184,11 @@ function ExpenseReportListItemInner({
         enabled: !!searchData,
     });
 
-    const isDisabledCheckbox = reportItem.isDisabled ?? reportItem.isDisabledCheckbox;
-
     // Prefer live Onyx data over stale search snapshot for pending delete check.
     const reportForPendingDeleteCheck = parentReport ?? reportItem;
     const isPendingDelete = isReportPendingDelete(reportForPendingDeleteCheck);
+
+    const isDisabledCheckbox = isPendingDelete || (reportItem.isDisabled ?? reportItem.isDisabledCheckbox);
 
     // Prefer live Onyx policy data over snapshot to ensure fresh policy settings
     // like isAttendeeTrackingEnabled is not missing
@@ -235,7 +234,7 @@ function ExpenseReportListItemInner({
     const beginSearchActionPress = useSearchActionPress();
     const snapshotTransactions = currentSearchTransactionsByReportID.get(reportItem.reportID) ?? reportItem.transactions ?? [];
     const {
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violations: approvalViolations,
         liveTransactions: liveReportTransactions,
         liveViolations: liveViolationsForSnapshotTransactions,
@@ -265,15 +264,14 @@ function ExpenseReportListItemInner({
     const confirmApproveReportViolations = useConfirmApproveReportViolations({
         report: reportForViolations,
         policy: policyForViolations,
-        transactions: approvalTransactions,
+        transactions: mergedReportTransactions,
         violationsCollection: approvalViolations,
     });
     // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
     const [autoReportedRejectedExpenseViolations] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: autoReportedRejectedExpenseViolationsSelector});
-    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateEmail, delegateAccountID} =
-        useReportPaymentContext({
-            chatReportPolicyID: chatReport?.policyID,
-        });
+    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateAccountID} = useReportPaymentContext({
+        chatReportPolicyID: chatReport?.policyID,
+    });
 
     const handleOnButtonPress = async () => {
         const pressTimeInputs = await beginSearchActionPress(liveReportItem.action);
@@ -304,8 +302,8 @@ function ExpenseReportListItemInner({
             confirmApproveReportViolations,
             ownerBillingGracePeriodEnd,
             openReportSubmitToPopover,
-            onPendingCardTransactionsBlock: () => showPendingCardTransactionsBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
-            onAllHeldExpensesBlock: () => showHeldExpensesBlockModal(showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason, reportTransactions) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, reportTransactions),
+            mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,
             activePolicy,
@@ -313,7 +311,6 @@ function ExpenseReportListItemInner({
             chatReportPolicy,
             searchData,
             chatReportActions,
-            delegateEmail,
             delegateAccountID,
             isTrackIntentUser,
             // Pass the row-scoped, live violations (keyed by this report's snapshot transactions) instead of the
@@ -340,11 +337,8 @@ function ExpenseReportListItemInner({
         isSelected && styles.activeComponentBG,
         styles.mh0,
         isPendingDelete && styles.cursorDisabled,
-        isLargeScreenWidth
-            ? StyleUtils.getSearchTableRowPressableStyle(!!isLastItem, isSelected, {
-                  vertical: variables.tableRowPaddingVertical,
-              })
-            : styles.noBorderRadius,
+        // On wide screens the row's content takes the row's full height instead of vertical padding, so the checkbox can too
+        isLargeScreenWidth ? StyleUtils.getSearchTableRowPressableStyle(!!isLastItem, isSelected, {vertical: 0}) : styles.noBorderRadius,
         !isLargeScreenWidth && isFirstItem && [styles.tableTopRadius, styles.overflowHidden],
         !isLargeScreenWidth && isLastItem && [styles.tableBottomRadius, styles.overflowHidden],
     ];
@@ -391,7 +385,7 @@ function ExpenseReportListItemInner({
     if (descriptionMessages.length > 0) {
         getDescription = (
             <View
-                style={[styles.flexRow, styles.alignItemsCenter, styles.mt2, styles.userSelectNone]}
+                style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? styles.tableRowMessagePadding : styles.mt2, styles.userSelectNone]}
                 dataSet={{
                     [CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true,
                 }}
@@ -441,6 +435,7 @@ function ExpenseReportListItemInner({
             onFocus={onFocus}
             onLongPressRow={onLongPressRow}
             shouldSyncFocus={shouldSyncFocus}
+            shouldHandBackFocusOnRecycle
             hoverStyle={isSelected && styles.activeComponentBG}
             pressableWrapperStyle={[
                 pageGutterMargin,
@@ -455,7 +450,7 @@ function ExpenseReportListItemInner({
             isDisabled={isPendingDelete}
             shouldDisableHoverStyle={isPendingDelete}
         >
-            <View style={[styles.flex1, styles.userSelectNone]}>
+            <View style={[styles.flex1, styles.userSelectNone, isLargeScreenWidth && styles.alignSelfStretch]}>
                 {!isLargeScreenWidth && (
                     <UserInfoAndActionButtonRow
                         item={liveReportItem}
@@ -467,23 +462,25 @@ function ExpenseReportListItemInner({
                     />
                 )}
                 <AvatarTooltipsProvider isEnabled={showTooltip}>
-                    <ExpenseReportListItemRow
-                        item={liveReportItem}
-                        columns={columns}
-                        reportActions={reportActions}
-                        // Queued actions cannot complete offline, so hide their spinner but keep the Onyx flag for Search row retention.
-                        // Preserve the existing loading fallback when no action loading state is available.
-                        isActionLoading={isActionLoading == null ? isLoading : !isOffline && isActionLoading}
-                        canSelectMultiple={canSelectMultiple}
-                        onCheckboxPress={handleSelectionButtonPress}
-                        onButtonPress={handleOnButtonPress}
-                        chatReport={chatReport}
-                        isSelectAllChecked={isSelected}
-                        isIndeterminate={isIndeterminate}
-                        isDisabledCheckbox={isDisabledCheckbox}
-                        shouldDisableActionPointerEvents={shouldDisableSearchSubmitPress}
-                        shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
-                    />
+                    <View style={isLargeScreenWidth && [styles.flexGrow1, !!getDescription && styles.tableRowContentHeightAboveMessage]}>
+                        <ExpenseReportListItemRow
+                            item={liveReportItem}
+                            columns={columns}
+                            reportActions={reportActions}
+                            // Queued actions cannot complete offline, so hide their spinner but keep the Onyx flag for Search row retention.
+                            // Preserve the existing loading fallback when no action loading state is available.
+                            isActionLoading={isActionLoading == null ? isLoading : !isOffline && isActionLoading}
+                            canSelectMultiple={canSelectMultiple}
+                            onCheckboxPress={handleSelectionButtonPress}
+                            onButtonPress={handleOnButtonPress}
+                            chatReport={chatReport}
+                            isSelectAllChecked={isSelected}
+                            isIndeterminate={isIndeterminate}
+                            isDisabledCheckbox={isDisabledCheckbox}
+                            shouldDisableActionPointerEvents={shouldDisableSearchSubmitPress}
+                            shouldShowMarkAsDoneCopy={shouldShowMarkAsDoneCopy}
+                        />
+                    </View>
                 </AvatarTooltipsProvider>
                 {getDescription}
             </View>

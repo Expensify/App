@@ -70,7 +70,7 @@ const {
     shouldSkipAutoFocusDueToExistingFocus: () => boolean;
     setupNavigationFocusReturn: () => void;
     teardownNavigationFocusReturn: () => void;
-}>('../../src/libs/NavigationFocusReturn/index.ts');
+}>('../../src/libs/NavigationFocusReturn/index.web.ts');
 const {diffNavigationState, collectRouteKeys} = require<{
     diffNavigationState: (prev: unknown, next: unknown) => {action: {type: string; captureKey?: string; restoreKey?: string}; removedKeys: string[]};
     collectRouteKeys: (state: unknown) => Set<string>;
@@ -79,10 +79,10 @@ const {default: compoundParamsKey} = require<{default: (routeKey: string, params
 const {setActivePopoverLauncher, markActivePopoverLauncherDeactivated} = require<{
     setActivePopoverLauncher: (element: HTMLElement) => void;
     markActivePopoverLauncherDeactivated: (element?: HTMLElement) => void;
-}>('../../src/libs/LauncherStack.ts');
+}>('../../src/libs/LauncherStack.web.ts');
 const {default: hasFocusableAttributes} = require<{
     default: (el: Element) => boolean;
-}>('../../src/libs/focusGuards.ts');
+}>('../../src/libs/focusGuards.web.ts');
 
 function simulateTab() {
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));
@@ -2721,7 +2721,7 @@ describe('compoundParamsKey', () => {
 
     it('should preserve array structure (not collapse to object keys)', () => {
         // An object with numeric keys should NOT match the equivalent array — they're different param shapes.
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         const asObject = {ids: {'0': 'a', '1': 'b'}};
         expect(compoundParamsKey('search-x', {ids: ['a', 'b']})).not.toBe(compoundParamsKey('search-x', asObject));
     });

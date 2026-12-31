@@ -131,12 +131,7 @@ function WorkspaceDuplicateForm({policyID}: WorkspaceDuplicateFormProps) {
                     style={[styles.flexGrow1, styles.ph5]}
                     scrollContextEnabled
                     validate={(values) => validate(normalizeNameValues(values))}
-                    onSubmit={(val) =>
-                        onSubmit({
-                            name: StringUtils.lineBreaksToSpaces(val[INPUT_IDS.NAME]),
-                            avatarFile,
-                        })
-                    }
+                    onSubmit={(values) => onSubmit({...normalizeNameValues(values), avatarFile})}
                     enabledWhenOffline
                     addBottomSafeAreaPadding
                 >

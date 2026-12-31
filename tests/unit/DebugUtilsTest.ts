@@ -220,6 +220,25 @@ describe('DebugUtils', () => {
         });
     });
 
+    describe('getFieldValueFromRouteParams', () => {
+        it.each([
+            ['a single value', {currency: 'USD'}, 'USD'],
+            ['an empty value, which clears the field', {currency: ''}, ''],
+            ['the first value when the URL repeats the name', {currency: ['USD', 'EUR']}, 'USD'],
+            ['an empty first value when the URL repeats the name', {currency: ['', 'USD']}, ''],
+            ['undefined when a repeated name starts with a bare key (?currency&currency=USD)', {currency: [null, 'USD']}, undefined],
+            ['undefined when the param is missing', {}, undefined],
+            ['undefined when the route has no params', undefined, undefined],
+        ])('returns %s', (_description, routeParams, expected) => {
+            // Given the params of a Debug page route, which hold an array when the URL repeats a name
+            // When the selector reads its field from them
+            const fieldValue = DebugUtils.getFieldValueFromRouteParams(routeParams, 'currency');
+
+            // Then it gets one text value, so the form never receives an array
+            expect(fieldValue).toBe(expected);
+        });
+    });
+
     describe('validateNumber', () => {
         it('does not throw SyntaxError when value is "undefined"', () => {
             expect(() => {
@@ -952,6 +971,7 @@ describe('DebugUtils', () => {
         });
         it('returns null when report is not defined', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: undefined,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -968,6 +988,7 @@ describe('DebugUtils', () => {
         it('returns correct reason when report has a valid draft comment', async () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}1`, 'Hello world!');
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -983,6 +1004,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has GBR', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     lastMentionedTime: '2024-08-10 18:70:44.171',
@@ -1002,6 +1024,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report is pinned', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     isPinned: true,
@@ -1020,6 +1043,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has add workspace room errors', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     errorFields: {
@@ -1045,10 +1069,11 @@ describe('DebugUtils', () => {
                 accountID: 1234,
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 1234,
                 report: {
                     ...baseReport,
                     participants: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         1234: {
                             notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS,
                         },
@@ -1077,6 +1102,7 @@ describe('DebugUtils', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${baseReport.reportID}`, reportNameValuePairs);
             const {result: isReportArchived} = renderHook(() => useReportIsArchived(baseReport?.reportID));
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                 },
@@ -1095,6 +1121,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report is self DM', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: {
                     ...baseReport,
                     chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
@@ -1113,6 +1140,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report is temporarily focused', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 doesReportHaveViolations: false,
@@ -1144,7 +1172,7 @@ describe('DebugUtils', () => {
             };
             const MOCK_REPORT_ACTIONS: ReportActionsCollectionDataSet = {
                 [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1` as const]: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     '1': {
                         reportActionID: '1',
                         actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
@@ -1176,6 +1204,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 12345,
                 report: MOCK_TRANSACTION_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1209,7 +1238,7 @@ describe('DebugUtils', () => {
             };
             const MOCK_REPORT_ACTIONS: ReportActionsCollectionDataSet = {
                 [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}2` as const]: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     '1': {
                         reportActionID: '1',
                         actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
@@ -1240,6 +1269,7 @@ describe('DebugUtils', () => {
                 },
             });
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: 12345,
                 report: MOCK_EXPENSE_REPORT,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1256,6 +1286,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has errors', () => {
             const reason = DebugUtils.getReasonForShowingRowInLHN({
+                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
                 report: baseReport,
                 chatReport: chatReportR14932,
                 hasRBR: true,
@@ -1310,7 +1341,7 @@ describe('DebugUtils', () => {
         });
         it('returns correct reason when report has a join request', async () => {
             const MOCK_REPORT_ACTIONS = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '0': createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST>>({
                     reportActionID: '0',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
@@ -1396,13 +1427,13 @@ describe('DebugUtils', () => {
         });
         it('returns the report action which is a join request', async () => {
             const MOCK_REPORT_ACTIONS = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '0': createMock<ReportAction<'CREATED'>>({
                     reportActionID: '0',
                     actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
                     created: '2024-08-08 18:70:44.171',
                 }),
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1': createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST>>({
                     reportActionID: '1',
                     actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_JOIN_REQUEST,
@@ -1445,7 +1476,7 @@ describe('DebugUtils', () => {
                 },
             };
             const MOCK_REPORT_ACTIONS: ReportActions = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '0': {
                     reportActionID: '0',
                     actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
@@ -1457,7 +1488,7 @@ describe('DebugUtils', () => {
                         },
                     ],
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1': {
                     reportActionID: '1',
                     actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
@@ -1565,7 +1596,7 @@ describe('DebugUtils', () => {
                 };
                 const MOCK_REPORT_ACTIONS: ReportActionsCollectionDataSet = {
                     [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}2` as const]: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '1': {
                             reportActionID: '1',
                             actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
@@ -1634,13 +1665,13 @@ describe('DebugUtils', () => {
                         ownerAccountID: RORY_ACCOUNT_ID,
                     };
                     const MOCK_CHAT_REPORT_ACTIONS: ReportActions = {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '0': createMock<ReportAction<'CREATED'>>({
                             actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
                             reportActionID: '0',
                             created: '2024-08-08 18:20:44.171',
                         }),
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '1': createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({
                             actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
                             reportActionID: '3',
@@ -1651,7 +1682,7 @@ describe('DebugUtils', () => {
                         }),
                     };
                     const MOCK_IOU_REPORT_ACTIONS = {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '1': createMock<ReportAction<'IOU'>>({
                             actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                             reportActionID: '1',
@@ -1710,13 +1741,13 @@ describe('DebugUtils', () => {
                         ownerAccountID: 1,
                     };
                     const MOCK_REPORT_ACTIONS: ReportActions = {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '0': createMock<ReportAction<'CREATED'>>({
                             actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
                             reportActionID: '0',
                             created: '2024-08-08 18:20:44.171',
                         }),
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '1': createMock<ReportAction<'IOU'>>({
                             actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                             reportActionID: '1',
@@ -1725,7 +1756,7 @@ describe('DebugUtils', () => {
                             },
                             actorAccountID: 1,
                         }),
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '2': createMock<ReportAction<'IOU'>>({
                             actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                             reportActionID: '2',
@@ -1734,7 +1765,7 @@ describe('DebugUtils', () => {
                             },
                             actorAccountID: 1,
                         }),
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         '3': createMock<ReportAction<'IOU'>>({
                             actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                             reportActionID: '3',
@@ -1784,7 +1815,7 @@ describe('DebugUtils', () => {
             });
             it('returns report action that contains errors', () => {
                 const MOCK_REPORT_ACTIONS: ReportActions = {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     '0': {
                         reportActionID: '0',
                         actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
@@ -1796,7 +1827,7 @@ describe('DebugUtils', () => {
                             },
                         ],
                     },
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     '1': {
                         reportActionID: '1',
                         actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
@@ -1811,7 +1842,7 @@ describe('DebugUtils', () => {
                             randomError: 'Random error',
                         },
                     },
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     '2': {
                         reportActionID: '2',
                         actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
@@ -1998,7 +2029,7 @@ describe('DebugUtils', () => {
                 const liveTransactionID = 'tx-debug-live';
                 const deletedTransactionID = 'tx-debug-deleted';
                 const OFFLINE_REPORT_ACTIONS: OnyxEntry<ReportActions> = {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     '1': createMock<ReportAction>({
                         reportActionID: '1',
                         actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
@@ -2012,7 +2043,7 @@ describe('DebugUtils', () => {
                             currency: CONST.CURRENCY.USD,
                         },
                     }),
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     '2': createMock<ReportAction>({
                         reportActionID: '2',
                         actionName: CONST.REPORT.ACTIONS.TYPE.IOU,

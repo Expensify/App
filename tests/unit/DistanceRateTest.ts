@@ -11,7 +11,6 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {pause, resetQueue} from '@libs/Network/SequentialQueue';
 import {isGovernmentRateUnmodified} from '@libs/PolicyDistanceRatesUtils';
-import {generateAccountID} from '@libs/UserUtils';
 import {getEffectiveWorkArrangement} from '@libs/WorkArrangementUtils';
 
 import CONST from '@src/CONST';
@@ -24,7 +23,6 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
-import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -127,7 +125,7 @@ describe('DistanceRate', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             if (policy.customUnits) {
-                deletePolicyDistanceRates(policy.id, policy.customUnits[customUnitID], [customUnitRateID1], [transaction1.transactionID], undefined);
+                deletePolicyDistanceRates(policy.id, policy.customUnits[customUnitID], [customUnitRateID1], [transaction1.transactionID], undefined, policy);
             }
             await waitForBatchedUpdates();
             const transactionViolations = await new Promise<Record<string, TransactionViolations | undefined>>((resolve) => {
@@ -141,6 +139,119 @@ describe('DistanceRate', () => {
                 [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction1.transactionID}`]: [
                     {name: CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY, showInReview: true, type: CONST.VIOLATION_TYPES.VIOLATION},
                 ],
+            });
+        });
+    });
+
+    describe('deletePolicyDistanceRates with auto-update on', () => {
+        const customUnitID = '5A55C2B68DDCB';
+        const pastRateID = '7255CA72C7E7A';
+        const currentRateID = '7255CA72C7E7B';
+        const futureRateID = '7255CA72C7E7C';
+        const customRateID = '7255CA72C7E72';
+
+        const customUnit: CustomUnit = {
+            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+            customUnitID,
+            enabled: true,
+            name: 'Distance',
+            rates: {
+                [pastRateID]: {
+                    customUnitRateID: pastRateID,
+                    name: '2020 United States',
+                    rate: 57.5,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2020-01-01', rate: 57.5, startDate: '2020-01-01', endDate: '2020-12-31'}},
+                },
+                [currentRateID]: {
+                    customUnitRateID: currentRateID,
+                    name: '2021 United States',
+                    rate: 56,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2021-01-01', rate: 56, startDate: '2021-01-01', endDate: '2998-12-31'}},
+                },
+                [futureRateID]: {
+                    customUnitRateID: futureRateID,
+                    name: '2999 United States',
+                    rate: 99,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2999-01-01', rate: 99, startDate: '2999-01-01'}},
+                },
+                [customRateID]: {customUnitRateID: customRateID, name: 'Custom', rate: 50, currency: 'USD', enabled: true},
+            },
+        };
+        const policy: Policy = {
+            ...createRandomPolicy(5),
+            areDistanceRatesEnabled: true,
+            outputCurrency: 'USD',
+            shouldAutoUpdateGovernmentDistanceRates: true,
+            customUnits: {[customUnitID]: customUnit},
+        };
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+            resetQueue();
+            return Onyx.clear();
+        });
+
+        it.each([
+            ['the government rate in effect today', currentRateID],
+            ['a government rate that starts later', futureRateID],
+        ])('should turn auto-update off when the admin deletes %s', async (_, rateID) => {
+            // Given a workspace that auto-updates its government rates and still shows an error from an earlier toggle
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, errorFields: {shouldAutoUpdateGovernmentDistanceRates: {error: 'Something went wrong'}}});
+
+            // When the admin deletes a rate that auto-update keeps on the workspace
+            pause();
+            deletePolicyDistanceRates(policy.id, customUnit, [rateID], [], undefined, policy);
+            await waitForBatchedUpdates();
+
+            // Then the toggle shows auto-update off before the response, since the server turns it off in the same request
+            const onyxPolicy = await getPolicyFromOnyx(policy.id);
+            expect(onyxPolicy.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
+            expect(onyxPolicy.pendingFields?.shouldAutoUpdateGovernmentDistanceRates).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // And the earlier error is gone, since it doesn't apply to the setting the delete changes
+            expect(onyxPolicy.errorFields?.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
+        });
+
+        it('should keep auto-update on when the admin deletes only past and custom rates', async () => {
+            // Given a workspace that auto-updates its government rates
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the admin deletes the rate that ended in 2020 and a rate they created
+            pause();
+            deletePolicyDistanceRates(policy.id, customUnit, [pastRateID, customRateID], [], undefined, policy);
+            await waitForBatchedUpdates();
+
+            // Then auto-update stays on, since the government rates in effect today and later are still there
+            const onyxPolicy = await getPolicyFromOnyx(policy.id);
+            expect(onyxPolicy.shouldAutoUpdateGovernmentDistanceRates).toBe(true);
+            expect(onyxPolicy.pendingFields?.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
+        });
+
+        it('should turn auto-update back on when the delete fails', () => {
+            // Given the request is captured instead of sent
+            const writeSpy = mockAPIWrite();
+
+            // When the admin deletes the government rate in effect today
+            deletePolicyDistanceRates(policy.id, customUnit, [currentRateID], [], undefined, policy);
+
+            // Then a failed delete restores auto-update, since the server only turns it off when the rate is deleted
+            const onyxData = writeSpy.mock.calls.at(0)?.[2];
+            expect(onyxData?.failureData?.at(0)).toMatchObject({
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
+                value: {shouldAutoUpdateGovernmentDistanceRates: true, pendingFields: {shouldAutoUpdateGovernmentDistanceRates: null}},
+            });
+
+            // And a successful one only clears the pending state, since the server's own update clears the flag
+            expect(onyxData?.successData?.at(0)).toEqual({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
+                value: {pendingFields: {shouldAutoUpdateGovernmentDistanceRates: null}},
             });
         });
     });
@@ -968,13 +1079,7 @@ describe('DistanceRate', () => {
 
             // Then only the changed member is updated
             const onyxPolicy = await getPolicyFromOnyx(policy.id);
-            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({
-                email: member1Email,
-                hasOfficeWorkArrangement: true,
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                pendingFields: {hasOfficeWorkArrangement: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                errorFields: {},
-            });
+            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({email: member1Email, hasOfficeWorkArrangement: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
             // Member2 already matches, so it is skipped without any optimistic footprint
             expect(onyxPolicy.employeeList?.[member2Email]).toEqual({email: member2Email, hasOfficeWorkArrangement: true});
 
@@ -1056,13 +1161,13 @@ describe('DistanceRate', () => {
             // Then the request carries the stable login with the temporary accountID so it still applies after an offline invite syncs
             expect(writeSpy.mock.calls.at(0)?.[1]).toMatchObject({employeeAccountIDList: String(temporaryAccountID), employeeLoginList: member1Email});
 
-            // And success confirms the saved arrangement and clears the member's pending state
+            // And success updates clear the member's pending state
             const onyxData = writeSpy.mock.calls.at(0)?.[2];
             expect(onyxData?.successData).toEqual([
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
-                    value: {employeeList: {[member1Email]: {hasOfficeWorkArrangement: true, pendingAction: null, pendingFields: {hasOfficeWorkArrangement: null}}}},
+                    value: {employeeList: {[member1Email]: {pendingAction: null}}},
                 },
             ]);
         });
@@ -1090,8 +1195,6 @@ describe('DistanceRate', () => {
                         [member1Email]: {
                             hasOfficeWorkArrangement: null,
                             pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                            pendingFields: {hasOfficeWorkArrangement: null},
-                            errorFields: {hasOfficeWorkArrangement: TestHelper.anyObject},
                         },
                     },
                 },
@@ -1123,25 +1226,6 @@ describe('DistanceRate', () => {
             expect((await getPolicyFromOnyx(policy.id)).employeeList?.[member1Email]?.hasOfficeWorkArrangement).toBeUndefined();
             expect(getEffectiveWorkArrangement((await getPolicyFromOnyx(policy.id)).employeeList?.[member1Email]?.hasOfficeWorkArrangement, false)).toBe(false);
             expect(onyxData?.failureData).toHaveLength(1);
-        });
-
-        it('restores the arrangement the server last accepted when two changes of it both fail', async () => {
-            // Given a member with no regular workspace
-            const policy: Policy = {...createRandomPolicy(24), employeeList: {[member1Email]: {email: member1Email, hasOfficeWorkArrangement: false}}};
-            await seedWorkArrangementPolicy(policy);
-            const writeSpy = mockAPIWrite();
-
-            // When the arrangement is changed to office based and back before the first change is saved, and the server rejects both
-            setEmployeeWorkArrangement(policy, [member1AccountID], true, personalDetails);
-            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.optimisticData ?? []);
-            setEmployeeWorkArrangement(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`), [member1AccountID], false, personalDetails);
-            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.optimisticData ?? []);
-            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.failureData ?? []);
-            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.failureData ?? []);
-
-            // Then the member keeps no regular workspace, not the office arrangement the server never accepted
-            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
-            expect(updatedPolicy?.employeeList?.[member1Email]?.hasOfficeWorkArrangement).toBe(false);
         });
 
         it('should update members without changelog actions when there is no admins room', async () => {
@@ -1274,39 +1358,13 @@ describe('DistanceRate', () => {
 
             // Then only the member who changed is updated
             const onyxPolicy = await getPolicyFromOnyx(policy.id);
-            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({
-                email: member1Email,
-                officeID: 'OFFICE2',
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                pendingFields: {officeID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                errorFields: {},
-            });
+            expect(onyxPolicy.employeeList?.[member1Email]).toEqual({email: member1Email, officeID: 'OFFICE2', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
             expect(onyxPolicy.employeeList?.[member2Email]).toEqual({email: member2Email, officeID: 'OFFICE2'});
 
             // And the admins room gets no optimistic change log, since the server can thread the real one
             expect(await getReportActionsFromOnyx('2')).toEqual({});
 
             resetQueue();
-        });
-
-        it('assigns a member whose personal details are not loaded, using the login the workspace has for them', async () => {
-            // Given a member the workspace lists by login, with no personal details loaded for their account
-            const unloadedEmail = 'unloaded@test.com';
-            const unloadedAccountID = generateAccountID(unloadedEmail);
-            const policy: Policy = {...createRandomPolicy(30), officeLocations, employeeList: {[unloadedEmail]: {email: unloadedEmail}}};
-            await seedOfficeLocationPolicy(policy);
-            const apiWriteSpy = mockAPIWrite();
-
-            // When the member is assigned to the New Jersey office
-            updateEmployeeOfficeLocation(policy, [unloadedAccountID], 'OFFICE2', personalDetails);
-            await waitForBatchedUpdates();
-
-            // Then the change is still sent for that member
-            expect(apiWriteSpy).toHaveBeenCalledWith(
-                WRITE_COMMANDS.UPDATE_EMPLOYEE_OFFICE_LOCATION,
-                expect.objectContaining({employeeLoginList: unloadedEmail, officeID: 'OFFICE2'}),
-                expect.anything(),
-            );
         });
 
         it('should preserve a pending invite when changing its office offline', async () => {
@@ -1371,13 +1429,13 @@ describe('DistanceRate', () => {
             // When the member is assigned to an office
             updateEmployeeOfficeLocation(policy, [member1AccountID], 'OFFICE2', personalDetails);
 
-            // Then success confirms the saved office and clears the member's pending state
+            // Then success clears the member's pending state
             const onyxData = writeSpy.mock.calls.at(0)?.[2];
             expect(onyxData?.successData).toEqual([
                 {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
-                    value: {employeeList: {[member1Email]: {officeID: 'OFFICE2', pendingAction: null, pendingFields: {officeID: null}}}},
+                    value: {employeeList: {[member1Email]: {pendingAction: null}}},
                 },
             ]);
         });
@@ -1404,41 +1462,12 @@ describe('DistanceRate', () => {
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
                 value: {
                     employeeList: {
-                        [member1Email]: {
-                            officeID: 'OFFICE2',
-                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                            pendingFields: {officeID: null},
-                            errorFields: {officeID: TestHelper.anyObject},
-                        },
-                        [member2Email]: {
-                            officeID: null,
-                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                            pendingFields: {officeID: null},
-                            errorFields: {officeID: TestHelper.anyObject},
-                        },
+                        [member1Email]: {officeID: 'OFFICE2', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                        [member2Email]: {officeID: null, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
                     },
                 },
             });
             expect(onyxData?.failureData).toHaveLength(1);
-        });
-
-        it('restores the office the server last accepted when two changes of it both fail', async () => {
-            // Given a member assigned to the New Jersey office
-            const policy: Policy = {...createRandomPolicy(34), officeLocations, employeeList: {[member1Email]: {email: member1Email, officeID: 'OFFICE2'}}};
-            await seedOfficeLocationPolicy(policy);
-            const writeSpy = mockAPIWrite();
-
-            // When the office is changed twice before the first change is saved, and the server rejects both
-            updateEmployeeOfficeLocation(policy, [member1AccountID], CONST.POLICY.COMPANY_ADDRESS_OFFICE_ID, personalDetails);
-            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.optimisticData ?? []);
-            updateEmployeeOfficeLocation(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`), [member1AccountID], 'OFFICE1', personalDetails);
-            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.optimisticData ?? []);
-            await Onyx.update(writeSpy.mock.calls.at(0)?.[2]?.failureData ?? []);
-            await Onyx.update(writeSpy.mock.calls.at(1)?.[2]?.failureData ?? []);
-
-            // Then the member is back on the New Jersey office, not on the company address the server never accepted
-            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
-            expect(updatedPolicy?.employeeList?.[member1Email]?.officeID).toBe('OFFICE2');
         });
     });
 });

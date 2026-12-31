@@ -37,6 +37,9 @@ type InsightsChartData = {
 
     /** Whether the chart has data for its filters but the user excluded every item of it, which it shows in place of its empty state */
     isEveryItemExcluded?: boolean;
+
+    /** Whether the chart is empty because rules or an AI agent handled every report of its stage, which it shows in place of its empty state */
+    isFullyAutomated?: boolean;
 };
 
 const BLOCKING_STATES = new Set<InsightsChartState>([INSIGHTS_CHART_STATE.LOADING, INSIGHTS_CHART_STATE.ERROR, INSIGHTS_CHART_STATE.OFFLINE]);
@@ -52,12 +55,25 @@ function getMeanDuration(data: GroupedItem[]): number | undefined {
 
 /** Resolves a chart's rows, and what it is compared against when the page compares. */
 function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: InsightsFilters): InsightsChartData {
-    const {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average, isAverageLoaded, stages, isAwaitingData} = dashboardChart;
+    const {
+        chart,
+        queryJSON,
+        snapshot,
+        previousPeriodQueryJSON,
+        previousPeriodSnapshot,
+        averageQueryJSON,
+        averageSnapshot,
+        average,
+        isAverageLoaded,
+        stages,
+        isAwaitingData,
+        isFullyAutomated,
+    } = dashboardChart;
     const theme = useTheme();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
 
-    const groupedData = useGroupedItems(snapshot, queryJSON);
+    const groupedData = useGroupedItems(snapshot, queryJSON && {...queryJSON, limit: undefined});
     const compare = filters.compare;
     const isPreviousPeriod = compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD;
     const isTagAverage = compare === CONST.SEARCH.COMPARE.AVERAGE && dashboardChart.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS;
@@ -78,7 +94,7 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
     const keepTrackedBuckets = (items: GroupedItem[]) => (trackedFrom ? items.filter((item) => isBucketTracked(getDateRange?.(item), trackedFrom)) : items);
 
     const resolvedCurrent = resolveInsightsChartData({snapshot, queryJSON, sortedData, metric: rowMetric, isOffline});
-    const trackedData = keepTrackedBuckets(resolvedCurrent.data);
+    const trackedData = keepTrackedBuckets(resolvedCurrent.data).slice(0, queryJSON?.limit);
     const current: InsightsChartData =
         resolvedCurrent.state === INSIGHTS_CHART_STATE.READY && trackedData.length === 0 ? {data: [], state: INSIGHTS_CHART_STATE.EMPTY} : {...resolvedCurrent, data: trackedData};
 
@@ -88,6 +104,9 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
     // GetInsights moves the excluded items with data out of the chart's rows
     if (current.state === INSIGHTS_CHART_STATE.EMPTY && !isEmptyObject(snapshot?.excludedGroups)) {
         return {...current, isEveryItemExcluded: true};
+    }
+    if (current.state === INSIGHTS_CHART_STATE.EMPTY && isFullyAutomated) {
+        return {...current, isFullyAutomated: true};
     }
     if (current.state !== INSIGHTS_CHART_STATE.READY) {
         return current;

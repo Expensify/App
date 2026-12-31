@@ -115,7 +115,7 @@ jobs:
           git add \
             ./package.json \
             ./package-lock.json \
-            ./android/app/build.gradle \
+            ./android/app/build.gradle.kts \
             ./ios/NewExpensify/Info.plist \
             ./ios/NotificationServiceExtension/Info.plist \
             ./ios/ShareViewController/Info.plist

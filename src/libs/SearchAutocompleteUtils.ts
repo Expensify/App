@@ -1,6 +1,6 @@
 import type {SubstitutionMap} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
 import {getSubstitutionMapKey, getSubstitutionMapKeyWithIndex} from '@components/Search/SearchRouter/getQueryWithSubstitutions';
-import type {Filter, SearchAutocompleteQueryRange, SearchFilterKey} from '@components/Search/types';
+import type {Filter, SearchFilterKey} from '@components/Search/types';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyCategories, PolicyTagLists, RecentlyUsedCategories, RecentlyUsedTags} from '@src/types/onyx';
@@ -8,9 +8,12 @@ import type {Policy, PolicyCategories, PolicyTagLists, RecentlyUsedCategories, R
 import type {MarkdownRange} from '@expensify/react-native-live-markdown';
 import type {OnyxCollection} from 'react-native-onyx';
 
+import type {AutocompleteParserRange} from './SearchParser/parseForAutocomplete';
+
 import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName} from './AccountingUtils';
 import {getTagNamesFromTagsLists} from './PolicyUtils';
 import {parse} from './SearchParser/autocompleteParser';
+import parseForAutocomplete, {isAutocompleteParserResult} from './SearchParser/parseForAutocomplete';
 import {getUserFriendlyKey, getUserFriendlyValue, isGroupBySupportedBySearch, resolvePolicyIDFromName, sanitizeSearchValue} from './SearchQueryUtils';
 import {isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
@@ -31,8 +34,6 @@ const CONTINUATION_DETECTION_SEARCH_FILTER_KEYS: SearchFilterKey[] = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ATTENDEE,
 ];
 
-type AutocompleteParserRange = Pick<SearchAutocompleteQueryRange, 'value' | 'start' | 'length' | 'negated'> & {key: string};
-type AutocompleteParserResult = {autocomplete: AutocompleteParserRange | null; ranges: AutocompleteParserRange[]};
 type KnownFilterValues = {
     userLogins: ReadonlySet<string>;
     currencies: ReadonlySet<string>;
@@ -40,51 +41,6 @@ type KnownFilterValues = {
     tags: ReadonlySet<string>;
     exportedTo: ReadonlySet<string>;
 };
-
-/** The generated parser also produces non-canonical keys. Only prove the fields used by ordinary query consumers. */
-function isAutocompleteParserResult(value: unknown): value is AutocompleteParserResult {
-    'worklet';
-
-    if (typeof value !== 'object' || value === null || !('autocomplete' in value) || !('ranges' in value) || !Array.isArray(value.ranges)) {
-        return false;
-    }
-
-    const parsedRanges: unknown[] = value.ranges;
-    const ranges = value.autocomplete === null ? parsedRanges : [...parsedRanges, value.autocomplete];
-    for (const range of ranges) {
-        if (
-            typeof range !== 'object' ||
-            range === null ||
-            !('key' in range) ||
-            typeof range.key !== 'string' ||
-            !('value' in range) ||
-            typeof range.value !== 'string' ||
-            !('start' in range) ||
-            typeof range.start !== 'number' ||
-            !('length' in range) ||
-            typeof range.length !== 'number'
-        ) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
- * Parses given query using the autocomplete parser.
- * This is a smaller and simpler version of search parser used for autocomplete displaying logic.
- */
-function parseForAutocomplete(text: string) {
-    try {
-        const parsedAutocomplete: unknown = parse(text);
-        if (!isAutocompleteParserResult(parsedAutocomplete)) {
-            throw new Error('Invalid autocomplete parser result');
-        }
-        return parsedAutocomplete;
-    } catch (e) {
-        console.error(`Error when parsing autocomplete query"`, e);
-    }
-}
 
 /**
  * Returns data for computing the `Tag` filter autocomplete list.
@@ -263,6 +219,7 @@ function filterOutRangesWithCorrectValue(
     currentType: string,
     hasExplicitType: boolean,
     shouldReturnTripRooms: boolean,
+    isBillPayBetaEnabled: boolean,
 ) {
     'worklet';
 
@@ -273,6 +230,7 @@ function filterOutRangesWithCorrectValue(
     const withdrawalTypeList = Object.values(CONST.SEARCH.WITHDRAWAL_TYPE) as string[];
     const withdrawalStatusList = Object.values(CONST.SEARCH.SETTLEMENT_STATUS) as string[];
     const paidStatusList = Object.values(CONST.SEARCH.PAID_STATUS) as string[];
+    const approvalChangeList = Object.values(CONST.SEARCH.APPROVAL_CHANGE) as string[];
     const statusList = userFriendlyStatusList;
     const groupByList = userFriendlyGroupByList;
     const viewList = userFriendlyViewList;
@@ -322,7 +280,7 @@ function filterOutRangesWithCorrectValue(
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL:
             return footerTotalList.includes(range.value);
         case CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE:
-            return typeList.includes(range.value);
+            return typeList.includes(range.value) && (isBillPayBetaEnabled || range.value !== CONST.SEARCH.DATA_TYPES.BILL);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE:
             return expenseTypeList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.RECEIPT_TYPE:
@@ -341,6 +299,8 @@ function filterOutRangesWithCorrectValue(
             return withdrawalStatusList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS:
             return paidStatusList.includes(range.value);
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE:
+            return approvalChangeList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS:
             return statusList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION:
@@ -417,7 +377,14 @@ function filterOutRangesWithCorrectValue(
  * Parses input string using the autocomplete parser and returns array of markdown ranges that can be used by RNMarkdownTextInput.
  * It is a simpler version of search parser that can be run on UI thread.
  */
-function parseForLiveMarkdown(input: string, currentUserName: string, map: SubstitutionMap, knownValues: KnownFilterValues, isTravelApprovalBetaEnabled = false): MarkdownRange[] {
+function parseForLiveMarkdown(
+    input: string,
+    currentUserName: string,
+    map: SubstitutionMap,
+    knownValues: KnownFilterValues,
+    isTravelApprovalBetaEnabled = false,
+    isBillPayBetaEnabled = false,
+): MarkdownRange[] {
     'worklet';
 
     const parsedAutocomplete: unknown = parse(input);
@@ -432,7 +399,7 @@ function parseForLiveMarkdown(input: string, currentUserName: string, map: Subst
     const shouldReturnTripRooms = currentType === CONST.SEARCH.DATA_TYPES.TRIP && isTravelApprovalBetaEnabled;
 
     return ranges
-        .filter((range) => filterOutRangesWithCorrectValue(range, map, knownValues, currentType, !!typeRange, shouldReturnTripRooms))
+        .filter((range) => filterOutRangesWithCorrectValue(range, map, knownValues, currentType, !!typeRange, shouldReturnTripRooms, isBillPayBetaEnabled))
         .map((range) => {
             const isCurrentUserMention = knownValues.userLogins.has(range.value) || range.value === currentUserName || range.value === CONST.SEARCH.ME;
             const type = isCurrentUserMention ? 'mention-here' : 'mention-user';

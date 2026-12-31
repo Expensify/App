@@ -39,7 +39,8 @@ type MoneyRequestRouteName =
     | typeof SCREENS.MONEY_REQUEST.STEP_CONFIRMATION
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_CATEGORY
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_TAX_RATE
-    | typeof SCREENS.MONEY_REQUEST.STEP_VENDOR
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR
+    | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR_CREATE
     | typeof SCREENS.MONEY_REQUEST.STEP_REUSE_ROUTE
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SCAN
     | typeof SCREENS.MONEY_REQUEST.DYNAMIC_STEP_SEND_FROM
@@ -63,15 +64,16 @@ type MoneyRequestRouteName =
 type WithFullTransactionOrNotFoundProps<RouteName extends MoneyRequestRouteName> = WithFullTransactionOrNotFoundOnyxProps &
     PlatformStackScreenProps<MoneyRequestNavigatorParamList, RouteName>;
 
-type WithFullTransactionOrNotFoundImplProps<TProps extends WithFullTransactionOrNotFoundProps<MoneyRequestRouteName>> = {
-    WrappedComponent: ComponentType<TProps>;
-} & Omit<TProps, keyof WithFullTransactionOrNotFoundOnyxProps>;
+type WithFullTransactionOrNotFoundImplProps<TProps extends Pick<PlatformStackScreenProps<MoneyRequestNavigatorParamList, MoneyRequestRouteName>, 'route'>> = {
+    WrappedComponent: ComponentType<TProps & WithFullTransactionOrNotFoundOnyxProps>;
+    wrappedProps: TProps;
+};
 
-function WithFullTransactionOrNotFoundImpl<TProps extends WithFullTransactionOrNotFoundProps<MoneyRequestRouteName>>({
+function WithFullTransactionOrNotFoundImpl<TProps extends Pick<PlatformStackScreenProps<MoneyRequestNavigatorParamList, MoneyRequestRouteName>, 'route'>>({
     WrappedComponent,
-    ...props
+    wrappedProps,
 }: WithFullTransactionOrNotFoundImplProps<TProps>) {
-    const {route} = props;
+    const {route} = wrappedProps;
     const transactionID = route.params.transactionID;
     const userAction = 'action' in route.params && route.params.action ? route.params.action : CONST.IOU.ACTION.CREATE;
 
@@ -95,20 +97,20 @@ function WithFullTransactionOrNotFoundImpl<TProps extends WithFullTransactionOrN
 
     return (
         <WrappedComponent
-            {...(props as unknown as TProps)}
+            {...wrappedProps}
             transaction={shouldUseTransactionDraft(userAction, userType) ? transactionDraftData : transaction}
         />
     );
 }
 
 export default function <TProps extends WithFullTransactionOrNotFoundProps<MoneyRequestRouteName>>(
-    WrappedComponent: ComponentType<TProps>,
+    WrappedComponent: ComponentType<TProps> & ComponentType<Omit<NoInfer<TProps>, keyof WithFullTransactionOrNotFoundOnyxProps> & WithFullTransactionOrNotFoundOnyxProps>,
 ): React.ComponentType<Omit<TProps, keyof WithFullTransactionOrNotFoundOnyxProps> & {shouldHideHeader?: boolean}> {
-    function WithFullTransactionOrNotFound(props: Omit<TProps, keyof WithFullTransactionOrNotFoundOnyxProps> & {shouldHideHeader?: boolean}) {
+    function WithFullTransactionOrNotFound(props: Omit<TProps, keyof WithFullTransactionOrNotFoundOnyxProps>) {
         return (
             <WithFullTransactionOrNotFoundImpl
                 WrappedComponent={WrappedComponent}
-                {...props}
+                wrappedProps={props}
             />
         );
     }
