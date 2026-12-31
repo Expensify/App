@@ -1,6 +1,6 @@
 import {useFullScreenLoaderActions} from '@components/FullScreenLoaderContext';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
-import PDFThumbnail, {PDFBatchValidation} from '@components/PDFThumbnail';
+import PDFThumbnail, {PDFBatchValidation, validatePDFBatch} from '@components/PDFThumbnail';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
@@ -78,6 +78,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
         isValidatingMultipleFiles: false,
     });
     const isMountedRef = useRef(true);
+    const pdfBatchController = useRef<AbortController | null>(null);
 
     const updateFileOrderMapping = (oldFile: FileObject | undefined, newFile: FileObject) => {
         const originalIndex = originalFileOrder.current.get(oldFile?.uri ?? '');
@@ -101,6 +102,7 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
     useEffect(() => {
         return () => {
             isMountedRef.current = false;
+            pdfBatchController.current?.abort();
             if (!loaderTimeoutRef.current) {
                 return;
             }
@@ -414,6 +416,22 @@ function useFilesValidation(onFilesValidated: (files: FileObject[], dataTransfer
             const resolution = await getFileResolution(file);
             if (resolution && Number.isFinite(resolution.width) && Number.isFinite(resolution.height) && resolution.width > 0 && resolution.height > 0) {
                 Object.assign(file, resolution);
+            }
+        }
+
+        // Mixed selections still need the normal validation and ordering of non-PDF files.
+        if (validatePDFBatch && isMountedRef.current && pdfsToLoad.length > 1 && pdfsToLoad.length === files.length) {
+            const controller = new AbortController();
+            pdfBatchController.current = controller;
+            const isValid = await validatePDFBatch(pdfsToLoad, controller.signal);
+            pdfBatchController.current = null;
+            if (!isMountedRef.current) {
+                return;
+            }
+            if (isValid) {
+                onFilesValidated(pdfsToLoad, dataTransferItemList.current);
+                reset();
+                return;
             }
         }
 

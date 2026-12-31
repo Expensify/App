@@ -6,6 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {PDFDocumentProxy, PDFWorker} from 'pdfjs-dist';
 
@@ -21,6 +22,50 @@ import PDF_DOCUMENT_OPTIONS from './pdfDocumentOptions';
 import PDFThumbnailError from './PDFThumbnailError';
 
 pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([pdfWorkerSource], {type: 'text/javascript'}));
+
+// Check local PDFs without mounting a React document per file. The existing validator
+// handles password prompts, unreadable files and browsers where the worker fails to start.
+async function validatePDFBatch(files: FileObject[], signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted || !files.every((file): file is FileObject & Pick<File, 'arrayBuffer'> => 'arrayBuffer' in file && typeof file.arrayBuffer === 'function')) {
+        return false;
+    }
+
+    let worker: PDFWorker | undefined;
+    // Destroying a PDF.js loading task does not settle its promise.
+    const cancelled = Promise.withResolvers<void>();
+    const cancel = () => cancelled.resolve();
+    signal.addEventListener('abort', cancel, {once: true});
+    try {
+        worker = new pdfjs.PDFWorker();
+        await Promise.race([worker.promise, cancelled.promise]);
+        for (const file of files) {
+            if (signal.aborted) {
+                return false;
+            }
+
+            // eslint-disable-next-line no-await-in-loop -- Only hold one receipt in memory at a time.
+            const data = await Promise.race([file.arrayBuffer(), cancelled.promise]);
+            if (!data || signal.aborted) {
+                return false;
+            }
+
+            const task = pdfjs.getDocument({...PDF_DOCUMENT_OPTIONS, worker, data});
+            try {
+                // eslint-disable-next-line no-await-in-loop -- Finish this PDF before reading the next one.
+                await Promise.race([task.promise, cancelled.promise]);
+            } finally {
+                // eslint-disable-next-line no-await-in-loop -- Release this document before opening the next.
+                await task.destroy();
+            }
+        }
+        return !signal.aborted;
+    } catch {
+        return false;
+    } finally {
+        signal.removeEventListener('abort', cancel);
+        worker?.destroy();
+    }
+}
 
 // The hook advances one file at a time. Keep the worker alive across documents until the batch ends.
 function PDFBatchValidation({previewSourceURL, style, onPassword, onLoadError, onLoadSuccess}: PDFThumbnailProps) {
@@ -134,5 +179,5 @@ export default PDFThumbnail;
 
 // Re-exported so other PDF-rendering components reuse this file's worker setup
 // instead of importing pdfjs-dist/react-pdf directly.
-export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS, PDFBatchValidation};
+export {Document, Thumbnail, PDF_DOCUMENT_OPTIONS, PDFBatchValidation, validatePDFBatch};
 export type {PDFDocumentProxy};

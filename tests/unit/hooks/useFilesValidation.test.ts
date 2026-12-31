@@ -1,5 +1,6 @@
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
+import type * as PDFThumbnailModule from '@components/PDFThumbnail';
 import type PDFThumbnailProps from '@components/PDFThumbnail/types';
 
 import useFilesValidation from '@hooks/useFilesValidation';
@@ -19,6 +20,12 @@ import type {ValueOf} from 'type-fest';
 import type * as MockUseConfirmModalUtil from '../../utils/mockUseConfirmModal';
 
 import {getShowConfirmModalOption, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../../utils/mockUseConfirmModal';
+
+const mockValidatePDFBatch = jest.fn<Promise<boolean>, [FileObject[], AbortSignal]>();
+jest.mock('@components/PDFThumbnail', () => ({
+    ...jest.requireActual<typeof PDFThumbnailModule>('@components/PDFThumbnail'),
+    validatePDFBatch: (files: FileObject[], signal: AbortSignal) => mockValidatePDFBatch(files, signal),
+}));
 
 jest.mock('@hooks/useConfirmModal', () => {
     const {default: mockUseConfirmModal} = jest.requireActual<typeof MockUseConfirmModalUtil>('../../utils/mockUseConfirmModal');
@@ -703,6 +710,42 @@ describe('useFilesValidation', () => {
                 getPDFValidationProps(result.current.PDFValidationComponent)?.[callback]?.();
             });
         }
+
+        it('returns a valid PDF batch in selection order without rendering a thumbnail', async () => {
+            // Given two local PDFs that pass the direct check
+            const files = [createFile({uri: 'second', name: 'second.pdf'}), createFile({uri: 'first', name: 'first.pdf'})];
+            mockValidateAttachmentFile.mockImplementation(async (file) => ({isValid: true, file}));
+            mockValidatePDFBatch.mockResolvedValueOnce(true);
+            const {result, onFilesValidated} = setup();
+
+            // When the user picks both receipts together
+            triggerValidation(result, files);
+
+            // Then the caller receives the original order exactly once
+            await waitFor(() => expect(onFilesValidated).toHaveBeenCalledWith(files, []));
+            expect(onFilesValidated).toHaveBeenCalledTimes(1);
+            expect(mockValidatePDFBatch).toHaveBeenCalledTimes(1);
+            expect(result.current.PDFValidationComponent).toBeUndefined();
+        });
+
+        it('cancels PDF validation when the user leaves the screen', async () => {
+            // Given a batch is still being checked
+            const files = [createFile({uri: 'a', name: 'a.pdf'}), createFile({uri: 'b', name: 'b.pdf'})];
+            mockValidateAttachmentFile.mockImplementation(async (file) => ({isValid: true, file}));
+            const pending = Promise.withResolvers<boolean>();
+            mockValidatePDFBatch.mockReturnValueOnce(pending.promise);
+            const {result, unmount, onFilesValidated} = setup();
+            triggerValidation(result, files);
+            await waitFor(() => expect(mockValidatePDFBatch).toHaveBeenCalledTimes(1));
+
+            // When the screen closes before the validation result arrives
+            unmount();
+            await act(async () => pending.resolve(true));
+
+            // Then cancel the worker and ignore the late result
+            expect(mockValidatePDFBatch.mock.calls.at(0)?.[1].aborted).toBe(true);
+            expect(onFilesValidated).not.toHaveBeenCalled();
+        });
 
         it('keeps one validator mounted while advancing through PDFs in a mixed batch', async () => {
             // Given photos and PDFs selected together, validation must preserve their original order.

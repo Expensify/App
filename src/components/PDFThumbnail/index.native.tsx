@@ -6,6 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {FileObject} from '@src/types/utils/Attachment';
 
 import {authTokenSelector} from '@selectors/Session';
 import React, {useState} from 'react';
@@ -70,5 +71,8 @@ function PDFBatchValidation(props: PDFThumbnailProps) {
     );
 }
 
-export {PDFBatchValidation};
+// Native validates PDFs with react-native-pdf.
+const validatePDFBatch: ((files: FileObject[], signal: AbortSignal) => Promise<boolean>) | undefined = undefined;
+
+export {PDFBatchValidation, validatePDFBatch};
 export default PDFThumbnail;

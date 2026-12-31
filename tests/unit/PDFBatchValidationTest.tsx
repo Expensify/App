@@ -1,5 +1,6 @@
 import {act, render, waitFor} from '@testing-library/react-native';
 
+import type * as PDFThumbnailModule from '@components/PDFThumbnail/index.web';
 import PDF_DOCUMENT_OPTIONS from '@components/PDFThumbnail/pdfDocumentOptions';
 import type PDFThumbnailProps from '@components/PDFThumbnail/types';
 
@@ -26,13 +27,14 @@ function createWorker(promise: Promise<void>) {
     return worker;
 }
 
+const mockGetDocument = jest.fn<{promise: Promise<void>; destroy: () => Promise<void>}, []>();
 const mockWorker = jest.fn<ReturnType<typeof createWorker>, []>();
 const mockDocument = jest.fn<null, [DocumentProps]>(() => null);
 const mockNativePDF = jest.fn<null, [NativePDFProps]>(() => null);
 
 jest.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs', () => '', {virtual: true});
 jest.mock('react-pdf', () => ({
-    pdfjs: {GlobalWorkerOptions: {}, PDFWorker: jest.fn(() => mockWorker())},
+    pdfjs: {getDocument: () => mockGetDocument(), GlobalWorkerOptions: {}, PDFWorker: jest.fn(() => mockWorker())},
     Document: (props: DocumentProps) => mockDocument(props),
 }));
 jest.mock('react-native-pdf', () => (props: NativePDFProps) => mockNativePDF(props));
@@ -41,13 +43,76 @@ jest.mock('@components/PDFThumbnail/PDFThumbnailError', () => () => null);
 const {PDFBatchValidation: NativeValidator} = jest.requireActual<BatchModule>('@components/PDFThumbnail/index.native.tsx');
 global.URL.createObjectURL = jest.fn(() => 'blob:pdf-worker');
 
-const {PDFBatchValidation: WebValidator} = jest.requireActual<BatchModule>('@components/PDFThumbnail/index.web.tsx');
+const {PDFBatchValidation: WebValidator, validatePDFBatch} = jest.requireActual<typeof PDFThumbnailModule>('@components/PDFThumbnail/index.web.tsx');
 
 beforeEach(() => {
     jest.clearAllMocks();
 });
 
 describe('PDF batch validation', () => {
+    it('releases each document before reading the next PDF without mounting a preview', async () => {
+        // Given two local PDFs that should share the same worker
+        const worker = createWorker(Promise.resolve());
+        mockWorker.mockReturnValue(worker);
+        const destroy = jest.fn(async () => {});
+        mockGetDocument.mockReturnValue({promise: Promise.resolve(), destroy});
+        const arrayBuffer = jest.fn(async () => new ArrayBuffer(8));
+
+        // When both documents can be opened directly
+        const valid = await validatePDFBatch([{arrayBuffer}, {arrayBuffer}], new AbortController().signal);
+
+        // Then no preview is needed and only one document stays in memory at a time
+        expect(valid).toBe(true);
+        expect(mockWorker).toHaveBeenCalledTimes(1);
+        expect(destroy).toHaveBeenCalledTimes(2);
+        expect(destroy.mock.invocationCallOrder.at(0)).toBeLessThan(arrayBuffer.mock.invocationCallOrder.at(1) ?? 0);
+        expect(worker.destroy).toHaveBeenCalledTimes(1);
+        expect(mockDocument).not.toHaveBeenCalled();
+    });
+
+    it('returns control to the existing validator if a document cannot be opened', async () => {
+        // Given a protected PDF that needs the caller's receipt or chat error policy
+        const worker = createWorker(Promise.resolve());
+        mockWorker.mockReturnValue(worker);
+        const destroy = jest.fn(async () => {});
+        mockGetDocument.mockImplementation(() => ({promise: Promise.reject(new Error('Password required')), destroy}));
+        const arrayBuffer = jest.fn(async () => new ArrayBuffer(8));
+
+        // When the first file fails
+        const valid = await validatePDFBatch([{arrayBuffer}, {arrayBuffer}], new AbortController().signal);
+
+        // Then release the failed task and worker before falling back
+        expect(valid).toBe(false);
+        expect(arrayBuffer).toHaveBeenCalledTimes(1);
+        expect(destroy).toHaveBeenCalledTimes(1);
+        expect(worker.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('releases the worker when leaving during a load that never settles', async () => {
+        // Given PDF.js may leave the loading promise pending after cancellation
+        const worker = createWorker(Promise.resolve());
+        mockWorker.mockReturnValue(worker);
+        const controller = new AbortController();
+        const destroy = jest.fn(async () => {});
+        const started = Promise.withResolvers<void>();
+        mockGetDocument.mockImplementation(() => {
+            started.resolve();
+            return {promise: new Promise<void>(() => {}), destroy};
+        });
+        const arrayBuffer = jest.fn(async () => new ArrayBuffer(8));
+
+        // When the screen closes before the first PDF has loaded
+        const validation = validatePDFBatch([{arrayBuffer}, {arrayBuffer}], controller.signal);
+        await started.promise;
+        controller.abort();
+
+        // Then release the task and worker without reading another file
+        await expect(validation).resolves.toBe(false);
+        expect(destroy).toHaveBeenCalledTimes(1);
+        expect(worker.destroy).toHaveBeenCalledTimes(1);
+        expect(arrayBuffer).toHaveBeenCalledTimes(1);
+    });
+
     it('waits for one web worker, reuses it for the next file and releases it at the end', async () => {
         // Given the first file must wait for worker initialization
         const {promise, resolve} = Promise.withResolvers<void>();
