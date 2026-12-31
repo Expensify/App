@@ -7723,7 +7723,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             settleBalanceError: 'Non siamo riusciti a mettere in coda il regolamento. Riprova.',
             settleBalanceFailedSettlementError: 'Non puoi saldare un saldo parziale mentre una precedente chiusura è non riuscita.',
             settleBalanceAlreadyQueuedError: 'Una liquidazione è già in coda per questo spazio di lavoro.',
-            settlementFrequencyPartialWarningTitle: 'Salvare il saldo attuale?',
+            settlementFrequencyPartialWarningTitle: 'Saldare il saldo attuale?',
             settlementFrequencyPartialWarningPrompt:
                 'Cambiare la frequenza di regolamento salderà per intero il saldo attuale nel giorno lavorativo. Tutti i regolamenti parziali in coda verranno ignorati.',
             settlePartialBalanceAmountHint: 'L’importo parziale verrà arrotondato per eccesso all’importo più vicino che corrisponde a un numero intero di transazioni contabilizzate.',
