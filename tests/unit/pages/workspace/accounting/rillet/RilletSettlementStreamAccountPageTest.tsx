@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import SelectionList from '@components/SelectionList';
 import type {ListItem} from '@components/SelectionList/types';
@@ -156,7 +156,9 @@ describe('RilletSettlementStreamAccountPage', () => {
         expect(selectionListProps.data.map((item) => item.keyForList)).toEqual([GBP_BANK_ACCOUNT.id]);
 
         // When the admin selects the GBP bank account
-        selectionListProps.onSelectRow(getOption(selectionListProps.data, GBP_BANK_ACCOUNT.id));
+        act(() => selectionListProps.onSelectRow(getOption(selectionListProps.data, GBP_BANK_ACCOUNT.id)));
+        expect(updateRilletSettlementStreamBankAccount).not.toHaveBeenCalled();
+        act(() => jest.mocked(SelectionList).mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
 
         // Then it is saved under the GBP stream and navigation returns to the Rillet advanced page
         expect(updateRilletSettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.RILLET_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, undefined);
@@ -195,15 +197,16 @@ describe('RilletSettlementStreamAccountPage', () => {
         expect(accessProps.shouldBeBlocked).toBe(true);
     });
 
-    it('navigates back without saving when re-selecting the already selected bank account', () => {
+    it('keeps Save disabled without navigating when re-selecting the saved bank account', () => {
         // Given the GBP picker where the active GBP bank account is already selected
         const {selectionListProps} = renderPicker(CONST.CURRENCY.GBP, {bankAccountID: GBP_BANK_ACCOUNT.id});
 
         // When the admin selects the same bank account again
-        selectionListProps.onSelectRow(getOption(selectionListProps.data, GBP_BANK_ACCOUNT.id));
+        act(() => selectionListProps.onSelectRow(getOption(selectionListProps.data, GBP_BANK_ACCOUNT.id)));
 
-        // Then it returns to the advanced page without issuing a redundant update
+        // Then Save stays disabled, and nothing is saved or navigated
         expect(updateRilletSettlementStreamBankAccount).not.toHaveBeenCalled();
-        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.POLICY_ACCOUNTING_RILLET_ADVANCED.getRoute(POLICY_ID));
+        expect(jest.mocked(SelectionList).mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(true);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
     });
 });

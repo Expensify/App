@@ -631,4 +631,4 @@ function getUpdatedTransaction({
     return updatedTransaction;
 }
 
-export {getClearedPendingFields, getDistanceMerchantForTransaction, getUpdatedTransaction};
+export {getClearedPendingFields, getUpdatedTransaction};

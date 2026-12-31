@@ -145,6 +145,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Portafoglio',
         preferences: 'Preferenze',
         view: 'Visualizza',
+        viewReports: 'Visualizza report',
         review: (amount?: string) => `Revisione${amount ? ` ${amount}` : ''}`,
         not: 'Non',
         signIn: 'Accedi',
@@ -2106,6 +2107,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Non puoi segnare questo report come completato perché tutte le transazioni sono in sospeso. Potrebbero volerci alcuni giorni prima che vengano registrate.',
             allExpensesOnHoldDescription: 'Non puoi inviare questo report perché tutte le spese sono in sospeso. Rimuovi il blocco per inviarlo.',
             allExpensesOnHoldMarkAsDoneDescription: 'Non puoi segnare questo report come completato perché tutte le spese sono in sospeso. Rimuovi il blocco per continuare.',
+            pendingStatementCardExpensesDescription: 'Attendi che le transazioni in sospeso della carta vengano contabilizzate, poi invia di nuovo il report.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Attendi che le transazioni in sospeso della carta vengano contabilizzate, poi segna il report come completato.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Chiedi a un amministratore dello spazio di lavoro di ripristinare la connessione della carta, in modo che le transazioni in sospeso possano aggiornarsi prima di segnare il report come completato.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Ripristina la connessione della carta in <a href="${companyCardsRoute}">Carte aziendali</a>, in modo che le transazioni in sospeso possano aggiornarsi prima di segnare il report come completato.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Chiedi a un amministratore dello spazio di lavoro di ripristinare la connessione della carta, in modo che le transazioni in sospeso possano aggiornarsi prima di inviare di nuovo il report.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Ripristina la connessione della carta in <a href="${companyCardsRoute}">Carte aziendali</a>, in modo che le transazioni in sospeso possano aggiornarsi prima di inviare di nuovo il report.`,
             heldCorporateCardExpensesDescription:
                 'Non puoi inviare questo report perché le sue spese con carte aziendali in sospeso non possono essere spostate fuori da questo estratto conto della carta. Rimuovi il blocco per inviarlo.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3955,6 +3966,7 @@ ${amount} per ${merchant} - ${date}`,
         companyPays: "Paga l'azienda",
         employeePays: 'Paga il dipendente',
         errorMessage: 'Impossibile modificare la preferenza sulle commissioni di conversione valuta. Riprova oppure contatta l’assistenza.',
+        employeePaysDisabledDescription: 'Lo spazio di lavoro deve pagare commissioni di conversione quando il conto bancario utilizza una valuta diversa.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Conferma',
@@ -5817,6 +5829,18 @@ ${amount} per ${merchant} - ${date}`,
                 'Sei membro di uno spazio di lavoro con viaggi abilitati, ma non è il tuo spazio di lavoro predefinito. Per prenotare, abilita i viaggi sul tuo spazio di lavoro predefinito oppure imposta come predefinito uno spazio di lavoro con viaggi abilitati.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `ha approvato ${bookingTitle}` : `ha approvato una prenotazione`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `ha rifiutato ${bookingTitle}` : `ha rifiutato una prenotazione`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `La prenotazione ${bookingTitle} è stata approvata` : `Una prenotazione è stata approvata`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `La prenotazione ${bookingTitle} è stata rifiutata` : `Una prenotazione è stata rifiutata`),
+                autoApproved: (bookingTitle?: string) =>
+                    bookingTitle ? `La prenotazione ${bookingTitle} è stata approvata automaticamente` : `Una prenotazione è stata approvata automaticamente`,
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `La prenotazione ${bookingTitle} è stata annullata perché non è stata approvata in tempo`
+                        : `Una prenotazione è stata annullata perché non è stata approvata in tempo`,
+            },
             status: {outstanding: 'In sospeso', approved: 'Approvato', rejected: 'Rifiutato', canceled: 'Annullata'},
             deadline: {
                 softApproval: (time: string) => `Approvazione automatica tra ${time}. Cancellazione gratuita fino ad allora.`,
@@ -6375,9 +6399,6 @@ ${amount} per ${merchant} - ${date}`,
                 createEntities: 'Crea automaticamente le entità',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Crea automaticamente le anagrafiche fornitori dei dipendenti in ${integrationName} se non esistono già e crea automaticamente i clienti quando si esportano le fatture.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Crea fornitori ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Consenti agli amministratori dello spazio di lavoro di creare nuovi fornitori ${integrationName} da Expensify. Li sincronizzeremo subito.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Ogni volta che un report viene pagato tramite Expensify ACH, il corrispondente pagamento della fattura verrà creato nell’account ${integrationName} qui sotto.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Conto pagamenti fatture ${integrationName}`,
@@ -6826,6 +6847,7 @@ ${amount} per ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Importa i record dei dipendenti NetSuite e invita i dipendenti a questo spazio di lavoro. NetSuite imposta i loro approvatori, quindi i tuoi flussi di approvazione vengono gestiti in NetSuite.',
                 autoCreateEntities: 'Crea automaticamente dipendenti/fornitori',
+                autoCreateEntitiesDescription: 'Crea automaticamente le anagrafiche fornitori dei dipendenti in NetSuite se non esistono già.',
                 enableCategories: 'Abilita le categorie appena importate',
                 customFormID: 'ID modulo personalizzato',
                 customFormIDDescription:
@@ -7641,7 +7663,6 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             currentBalanceDescription: 'Il saldo attuale è la somma di tutte le transazioni contabilizzate della Carta Expensify che si sono verificate dalla data dell’ultima liquidazione.',
             balanceWillBeSettledOn: (settlementDate: string) => `Il saldo sarà regolato il ${settlementDate}`,
             settleBalance: 'Saldo da saldare',
-            settleBalanceConfirmationTitle: 'Saldare il saldo?',
             settleBalanceConfirmationPrompt:
                 'Questa operazione salderà il tuo saldo attuale il giorno lavorativo successivo. Una volta completata, l’importo verrà aggiunto nuovamente al tuo limite rimanente.',
             cardLimit: 'Limite carta',
@@ -7717,8 +7738,30 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Nessun feed carta disponibile',
             noCardFeedsAvailableDescription: 'Non sono disponibili flussi di carte per questo spazio di lavoro.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} verrà saldato il ${settlementDate}`,
+            settleBalanceDescription: 'Scegli come vuoi saldare il saldo della tua Carta Expensify.',
+            settleCurrentBalance: 'Saldo attuale da regolare',
+            settlePartialBalance: 'Regola saldo parziale',
+            settlePartialBalanceAmount: 'Importo',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Inserisci un importo fino a ${maximum}`,
+            settleBalanceError: 'Non siamo riusciti a mettere in coda il regolamento. Riprova.',
+            settleBalanceFailedSettlementError: 'Non puoi saldare un saldo parziale mentre una precedente chiusura è non riuscita.',
+            settleBalanceAlreadyQueuedError: 'Una liquidazione è già in coda per questo spazio di lavoro.',
+            settlementFrequencyPartialWarningTitle: 'Saldare il saldo attuale?',
+            settlementFrequencyPartialWarningPrompt:
+                'La modifica della frequenza di regolamento salderà l’intero saldo attuale nel giorno lavorativo successivo. Eventuali regolamenti parziali in coda verranno ignorati.',
+            settlePartialBalanceAmountHint: 'L’importo parziale verrà arrotondato per eccesso all’importo più vicino che corrisponde a un numero intero di transazioni contabilizzate.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `L'importo parziale deve essere maggiore di ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: "L'importo parziale non può superare il saldo attuale",
+            settlePartialBalanceExplanation:
+                'Questo salderà una parte del tuo saldo attuale nel giorno lavorativo successivo. Una volta completata l’operazione, l’importo verrà aggiunto di nuovo al tuo limite residuo.',
             addCardFeed: 'Aggiungi flusso carta',
             shareCardFeedPrompt: 'Conferma che vuoi condividere questo feed di carte e le transazioni con gli amministratori di questo spazio di lavoro.',
+            settlePartialBalanceConfirmTitle: 'Conferma importo',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `L’importo inserito di ${requestedAmount} è stato arrotondato per corrispondere a un numero intero di transazioni saldate.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `L'importo del tuo saldo parziale sarà di <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Non ci sono ancora transazioni registrate da saldare.',
         },
         categories: {
             deleteCategories: 'Elimina categorie',
@@ -8990,6 +9033,9 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
             defaultAccount: 'Conto predefinito',
             autoSync: 'Sincronizzazione automatica',
             autoSyncDescription: 'Sincronizza automaticamente NetSuite ed Expensify ogni giorno. Esporta i report finalizzati in tempo reale',
+            createVendors: (integrationName: string) => `Crea fornitori ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Consenti agli amministratori dello spazio di lavoro di creare nuovi fornitori ${integrationName} da Expensify. Li sincronizzeremo subito.`,
             reimbursedReports: 'Sincronizza i report rimborsati',
             cardReconciliation: 'Riconciliazione carta',
             reconciliationAccount: 'Conto di riconciliazione',
@@ -10273,6 +10319,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     'Questa non è una regola standard, quindi abbiamo creato una regola agente. Le regole agente vengono eseguite quando una spesa o un report viene creato o aggiornato.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Questa non è una regola standard, quindi abbiamo creato una regola agente. Le regole agente vengono eseguite quando una spesa o un report viene creato o aggiornato. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Applica alle spese esistenti non inviate',
             },
             tabs: {
                 general: 'Generale',
@@ -10979,6 +11026,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Le spese anticipate verranno esportate al momento del pagamento',
                 },
             },
+            autoCreateVendor: 'Crea automaticamente i fornitori',
+            autoCreateVendorDescription: 'Crea automaticamente le anagrafiche fornitori dei dipendenti in Zoho Books se non esistono già.',
             syncReimbursedReports: 'Sincronizza i report rimborsati',
             syncReimbursedReportsDescription: 'Quando un report viene pagato tramite ACH, in questo conto verrà generato un pagamento di fattura.',
             billPaymentAccount: {
@@ -12104,6 +12153,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             emptyPayResults: {
                 title: 'Nessuna spesa da pagare',
                 subtitle: 'Congratulazioni! Hai tagliato il traguardo.',
+            },
+            emptyBillsApproveResults: {
+                title: 'Nessuna fattura da approvare',
+                subtitle: 'Zero fatture. Massimo relax. Ben fatto!',
+            },
+            emptyBillsPayResults: {
+                title: 'Nessuna fattura da pagare',
             },
             emptyExportResults: {
                 title: 'Nessuna spesa da esportare',
@@ -14262,6 +14318,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         members: {
             title: 'Membri',
             accountMergeRequestDenied: 'Unione dell’account negata.',
+            accountMergeRequestApproved: 'Unione dell’account approvata.',
             findMember: 'Trova membro',
             addMember: 'Aggiungi membro',
             allMembers: 'Tutti i membri',
@@ -14457,7 +14514,6 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         }),
         noReportsTitle: 'Nessun report corrispondente',
         noReportsBody: 'Nessuno dei report che hai selezionato richiedeva questa azione.',
-        viewFailedReports: 'Visualizza report',
         viewUnreportedExpenses: 'Visualizza spese non rendicontate',
         failedTitle: 'Qualcosa è andato storto',
         failedBody: 'Questa azione non può essere avviata. Riprova più tardi.',

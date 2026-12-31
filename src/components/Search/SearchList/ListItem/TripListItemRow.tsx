@@ -34,13 +34,13 @@ type TripListItemRowProps = {
 
     showTooltip: boolean;
 
-    onViewPress: () => void;
+    onOpenTripPress: () => void;
 };
 
 /**
- * A trip row in search results showing the trip's dates, status, name, traveler and total, with a View action.
+ * A trip row in search results showing the trip's dates, status, name, traveler, approver and total, with a Review or View action.
  */
-function TripListItemRow({item, columns, showTooltip, onViewPress}: TripListItemRowProps) {
+function TripListItemRow({item, columns, showTooltip, onOpenTripPress}: TripListItemRowProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
@@ -71,6 +71,14 @@ function TripListItemRow({item, columns, showTooltip, onViewPress}: TripListItem
             isLargeScreenWidth={isLargeScreenWidth}
         />
     );
+    const approver = item.approver ? (
+        <UserInfoCell
+            accountID={item.approver.accountID}
+            avatar={item.approver.avatar}
+            displayName={item.formattedApprover}
+            isLargeScreenWidth={isLargeScreenWidth}
+        />
+    ) : null;
     const total = (
         <TotalCell
             total={item.total ?? 0}
@@ -122,6 +130,7 @@ function TripListItemRow({item, columns, showTooltip, onViewPress}: TripListItem
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.TRAVELER]: <View style={getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TRAVELER)}>{traveler}</View>,
+        [CONST.SEARCH.TABLE_COLUMNS.APPROVER]: <View style={getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.APPROVER)}>{approver}</View>,
         [CONST.SEARCH.TABLE_COLUMNS.TOTAL]: <View style={getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TOTAL, {shouldRemoveTotalColumnFlex: true})}>{total}</View>,
         [CONST.SEARCH.TABLE_COLUMNS.ACTION]: (
             <View
@@ -129,8 +138,8 @@ function TripListItemRow({item, columns, showTooltip, onViewPress}: TripListItem
                 dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
             >
                 <ActionCell
-                    action={CONST.SEARCH.ACTION_TYPES.VIEW}
-                    onButtonPress={onViewPress}
+                    action={item.action}
+                    onButtonPress={onOpenTripPress}
                 />
             </View>
         ),

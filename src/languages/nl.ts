@@ -145,6 +145,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Wallet',
         preferences: 'Voorkeuren',
         view: 'Bekijken',
+        viewReports: 'Rapporten bekijken',
         review: (amount?: string) => `Beoordelen${amount ? ` ${amount}` : ''}`,
         not: 'Niet',
         signIn: 'Inloggen',
@@ -2107,6 +2108,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Je kunt dit rapport niet markeren als voltooid omdat alle transacties in behandeling zijn. Het kan een paar dagen duren voordat ze worden verwerkt.',
             allExpensesOnHoldDescription: 'Je kunt dit rapport niet indienen omdat alle uitgaven zijn gepauzeerd. Verwijder de pauzering om het in te dienen.',
             allExpensesOnHoldMarkAsDoneDescription: 'Je kunt dit rapport niet markeren als voltooid omdat alle uitgaven zijn gepauzeerd. Verwijder de pauzering om door te gaan.',
+            pendingStatementCardExpensesDescription: 'Wacht tot openstaande kaarttransacties zijn geboekt en dien het rapport daarna opnieuw in.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Wacht tot openstaande kaarttransacties zijn geboekt en markeer het rapport daarna als voltooid.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Vraag een werkruimtebeheerder om de kaartverbinding te herstellen, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport als voltooid markeert.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Herstel de kaartverbinding in <a href="${companyCardsRoute}">Bedrijfskaarten</a>, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport als voltooid markeert.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Vraag een werkruimtebeheerder om de kaartverbinding te herstellen, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport opnieuw indient.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Herstel de kaartverbinding in <a href="${companyCardsRoute}">Bedrijfskaarten</a>, zodat openstaande transacties kunnen worden bijgewerkt voordat je het rapport opnieuw indient.`,
             heldCorporateCardExpensesDescription:
                 'Je kunt dit rapport niet indienen omdat de gepauzeerde bedrijfskaartuitgaven niet van dit kaartafschrift kunnen worden verplaatst. Verwijder de pauzering om het in te dienen.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3960,6 +3971,7 @@ ${amount} voor ${merchant} - ${date}`,
         companyPays: 'Bedrijf betaalt',
         employeePays: 'Werknemer betaalt',
         errorMessage: 'De voorkeur voor valutaomrekeningskosten kon niet worden gewijzigd. Probeer het opnieuw of neem contact op met support.',
+        employeePaysDisabledDescription: 'De workspace moet wisselkosten betalen wanneer de bankrekening een andere valuta gebruikt.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Bevestigen',
@@ -5822,6 +5834,15 @@ ${amount} voor ${merchant} - ${date}`,
                 'Je bent lid van een werkruimte met reizen ingeschakeld, maar dit is niet je standaardwerkruimte. Schakel reizen in op je standaardwerkruimte of stel een werkruimte met reizen als standaardwerkruimte in om te boeken.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `heeft ${bookingTitle} goedgekeurd` : `heeft een boeking goedgekeurd`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `heeft ${bookingTitle} afgewezen` : `heeft een boeking afgewezen`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is goedgekeurd` : `Een boeking is goedgekeurd`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is afgewezen` : `Een boeking is afgewezen`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} is automatisch goedgekeurd` : `Een boeking is automatisch goedgekeurd`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} is geannuleerd omdat de boeking niet op tijd is goedgekeurd` : `Een boeking is geannuleerd omdat deze niet op tijd is goedgekeurd`,
+            },
             status: {outstanding: 'Uitstaand', approved: 'Goedgekeurd', rejected: 'Afgewezen', canceled: 'Geannuleerd'},
             deadline: {
                 softApproval: (time: string) => `Wordt automatisch goedgekeurd over ${time}. Gratis annuleren tot die tijd.`,
@@ -6378,9 +6399,6 @@ ${amount} voor ${merchant} - ${date}`,
                 createEntities: 'Entiteiten automatisch aanmaken',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Maak automatisch leveranciersgegevens van werknemers aan in ${integrationName} als ze nog niet bestaan, en maak automatisch klanten aan bij het exporteren van facturen.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName}-leveranciers aanmaken`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Sta werkruimtebeheerders toe om nieuwe ${integrationName}-leveranciers aan te maken vanuit Expensify. We synchroniseren ze meteen.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Elke keer dat een rapport wordt betaald via Expensify ACH, wordt de bijbehorende rekeningbetaling aangemaakt in de onderstaande ${integrationName}-account.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-betaalrekening voor rekeningen`,
@@ -6828,6 +6846,7 @@ ${amount} voor ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Import NetSuite-medewerkersrecords en nodig werknemers uit naar deze werkruimte. NetSuite stelt hun goedkeurders in, dus uw goedkeuringsworkflows worden in NetSuite beheerd.',
                 autoCreateEntities: 'Medewerkers/leveranciers automatisch aanmaken',
+                autoCreateEntitiesDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in NetSuite als ze nog niet bestaan.',
                 enableCategories: 'Nieuw geïmporteerde categorieën inschakelen',
                 customFormID: 'Aangepaste formulier-ID',
                 customFormIDDescription:
@@ -7644,7 +7663,6 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             currentBalanceDescription: 'Het huidige saldo is de som van alle geboekte Expensify Kaart-transacties die hebben plaatsgevonden sinds de laatste afwikkelingsdatum.',
             balanceWillBeSettledOn: (settlementDate: string) => `Saldo wordt vereffend op ${settlementDate}`,
             settleBalance: 'Saldo vereffenen',
-            settleBalanceConfirmationTitle: 'Saldo vereffenen?',
             settleBalanceConfirmationPrompt:
                 'Hiermee wordt je huidige saldo op de volgende werkdag vereffend. Zodra dit is gelukt, wordt het bedrag weer aan je resterende limiet toegevoegd.',
             cardLimit: 'Kaartlimiet',
@@ -7718,8 +7736,30 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             csvColumnLimit: 'Limiet',
             noCardFeedsAvailable: 'Geen kaartfeeds beschikbaar',
             noCardFeedsAvailableDescription: 'Er zijn geen kaartfeeds beschikbaar voor deze workspace.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} wordt verrekend op ${settlementDate}`,
+            settleBalanceDescription: 'Kies hoe je het saldo van je Expensify Kaart wilt vereffenen.',
+            settleCurrentBalance: 'Huidig saldo vereffenen',
+            settlePartialBalance: 'Deel van saldo vereffenen',
+            settlePartialBalanceAmount: 'Bedrag',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Voer een bedrag in tot maximaal ${maximum}`,
+            settleBalanceError: 'We konden de afwikkeling niet in de wachtrij zetten. Probeer het opnieuw.',
+            settleBalanceFailedSettlementError: 'Je kunt geen gedeeltelijk saldo afrekenen zolang een eerdere afrekening is mislukt.',
+            settleBalanceAlreadyQueuedError: 'Er staat al een vereffening in de wachtrij voor deze werkruimte.',
+            settlementFrequencyPartialWarningTitle: 'Huidig saldo vereffenen?',
+            settlementFrequencyPartialWarningPrompt:
+                'Als je je afwikkelfrequentie wijzigt, wordt je huidige saldo de volgende werkdag volledig verrekend. Eventuele ingeplande gedeeltelijke afwikkelingen worden genegeerd.',
+            settlePartialBalanceAmountHint: 'Een gedeeltelijk bedrag wordt naar boven afgerond op het dichtstbijzijnde bedrag dat overeenkomt met een geheel aantal vereffende transacties.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Gedeeltelijk bedrag moet groter zijn dan ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Gedeeltelijk bedrag mag het huidige saldo niet overschrijden',
+            settlePartialBalanceExplanation:
+                'Dit zal een deel van je huidige saldo op de volgende werkdag aflossen. Zodra dat is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.',
             addCardFeed: 'Kaartfeed toevoegen',
             shareCardFeedPrompt: 'Bevestig dat je deze kaartfeed en transacties wilt delen met de beheerders van deze werkruimte.',
+            settlePartialBalanceConfirmTitle: 'Bedrag bevestigen',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Je ingevoerde bedrag van ${requestedAmount} is naar boven afgerond om overeen te komen met een geheel aantal verrekende transacties.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Je gedeeltelijke aflossingsbedrag is <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Er zijn nog geen geboekte transacties om te verrekenen.',
         },
         categories: {
             deleteCategories: 'Categorieën verwijderen',
@@ -8980,6 +9020,9 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             defaultAccount: 'Standaardrekening',
             autoSync: 'Automatisch synchroniseren',
             autoSyncDescription: 'Synchroniseer NetSuite en Expensify automatisch, elke dag. Exporteer een afgerond rapport in realtime',
+            createVendors: (integrationName: string) => `${integrationName}-leveranciers aanmaken`,
+            createVendorsDescription: (integrationName: string) =>
+                `Sta werkruimtebeheerders toe om nieuwe ${integrationName}-leveranciers aan te maken vanuit Expensify. We synchroniseren ze meteen.`,
             reimbursedReports: 'Geverifieerde rapporten synchroniseren',
             cardReconciliation: 'Kaartafstemming',
             reconciliationAccount: 'Rekening voor afstemming',
@@ -10255,6 +10298,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     'Dit is geen standaardregel, dus hebben we een agentregel opgesteld. Agentregels worden uitgevoerd wanneer een declaratie of rapport wordt aangemaakt of bijgewerkt.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Dit is geen standaardregel, dus hebben we een agentregel opgesteld. Agentregels worden uitgevoerd wanneer een declaratie of rapport wordt aangemaakt of bijgewerkt. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Toepassen op bestaande niet-ingediende uitgaven',
             },
             tabs: {
                 general: 'Algemeen',
@@ -10953,6 +10997,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Persoonlijke uitgaven worden geëxporteerd zodra ze zijn betaald',
                 },
             },
+            autoCreateVendor: 'Leveranciers automatisch aanmaken',
+            autoCreateVendorDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in Zoho Books als ze nog niet bestaan.',
             syncReimbursedReports: 'Terugbetaalde rapporten synchroniseren',
             syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald, wordt er in deze rekening een rekeningbetaling aangemaakt.',
             billPaymentAccount: {
@@ -12070,6 +12116,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             emptyPayResults: {
                 title: 'Geen uitgaven om te betalen',
                 subtitle: 'Gefeliciteerd! Je hebt de finish gehaald.',
+            },
+            emptyBillsApproveResults: {
+                title: 'Geen facturen om goed te keuren',
+                subtitle: 'Nul facturen. Maximale chill. Goed gedaan!',
+            },
+            emptyBillsPayResults: {
+                title: 'Geen facturen om te betalen',
             },
             emptyExportResults: {
                 title: 'Geen uitgaven om te exporteren',
@@ -14222,6 +14275,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         members: {
             title: 'Leden',
             accountMergeRequestDenied: 'Samenvoegen van accounts geweigerd.',
+            accountMergeRequestApproved: 'Accountmerge goedgekeurd.',
             findMember: 'Lid zoeken',
             addMember: 'Lid toevoegen',
             allMembers: 'Alle leden',
@@ -14416,7 +14470,6 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         }),
         noReportsTitle: 'Geen overeenkomende rapporten',
         noReportsBody: 'Geen van de rapporten die je hebt geselecteerd had deze actie nodig.',
-        viewFailedReports: 'Rapporten bekijken',
         viewUnreportedExpenses: 'Niet-gerapporteerde uitgaven bekijken',
         failedTitle: 'Er is iets misgegaan',
         failedBody: 'Deze actie kon niet worden gestart. Probeer het later opnieuw.',

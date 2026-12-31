@@ -1,14 +1,10 @@
-import useOnyxState from '@hooks/useOnyxState';
-import usePermissions from '@hooks/usePermissions';
+import usePendingAccountMergeApprovals from '@hooks/usePendingAccountMergeApprovals';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import navigateToDomainRouteWithSidebarSync from '@libs/Navigation/helpers/navigateToDomainRouteWithSidebarSync';
 import Navigation from '@libs/Navigation/Navigation';
 
-import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import {accountMergeRequestPendingActionsByDomainSelector, getPendingAccountMergeApprovals} from '@src/selectors/Domain';
 
 type ApproveAccountMergeRequests = {
     /** Number of pending account merge requests the current user can approve, used to decide whether to render the approval row */
@@ -24,18 +20,7 @@ type ApproveAccountMergeRequests = {
 /** Handles the "Approve X account merge request(s)" row on the "For you" section of the home page. */
 function useApproveAccountMergeRequests(): ApproveAccountMergeRequests {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {isBetaEnabled} = usePermissions();
-    const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
-
-    const {count, domainAccountIDs} = useOnyxState((state) => {
-        if (!canUseMergeDomainAccounts) {
-            return {count: 0, domainAccountIDs: []};
-        }
-        return getPendingAccountMergeApprovals(
-            state[ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW],
-            accountMergeRequestPendingActionsByDomainSelector(state[ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS]),
-        );
-    });
+    const {count, domainAccountIDs} = usePendingAccountMergeApprovals();
 
     const approveAccountMergeRequests = () => {
         const domainAccountID = domainAccountIDs.at(0);

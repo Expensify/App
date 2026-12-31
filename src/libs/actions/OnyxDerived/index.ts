@@ -54,6 +54,7 @@ function init() {
 
         // Create an array to hold the current values for each dependency.
         // We cast its type to match the tuple expected by config.compute.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- new Array(totalConnections) is typed as any[] and filled dynamically by index, so TypeScript cannot match it to compute's heterogeneous dependency tuple.
         const dependencyValues = new Array(totalConnections) as Parameters<typeof compute>[0];
 
         // Hydrate the last stored derived value from disk before wiring up the dependency subscriptions.
@@ -166,7 +167,6 @@ function init() {
 
             // dependencyValues is a heterogeneous tuple typed to compute's params; reading a collection entry
             // by runtime index yields a union, so we narrow it back to a collection in one place.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const readCollectionDependency = (index: number) => dependencyValues[index] as OnyxCollection<unknown>;
 
             const flushRecompute = () => {
