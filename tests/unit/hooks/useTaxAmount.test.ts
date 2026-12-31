@@ -52,6 +52,7 @@ jest.mock('@libs/TransactionUtils', () => ({
     getDefaultTaxCode: jest.fn((_policy: unknown, transaction: {currency?: string} | undefined, currency?: string) =>
         (currency ?? transaction?.currency) === 'EUR' ? 'tax_foreign' : 'tax_default',
     ),
+    getTaxReverseCharge: jest.fn(() => false),
     getTaxValue: jest.fn(() => '10%'),
     hasTaxRateWithMatchingValue: jest.fn(() => mockHasTaxRateWithMatchingValue),
 }));
