@@ -2065,11 +2065,14 @@ function getLastVisibleAction(
     }
 
     // Skip visibility work for older actions, but keep forward traversal so equal actions retain the first match.
-    const latestExportOutcomeCreated = getLatestExportOutcomeCreated(reportActions);
+    let latestExportOutcomeCreated: string | undefined;
     let newest: ReportAction | undefined;
     for (const action of reportActions) {
         if (!action || (newest && !isNewerReportAction(action, newest))) {
             continue;
+        }
+        if (action.pendingAction && isExportIntegrationAction(action)) {
+            latestExportOutcomeCreated ??= getLatestExportOutcomeCreated(reportActions);
         }
         if (isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID, undefined, latestExportOutcomeCreated)) {
             newest = action;
