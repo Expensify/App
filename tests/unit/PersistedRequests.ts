@@ -482,6 +482,41 @@ describe('PersistedRequests persistence guarantees', () => {
         expect(PersistedRequests.getAll()).toEqual([comment, edit]);
     });
 
+    it('Follower tab should leave non-comment requests alone when their stored copy differs', async () => {
+        // Given a follower tab with a queued RequestMoney whose in-memory receipt carries a receiptTraceId
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        const expense: AnyRequest = {command: 'RequestMoney', data: {reportActionID: '5', receipt: {receiptTraceId: 'trace-1'}}, requestIndex: 36};
+        PersistedRequests.save(expense);
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+
+        // When storage echoes a copy without receiptTraceId
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [{...expense, data: {reportActionID: '5', receipt: {}}}]);
+        await waitForBatchedUpdates();
+
+        // Then this tab keeps its original RequestMoney object and receiptTraceId
+        expect(PersistedRequests.getAll()).toEqual([expense]);
+    });
+
+    it('Follower tab should take over an edited AddTextAndAttachment even when removing attachments turns it into AddComment', async () => {
+        // Given a follower tab with a queued comment with an attachment
+        await registerAsFollowerTab();
+        PersistedRequests.clear();
+        const comment: AnyRequest = {command: 'AddTextAndAttachment', data: {reportActionID: '5', reportComment: 'original'}, requestIndex: 37};
+        PersistedRequests.save(comment);
+        await waitForBatchedUpdates();
+        PersistedRequests.resetPendingWritesForTest();
+
+        // When another tab edits it and removes all attachments
+        const editedComment: AnyRequest = {command: 'AddComment', data: {reportActionID: '5', reportComment: 'edited'}, requestIndex: 37};
+        await Onyx.set(ONYXKEYS.PERSISTED_REQUESTS, [editedComment]);
+        await waitForBatchedUpdates();
+
+        // Then this tab takes over the edited AddComment
+        expect(PersistedRequests.getAll()).toEqual([editedComment]);
+    });
+
     it('rollbackOngoingRequest should not change the queue array in place', async () => {
         // Given a request being sent and another one waiting, in an array Onyx also holds in its cache
         const waitingRequest: AnyRequest = {command: 'AddComment', data: {reportActionID: '5'}, requestIndex: 35};

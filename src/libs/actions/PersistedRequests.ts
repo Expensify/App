@@ -1,4 +1,5 @@
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import canPersistRequest from '@libs/canPersistRequest';
 import copyFileMetadataToOwnProperties from '@libs/copyFileMetadataToOwnProperties';
 import Log from '@libs/Log';
@@ -71,16 +72,22 @@ function onOngoingRequestFinishedByOtherTab(callbackFunction: (request: AnyReque
     ongoingRequestFinishedByOtherTabCallback = callbackFunction;
 }
 
+const EDITABLE_COMMENT_COMMANDS = new Set<string>([WRITE_COMMANDS.ADD_COMMENT, WRITE_COMMANDS.ADD_TEXT_AND_ATTACHMENT]);
+
 /**
- * Another tab may have changed a request that is still waiting here, for example by editing its comment. Each tab counts
- * its own requests, so two of them can have the same index: the report action has to match too. A request without an index
- * or a report action can't be matched safely, so it is left alone, as in adoptLeaderDeletions.
+ * Another tab may have changed a queued comment by editing it. Each tab counts its own requests, so two of them can
+ * have the same index: the report action has to match too. Other commands are left alone so stored copies never replace
+ * in-memory values like a receipt File with its receiptTraceId. Requests without an index or a report action can't be
+ * matched safely, so they are left alone as well, as in adoptLeaderDeletions.
  */
 function adoptChangedRequests(diskRequests: AnyRequest[]) {
     if (isClientTheLeader()) {
         return;
     }
     const getKey = (request: AnyRequest) => {
+        if (!EDITABLE_COMMENT_COMMANDS.has(request.command)) {
+            return undefined;
+        }
         const requestIndex = getClientRequestIndex(request);
         const reportActionID = request.data?.reportActionID;
         return requestIndex == null || typeof reportActionID !== 'string' || !reportActionID ? undefined : `${requestIndex}_${reportActionID}`;
