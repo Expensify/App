@@ -43,6 +43,7 @@ import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import React, {useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
@@ -127,11 +128,14 @@ function DynamicConfirmationPage({route, navigation}: DynamicConfirmationPagePro
 
         setIsMergingExpenses(true);
 
-        const [policyTags, policyCategories, reportPolicyTags, rules] = await Onyx.multiGet([
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+        const [policyTags, policyCategories, reportPolicyTags, rules, allTransactions, allSavedTransactionViolations] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${targetTransactionPolicy?.id}`,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${targetTransactionPolicy?.id}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(targetTransactionThreadParentReport?.policyID)}`,
             ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ]);
         mergeTransactionRequest({
             translate,
@@ -146,6 +150,7 @@ function DynamicConfirmationPage({route, navigation}: DynamicConfirmationPagePro
             targetTransactionThreadReport,
             targetTransactionThreadParentReport,
             iouReportOwnerLogin,
+            iouReportTransactions: getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, targetTransactionThreadParentReport?.reportID),
             allTransactionViolations,
             policy: targetTransactionPolicy,
             policyTags,

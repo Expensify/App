@@ -110,6 +110,9 @@ type SubmitAmountArgs = {
     userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
     duplicateTransactions: OnyxCollection<OnyxTypes.Transaction>;
     duplicateTransactionViolations: OnyxCollection<OnyxTypes.TransactionViolations>;
+
+    /** All transactions on the parent report of the expense being edited, used to recompute that report's violations. */
+    parentReportTransactions: OnyxTypes.Transaction[];
     isTrackIntentUser: boolean | undefined;
     reportAttributes: ReportAttributesDerivedValue['reports'] | undefined;
     isASAPSubmitBetaEnabled: boolean;
@@ -678,8 +681,8 @@ type UpdateSavedExpenseAmountParams = Pick<
     parentReport: OnyxEntry<OnyxTypes.Report>;
     iouReportOwnerLogin: string | undefined;
 
-    /** The other transactions on the expense's report. Callers that don't pass it fall back to the deprecated `getReportTransactions` until they are migrated. */
-    iouReportTransactions?: OnyxTypes.Transaction[];
+    /** The other transactions on the expense's report, used to recompute that report's violations */
+    iouReportTransactions: OnyxTypes.Transaction[];
 
     /** New amount, signed and in the smallest currency unit */
     amount: number;
@@ -771,6 +774,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
         splitDraftTransaction,
         transaction,
         report,
+        parentReportTransactions,
         allReports,
         allReportNVPs,
         allPersonalDetails,
@@ -812,6 +816,7 @@ function submitEditAmount(args: SubmitAmountArgs, ctx: SubmitAmountContext): voi
         transaction,
         transactionThreadReport: report,
         parentReport,
+        iouReportTransactions: parentReportTransactions,
         iouReportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, allPersonalDetails),
         amount: newAmount,
         currency: selectedCurrency,

@@ -14,6 +14,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import Onyx from 'react-native-onyx';
 
 import useAllTransactionViolations from './useAllTransactionViolations';
@@ -104,13 +105,25 @@ function useUpdateTransactionCategory({
             return;
         }
 
-        const [splitDraftTransaction, policyTags, policyRecentlyUsedCategories, reportPolicyTags, introSelected, rules] = await Onyx.multiGet([
+        const [
+            splitDraftTransaction,
+            policyTags,
+            policyRecentlyUsedCategories,
+            reportPolicyTags,
+            introSelected,
+            rules,
+            allTransactions,
+            allSavedTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+        ] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
             `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${policyID}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
             ONYXKEYS.NVP_INTRO_SELECTED,
             ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ]);
         if (isSplitUpdate) {
             setDraftSplitTransaction(
@@ -136,6 +149,7 @@ function useUpdateTransactionCategory({
                 transaction,
                 transactionThreadReport: report,
                 parentReport,
+                iouReportTransactions: getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID),
                 iouReportOwnerLogin,
                 category,
                 policy,

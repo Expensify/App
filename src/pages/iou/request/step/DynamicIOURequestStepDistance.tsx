@@ -68,9 +68,11 @@ import type {RenderItemParams} from 'react-native-draggable-flatlist/lib/typescr
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import {deepEqual} from 'fast-equals';
 import isEmpty from 'lodash/isEmpty';
 import React, {useEffect, useRef, useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
 
@@ -524,7 +526,14 @@ function DynamicIOURequestStepDistance({
         });
     };
 
-    const submitWaypoints = () => {
+    // Read at save time instead of subscribing, so the page doesn't re-render whenever an expense on the report changes
+    const readParentReportTransactions = async () => {
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+        const [allTransactions, allSavedTransactionViolations] = await Onyx.multiGet([ONYXKEYS.COLLECTION.TRANSACTION, ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
+        return getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID);
+    };
+
+    const saveWaypoints = async () => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -579,12 +588,14 @@ function DynamicIOURequestStepDistance({
                 return;
             }
             if (transaction?.transactionID && report?.reportID) {
+                const iouReportTransactions = await readParentReportTransactions();
                 updateMoneyRequestDistance({
                     translate,
                     isVendorMatchingBetaEnabled,
                     transaction,
                     transactionThreadReport: report,
                     parentReport,
+                    iouReportTransactions,
                     iouReportOwnerLogin,
                     waypoints,
                     recentWaypoints,
@@ -630,7 +641,11 @@ function DynamicIOURequestStepDistance({
         navigateToNextStep();
     };
 
-    const submitManualDistance = () => {
+    const submitWaypoints = () => {
+        saveWaypoints();
+    };
+
+    const saveManualDistance = async () => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -712,12 +727,14 @@ function DynamicIOURequestStepDistance({
         // override of that route. `selectedRouteKey` alone is what carries the new distance to the BE.
         const isRouteSelectionOnlyChange = shouldUpdateSelectedRoute && !isDistanceChanged && !isDistanceUnitChanged && !haveWaypointsChanged;
         const hasRouteChanged = haveWaypointsChanged && !deepEqual(transactionBackup?.routes, transaction?.routes);
+        const iouReportTransactions = await readParentReportTransactions();
         updateMoneyRequestDistance({
             translate,
             isVendorMatchingBetaEnabled,
             transaction,
             transactionThreadReport: report,
             parentReport,
+            iouReportTransactions,
             iouReportOwnerLogin,
             waypoints,
             ...(isRouteSelectionOnlyChange ? {} : {distance: distanceAsFloat}),
@@ -748,6 +765,10 @@ function DynamicIOURequestStepDistance({
         // immediately, instead of the stale backup, while the API request is still in flight.
         removeBackupTransaction(transaction?.transactionID);
         navigateBackAfterSave();
+    };
+
+    const submitManualDistance = () => {
+        saveManualDistance();
     };
 
     const renderItem = ({item, drag, isActive, getIndex}: RenderItemParams<string>) => (

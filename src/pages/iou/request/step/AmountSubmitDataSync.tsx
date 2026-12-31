@@ -6,6 +6,7 @@ import usePermissions from '@hooks/usePermissions';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import useReportAttributes from '@hooks/useReportAttributes';
+import useReportTransactions from '@hooks/useReportTransactions';
 import useSelfDMReport from '@hooks/useSelfDMReport';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -42,6 +43,7 @@ type AmountSubmitData = Pick<
     | 'userBillingGracePeriodEnds'
     | 'duplicateTransactions'
     | 'duplicateTransactionViolations'
+    | 'parentReportTransactions'
     | 'reportAttributes'
     | 'isASAPSubmitBetaEnabled'
     | 'quickAction'
@@ -109,6 +111,7 @@ function AmountSubmitDataSync({report, transaction, transactionID, policyID, isE
 
     const duplicateTransactionIDs = isEditing && transactionID ? [transactionID] : [];
     const {duplicateTransactions, duplicateTransactionViolations} = useDuplicateTransactionsAndViolations(duplicateTransactionIDs);
+    const parentReportTransactions = useReportTransactions(report?.parentReportID);
 
     useLayoutEffect(() => {
         // Mutating the parent-owned ref is intentional: the screen's submit handler reads the latest snapshot at click time
@@ -131,6 +134,7 @@ function AmountSubmitDataSync({report, transaction, transactionID, policyID, isE
             userBillingGracePeriodEnds,
             duplicateTransactions,
             duplicateTransactionViolations,
+            parentReportTransactions,
             reportAttributes,
             isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
             quickAction,
@@ -162,6 +166,7 @@ function AmountSubmitDataSync({report, transaction, transactionID, policyID, isE
         userBillingGracePeriodEnds,
         duplicateTransactions,
         duplicateTransactionViolations,
+        parentReportTransactions,
         reportAttributes,
         isBetaEnabled,
         quickAction,

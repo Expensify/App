@@ -1242,8 +1242,7 @@ function updateSplitTransactions({
                     transaction: splitTransaction,
                     transactionThreadReport,
                     iouReport: (transactionIOUReport && optimisticReportsByID.get(transactionIOUReport.reportID)) ?? transactionIOUReport,
-                    // Keep the deprecated lookup inside getUpdateMoneyRequestParams until 13B makes this required
-                    iouReportTransactions: reportTransactionsAndViolations ? getReportTransactionsList(reportTransactionsAndViolations, transactionIOUReport?.reportID) : undefined,
+                    iouReportTransactions: getReportTransactionsList(reportTransactionsAndViolations, transactionIOUReport?.reportID),
                     iouReportOwnerLogin: getLoginByAccountID(transactionIOUReport?.ownerAccountID, personalDetails),
                     transactionChanges,
                     policy,

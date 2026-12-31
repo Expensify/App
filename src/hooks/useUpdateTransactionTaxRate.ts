@@ -15,6 +15,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import Onyx from 'react-native-onyx';
 
 import useAllTransactionViolations from './useAllTransactionViolations';
@@ -72,8 +73,18 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
     const allTransactionViolations = useAllTransactionViolations(transactionID);
 
     const updateTaxRate = async (taxes: TaxRatesOption, shouldClearTax?: boolean) => {
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
-        const [splitDraftTransaction, policyCategories, policyTags, reportPolicyTags, introSelected, rules, parentReportNameValuePairs] = await Onyx.multiGet([
+        const [
+            splitDraftTransaction,
+            policyCategories,
+            policyTags,
+            reportPolicyTags,
+            introSelected,
+            rules,
+            parentReportNameValuePairs,
+            allTransactions,
+            allSavedTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot, and reads the live transactions and violations the next step is checked against
+        ] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(policyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`,
@@ -81,6 +92,8 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
             ONYXKEYS.NVP_INTRO_SELECTED,
             ONYXKEYS.COLLECTION.RULE,
             `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ]);
         const currentTransaction = isEditingSplit && !isEmptyObject(splitDraftTransaction) ? splitDraftTransaction : transaction;
 
@@ -90,6 +103,7 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
             transactionID,
             transactionThreadReport: report,
             parentReport,
+            iouReportTransactions: getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID),
             iouReportOwnerLogin,
             taxCode: '',
             taxValue: '',

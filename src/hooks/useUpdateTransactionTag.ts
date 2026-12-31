@@ -17,6 +17,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import Onyx from 'react-native-onyx';
 
 import useAllTransactionViolations from './useAllTransactionViolations';
@@ -90,7 +91,18 @@ function useUpdateTransactionTag({
     const allTransactionViolations = useAllTransactionViolations(transactionID);
 
     const updateTag = async (selectedTagName: string) => {
-        const [splitDraftTransaction, policyCategories, policyRecentlyUsedTags, reportPolicyTags, introSelected, rules, policyTagsLoadingState] = await Onyx.multiGet([
+        const [
+            splitDraftTransaction,
+            policyCategories,
+            policyRecentlyUsedTags,
+            reportPolicyTags,
+            introSelected,
+            rules,
+            policyTagsLoadingState,
+            allTransactions,
+            allSavedTransactionViolations,
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+        ] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(policyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${getNonEmptyStringOnyxID(policyID)}`,
@@ -98,6 +110,8 @@ function useUpdateTransactionTag({
             ONYXKEYS.NVP_INTRO_SELECTED,
             ONYXKEYS.COLLECTION.RULE,
             `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}${getNonEmptyStringOnyxID(policyID)}`,
+            ONYXKEYS.COLLECTION.TRANSACTION,
+            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
         ]);
         // Only a completed read guarantees every tag list is known, which the dependent-tag write needs to count them.
         // The picker beside this owns that read, so this only checks its state rather than starting another.
@@ -129,6 +143,7 @@ function useUpdateTransactionTag({
                 transaction,
                 transactionThreadReport: report,
                 parentReport,
+                iouReportTransactions: getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID),
                 iouReportOwnerLogin,
                 tag: updatedTag,
                 tagListIndex,
