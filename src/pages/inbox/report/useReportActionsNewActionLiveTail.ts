@@ -162,6 +162,8 @@ function useReportActionsNewActionLiveTail({
         });
     });
 
+    const isListOnScreen = useEffectEvent(() => navigation.isFocused());
+
     const flushPendingScrollToBottom = () => {
         if (!isScrollToBottomEnabled) {
             return;
@@ -241,7 +243,7 @@ function useReportActionsNewActionLiveTail({
             previousSubUnsubscribe();
         }
 
-        const unsubscribe = subscribeToNewActionEvent(reportID, scrollToBottomForCurrentUserAction);
+        const unsubscribe = subscribeToNewActionEvent(reportID, scrollToBottomForCurrentUserAction, isListOnScreen);
 
         const cleanup = () => {
             if (!unsubscribe) {
