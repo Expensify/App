@@ -345,6 +345,7 @@ function getAccountingIntegrationData(
                         : []),
                     CONST.NETSUITE_CONFIG.SYNC_OPTIONS.SYNC_PEOPLE,
                     CONST.NETSUITE_CONFIG.AUTO_CREATE_ENTITIES,
+                    CONST.NETSUITE_CONFIG.CAN_CREATE_VENDORS,
                     CONST.NETSUITE_CONFIG.SYNC_OPTIONS.ENABLE_NEW_CATEGORIES,
                     ...(!shouldHideReportsExportTo(netsuiteConfig) ? [CONST.NETSUITE_CONFIG.SYNC_OPTIONS.EXPORT_REPORTS_TO] : []),
                     ...(!shouldHideExportVendorBillsTo(netsuiteConfig) ? [CONST.NETSUITE_CONFIG.SYNC_OPTIONS.EXPORT_VENDOR_BILLS_TO] : []),

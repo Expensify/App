@@ -6397,9 +6397,6 @@ ${amount} per ${merchant} - ${date}`,
                 createEntities: 'Crea automaticamente le entità',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Crea automaticamente le anagrafiche fornitori dei dipendenti in ${integrationName} se non esistono già e crea automaticamente i clienti quando si esportano le fatture.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Crea fornitori ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Consenti agli amministratori dello spazio di lavoro di creare nuovi fornitori ${integrationName} da Expensify. Li sincronizzeremo subito.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Ogni volta che un report viene pagato tramite Expensify ACH, il corrispondente pagamento della fattura verrà creato nell’account ${integrationName} qui sotto.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Conto pagamenti fatture ${integrationName}`,
@@ -6848,6 +6845,7 @@ ${amount} per ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Importa i record dei dipendenti NetSuite e invita i dipendenti a questo spazio di lavoro. NetSuite imposta i loro approvatori, quindi i tuoi flussi di approvazione vengono gestiti in NetSuite.',
                 autoCreateEntities: 'Crea automaticamente dipendenti/fornitori',
+                autoCreateEntitiesDescription: 'Crea automaticamente le anagrafiche fornitori dei dipendenti in NetSuite se non esistono già.',
                 enableCategories: 'Abilita le categorie appena importate',
                 customFormID: 'ID modulo personalizzato',
                 customFormIDDescription:
@@ -7663,7 +7661,6 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             currentBalanceDescription: 'Il saldo attuale è la somma di tutte le transazioni contabilizzate della Carta Expensify che si sono verificate dalla data dell’ultima liquidazione.',
             balanceWillBeSettledOn: (settlementDate: string) => `Il saldo sarà regolato il ${settlementDate}`,
             settleBalance: 'Saldo da saldare',
-            settleBalanceConfirmationTitle: 'Saldare il saldo?',
             settleBalanceConfirmationPrompt:
                 'Questa operazione salderà il tuo saldo attuale il giorno lavorativo successivo. Una volta completata, l’importo verrà aggiunto nuovamente al tuo limite rimanente.',
             cardLimit: 'Limite carta',
@@ -7739,8 +7736,30 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Nessun feed carta disponibile',
             noCardFeedsAvailableDescription: 'Non sono disponibili flussi di carte per questo spazio di lavoro.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} verrà saldato il ${settlementDate}`,
+            settleBalanceDescription: 'Scegli come vuoi saldare il saldo della tua Carta Expensify.',
+            settleCurrentBalance: 'Saldo attuale da regolare',
+            settlePartialBalance: 'Regola saldo parziale',
+            settlePartialBalanceAmount: 'Importo',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Inserisci un importo fino a ${maximum}`,
+            settleBalanceError: 'Non siamo riusciti a mettere in coda il regolamento. Riprova.',
+            settleBalanceFailedSettlementError: 'Non puoi saldare un saldo parziale mentre una precedente chiusura è non riuscita.',
+            settleBalanceAlreadyQueuedError: 'Una liquidazione è già in coda per questo spazio di lavoro.',
+            settlementFrequencyPartialWarningTitle: 'Saldare il saldo attuale?',
+            settlementFrequencyPartialWarningPrompt:
+                'La modifica della frequenza di regolamento salderà l’intero saldo attuale nel giorno lavorativo successivo. Eventuali regolamenti parziali in coda verranno ignorati.',
+            settlePartialBalanceAmountHint: 'L’importo parziale verrà arrotondato per eccesso all’importo più vicino che corrisponde a un numero intero di transazioni contabilizzate.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `L'importo parziale deve essere maggiore di ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: "L'importo parziale non può superare il saldo attuale",
+            settlePartialBalanceExplanation:
+                'Questo salderà una parte del tuo saldo attuale nel giorno lavorativo successivo. Una volta completata l’operazione, l’importo verrà aggiunto di nuovo al tuo limite residuo.',
             addCardFeed: 'Aggiungi flusso carta',
             shareCardFeedPrompt: 'Conferma che vuoi condividere questo feed di carte e le transazioni con gli amministratori di questo spazio di lavoro.',
+            settlePartialBalanceConfirmTitle: 'Conferma importo',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `L’importo inserito di ${requestedAmount} è stato arrotondato per corrispondere a un numero intero di transazioni saldate.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `L'importo del tuo saldo parziale sarà di <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Non ci sono ancora transazioni registrate da saldare.',
         },
         categories: {
             deleteCategories: 'Elimina categorie',
@@ -9012,6 +9031,9 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
             defaultAccount: 'Conto predefinito',
             autoSync: 'Sincronizzazione automatica',
             autoSyncDescription: 'Sincronizza automaticamente NetSuite ed Expensify ogni giorno. Esporta i report finalizzati in tempo reale',
+            createVendors: (integrationName: string) => `Crea fornitori ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Consenti agli amministratori dello spazio di lavoro di creare nuovi fornitori ${integrationName} da Expensify. Li sincronizzeremo subito.`,
             reimbursedReports: 'Sincronizza i report rimborsati',
             cardReconciliation: 'Riconciliazione carta',
             reconciliationAccount: 'Conto di riconciliazione',
@@ -12129,6 +12151,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             emptyPayResults: {
                 title: 'Nessuna spesa da pagare',
                 subtitle: 'Congratulazioni! Hai tagliato il traguardo.',
+            },
+            emptyBillsApproveResults: {
+                title: 'Nessuna fattura da approvare',
+                subtitle: 'Zero fatture. Massimo relax. Ben fatto!',
+            },
+            emptyBillsPayResults: {
+                title: 'Nessuna fattura da pagare',
             },
             emptyExportResults: {
                 title: 'Nessuna spesa da esportare',

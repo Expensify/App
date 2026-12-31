@@ -1051,6 +1051,16 @@ function updateNetSuiteAutoCreateEntities(policyID: string, value: boolean) {
     API.write(WRITE_COMMANDS.UPDATE_NETSUITE_AUTO_CREATE_ENTITIES, parameters, onyxData);
 }
 
+function updateNetSuiteCanCreateVendors(policyID: string, value: boolean) {
+    const onyxData = updateNetSuiteOnyxData(policyID, CONST.NETSUITE_CONFIG.CAN_CREATE_VENDORS, value, !value);
+
+    const parameters = {
+        policyID,
+        enabled: value,
+    };
+    API.write(WRITE_COMMANDS.UPDATE_NETSUITE_CAN_CREATE_VENDORS, parameters, onyxData);
+}
+
 function updateNetSuiteEnableNewCategories(policyID: string, value: boolean) {
     const onyxData = updateNetSuiteSyncOptionsOnyxData(policyID, CONST.NETSUITE_CONFIG.SYNC_OPTIONS.ENABLE_NEW_CATEGORIES, value, !value);
 
@@ -1260,6 +1270,7 @@ export {
     updateNetSuiteSyncReimbursedReports,
     updateNetSuiteSyncPeople,
     updateNetSuiteAutoCreateEntities,
+    updateNetSuiteCanCreateVendors,
     updateNetSuiteEnableNewCategories,
     updateNetSuiteCustomFormIDOptionsEnabled,
     updateNetSuiteReimbursementAccountID,

@@ -85,6 +85,7 @@ import Onyx from 'react-native-onyx';
 
 import type {GuidedSetupData, TaskForParameters} from './actions/Report';
 import type {AddCommentOrAttachmentParams} from './API/parameters';
+import type {StandaloneReceivedInvoiceParams} from './BillUtils';
 import type {OnboardingCompanySize, OnboardingMessage, OnboardingPurpose, OnboardingTaskLinks} from './buildOnboardingMessages';
 import type {FormulaContext, compute as computeFormula, computeWithMetadata as computeFormulaWithMetadata} from './Formula';
 import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
@@ -99,7 +100,7 @@ import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAc
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
 import {getBillPayHistoryActorAccountID, isBillPayHistoryAction} from './BillPayReportActionUtils';
-import {isBillReport, shouldHideBillReport} from './BillUtils';
+import {isBillInPayableApprovalState, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
@@ -2926,6 +2927,35 @@ function shouldShowAddExpenseAction({
 }
 
 /**
+ * Whether the LHN should label a chat's green dot with Add for this empty open report.
+ * The badge only labels a dot the chat already has, so it never creates one.
+ */
+function isEmptyOpenReportAwaitingExpense({
+    iouReport,
+    chatReport,
+    policy,
+    reportTransactions,
+    isChatReportArchived,
+    currentUserAccountID,
+}: {
+    iouReport: OnyxEntry<Report>;
+    chatReport: OnyxEntry<Report>;
+    policy: OnyxEntry<Policy>;
+    reportTransactions: Transaction[];
+    isChatReportArchived: boolean;
+    currentUserAccountID: number;
+}): boolean {
+    return (
+        chatReport?.hasOutstandingChildRequest === true &&
+        // With harvesting on, an empty report never sets that flag, so any dot was caused by another report.
+        !policy?.harvesting?.enabled &&
+        isOpenExpenseReport(iouReport) &&
+        // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
+        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+    );
+}
+
+/**
  * Checks whether the supplied report supports deleting more transactions from it.
  * Return true if:
  * - report is a non-settled IOU
@@ -3129,6 +3159,18 @@ function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string)
     return (!!reimburser && reimburser === currentUserLogin) || policy?.role === CONST.POLICY.ROLE.ADMIN || policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN;
 }
 
+/**
+ * Returns whether the current user matches Auth's payer filter for a bill on the policy: the designated reimburser
+ * when one is configured, or a policy admin when none is configured.
+ */
+function isDesignatedBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
+    const reimburser = getPolicyReimburserEmail(policy);
+    if (reimburser) {
+        return reimburser === currentUserLogin;
+    }
+    return policy?.role === CONST.POLICY.ROLE.ADMIN;
+}
+
 /** Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. */
 function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
     // A bill stores the amount owed as a negative reimbursable total, so a total of zero or more leaves nothing to pay.
@@ -3136,19 +3178,45 @@ function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<P
         return false;
     }
 
-    const isFinallyApproved =
-        report.stateNum === CONST.REPORT.STATE_NUM.APPROVED && (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-
-    // When approvals are turned off on the policy, a submitted bill and a bill whose payment was canceled can be paid without approval.
-    const isPayableWithoutApproval =
-        policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL &&
-        report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED &&
-        (report.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-    if (!isFinallyApproved && !isPayableWithoutApproval) {
+    if (!isBillInPayableApprovalState(report, policy)) {
         return false;
     }
 
     return isBillPayer(policy, currentUserLogin);
+}
+
+type CanPayStandaloneReceivedInvoiceParams = StandaloneReceivedInvoiceParams & {
+    chatReportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
+};
+
+/**
+ * Returns whether the current user can pay a standalone received invoice in Spend > Bills > Ready to pay.
+ * Matches Auth's type:bill action:pay filter and the invoice Pay button eligibility rules.
+ */
+function canPayStandaloneReceivedInvoice({
+    report,
+    currentUserAccountID,
+    chatReport,
+    invoiceReceiverPolicy,
+    chatReportNameValuePairs,
+    invoiceReportNameValuePairs,
+}: CanPayStandaloneReceivedInvoiceParams): boolean {
+    if (!isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, invoiceReceiverPolicy, invoiceReportNameValuePairs})) {
+        return false;
+    }
+    if (
+        !report ||
+        !isProcessingReport(report) ||
+        report.isWaitingOnBankAccount ||
+        report.isWaitingForCancelledReimbursement ||
+        isArchivedReport(chatReportNameValuePairs) ||
+        isArchivedReport(invoiceReportNameValuePairs)
+    ) {
+        return false;
+    }
+
+    // Auth stores amounts owed on invoices as a negative total, so a total of zero or more leaves nothing to pay.
+    return getReimbursableTotal(report) < 0;
 }
 
 function canIOUBePaid(
@@ -3353,15 +3421,15 @@ function getBadgeFromIOUReport({
     if (isWaitingSubmitFromCurrentUser) {
         return CONST.REPORT.ACTION_BADGE.SUBMIT;
     }
-    // An empty open report can't be submitted yet, so point the user at adding an expense. This matches the report's "Add expense" button.
-    // Only label a chat that is already flagged as needing attention, so this never adds a green dot on its own.
-    // With harvesting on, an empty report never sets that flag (see getOutstandingChildRequest), so any dot was caused by another report.
-    // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
     if (
-        chatReport?.hasOutstandingChildRequest === true &&
-        !policy?.harvesting?.enabled &&
-        isOpenExpenseReport(iouReport) &&
-        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+        isEmptyOpenReportAwaitingExpense({
+            iouReport,
+            chatReport,
+            policy,
+            reportTransactions,
+            isChatReportArchived,
+            currentUserAccountID,
+        })
     ) {
         return CONST.REPORT.ACTION_BADGE.ADD;
     }
@@ -3589,7 +3657,15 @@ function hasOutstandingChildRequest(
                 currentUserEmailParam,
                 currentUserAccountIDParam,
                 getAllReportActions(iouReportID),
-            )
+            ) ||
+            isEmptyOpenReportAwaitingExpense({
+                iouReport,
+                chatReport,
+                policy,
+                reportTransactions: transactions,
+                isChatReportArchived,
+                currentUserAccountID: currentUserAccountIDParam,
+            })
         );
     });
 }
@@ -8288,7 +8364,7 @@ function buildOptimisticAddCommentReportAction({
  */
 
 function updateOptimisticParentReportAction(
-    parentReportAction: OnyxEntry<ReportAction>,
+    parentReportAction: OnyxEntry<Pick<ReportAction, 'childVisibleActionCount' | 'childCommenterCount' | 'childOldestFourAccountIDs'>>,
     lastVisibleActionCreated: string,
     type: string,
     actionCount = 1,
@@ -16724,7 +16800,9 @@ export {
     canApproveBill,
     canApproveExpenseReport,
     canPayBill,
+    canPayStandaloneReceivedInvoice,
     isBillPayer,
+    isDesignatedBillPayer,
     canIOUBePaid,
     canSubmitReport,
     canCreateRequest,

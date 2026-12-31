@@ -6447,9 +6447,6 @@ ${amount} für ${merchant} – ${date}`,
                 createEntities: 'Entitäten automatisch erstellen',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Lieferantendatensätze für Mitarbeitende automatisch in ${integrationName} erstellen, wenn sie noch nicht vorhanden sind, und beim Export von Rechnungen automatisch Kunden erstellen.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName}-Lieferanten erstellen`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Erlauben Sie Arbeitsbereichs-Admins, neue ${integrationName}-Lieferanten aus Expensify zu erstellen. Wir synchronisieren sie sofort.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Jedes Mal, wenn ein Bericht über Expensify ACH bezahlt wird, wird die entsprechende Rechnungszahlung im untenstehenden ${integrationName}-Konto erstellt.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-Rechnungskonto`,
@@ -6902,6 +6899,7 @@ ${amount} für ${merchant} – ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'NetSuite-Mitarbeitendendaten importieren und Mitarbeitende zu diesem Arbeitsbereich einladen. NetSuite legt ihre Genehmigenden fest, daher werden Ihre Genehmigungs-Workflows in NetSuite verwaltet.',
                 autoCreateEntities: 'Mitarbeitende/Lieferanten automatisch erstellen',
+                autoCreateEntitiesDescription: 'Lieferantendatensätze für Mitarbeitende automatisch in NetSuite erstellen, wenn sie noch nicht vorhanden sind.',
                 enableCategories: 'Neu importierte Kategorien aktivieren',
                 customFormID: 'Benutzerdefinierte Formular-ID',
                 customFormIDDescription:
@@ -7731,7 +7729,6 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             currentBalanceDescription: 'Der aktuelle Saldo ist die Summe aller verbuchten Expensify Karte-Transaktionen, die seit dem letzten Abrechnungsdatum erfolgt sind.',
             balanceWillBeSettledOn: (settlementDate: string) => `Der Saldo wird am ${settlementDate} ausgeglichen.`,
             settleBalance: 'Saldo ausgleichen',
-            settleBalanceConfirmationTitle: 'Saldo ausgleichen?',
             settleBalanceConfirmationPrompt:
                 'Dadurch wird dein aktueller Saldo am nächsten Werktag ausgeglichen. Nach erfolgreicher Abwicklung wird der Betrag deinem verbleibenden Limit wieder gutgeschrieben.',
             cardLimit: 'Kartenlimit',
@@ -7806,8 +7803,30 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Keine Kartenfeeds verfügbar',
             noCardFeedsAvailableDescription: 'Für diesen Workspace sind keine Kartenfeeds verfügbar.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} wird am ${settlementDate} ausgeglichen`,
+            settleBalanceDescription: 'Wählen Sie aus, wie Sie Ihren Saldo der Expensify Karte ausgleichen möchten.',
+            settleCurrentBalance: 'Aktuellen Saldo ausgleichen',
+            settlePartialBalance: 'Teilbetrag ausgleichen',
+            settlePartialBalanceAmount: 'Betrag',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Geben Sie einen Betrag bis zu ${maximum} ein`,
+            settleBalanceError: 'Wir konnten die Abrechnung nicht in die Warteschlange stellen. Bitte versuchen Sie es erneut.',
+            settleBalanceFailedSettlementError: 'Sie können einen Teilbetrag nicht ausgleichen, solange eine vorherige Abrechnung fehlgeschlagen ist.',
+            settleBalanceAlreadyQueuedError: 'Für diesen Workspace ist bereits eine Abrechnung in der Warteschlange.',
+            settlementFrequencyPartialWarningTitle: 'Aktuellen Saldo ausgleichen?',
+            settlementFrequencyPartialWarningPrompt:
+                'Wenn Sie Ihre Auszahlungsfrequenz ändern, wird Ihr aktueller Saldo am nächsten Geschäftstag vollständig ausgezahlt. Alle geplanten Teilzahlungen werden verworfen.',
+            settlePartialBalanceAmountHint: 'Teilbeträge werden auf den nächstgelegenen Betrag aufgerundet, der einer ganzen Anzahl abgeglichener Transaktionen entspricht.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Der Teilbetrag muss größer als ${zeroAmount} sein`,
+            settlePartialBalanceAmountAboveBalance: 'Der Teilbetrag darf das aktuelle Guthaben nicht überschreiten',
+            settlePartialBalanceExplanation:
+                'Dies wird einen Teil Ihres aktuellen Saldos am nächsten Geschäftstag ausgleichen. Sobald dies erfolgreich war, wird der Betrag wieder zu Ihrem verbleibenden Limit hinzugefügt.',
             addCardFeed: 'Kartendatenfeed hinzufügen',
             shareCardFeedPrompt: 'Bestätigen Sie, dass Sie diesen Kartenfeed und die Transaktionen mit den Administratoren dieses Workspace teilen möchten.',
+            settlePartialBalanceConfirmTitle: 'Betrag bestätigen',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Ihr eingegebener Betrag von ${requestedAmount} wurde aufgerundet, um einer ganzen Anzahl abgeschlossener Transaktionen zu entsprechen.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Ihr Teilausgleichsbetrag beträgt <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Es gibt noch keine gebuchten Transaktionen zum Abrechnen.',
         },
         categories: {
             deleteCategories: 'Kategorien löschen',
@@ -9076,6 +9095,9 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             defaultAccount: 'Standardkonto',
             autoSync: 'Automatische Synchronisierung',
             autoSyncDescription: 'NetSuite und Expensify automatisch jeden Tag synchronisieren. Finalisierte Berichte in Echtzeit exportieren',
+            createVendors: (integrationName: string) => `${integrationName}-Lieferanten erstellen`,
+            createVendorsDescription: (integrationName: string) =>
+                `Erlauben Sie Arbeitsbereichs-Admins, neue ${integrationName}-Lieferanten aus Expensify zu erstellen. Wir synchronisieren sie sofort.`,
             reimbursedReports: 'Erstattete Berichte synchronisieren',
             cardReconciliation: 'Kartenabstimmung',
             reconciliationAccount: 'Abstimkonto',
@@ -12192,6 +12214,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             emptyPayResults: {
                 title: 'Keine zu bezahlenden Ausgaben',
                 subtitle: 'Glückwunsch! Du hast die Ziellinie überquert.',
+            },
+            emptyBillsApproveResults: {
+                title: 'Keine Eingangsrechnungen zum Genehmigen',
+                subtitle: 'Null Eingangsrechnungen. Maximale Entspannung. Gut gemacht!',
+            },
+            emptyBillsPayResults: {
+                title: 'Keine zu bezahlenden Eingangsrechnungen',
             },
             emptyExportResults: {
                 title: 'Keine Spesen zum Exportieren',

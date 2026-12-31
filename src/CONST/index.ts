@@ -3708,7 +3708,9 @@ const CONST = {
         SUCCESS: 200,
         BAD_REQUEST: 400,
         INVALID_SEARCH_QUERY: 401,
+        PAYMENT_REQUIRED: 402,
         NOT_AUTHENTICATED: 407,
+        CONFLICT: 409,
         SUPPORT_NOT_AUTHORIZED: 411,
         EXP_ERROR: 666,
         UNABLE_TO_RETRY: 'unableToRetry',
@@ -4541,6 +4543,7 @@ const CONST = {
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',
         COLLECTION_ACCOUNT: 'collectionAccount',
         AUTO_CREATE_ENTITIES: 'autoCreateEntities',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         APPROVAL_ACCOUNT: 'approvalAccount',
         FX_EXPENSE_ACCOUNT: 'fxExpenseAccount',
         CUSTOM_FORM_ID_OPTIONS: 'customFormIDOptions',
@@ -6822,6 +6825,10 @@ const CONST = {
         OFFLINE_PIN_MARKETS: ['GB', 'IE', 'FR', 'FI', 'IL', 'IS'] as string[],
         CARD_PROGRAM: {
             CURRENT: 'CURRENT',
+        },
+        SETTLEMENT_TYPE: {
+            FULL: 'full',
+            PARTIAL: 'partial',
         },
         FRAUD_TYPES: {
             DOMAIN: 'domain',

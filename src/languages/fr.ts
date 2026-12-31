@@ -6450,9 +6450,6 @@ ${amount} pour ${merchant} - ${date}`,
                 createEntities: 'Créer automatiquement les entités',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Créer automatiquement les fiches fournisseurs des employés dans ${integrationName} si elles n’existent pas déjà, et créer automatiquement les clients lors de l’exportation des factures.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Créer des fournisseurs ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Autoriser les administrateurs de l’espace de travail à créer de nouveaux fournisseurs ${integrationName} depuis Expensify. Nous les synchroniserons immédiatement.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Chaque fois qu’une note de frais est payée via Expensify ACH, le paiement de facture correspondant sera créé dans le compte ${integrationName} ci-dessous.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Compte de paiement de facture ${integrationName}`,
@@ -6909,6 +6906,7 @@ ${amount} pour ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Importer les fiches employés NetSuite et inviter les employés dans cet espace de travail. NetSuite définit leurs approbateurs, vos workflows d’approbation sont donc gérés dans NetSuite.',
                 autoCreateEntities: 'Créer automatiquement des employés/fournisseurs',
+                autoCreateEntitiesDescription: "Créer automatiquement les fiches fournisseurs des employés dans NetSuite si elles n'existent pas déjà.",
                 enableCategories: 'Activer les nouvelles catégories importées',
                 customFormID: 'ID de formulaire personnalisé',
                 customFormIDDescription:
@@ -7737,7 +7735,6 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             currentBalanceDescription: 'Le solde actuel est la somme de toutes les transactions Carte Expensify comptabilisées depuis la dernière date de règlement.',
             balanceWillBeSettledOn: (settlementDate: string) => `Le solde sera réglé le ${settlementDate}`,
             settleBalance: 'Régler le solde',
-            settleBalanceConfirmationTitle: 'Régler le solde ?',
             settleBalanceConfirmationPrompt:
                 'Cela réglera votre solde actuel le prochain jour ouvrable. Une fois l’opération réussie, le montant sera de nouveau ajouté à votre limite restante.',
             cardLimit: 'Plafond de carte',
@@ -7813,8 +7810,30 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Aucun flux de carte disponible',
             noCardFeedsAvailableDescription: 'Aucun flux de carte n’est disponible pour cet espace de travail.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} sera réglé le ${settlementDate}`,
+            settleBalanceDescription: 'Choisissez comment vous souhaitez régler le solde de votre Carte Expensify.',
+            settleCurrentBalance: 'Régler le solde actuel',
+            settlePartialBalance: 'Régler une partie du solde',
+            settlePartialBalanceAmount: 'Montant',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Saisissez un montant jusqu’à ${maximum}`,
+            settleBalanceError: 'Nous n’avons pas pu mettre le règlement en file d’attente. Veuillez réessayer.',
+            settleBalanceFailedSettlementError: 'Vous ne pouvez pas régler un solde partiel tant qu’un règlement précédent a échoué.',
+            settleBalanceAlreadyQueuedError: 'Un règlement est déjà en attente pour cet espace de travail.',
+            settlementFrequencyPartialWarningTitle: 'Régler le solde actuel ?',
+            settlementFrequencyPartialWarningPrompt:
+                'La modification de votre fréquence de règlement réglera votre solde actuel en totalité le jour ouvrable suivant. Tout règlement partiel en file d’attente sera ignoré.',
+            settlePartialBalanceAmountHint: 'Le montant partiel sera arrondi à la hausse jusqu’au montant le plus proche correspondant à un nombre entier de transactions réglées.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Le montant partiel doit être supérieur à ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Le montant partiel ne peut pas dépasser le solde actuel',
+            settlePartialBalanceExplanation:
+                'Cela réglera une partie de votre solde actuel le jour ouvrable suivant. Une fois l’opération réussie, le montant sera réintégré à votre limite restante.',
             addCardFeed: 'Ajouter un flux de cartes',
             shareCardFeedPrompt: 'Confirmez que vous souhaitez partager ce flux de carte et ces transactions avec les administrateurs de cet espace de travail.',
+            settlePartialBalanceConfirmTitle: 'Confirmer le montant',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Le montant saisi de ${requestedAmount} a été arrondi à la hausse pour correspondre à un nombre entier de transactions réglées.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Votre montant de règlement partiel sera de <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Il n’y a encore aucune transaction comptabilisée à régler.',
         },
         categories: {
             deleteCategories: 'Supprimer des catégories',
@@ -9095,6 +9114,9 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
             defaultAccount: 'Compte par défaut',
             autoSync: 'Synchronisation automatique',
             autoSyncDescription: 'Synchronisez automatiquement NetSuite et Expensify, chaque jour. Exportez les notes de frais finalisées en temps réel',
+            createVendors: (integrationName: string) => `Créer des fournisseurs ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Autoriser les administrateurs de l’espace de travail à créer de nouveaux fournisseurs ${integrationName} depuis Expensify. Nous les synchroniserons immédiatement.`,
             reimbursedReports: 'Synchroniser les notes de frais remboursées',
             cardReconciliation: 'Rapprochement de carte',
             reconciliationAccount: 'Compte de rapprochement',
@@ -12222,6 +12244,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             emptyPayResults: {
                 title: 'Aucune dépense à payer',
                 subtitle: 'Félicitations ! Vous avez franchi la ligne d’arrivée.',
+            },
+            emptyBillsApproveResults: {
+                title: 'Aucune facture à approuver',
+                subtitle: 'Zéro facture. Détente maximale. Bien joué !',
+            },
+            emptyBillsPayResults: {
+                title: 'Aucune facture à payer',
             },
             emptyExportResults: {
                 title: 'Aucune dépense à exporter',

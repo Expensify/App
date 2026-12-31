@@ -6720,9 +6720,6 @@ const translations = {
                 createEntities: 'Auto-create entities',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatically create employees' vendor records in ${integrationName} if they don't exist already, and auto-create customers when exporting invoices.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Create ${integrationName} vendors`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Any time a report is paid using Expensify ACH, the corresponding bill payment will be created in the ${integrationName} account below.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} bill payment account`,
@@ -7178,6 +7175,7 @@ const translations = {
                 inviteEmployeesWithApproversDescription:
                     'Import NetSuite employee records and invite employees to this workspace. NetSuite sets their approvers, so your approval workflows are managed in NetSuite.',
                 autoCreateEntities: 'Auto-create employees/vendors',
+                autoCreateEntitiesDescription: "Automatically create employees' vendor records in NetSuite if they don't exist already.",
                 enableCategories: 'Enable newly imported categories',
                 customFormID: 'Custom form ID',
                 customFormIDDescription:
@@ -8661,9 +8659,29 @@ const translations = {
             currentBalance: 'Current balance',
             currentBalanceDescription: 'Current balance is the sum of all posted Expensify Card transactions that have occurred since the last settlement date.',
             balanceWillBeSettledOn: (settlementDate: string) => `Balance will be settled on ${settlementDate}`,
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} will be settled on ${settlementDate}`,
             settleBalance: 'Settle balance',
-            settleBalanceConfirmationTitle: 'Settle balance?',
             settleBalanceConfirmationPrompt: 'This will settle your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
+            settleBalanceDescription: 'Choose how you want to settle your Expensify Card balance.',
+            settleCurrentBalance: 'Settle current balance',
+            settlePartialBalance: 'Settle partial balance',
+            settlePartialBalanceAmount: 'Amount',
+            settlePartialBalanceAmountHint: 'Partial amount will be rounded up to the nearest amount that matches a whole number of settled transactions.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Partial amount must be greater than ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Partial amount cannot exceed current balance',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Enter an amount up to ${maximum}`,
+            settleBalanceNothingToSettle: 'There are no posted transactions to settle yet.',
+            settlePartialBalanceExplanation:
+                'This will settle a portion of your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
+            settlePartialBalanceConfirmTitle: 'Confirm amount',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) => `Your entered amount of ${requestedAmount} was rounded up to match a whole number of settled transactions.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Your partial settlement amount will be <strong>${roundedAmount}</strong>.`,
+            settleBalanceError: 'We couldn’t queue the settlement. Please try again.',
+            settleBalanceFailedSettlementError: 'You can’t settle a partial balance while a previous settlement has failed.',
+            settleBalanceAlreadyQueuedError: 'A settlement is already queued for this workspace.',
+            settlementFrequencyPartialWarningTitle: 'Settle current balance?',
+            settlementFrequencyPartialWarningPrompt:
+                'Changing your settlement frequency will settle your current balance in full in the next business day. Any queued partial settlements will be disregarded.',
             cardLimit: 'Card limit',
             remaining: 'Remaining',
             remainingLimit: 'Remaining limit',
@@ -10031,6 +10049,8 @@ const translations = {
             defaultAccount: 'Default account',
             autoSync: 'Auto-sync',
             autoSyncDescription: 'Sync NetSuite and Expensify automatically, every day. Export finalized report in realtime',
+            createVendors: (integrationName: string) => `Create ${integrationName} vendors`,
+            createVendorsDescription: (integrationName: string) => `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
             reimbursedReports: 'Sync reimbursed reports',
             cardReconciliation: 'Card reconciliation',
             reconciliationAccount: 'Reconciliation account',
@@ -12629,6 +12649,13 @@ const translations = {
             emptyPayResults: {
                 title: 'No expenses to pay',
                 subtitle: 'Congrats! You crossed the finish line.',
+            },
+            emptyBillsApproveResults: {
+                title: 'No bills to approve',
+                subtitle: 'Zero bills. Maximum chill. Well done!',
+            },
+            emptyBillsPayResults: {
+                title: 'No bills to pay',
             },
             emptyExportResults: {
                 title: 'No expenses to export',

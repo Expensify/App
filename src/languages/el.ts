@@ -6511,9 +6511,6 @@ ${amount} για ${merchant} - ${date}`,
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο ${integrationName}, αν δεν υπάρχουν ήδη, και αυτόματη δημιουργία πελατών κατά την εξαγωγή τιμολογίων.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Δημιουργία προμηθευτών ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Να επιτρέπεται στους διαχειριστές χώρου εργασίας να δημιουργούν νέους προμηθευτές ${integrationName} από το Expensify. Θα τους συγχρονίσουμε αμέσως.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Κάθε φορά που μια αναφορά πληρώνεται μέσω Expensify ACH, η αντίστοιχη πληρωμή λογαριασμού θα δημιουργείται στον παρακάτω λογαριασμό ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `λογαριασμός πληρωμής λογαριασμών ${integrationName}`,
@@ -6980,6 +6977,7 @@ ${amount} για ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Εισαγάγετε εγγραφές εργαζομένων από το NetSuite και προσκαλέστε εργαζόμενους σε αυτόν τον χώρο εργασίας. Το NetSuite ορίζει τους εγκρίνοντές τους, οπότε οι ροές έγκρισής σας διαχειρίζονται στο NetSuite.',
                 autoCreateEntities: 'Αυτόματη δημιουργία υπαλλήλων/προμηθευτών',
+                autoCreateEntitiesDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο NetSuite, αν δεν υπάρχουν ήδη.',
                 enableCategories: 'Ενεργοποίηση νέων εισαγόμενων κατηγοριών',
                 customFormID: 'Προσαρμοσμένο αναγνωριστικό φόρμας',
                 customFormIDDescription:
@@ -7824,7 +7822,6 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 'Το τρέχον υπόλοιπο είναι το άθροισμα όλων των καταχωρημένων συναλλαγών της Κάρτας Expensify που έχουν πραγματοποιηθεί από την ημερομηνία της τελευταίας εκκαθάρισης.',
             balanceWillBeSettledOn: (settlementDate: string) => `Το υπόλοιπο θα διακανονιστεί στις ${settlementDate}`,
             settleBalance: 'Εξόφληση υπολοίπου',
-            settleBalanceConfirmationTitle: 'Εξόφληση υπολοίπου;',
             settleBalanceConfirmationPrompt: 'Αυτό θα εξοφλήσει το τρέχον υπόλοιπό σας την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί, το ποσό θα προστεθεί ξανά στο υπόλοιπο όριό σας.',
             cardLimit: 'Όριο κάρτας',
             remainingLimit: 'Υπόλοιπο ορίου',
@@ -7900,8 +7897,30 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             remaining: 'Υπόλοιπο',
             noCardFeedsAvailable: 'Δεν υπάρχουν διαθέσιμες ροές καρτών',
             noCardFeedsAvailableDescription: 'Δεν υπάρχουν διαθέσιμες ροές καρτών για αυτόν τον χώρο εργασίας.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} θα εκκαθαριστεί στις ${settlementDate}`,
+            settleBalanceDescription: 'Επιλέξτε πώς θέλετε να εξοφλείτε το υπόλοιπο της Κάρτας Expensify.',
+            settleCurrentBalance: 'Εξοφλήστε το τρέχον υπόλοιπο',
+            settlePartialBalance: 'Εξόφληση μερικού υπολοίπου',
+            settlePartialBalanceAmount: 'Ποσό',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Εισαγάγετε ένα ποσό έως ${maximum}`,
+            settleBalanceError: 'Δεν μπορέσαμε να προγραμματίσουμε τον διακανονισμό. Παρακαλούμε δοκιμάστε ξανά.',
+            settleBalanceFailedSettlementError: 'Δεν μπορείτε να εξοφλήσετε μερικό υπόλοιπο όσο μια προηγούμενη εκκαθάριση έχει αποτύχει.',
+            settleBalanceAlreadyQueuedError: 'Μια τακτοποίηση είναι ήδη σε αναμονή για αυτόν τον χώρο εργασίας.',
+            settlementFrequencyPartialWarningTitle: 'Εξόφληση τρέχοντος υπολοίπου;',
+            settlementFrequencyPartialWarningPrompt:
+                'Αλλάζοντας τη συχνότητα διακανονισμού, το τρέχον υπόλοιπό σας θα διακανονιστεί πλήρως την επόμενη εργάσιμη ημέρα. Οποιοιδήποτε προγραμματισμένοι μερικοί διακανονισμοί θα αγνοηθούν.',
+            settlePartialBalanceAmountHint: 'Το μερικό ποσό θα στρογγυλοποιηθεί προς τα πάνω στο πλησιέστερο ποσό που αντιστοιχεί σε ακέραιο αριθμό εξοφλημένων συναλλαγών.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Το μερικό ποσό πρέπει να είναι μεγαλύτερο από ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Το μερικό ποσό δεν μπορεί να υπερβαίνει το τρέχον υπόλοιπο',
+            settlePartialBalanceExplanation:
+                'Αυτό θα εξοφλήσει ένα μέρος του τρέχοντος υπολοίπου σας την επόμενη εργάσιμη ημέρα. Μόλις ολοκληρωθεί με επιτυχία, το ποσό θα προστεθεί ξανά στο εναπομείναν όριό σας.',
             addCardFeed: 'Προσθήκη ροής κάρτας',
             shareCardFeedPrompt: 'Επιβεβαιώστε ότι θέλετε να κοινοποιήσετε αυτήν τη ροή κάρτας και τις συναλλαγές στους διαχειριστές αυτού του χώρου εργασίας.',
+            settlePartialBalanceConfirmTitle: 'Επιβεβαιώστε το ποσό',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Το ποσό που καταχωρίσατε, ${requestedAmount}, στρογγυλοποιήθηκε προς τα πάνω ώστε να αντιστοιχεί σε ακέραιο αριθμό διακανονισμένων συναλλαγών.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Το ποσό μερικής εξόφλησής σας θα είναι <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Δεν υπάρχουν ακόμα καταχωρημένες συναλλαγές προς εκκαθάριση.',
         },
         categories: {
             deleteCategories: 'Διαγραφή κατηγοριών',
@@ -9172,6 +9191,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             defaultAccount: 'Προεπιλεγμένος λογαριασμός',
             autoSync: 'Αυτόματος συγχρονισμός',
             autoSyncDescription: 'Συγχρονίστε αυτόματα το NetSuite και το Expensify, κάθε μέρα. Εξαγάγετε την οριστικοποιημένη αναφορά σε πραγματικό χρόνο',
+            createVendors: (integrationName: string) => `Δημιουργία προμηθευτών ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Να επιτρέπεται στους διαχειριστές χώρου εργασίας να δημιουργούν νέους προμηθευτές ${integrationName} από το Expensify. Θα τους συγχρονίσουμε αμέσως.`,
             reimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
             cardReconciliation: 'Συμφωνία κάρτας',
             reconciliationAccount: 'Λογαριασμός συμφιλίωσης',
@@ -12410,6 +12432,13 @@ ${reportName}`,
             emptyPayResults: {
                 title: 'Δεν υπάρχουν έξοδα προς πληρωμή',
                 subtitle: 'Συγχαρητήρια! Περάσατε τη γραμμή τερματισμού.',
+            },
+            emptyBillsApproveResults: {
+                title: 'Δεν υπάρχουν λογαριασμοί για έγκριση',
+                subtitle: 'Μηδενικοί λογαριασμοί. Μέγιστη χαλάρωση. Μπράβο!',
+            },
+            emptyBillsPayResults: {
+                title: 'Δεν υπάρχουν λογαριασμοί προς πληρωμή',
             },
             emptyExportResults: {
                 title: 'Δεν υπάρχουν έξοδα για εξαγωγή',
