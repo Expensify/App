@@ -7,7 +7,8 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
+import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -45,7 +46,7 @@ function ZohoBooksExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
     const settlementsBankAccountID = zohoBooksConfig?.sync?.settlementsBankAccountID;
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_ADVANCED.getRoute(policyID) : undefined;
 
-    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const allCardSettings = useExpensifyCardProgramFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
     const syncExpensifyCardSettlements = zohoBooksConfig?.sync?.syncExpensifyCardSettlements ?? true;
     const shouldBeBlocked = !isExpensifyCardsEnabled || !syncExpensifyCardSettlements;
@@ -90,6 +91,8 @@ function ZohoBooksExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, setSettlementsAccount, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -98,13 +101,13 @@ function ZohoBooksExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
             shouldBeBlocked={shouldBeBlocked}
             displayName="ZohoBooksExpensifyCardSettlementAccountPage"
             title="workspace.zohoBooks.settlementAccount.label"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
             shouldShowListEmptyContent={!textInputOptions.value}
-            onSelectRow={setSettlementsAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={settlementsBankAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS}

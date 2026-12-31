@@ -48,7 +48,7 @@ type DotIndicatorMessageProps = {
     isSelectable?: boolean;
 
     // Unused here, but OfflineWithFeedback still passes it to every error row.
-    // eslint-disable-next-line react/no-unused-prop-types
+    // eslint-disable-next-line hosted/no-unused-prop-types
     dismissError?: () => void;
 
     onRetryReceiptUpload?: () => void | Promise<void>;

@@ -64,6 +64,7 @@ export default function DomainListTableRow({item, rowIndex, shouldUseNarrowTable
         <Icon
             src={icons.DotIndicator}
             fill={item.brickRoadIndicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR ? theme.danger : theme.iconSuccessFill}
+            testID={CONST.DOT_INDICATOR_TEST_ID}
         />
     );
 

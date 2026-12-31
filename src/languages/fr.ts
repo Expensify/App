@@ -44,6 +44,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Nous n’avons pas pu payer cette facture. Veuillez réessayer.',
         createBill: 'Créer une facture à payer',
         vendorEmail: 'E-mail du fournisseur',
+        attachPDF: 'Joindre un PDF',
+        replacePDF: 'Remplacer le PDF',
         createFailed: 'Nous n’avons pas pu créer cette facture. Veuillez réessayer.',
     },
     common: {
@@ -141,6 +143,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Portefeuille',
         preferences: 'Préférences',
         view: 'Afficher',
+        viewReports: 'Afficher les notes de frais',
         review: (amount?: string) => `Examiner${amount ? ` ${amount}` : ''}`,
         not: 'Non',
         signIn: 'Se connecter',
@@ -2121,6 +2124,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Vous ne pouvez pas soumettre cette note de frais, car toutes les dépenses sont en attente. Supprimez le blocage pour soumettre.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Vous ne pouvez pas marquer cette note de frais comme terminée, car toutes les dépenses sont en attente. Supprimez le blocage pour continuer.',
+            pendingStatementCardExpensesDescription: 'Attendez que les transactions par carte en attente soient comptabilisées, puis soumettez à nouveau le rapport.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Attendez que les transactions par carte en attente soient comptabilisées, puis marquez la note de frais comme terminée.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Demandez à un administrateur de l’espace de travail de rétablir la connexion de la carte afin que les transactions en attente puissent être mises à jour avant de marquer la note de frais comme terminée.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Rétablissez la connexion de la carte dans <a href="${companyCardsRoute}">Cartes d’entreprise</a> afin que les transactions en attente puissent être mises à jour avant de marquer la note de frais comme terminée.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Demandez à un administrateur de l’espace de travail de rétablir la connexion de la carte afin que les transactions en attente puissent être mises à jour avant de soumettre à nouveau le rapport.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Rétablissez la connexion de la carte dans <a href="${companyCardsRoute}">Cartes d’entreprise</a> afin que les transactions en attente puissent être mises à jour avant de soumettre à nouveau le rapport.`,
             heldCorporateCardExpensesDescription:
                 'Vous ne pouvez pas soumettre cette note de frais, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour soumettre.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3983,6 +3996,7 @@ ${amount} pour ${merchant} - ${date}`,
         companyPays: "L'entreprise paie",
         employeePays: "L'employé paie",
         errorMessage: "La préférence de frais de conversion de devise n'a pas pu être modifiée. Veuillez réessayer ou contacter l'assistance.",
+        employeePaysDisabledDescription: 'L’espace de travail doit payer des frais de conversion lorsque le compte bancaire utilise une autre devise.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmer',
@@ -5867,6 +5881,18 @@ ${amount} pour ${merchant} - ${date}`,
                 'Vous êtes membre d’un espace de travail avec voyage activé, mais ce n’est pas votre espace de travail par défaut. Pour réserver, veuillez activer le voyage sur votre espace de travail par défaut ou définir comme espace de travail par défaut un espace de travail avec voyage activé.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `a approuvé ${bookingTitle}` : `a approuvé une réservation`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `a rejeté ${bookingTitle}` : `a rejeté une réservation`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `La réservation ${bookingTitle} a été approuvée` : `Une réservation a été approuvée`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `La réservation ${bookingTitle} a été rejetée` : `Une réservation a été rejetée`),
+                autoApproved: (bookingTitle?: string) =>
+                    bookingTitle ? `La réservation ${bookingTitle} a été approuvée automatiquement` : `Une réservation a été approuvée automatiquement`,
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `La réservation ${bookingTitle} a été annulée, car elle n’a pas été approuvée à temps`
+                        : `Une réservation a été annulée car elle n'a pas été approuvée à temps`,
+            },
             status: {outstanding: 'En souffrance', approved: 'Approuvé', rejected: 'Rejeté', canceled: 'Annulé'},
             deadline: {
                 softApproval: (time: string) => `Approbation automatique dans ${time}. Annulation gratuite jusqu’à cette heure.`,
@@ -9240,6 +9266,10 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 one: 'Voulez-vous vraiment supprimer ce taux ?',
                 other: 'Êtes-vous sûr de vouloir supprimer ces taux ?',
             }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'La suppression de ce taux désactivera la mise à jour automatique des taux gouvernementaux. Voulez-vous continuer ?',
+                other: 'La suppression de ces taux désactivera la mise à jour automatique des taux gouvernementaux. Êtes-vous sûr ?',
+            }),
             errors: {
                 rateNameRequired: 'Le nom du taux est obligatoire',
                 existingRateName: 'Un taux kilométrique portant ce nom existe déjà',
@@ -10346,6 +10376,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 findSuggestion: 'Trouver une règle',
                 emptySuggestionsTitle: 'Aucune suggestion disponible',
                 emptySuggestionsSubtitle: 'Essayez d’écrire votre propre règle.',
+                noMatchingSuggestions: '<muted-text-label>Nous n’avons trouvé aucune règle correspondante. <a>Créez la vôtre</a>.</muted-text-label>',
                 revampSubtitle: 'Décrivez des règles flexibles qui s’exécutent quand vous en avez besoin.',
                 describeRuleForConcierge: 'Décrivez votre règle et Concierge la créera',
                 gotIt: 'Compris',
@@ -10358,6 +10389,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     'Ce n’est pas une règle standard, nous avons donc rédigé une règle d’agent. Les règles d’agent s’exécutent lorsqu’une dépense ou une note de frais est créée ou mise à jour.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Ce n’est pas une règle standard, nous avons donc rédigé une règle d’agent. Les règles d’agent s’exécutent lorsqu’une dépense ou une note de frais est créée ou mise à jour. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Appliquer aux dépenses non soumises existantes',
             },
             tabs: {
                 general: 'Général',
@@ -11069,6 +11101,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Les dépenses payées de votre poche seront exportées une fois payées',
                 },
             },
+            autoCreateVendor: 'Créer automatiquement des fournisseurs',
+            autoCreateVendorDescription: "Créer automatiquement les fiches fournisseurs des employés dans Zoho Books si elles n'existent pas déjà.",
             syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
             syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH, un règlement de facture sera généré dans ce compte.',
             billPaymentAccount: {
@@ -12214,6 +12248,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 title: 'Aucune dépense hors politique',
                 subtitle: 'Aucune dépense n’a été approuvée avec une violation de la politique au cours des 30 derniers jours.',
             },
+            emptyMissingCodingResults: {title: 'Aucun code manquant', subtitle: 'Chaque dépense non déclarée, en brouillon et en attente a une catégorie.'},
         },
         columns: 'Colonnes',
         editColumns: 'Modifier les colonnes',
@@ -12442,6 +12477,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Autre',
             },
+            approvalChange: {
+                label: 'Modification d’approbation',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Ignorer',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Ajouter',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Réattribuer',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Aucune',
+            },
         },
         display: {
             label: 'Affichage',
@@ -12577,6 +12619,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             missingReceipt: 'Reçu manquant',
             audit: 'Audit',
             outOfPolicy: 'Hors politique',
+            missingCoding: 'Codage manquant',
         },
         mergeReports: {
             title: 'Fusionner des notes de frais',
@@ -14353,6 +14396,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         members: {
             title: 'Membres',
             accountMergeRequestDenied: 'Fusion de compte refusée.',
+            accountMergeRequestApproved: 'Fusion de compte approuvée.',
             findMember: 'Trouver un membre',
             addMember: 'Ajouter un membre',
             allMembers: 'Tous les membres',
@@ -14549,7 +14593,6 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         }),
         noReportsTitle: 'Aucune note de frais correspondante',
         noReportsBody: 'Aucune des notes de frais que vous avez sélectionnées n’avait besoin de cette action.',
-        viewFailedReports: 'Afficher les notes de frais',
         viewUnreportedExpenses: 'Afficher les dépenses non déclarées',
         failedTitle: 'Un problème est survenu',
         failedBody: 'Cette action n’a pas pu être démarrée. Veuillez réessayer plus tard.',

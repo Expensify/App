@@ -312,7 +312,7 @@ describe('AddDomainPage', () => {
         mockIsUserValidated = true;
         const domainKey = `${ONYXKEYS.COLLECTION.DOMAIN}${EXISTING_DOMAIN_ACCOUNT_ID}` as const;
         await act(async () => {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.merge(domainKey, {domain_adminRequesters: {'1': 'read'}});
         });
         renderAddDomainPage();
@@ -334,7 +334,7 @@ describe('AddDomainPage', () => {
         const existingDomain = await getExistingDomain();
         expect(existingDomain?.accountID).toBeUndefined();
         expect(existingDomain?.email).toBeUndefined();
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         expect(existingDomain?.domain_adminRequesters).toEqual({'1': 'read'});
     });
 

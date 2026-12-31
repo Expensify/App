@@ -6,7 +6,7 @@ import styles from '@styles/index';
 import createStyleUtils from '@styles/utils';
 
 // This component is compiled by the React Compiler
-/* eslint-disable react/jsx-no-constructed-context-values */
+/* eslint-disable hosted/jsx-no-constructed-context-values */
 import React, {createContext, useContext} from 'react';
 
 import type {ThemeStylesActionsContextType, ThemeStylesStateContextType} from './types';
