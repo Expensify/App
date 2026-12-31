@@ -213,6 +213,19 @@ describe('KeypadAmountLayout', () => {
         expect(StyleSheet.flatten(screen.getByTestId(ROOT_TEST_ID).props.contentContainerStyle)).toMatchObject(styles.pb5);
     });
 
+    it('keeps the gap above the pinned footer in two columns', async () => {
+        // Given a phone in landscape, where the footer is pinned below the two columns
+        mockWindowDimensions.mockReturnValue(LANDSCAPE_PHONE);
+        const styles = getLayoutStyles();
+
+        // When the layout renders a footer
+        renderLayout(undefined, {hasFooter: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the gap is the same as in portrait, because without it the columns get taller and their centered content moves down
+        expect(StyleSheet.flatten(screen.getByTestId(FOOTER_TEST_ID).props.style)).toMatchObject(styles.mt5);
+    });
+
     it('adds the bottom safe area to the scroll view in a single column, not to the footer inside it', async () => {
         // Given a phone in portrait with a home indicator, where the footer scrolls with the column
         mockWindowDimensions.mockReturnValue(PORTRAIT_PHONE);

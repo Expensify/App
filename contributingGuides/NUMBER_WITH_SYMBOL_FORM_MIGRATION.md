@@ -202,7 +202,8 @@ function AmountStep({
                 setFormError('');
             }}
             decimals={decimals}
-            allowNegative={allowFlippingAmount}
+            // A negative amount must keep its detached minus sign even when the user cannot flip it
+            allowNegative={allowFlippingAmount || amount < 0}
             shouldUseDynamicFontSize
             errorText={formError}
             actions={
@@ -213,7 +214,7 @@ function AmountStep({
                             onPress={onOpenCurrencyPicker}
                         />
                     )}
-                    <KeypadAmountEditor.SignFlipButton />
+                    {allowFlippingAmount && <KeypadAmountEditor.SignFlipButton />}
                 </>
             }
             footer={
@@ -238,11 +239,11 @@ function AmountStep({
 }
 ```
 
-- Remove the outer `<ScrollView contentContainerStyle={styles.flexGrow1}>` that `MoneyRequestAmountForm` renders around the legacy input. `KeypadAmountLayout` owns its own `ScrollView` and layout (`flexGrow`, two columns in landscape), so an outer one adds a redundant scroll container and breaks layout parity.
-- `MoneyRequestAmountForm` passes `inputStyle`, `containerStyle`, `touchableInputWrapperStyle` and `autoGrowExtraSpace` that `KeypadAmountEditor.Input` already applies. Drop them.
+- `MoneyRequestAmountForm` no longer wraps the editor in an outer `<ScrollView contentContainerStyle={styles.flexGrow1}>`, which it rendered around the legacy input. `KeypadAmountLayout` owns its own `ScrollView` and layout (`flexGrow`, two columns in landscape), so an outer one adds a redundant scroll container and breaks layout parity.
+- `MoneyRequestAmountForm` no longer passes `inputStyle`, `containerStyle`, `touchableInputWrapperStyle` and `autoGrowExtraSpace`, because `KeypadAmountEditor.Input` already applies them.
 - `onAmountChange` must not write the typed value back into `amount`. If it did, typing `1.5` would round-trip to `frontendAmount = "1.50"`, the equality guard would fail and `updateNumber` would rewrite the text and move the caret mid-typing. If the caller has to persist every keystroke, compare numerically (`parseFloat(getNumber()) === parseFloat(frontendAmount)`) in the effect instead of comparing strings.
-- **Signed value vs business validation (`isAmountInvalid`).** `KeypadAmountEditor.getNumber()` returns the signed canonical value (`"-10"`). Legacy `MoneyRequestAmountForm` passed the unsigned magnitude to `isAmountInvalid` (which is a module-private helper in `MoneyRequestAmountForm.tsx:74` that must be extracted to a shared utility like `IOUUtils` when migrating). `isAmountInvalid` rejects `parseFloat(amount) < 0`. Calling `isAmountInvalid` directly with `getNumber()` would reject all negative amounts. Validate the magnitude (`currentAmount.replace(/^-/, '')`) or adapt the validation function. Note: tax amount steps skip `isAmountInvalid` in favor of `isTaxAmountInvalid`, where 0 is valid.
-- Sync rules for a real `MoneyRequestAmountInput` migration are in [section 6](#6-migrating-moneyrequestamountinput).
+- **Signed value vs business validation (`isAmountInvalid`).** `KeypadAmountEditor.getNumber()` returns the signed canonical value (`"-10"`). Legacy `MoneyRequestAmountForm` passed the unsigned magnitude to `isAmountInvalid`. `isAmountInvalid` rejects `parseFloat(amount) < 0`. Calling `isAmountInvalid` directly with `getNumber()` would reject all negative amounts. Validate the magnitude (`currentAmount.replace(/^-/, '')`) or adapt the validation function. Note: tax amount steps skip `isAmountInvalid` in favor of `isTaxAmountInvalid`, where 0 is valid.
+- Sync rules for the `MoneyRequestAmountForm` migration are in [section 6](#6-migrating-moneyrequestamountinput).
 
 ### B. Full-screen unit suffix (hours)
 
@@ -381,7 +382,12 @@ Approach 2 (only if the screen cannot leave `FormProvider` in the same PR): wrap
 
 ## 6. Migrating `MoneyRequestAmountInput`
 
-`MoneyRequestAmountInput` is pad mode only (it never uses inline mode). It wraps `NumberWithSymbolForm`, so [section 3](#3-prop-mapping) applies to the props it forwards. Full-screen use (`MoneyRequestAmountForm`) moves to `KeypadAmountEditor`. Split rows (`SplitAmountInput`, `useSplitParticipants`) pass `shouldWrapInputInContainer={false}` and no pad, so they move to `AmountFormField`. Note: `OptionRow.amountInputProps` is dead code (`shouldShowAmountInput` is never set anywhere in the app); delete the branch in `OptionRow.tsx` and the two `OptionData` fields in `src/libs/ReportUtils.ts` instead of migrating it. `MoneyRequestAmountFormProps` in `MoneyRequestAmountForm.tsx` is typed from `MoneyRequestAmountInputProps` and must be retyped as part of that migration.
+`MoneyRequestAmountInput` is pad mode only (it never uses inline mode). It wraps `NumberWithSymbolForm`, so [section 3](#3-prop-mapping) applies to the props it forwards. Full-screen use (`MoneyRequestAmountForm`) moves to `KeypadAmountEditor`. Split rows (`SplitAmountInput`, `useSplitParticipants`) pass `shouldWrapInputInContainer={false}` and no pad, so they move to `AmountFormField`. Note: `OptionRow.amountInputProps` is dead code (`shouldShowAmountInput` is never set anywhere in the app); delete the branch in `OptionRow.tsx` and the two `OptionData` fields in `src/libs/ReportUtils.ts` instead of migrating it.
+
+Do not turn `MoneyRequestAmountInput` into an adapter over the new primitives. Each caller uses only one of its modes, so an adapter keeps the `shouldWrapInputInContainer` mode switch and a set of props it can no longer honor, while still switching every caller at once. Migrate in this order instead:
+
+1. `MoneyRequestAmountForm` renders `KeypadAmountEditor` directly and gets its own props type. It stays the shared component of its three pages (`IOURequestStepAmount`, `DynamicIOURequestStepTaxAmountPage`, `IOURequestStepTimeRate`), which keep their props.
+2. The split rows (`SplitAmountInput`, `useSplitParticipants`) move to `AmountFormField`. Both render the same configuration, and `useSplitParticipants` builds its rows outside a component, so they share one small component that owns the `amount` sync. Delete `MoneyRequestAmountInput` and the dead `OptionRow` branch in the same PR.
 
 | Legacy prop                                                             | Target                                                                                                                                                     | Notes                                                                                                                                                                                                                 |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -406,9 +412,10 @@ The legacy effect that syncs `amount` into the editor has these rules. Re-create
 - **`formatAmountOnBlur` and `maxLength` trap.** On blur the legacy component re-formats the `amount` prop with `onFormatAmount` and calls `updateNumber`, unless `maxLength` is set and the formatted string is longer than it. Notice that legacy `MoneyRequestAmountInput` used `maxLength` only in this blur guard and never forwarded it to the input. In contrast, passing `maxLength` to `KeypadAmountEditor` or `AmountFormField` restricts the number of integer digits typed. Re-create the blur re-formatting in `onBlur` on `.Input` if needed, or drop it on purpose.
 - **Sign handling in `MoneyRequestAmountForm`.** The legacy form keeps the magnitude in the input and the sign in `isNegative` state. With the signed value most of that state goes away, but preserve these behaviors:
   - Legacy `updateNumber` ran the value through `handleNegativeAmountFlipping`, so with `allowFlippingAmount`, `updateNumber('-5')` stripped the minus and called `toggleNegative`. `KeypadAmountEditor.updateNumber('-5')` stores the sign in the value directly. Pass the signed canonical value and drop the toggle workaround.
-  - A manual flip survives asynchronous `amount` loads (`isUserSignOverrideRef`) and is discarded on a tab switch (`initializeIsNegative(amount, true)` in the `selectedTab` effect). The sync effect must therefore keep the user's sign while an override is active, and re-derive the sign from `amount < 0` on a tab switch.
+  - A negative `amount` needs `allowNegative` on the root even when the user cannot flip it (`allowNegative={allowFlippingAmount || amount < 0}`). Without it the editor shows the minus inside the input instead of as the detached sign. Render `SignFlipButton` only when `allowFlippingAmount` is set, because the button follows `allowNegative`.
+  - A manual flip survives asynchronous `amount` loads (`isUserSignOverrideRef`) and is discarded on a tab switch (`initializeIsNegative(amount, true)` in the `selectedTab` effect). The sync effect must therefore keep the user's sign while an override is active, and re-derive the sign from `amount < 0` on a tab switch. Keep this in the one effect that calls `updateNumber`, so the sign and the value are synced together.
   - `initialIsNegativeRef` is the baseline for `onSignDirtyChange`. Both the flip button and `clearNegative` report it. In the editor both arrive through `onInputChange` with a signed value, so compute the sign there (`startsWith('-')`) and compare it with the baseline. `IOURequestStepAmount` mirrors the typed amount and the sign-dirty flag in state for `getAmountHasUnsavedChanges` (see the dirty-tracking rule in [section 2](#2-behavior-semantics)).
-  - The `getNumber` handle (`MoneyRequestAmountFormHandle`) returns the signed value, and `''` for an empty input. `KeypadAmountEditor.getNumber()` is already signed, but a flip on an empty input yields `'-'`. Normalize it before reporting or validating.
+  - The form reports and submits the signed value, and `''` for an empty input. `KeypadAmountEditor.getNumber()` is already signed, but a flip on an empty input yields `'-'`. Normalize it before reporting or validating.
 
 ## 7. `AmountFormInline` and `AmountFormKeypad`
 
