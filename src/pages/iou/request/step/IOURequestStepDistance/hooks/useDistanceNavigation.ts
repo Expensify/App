@@ -11,6 +11,7 @@ import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import type {FlowNavigation} from '@libs/Navigation/helpers/closeFlowOnReturn';
 import {rand64} from '@libs/NumberUtils';
 import {generateReportID, isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
 
@@ -143,7 +144,7 @@ function useDistanceNavigation({
     policyForMovingExpenses,
     recentWaypoints,
     introSelected,
-}: UseDistanceNavigationParams): () => void {
+}: UseDistanceNavigationParams): (flowNavigation?: FlowNavigation) => void {
     const {isOffline} = useNetwork();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
@@ -186,7 +187,7 @@ function useDistanceNavigation({
         translate,
     });
 
-    return () => {
+    return (flowNavigation?: FlowNavigation) => {
         const optimisticTransactionID = rand64();
         const optimisticChatReportID = selfDMReport?.reportID ?? generateReportID();
 
@@ -246,6 +247,7 @@ function useDistanceNavigation({
             chatReportPreviewActions,
             existingTransactionDraft,
             policyDraft: reportPolicyDraft,
+            flowNavigation,
         });
     };
 }

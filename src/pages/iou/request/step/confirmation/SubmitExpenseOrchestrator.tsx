@@ -9,6 +9,7 @@ import isReportOpenInRHP from '@libs/Navigation/helpers/isReportOpenInRHP';
 import isReportOpenInSuperWideRHP from '@libs/Navigation/helpers/isReportOpenInSuperWideRHP';
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
+import isSidePanelOpen from '@libs/Navigation/helpers/isSidePanelOpen';
 import markPendingWriteForSearchPage from '@libs/Navigation/helpers/markPendingWriteForSearchPage';
 import runAfterClosingScreenUnmount from '@libs/Navigation/helpers/runAfterClosingScreenUnmount';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
@@ -123,6 +124,9 @@ type SubmitExpenseOrchestratorProps = {
 
     /** Whether the user has closed the create flow. Going back one step inside it doesn't count. */
     hasLeftFlow: () => boolean;
+
+    /** Ends a submitted flow that another panel covers: removes the pre-mounted destination and closes the flow once the user comes back to it. */
+    finishCoveredFlow: () => void;
 };
 
 /**
@@ -157,6 +161,7 @@ function SubmitExpenseOrchestrator({
     isFromFloatingActionButtonOnTransaction,
     revealPreMountDestination,
     hasLeftFlow,
+    finishCoveredFlow,
     children,
 }: SubmitExpenseOrchestratorProps) {
     const [destinationReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${destinationReportID}`);
@@ -462,9 +467,9 @@ function SubmitExpenseOrchestrator({
         const rootState = navigationRef.getRootState();
         // On a busy device the user can leave the flow before this runs. If the side panel is still open, it shows something else
         // by then, such as the report they went back to, and dismissing would close that.
-        const isPanelOpen = rootState?.routes.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR;
-        if (hasLeftFlow() && isPanelOpen && !Navigation.getIsFullscreenPreInsertedUnderRHP()) {
+        if (hasLeftFlow() && isSidePanelOpen()) {
             createTransaction({locationPermissionGranted, shouldHandleNavigation: false});
+            finishCoveredFlow();
             setIsConfirming(false);
             return;
         }

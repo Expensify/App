@@ -29,6 +29,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {completeSplitBill, setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import cleanupAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAfterExpenseCreate';
+import closeFlowOnReturn from '@libs/Navigation/helpers/closeFlowOnReturn';
 import dismissModalAndOpenReportInInboxTab from '@libs/Navigation/helpers/dismissModalAndOpenReportInInboxTab';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -48,8 +49,11 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import type {Transaction} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
@@ -164,8 +168,8 @@ function DynamicSplitBillDetailsPage({report, reportAction, navigation}: SplitBi
 
     const hasSmartScanFailed = hasReceipt(transaction) && transaction?.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED;
     const isDistanceRequest = isDistanceRequestUtil(transaction);
-    const isEditingSplitBill =
-        session?.accountID === actorAccountID && (areRequiredFieldsEmpty(transaction, transactionReport) || (transaction?.amount === 0 && !hasReceipt(transaction))) && !isDistanceRequest;
+    const isMissingDetails = (split: OnyxEntry<Transaction>) => areRequiredFieldsEmpty(split, transactionReport) || (split?.amount === 0 && !hasReceipt(split));
+    const isEditingSplitBill = session?.accountID === actorAccountID && isMissingDetails(transaction) && !isDistanceRequest;
     const isMapDistanceRequest = isMapDistanceRequestUtil(transaction);
     const {isLoading: isConfirmed, startWithLoading} = usePressLoading();
 
@@ -181,6 +185,11 @@ function DynamicSplitBillDetailsPage({report, reportAction, navigation}: SplitBi
             ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
             ONYXKEYS.COLLECTION.REPORT,
         ]);
+        // Between the press and this work the split can be deleted or completed on another device, and completing it here would undo that
+        const latestTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction?.transactionID}`];
+        if (!latestTransaction || !isMissingDetails(latestTransaction)) {
+            return;
+        }
         const reportTransactionsAndViolations = getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations);
         const hasChatReportTransactions = Object.values((reportID ? reportTransactionsAndViolations?.[reportID]?.transactions : undefined) ?? {}).some(Boolean);
         completeSplitBill({
@@ -208,6 +217,7 @@ function DynamicSplitBillDetailsPage({report, reportAction, navigation}: SplitBi
         cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
         // On a busy device the user can close this page before the split runs, and dismissing would close the report they went back to
         if (navigation.getParent()?.isFocused() === false) {
+            closeFlowOnReturn(navigation.getParent());
             return;
         }
         dismissModalAndOpenReportInInboxTab(reportID, undefined, hasChatReportTransactions);

@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
@@ -22,12 +22,16 @@ import createRootStackNavigator from '@libs/Navigation/AppNavigator/createRootSt
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MoneyRequestNavigatorParamList, RightModalNavigatorParamList, SplitDetailsNavigatorParamList, TabNavigatorParamList} from '@libs/Navigation/types';
 import type * as SubmitFollowUpAction from '@libs/telemetry/submitFollowUpAction';
 import {startTracking} from '@libs/telemetry/submitFollowUpAction';
 
 import DynamicSplitExpensePage from '@pages/iou/DynamicSplitExpensePage';
+import DynamicIOURequestStepDistanceManual from '@pages/iou/request/step/DynamicIOURequestStepDistanceManual';
 import IOURequestStepConfirmation from '@pages/iou/request/step/IOURequestStepConfirmation';
+import IOURequestStepDistanceMap from '@pages/iou/request/step/IOURequestStepDistanceMap';
+import IOURequestStepDistanceOdometer from '@pages/iou/request/step/IOURequestStepDistanceOdometer';
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
 
 import type {IOUType} from '@src/CONST';
@@ -45,6 +49,7 @@ import {check, RESULTS} from 'react-native-permissions';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -65,6 +70,9 @@ jest.mock('@libs/Navigation/OnyxTabNavigator', () => {
         TabScreenWithFocusTrapWrapper: renderChildren,
     };
 });
+
+jest.mock('@components/DistanceRequest/DistanceRequestFooter', () => () => null);
+jest.mock('@libs/actions/MapboxToken', () => ({init: jest.fn(), stop: jest.fn()}));
 
 // The updates below really run. They are only wrapped so that a test can see when they start, or make one throw.
 jest.mock('@libs/actions/IOU/TrackExpense', () => {
@@ -108,18 +116,33 @@ const RootStack = createRootStackNavigator();
 const Tab = createBottomTabNavigator<TabNavigatorParamList>();
 const PanelStack = createPlatformStackNavigator<RightModalNavigatorParamList>();
 const MoneyRequestStack = createPlatformStackNavigator<MoneyRequestNavigatorParamList>();
+const ReportStack = createPlatformStackNavigator<Record<string, {reportID: string}>>();
 const SplitDetailsStack = createPlatformStackNavigator<SplitDetailsNavigatorParamList>();
 
 function EmptyScreen() {
     return null;
 }
 
+/** The Inbox with its stack of chats, for the tests that check which chat is open behind the panel */
+function InboxWithChats() {
+    return (
+        <ReportStack.Navigator>
+            <ReportStack.Screen
+                name={SCREENS.REPORT}
+                component={EmptyScreen}
+            />
+        </ReportStack.Navigator>
+    );
+}
+
+let hasChatsInInbox = false;
+
 function Tabs() {
     return (
         <Tab.Navigator screenOptions={{headerShown: false}}>
             <Tab.Screen
                 name={NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}
-                component={EmptyScreen}
+                component={hasChatsInInbox ? InboxWithChats : EmptyScreen}
             />
             <Tab.Screen
                 name={NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR}
@@ -127,6 +150,14 @@ function Tabs() {
             />
         </Tab.Navigator>
     );
+}
+
+type DistancePage = typeof IOURequestStepDistanceMap | typeof DynamicIOURequestStepDistanceManual | typeof IOURequestStepDistanceOdometer;
+/** The tab of the distance create screen that is open. The App gives each tab the props of the whole screen, so this does too. */
+let OpenDistancePage: DistancePage = IOURequestStepDistanceMap;
+
+function DistanceCreate(props: PlatformStackScreenProps<MoneyRequestNavigatorParamList, typeof SCREENS.MONEY_REQUEST.DISTANCE_CREATE>) {
+    return <OpenDistancePage {...props} />;
 }
 
 function MoneyRequestFlow() {
@@ -143,6 +174,10 @@ function MoneyRequestFlow() {
             <MoneyRequestStack.Screen
                 name={SCREENS.MONEY_REQUEST.DYNAMIC_SPLIT_EXPENSE}
                 component={DynamicSplitExpensePage}
+            />
+            <MoneyRequestStack.Screen
+                name={SCREENS.MONEY_REQUEST.DISTANCE_CREATE}
+                component={DistanceCreate}
             />
         </MoneyRequestStack.Navigator>
     );
@@ -178,6 +213,10 @@ function Panel() {
             <PanelStack.Screen
                 name={SCREENS.RIGHT_MODAL.SPLIT_DETAILS}
                 component={SplitDetailsFlow}
+            />
+            <PanelStack.Screen
+                name={SCREENS.RIGHT_MODAL.SETTINGS}
+                component={EmptyScreen}
             />
         </PanelStack.Navigator>
     );
@@ -298,6 +337,21 @@ const buildSplitDraft = (secondAmount: number) =>
         },
     });
 
+const distanceDraft = createMock<Transaction>({
+    ...manualDraft,
+    comment: {
+        type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+        customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, quantity: 10},
+        waypoints: {
+            waypoint0: {address: '123 Main St', lat: 40.7128, lng: -74.006, keyForList: 'start_waypoint'},
+            waypoint1: {address: '456 Oak Ave', lat: 40.7589, lng: -73.9851, keyForList: 'stop_waypoint'},
+        },
+        odometerStart: 100,
+        odometerEnd: 110,
+    },
+    routes: {route0: {distance: 16093.44, geometry: {coordinates: [[0, 1]]}}},
+});
+
 type Command = Parameters<typeof TestHelper.expectAPICommandToHaveBeenCalled>[0];
 
 type SubmitCase = {
@@ -351,6 +405,20 @@ const openSplitExpense = async (secondAmount = -200) => {
     openPanel(SCREENS.RIGHT_MODAL.MONEY_REQUEST, {
         screen: SCREENS.MONEY_REQUEST.DYNAMIC_SPLIT_EXPENSE,
         params: {splitReportID: SELF_DM_ID, originalTransactionID: EXPENSE_ID, splitExpenseTransactionID: '995701'},
+    });
+    await waitForBatchedUpdatesWithAct();
+};
+
+/** Opens a distance page from a quick action, which creates the expense without the confirmation */
+const openDistanceQuickAction = async (page: DistancePage, iouRequestType: Transaction['iouRequestType']) => {
+    OpenDistancePage = page;
+    await act(async () => {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${DRAFT_ID}`, {...distanceDraft, iouRequestType, reportID: SELF_DM_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${DRAFT_ID}`, true);
+    });
+    openPanel(SCREENS.RIGHT_MODAL.MONEY_REQUEST, {
+        screen: SCREENS.MONEY_REQUEST.DISTANCE_CREATE,
+        params: {action: CONST.IOU.ACTION.CREATE, iouType: CONST.IOU.TYPE.TRACK, transactionID: DRAFT_ID, reportID: SELF_DM_ID},
     });
     await waitForBatchedUpdatesWithAct();
 };
@@ -422,13 +490,29 @@ const SPLIT_EXPENSE_CASE: SubmitCase = {
     openPage: () => openSplitExpense(),
 };
 
+const DISTANCE_QUICK_ACTION_CASES = [
+    {name: 'Map', page: IOURequestStepDistanceMap, iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP},
+    {name: 'Manual', page: DynamicIOURequestStepDistanceManual, iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL},
+    {name: 'Odometer', page: IOURequestStepDistanceOdometer, iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER},
+].map(({name, page, iouRequestType}) => ({
+    name: `Create on the ${name} page of a distance quick action`,
+    button: 'Create expense',
+    command: WRITE_COMMANDS.TRACK_EXPENSE,
+    openPage: () => openDistanceQuickAction(page, iouRequestType),
+}));
+
 const CASES = [...CONFIRMATION_CASES, SPLIT_BILL_CASE, SPLIT_EXPENSE_CASE];
 
 const renderApp = async (
     tab: typeof NAVIGATORS.REPORTS_SPLIT_NAVIGATOR | typeof NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR = NAVIGATORS.REPORTS_SPLIT_NAVIGATOR,
     reportsInPanel: string[] = [],
+    chatsInInbox: string[] = [],
 ) => {
-    const tabs = {name: NAVIGATORS.TAB_NAVIGATOR, state: {routes: [{name: tab}]}};
+    hasChatsInInbox = chatsInInbox.length > 0;
+    const openTab = hasChatsInInbox
+        ? {name: tab, state: {index: chatsInInbox.length - 1, routes: chatsInInbox.map((reportID) => ({name: SCREENS.REPORT, params: {reportID}}))}}
+        : {name: tab};
+    const tabs = {name: NAVIGATORS.TAB_NAVIGATOR, state: {routes: [openTab]}};
     const panel = {name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR, state: {index: reportsInPanel.length - 1, routes: reportsInPanel.map((name) => ({name, params: {reportID: WORKSPACE_CHAT_ID}}))}};
     render(
         <ComposeProviders components={[OnyxListItemProvider, HTMLEngineProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrencyListContextProvider]}>
@@ -444,6 +528,10 @@ const renderApp = async (
                     <RootStack.Screen
                         name={NAVIGATORS.RIGHT_MODAL_NAVIGATOR}
                         component={Panel}
+                    />
+                    <RootStack.Screen
+                        name={SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW}
+                        component={EmptyScreen}
                     />
                 </RootStack.Navigator>
             </NavigationContainer>
@@ -597,9 +685,9 @@ describe('Creating an expense', () => {
             // When the user presses the button and closes the panel right away, which can happen on a busy device
             stopTimers();
             pressButton(button);
+            expect(start).not.toHaveBeenCalled();
             act(() => Navigation.dismissModal());
             await flushPromises();
-            expect(start).not.toHaveBeenCalled();
             await settle();
 
             // Then the expense is still saved once, because the user asked for it and would never know that it is missing
@@ -618,9 +706,9 @@ describe('Creating an expense', () => {
             // When the user presses the button and goes back right away
             stopTimers();
             pressButton(button);
+            expect(start).not.toHaveBeenCalled();
             act(() => navigationRef.goBack());
             await flushPromises();
-            expect(start).not.toHaveBeenCalled();
             await settle();
 
             // Then the expense is still saved once, because the user confirmed it before leaving
@@ -645,9 +733,9 @@ describe('Creating an expense', () => {
             // When the user presses the button and goes all the way back to the chat right away
             stopTimers();
             pressButton(button);
+            expect(start).not.toHaveBeenCalled();
             goBackTo(screensOfChat);
             await flushPromises();
-            expect(start).not.toHaveBeenCalled();
             await settle();
 
             // Then the expense is saved once and the chat they went back to is still open
@@ -905,6 +993,30 @@ describe('Creating an expense', () => {
             expect(getSentLocation()).toBe(location);
         });
 
+        it('keeps the receipt preview open that the user opened while the permission was read', async () => {
+            // Given a scan that waits for the location permission
+            const {promise, resolve} = Promise.withResolvers<typeof RESULTS.GRANTED>();
+            await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+            await openScan();
+            jest.mocked(check).mockReturnValue(promise);
+            stopTimers();
+            pressButton('Create expense');
+            await flushPromises();
+
+            // When the user opens the receipt before the answer is there
+            fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('accessibilityHints.viewAttachment')));
+            expect(navigationRef.getCurrentRoute()?.name).toBe(SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW);
+            await act(async () => resolve(RESULTS.GRANTED));
+            await settle();
+
+            // Then the expense is created and the receipt stays open, and Back leads to Spend because the page under it is done
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.REQUEST_MONEY, 1);
+            expect(navigationRef.getCurrentRoute()?.name).toBe(SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW);
+            act(() => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+            expect(getOpenScreens()).toEqual(ONLY_TABS);
+        });
+
         it('keeps the spinner while the permission is read, and creates the expense when the user leaves meanwhile', async () => {
             // Given a device that takes long to read the location permission
             const {promise, resolve} = Promise.withResolvers<typeof RESULTS.GRANTED>();
@@ -975,6 +1087,24 @@ describe('Creating an expense', () => {
         expect(isSpinning()).toBe(false);
     });
 
+    it('Finishing a split bill does not bring back a split that was deleted before the update has started', async () => {
+        // Given a split bill that is ready to finish
+        await renderApp();
+        await openSplitBill();
+
+        // When the user presses the button and the split is deleted on another device before the update has started
+        stopTimers();
+        pressButton('Split expense');
+        await flushPromises();
+        const splitKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${SCAN_ID}` as const;
+        await act(async () => Onyx.set(splitKey, null));
+        await settle();
+
+        // Then it stays deleted, because the page still holds the old copy and saving that would undo the deletion
+        expect(await getOnyxValue(splitKey)).toBeFalsy();
+        expect(completeSplitBill).not.toHaveBeenCalled();
+    });
+
     it('starts the scan location check without waiting for a spinner frame', async () => {
         // Given a scanned receipt that requires location permission
         await renderApp();
@@ -1035,25 +1165,251 @@ describe('Creating an expense', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SPLIT_TRANSACTION, 1);
     });
 
-    it('Create leaves a newly opened expense flow alone', async () => {
-        // Given a confirmation opened from Spend
-        await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
-        await openConfirmation(CONST.IOU.TYPE.SUBMIT, workspaceDraft);
+    // Send invoice is left out. It closes the open panel a frame after its work starts, whichever one that is, and did so before it had a spinner.
+    it.each([...DISTANCE_QUICK_ACTION_CASES, ...CONFIRMATION_CASES, SPLIT_BILL_CASE, SPLIT_EXPENSE_CASE].filter(({command}) => command !== WRITE_COMMANDS.SEND_INVOICE))(
+        '$name leaves a panel open that the user opened after leaving, and saves once',
+        async ({button, command, openPage}) => {
+            // Given the page open on top of Spend
+            await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+            await openPage();
 
-        // When the user confirms, closes the panel and starts another expense
+            // When the user presses the button, closes the panel and opens another one right away
+            stopTimers();
+            pressButton(button);
+            act(() => Navigation.dismissModal());
+            await flushPromises();
+            openPanel(SCREENS.RIGHT_MODAL.SETTINGS, {});
+            const screensOfOtherPanel = getOpenScreens();
+            await settle();
+
+            // Then the expense is saved once and the other panel is still open, because the update may only close its own
+            TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
+            expect(getOpenScreens()).toEqual(screensOfOtherPanel);
+        },
+    );
+
+    it.each([...DISTANCE_QUICK_ACTION_CASES, ...CONFIRMATION_CASES, SPLIT_BILL_CASE, SPLIT_EXPENSE_CASE])(
+        '$name leaves a panel open that covers the page, and saves once',
+        async ({button, command, openPage}) => {
+            // Given the page open on top of Spend
+            await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+            await openPage();
+
+            // When the user presses the button and opens the keyboard shortcuts before the update has started
+            stopTimers();
+            pressButton(button);
+            await flushPromises();
+            openPanel(SCREENS.RIGHT_MODAL.SETTINGS, {});
+            await settle();
+
+            // Then the expense is saved once and the keyboard shortcuts are still open, because the user is reading them
+            TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
+            expect(navigationRef.getCurrentRoute()?.name).toBe(SCREENS.RIGHT_MODAL.SETTINGS);
+        },
+    );
+
+    it.each([...DISTANCE_QUICK_ACTION_CASES, ...CONFIRMATION_CASES, SPLIT_BILL_CASE, SPLIT_EXPENSE_CASE])(
+        '$name closes when the user comes back to it from another panel',
+        async ({button, command, openPage}) => {
+            // Given an expense that was saved while the keyboard shortcuts covered its page
+            await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+            await openPage();
+            stopTimers();
+            pressButton(button);
+            await flushPromises();
+            openPanel(SCREENS.RIGHT_MODAL.SETTINGS, {});
+            await settle();
+
+            // When the user closes the keyboard shortcuts
+            act(() => navigationRef.goBack());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the finished page closes too, because it has nothing left to do and on some pages a second press would save the expense again
+            expect(getOpenScreens()).toEqual(ONLY_TABS);
+            TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
+        },
+    );
+
+    it('Save of a split expense takes the chat behind another panel back from the expense that is replaced', async () => {
+        // Given the split page opened from the chat of the expense, which is open on top of the self DM
+        await renderApp(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR, [], [SELF_DM_ID, '995800']);
+        await openSplitExpense();
+        expect(Navigation.getTopmostReportId()).toBe('995800');
+
+        // When the user presses Save and opens the keyboard shortcuts before the update has started
         stopTimers();
-        pressButton('Create expense');
-        act(() => Navigation.dismissModal());
+        pressButton('Save');
         await flushPromises();
-
-        openPanel(SCREENS.RIGHT_MODAL.MONEY_REQUEST, {
-            screen: SCREENS.MONEY_REQUEST.CREATE,
-        });
-        const next = getOpenScreens();
+        openPanel(SCREENS.RIGHT_MODAL.SETTINGS, {});
         await settle();
 
-        // Then the first expense is created without closing the second flow, because it only closes its own
+        // Then the keyboard shortcuts stay open over the self DM, because the chat of the replaced expense only shows "Not found"
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SPLIT_TRANSACTION, 1);
+        expect(navigationRef.getCurrentRoute()?.name).toBe(SCREENS.RIGHT_MODAL.SETTINGS);
+        expect(Navigation.getTopmostReportId()).toBe(SELF_DM_ID);
+    });
+
+    it('Confirming the same draft again after going back creates one expense', async () => {
+        // Given a user who presses Create and goes back one step before the spinner is drawn
+        await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+        await openConfirmation(CONST.IOU.TYPE.SUBMIT, workspaceDraft);
+        stopTimers();
+        pressButton('Create expense');
+        act(() => navigationRef.goBack());
+        await flushPromises();
+
+        // Then the flow is closed already, as it was when the press did the work itself, so there is no step left to confirm the draft again from
+        expect(getOpenScreens()).toEqual(ONLY_TABS);
+        await settle();
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.REQUEST_MONEY, 1);
-        expect(getOpenScreens()).toEqual(next);
+    });
+
+    it('Create keeps the receipt preview open that the user opened right after the press', async () => {
+        // Given an expense with an amount and a receipt
+        await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+        await openConfirmation(CONST.IOU.TYPE.SUBMIT, {...workspaceDraft, receipt: scanDraft.receipt});
+        stopTimers();
+        pressButton('Create expense');
+        await flushPromises();
+
+        // When the user opens the receipt before the update has started
+        fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('accessibilityHints.viewAttachment')));
+        expect(navigationRef.getCurrentRoute()?.name).toBe(SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW);
+        await settle();
+
+        // Then the expense is created and the receipt stays open, and Back leads to Spend because the page under it is done
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.REQUEST_MONEY, 1);
+        expect(navigationRef.getCurrentRoute()?.name).toBe(SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW);
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+        expect(getOpenScreens()).toEqual(ONLY_TABS);
+    });
+
+    it('Save of a split expense does not bring back an expense that was deleted before the update has started', async () => {
+        // Given an expense that is about to be split
+        await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+        await openSplitExpense();
+        stopTimers();
+        pressButton('Save');
+        await flushPromises();
+
+        // When the expense is deleted on another device before the update has started
+        const expenseKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${EXPENSE_ID}` as const;
+        await act(async () => Onyx.set(expenseKey, null));
+        await settle();
+
+        // Then it stays deleted and nothing is sent, because there is nothing left to split
+        expect(await getOnyxValue(expenseKey)).toBeFalsy();
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SPLIT_TRANSACTION, 0);
+    });
+
+    it('Finishing a split bill does not overwrite what another device finished it with', async () => {
+        // Given a failed scan that this device is about to finish for $20
+        await renderApp();
+        await openSplitBill();
+        stopTimers();
+        pressButton('Split expense');
+        await flushPromises();
+
+        // When another device finishes it for $30 before the update has started
+        const splitKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${SCAN_ID}` as const;
+        await act(async () =>
+            Onyx.set(splitKey, {
+                ...failedScan,
+                amount: 3000,
+                merchant: 'Lunch',
+                receipt: {...failedScan.receipt, state: CONST.IOU.RECEIPT_STATE.OPEN},
+                iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+            }),
+        );
+        await settle();
+
+        // Then the $30 stay and nothing is sent, because the split no longer waits for its details
+        expect((await getOnyxValue(splitKey))?.amount).toBe(3000);
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.COMPLETE_SPLIT_BILL, 0);
+    });
+
+    it('Split keeps the page when nothing was sent while another panel covered it', async () => {
+        // Given a scan to split whose receipt file is not there, so the press can't send anything
+        await renderApp();
+        await openConfirmation(CONST.IOU.TYPE.SPLIT, {
+            ...scanDraft,
+            receipt: undefined,
+            reportID: '995900',
+            participants: [{accountID: FRIEND_ACCOUNT_ID, login: FRIEND_EMAIL, selected: true}],
+        });
+        const screensBeforePress = getOpenScreens();
+
+        // When the keyboard shortcuts cover the page during the attempt and the user closes them
+        stopTimers();
+        pressButton('Split expense');
+        await flushPromises();
+        openPanel(SCREENS.RIGHT_MODAL.SETTINGS, {});
+        await settle();
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page is still there, because the expense was not created and the user can still correct it
+        expect(splitBill).not.toHaveBeenCalled();
+        expect(getOpenScreens()).toEqual(screensBeforePress);
+    });
+
+    it('Save of a split expense keeps the report table open when the user comes back from another panel', async () => {
+        // Given the split page open on top of a report table from Spend
+        await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, [SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT]);
+        const screensOfReport = getOpenScreens();
+        await openSplitExpense();
+
+        // When the keyboard shortcuts cover the split page before the update has started, and the user closes them later
+        stopTimers();
+        pressButton('Save');
+        await flushPromises();
+        openPanel(SCREENS.RIGHT_MODAL.SETTINGS, {});
+        await settle();
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the split page closes, the same as after a normal save, because the table still exists
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SPLIT_TRANSACTION, 1);
+        expect(getOpenScreens()).toEqual(screensOfReport);
+    });
+
+    it.each(CONFIRMATION_CASES)('$name leaves a panel open that covers it on a narrow screen, where the chat is already placed under it', async ({button, command, openPage}) => {
+        // Given the page open long enough for the chat of the expense to be placed under it
+        jest.mocked(getIsNarrowLayout).mockReturnValue(true);
+        await renderApp();
+        await openPage();
+        await waitFor(() => expect(Navigation.getIsFullscreenPreInsertedUnderRHP()).toBe(true), {timeout: 5000});
+
+        // When the user presses the button and another panel opens before the update has started
+        stopTimers();
+        pressButton(button);
+        await flushPromises();
+        openPanel(SCREENS.RIGHT_MODAL.SETTINGS, {});
+        await settle();
+
+        // Then the expense is saved once and the other panel is still open
+        TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
+        expect(navigationRef.getCurrentRoute()?.name).toBe(SCREENS.RIGHT_MODAL.SETTINGS);
+
+        // And no chat waits under the panel anymore, because the next expense would take it for its own
+        expect(Navigation.getIsFullscreenPreInsertedUnderRHP()).toBe(false);
+    });
+
+    it.each(DISTANCE_QUICK_ACTION_CASES)('$name leaves the chat in the panel open when the user goes back to it before the update has started', async ({button, command, openPage}) => {
+        // Given the page open on top of a chat in the side panel, as when the chat is opened from Spend
+        await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, [SCREENS.RIGHT_MODAL.SEARCH_REPORT]);
+        const screensOfChat = getOpenScreens();
+        await openPage();
+
+        // When the user presses the button and goes back to the chat right away
+        stopTimers();
+        pressButton(button);
+        goBackTo(screensOfChat);
+        await settle();
+
+        // Then the expense is created once and the chat they went back to is still open
+        TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
+        expect(getOpenScreens()).toEqual(screensOfChat);
     });
 });

@@ -47,6 +47,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Log from '@libs/Log';
+import closeFlowOnReturn from '@libs/Navigation/helpers/closeFlowOnReturn';
 import Navigation from '@libs/Navigation/Navigation';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {getOdometerImageIdentity, getOdometerTotalDistance} from '@libs/OdometerUtils';
@@ -105,6 +106,7 @@ function IOURequestStepDistanceOdometer({
     },
     transaction,
     currentUserPersonalDetails,
+    navigation: startPageNavigation,
 }: IOURequestStepDistanceOdometerProps) {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {translate, fromLocaleDigit, numberFormat} = useLocalize();
@@ -490,6 +492,7 @@ function IOURequestStepDistanceOdometer({
                 });
                 // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
                 if (!navigation.isFocused()) {
+                    closeFlowOnReturn(navigation);
                     return;
                 }
                 Navigation.goBack();
@@ -540,6 +543,7 @@ function IOURequestStepDistanceOdometer({
                 odometerDistance: calculatedDistance,
                 unit,
                 previousOdometerDraft: odometerDraft,
+                flowNavigation: shouldSkipConfirmation ? startPageNavigation.getParent() : undefined,
             });
         }, startWithLoading);
     };

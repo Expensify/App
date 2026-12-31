@@ -54,6 +54,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {calculateSplitAmountFromPercentage, calculateSplitPercentagesFromAmounts} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import navigationRef from '@libs/Navigation/navigationRef';
 import OnyxTabNavigator, {TabScreenWithFocusTrapWrapper, TopTab} from '@libs/Navigation/OnyxTabNavigator';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
@@ -71,12 +72,15 @@ import variables from '@styles/variables';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import KeyboardUtils from '@src/utils/keyboard';
 
+import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
@@ -97,7 +101,13 @@ type DynamicSplitExpensePageProps = PlatformStackScreenProps<
 
 const TAB_NAVIGATOR_HEIGHT_LANDSCAPE = variables.tabSelectorButtonHeight + variables.tabSelectorButtonPadding;
 
-function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
+/** The keys of the panels in the side panel navigator, with the one on screen last. Empty when it is closed. */
+function getOpenPanelKeys() {
+    const topmostRoute = navigationRef.getRootState()?.routes.at(-1);
+    return topmostRoute?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR ? (topmostRoute.state?.routes.map(({key}) => key) ?? []) : [];
+}
+
+function DynamicSplitExpensePage({route, navigation}: DynamicSplitExpensePageProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -408,6 +418,10 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             return;
         }
 
+        const panelKeysAtPress = getOpenPanelKeys();
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- compared with the live transactions that are read when the save starts
+        const transactionAtPress = Onyx.get(transactionKey);
         startWithLoading(async () => {
             const [
                 reportDrafts,
@@ -433,7 +447,16 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
                 ONYXKEYS.COLLECTION.TRANSACTION,
                 ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
             ]);
+            // Splitting an expense that was deleted since the press would bring it back. One that wasn't stored at the press either is only in the search results.
+            const isDeleted = (storedTransaction: OnyxEntry<Transaction>) => !storedTransaction || storedTransaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+            if (!isDeleted(await transactionAtPress) && isDeleted(allReportTransactions?.[transactionKey])) {
+                return;
+            }
+            // On a busy device the user can open another panel before this runs, and leaving the split flow would close that one.
+            const topmostPanelKey = getOpenPanelKeys().at(-1);
+            const isOtherPanelOpen = !!topmostPanelKey && !panelKeysAtPress.includes(topmostPanelKey);
             updateSplitTransactionsFromSplitExpensesFlow({
+                coveredFlowNavigation: isOtherPanelOpen ? navigation.getParent() : undefined,
                 translate,
                 isVendorMatchingBetaEnabled,
                 getCurrencyDecimals,

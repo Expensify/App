@@ -42,6 +42,7 @@ import {
     shouldShowReceiptEmptyState,
     shouldUseTransactionDraft,
 } from '@libs/IOUUtils';
+import closeFlowOnReturn from '@libs/Navigation/helpers/closeFlowOnReturn';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getParticipantsOption, getReportOption} from '@libs/OptionsListUtils';
@@ -640,6 +641,14 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         isFromFloatingActionButtonOnTransaction: !!transaction?.isFromFloatingActionButton,
         revealPreMountDestination,
         hasLeftFlow: () => navigation.getParent()?.isFocused() === false,
+        finishCoveredFlow: () => {
+            // A submission that was refused, for example because the receipt can't be read, gives the lock back and the user still needs the page
+            if (!formHasBeenSubmitted.current) {
+                return;
+            }
+            cleanupPreMount();
+            closeFlowOnReturn(navigation.getParent());
+        },
     };
 
     const listProps: ConfirmationVariantProps['listProps'] = {

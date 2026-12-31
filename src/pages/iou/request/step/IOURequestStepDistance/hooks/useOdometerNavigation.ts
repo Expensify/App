@@ -11,6 +11,7 @@ import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import type {FlowNavigation} from '@libs/Navigation/helpers/closeFlowOnReturn';
 import {rand64} from '@libs/NumberUtils';
 import {generateReportID, isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
 
@@ -117,6 +118,9 @@ type NavigateOptions = {
 
     /** Save-for-later draft (if any) — passed through so the navigation utility can clear it once the expense submits successfully. */
     previousOdometerDraft: OnyxEntry<OdometerDraft>;
+
+    /** Navigation of the whole flow, so a submit that starts after the press can tell whether the user has left it. */
+    flowNavigation: FlowNavigation | undefined;
 };
 
 function useOdometerNavigation({
@@ -172,7 +176,7 @@ function useOdometerNavigation({
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const [reportPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(report?.policyID)}`);
 
-    return async ({odometerStart, odometerEnd, odometerUnit, odometerDistance, unit, previousOdometerDraft}: NavigateOptions) => {
+    return async ({odometerStart, odometerEnd, odometerUnit, odometerDistance, unit, previousOdometerDraft, flowNavigation}: NavigateOptions) => {
         const optimisticTransactionID = rand64();
         const optimisticChatReportID = selfDMReport?.reportID ?? generateReportID();
         const [
@@ -262,6 +266,7 @@ function useOdometerNavigation({
             chatReportPreviewActions,
             existingTransactionDraft: allTransactionDrafts?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
             policyDraft: reportPolicyDraft,
+            flowNavigation,
         });
     };
 }

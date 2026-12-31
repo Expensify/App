@@ -37,6 +37,7 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
+import closeFlowOnReturn from '@libs/Navigation/helpers/closeFlowOnReturn';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
@@ -319,6 +320,7 @@ function DynamicIOURequestStepDistanceManual({
                 });
                 // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
                 if (!navigation.isFocused()) {
+                    closeFlowOnReturn(navigation);
                     return;
                 }
                 Navigation.goBack(backTo);
@@ -401,6 +403,7 @@ function DynamicIOURequestStepDistanceManual({
             chatReportPreviewActions,
             existingTransactionDraft: transactionDrafts?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
             policyDraft: reportPolicyDraft,
+            flowNavigation: shouldSkipConfirmation ? navigation.getParent() : undefined,
         });
     };
 

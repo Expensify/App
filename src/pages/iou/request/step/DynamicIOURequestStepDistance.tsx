@@ -43,6 +43,7 @@ import {getLatestErrorField} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isLookingAroundSearchRoutingActive, isSelfDMSoleDestination, shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getWaypointsHasUnsavedChanges} from '@libs/MoneyRequestUtils';
+import closeFlowOnReturn from '@libs/Navigation/helpers/closeFlowOnReturn';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import OnyxTabNavigator, {TabScreenWithFocusTrapWrapper, TopTab} from '@libs/Navigation/OnyxTabNavigator';
@@ -405,6 +406,8 @@ function DynamicIOURequestStepDistance({
     const navigateBackAfterSave = () => {
         // On a busy device the user can leave before the save runs, and closing again would close the screen they went to
         if (!navigation.isFocused()) {
+            // Changes made after coming back could not be discarded, because the save has removed the backup of the expense
+            closeFlowOnReturn(navigation);
             return;
         }
         // Suppress the discard prompt — otherwise `beforeRemove` treats this post-save navigation as an abandoned dirty edit.
@@ -429,11 +432,18 @@ function DynamicIOURequestStepDistance({
         Navigation.closeRHPFlow();
     };
 
+    // Shared by the Save buttons of both tabs, so switching tabs while one of them waits can't save twice
+    const {isLoading: isSaving, startWithLoading} = usePressLoading();
+
     /**
      * Takes the user to the page for editing a specific waypoint
      * @param index of the waypoint to edit
      */
     const navigateToWaypointEditPage = (index: number) => {
+        // The save removes the backup of the expense, so a waypoint changed after it could not be restored
+        if (isSaving) {
+            return;
+        }
         // When the tabs are shown this page is wrapped in an OnyxTabNavigator, so Navigation.getActiveRoute()
         // returns a URL with the tab suffix (e.g. "/distance-map") that doesn't match the stack entry.
         // Navigation.goBack() then REPLACEs instead of POPs and crashes, so build the base URL explicitly
@@ -530,8 +540,6 @@ function DynamicIOURequestStepDistance({
         });
     };
 
-    // Shared by the Save buttons of both tabs, so switching tabs while one of them waits can't save twice
-    const {isLoading: isSaving, startWithLoading} = usePressLoading();
     const saveWithLoading = (save: () => void) => {
         // The user can go back before the save runs. The expense already counts as saved then, so leaving doesn't ask about
         // discarding the change or restore the old distance.

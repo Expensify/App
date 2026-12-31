@@ -60,7 +60,9 @@ jest.mock('@libs/Navigation/OnyxTabNavigator', () => ({
 }));
 jest.mock('@components/DistanceRequest/DistanceRequestFooter', () => () => null);
 jest.mock('@hooks/useShowNotFoundPageInIOUStep', () => () => false);
-jest.mock('@hooks/useDynamicBackPath', () => () => '');
+// The App builds this path from the open screens, so it changes when another screen covers the page
+let mockBackPath = '';
+jest.mock('@hooks/useDynamicBackPath', () => () => mockBackPath);
 jest.mock('@hooks/useScreenWrapperTransitionStatus', () => () => ({didScreenTransitionEnd: true}));
 jest.mock('@libs/actions/MapboxToken', () => ({init: jest.fn(), stop: jest.fn()}));
 jest.mock('@libs/actions/IOU/MoneyRequest', () => {
@@ -883,5 +885,104 @@ describe('Expense pages spinner', () => {
 
         // Then only one distance update is sent, because both buttons share one lock
         expect(updateMoneyRequestDistance).toHaveBeenCalledTimes(1);
+    });
+
+    it('Distance: a waypoint does not open while the save waits, so no change can follow that the page could not undo', async () => {
+        // Given another route picked for an existing map expense
+        const navigateSpy = openNextStepOnNavigate();
+        await openPage(SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE, mapDistanceExpense, CONST.IOU.ACTION.EDIT, CONST.TAB_REQUEST.DISTANCE_MAP);
+        await pickOtherRoute();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses Save and then a waypoint before the save has started
+        stopTimers();
+        pressButton('common.save');
+        await flushPromises();
+        fireEvent.press(screen.getByText('123 Main St'), {nativeEvent: {}});
+        await restartTimers();
+
+        // Then the change is saved and the page closes as usual, because it only keeps a copy to go back to until the save
+        expect(navigateSpy).not.toHaveBeenCalled();
+        expect(updateMoneyRequestDistance).toHaveBeenCalledTimes(1);
+        expect(getCurrentScreen()).toBe('Expense');
+    });
+
+    it.each(SAVE_CASES)('$name closes when the user comes back to it from a screen that covered it during the save', async ({screenName, transaction, tab, change, action}) => {
+        // Given a changed value on an existing expense
+        await openPage(screenName, transaction, CONST.IOU.ACTION.EDIT, tab);
+        await change();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses Save and another screen covers the panel before the save has started
+        stopTimers();
+        pressButton('common.save');
+        await flushPromises();
+        act(() => navigationRef.dispatch({...StackActions.push('Home'), target: navigationRef.getRootState().key}));
+        await restartTimers();
+
+        // Then the change is saved and that screen stays open
+        expect(action).toHaveBeenCalledTimes(1);
+        expect(getCurrentScreen()).toBe('Home');
+
+        // When the user goes back to the panel
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page closes without a question, because it is done and has no copy left to undo later changes with
+        expect(getCurrentScreen()).toBe('Expense');
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+    });
+
+    it('Attendees closes on return although the path to go back to changed while it was covered', async () => {
+        // Given another attendee picked for an existing expense
+        await openPage(SCREENS.MONEY_REQUEST.DYNAMIC_STEP_ATTENDEES, cashExpense, CONST.IOU.ACTION.EDIT);
+        pressAttendee(COLLEAGUE_NAME);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the keyboard shortcuts cover the page before the save has started, which puts them in the path
+        stopTimers();
+        pressButton('common.save');
+        await flushPromises();
+        act(() => navigationRef.dispatch({...StackActions.push('Home'), target: navigationRef.getRootState().key}));
+        mockBackPath = `r/${REPORT_ID}/attendees/keyboard-shortcuts`;
+        await act(async () => Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastMessageText: 'render again'}));
+        await restartTimers();
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+        mockBackPath = '';
+
+        // Then the page closes, because following that path would open the keyboard shortcuts again
+        expect(updateMoneyRequestAttendees).toHaveBeenCalledTimes(1);
+        expect(getCurrentScreen()).toBe('Expense');
+    });
+
+    it('Manual distance: a finished quick action closes on return without asking about the typed distance', async () => {
+        // Given a distance typed on a quick action that creates the expense without the confirmation
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {chatType: null, policyID: CONST.POLICY.ID_FAKE, isOwnPolicyExpenseChat: false});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${TRANSACTION_ID}`, true);
+        });
+        await openPage(
+            SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DISTANCE_MANUAL,
+            {...manualDistanceExpense, comment: {type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT, customUnit: {...distanceUnit, quantity: undefined}}},
+            CONST.IOU.ACTION.CREATE,
+        );
+        typeDistance('25');
+        await waitForBatchedUpdatesWithAct();
+
+        // When another panel covers the page before the expense is created, and the user comes back afterwards
+        stopTimers();
+        pressButton('iou.createExpense');
+        await flushPromises();
+        act(() => navigationRef.dispatch({...StackActions.push(NAVIGATORS.RIGHT_MODAL_NAVIGATOR), target: navigationRef.getRootState().key}));
+        await act(async () => jest.advanceTimersByTimeAsync(6000));
+        await restartTimers();
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.CREATE_DISTANCE_REQUEST, 1);
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page is gone and nothing was asked, because the distance is already on the expense
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(getCurrentScreen()).toBe('Expense');
     });
 });

@@ -17,6 +17,7 @@ import {
 } from '@libs/IOUUtils';
 import {toLocaleDigit} from '@libs/LocaleDigitUtils';
 import cleanupAfterSkipConfirmSubmit from '@libs/Navigation/helpers/cleanupAfterSkipConfirmSubmit';
+import type {FlowNavigation} from '@libs/Navigation/helpers/closeFlowOnReturn';
 import {submitWithDismissFirst} from '@libs/Navigation/helpers/submitWithDismissFirst';
 import Navigation from '@libs/Navigation/Navigation';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
@@ -137,6 +138,9 @@ type MoneyRequestStepDistanceNavigationParams = {
 
     /** Draft of the chat's workspace, used when a split distance expense creates an expense report for a workspace that isn't saved yet. */
     policyDraft: OnyxEntry<Policy>;
+
+    /** Passed on to `submitWithDismissFirst` by a page that creates the expense after the press, behind the button's spinner */
+    flowNavigation?: FlowNavigation;
 };
 
 /** Amount + merchant for a manual-distance submit; pending placeholders otherwise (waypoint/GPS distance is computed server-side). */
@@ -250,6 +254,7 @@ function handleMoneyRequestStepDistanceNavigation({
     chatReportPreviewActions,
     existingTransactionDraft,
     policyDraft,
+    flowNavigation,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
     const isOdometerDistance = odometerDistance !== undefined;
@@ -332,6 +337,7 @@ function handleMoneyRequestStepDistanceNavigation({
                     isFromGlobalCreate: transactionIsFromGlobalCreate,
                     isLookingAroundUser,
                     isSelfDMDestination,
+                    flowNavigation,
                     executeWrite: (overrides) => {
                         trackExpense({
                             report,
@@ -427,6 +433,7 @@ function handleMoneyRequestStepDistanceNavigation({
                 isFromGlobalCreate: transactionIsFromGlobalCreate,
                 isLookingAroundUser,
                 isSelfDMDestination,
+                flowNavigation,
                 executeWrite: (overrides) => {
                     const distanceRequestPlan = planDistanceRequest({
                         isVendorMatchingBetaEnabled,

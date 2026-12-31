@@ -73,6 +73,7 @@ function IOURequestStepDistanceMap({
     },
     transaction,
     currentUserPersonalDetails,
+    navigation,
 }: IOURequestStepDistanceMapProps) {
     const {isOffline} = useNetwork();
     const {translate} = useLocalize();
@@ -322,7 +323,7 @@ function IOURequestStepDistanceMap({
         suppressDiscardPrompt();
         if (shouldSkipConfirmation) {
             // This press creates the expense, which is slow. Otherwise Next only opens the confirmation.
-            startWithLoading(navigateToNextStep);
+            startWithLoading(() => navigateToNextStep(navigation.getParent()));
             return;
         }
         navigateToNextStep();

@@ -7,6 +7,7 @@ import useReportOwnerAsAttendee from '@hooks/useReportOwnerAsAttendee';
 import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
 import useUpdateTransactionAttendees from '@hooks/useUpdateTransactionAttendees';
 
+import closeFlowOnReturn from '@libs/Navigation/helpers/closeFlowOnReturn';
 import Navigation from '@libs/Navigation/Navigation';
 import runWithLoading from '@libs/runWithLoading';
 import {getOriginalAttendees} from '@libs/TransactionUtils';
@@ -62,6 +63,7 @@ function DynamicIOURequestStepAttendees({
     const navigateBackAfterSave = () => {
         // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
         if (!navigation.isFocused()) {
+            closeFlowOnReturn(navigation);
             return;
         }
         Navigation.goBack(backPathRef.current, {shouldSkipFocusRestore: true});
