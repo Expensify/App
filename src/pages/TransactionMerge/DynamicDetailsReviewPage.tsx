@@ -13,6 +13,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useMergeTransactions from '@hooks/useMergeTransactions';
 import useOnyx from '@hooks/useOnyx';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportOwnerAsAttendee from '@hooks/useReportOwnerAsAttendee';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -40,6 +41,7 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -48,7 +50,7 @@ import MergeFieldReview from './MergeFieldReview';
 
 type DynamicDetailsReviewPageProps = PlatformStackScreenProps<MergeTransactionNavigatorParamList, typeof SCREENS.MERGE_TRANSACTION.DYNAMIC_DETAILS_PAGE>;
 
-function DynamicDetailsReviewPage({route}: DynamicDetailsReviewPageProps) {
+function DynamicDetailsReviewPage({route, navigation}: DynamicDetailsReviewPageProps) {
     const {translate, localeCompare, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const {getCurrencyDecimals, convertToDisplayString} = useCurrencyListActions();
@@ -129,7 +131,7 @@ function DynamicDetailsReviewPage({route}: DynamicDetailsReviewPageProps) {
         });
     };
 
-    const validateAndContinue = () => {
+    const validateAndContinue = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (!mergeTransaction) {
             return;
         }
@@ -144,9 +146,19 @@ function DynamicDetailsReviewPage({route}: DynamicDetailsReviewPageProps) {
         }
         setHasErrors(newHasErrors);
 
-        if (isEmptyObject(newHasErrors)) {
-            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MERGE_TRANSACTION_CONFIRMATION.getRoute(transactionID, isOnSearch), backPath));
+        if (!isEmptyObject(newHasErrors)) {
+            return;
         }
+
+        // The checks above run before the spinner starts, so a blocked step shows its error without a flash of the spinner
+        const openConfirmation = () => {
+            // On a busy device the user can go back before this runs, and the next step would open over the screen they went back to
+            if (!navigation.isFocused()) {
+                return;
+            }
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MERGE_TRANSACTION_CONFIRMATION.getRoute(transactionID, isOnSearch), backPath));
+        };
+        return startWithLoading ? startWithLoading(openConfirmation) : openConfirmation();
     };
 
     // Build merge fields array with all necessary information

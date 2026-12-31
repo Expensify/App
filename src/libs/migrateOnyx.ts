@@ -9,8 +9,8 @@ import RemoveOneOnOneChatReportIDsDerivedValue from './migrations/RemoveOneOnOne
 import RemovePersonalAndWorkspaceCardListDerivedValue from './migrations/RemovePersonalAndWorkspaceCardListDerivedValue';
 import RemoveReportAttributesDerivedValue from './migrations/RemoveReportAttributesDerivedValue';
 import RemoveReportTransactionsAndViolationsDerivedValue from './migrations/RemoveReportTransactionsAndViolationsDerivedValue';
-import RemoveSearchRowFieldsFromTransactions from './migrations/RemoveSearchRowFieldsFromTransactions';
 import RemoveSpendDataSignatureDerivedValue from './migrations/RemoveSpendDataSignatureDerivedValue';
+import RemoveStoredTransactionThreadNavigation from './migrations/RemoveStoredTransactionThreadNavigation';
 import RemoveVisibleReportActionsDerivedValue from './migrations/RemoveVisibleReportActionsDerivedValue';
 import RenameLegacySageIntacctExportDate from './migrations/RenameLegacySageIntacctExportDate';
 import ReplaceShouldUseStagingServerWithActiveServer from './migrations/ReplaceShouldUseStagingServerWithActiveServer';
@@ -35,7 +35,6 @@ export default function () {
             SeedSearchSnapshotAccess,
             MoveSearchQueryByHashToSnapshots,
             RenameLegacySageIntacctExportDate,
-            RemoveSearchRowFieldsFromTransactions,
             RemoveNonArrayFrequentlyUsedEmojis,
             RemoveReportTransactionsAndViolationsDerivedValue,
             RemoveReportAttributesDerivedValue,
@@ -44,6 +43,7 @@ export default function () {
             RemoveOneOnOneChatReportIDsDerivedValue,
             RemovePersonalAndWorkspaceCardListDerivedValue,
             RemoveSpendDataSignatureDerivedValue,
+            RemoveStoredTransactionThreadNavigation,
         ];
 
         // Reduce all promises down to a single promise. All promises run in a linear fashion, waiting for the

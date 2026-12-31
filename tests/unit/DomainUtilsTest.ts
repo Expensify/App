@@ -173,9 +173,9 @@ describe('DomainUtils', () => {
                 validated: true,
                 accountID: 1,
                 email: 'test@example.com',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_defaultSecurityGroupID: '',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: domainAdminRequesters,
             });
             const domainErrors: DomainErrors = {
@@ -207,7 +207,7 @@ describe('DomainUtils', () => {
             validated: true,
             accountID: 1,
             email: 'test@example.com',
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             domain_defaultSecurityGroupID: '',
         };
 
@@ -219,7 +219,7 @@ describe('DomainUtils', () => {
             const domain: Domain = {
                 ...baseDomain,
                 [adminPermissionKey]: currentUserAccountID,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[requesterAccountID]: 'read'},
             };
             expect(hasPendingDomainAdminRequestsToReview(domain, undefined)).toBe(false);
@@ -229,7 +229,7 @@ describe('DomainUtils', () => {
             const domain: Domain = {
                 ...baseDomain,
                 [adminPermissionKey]: currentUserAccountID,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[requesterAccountID]: 'read'},
             };
             expect(hasPendingDomainAdminRequestsToReview(domain, currentUserAccountID)).toBe(true);
@@ -238,7 +238,7 @@ describe('DomainUtils', () => {
         it('should return false when the current user is only a requester, not an admin', () => {
             const domain: Domain = {
                 ...baseDomain,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[currentUserAccountID]: 'read'},
             };
             expect(hasPendingDomainAdminRequestsToReview(domain, currentUserAccountID)).toBe(false);
@@ -256,7 +256,7 @@ describe('DomainUtils', () => {
             const domain: Domain = {
                 ...baseDomain,
                 [adminPermissionKey]: currentUserAccountID,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[requesterAccountID]: 'read'},
             };
             const domainPendingActions: DomainPendingAction = {
@@ -270,7 +270,7 @@ describe('DomainUtils', () => {
             const domain: Domain = {
                 ...baseDomain,
                 [adminPermissionKey]: currentUserAccountID,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[requesterAccountID]: 'read', [otherRequesterAccountID]: 'read'},
             };
             const domainPendingActions: DomainPendingAction = {
@@ -283,7 +283,7 @@ describe('DomainUtils', () => {
             const domain: Domain = {
                 ...baseDomain,
                 [adminPermissionKey]: currentUserAccountID,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[requesterAccountID]: 'read'},
             };
             const domainPendingActions: DomainPendingAction = {

@@ -13,7 +13,7 @@ import React, {useContext, useEffect, useState} from 'react';
 
 import type AttachmentModalContainerProps from './types';
 
-function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({contentProps, modalType, onShow, onClose, shouldHandleNavigationBack}: AttachmentModalContainerProps<Screen>) {
+function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({contentProps, onShow, onClose, shouldHandleNavigationBack}: AttachmentModalContainerProps<Screen>) {
     const [isVisible, setIsVisible] = useState(true);
     const attachmentsContext = useContext(AttachmentModalContext);
 
@@ -39,7 +39,7 @@ function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({con
     return (
         <Modal
             isVisible={isVisible}
-            type={modalType ?? CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE}
+            type={CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE}
             initialFocus={() => {
                 if (!contentProps.submitRef?.current) {
                     return false;

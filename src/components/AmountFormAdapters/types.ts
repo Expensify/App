@@ -46,6 +46,9 @@ type AmountFormInlineProps = AmountFormBaseProps & {
     /** Disables both the input and the trailing dropdown */
     disabled?: boolean;
 
+    /** Locks only the text input while keeping its normal text color and leaving the trailing dropdown enabled */
+    readOnly?: boolean;
+
     /** When true, shows the trailing dropdown (same as currency picker in IOU amount flows) */
     shouldShowCurrencyButton?: boolean;
 
@@ -54,6 +57,9 @@ type AmountFormInlineProps = AmountFormBaseProps & {
 
     /** Accessibility label for the trailing dropdown */
     currencyButtonAccessibilityLabel?: string;
+
+    /** Whether the picker opened by the trailing button is visible, so focus moving to it does not report a blur */
+    isCurrencyPickerVisible?: boolean;
 
     onCurrencyButtonPress?: () => void;
 };

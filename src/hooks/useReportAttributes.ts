@@ -2,8 +2,6 @@ import {getReportAttributes} from '@libs/ReportAttributesCache';
 
 import type {ReportAttributesDerivedValue} from '@src/types/onyx';
 
-import {reportIsEmptySelector, reportNamesByIDsSelector, reportNameSelector} from '@selectors/ReportAttributes';
-
 import useOnyxState from './useOnyxState';
 
 /**
@@ -32,52 +30,5 @@ function useReportAttributesByID(reportID: string | undefined) {
     return useReportAttributesSelector((attributes) => (reportID ? attributes.reports[reportID] : undefined));
 }
 
-/** Returns the action badge and RBR/GBR status of one report, re-rendering only when one of them changes. */
-function useReportStatus(reportID: string | undefined) {
-    return useReportAttributesSelector((attributes) => {
-        const reportAttributes = reportID ? attributes.reports[reportID] : undefined;
-        if (!reportAttributes) {
-            return undefined;
-        }
-        return {
-            actionBadge: reportAttributes.actionBadge,
-            actionTargetReportActionID: reportAttributes.actionTargetReportActionID,
-            brickRoadStatus: reportAttributes.brickRoadStatus,
-        };
-    });
-}
-
-/** Returns a `{reportID: reportName}` map for the given reportIDs, re-rendering only when one of those names changes. */
-function useReportNames(reportIDs: Array<string | undefined>) {
-    return useReportAttributesSelector((attributes) => {
-        const reportNames: Record<string, string | undefined> = {};
-        for (const reportID of reportIDs) {
-            if (reportID) {
-                reportNames[reportID] = reportNameSelector(attributes, reportID);
-            }
-        }
-        return reportNames;
-    });
-}
-
-/** Returns one report's name. The component re-renders only when that name changes. */
-function useReportName(reportID: string | undefined) {
-    const reportNames = useReportNames([reportID]);
-    return reportID ? reportNames[reportID] : undefined;
-}
-
-/**
- * Returns `{reportID: {reportName, rawReportName}}` for the given reportIDs, the shape the LHN option builders take,
- * re-rendering only when one of those names changes.
- */
-function useReportNameEntries(reportIDs: Array<string | undefined>) {
-    return useReportAttributesSelector((attributes) => reportNamesByIDsSelector(attributes, reportIDs));
-}
-
-/** Returns one report's `isEmpty` flag. The component re-renders only when it changes. */
-function useDerivedIsEmptyReport(reportID: string | undefined) {
-    return useReportAttributesSelector((attributes) => reportIsEmptySelector(attributes, reportID));
-}
-
 export default useReportAttributes;
-export {useReportAttributesSelector, useReportAttributesByID, useReportStatus, useReportNames, useReportName, useReportNameEntries, useDerivedIsEmptyReport};
+export {useReportAttributesSelector, useReportAttributesByID};
