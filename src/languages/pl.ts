@@ -2198,6 +2198,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allTransactionsPendingMarkAsDoneDescription: 'Nie możesz oznaczyć tego raportu jako wykonanego, ponieważ wszystkie transakcje są w toku. Zaksięgowanie ich może zająć kilka dni.',
             allExpensesOnHoldDescription: 'Nie możesz przesłać tego raportu, ponieważ wszystkie wydatki są wstrzymane. Usuń wstrzymanie, aby przesłać.',
             allExpensesOnHoldMarkAsDoneDescription: 'Nie możesz oznaczyć tego raportu jako wykonanego, ponieważ wszystkie wydatki są wstrzymane. Usuń wstrzymanie, aby kontynuować.',
+            pendingStatementCardExpensesDescription: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie ponownie prześlij raport.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie oznacz raport jako wykonany.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Poproś administratora przestrzeni roboczej o naprawienie połączenia karty, aby oczekujące transakcje mogły zostać zaktualizowane przed oznaczeniem raportu jako wykonanego.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Napraw połączenie karty w sekcji <a href="${companyCardsRoute}">Karty firmowe</a>, aby oczekujące transakcje mogły zostać zaktualizowane przed oznaczeniem raportu jako wykonanego.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Poproś administratora przestrzeni roboczej o naprawienie połączenia karty, aby oczekujące transakcje mogły zostać zaktualizowane przed ponownym przesłaniem raportu.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Napraw połączenie karty w sekcji <a href="${companyCardsRoute}">Karty firmowe</a>, aby oczekujące transakcje mogły zostać zaktualizowane przed ponownym przesłaniem raportu.`,
             heldCorporateCardExpensesDescription:
                 'Nie możesz przesłać tego raportu, ponieważ jego wstrzymanych wydatków z kart firmowych nie można przenieść z tego wyciągu z karty. Usuń wstrzymanie, aby przesłać.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -5915,6 +5925,17 @@ ${amount} dla ${merchant} - ${date}`,
                 'Jesteś członkiem przestrzeni roboczej z włączonymi podróżami, ale nie jest to twoja domyślna przestrzeń robocza. Aby dokonać rezerwacji, włącz podróże w swojej domyślnej przestrzeni roboczej albo zmień domyślną przestrzeń roboczą na taką, która ma włączone podróże.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `zatwierdzono ${bookingTitle}` : `zatwierdził(a) rezerwację`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `odrzucono ${bookingTitle}` : `odrzucił rezerwację`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona` : `Rezerwacja została zaakceptowana`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została odrzucona` : `Rezerwacja została odrzucona`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona automatycznie` : `Rezerwacja została zatwierdzona automatycznie`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `Rezerwacja ${bookingTitle} została anulowana, ponieważ nie zatwierdzono jej na czas`
+                        : `Rezerwacja została anulowana, ponieważ nie została zatwierdzona na czas`,
+            },
             status: {outstanding: 'Nierozliczone', approved: 'Zatwierdzone', rejected: 'Odrzucono', canceled: 'Anulowano'},
             deadline: {
                 softApproval: (time: string) => `Zostanie automatycznie zatwierdzone za ${time}. Do tego czasu możesz bezpłatnie anulować.`,
@@ -10366,6 +10387,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     'To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Zastosuj do istniejących niewysłanych wydatków',
             },
             tabs: {
                 general: 'Ogólne',
@@ -11068,6 +11090,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po opłaceniu',
                 },
             },
+            autoCreateVendor: 'Automatycznie twórz dostawców',
+            autoCreateVendorDescription: 'Automatycznie twórz rekordy dostawców pracowników w Zoho Books, jeśli jeszcze nie istnieją.',
             syncReimbursedReports: 'Synchronizuj rozliczone raporty',
             syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH, w tym koncie zostanie wygenerowana płatność rachunku.',
             billPaymentAccount: {label: 'Konto do opłacania rachunków', description: 'Wybierz konto rozliczeniowe, które Zoho Books uznaje, gdy Expensify oznacza rachunek jako opłacony.'},
@@ -14359,6 +14383,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         members: {
             title: 'Członkowie',
             accountMergeRequestDenied: 'Scalenie konta odrzucone.',
+            accountMergeRequestApproved: 'Scalenie konta zatwierdzone.',
             findMember: 'Znajdź członka',
             addMember: 'Dodaj członka',
             allMembers: 'Wszyscy członkowie',

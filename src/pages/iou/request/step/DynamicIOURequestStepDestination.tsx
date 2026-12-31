@@ -12,6 +12,7 @@ import {getSelectedWorkspacePolicyID} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getPerDiemCustomUnit, getPolicyByCustomUnitID} from '@libs/PolicyUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
+import {isExpenseUnreported} from '@libs/TransactionUtils';
 
 import {getIOURequestPolicyID, setCustomUnitRateID, setDraftHasUserEdits, setMoneyRequestCurrency} from '@userActions/IOU/MoneyRequest';
 import {clearSubrates} from '@userActions/IOU/PerDiem';
@@ -47,9 +48,12 @@ function DynamicIOURequestStepDestination({
     const [customUnitPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies) => getPolicyByCustomUnitID(transaction, policies)?.id});
     const reportPolicyID = getIOURequestPolicyID(transaction, report);
     // The workspace picked in the form's "To" row wins, since the route report stays on the one the flow started from.
-    // From global create that report is a placeholder with no policy, and from a self DM it is the fake one. Either way
-    // the per diem form has already pointed the draft at the workspace's custom unit, which identifies the policy.
-    const routePolicyID = !reportPolicyID || reportPolicyID === CONST.POLICY.ID_FAKE ? (customUnitPolicyID ?? transaction?.comment?.customUnit?.customUnitPolicyID) : reportPolicyID;
+    // From global create that report is a placeholder with no policy, and from a self DM it is the fake one. An
+    // unreported expense is not going to the route report's workspace either, e.g. after Report > None in a workspace
+    // chat. In each case the per diem form has already pointed the draft at the workspace's custom unit, which
+    // identifies the policy.
+    const shouldUseCustomUnitPolicy = !reportPolicyID || reportPolicyID === CONST.POLICY.ID_FAKE || isExpenseUnreported(transaction);
+    const routePolicyID = shouldUseCustomUnitPolicy ? (customUnitPolicyID ?? transaction?.comment?.customUnit?.customUnitPolicyID) : reportPolicyID;
     const policyID = getSelectedWorkspacePolicyID(transaction, action) ?? routePolicyID;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const {accountID} = useCurrentUserPersonalDetails();

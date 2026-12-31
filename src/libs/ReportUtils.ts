@@ -72,6 +72,7 @@ import type {SetRequired, TupleToUnion, ValueOf} from 'type-fest';
 
 /* eslint-disable max-lines */
 import {findFocusedRoute} from '@react-navigation/native';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {Str} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import lodashEscape from 'lodash/escape';
@@ -310,6 +311,7 @@ import {
     hasViolation,
     hasWarningTypeViolation,
     isCorporateCardTransaction,
+    isCorporateLiabilityCardTransaction,
     isDeletedTransaction,
     isDemoTransaction,
     isDistanceRequest,
@@ -6558,15 +6560,20 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
             return false;
         }
 
+        // The server rejects moving a company-liability card expense off a card statement report, so don't offer the move
+        const moneyRequestReportNameValuePairs = moneyRequestReport ? reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`] : undefined;
+        if (isCardStatementReportSelector(moneyRequestReportNameValuePairs) && isCorporateLiabilityCardTransaction(transaction)) {
+            return false;
+        }
+
         return (rules) => {
             // A missing report is never outstanding, so isReportOutstanding below would return false for it too
             if (!moneyRequestReport) {
                 return false;
             }
-            const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
             // The owner and manager logins aren't available here yet, so isAwaitingFirstLevelApproval falls back to the personal details store.
             // Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
-            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePair)) {
+            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePairs)) {
                 return false;
             }
 
@@ -15987,6 +15994,37 @@ function buildOptimisticRejectReportActionComment(comment: string, delegateAccou
     };
 }
 
+/** Builds the trip room message for a booking the current user just approved or rejected, which the backend posts under the same ID */
+function buildOptimisticTravelBookingDecisionReportAction(
+    pnrID: string,
+    bookingTitle: string | undefined,
+    decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>,
+    currentUserAccountID: number,
+    delegateAccountID: number | undefined,
+    created = DateUtils.getDBTime(),
+): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION> {
+    return {
+        reportActionID: rand64(),
+        actionName: CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION,
+        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        actorAccountID: currentUserAccountID,
+        originalMessage: {pnrID, bookingTitle, decision},
+        message: [],
+        person: [
+            {
+                type: CONST.REPORT.MESSAGE.TYPE.TEXT,
+                style: 'strong',
+                text: getCurrentUserDisplayNameOrEmail(),
+            },
+        ],
+        automatic: false,
+        avatar: getCurrentUserAvatar(),
+        created,
+        shouldShow: true,
+        delegateAccountID,
+    };
+}
+
 /**
  * Builds an optimistic report action for report-level rejection.
  * Uses REJECTED when rejecting to a previous approver, REJECTEDTOSUBMITTER when rejecting to the submitter.
@@ -16660,6 +16698,7 @@ export {
     buildOptimisticReceiptRemovedAction,
     buildOptimisticRejectReportAction,
     buildOptimisticRejectReportActionComment,
+    buildOptimisticTravelBookingDecisionReportAction,
     buildOptimisticReportLevelRejectAction,
     buildOptimisticReportLevelRejectCommentAction,
     buildOptimisticMarkedAsResolvedReportAction,

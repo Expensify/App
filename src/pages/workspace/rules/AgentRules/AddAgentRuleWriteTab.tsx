@@ -26,7 +26,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/AddAgentRuleForm';
 
-import type {KeyboardEvent, RefObject} from 'react';
+import type {KeyboardEvent, ReactNode, RefObject} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useRef} from 'react';
@@ -51,9 +51,12 @@ type AddAgentRuleWriteTabProps = {
 
     /** Lets the page focus the prompt when the admin chooses to write their own rule */
     promptInputRef?: RefObject<AnimatedTextInputRef | null>;
+
+    /** Options that save with the rule, shown below the prompt */
+    children?: ReactNode;
 };
 
-function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave, promptInputRef}: AddAgentRuleWriteTabProps) {
+function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave, promptInputRef, children}: AddAgentRuleWriteTabProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const formRef = useRef<FormRef>(null);
@@ -164,6 +167,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave, pro
                         quote={standardRule.summary ? translate('workspace.rules.newRule.quotedText', standardRule.summary) : undefined}
                     />
                 )}
+                {children}
                 <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>
                     {translate(isChecking ? 'workspace.rules.agentRules.checkingRule' : 'workspace.rules.agentRules.disclaimer')}
                 </Text>
