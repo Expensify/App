@@ -2149,10 +2149,24 @@ function openReport(params: OpenReportActionParams) {
         },
     ];
 
-    // A request for the newest page replaces a queued one, so it also has to record the results that the queued one's callers wait for. They can be in another tab.
-    const replacedRequest = reportActionID
-        ? undefined
-        : getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === reportID && !request.data?.reportActionID);
+    const parameters: OpenReportParams = {
+        reportID,
+        reportActionID,
+        emailList: participantLoginList ? participantLoginList.join(',') : '',
+        accountIDList: participantAccountIDList ? participantAccountIDList.join(',') : '',
+        parentReportActionID,
+        transactionID: transaction?.transactionID,
+        includePartiallySetupBankAccounts: true,
+        useLastUnreadReportAction: shouldMarkAsRead ? true : undefined,
+        includeLockedBankAccounts: true,
+        fullPolicySnapshotPolicyID: fullPolicySnapshot?.policyID,
+        fullPolicySnapshotLastModified: fullPolicySnapshot?.lastModified,
+    };
+
+    // Only inherit results from the request being replaced. An earlier OpenReport may belong to the previous workspace.
+    const queuedRequests = getAll();
+    const conflict = reportActionID || isFromDeepLink ? undefined : resolveOpenReportDuplicationConflictAction(queuedRequests, parameters).conflictAction;
+    const replacedRequest = conflict?.type === 'replace' ? queuedRequests.at(conflict.index) : undefined;
     const openReportResultIDs = replacedRequest ? getExpectedOpenReportResultIDs(replacedRequest) : [];
     if (requestedResultID) {
         openReportResultIDs.push(requestedResultID);
@@ -2182,20 +2196,6 @@ function openReport(params: OpenReportActionParams) {
     }
 
     const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM>> = [];
-
-    const parameters: OpenReportParams = {
-        reportID,
-        reportActionID,
-        emailList: participantLoginList ? participantLoginList.join(',') : '',
-        accountIDList: participantAccountIDList ? participantAccountIDList.join(',') : '',
-        parentReportActionID,
-        transactionID: transaction?.transactionID,
-        includePartiallySetupBankAccounts: true,
-        useLastUnreadReportAction: shouldMarkAsRead ? true : undefined,
-        includeLockedBankAccounts: true,
-        fullPolicySnapshotPolicyID: fullPolicySnapshot?.policyID,
-        fullPolicySnapshotLastModified: fullPolicySnapshot?.lastModified,
-    };
 
     if (optimisticSelfDMReport) {
         optimisticData.push({

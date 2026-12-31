@@ -2208,6 +2208,43 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
     });
 
+    it.each([WRITE_COMMANDS.CHANGE_REPORT_POLICY, WRITE_COMMANDS.CHANGE_REPORT_POLICY_AND_INVITE_SUBMITTER])('preserves the results of the OpenReport replaced after %s', async (command) => {
+        // Given callers waiting for separate results before and after a queued workspace change
+        const params = {
+            reportID: 'movedReport',
+            currentUserAccountID: 1,
+            hasReportActions: true,
+            conciergeChat: undefined,
+            personalDetails: undefined,
+            introSelected: undefined,
+            hasCompletedGuidedSetupFlow: undefined,
+        };
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        Report.openReport({...params, openReportResultID: '123'});
+        await waitForBatchedUpdates();
+        await PersistedRequests.save({command, data: {reportID: params.reportID, policyID: 'destination'}});
+        Report.openReport({...params, openReportResultID: '456'});
+        await waitForBatchedUpdates();
+
+        // When another refresh replaces the request for the destination workspace
+        Report.openReport(params);
+        await waitForBatchedUpdates();
+
+        // Then each request notifies only its own caller on both success and failure
+        const requests = PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === params.reportID);
+        expect(requests.map(Report.getExpectedOpenReportResultID)).toEqual(['123', '456']);
+        const destinationRequest = requests.at(1);
+        for (const updates of [destinationRequest?.responseStoredData, destinationRequest?.failureData]) {
+            expect(updates).toContainEqual(expect.objectContaining({key: `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}456`}));
+            expect(updates).not.toContainEqual(expect.objectContaining({key: `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}123`}));
+        }
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
     it('should record the result of an OpenReport opened on a linked message for other tabs', async () => {
         const REPORT_ID = 'openReport_linkedResult';
         const isResultKey = (key: unknown) => typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT);
