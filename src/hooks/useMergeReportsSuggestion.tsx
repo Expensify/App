@@ -295,6 +295,7 @@ function useMergeReportsSuggestion() {
                     allReportActions,
                     hash,
                     bankAccountList,
+                    allReportNameValuePairs: reportNameValuePairs,
                     rules,
                     cardList,
                     isTrackIntentUser: isTrackIntentUserSelector(introSelected),

@@ -711,6 +711,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                                     reportTransactions,
                                     allTransactionViolations,
                                     bankAccountList,
+                                    allReportNameValuePairs: reportNameValuePairs,
                                     delegateAccountID,
                                     hash: currentSearchHash,
                                     isChatReportArchived: isParentReportArchived,

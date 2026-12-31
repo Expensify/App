@@ -227,6 +227,7 @@ function SearchMergeReports() {
             allReportActions,
             allReportsTransactions,
             bankAccountList,
+            allReportNameValuePairs: reportNameValuePairs,
             rules,
             cardList,
             hash: currentSearchHash,

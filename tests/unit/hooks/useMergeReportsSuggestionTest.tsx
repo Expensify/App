@@ -285,7 +285,7 @@ describe('useMergeReportsSuggestion', () => {
             return;
         }
         expect(mockCanMergeReports).toHaveBeenNthCalledWith(2, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy, searchData);
-        expect(mockMergeReports).toHaveBeenCalledTimes(1);
+        expect(mockMergeReports).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs: mockOnyxValues[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]}));
     });
 
     it('uses the latest Search context data when the suggestion is confirmed', async () => {
