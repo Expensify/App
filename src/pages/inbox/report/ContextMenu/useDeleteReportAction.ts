@@ -92,8 +92,8 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
     });
 
     const [originalReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${originalReportID}`);
-    // Names of the rooms the chat's last messages mention, which deleting a comment writes back as its optimistic last message; nothing is read until an action is being deleted
-    const reportIDToName = useReportIDToNameMapForRecentMessages(reportAction ? [reportID, originalReportID] : [], currentUserAccountID);
+    // Names of the rooms the original report's last messages mention, which deleting a comment writes back as its optimistic last message; nothing is read until an action is being deleted
+    const reportIDToName = useReportIDToNameMapForRecentMessages(reportAction ? [originalReportID] : [], currentUserAccountID);
     const ancestors = useAncestors(originalReport);
     const {transactions: reportTransactions} = useTransactionsAndViolationsForReport(originalReport?.iouReportID);
 

@@ -369,6 +369,57 @@ describe('useReportIDToNameMapForRecentMessages', () => {
         expect(result.current).toEqual({[previousRoomID]: '#previous', [lastRoomID]: '#last'});
     });
 
+    it('skips the unresolved whisper of the last comment, which deleting the comment hides with it', async () => {
+        // Given a report the user can write in, whose last comment left an unresolved mention whisper right after it
+        const mentionWhisper = createMock<ReportAction>({
+            reportActionID: '1004',
+            reportID: REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER,
+            actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            created: '2026-12-01 11:00:01.000',
+            originalMessage: {inviteeAccountIDs: [2], whisperedTo: [CURRENT_USER_ACCOUNT_ID]},
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Heads up, someone is not a member of this room', text: 'Heads up, someone is not a member of this room'}],
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, createReport(REPORT_ID, {type: CONST.REPORT.TYPE.CHAT}));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            [oldestComment.reportActionID]: oldestComment,
+            [previousComment.reportActionID]: previousComment,
+            [lastComment.reportActionID]: lastComment,
+            [mentionWhisper.reportActionID]: mentionWhisper,
+        });
+
+        // When a handler maps the rooms of the report's recent messages
+        const {result} = await renderRecentMessagesMap([REPORT_ID]);
+
+        // Then the whisper, which mentions no room, doesn't take a place in the pair, so the previous comment that becomes the last message
+        // once the last comment and its whisper are deleted is still named
+        expect(result.current).toEqual({[previousRoomID]: '#previous', [lastRoomID]: '#last'});
+    });
+
+    it('picks the same pair whatever order the actions are stored in, ignoring the created action and ordering equal times by ID', async () => {
+        // Given a report stored newest first, with its created action, and a comment that shares the last comment's time but has a higher ID
+        const createdAction = createMock<ReportAction>({
+            reportActionID: '1000',
+            reportID: REPORT_ID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+            created: '2026-12-01 12:00:00.000',
+        });
+        const sameTimeComment = buildComment('1004', lastComment.created, oldestRoomID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            [lastComment.reportActionID]: lastComment,
+            [sameTimeComment.reportActionID]: sameTimeComment,
+            [previousComment.reportActionID]: previousComment,
+            [createdAction.reportActionID]: createdAction,
+        });
+
+        // When a handler maps the rooms of the report's recent messages
+        const {result} = await renderRecentMessagesMap([REPORT_ID]);
+
+        // Then the created action, newer by time but never a last message, is skipped, and the comment with the higher ID counts as the newer of the two
+        // that share a time, the same way getLastVisibleAction orders them, so the previous comment is left out
+        expect(result.current).toEqual({[oldestRoomID]: '#oldest', [lastRoomID]: '#last'});
+    });
+
     it('returns an empty map when no report is passed', async () => {
         // Given a row that can't need the names yet, so it passes no report, or a report that isn't known yet
         // When mapping the rooms of its recent messages
