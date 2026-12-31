@@ -556,6 +556,7 @@ describe('getBestMatchingPath', () => {
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/choose-bank-account')).toBe('/workspaces/p123/expensify-card/choose-bank-account');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/select-feed')).toBe('/workspaces/p123/expensify-card/select-feed');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/issue-new')).toBe('/workspaces/p123/expensify-card/issue-new');
+        expect(getMatchingNewRoute('/workspaces/p123/expensify-card/settle-balance')).toBe('/workspaces/p123/expensify-card/settle-balance');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/workspace-currency?shouldStartExpensifyCardEnrollment=true')).toBe(
             '/workspaces/p123/expensify-card/workspace-currency?shouldStartExpensifyCardEnrollment=true',
         );
