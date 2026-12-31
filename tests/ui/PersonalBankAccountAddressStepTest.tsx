@@ -15,6 +15,7 @@ import AddressStep from '@pages/AddPersonalBankAccountPage/substeps/AddressStep'
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import INPUT_IDS from '@src/types/form/HomeAddressForm';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -40,7 +41,31 @@ function AddressPage() {
     );
 }
 
-function renderPage() {
+function AddressPageWithDraft() {
+    return (
+        <AddressStep
+            onNext={jest.fn()}
+            onMove={jest.fn()}
+            isEditing={false}
+            shouldSaveDraft
+        />
+    );
+}
+
+const mockOnValueChange = jest.fn();
+
+function AddressPageReportingEdits() {
+    return (
+        <AddressStep
+            onNext={jest.fn()}
+            onMove={jest.fn()}
+            isEditing={false}
+            onValueChange={mockOnValueChange}
+        />
+    );
+}
+
+function renderPage(component = AddressPage) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
             <PortalProvider>
@@ -48,7 +73,7 @@ function renderPage() {
                     <Stack.Navigator>
                         <Stack.Screen
                             name={SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}
-                            component={AddressPage}
+                            component={component}
                         />
                     </Stack.Navigator>
                 </NavigationContainer>
@@ -76,7 +101,7 @@ describe('Personal bank account address step', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the country picker returns the selected country to the address form
-        act(() => Navigation.setParams({country: 'US'}));
+        act(() => Navigation.setParams({country: CONST.COUNTRY.US}));
         await waitForBatchedUpdatesWithAct();
 
         // Then the selection remains visible instead of being reset to the empty saved address
@@ -106,7 +131,7 @@ describe('Personal bank account address step', () => {
 
         // When the address loads from Onyx
         await act(async () => {
-            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: [{street: '', country: 'US', state: 'CA', city: 'Mountain View', zip: '94043'}]});
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: [{street: '', country: CONST.COUNTRY.US, state: 'CA', city: 'Mountain View', zip: '94043'}]});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -126,7 +151,7 @@ describe('Personal bank account address step', () => {
 
         // When a saved address arrives from the server
         await act(async () => {
-            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: [{street: '', country: 'US', state: 'CA', city: 'Mountain View', zip: '94043'}]});
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: [{street: '', country: CONST.COUNTRY.US, state: 'CA', city: 'Mountain View', zip: '94043'}]});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -135,5 +160,54 @@ describe('Personal bank account address step', () => {
         expect(screen.getByLabelText('State / Province')).toHaveDisplayValue('Ontario');
         expect(screen.getByLabelText('City')).toHaveDisplayValue('');
         expect(screen.getByLabelText('Zip / Postcode')).toHaveDisplayValue('');
+    });
+
+    it('shows the second line of a saved address that keeps it in its own field', async () => {
+        // Given a saved address with the apartment outside the street, which the flow would otherwise submit without it
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: [{street: '1 Main St', street2: 'Apt 2', country: CONST.COUNTRY.US, state: 'TX', city: 'Austin', zip: '73301'}]});
+        });
+
+        // When the step opens
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both lines are filled in
+        expect(screen.getByDisplayValue('1 Main St')).toBeOnTheScreen();
+        expect(screen.getByDisplayValue('Apt 2')).toBeOnTheScreen();
+    });
+
+    it('clears the state in the draft when the country changes', async () => {
+        // Given a step that saves drafts, with a saved US address
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: [{street: '1 Main St', country: CONST.COUNTRY.US, state: 'TX', city: 'Austin', zip: '73301'}]});
+            await Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, {state: 'TX'});
+        });
+        renderPage(AddressPageWithDraft);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user picks another country
+        act(() => Navigation.setParams({country: CONST.COUNTRY.CA}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the draft loses the US state too, so reopening the step doesn't show it with the new country
+        expect(await Onyx.get(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT)).toEqual(expect.objectContaining({country: CONST.COUNTRY.CA, state: ''}));
+    });
+
+    it('reports that the state was cleared when the country changes', async () => {
+        // Given a flow that keeps the edits itself, with a saved US address
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: [{street: '1 Main St', country: CONST.COUNTRY.US, state: 'TX', city: 'Austin', zip: '73301'}]});
+        });
+        renderPage(AddressPageReportingEdits);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user picks another country
+        act(() => Navigation.setParams({country: CONST.COUNTRY.CA}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the flow hears about the cleared state, so coming back to the step doesn't show the US state with the new country
+        expect(mockOnValueChange).toHaveBeenCalledWith(CONST.COUNTRY.CA, INPUT_IDS.COUNTRY);
+        expect(mockOnValueChange).toHaveBeenCalledWith('', INPUT_IDS.STATE);
     });
 });

@@ -3,7 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import type {DiscardChangesConfirmation} from '@hooks/useDiscardChangesConfirmation/types';
 import type UseDiscardChangesConfirmationOptions from '@hooks/useDiscardChangesConfirmation/types';
 
-import {releaseFlowDiscardPromptSuppression, runWhileReplayingDiscardedNavigation, suppressFlowDiscardPrompt} from '@libs/Navigation/helpers/discardPromptState';
+import {releaseFlowDiscardPromptSuppression, runWhileReplayingDiscardedNavigation, suppressFlowDiscardPrompt, useIsDiscardPromptOpen} from '@libs/Navigation/helpers/discardPromptState';
 
 import type {HardwareBackPressEvent} from '@src/types/utils/ReactNativeCompat';
 
@@ -128,6 +128,41 @@ describe('useDiscardChangesConfirmation (native)', () => {
 
     afterEach(() => {
         backHandlerSpy.mockRestore();
+    });
+
+    describe('form input lock', () => {
+        it('reports the prompt as open until the user answers it', async () => {
+            // Given a dirty form whose inputs read whether the prompt is open
+            const {result: isPromptOpen} = renderHook(() => useIsDiscardPromptOpen());
+            renderDiscardHook(() => true);
+            expect(isPromptOpen.current).toBe(false);
+
+            // When going back opens the prompt
+            pressHardwareBack();
+
+            // Then the inputs lock, since iOS focuses them again after a cancelled swipe and the keyboard would cover the prompt
+            expect(isPromptOpen.current).toBe(true);
+
+            // When the user picks Cancel
+            await resolveModalWith('CLOSE');
+
+            // Then they can keep typing
+            expect(isPromptOpen.current).toBe(false);
+        });
+
+        it('releases the inputs when the screen goes away without an answer', () => {
+            // Given an open prompt
+            const {result: isPromptOpen} = renderHook(() => useIsDiscardPromptOpen());
+            const {unmount} = renderDiscardHook(() => true);
+            pressHardwareBack();
+            expect(isPromptOpen.current).toBe(true);
+
+            // When signing out removes the screen and the prompt never gets an answer
+            unmount();
+
+            // Then the sign-in form isn't left locked
+            expect(isPromptOpen.current).toBe(false);
+        });
     });
 
     describe('hardware back (tab-switch case: no removal, usePreventRemove blind)', () => {

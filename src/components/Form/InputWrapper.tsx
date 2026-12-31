@@ -7,6 +7,7 @@ import type {BaseTextInputProps} from '@components/TextInput/BaseTextInput/types
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import getPlatform from '@libs/getPlatform';
+import {useIsDiscardPromptOpen} from '@libs/Navigation/helpers/discardPromptState';
 
 import CONST from '@src/CONST';
 
@@ -100,6 +101,7 @@ function InputWrapper<TInput extends ValidInputs, TValue extends ValueTypeKey>({
     const inputProps = props as InputComponentBaseProps;
     const {InputComponent, inputID, valueType = 'string', shouldSubmitForm: propShouldSubmitForm, ...rest} = inputProps;
     const {registerInput} = useContext(FormContext);
+    const isDiscardPromptOpen = useIsDiscardPromptOpen();
 
     const {shouldSetTouchedOnBlurOnly, submitBehavior, shouldSubmitForm} = computeComponentSpecificRegistrationParams(inputProps);
     const {key, ...registerInputProps} = registerInput(inputID, shouldSubmitForm, {ref, valueType, ...rest, shouldSetTouchedOnBlurOnly, submitBehavior});
@@ -110,6 +112,7 @@ function InputWrapper<TInput extends ValidInputs, TValue extends ValueTypeKey>({
             // TODO: Sometimes we return too many props with register input, so we need to consider if it's better to make the returned type more general and disregard the issue, or we would like to omit the unused props somehow.
 
             {...registerInputProps}
+            {...(isDiscardPromptOpen && {readOnly: true})}
         />
     );
 }

@@ -8,6 +8,7 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useOpenReport from '@hooks/useOpenReport';
+import usePersonalBankAccountDiscardConfirmation from '@hooks/usePersonalBankAccountDiscardConfirmation';
 import useSubPage from '@hooks/useSubPage';
 import type {SubPageProps} from '@hooks/useSubPage/types';
 
@@ -17,12 +18,12 @@ import {formatE164PhoneNumber} from '@libs/LoginUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getActiveTabName from '@libs/Navigation/helpers/getActiveTabName';
 import {isFullScreenName} from '@libs/Navigation/helpers/isNavigatorName';
-import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
+import {getAddressStreetLines, getCurrentAddress} from '@libs/PersonalDetailsUtils';
 
 import Navigation, {navigationRef} from '@navigation/Navigation';
 
-import {addPersonalBankAccount, clearPersonalBankAccount, clearPersonalBankAccountErrors} from '@userActions/BankAccounts';
-import {setDraftValues} from '@userActions/FormActions';
+import {addPersonalBankAccount, clearPersonalBankAccountErrors, clearPersonalBankAccountFlow, clearUnconfirmedPersonalBankAccountEdits} from '@userActions/BankAccounts';
+import {clearDraftValues, replaceDraftValues, setDraftValues} from '@userActions/FormActions';
 import {continueSetup} from '@userActions/PaymentMethods';
 
 import CONST from '@src/CONST';
@@ -30,13 +31,14 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {PersonalBankAccountForm} from '@src/types/form';
 
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {getReportPolicyID} from '@selectors/Report';
 import React, {useContext, useEffect, useEffectEvent, useRef} from 'react';
 
-import Address from './substeps/AddressStep';
+import AddAccountAddress from './substeps/AddAccountAddressStep';
 import Confirmation from './substeps/ConfirmationStep';
 import LegalName from './substeps/LegalNameStep';
 import ManualBankAccountDetails from './substeps/ManualBankAccountDetailsStep';
@@ -48,9 +50,21 @@ import getSkippedStepsPersonalInfo from './utils/getSkippedStepsPersonalInfo';
 
 const SUB_PAGE_NAMES = CONST.ADD_PERSONAL_BANK_ACCOUNT.SUB_PAGE_NAMES;
 
+// The screens before this flow store where it came from and where it goes next, and the user can go back to them and in again.
+// So leaving or discarding drops only what the flow's own steps save, and keeps what those screens stored for when the user comes back in.
+// The setup type is one of those, even though it's in the same draft as the edits. Browser forward reopens the flow without the screen that sets it.
+function clearDiscardedEdits(setupType: PersonalBankAccountForm['setupType'] | undefined) {
+    if (setupType) {
+        replaceDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM, {setupType});
+    } else {
+        clearDraftValues(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM);
+    }
+    clearUnconfirmedPersonalBankAccountEdits();
+}
+
 const infoPages = [
     {pageName: SUB_PAGE_NAMES.LEGAL_NAME, component: LegalName},
-    {pageName: SUB_PAGE_NAMES.ADDRESS, component: Address},
+    {pageName: SUB_PAGE_NAMES.ADDRESS, component: AddAccountAddress},
     {pageName: SUB_PAGE_NAMES.PHONE_NUMBER, component: PhoneNumber},
     {pageName: SUB_PAGE_NAMES.CONFIRMATION, component: Confirmation},
     {pageName: SUB_PAGE_NAMES.VALIDATE_CODE, component: ValidateCode},
@@ -96,6 +110,7 @@ function AddPersonalBankAccountPage() {
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
 
     const shouldShowSuccess = fullPersonalBankAccount?.shouldShowSuccess ?? false;
+    usePersonalBankAccountDiscardConfirmation({onDiscard: () => clearDiscardedEdits(personalBankAccount?.setupType), onLeave: clearUnconfirmedPersonalBankAccountEdits});
     const exitReportID = fullPersonalBankAccount?.exitReportID;
     const [hasExitReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: Boolean});
     const [exitReportPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(exitReportID)}`, {selector: getReportPolicyID});
@@ -140,8 +155,8 @@ function AddPersonalBankAccountPage() {
         } else {
             exit();
         }
-        // Clear the flow's scratch state on every real exit path. The flow no longer clears on unmount.
-        clearPersonalBankAccount();
+        // This only runs once the bank account is added, so there is nothing left to discard. Leaving earlier is handled by the discard guard.
+        clearPersonalBankAccountFlow();
     };
 
     const getAccountData = () => {
@@ -159,10 +174,7 @@ function AddPersonalBankAccountPage() {
         // Map the saved profile address (stored nested in the addresses array) to those flat keys so the address
         // is still submitted. The form draft spread below wins, so a manually entered address still takes precedence.
         const currentAddress = getCurrentAddress(privatePersonalDetails);
-        const [addressStreet, street2] = getStreetLines(currentAddress?.street);
-        // The unit/suite may be stored either embedded after a newline in `street` (extracted above) or in the
-        // separate `street2`/`addressLine2` fields; fall back to those so it isn't dropped, matching UpdatePersonalBankAccountPage.
-        const addressStreet2 = street2 ?? currentAddress?.street2 ?? currentAddress?.addressLine2;
+        const [addressStreet, addressStreet2] = getAddressStreetLines(currentAddress);
         return {
             ...privatePersonalDetails,
             addressStreet,
@@ -198,6 +210,12 @@ function AddPersonalBankAccountPage() {
     const successRoute = buildRoute(SUB_PAGE_NAMES.SUCCESS);
     const isDetailsStep = currentPageName !== SUB_PAGE_NAMES.CONFIRMATION && currentPageName !== SUB_PAGE_NAMES.VALIDATE_CODE && currentPageName !== SUB_PAGE_NAMES.SUCCESS;
 
+    // Returning to the confirmation step opens it on top of the edited step, which stays mounted, so its edits have to be cleared here. Confirmed values are already in the form draft.
+    const returnToConfirmation = () => {
+        clearUnconfirmedPersonalBankAccountEdits();
+        moveTo(confirmationIndex, false);
+    };
+
     const handleNext = (data?: unknown) => {
         // Submitting a details step may change what the user confirmed after an account ownership error, so they need to confirm again
         if (isDetailsStep) {
@@ -206,7 +224,7 @@ function AddPersonalBankAccountPage() {
 
         // When editing a field from the confirmation step, jump straight back to it.
         if (isEditing) {
-            moveTo(confirmationIndex, false);
+            returnToConfirmation();
             return;
         }
         // On the confirmation step we submit the bank account first; the success step is
@@ -241,7 +259,7 @@ function AddPersonalBankAccountPage() {
             return;
         }
         if (isEditing) {
-            moveTo(confirmationIndex, false);
+            returnToConfirmation();
             return;
         }
         if (pageIndex === 0) {

@@ -4,6 +4,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalBankAccountDetailsFormSubmit from '@hooks/usePersonalBankAccountDetailsFormSubmit';
 import type {SubPageProps} from '@hooks/useSubPage/types';
+import useUnconfirmedBankAccountEdits from '@hooks/useUnconfirmedBankAccountEdits';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/PersonalBankAccountForm';
@@ -27,6 +28,7 @@ function LegalNameStep({onNext, onMove, isEditing, enabledWhenOffline}: LegalNam
         lastName: privatePersonalDetails?.legalLastName ?? '',
     });
 
+    const recordEdit = useUnconfirmedBankAccountEdits(isEditing);
     const handleSubmit = usePersonalBankAccountDetailsFormSubmit({
         fieldIds: STEP_FIELDS,
         onNext,
@@ -49,6 +51,7 @@ function LegalNameStep({onNext, onMove, isEditing, enabledWhenOffline}: LegalNam
             lastNameInputID={PERSONAL_INFO_STEP_KEY.LAST_NAME}
             defaultValues={defaultValues}
             enabledWhenOffline={enabledWhenOffline}
+            onValueChange={recordEdit}
         />
     );
 }

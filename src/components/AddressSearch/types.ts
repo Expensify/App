@@ -111,6 +111,8 @@ type AddressSearchProps = ForwardedFSClassProps & {
     /** If true, caret is hidden. The default value is false. */
     caretHidden?: boolean;
 
+    readOnly?: boolean;
+
     ref?: ForwardedRef<HTMLElement>;
 };
 

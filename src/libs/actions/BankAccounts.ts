@@ -35,6 +35,7 @@ import type {SaveCorpayOnboardingCompanyDetails} from '@libs/API/parameters/Save
 import type SaveCorpayOnboardingDirectorInformationParams from '@libs/API/parameters/SaveCorpayOnboardingDirectorInformationParams';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import getHomeAddressFormValues from '@libs/getHomeAddressFormValues';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import * as NetworkStore from '@libs/Network/NetworkStore';
@@ -295,6 +296,7 @@ function openPersonalBankAccountSetupView({
         // Use set instead of merge so each new flow starts with only the fields we explicitly pass, not leftover fields from a previous flow.
         Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, Object.keys(personalBankAccountState).length > 0 ? personalBankAccountState : null);
         Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, null);
+        Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, null);
 
         if (!isUserValidated) {
             // This flow always adds a personal deposit account, so the purpose screen is skipped once the account is validated.
@@ -474,12 +476,26 @@ function clearPersonalBankAccount(preservedData?: Partial<PersonalBankAccount>) 
     clearPersonalBankAccountSetupType();
 }
 
+/** Clears everything the personal bank account flows keep while open, including the address draft their address step saves */
+function clearPersonalBankAccountFlow() {
+    clearPersonalBankAccount();
+    Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, null);
+}
+
+function setUnconfirmedPersonalBankAccountEdit(inputID: string, value: unknown) {
+    Onyx.merge(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {unconfirmedEdits: {[inputID]: value}});
+}
+
+function clearUnconfirmedPersonalBankAccountEdits() {
+    Onyx.merge(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {unconfirmedEdits: null});
+}
+
 /** Resets state and seeds drafts via Onyx.set to avoid set/merge races. */
-function resetPersonalBankAccountForUpdate(bankAccountID: number, personalBankAccountDraft?: Partial<PersonalBankAccountForm>, homeAddressDraft?: Record<string, string | undefined>) {
+function resetPersonalBankAccountForUpdate(bankAccountID: number, initialPersonalInfo: Partial<PersonalBankAccountForm>) {
     clearPlaid();
-    Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {bankAccountID});
-    Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, personalBankAccountDraft ?? null);
-    Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, homeAddressDraft ?? null);
+    Onyx.set(ONYXKEYS.PERSONAL_BANK_ACCOUNT, {bankAccountID, initialPersonalInfo});
+    Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, initialPersonalInfo);
+    Onyx.set(ONYXKEYS.FORMS.HOME_ADDRESS_FORM_DRAFT, {...getHomeAddressFormValues(initialPersonalInfo), country: CONST.COUNTRY.US});
 }
 
 function clearOnfidoToken() {
@@ -2275,6 +2291,9 @@ export {
     addPersonalBankAccount,
     clearOnfidoToken,
     clearPersonalBankAccount,
+    clearPersonalBankAccountFlow,
+    clearUnconfirmedPersonalBankAccountEdits,
+    setUnconfirmedPersonalBankAccountEdit,
     setPersonalBankAccountContinueKYCOnSuccess,
     resetPersonalBankAccountForUpdate,
     setPlaidEvent,
