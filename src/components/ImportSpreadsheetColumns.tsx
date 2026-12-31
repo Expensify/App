@@ -30,7 +30,7 @@ type ImportSpreadsheetColumnsProps = {
     columnRoles?: ColumnRole[];
     /** Omit irrelevant columns without compacting indexes used by saved mappings. Unset preserves blank columns for clearing imported fields. */
     shouldSkipColumn?: (column: string[]) => boolean;
-    importFunction: ButtonProps['onPress'];
+    importFunction: NonNullable<ButtonProps['onPress']>;
     errors?: Errors | null;
     isButtonLoading?: boolean;
 
