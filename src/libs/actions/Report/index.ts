@@ -9613,7 +9613,8 @@ function buildOptimisticChangePolicyData({
     const workspaceCurrency = policy.outputCurrency;
     const isWorkspaceCurrencyDifferent = !!sourceCurrency && !!workspaceCurrency && sourceCurrency !== workspaceCurrency;
     // The report keeps its currency and total until the server responds when an expense needs converting or isn't loaded, so the total doesn't leave it out.
-    // A report with no expenses can always switch. One created offline has no expense count yet.
+    // An empty report has nothing to convert, so it can always switch. It needs its own check because a report created offline
+    // has no transactionCount yet, so isEveryExpenseInWorkspaceCurrency would treat it as not fully loaded.
     const isReportCurrencyChanged =
         isWorkspaceCurrencyDifferent &&
         (hasNoExpenses(report, reportTransactions.length, activeReportTransactions.length > 0) ||
