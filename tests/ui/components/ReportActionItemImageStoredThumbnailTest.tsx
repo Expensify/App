@@ -91,7 +91,7 @@ describe('ReportActionItemImage in the wide receipt panel', () => {
         const {unmount} = render(renderPanelImage(buildTransaction(RECEIPT_URL)));
 
         // Then the sharp stored copy stands in for the photo instead of the small one, and the photo is still asked for
-        await waitFor(() => expect(screen.getByTestId('receipt-image')).toHaveProp('defaultSource', {uri: `${RECEIPT_URL}.1024.jpg`}));
+        await waitFor(() => expect(screen.getByTestId('receipt-image')).toHaveProp('defaultSource', {uri: 'blob:1'}));
         expect(screen.getByTestId('receipt-image')).toHaveProp('source', {uri: RECEIPT_URL});
 
         // When the panel closes
@@ -117,7 +117,7 @@ describe('ReportActionItemImage in the wide receipt panel', () => {
         // Given a panel that shows the stored larger thumbnail of one receipt
         storedUrls.add(`${RECEIPT_URL}.1024.jpg`);
         const {rerender} = render(renderPanelImage(buildTransaction(RECEIPT_URL)));
-        await waitFor(() => expect(screen.getByTestId('receipt-image')).toHaveProp('defaultSource', {uri: `${RECEIPT_URL}.1024.jpg`}));
+        await waitFor(() => expect(screen.getByTestId('receipt-image')).toHaveProp('defaultSource', {uri: 'blob:1'}));
 
         // When the panel moves to the next expense, whose larger thumbnail was never stored
         rerender(renderPanelImage(buildTransaction(NEXT_RECEIPT_URL, '3')));

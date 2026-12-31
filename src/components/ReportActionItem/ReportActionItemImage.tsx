@@ -158,8 +158,9 @@ function ReportActionItemImage({
     const icons = useMemoizedLazyExpensifyIcons(['Receipt']);
     const {report: contextReport, transactionThreadReport} = useShowContextMenuState();
     const {isOffline} = useNetwork();
+    const isPDF = filename && Str.isPDF(filename);
     // The full photo can take seconds to load. If a chat preview already stored the larger thumbnail, show that sharp copy under the spinner instead of the small one
-    const isRemotePhoto = shouldUseThumbnailImage === false && !isLocalFile && typeof thumbnail === 'string' && !Str.isPDF(filename ?? '');
+    const isRemotePhoto = shouldUseThumbnailImage === false && !isLocalFile && typeof thumbnail === 'string' && !isPDF;
     const {cachedUri: storedThumbnail} = useCachedAuthImage(isRemotePhoto ? tryResolveUrlFromApiRoot(thumbnail) : undefined, isRemotePhoto);
     const isMapDistanceRequest = !!transaction && isDistanceRequest(transaction) && !isManualDistanceRequest(transaction);
     const hasErrors = !isEmptyObject(transaction?.errors) || !isEmptyObject(transaction?.errorFields?.route) || !isEmptyObject(transaction?.errorFields?.waypoints);
@@ -218,14 +219,13 @@ function ReportActionItemImage({
     const effectiveIsLocalFile = isLocalFile || !!localSource;
     const effectiveThumbnail = localSource ?? thumbnail;
     const receiptURIs = transaction ? getThumbnailAndImageURIs(transaction, null, null) : undefined;
-    const effectivePreviewUri = localSource ? undefined : receiptURIs?.[storedThumbnail ? 'thumbnail' : 'thumbnail320'];
+    const effectivePreviewUri = localSource ? undefined : (storedThumbnail ?? receiptURIs?.thumbnail320);
     const effectiveImage = localSource != null && typeof image === 'string' ? localSource : image;
 
     const originalImageSource = tryResolveUrlFromApiRoot(effectiveImage ?? '');
     const thumbnailSource = tryResolveUrlFromApiRoot(effectiveThumbnail ?? '');
     const previewUriSource = effectivePreviewUri ? tryResolveUrlFromApiRoot(effectivePreviewUri) : undefined;
     const isEReceipt = transaction && !hasReceiptSource(transaction) && hasEReceipt(transaction);
-    const isPDF = filename && Str.isPDF(filename);
 
     let propsObj: ReceiptImageProps;
 
