@@ -271,23 +271,7 @@ describe('mergeTransactionRequest', () => {
             sourceTransactionID: sourceTransaction.transactionID,
             reportID: targetExpenseReport.reportID,
         };
-        const targetTransactionThreadParentReportNameValuePairs = {
-            // eslint-disable-next-line hosted/naming-convention
-            expensify_text_title: {
-                fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
-                name: 'Title',
-                type: CONST.REPORT_FIELD_TYPES.FORMULA,
-                defaultValue: '{report:startdate} - {report:total}',
-                deletable: false,
-                target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
-                values: [],
-                keys: [],
-                externalIDs: [],
-                disabledOptions: [],
-                orderWeight: 1,
-                isTax: false,
-            },
-        };
+        const targetTransactionThreadParentReportNameValuePairs = {private_isArchived: ''};
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`, targetTransaction);
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`, sourceTransaction);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${sourceExpenseReport.reportID}`, sourceExpenseReport);
@@ -331,7 +315,7 @@ describe('mergeTransactionRequest', () => {
             rules: undefined,
         });
 
-        // Then the update of the target expense gets that RNVP entry, so a formula title is recalculated without the module-level cache
+        // Then the update of the target expense gets that RNVP entry from the caller instead of the module-level cache
         expect(getUpdateMoneyRequestParamsSpy).toHaveBeenCalledWith(expect.objectContaining({iouReportNameValuePairs: targetTransactionThreadParentReportNameValuePairs}));
         getUpdateMoneyRequestParamsSpy.mockRestore();
         mockFetch?.resume?.();

@@ -8568,6 +8568,7 @@ describe('updateSplitTransactions', () => {
 
         // Then the update of each existing split gets its expense report's RNVP entry, so a formula title is recalculated without the module-level cache
         expect(getUpdateMoneyRequestParamsSpy).toHaveBeenCalledWith(expect.objectContaining({transactionID: splitTransactionID1, iouReportNameValuePairs: splitReportNameValuePairs}));
+        expect(getUpdateMoneyRequestParamsSpy).toHaveBeenCalledWith(expect.objectContaining({transactionID: splitTransactionID2, iouReportNameValuePairs: splitReportNameValuePairs}));
         getUpdateMoneyRequestParamsSpy.mockRestore();
     });
 
